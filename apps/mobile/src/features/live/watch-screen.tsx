@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, engagement, live, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
-import { addChatMessages, refreshStream } from "@tokuly/core/live";
+import { addChatMessages, isOpenStreamVisibility, refreshStream } from "@tokuly/core/live";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
@@ -192,7 +192,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
           <Button
             variant="secondary"
             size="sm"
-            onPress={() => router.push(`/live/studio/${summary?.shortId ?? ""}` as never)}
+            onPress={() => router.push(`/studio/live/${summary?.shortId ?? ""}` as never)}
           >
             {t("app.studio")}
           </Button>
@@ -453,13 +453,20 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
   const channel = summary.channel;
   const onAir = summary.status === StreamStatus.LIVE;
   const owner = Boolean(stream.viewer?.isOwner);
+  // The last minutes of a stream on air with rewinding, or the recording of one that is over.
+  const clipSource =
+    onAir && stream.dvrEnabled
+      ? { stream: summary.shortId }
+      : summary.status === StreamStatus.ENDED && stream.archiveVideoId
+        ? { video: stream.archiveVideoId }
+        : undefined;
   const actions: SheetAction[] = [
     ...(owner
       ? [
           {
             key: "studio",
             label: t("app.studio"),
-            onPress: () => router.push(`/live/studio/${summary.shortId}` as never),
+            onPress: () => router.push(`/studio/live/${summary.shortId}` as never),
           },
         ]
       : []),
@@ -472,12 +479,12 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           },
         ]
       : []),
-    ...(onAir && stream.dvrEnabled
+    ...(clipSource && isOpenStreamVisibility(summary.visibility)
       ? [
           {
             key: "clip",
-            label: t("app.clip"),
-            onPress: () => openWeb(`/live/clips/new?stream=${summary.shortId}`),
+            label: t("clip.make"),
+            onPress: () => router.push({ pathname: "/live/clips/new", params: clipSource }),
           },
         ]
       : []),

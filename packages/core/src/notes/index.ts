@@ -17,6 +17,7 @@ export {
   audienceOptionsFor,
   noteAudience,
   placeOffered,
+  postsIntoChannel,
   replyAudience,
   sameAudience,
   visibilityOption,

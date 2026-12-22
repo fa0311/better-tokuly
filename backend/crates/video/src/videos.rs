@@ -547,6 +547,8 @@ pub async fn create_from_asset(core: &Core, new: NewVideo) -> AppResult<Uuid> {
     let category = validate::category(new.category.into())?;
     let visibility = validate::visibility(new.visibility.into(), Visibility::VISIBILITY_PRIVATE)?;
     let visibility = access::settled_visibility(core, channel.owner_id, visibility).await?;
+    let allow_link =
+        visibility == access::FRIENDS && access::settled_link(core, channel.owner_id, new.allow_link).await?;
     let circle_id = access::chosen_circle(core, channel.owner_id, visibility, new.circle_id).await?;
     let owner_locked = access::is_locked_now(core, channel.owner_id).await?;
     let ready = asset.is_ready();
@@ -592,7 +594,7 @@ pub async fn create_from_asset(core: &Core, new: NewVideo) -> AppResult<Uuid> {
     .bind(thumbnail.clone().or_else(|| if ready { asset.image.clone() } else { None }))
     .bind(new.thumbnail_asset_id)
     .bind(visibility)
-    .bind(new.allow_link && visibility == access::FRIENDS)
+    .bind(allow_link)
     .bind(new.age_restricted)
     .bind(new.comments_enabled)
     .bind(new.notify_subscribers)

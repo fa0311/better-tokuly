@@ -15,11 +15,12 @@ import {
   placeOffered,
   pollInput,
   pollReady,
+  postsIntoChannel,
   refreshChannel,
   replyAudience,
 } from "@tokuly/core/notes";
 import { randomUUID } from "expo-crypto";
-import { router, useNavigation, usePreventRemove } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import {
   BarChart3,
   CalendarClock,
@@ -37,6 +38,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import {
@@ -264,6 +266,8 @@ function Composer({
   const navigation = useNavigation();
   const content = draft?.content;
   const channelId = forChannel || content?.channelId || "";
+  // Such a note is public whatever the account's audience is: none is offered, said or sent.
+  const inChannel = postsIntoChannel(channelId, replyTo);
   const unsent = unsentKey({ draft, replyTo, quote, channelId: forChannel });
   // Words left unsent last time come back, unless the composer was opened with words of its own.
   const [restored, setRestored] = useState(
@@ -383,7 +387,7 @@ function Composer({
   // sent. An audience not known yet counts as everyone.
   const placeAllowed = placeOffered(
     useMe(),
-    Boolean(channelId) || !shownAudience || shownAudience.key === "public",
+    inChannel || !shownAudience || shownAudience.key === "public",
   );
   const sentPlace = placeAllowed ? place : undefined;
 
@@ -409,7 +413,7 @@ function Composer({
     assetIds: photos.assetIds,
     attachmentDetails,
     stampId: stampIdOverride,
-    ...(channelId ? audienceFields(undefined) : audienceFields(chosen)),
+    ...audienceFields(inChannel ? undefined : chosen),
     replyToId: replyTo?.id ?? content?.replyToId ?? "",
     quoteOfId: quote?.id ?? content?.quoteOfId ?? "",
     contentWarning: warning,
@@ -474,12 +478,10 @@ function Composer({
   };
 
   // Leaving with words not posted: keep them as a draft, throw them away, or go on writing.
-  const [leaving, setLeaving] = useState<{
-    action: Parameters<typeof navigation.dispatch>[0];
-  } | null>(null);
-  usePreventRemove(unsaved, ({ data }) => {
-    if (done.current) return navigation.dispatch(data.action);
-    setLeaving({ action: data.action });
+  const [leaving, setLeaving] = useState<{ leave(): void } | null>(null);
+  useLeaveGuard(unsaved, (goOn) => {
+    if (done.current) goOn();
+    else setLeaving({ leave: goOn });
   });
 
   const edit = (next: string) => {
@@ -547,7 +549,7 @@ function Composer({
               </Pressable>
             </View>
           )}
-          {!channelId && (
+          {!inChannel && (
             <Pressable
               testID="note-audience"
               accessibilityRole="button"
@@ -838,7 +840,7 @@ function Composer({
             destructive: true,
             onPress: () => {
               forgetUnsent();
-              if (leaving) navigation.dispatch(leaving.action);
+              leaving?.leave();
             },
           },
           {

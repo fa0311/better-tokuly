@@ -95,6 +95,8 @@ export function ConfirmDialog({
 export interface ConfirmOptions {
   title: string;
   description?: string;
+  /** What the answer covers, one line each, under the description. */
+  points?: string[];
   confirmLabel: string;
   cancelLabel?: string;
   danger?: boolean;
@@ -230,7 +232,18 @@ function Question({ question }: { question: Pending }) {
         }}
         // The answer is told once the sheet has gone, so a sheet it opens has the screen.
         onDismiss={() => settle(question.id, said.current)}
-      />
+      >
+        {question.points && (
+          <View className="gap-1.5">
+            {question.points.map((point) => (
+              <View key={point} className="flex-row gap-2">
+                <Text className="text-sm text-ink-soft">・</Text>
+                <Text className="flex-1 text-sm leading-5 text-ink-soft">{point}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </ConfirmDialog>
     </SheetHostScope>
   );
 }

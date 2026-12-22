@@ -174,7 +174,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
 - **The app's debug build** is a development client built for the local stack
   (`EXPO_PUBLIC_TOKULY_URL=http://localhost:53000`), left as `$TOKULY_DEV_HOME/android/builds/tokuly-debug-<sha>.apk`; its
   JavaScript comes from Metro (`dev.sh metro`, :58085, kept up by `keepalive.sh`, serving the main checkout). Install and open it:
-  `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
+  `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 9996 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
   (the first start bundles for a few minutes; dismiss the developer menu's Continue). Maestro flows run against it with
   `--env SERVER=http://localhost:53000 --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'`.
   The screenshot gallery of the app ([`testing.md`](../../develop/testing.md#screenshot-gallery)) runs against the same client,

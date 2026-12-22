@@ -32,6 +32,7 @@ import permissions from "./permissions";
 import places from "./places";
 import plans from "./plans";
 import profile from "./profile";
+import profileBook from "./profileBook";
 import quest from "./quest";
 import school from "./school";
 import search from "./search";
@@ -68,6 +69,7 @@ export default {
   channels,
   live,
   profile,
+  profileBook,
   search,
   settings,
   spaces,

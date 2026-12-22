@@ -79,10 +79,12 @@ impl Admin {
         // Audit rows stay. What staff did stays theirs: the account is anonymized,
         // not removed, so the actor still resolves to the (erased) account and
         // the trail keeps saying who acted. As the affected account, the person
-        // is nulled out.
+        // is nulled out, and the birthdates of a correction go with them.
         sqlx::query(
             "UPDATE admin_audit_log
-             SET target_user_id = NULL, target_id = CASE WHEN target_type = 'user' THEN '' ELSE target_id END
+             SET target_user_id = NULL, target_id = CASE WHEN target_type = 'user' THEN '' ELSE target_id END,
+                 before = CASE WHEN action = 'user.birthdate_changed' THEN NULL ELSE before END,
+                 after = CASE WHEN action = 'user.birthdate_changed' THEN NULL ELSE after END
              WHERE target_user_id = $1",
         )
         .bind(user_id)

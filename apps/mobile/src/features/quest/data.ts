@@ -37,8 +37,8 @@ export const useMissions = () => useQuery(questQueries.missions(missionClient));
 export const useBadgeCatalog = () => useQuery(questQueries.catalog(badgeClient));
 export const useBadge = (key: string) => useQuery(questQueries.badge(badgeClient, key));
 /** A player's badges, showcase and title (`""` = the caller). */
-export const useUserBadges = (userId: string) =>
-  useQuery(questQueries.userBadges(badgeClient, userId));
+export const useUserBadges = (userId: string, enabled = true) =>
+  useQuery({ ...questQueries.userBadges(badgeClient, userId), enabled });
 
 /** `localized` bound to the language the app is shown in. */
 export function useLocalized(): (text: common.LocalizedText | undefined) => string {

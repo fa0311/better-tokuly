@@ -428,11 +428,50 @@ async fn documents_of_an_owner_under_sixteen_are_not_found() {
     aged(young.id, Some(16)).await;
     ctx.deliver(event("identity.user.birthdate_given", user_ref(young.id))).await;
     ctx.flush().await;
-    assert_eq!(ctx.find(None, &word).await.total, 5);
+    assert_eq!(ctx.find(None, &word).await.total, 4, "all but the place (18)");
     aged(young.id, None).await;
     ctx.deliver(event("identity.user.birthdate_given", user_ref(young.id))).await;
     ctx.flush().await;
     assert_eq!(ctx.find(None, &word).await.total, 2);
+}
+
+/// A place tells where its owner goes: it is found from 18 only, unlike what
+/// else someone of 16 or 17 opens to everyone; neither the index nor a hit the
+/// index still has gives it.
+#[tokio::test]
+async fn a_place_is_found_only_while_its_owner_is_eighteen() {
+    let ctx = start().await;
+    let teen = ctx.app.user("teen").await;
+    let aged = async |born: Option<i32>| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(teen.id)
+            .bind(born)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    let requeue = async || {
+        ctx.deliver(event("identity.user.birthdate_given", user_ref(teen.id))).await;
+        ctx.flush().await;
+    };
+    let word = unique("teenplace");
+    let (place, video) = (doc("place", Some(teen.id), &word), doc("video", Some(teen.id), &word));
+    aged(Some(18)).await;
+    ctx.index(&[place.clone(), video.clone()]).await;
+    assert_eq!(ctx.find(None, &word).await.total, 2);
+
+    for born in [Some(17), None] {
+        aged(born).await;
+        let hits = hit_ids(&ctx.find(None, &word).await.hits);
+        assert!(!hits.contains(&place.id.to_string()), "the hit is checked before the indexer hears of it");
+        requeue().await;
+        let found = ctx.find(None, &word).await;
+        let expected = if born.is_some() { vec![video.id.to_string()] } else { Vec::new() };
+        assert_eq!((found.total, hit_ids(&found.hits)), (expected.len() as i64, expected));
+        aged(Some(18)).await;
+        requeue().await;
+        assert_eq!(ctx.find(None, &word).await.total, 2, "nothing was removed");
+    }
 }
 
 /// A document in the index whose owner may no longer open things to everyone
@@ -470,7 +509,7 @@ async fn a_hit_is_checked_against_its_owners_age_and_a_bot_follows_its_owner() {
     ctx.index(&[SearchDoc { score: 1.0, ..place.clone() }]).await;
     assert_eq!(ctx.find(None, &word).await.total, 0);
 
-    born(young.id, Some(16)).await;
+    born(young.id, Some(18)).await;
     ctx.deliver(event("identity.user.birthdate_given", user_ref(young.id))).await;
     ctx.flush().await;
     assert_eq!(hit_ids(&ctx.find(None, &word).await.hits), vec![place.id.to_string()]);

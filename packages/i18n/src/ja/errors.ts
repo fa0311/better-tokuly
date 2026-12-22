@@ -181,6 +181,8 @@ export default {
   CHANNEL_ARCHIVED: "このチャンネルはアーカイブされているよ",
   CHANNEL_NOT_FOUND: "チャンネルが見つからないよ",
   CHANNEL_NOT_ALLOWED: "このアカウントではチャンネルをつくれないよ",
+  NEW_OWNER_NOT_ALLOWED: "このメンバーには、みんなに公開のコミュニティをゆずれないよ",
+  NEW_HOST_NOT_ALLOWED: "この人には、みんなに公開のルームをゆずれないよ",
   PUBLISHING_NOT_ALLOWED: "このアカウントではみんなに公開できないよ",
   DESCRIPTION_TOO_LONG: "説明が長すぎるよ",
   DECK_LAYOUT_INVALID: "このデッキの並びは保存できないよ",
@@ -874,6 +876,7 @@ export default {
   SORT_UNKNOWN: "その並び順はえらべないよ",
   // settings
   BIRTHDATE_ALREADY_SET: "生年月日はもう登録されているよ",
+  BOT_HAS_NO_BIRTHDATE: "Botの年齢は持ち主の生年月日で決まるよ",
   BIRTHDAY_YEAR_RESTRICTED: "18歳未満は、生まれた年を「だれでも」には見せられないよ",
   CONNECTION_EXPIRED: "時間切れだよ。もう一度つないでみてね",
   EMAIL_ALREADY_VERIFIED: "メールアドレスはもう確認済みだよ",

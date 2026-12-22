@@ -198,8 +198,8 @@ function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string
         value: Number(entry.value).toLocaleString(),
         unit,
       })}
-      disabled={!user || entry.me}
-      onPress={() => user && router.push(`/u/${user.handle}`)}
+      disabled={!user}
+      onPress={() => user && router.push(`/quest/u/${user.handle}`)}
       className={`flex-row items-center gap-3 rounded-2xl px-2 py-2 ${entry.me ? "bg-brand-soft" : ""}`}
     >
       <Text className="w-8 text-center text-lg font-black text-ink">{rankMark(entry.rank)}</Text>

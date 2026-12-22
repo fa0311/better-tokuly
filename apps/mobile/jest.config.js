@@ -8,9 +8,11 @@ module.exports = {
     // The icons' React Native build is ES modules (.mjs), which the preset does not transform.
     "^lucide-react-native$": require.resolve("lucide-react-native"),
   },
+  // d3 (the charts' scales) ships ES modules as .mjs, which the preset does not transform.
+  transform: { "\\.mjs$": "babel-jest" },
   // pnpm keeps packages under node_modules/.pnpm; the native ones ship untranspiled sources.
   transformIgnorePatterns: [
-    "node_modules/(?!(?:\\.pnpm/[^/]+/node_modules/)?(?:(?:jest-)?react-native|@react-native(?:-community)?|expo(?:nent)?|@expo(?:nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@maplibre/.*|@shopify/.*|nativewind|react-native-css-interop|lucide-react-native|@bufbuild/.*|@connectrpc/.*|@tokuly/.*|standard-navigation|@scure/base|@formatjs/.*|@rn-primitives/.*|supercluster|kdbush|p-retry|is-network-error|culori|pretty-bytes|marked|github-slugger))",
+    "node_modules/(?!(?:\\.pnpm/[^/]+/node_modules/)?(?:(?:jest-)?react-native|@react-native(?:-community)?|expo(?:nent)?|@expo(?:nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@maplibre/.*|@shopify/.*|nativewind|react-native-css-interop|lucide-react-native|@bufbuild/.*|@connectrpc/.*|@tokuly/.*|standard-navigation|@scure/base|@formatjs/.*|@rn-primitives/.*|supercluster|kdbush|p-retry|is-network-error|culori|pretty-bytes|marked|github-slugger|d3-[a-z-]+|internmap))",
   ],
   testPathIgnorePatterns: ["/node_modules/", "/maestro/"],
 };

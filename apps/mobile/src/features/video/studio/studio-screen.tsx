@@ -8,7 +8,7 @@ import {
   VIDEO_VISIBILITIES,
 } from "@tokuly/core/video";
 import { router } from "expo-router";
-import { Eye, Plus, Upload } from "lucide-react-native";
+import { ChartNoAxesColumn, Eye, Pencil, Plus, Upload } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -20,7 +20,6 @@ import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { PostsBanner } from "#/features/media/posts-banner";
 import { useMe } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
 import { Thumbnail } from "../video-card";
@@ -60,7 +59,7 @@ export function StudioScreen() {
                   testID="studio-add-channel"
                   variant="secondary"
                   icon={<Plus size={18} color={colors.ink} />}
-                  onPress={() => router.push(webScreenHref("/studio/channels/new") as never)}
+                  onPress={() => router.push("/studio/channels/new")}
                 >
                   {t("studio.addChannel")}
                 </Button>
@@ -124,7 +123,16 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
           </Text>
         </View>
       </View>
-      <View className="flex-row gap-2">
+      <View className="flex-row flex-wrap gap-2">
+        <Button
+          testID="studio-edit-channel"
+          size="sm"
+          variant="secondary"
+          icon={<Pencil size={16} color={colors.ink} />}
+          onPress={() => router.push(`/studio/channels/${summary.id}`)}
+        >
+          {t("actions.edit")}
+        </Button>
         <Button
           testID="studio-view-channel"
           size="sm"
@@ -135,6 +143,15 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
           }
         >
           {t("studio.viewChannel")}
+        </Button>
+        <Button
+          testID="studio-analytics-link"
+          size="sm"
+          variant="secondary"
+          icon={<ChartNoAxesColumn size={16} color={colors.ink} />}
+          onPress={() => router.push("/studio/analytics")}
+        >
+          {t("studio.analytics.title")}
         </Button>
       </View>
     </View>
@@ -165,7 +182,7 @@ function Welcome() {
       <Button
         testID="studio-create-channel"
         size="lg"
-        onPress={() => router.push(webScreenHref("/studio/channels/new") as never)}
+        onPress={() => router.push("/studio/channels/new")}
       >
         {t("studio.welcome.action")}
       </Button>
@@ -206,6 +223,15 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       label: t("studio.videos.watch"),
       onPress: () =>
         router.push({ pathname: "/watch/[videoId]", params: { videoId: summary.shortId } }),
+    },
+    {
+      key: "analytics",
+      label: t("studio.editor.tabs.analytics"),
+      onPress: () =>
+        router.push({
+          pathname: "/studio/videos/[videoId]",
+          params: { videoId: summary.shortId, tab: "analytics" },
+        }),
     },
     ...(summary.status !== VideoStatus.DRAFT
       ? [

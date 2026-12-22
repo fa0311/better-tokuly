@@ -18,7 +18,6 @@ use crate::{
     history::PointRow,
     math::{self, Point},
     odometer::MAX_SPEED_MPS,
-    places::{PLACE_COLUMNS, PlaceRow},
     visits::{VISIT_COLUMNS, VisitRow},
 };
 
@@ -197,17 +196,7 @@ impl Geo {
     async fn nights_for(&self, user_id: Uuid, rows: &[NightRow], ja: bool) -> AppResult<Vec<Night>> {
         let place_ids: Vec<Uuid> =
             rows.iter().filter_map(|row| row.place_id).collect::<HashSet<_>>().into_iter().collect();
-        let place_rows: Vec<PlaceRow> =
-            sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {PLACE_COLUMNS} FROM geo_places WHERE id = ANY($1)")))
-                .bind(&place_ids)
-                .fetch_all(&self.core.db)
-                .await?;
-        let mut visible = Vec::new();
-        for place in place_rows {
-            if self.can_see_place(user_id, &place).await? {
-                visible.push(place);
-            }
-        }
+        let visible = self.visible_places(user_id, &place_ids).await?;
         let places: std::collections::HashMap<Uuid, Place> =
             visible.iter().map(|row| row.id).zip(self.places_for(user_id, &visible).await?).collect();
         let friends: HashSet<Uuid> = graph::friend_ids(&self.core, user_id).await?.into_iter().collect();

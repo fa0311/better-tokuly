@@ -1,6 +1,7 @@
 //! What the stamp domain plugs into the generic domains: subject resolvers,
 //! so packs can be liked, commented on and reported and single stamps
-//! reported, and the personal data export.
+//! reported, the number of packs on their maker's profile, and the personal
+//! data export.
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -10,15 +11,32 @@ use tokuly_core::{
     prelude::*,
     subject::{SubjectInfo, SubjectResolver},
 };
-use tokuly_proto::common::SubjectType;
+use tokuly_identity::{Identity, ProfileExtension};
+use tokuly_proto::{common::SubjectType, identity::Profile};
 
-use crate::{access::Viewer, packs, stamps};
+use crate::{access::Viewer, packs, stamps, store};
 
-/// Registers the resolvers and the exporter. Called once from `Stamp::new`.
-pub fn register(core: &Core) {
+/// Registers the resolvers, the profile's count and the exporter. Called once from `Stamp::new`.
+pub fn register(core: &Core, identity: &Identity) {
     core.subjects.register(SubjectType::SUBJECT_TYPE_STAMP_PACK, Arc::new(PackSubjects { core: core.clone() }));
     core.subjects.register(SubjectType::SUBJECT_TYPE_STAMP, Arc::new(StampSubjects { core: core.clone() }));
     core.exporters.register(Arc::new(StampExporter { core: core.clone() }));
+    identity.add_profile_extension(Arc::new(PackCount { core: core.clone() }));
+}
+
+/// Fills in `ProfileStats.stamp_pack_count`: the owner's packs in the store, the same for everyone
+/// (a draft or a pack in review is not in it, not even for its maker).
+struct PackCount {
+    core: Core,
+}
+
+#[async_trait]
+impl ProfileExtension for PackCount {
+    async fn enrich_profile(&self, _viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
+        let count = store::count_by_creator(&self.core, owner).await?;
+        profile.stats.get_or_insert_default().stamp_pack_count = count.min(i64::from(i32::MAX)) as i32;
+        Ok(())
+    }
 }
 
 /// Generic domains know viewers only by ID, so nobody is staff here.

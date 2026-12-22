@@ -63,6 +63,10 @@ describe("the features on the seams", () => {
       ["about", "privacy-policy"],
       ["about", "rules"],
       ["about", "licenses"],
+      ["privacy", "notes-mutes"],
+      ["privacy", "comments"],
+      ["appearance", "reactions"],
+      ["features", "chat-ai"],
     ]);
     // Every group has a row, natively or on the web.
     expect(new Set(SETTINGS_ROWS.map((row) => row.group))).toEqual(
@@ -108,6 +112,9 @@ describe("the features on the seams", () => {
       "debug-ring",
       "emoji/[name]",
       "emoji/index",
+      "emoji/new-emoji",
+      "emoji/submissions/[emojiId]",
+      "emoji/submissions/index",
       "fediverse/[address]",
       "footprints",
       "friends/follow-requests",
@@ -126,9 +133,9 @@ describe("the features on the seams", () => {
       "invite/[code]",
       "licenses",
       "live/[id]",
+      "live/clips/new",
+      "live/gifts",
       "live/index",
-      "live/studio/[id]",
-      "live/studio/new",
       "miniapps/[id]",
       "moments/calendar",
       "moments/friends/[momentId]",
@@ -172,6 +179,7 @@ describe("the features on the seams", () => {
       "plans/anniversaries/[id]",
       "plans/calendar",
       "plans/countdowns/[id]",
+      "plans/free",
       "plans/index",
       "plans/new",
       "plans/polls/[id]",
@@ -181,7 +189,10 @@ describe("the features on the seams", () => {
       "quest/badges/index",
       "quest/index",
       "quest/ranking",
+      "quest/showcase",
       "quest/streaks",
+      "quest/u/[handle]",
+      "quest/xp",
       "recap/index",
       "scan-friend",
       "school/assignments",
@@ -204,15 +215,26 @@ describe("the features on the seams", () => {
       "school/timetable",
       "search",
       "settings/account",
+      "settings/appearance",
       "settings/blocked",
+      "settings/chat-ai",
+      "settings/comments",
+      "settings/connection-callback",
+      "settings/connections",
+      "settings/data",
+      "settings/device-login",
       "settings/federation",
       "settings/import",
       "settings/index",
       "settings/muted-users",
+      "settings/notes",
       "settings/notifications",
       "settings/privacy",
       "settings/profile",
+      "settings/profile-book",
+      "settings/reactions",
       "settings/security",
+      "settings/security-log",
       "settings/server",
       "settings/totp",
       "share",
@@ -223,6 +245,8 @@ describe("the features on the seams", () => {
       "shorts/saved",
       "shorts/shared/[id]",
       "shorts/sound/[id]",
+      "shorts/studio/[id]",
+      "shorts/studio/analytics",
       "shorts/tag/[tag]",
       "shorts/tags",
       "shorts/watch",
@@ -230,6 +254,7 @@ describe("the features on the seams", () => {
       "spaces/hangouts/[id]",
       "spaces/index",
       "stamps/[packId]",
+      "stamps/creator/[id]",
       "stamps/index",
       "stamps/library",
       "stories/[userId]",
@@ -239,7 +264,14 @@ describe("the features on the seams", () => {
       "stories/highlights/edit",
       "stories/highlights/index",
       "stories/new",
+      "studio/analytics",
+      "studio/channels/[id]",
+      "studio/channels/new",
       "studio/index",
+      "studio/live/[id]/analytics",
+      "studio/live/[id]/index",
+      "studio/live/index",
+      "studio/live/new",
       "studio/upload",
       "studio/videos/[videoId]",
       "u/[handle]/follows",
@@ -298,14 +330,18 @@ describe("the features on the seams", () => {
     expect(screenFor("/notes/tags/ramen")).toBe("/notes/tag/ramen");
     expect(screenFor("/shorts/s567?via=notification")).toBe("/shorts/shared/s567?via=notification");
     expect(screenFor("/shorts/new")).toBeNull();
-    expect(screenFor("/shorts/studio")).toBeNull();
+    expect(screenFor("/shorts/studio")).toBe("/shorts/mine");
+    expect(screenFor("/shorts/studio/s1")).toBe("/shorts/studio/s1");
+    expect(screenFor("/shorts/studio/analytics?short=s1")).toBe(
+      "/shorts/studio/analytics?short=s1",
+    );
     expect(screenFor("/live")).toBe("/live");
     expect(screenFor("/live/abc123")).toBe("/live/abc123");
-    expect(screenFor("/live/gifts")).toBe(`/web?path=${encodeURIComponent("/live/gifts")}`);
-    expect(screenFor("/live/clips/new")).toBe(`/web?path=${encodeURIComponent("/live/clips/new")}`);
+    expect(screenFor("/live/gifts")).toBe("/live/gifts");
+    expect(screenFor("/live/clips/new?stream=s1&at=90")).toBe("/live/clips/new?stream=s1&at=90");
     expect(screenFor("/plans")).toBe("/plans");
     expect(screenFor("/plans/p1")).toBe("/plans/p1");
-    expect(screenFor("/plans/free")).toBe(`/web?path=${encodeURIComponent("/plans/free")}`);
+    expect(screenFor("/plans/free")).toBe("/plans/free");
     expect(screenFor("/plans/calendar")).toBe("/plans/calendar");
     expect(screenFor("/plans/polls/abc")).toBe("/plans/polls/abc");
     expect(screenFor("/plans/polls/new")).toBe("/plans/polls/new");
@@ -320,7 +356,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/quest/guide")).toBe(`/web?path=${encodeURIComponent("/quest/guide")}`);
     expect(screenFor("/settings/privacy")).toBe("/settings/privacy");
     expect(screenFor("/notifications/settings")).toBe("/settings/notifications");
-    expect(screenFor("/settings/data")).toBe(`/web?path=${encodeURIComponent("/settings/data")}`);
+    expect(screenFor("/settings/deck")).toBe(`/web?path=${encodeURIComponent("/settings/deck")}`);
     expect(screenFor("/wallet")).toBe("/wallet");
     expect(screenFor("/wallet/history")).toBe("/wallet/history");
     expect(screenFor("/wallet/buy")).toBe("/wallet/buy");
@@ -351,12 +387,12 @@ describe("the features on the seams", () => {
     expect(screenFor("/notes/antennas?tab=mine#top")).toBe(
       `/web?path=${encodeURIComponent("/notes/antennas?tab=mine#top")}`,
     );
-    expect(screenFor("/live/gifts?month=2026-11")).toBe(
-      `/web?path=${encodeURIComponent("/live/gifts?month=2026-11")}`,
+    expect(screenFor("/stamps/studio?tab=official")).toBe(
+      `/web?path=${encodeURIComponent("/stamps/studio?tab=official")}`,
     );
     // The page the web view opens is the link's, never one its query names.
-    expect(screenFor("/live/clips/new?path=/settings")).toBe(
-      `/web?path=${encodeURIComponent("/live/clips/new?path=/settings")}`,
+    expect(screenFor("/stamps/studio?path=/settings")).toBe(
+      `/web?path=${encodeURIComponent("/stamps/studio?path=/settings")}`,
     );
     expect(screenFor("/live/abc123?t=90")).toBe("/live/abc123?t=90");
     expect(screenFor("/login?next=/map")).toBeNull();

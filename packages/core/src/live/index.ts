@@ -16,6 +16,7 @@ export {
   storePoll,
   storeStream,
 } from "./cache";
+export { CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, clampClipRange } from "./clips";
 export {
   DELIVERY_DEFAULTS,
   isOpenStreamVisibility,

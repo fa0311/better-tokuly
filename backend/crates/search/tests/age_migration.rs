@@ -1,6 +1,7 @@
-//! Migrations 1501 and 1502: what was in the index before the indexer asked
+//! Migrations 1501, 1502 and 1503: what was in the index before the indexer asked
 //! who may open something to everyone, and before an account's own document
-//! left out the profile fields that no longer reach everyone. A test binary of
+//! left out the profile fields that no longer reach everyone, and before
+//! places were left out up to 18. A test binary of
 //! its own: the migrations touch every document of the database.
 #[allow(dead_code)]
 #[path = "search/common.rs"]
@@ -64,6 +65,20 @@ async fn documents_from_before_the_rule_leave_the_index() {
     let found = ctx.find(None, &word).await;
     assert_eq!(found.total, 2, "the adult's and their bot's");
     assert!(!hit_ids(&found.hits).contains(&docs[0].id.to_string()));
+
+    // At 16 or 17 only the places leave.
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '17 years' WHERE id = $1")
+        .bind(adult.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.index(&[doc("video", Some(adult.id), &word)]).await;
+    let places = include_str!("../../../migrations/1503_search_place_age.sql");
+    sqlx::raw_sql(places).execute(&ctx.app.core.db).await.unwrap();
+    assert_eq!(ctx.search.pending_count().await.unwrap(), 4, "every place of an owner under 18 or without a birthdate");
+    ctx.flush().await;
+    let left = ctx.find(None, &word).await;
+    assert_eq!((left.total, left.hits[0].path.contains("place")), (1, false), "the video stays");
 
     // The accounts' own documents: only the profile fields of the one under 16 leave theirs.
     let own = async |user: uuid::Uuid| -> (String, serde_json::Value) {

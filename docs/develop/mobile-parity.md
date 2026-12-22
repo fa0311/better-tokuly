@@ -19,28 +19,28 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/settings` (home: the eight groups) | `settings/index` (the groups as sections; about a dozen rows open pages that are `missing` below, as web screens) | partial |
 | `/settings/profile` | `settings/profile` | partial |
-| `/settings/profile-book` | — | missing |
+| `/settings/profile-book` | `settings/profile-book` (a screen of its own, opened from `settings/profile`) | same |
 | `/settings/accounts` | `accounts` | same |
 | `/settings/account` | `settings/account` | same |
 | `/settings/security` | `settings/security`, `settings/totp` | partial |
-| `/settings/security/log` | — | missing |
-| `/settings/security/device` | — | missing |
+| `/settings/security/log` | `settings/security-log` | same |
+| `/settings/security/device` | `settings/device-login` | same |
 | `/settings/privacy` | `settings/privacy` | same |
 | `/settings/privacy/blocked` | `settings/blocked` | same |
-| `/settings/appearance` | — | missing |
+| `/settings/appearance` | `settings/appearance`: theme, accent, map style, distance unit, vibration, the theme editor as a web screen; not the ドパガキ度 (the app has no animations it would govern yet), nor sound effects and autoplay (nothing sounds or plays by itself, on the web either) | partial |
 | `/settings/appearance/theme` | — | web only |
-| `/settings/connections` | — | missing |
-| `/settings/connections/callback/$provider` | — | missing |
-| `/settings/data` | — | missing |
-| `/settings/chat-ai` | — | missing |
-| `/settings/comments` | — | missing |
+| `/settings/connections` | `settings/connections` | same |
+| `/settings/connections/callback/$provider` | `settings/connection-callback` | same |
+| `/settings/data` | `settings/data` | same |
+| `/settings/chat-ai` | `settings/chat-ai` | same |
+| `/settings/comments` | `settings/comments`; a comment opens what it is on, not the thread at that comment (no thread of the app goes to one yet) | partial |
 | `/settings/deck` | — | web only |
 | `/settings/federation` | `settings/federation` | same |
 | `/settings/follows` | — | missing |
 | `/settings/import` | `settings/import` | same |
 | `/settings/licenses` | `licenses` | same |
-| `/settings/notes` | — | missing |
-| `/settings/reactions` | — | missing |
+| `/settings/notes` | `settings/notes` | same |
+| `/settings/reactions` | `settings/reactions` | same |
 | `/notifications/settings` | `settings/notifications` | same |
 | `/quest/settings` | — | missing |
 | `/me` | the profile tab with the hub under it (the same sections and entries) | same |
@@ -56,8 +56,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]` | partial |
 | a conversation's info panel (search, pins, media; pin, mute, archive; a group's name, icon and members; hide, leave) | `chat/[id]/info`, from the header, with `chat/[id]/search`, `chat/[id]/pins` and `chat/[id]/media`; the header's menu and a row's long press share the web's entries | same |
 | the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ with photos and videos, up to ten, ファイル, 位置情報) and ミニアプリ; pasting or dropping a picture is the web's alone (the phone's text field hands none over) | same |
-| a message's sheet (reply, react, copy, pin, edit, delete, 転送, 通報する, 既読メンバー, リアクションした人) | the message sheet; 転送, 通報する, 既読メンバー and リアクションした人 are not there (#1755) | partial |
-| the composer (voice messages, @mention picker in groups, emoji suggestions after `:`, what is left of the text and of a message request, drafts kept per conversation, POV request, AI reply suggestions and rewriting) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); POVをリクエスト in the add sheet and the header's menu, with the request card, the banner, the camera answer and saving; a voice message by a tap or by holding the microphone in the send button's place; no AI suggestions or rewriting | partial |
+| a message's sheet (reply, react, copy, pin, edit, delete, 転送, 通報する, 既読メンバー, リアクションした人, 翻訳する) | the message sheet, with the translation under the bubble | same |
+| the composer (voice messages, @mention picker in groups, emoji suggestions after `:`, what is left of the text and of a message request, drafts kept per conversation, POV request, AI reply suggestions and rewriting) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); POVをリクエスト in the add sheet and the header's menu, with the request card, the banner, the camera answer and saving; a voice message by a tap or by holding the microphone in the send button's place; AI reply suggestions while the field is empty and rewriting once something is typed, in the add sheet | same |
 | new chat, new group | `new-chat` | unchecked |
 | `/chat/calls` | `chat/calls` (すべて, 不在着信, the empty state) | partial |
 | `/friends` (friends, requests) | `friends` | partial |
@@ -77,7 +77,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/$noteId` | `notes/[id]` | partial |
 | note menu | note actions sheet: every entry of the web's menu, each a sheet of the app (the link, who liked and renoted it, its history, muting, clips, edit, redraft, pin, who sees it, its numbers, delete, report) | same |
 | a note's reactions (the full picker, custom emoji, My deck) | the reaction row (the deck in one tap) and the whole picker (`features/emoji/quick-reactions.tsx`, `picker.tsx`), the reaction chips under a note and who reacted; not yet the web's bursts on a tap and pop-ups of others' reactions | partial |
-| compose | `notes/compose`: photos or one video with their descriptions and sensitivity, poll, stamp, tag and @mention and emoji suggestions, scheduled posting, drafts on the server and what was left unsent on the device; a place tag where the phone is, under the web's rule for under 18 (#1765); no AI rewriting | partial |
+| compose | `notes/compose`: photos or one video with their descriptions and sensitivity, poll, stamp, tag and @mention and emoji suggestions, scheduled posting, drafts on the server and what was left unsent on the device; a place tag where the phone is, under the web's rule for under 18 (#1765) | partial |
 | `/notes/drafts` | `notes/drafts` | partial |
 | `/notes/lists` | `notes/lists/index` | same |
 | `/notes/lists/$listId` | `notes/lists/[id]` | same |
@@ -88,8 +88,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/clips` | `notes/clips/index` | partial |
 | `/notes/clips/$clipId` | `notes/clips/[id]` | partial |
 | `/notes/tags/$tag`, `/tag/$tag` | `notes/tag/[tag]` | partial |
-| `/settings/notes` (mutes) | web screen | missing |
-| `/settings/reactions` | — | missing |
+| `/settings/notes` (mutes) | `settings/notes`, from the timeline's menu too | same |
+| `/settings/reactions` | `settings/reactions` | same |
 | `/bookmarks` | `bookmarks` (保存: collections with make, rename, delete and filing; リアクション: take back), from the notes menu | same |
 | `/announcements`, `/announcements/$announcementId` | `announcements/index` (categories, pinned first, paging), `announcements/[announcementId]` (the Markdown body), from the news header | same |
 | `/fediverse/$address` | `fediverse/[address]` | same |
@@ -111,9 +111,9 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/studio/upload` | `studio/upload` | same |
 | `/studio/videos/$videoId` | `studio/videos/[videoId]` (status and publishing, details, chapters, thumbnail, replacing the file, subtitles; Backspace in the empty tags field removing the last tag is the web's keyboard shortcut, each chip has its ✕) | same |
 | `/studio/videos/$videoId?tab=subtitles` | `studio/videos/[videoId]?tab=subtitles` | same |
-| `/studio/videos/$videoId?tab=analytics` | — (opens the details) | missing |
-| `/studio/analytics` | — | missing |
-| `/studio/channels/new`, `/studio/channels/$channelId` | web screen | missing |
+| `/studio/videos/$videoId?tab=analytics` | `studio/videos/[videoId]?tab=analytics` | same |
+| `/studio/analytics` | `studio/analytics` | same |
+| `/studio/channels/new`, `/studio/channels/$channelId` | `studio/channels/new`, `studio/channels/[id]` | same |
 | `/party/$partyId`, `/join/party/$code` | `party/[code]` (the preview and joining, the room in step with the host, chat with stamps and reports, members and their roles, inviting by link, QR code and to friends, changing the video, ending; started from a video's menu). Joining as a guest without an account stays on the web: the app has no signed-out screens | same |
 | `/clip/$clipId` | `clip/[id]` (play, like, comments, share, save; rename and delete for its maker; the source at its moment) | same |
 
@@ -125,12 +125,13 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/live/$streamId` on air | `live/[id]` | partial |
 | `/live/$streamId` upcoming | `live/[id]` | same |
 | `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording) | partial |
-| `/live/gifts` | web screen | missing |
-| `/live/clips/new` (the clip editor) | web screen | missing |
-| `/studio/live/new` | `live/studio/new` | partial |
-| `/studio/live/$streamId` | `live/studio/[id]` | partial |
+| `/live/gifts` | `live/gifts` | same |
+| `/live/clips/new` (the clip editor) | `live/clips/new` | same |
+| `/studio/live/new` | `studio/live/new` | partial |
+| `/studio/live/$streamId` | `studio/live/[id]` | partial |
 | `/studio/live/$streamId/edit` | web screen | missing |
-| `/studio/live`, `/studio/live/$streamId/analytics`, `/studio/live/moderation`, `/studio/live/overlays` | web screen | missing |
+| `/studio/live`, `/studio/live/$streamId/analytics` | `studio/live/index`, `studio/live/[id]/analytics` | same |
+| `/studio/live/moderation`, `/studio/live/overlays` | web screen | missing |
 | `/spaces` | `spaces/index` | partial |
 | `/spaces/$spaceId` | `spaces/[id]` | partial |
 | `/spaces/hangouts/$hangoutId`, `/hangouts/$hangoutId` | `spaces/hangouts/[id]` | partial |
@@ -151,11 +152,11 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/stamps`, `stamps/browse` | `stamps/index` | partial |
 | `/stamps/$packId` | `stamps/[packId]` (with a published pack's comments) | partial |
 | `/stamps/library` | `stamps/library` | partial |
-| `/stamps/creator/$userId` | web screen | missing |
+| `/stamps/creator/$userId` | `stamps/creator/[id]` | same |
 | `/stamps/studio`, `stamps/studio/$packId` | web screen | missing |
 | `/emoji`, `emoji/$name` | `emoji/index`, `emoji/[name]` | partial |
 | `/emoji/my-deck` | the マイデッキ tab of `emoji/index` (pinned emoji, remove, the suggested deck) | partial |
-| `/emoji/new-emoji`, `emoji/submissions`, `emoji/submissions/$emojiId` | web screen | missing |
+| `/emoji/new-emoji`, `emoji/submissions`, `emoji/submissions/$emojiId` | `emoji/new-emoji`, `emoji/submissions/index`, `emoji/submissions/[emojiId]` | same |
 
 ## Shorts, stories, recap
 
@@ -165,9 +166,9 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/shorts/$shortId` | `shorts/watch` | same |
 | `/shorts/new` | `shorts/new` | partial |
 | `/shorts/saved` | `shorts/saved` (保存, いいね) | same |
-| `/shorts/studio` | `shorts/mine` | partial |
-| `/shorts/studio/$shortId` | — | missing |
-| `/shorts/studio/analytics` | — | missing |
+| `/shorts/studio` | `shorts/mine` | same |
+| `/shorts/studio/$shortId` | `shorts/studio/[id]` | same |
+| `/shorts/studio/analytics` | `shorts/studio/analytics` | same |
 | `/shorts/tags` | `shorts/tags`, from the shorts menu (保存・いいね, 人気のタグ) | same |
 | `/shorts/tags/$tag` | `shorts/tag/[tag]` | partial |
 | `/sound/$soundId` | `shorts/sound/[id]` | partial |
@@ -199,16 +200,16 @@ These areas have not been compared line by line; the rows are the pages known to
 
 | web route | app screen | status |
 |---|---|---|
-| `/ask/settings` | web screen (#1763) | missing |
+| `/ask/settings` | `ask/settings` | unchecked |
 | `/school/assignments` | `school/assignments`, `school/new-assignment`; thinner than the web (#1763) | partial |
-| `/school/exams`, `/school/exams/$examId` | — (#1763) | missing |
+| `/school/exams`, `/school/exams/$examId` | `school/exams`, `school/exam` | unchecked |
 | `/plans/$planId` (the plan's menu) | `plans/[id]` (edit, add to the calendar: the web's `.ics` file through the share sheet, send to a chat, report, leave, cancel) | same |
-| `/plans/free` | — | missing |
+| `/plans/free` | `plans/free` | same |
 | `/places` (reactions and comments on a place) | `places`; neither is there (#1760) | partial |
 | `/spaces`, `/spaces/hangouts/$hangoutId` | see Live, rooms, hangouts; the gaps are in #1759 | partial |
 | `/stamps/$packId` (buying a paid pack), `/stamps/library` (favourites, ordering) | `stamps/[packId]`, `stamps/library`; none of the three (#1761) | partial |
 | `/quest/settings` | web screen | missing |
-| `/quest/showcase` | — | missing |
-| `/quest/xp` | — | missing |
-| `/quest/u/$handle` | — | missing |
+| `/quest/showcase` | `quest/showcase` | same |
+| `/quest/xp` | `quest/xp` | same |
+| `/quest/u/$handle` | `quest/u/[handle]`, from the rankings and the profile | same |
 | `/g/$handle/manage`, `/g/$handle/manage/$section` | web screen | missing |

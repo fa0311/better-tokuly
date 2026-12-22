@@ -21,6 +21,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
+import { ChipsField } from "#/components/chips-field";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
@@ -84,7 +85,30 @@ export function DetailsForm({
             hint={t("studio.editor.descriptionHint")}
             onChangeText={(text) => set("description", text)}
           />
-          <TagsField tags={draft.tags} onChange={(tags) => set("tags", tags)} />
+          <ChipsField
+            testID="editor-tags"
+            chipTestID="editor-tag"
+            label={t("studio.editor.tags")}
+            hint={t("studio.editor.tagsHint", { count: draft.tags.length, max: MAX_TAGS })}
+            placeholder={t("studio.editor.tagsPlaceholder")}
+            items={draft.tags}
+            max={MAX_TAGS}
+            show={(tag) => `#${tag}`}
+            removeLabel={(tag) => t("studio.editor.removeTag", { tag })}
+            add={(typed) => {
+              const next = typed
+                .split(/[,、\s]+/)
+                .map(normalizeTag)
+                .filter(Boolean);
+              set("tags", [...new Set([...draft.tags, ...next])].slice(0, MAX_TAGS));
+            }}
+            onRemove={(tag) =>
+              set(
+                "tags",
+                draft.tags.filter((existing) => existing !== tag),
+              )
+            }
+          />
           <GameField game={draft.game} onChange={(game) => set("game", game)} />
         </View>
         <SelectField
@@ -137,7 +161,7 @@ export function DetailsForm({
         {draft.visibility === common.Visibility.CIRCLE && (
           <CircleField value={draft.circleId} onChange={(circleId) => set("circleId", circleId)} />
         )}
-        {draft.visibility === common.Visibility.FRIENDS && (
+        {draft.visibility === common.Visibility.FRIENDS && (!limited || draft.allowLink) && (
           <SwitchRow
             testID="editor-allow-link"
             label={t("studio.editor.allowLink")}
@@ -224,66 +248,6 @@ export function CircleField({ value, onChange }: { value: string; onChange(id: s
         </Text>
       )}
     </>
-  );
-}
-
-/** Tags as chips: the keyboard's done key, a comma or a space adds what was typed. */
-function TagsField({ tags, onChange }: { tags: string[]; onChange(tags: string[]): void }) {
-  const { t } = useTranslation("video");
-  const { colors } = useTheme();
-  const [text, setText] = useState("");
-  const add = (input: string) => {
-    const next = input
-      .split(/[,、\s]+/)
-      .map(normalizeTag)
-      .filter((tag) => tag && !tags.includes(tag));
-    setText("");
-    if (next.length > 0) onChange([...tags, ...new Set(next)].slice(0, MAX_TAGS));
-  };
-  return (
-    <View className="gap-1.5">
-      <Text className="px-1 text-sm font-bold text-ink-soft">{t("studio.editor.tags")}</Text>
-      <View className="min-h-12 flex-row flex-wrap items-center gap-1.5 rounded-control border-2 border-line bg-surface px-2 py-1.5">
-        {tags.map((tag) => (
-          <View
-            key={tag}
-            testID="editor-tag"
-            className="h-8 flex-row items-center gap-0.5 rounded-full bg-surface-2 pr-1 pl-3"
-          >
-            <Text className="text-sm font-bold text-ink">#{tag}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("studio.editor.removeTag", { tag })}
-              hitSlop={6}
-              onPress={() => onChange(tags.filter((existing) => existing !== tag))}
-              className="size-6 items-center justify-center rounded-full"
-            >
-              <X size={14} color={colors["ink-soft"]} />
-            </Pressable>
-          </View>
-        ))}
-        <TextInput
-          testID="editor-tags"
-          accessibilityLabel={t("studio.editor.tags")}
-          value={text}
-          editable={tags.length < MAX_TAGS}
-          maxLength={60}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          submitBehavior="submit"
-          placeholder={tags.length === 0 ? t("studio.editor.tagsPlaceholder") : ""}
-          placeholderTextColor={colors["ink-faint"]}
-          className="h-8 min-w-24 flex-1 px-2 text-[15px] text-ink"
-          onChangeText={(next) => (/[,、\s]$/.test(next) ? add(next) : setText(next))}
-          onSubmitEditing={() => add(text)}
-          onBlur={() => text.trim() && add(text)}
-        />
-      </View>
-      <Text className="px-1 text-xs text-ink-faint">
-        {t("studio.editor.tagsHint", { count: tags.length, max: MAX_TAGS })}
-      </Text>
-    </View>
   );
 }
 

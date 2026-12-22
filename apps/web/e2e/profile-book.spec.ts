@@ -32,7 +32,10 @@ test("the プロフ帳 is filled in and each part reaches its own audience", asy
   await page.getByRole("option", { name: /無人島に1つ持っていくなら/ }).click();
   await page.getByRole("button", { name: "カードを追加" }).click();
   await page.getByTestId("card-editor").getByLabel("答え").fill("スマホの充電器");
+  // The page is left below: only once the server has the card.
+  const saved = page.waitForResponse(/\/UpdateProfileExtras$/);
   await page.locator("#profile-book").getByRole("button", { name: "保存する" }).nth(1).click();
+  expect((await saved).ok()).toBe(true);
   await expect(page.getByTestId("card-editor")).toHaveCount(1);
 
   // A favourite thing, through the tag form.

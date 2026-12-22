@@ -32,7 +32,7 @@ pub async fn start_with(cfg: StampConfig) -> Ctx {
     let mut domain = None;
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let stamp = Stamp::new(core.clone(), identity.clone(), cfg).expect("stamp domain");
-        let router = stamp.register(router);
+        let router = stamp.register(identity.register(router));
         domain = Some(stamp);
         router
     })

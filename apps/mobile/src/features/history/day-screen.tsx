@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorReason, type geo } from "@tokuly/api";
-import { compactDuration, formatDistance, kmh } from "@tokuly/core/format";
+import { compactDuration, kmh } from "@tokuly/core/format";
 import {
   activityMeta,
   buildTimeline,
@@ -22,6 +22,7 @@ import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, historyClient, NS, useAccountToday, useDay, useRoute } from "./data";
@@ -32,6 +33,7 @@ import { RecordingOff, useRecordingOff } from "./recording-off";
 /** `/history/<YYYY-MM-DD>`: one day as a diary — where the person was, how they got around, what they want to remember. */
 export function DayScreen({ date }: { date: string }) {
   const { t, i18n } = useTranslation(NS);
+  const formatDistance = useFormatDistance();
   const { colors } = useTheme();
   const today = useAccountToday();
   const day = useDay(date);

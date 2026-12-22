@@ -4,19 +4,26 @@ import type { LinkTarget } from "#/seams/links";
 /**
  * The live list and every stream (`/live/<id>`, its UUID or short ID: a
  * `live.reminder` push, a friend going live, a shared link) open here, and
- * so do the streamer's new-stream form and control room. What else lives
- * under `/live` or `/studio/live` — the gift history, the clip editor, the
- * studio's tools — is the web's: it opens in the web view, signed in. A
- * clip (`/clip/<id>`) has its own page here.
+ * so do the gift history, the clip editor (`/live/clips/new`), a clip (`/clip/<id>`) and the
+ * streamer's studio: its home, the new-stream form, a stream's control room and its report.
+ * What else lives under `/studio/live` (editing a stream, the overlays, moderation) opens on
+ * the web, signed in.
  */
 export default [
   { path: /^\/live\/?$/, screen: () => "/live" },
+  { path: /^\/live\/gifts\/?$/, screen: () => "/live/gifts" },
+  { path: /^\/live\/clips\/new\/?$/, screen: () => "/live/clips/new" },
   { path: /^\/clip\/([^/]+)\/?$/, screen: (match) => `/clip/${match[1]}` },
-  { path: /^\/studio\/live\/new\/?$/, screen: () => "/live/studio/new" },
+  { path: /^\/studio\/live\/?$/, screen: () => "/studio/live" },
+  { path: /^\/studio\/live\/new\/?$/, screen: () => "/studio/live/new" },
   {
     path: /^\/studio\/live\/(?!(?:new|overlays|moderation)$)([^/]+)\/?$/,
-    screen: (match) => `/live/studio/${match[1]}`,
+    screen: (match) => `/studio/live/${match[1]}`,
   },
-  { path: /^\/live\/(?!(?:gifts|clips|studio)$)([^/]+)$/, screen: (match) => `/live/${match[1]}` },
+  {
+    path: /^\/studio\/live\/([^/]+)\/analytics\/?$/,
+    screen: (match) => `/studio/live/${match[1]}/analytics`,
+  },
+  { path: /^\/live\/(?!clips$)([^/]+)$/, screen: (match) => `/live/${match[1]}` },
   { path: /^\/live\/.+$/, takesLink: true, screen: (_match, link) => webScreenHref(link) },
 ] satisfies LinkTarget[];

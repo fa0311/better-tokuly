@@ -31,6 +31,8 @@ export interface SettingsRow {
   label(): string;
   /** One line under the label: what is inside. */
   hint?(): string;
+  /** A hook: what waits behind the row for an answer, said in place of the hint; `undefined` when nothing does. */
+  useAttention?(): string | undefined;
   onPress(): void;
 }
 

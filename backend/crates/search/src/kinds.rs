@@ -137,6 +137,9 @@ pub const KINDS: &[Kind] = &[
 /// The kind users are indexed under (by this crate, see [`crate::users`]).
 pub const USER: &str = "user";
 
+/// Places on the map: found only while their owner is 18 or over (the others: 16).
+pub const PLACE: &str = "place";
+
 /// Kinds published on a channel. A channel does not reveal the account
 /// behind it (`tokuly.video.v1`), so their documents keep `owner_id` only for
 /// blocks, suspensions and deletion: a hit never names the owner, and

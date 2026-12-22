@@ -229,6 +229,7 @@ pub struct OwnPlace {
     pub lat: f64,
     pub lng: f64,
     pub radius_m: f64,
+    /// As stored ([`crate::state::StayPlace`]).
     pub visibility: i32,
 }
 
@@ -329,6 +330,19 @@ impl OwnerCtx {
             alerted: self.sos.as_ref().map(|sos| sos.notify.clone()).unwrap_or_default(),
             hidden_by_default: self.ghost.age_default.is_some(),
         }
+    }
+
+    /// The copies of the pin that FROZEN rules left viewers with.
+    pub fn frozen_pins(&self) -> impl Iterator<Item = &Pin> {
+        let ghost = &self.ghost;
+        ghost
+            .everyone
+            .iter()
+            .chain(&ghost.age_default)
+            .chain(ghost.overrides.values())
+            .chain(ghost.lapsed.values())
+            .filter_map(|rule| rule.frozen.as_ref())
+            .map(|frozen| &frozen.pin)
     }
 
     /// The user's own place with a label (home, work, school).

@@ -7,7 +7,6 @@ import { View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
 import { TabPages, Tabs } from "#/components/tabs";
-import { webScreenHref } from "#/features/web/handoff";
 import { useTheme } from "#/lib/theme";
 import { composeHref } from "./compose-href";
 import { useAntennas, useReadableLists } from "./data";
@@ -39,7 +38,7 @@ const sourceId = (shown: Shown) =>
 /**
  * The notes tab: friends' notes (home), the people followed, everyone, and
  * mentions, plus the viewer's lists and antennas to read. Writing is the
- * pen; drafts, clips, channels and what stays on the web (mutes, editing
+ * pen; drafts, clips, channels and what stays on the web (editing
  * lists and antennas) are in the sheet.
  */
 export function NotesScreen() {
@@ -99,7 +98,7 @@ export function NotesScreen() {
     {
       key: "mutes",
       label: t("mutes.title"),
-      onPress: () => router.push(webScreenHref("/settings/notes") as never),
+      onPress: () => router.push("/settings/notes"),
     },
   ];
 

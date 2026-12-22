@@ -15,7 +15,7 @@ import { ComposeScreen } from "../compose-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 const mockNavigation = { setOptions: jest.fn(), dispatch: jest.fn() };
-let mockLeaveGuard: ((options: { data: { action: unknown } }) => void) | undefined;
+let mockLeaveGuard: ((options: { repeat(): void }) => void) | undefined;
 jest.mock("expo-router", () => ({
   router: { back: jest.fn(), push: jest.fn() },
   useNavigation: () => mockNavigation,
@@ -58,6 +58,8 @@ function account(
     draft?: notes.Draft;
     /** What GetStamp answers for a draft's stamp: the stamp, or "gone" (deleted). */
     stamp?: stamp.Stamp | "gone";
+    /** The note answered. */
+    note?: notes.Note;
     createNote?: (request: Record<string, unknown>) => Promise<unknown>;
   } = {},
 ) {
@@ -91,6 +93,7 @@ function account(
             note: create(notes.NoteSchema, { id: "n-new", text: request.text as string }),
           })),
       ),
+      getNote: async () => ({ note: options.note }),
       searchHashtags: async () => ({ hashtags: [{ tag: "sanpo", noteCount: 12n }] }),
       listTrendingHashtags: async () => ({
         hashtags: [{ hashtag: { tag: "ima", noteCount: 3n } }],
@@ -399,7 +402,7 @@ describe("ComposeScreen", () => {
     await open(<ComposeScreen />);
     await fireEvent.changeText(await screen.findByTestId("note-text"), "あとで書く");
     expect(mockLeaveGuard).toBeDefined();
-    await act(async () => mockLeaveGuard?.({ data: { action: { type: "GO_BACK" } } }));
+    await act(async () => mockLeaveGuard?.({ repeat: jest.fn() }));
     await fireEvent.press(await screen.findByTestId("sheet-draft"));
     await waitFor(() =>
       expect(alice.calls).toContainEqual({
@@ -411,6 +414,18 @@ describe("ComposeScreen", () => {
       }),
     );
     expect(router.back).toHaveBeenCalledTimes(1);
+    expect(mockLeaveGuard).toBeUndefined();
+  });
+
+  it("leaves when what was written is thrown away", async () => {
+    jest.mocked(api).mockReturnValue(account().object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "やっぱりやめる");
+    const repeat = jest.fn();
+    await act(async () => mockLeaveGuard?.({ repeat }));
+    expect(repeat).not.toHaveBeenCalled();
+    await fireEvent.press(await screen.findByTestId("sheet-discard"));
+    expect(repeat).toHaveBeenCalledTimes(1);
     expect(mockLeaveGuard).toBeUndefined();
   });
 
@@ -509,7 +524,10 @@ describe("a note's place", () => {
   const posted = (alice: ReturnType<typeof account>) =>
     alice.calls.find((call) => call.method === "createNote")?.request;
 
-  beforeEach(() => jest.mocked(positionSoon).mockResolvedValue({ lat: 35.6, lng: 139.7 } as never));
+  beforeEach(() => {
+    jest.mocked(positionSoon).mockReset();
+    jest.mocked(positionSoon).mockResolvedValue({ lat: 35.6, lng: 139.7 } as never);
+  });
 
   it("is where the phone is, under the name it is given", async () => {
     signIn({ minor: false, publicPostingLimited: false });
@@ -550,5 +568,43 @@ describe("a note's place", () => {
     await fireEvent.press(screen.getByTestId("note-post"));
     await waitFor(() => expect(posted(alice)).toBeDefined());
     expect(posted(alice)?.place).toBeUndefined();
+  });
+
+  it("stays off when the form is cancelled before the phone knows where it is", async () => {
+    signIn({ minor: false, publicPostingLimited: false });
+    let found: (position: unknown) => void = () => {};
+    jest.mocked(positionSoon).mockReturnValue(new Promise((resolve) => (found = resolve)) as never);
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen text="やめた" />);
+    await tag("えき");
+    await waitFor(() => expect(positionSoon).toHaveBeenCalled());
+    await fireEvent.press(screen.getByTestId("note-add-place"));
+    expect(screen.queryByTestId("note-place-form")).toBeNull();
+    await act(async () => found({ lat: 35.6, lng: 139.7 }));
+    expect(screen.queryByTestId("note-place")).toBeNull();
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() => expect(posted(alice)).toBeDefined());
+    expect(posted(alice)?.place).toBeUndefined();
+  });
+
+  it("is not offered under 18 on a reply in a channel, which is public whatever the account's audience is", async () => {
+    signIn({ minor: true, publicPostingLimited: false });
+    const alice = account({
+      note: create(notes.NoteSchema, {
+        id: "n-channel",
+        text: "チャンネルのノート",
+        visibility: common.Visibility.PUBLIC,
+        channel: { id: "c-1", name: "さんぽ" },
+      }),
+    });
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen replyTo="n-channel" />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "いいね");
+    expect(screen.queryByTestId("note-audience")).toBeNull();
+    expect(screen.queryByTestId("note-add-place")).toBeNull();
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() => expect(posted(alice)).toBeDefined());
+    expect(posted(alice)?.visibility).toBe(common.Visibility.UNSPECIFIED);
   });
 });

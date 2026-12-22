@@ -218,7 +218,9 @@ async fn withheld_media(
     rows: impl Iterator<Item = &ShortRow>,
 ) -> AppResult<HashSet<Uuid>> {
     let from_clips: Vec<(Uuid, Uuid)> = rows
-        .filter(|row| row.source_type == SubjectType::SUBJECT_TYPE_CLIP as i32)
+        // Only what plays the clip's media: an upload that names a clip as
+        // its source is its owner's own footage.
+        .filter(|row| row.source_type == SubjectType::SUBJECT_TYPE_CLIP as i32 && !row.owns_asset)
         .filter_map(|row| Some((row.source_id?, row.asset_id)))
         .collect();
     match domain.clip_directory() {

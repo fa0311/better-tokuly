@@ -76,7 +76,8 @@ pub struct StayPlace {
     pub label: i32,
     pub name: String,
     pub emoji: String,
-    /// `Visibility` number of the place.
+    /// `Visibility` number of the place as stored; who it is shown to is
+    /// decided when the pin is (`crate::visibility::shown_place`).
     pub visibility: i32,
 }
 

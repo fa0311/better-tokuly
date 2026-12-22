@@ -898,12 +898,6 @@ importers:
       cookie:
         specifier: 2.0.2
         version: 2.0.2
-      d3-scale:
-        specifier: 4.0.3
-        version: 4.0.3
-      d3-shape:
-        specifier: 3.2.1
-        version: 3.2.1
       date-fns:
         specifier: 4.4.0
         version: 4.4.0
@@ -1031,12 +1025,6 @@ importers:
       '@tanstack/router-generator':
         specifier: 1.169.1
         version: 1.169.1(supports-color@8.1.1)
-      '@types/d3-scale':
-        specifier: 4.0.9
-        version: 4.0.9
-      '@types/d3-shape':
-        specifier: 3.2.0
-        version: 3.2.0
       '@types/mdast':
         specifier: 4.0.4
         version: 4.0.4
@@ -1182,6 +1170,12 @@ importers:
       culori:
         specifier: ^4.0.2
         version: 4.0.2
+      d3-scale:
+        specifier: 4.0.3
+        version: 4.0.3
+      d3-shape:
+        specifier: 3.2.1
+        version: 3.2.1
       date-fns:
         specifier: 4.4.0
         version: 4.4.0
@@ -1219,6 +1213,12 @@ importers:
       '@types/culori':
         specifier: ^4.0.1
         version: 4.0.1
+      '@types/d3-scale':
+        specifier: 4.0.9
+        version: 4.0.9
+      '@types/d3-shape':
+        specifier: 3.2.0
+        version: 3.2.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12

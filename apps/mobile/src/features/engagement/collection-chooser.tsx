@@ -114,14 +114,16 @@ export function CollectionChooser({
               maxLength={COLLECTION_NAME_MAX}
             />
           </View>
-          <Button
-            testID="collection-create"
-            size="sm"
-            disabled={!name.trim() || busy}
-            onPress={() => void create()}
-          >
-            {t("bookmarks.create")}
-          </Button>
+          <View>
+            <Button
+              testID="collection-create"
+              size="sm"
+              disabled={!name.trim() || busy}
+              onPress={() => void create()}
+            >
+              {t("bookmarks.create")}
+            </Button>
+          </View>
         </View>
         <View className="flex-row justify-end gap-2 pt-2">
           {state?.bookmarked ? (

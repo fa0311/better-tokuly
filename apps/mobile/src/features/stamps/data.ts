@@ -5,6 +5,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
+import { nextCursor } from "@tokuly/core/query";
 import {
   markUninstalled,
   patchPack,
@@ -51,6 +52,27 @@ export function useStoreHome() {
 
 export function useShelf(filter: ShelfFilter) {
   return useInfiniteQuery(stampQueries.shelf(storeClient, filter, SHELF_PAGE));
+}
+
+/** What one person sells in the store, the person on every page (`creator`). */
+export function useCreatorPacks(userId: string) {
+  return useInfiniteQuery({
+    queryKey: stampKeys.creator(userId),
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      storeClient().listCreatorPacks({ userId, page: { limit: SHELF_PAGE, cursor: pageParam } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: userId !== "",
+  });
+}
+
+/** The first few packs of a pack's maker, for the shelf under it. */
+export function useCreatorPreview(userId: string) {
+  return useQuery({
+    queryKey: [...stampKeys.creator(userId), "preview"],
+    queryFn: () => storeClient().listCreatorPacks({ userId, page: { limit: 7 } }),
+    enabled: userId !== "",
+  });
 }
 
 /** The stamps the person marked as favourites, newest first. */

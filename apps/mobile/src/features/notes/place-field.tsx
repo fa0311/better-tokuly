@@ -1,5 +1,5 @@
 import { MapPin, X } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -30,6 +30,14 @@ export function PlaceForm({
   const { t } = useTranslation("notes");
   const [name, setName] = useState("");
   const [locating, setLocating] = useState(false);
+  // Cancelled while the phone was looking: what it finds tags nothing.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   const save = async () => {
     const trimmed = name.trim();
@@ -37,7 +45,9 @@ export function PlaceForm({
     setLocating(true);
     try {
       if (!(await askPermission("location", { reason: t("compose.placeWhy") }))) return;
+      if (!open.current) return;
       const position = await positionSoon();
+      if (!open.current) return;
       if (position) onSave({ name: trimmed, lat: position.lat, lng: position.lng });
       else toast.error(t("compose.placeNoLocation"));
     } finally {

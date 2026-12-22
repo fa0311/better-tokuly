@@ -11,7 +11,7 @@ use crate::{
     Geo,
     fanout::Recipients,
     geocode::Gazetteer,
-    places::{PLACE_COLUMNS, PlaceRow},
+    places::{PLACE_COLUMNS, StoredPlace},
 };
 
 pub(crate) const USER_DELETED: &str = "identity.user.deleted";
@@ -89,7 +89,12 @@ impl Geo {
             }
             BIRTHDATE_GIVEN => {
                 let given: BirthdateGiven = event.data()?;
-                self.apply_age_defaults(given.user_id, given.minor).await
+                match given.replaces {
+                    Some(before) => {
+                        self.apply_corrected_age(given.user_id, before, given.minor, event.occurred_at).await
+                    }
+                    None => self.apply_age_defaults(given.user_id, given.minor).await,
+                }
             }
             FRIEND_ACCEPTED => {
                 let accepted: FriendAccepted = event.data()?;
@@ -249,7 +254,7 @@ impl Geo {
 
     /// A moderator removed a place.
     async fn take_down_place(&self, place_id: Uuid) -> AppResult<()> {
-        let Some(place) = self.place_row(place_id).await? else { return Ok(()) };
+        let Some(place) = self.stored_place(place_id).await? else { return Ok(()) };
         let mut tx = self.core.db.begin().await?;
         self.remove_place(&mut tx, &place).await?;
         tx.commit().await?;
@@ -354,7 +359,7 @@ impl Geo {
                 .await?,
         );
 
-        let places: Vec<PlaceRow> =
+        let places: Vec<StoredPlace> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {PLACE_COLUMNS} FROM geo_places WHERE owner_id = $1")))
                 .bind(user_id)
                 .fetch_all(db)

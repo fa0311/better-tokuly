@@ -20,9 +20,10 @@ import { send } from "../outbox";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/lib/realtime", () => ({ realtime: () => ({ sendTyping: jest.fn() }) }));
 jest.mock("../outbox", () => ({ send: jest.fn() }));
+let mockAssist = false;
 jest.mock("../data", () => ({
   editMessage: jest.fn(async () => {}),
-  useCapabilities: () => ({ maxTextLength: 12, maxAttachments: 4 }),
+  useCapabilities: () => ({ maxTextLength: 12, maxAttachments: 4, assistEnabled: mockAssist }),
   // A group of three: the viewer, Mio and Riku.
   conversationClient: () => ({
     listMembers: async () => ({
@@ -128,7 +129,10 @@ const field = () => screen.getByTestId("composer-input");
 const caretAt = (at: number) =>
   fireEvent(field(), "selectionChange", { nativeEvent: { selection: { start: at, end: at } } });
 
-afterEach(() => clearDrafts());
+afterEach(() => {
+  clearDrafts();
+  mockAssist = false;
+});
 
 describe("Composer", () => {
   it("writes a custom emoji in as its code", async () => {
@@ -494,5 +498,30 @@ describe("a voice message", () => {
     await waitFor(() => expect(said).toHaveBeenCalled());
     expect(screen.queryByTestId("voice-recording")).toBeNull();
     expect(recorder.release).toHaveBeenCalled();
+  });
+});
+
+describe("the AI assistant in the composer", () => {
+  it("is in the add sheet, for the draft as it is: ideas while empty, rewriting once typed", async () => {
+    mockAssist = true;
+    await openComposer();
+    fireEvent.press(screen.getByTestId("composer-photo"));
+    expect(await screen.findByText("返信のヒントをもらう")).toBeTruthy();
+    await fireEvent.changeText(field(), "5時に");
+    expect(await screen.findByText("AIで書きかえる")).toBeTruthy();
+  });
+
+  it("has a button of its own where there is no add sheet, and none where the server has no AI", async () => {
+    const editing = create(chat.MessageSchema, {
+      id: "m1",
+      kind: chat.MessageKind.TEXT,
+      text: "5時に",
+    });
+    mockAssist = true;
+    const view = await openComposer({ editing });
+    expect(screen.getByTestId("composer-assist")).toBeTruthy();
+    mockAssist = false;
+    await view.show({ editing });
+    expect(screen.queryByTestId("composer-assist")).toBeNull();
   });
 });

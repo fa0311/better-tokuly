@@ -600,3 +600,116 @@ async fn under_sixteen_nothing_posted_in_a_community_is_listed() {
     let listed = ctx.thread(&adult, &general, "おしらせ", "ようこそ").await;
     assert!(!ctx.search_changes("thread", &listed.id).await.last().unwrap()["doc"].is_null());
 }
+
+#[tokio::test]
+async fn a_listed_community_is_not_handed_to_someone_under_sixteen() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let young = ctx.member(&owner, &community, "Young").await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let to = TransferOwnershipRequest {
+        community_id: community.id.clone(),
+        user_id: young.id.to_string(),
+        ..Default::default()
+    };
+    assert_eq!(ctx.reason(SVC, "TransferOwnership", Some(&owner), &to).await, "NEW_OWNER_NOT_ALLOWED");
+    assert_eq!(ctx.get(None, &community.id).await.unwrap().owner.id, owner.id.to_string());
+
+    // A hidden one has nothing open to everyone: it may be theirs.
+    let hidden = ctx.hidden(&owner).await;
+    ctx.add(&owner, &hidden, &young).await;
+    let to = TransferOwnershipRequest { community_id: hidden.id.clone(), ..to };
+    let handed: TransferOwnershipResponse = ctx.call(SVC, "TransferOwnership", Some(&owner), &to).await.unwrap();
+    assert_eq!(handed.community.owner.id, young.id.to_string());
+
+    // The owner's account is deleted and the only member left is under 16:
+    // the community passes to them and is hidden, as one they made would be.
+    ctx.deliver("identity.user.deleted", Some(owner.id), serde_json::json!({ "user_id": owner.id })).await;
+    let inherited = ctx.get(Some(&young), &community.id).await.unwrap();
+    assert_eq!(inherited.owner.id, young.id.to_string());
+    assert_eq!(inherited.visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN);
+    assert!(ctx.get(None, &community.id).await.is_err(), "a guest no longer finds it");
+    assert!(ctx.search_changes("community", &community.id).await.last().unwrap()["doc"].is_null());
+}
+
+#[tokio::test]
+async fn a_community_listed_while_it_is_handed_over_is_not_given_to_someone_under_sixteen() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.hidden(&owner).await;
+    let young = ctx.app.user("Young").await;
+    ctx.add(&owner, &community, &young).await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // An edit that makes it public holds the row while the hand-over,
+    // which still read it as hidden, waits for it.
+    let mut edit = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("UPDATE communities SET visibility = $2 WHERE id = $1::uuid")
+        .bind(&community.id)
+        .bind(CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC as i32)
+        .execute(&mut *edit)
+        .await
+        .unwrap();
+    let to = TransferOwnershipRequest {
+        community_id: community.id.clone(),
+        user_id: young.id.to_string(),
+        ..Default::default()
+    };
+    let (reason, ()) = tokio::join!(ctx.reason(SVC, "TransferOwnership", Some(&owner), &to), async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        edit.commit().await.unwrap();
+    });
+    assert_eq!(reason, "NEW_OWNER_NOT_ALLOWED");
+    assert_eq!(ctx.get(None, &community.id).await.unwrap().owner.id, owner.id.to_string());
+}
+
+#[tokio::test]
+async fn an_edit_that_overlaps_a_hand_over_to_someone_under_sixteen_does_not_list_the_community() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.hidden(&owner).await;
+    let young = ctx.app.user("Young").await;
+    ctx.add(&owner, &community, &young).await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // The hand-over holds the row while the edit, which still read the
+    // previous owner and settled "public" for them, waits for it.
+    let mut hand_over = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("UPDATE communities SET owner_id = $2 WHERE id = $1::uuid")
+        .bind(&community.id)
+        .bind(young.id)
+        .execute(&mut *hand_over)
+        .await
+        .unwrap();
+    let update = UpdateCommunityRequest {
+        community_id: community.id.clone(),
+        name: Some("新しい名前".into()),
+        visibility: Some(CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC.into()),
+        ..Default::default()
+    };
+    let (updated, ()) =
+        tokio::join!(ctx.call::<_, UpdateCommunityResponse>(SVC, "UpdateCommunity", Some(&owner), &update), async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            hand_over.commit().await.unwrap();
+        });
+    let updated = updated.unwrap().community.as_option().unwrap().clone();
+    assert_eq!(updated.owner.id, young.id.to_string());
+    assert_eq!(updated.visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN);
+    assert_eq!(updated.name, "新しい名前", "the rest of the edit is saved");
+    assert!(ctx.search_changes("community", &community.id).await.last().unwrap()["doc"].is_null());
+    // The log tells what changed, not what was asked.
+    let log = ctx.moderation_log(&owner, &community).await;
+    let entry = log.iter().find(|entry| entry.action == ModerationAction::MODERATION_ACTION_COMMUNITY_UPDATED).unwrap();
+    assert_eq!(entry.details["changed"], "name");
+}

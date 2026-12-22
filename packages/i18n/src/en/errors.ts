@@ -181,6 +181,8 @@ export default {
   CHANNEL_ARCHIVED: "This channel is archived",
   CHANNEL_NOT_FOUND: "Channel not found",
   CHANNEL_NOT_ALLOWED: "This account can't open a channel",
+  NEW_OWNER_NOT_ALLOWED: "This member can't own a community that is open to everyone",
+  NEW_HOST_NOT_ALLOWED: "This person can't host a room that is open to everyone",
   PUBLISHING_NOT_ALLOWED: "This account can't publish to everyone",
   DESCRIPTION_TOO_LONG: "The description is too long",
   DECK_LAYOUT_INVALID: "This deck layout can't be saved",
@@ -873,6 +875,7 @@ export default {
   SORT_UNKNOWN: "That order is not available",
   // settings
   BIRTHDATE_ALREADY_SET: "Your date of birth is already set",
+  BOT_HAS_NO_BIRTHDATE: "A bot goes by the date of birth of its owner",
   BIRTHDAY_YEAR_RESTRICTED: "Under 18 the year of your birthday cannot be shown to everyone",
   CONNECTION_EXPIRED: "That took too long. Try connecting again",
   EMAIL_ALREADY_VERIFIED: "Your email is already verified",

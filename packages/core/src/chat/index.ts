@@ -7,6 +7,7 @@
  * cursors, calls) and the uploads of outgoing messages stay in each app.
  */
 
+export { consentStorageKey, REWRITE_TONES } from "./assist";
 export {
   ATTACHMENT_ASSET_KIND,
   ATTACHMENT_PURPOSE,
