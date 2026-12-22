@@ -146,6 +146,9 @@ impl Geo {
                     Ok(users) => tracing::info!(users, "location history retention applied"),
                     Err(e) => tracing::error!(error = %e, "location history retention failed"),
                 }
+                if let Err(e) = geo.settle_age_defaults().await {
+                    tracing::error!(error = %e, "storing minors' sharing defaults failed");
+                }
                 if let Err(e) = geo.prune().await {
                     tracing::error!(error = %e, "geo pruning failed");
                 }
