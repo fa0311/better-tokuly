@@ -11,7 +11,10 @@
 //! - [`Notes::sync_author`] (on `social.follow.settings_changed`, and after a
 //!   post that found the copy out of date) reads the social domain, stores
 //!   the copy and re-lists the author's public notes in batches, each under
-//!   the author's lock taken exclusively;
+//!   the author's lock taken exclusively. An unlock lists again only what the
+//!   author may post publicly at that moment: under 16, and without a
+//!   birthdate, their public notes from before stay with followers and
+//!   friends;
 //! - posting and visibility changes take the same lock shared, so they
 //!   decide `listed` from a copy that no re-listing pass is halfway through;
 //! - reads double-check the social domain for rows that are listed and
@@ -98,7 +101,10 @@ impl Notes {
 
     /// Re-reads whether `author` is locked, stores it, and re-lists their
     /// public notes to match: a lock takes them out of search, hashtag
-    /// counts and the global timeline, an unlock puts them back. For each
+    /// counts and the global timeline, an unlock puts them back, with the
+    /// audience the age rule gives at that moment: the notes of an author who
+    /// may not post publicly stay unlisted (followers and friends), and what
+    /// is listed keeps its mark. For each
     /// note that changed, `notes.note.visibility_changed` tells the feed and
     /// notification domains (see `docs/domains/notes.md` for what `visible_to`
     /// holds in this case). Idempotent; returns how many notes changed.
@@ -114,6 +120,7 @@ impl Notes {
         }
         // Everything from elsewhere is read before a transaction opens.
         let locked = self.is_locked_now(author).await?;
+        let relists = locked || tokuly_social::reach::may_post_publicly(core, author).await?;
         let summary = tokuly_identity::summary(core, author).await?;
         let tied: HashSet<Uuid> = if locked {
             graph::audience_member_ids(core, author, ContentAudience::Followers).await?.into_iter().collect()
@@ -133,6 +140,10 @@ impl Notes {
             .bind(locked)
             .execute(&mut *tx)
             .await?;
+            if !relists {
+                tx.commit().await?;
+                return Ok(changed);
+            }
             // Public notes whose mark is the wrong way round: listed although
             // the author is locked, or not listed although they are not.
             let sql = format!(

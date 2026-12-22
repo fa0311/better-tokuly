@@ -392,3 +392,44 @@ async fn publishing_a_draft_while_the_scheduler_posts_it_posts_it_once() {
     }
     assert!(ctx.notifications_for(alice.id, "notes.schedule_failed").await.is_empty(), "no false failure notice");
 }
+
+#[tokio::test]
+async fn under_sixteen_a_note_scheduled_for_everyone_is_posted_for_followers() {
+    let ctx = start().await;
+    let young = ctx.member("young").await;
+    let request = SaveDraftRequest {
+        content: DraftContent {
+            text: "予約したノート".into(),
+            visibility: Visibility::VISIBILITY_PUBLIC.into(),
+            ..Default::default()
+        }
+        .into(),
+        scheduled_at: tokuly_core::time::ts(chrono::Utc::now() + chrono::Duration::seconds(600)),
+        ..Default::default()
+    };
+    let saved: SaveDraftResponse = draft_call(&ctx, "SaveDraft", &young, &request).await.unwrap();
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE note_drafts SET scheduled_at = now() - interval '1 second' WHERE id = $1")
+        .bind(id(&saved.draft.id))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.notes.publish_due_drafts().await.unwrap();
+    let mut posted: Option<(i32, bool)> = None;
+    for _ in 0..50 {
+        posted = sqlx::query_as("SELECT visibility, listed FROM notes WHERE author_id = $1")
+            .bind(young.id)
+            .fetch_optional(&ctx.app.core.db)
+            .await
+            .unwrap();
+        if posted.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(posted, Some((Visibility::VISIBILITY_FOLLOWERS as i32, false)));
+}

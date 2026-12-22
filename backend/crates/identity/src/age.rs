@@ -145,9 +145,13 @@ pub async fn limited_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashSet<
 /// to (a stamp pack in the store, a custom emoji, a mini app), each with
 /// its maker named. Under 16, and without a birthdate, there is none.
 pub async fn require_everyone(core: &Core, user_id: Uuid) -> AppResult<Everyone> {
-    everyone(core, user_id)
-        .await?
-        .ok_or_else(|| AppError::denied("PUBLISHING_NOT_ALLOWED", "this account cannot publish to everyone"))
+    everyone(core, user_id).await?.ok_or_else(publishing_not_allowed)
+}
+
+/// The refusal of [`require_everyone`], for a caller that reads the proof
+/// before its transaction and learns only under the lock that it needs one.
+pub fn publishing_not_allowed() -> AppError {
+    AppError::denied("PUBLISHING_NOT_ALLOWED", "this account cannot publish to everyone")
 }
 
 /// A yes or no "everyone may see this" as it is stored: yes only with the

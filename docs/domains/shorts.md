@@ -23,6 +23,9 @@ Vertical videos on the channels of [video](video.md).
   it is published, public, not suspended and its owner not locked. Only
   listed shorts are on hashtag and sound pages, remix lists, among for-you
   candidates and in search, and only they count (`use_count`, `remix_count`).
+  Under 16 (and without a birthdate) an open audience is stored as followers', when the short is made or edited and
+  again when its upload is ready and it goes out; hashtag and sound pages, remix lists and for-you candidates leave
+  out what such an owner posted publicly before ([video](video.md#audiences)).
   A lock applies at the next read. The channel of a locked account looks like
   one without shorts to everyone but the owner's followers and friends.
   Mentioned accounts are told only while they are in the short's audience; whom the owner may name at all is the

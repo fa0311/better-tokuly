@@ -55,6 +55,9 @@ struct Candidate {
     #[sqlx(flatten)]
     video: VideoRow,
     boost: f64,
+    /// It is here because of who made it (a subscribed channel, a friend, the
+    /// viewer), not only because it is open to everyone.
+    chosen: bool,
 }
 
 /// Ranking score of a home feed candidate: where it came from, how much it
@@ -83,38 +86,38 @@ pub fn diversify(ranked: Vec<(Uuid, Uuid)>) -> Vec<Uuid> {
 
 /// Ranks the home feed for `viewer`: video IDs, best first.
 async fn rank_home(core: &Core, viewer: &Viewer) -> AppResult<Vec<Uuid>> {
-    let candidates: Vec<Candidate> = viewer
+    let mut candidates: Vec<Candidate> = viewer
         .query_as(concat!(
             "WITH candidates AS (
-             (SELECT v.id, 3.0::float8 AS boost
+             (SELECT v.id, 3.0::float8 AS boost, true AS chosen
               FROM channel_subscriptions s JOIN videos v ON v.channel_id = s.channel_id
               WHERE s.user_id = $1 AND v.published_at > now() - interval '30 days' AND ",
             in_feed!(),
             "     ORDER BY v.published_at DESC LIMIT 120)
              UNION ALL
-             (SELECT v.id, 2.0::float8
+             (SELECT v.id, 2.0::float8, true
               FROM videos v
               WHERE v.owner_id = ANY($2) AND v.published_at > now() - interval '30 days' AND ",
             in_feed!(),
             "     ORDER BY v.published_at DESC LIMIT 60)
              UNION ALL
-             (SELECT v.id, 1.5::float8
+             (SELECT v.id, 1.5::float8, false
               FROM video_reactions r JOIN videos v ON v.id = r.video_id
               WHERE r.user_id = ANY($2) AND r.rating = 2 AND r.created_at > now() - interval '30 days' AND ",
             public_video!(),
             "     ORDER BY r.created_at DESC LIMIT 60)
              UNION ALL
-             (SELECT v.id, 0.0::float8 FROM videos v
+             (SELECT v.id, 0.0::float8, false FROM videos v
               WHERE v.trending_score > 0 AND ",
             public_video!(),
             "     ORDER BY v.trending_score DESC, v.id DESC LIMIT 150)
              UNION ALL
-             (SELECT v.id, 0.5::float8 FROM videos v
+             (SELECT v.id, 0.5::float8, false FROM videos v
               WHERE ",
             public_video!(),
             "     ORDER BY v.published_at DESC, v.id DESC LIMIT 80)
              UNION ALL
-             (SELECT v.id, 0.0::float8 FROM videos v
+             (SELECT v.id, 0.0::float8, true FROM videos v
               WHERE ",
             own_upload!(),
             "       AND v.created_at > now() - interval '30 days'
@@ -122,14 +125,21 @@ async fn rank_home(core: &Core, viewer: &Viewer) -> AppResult<Vec<Uuid>> {
          )
          SELECT ",
             video_columns!(),
-            ", CASE WHEN v.owner_id = $1 THEN $7 ELSE c.boost END AS boost
-         FROM (SELECT id, max(boost) AS boost FROM candidates GROUP BY id) c JOIN videos v ON v.id = c.id
+            ", CASE WHEN v.owner_id = $1 THEN $7 ELSE c.boost END AS boost, c.chosen
+         FROM (SELECT id, max(boost) AS boost, bool_or(chosen) AS chosen FROM candidates GROUP BY id) c JOIN videos v ON v.id = c.id
          WHERE NOT EXISTS (SELECT 1 FROM watch_history h WHERE h.user_id = $1 AND h.video_id = v.id AND h.completed)
            AND NOT EXISTS (SELECT 1 FROM video_feed_hidden f
                            WHERE f.user_id = $1 AND (f.video_id = v.id OR f.channel_id = v.channel_id))"
         ))
         .bind(OWN_BOOST)
         .fetch_all(&core.db)
+        .await?;
+    // What only the listings for everyone found is held to their rule.
+    viewer
+        .keep_for_everyone(core, &mut candidates, |candidate| {
+            let (owner, open, locked) = candidate.video.lock_facts();
+            (owner, open && !candidate.chosen, locked)
+        })
         .await?;
 
     let current = now();
@@ -233,14 +243,16 @@ pub async fn subscriptions_page(
     Ok(rows)
 }
 
-/// Public videos by trending score. `category` 0 = all.
+/// Public videos by trending score, and whether more follow. `category` 0 = all.
+/// A page may hold fewer than `limit`: what the viewer must not be shown is
+/// left out of it ([`Viewer::keep_for_everyone`]).
 pub async fn trending_page(
     core: &Core,
     viewer: &Viewer,
     category: i32,
     offset: i64,
     limit: i64,
-) -> AppResult<Vec<VideoRow>> {
+) -> AppResult<(Vec<VideoRow>, bool)> {
     let mut rows: Vec<VideoRow> = viewer
         .query_as(concat!(
             "SELECT ",
@@ -252,12 +264,14 @@ pub async fn trending_page(
               LIMIT $8 OFFSET $9"
         ))
         .bind(category)
-        .bind(limit)
+        .bind(limit + 1)
         .bind(offset)
         .fetch_all(&core.db)
         .await?;
-    viewer.drop_newly_locked(core, &mut rows, VideoRow::lock_facts).await?;
-    Ok(rows)
+    let more = rows.len() as i64 > limit;
+    rows.truncate(limit as usize);
+    viewer.keep_for_everyone(core, &mut rows, VideoRow::lock_facts).await?;
+    Ok((rows, more))
 }
 
 /// Public videos to watch after `video`: from the same channel, sharing
@@ -289,11 +303,12 @@ pub async fn related(core: &Core, viewer: &Viewer, video: &VideoRow, limit: i64)
         .bind(limit)
         .fetch_all(&core.db)
         .await?;
+    let mut exclude: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    exclude.push(video.id);
+    viewer.keep_for_everyone(core, &mut rows, VideoRow::lock_facts).await?;
     let missing = limit - rows.len() as i64;
     if missing > 0 {
-        let mut exclude: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-        exclude.push(video.id);
-        let more: Vec<VideoRow> = viewer
+        let mut more: Vec<VideoRow> = viewer
             .query_as(concat!(
                 "SELECT ",
                 video_columns!(),
@@ -309,9 +324,9 @@ pub async fn related(core: &Core, viewer: &Viewer, video: &VideoRow, limit: i64)
             .bind(missing)
             .fetch_all(&core.db)
             .await?;
+        viewer.keep_for_everyone(core, &mut more, VideoRow::lock_facts).await?;
         rows.extend(more);
     }
-    viewer.drop_newly_locked(core, &mut rows, VideoRow::lock_facts).await?;
     Ok(rows)
 }
 

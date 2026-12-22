@@ -368,3 +368,31 @@ async fn under_sixteen_a_public_stream_is_for_followers() {
         ctx.call(STREAMS, "UpdateStream", Some(&young), &change(Visibility::VISIBILITY_PUBLIC)).await.unwrap();
     assert_eq!(changed(back), followers);
 }
+
+/// The audience is settled when a stream goes on air, not when it was
+/// scheduled, and a public stream from before is in no directory.
+#[tokio::test]
+async fn under_sixteen_a_scheduled_public_stream_goes_on_air_for_followers() {
+    let ctx = start().await;
+    let (young, follower, stranger) =
+        (ctx.app.user("young").await, ctx.app.user("follower").await, ctx.app.user("stranger").await);
+    ctx.follow(&follower, &young).await;
+    let channel = ctx.channel(&young, "中学生").await;
+    let scheduled = ctx.stream(&young, &channel, "予約").await;
+    let running = ctx.on_air(&young, &channel, "もう配信中").await;
+    assert_eq!(live_now(&ctx, None, &channel).await, vec!["もう配信中"]);
+    aged(&ctx, &young, 15).await;
+
+    let stream = ctx.go_live(&young, &scheduled).await;
+    assert_eq!(card(&stream).visibility, buffa::EnumValue::from(Visibility::VISIBILITY_FOLLOWERS));
+    assert!(ctx.get_stream(Some(&follower), &card(&stream).id).await.is_ok());
+    assert_eq!(ctx.get_stream(Some(&stranger), &card(&stream).id).await.unwrap_err().reason, "STREAM_NOT_FOUND");
+    let told = ctx.app.events_by("live.stream.visibility_changed", young.id).await;
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].data["visible_to"], serde_json::json!([follower.id]));
+
+    assert!(
+        live_now(&ctx, None, &channel).await.is_empty() && live_now(&ctx, Some(&follower), &channel).await.is_empty()
+    );
+    assert!(ctx.get_stream(Some(&stranger), &card(&running).id).await.is_ok(), "it keeps its audience");
+}

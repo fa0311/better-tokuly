@@ -289,13 +289,17 @@ pub async fn candidates(
     seen: &[Uuid],
     per_source: i64,
 ) -> AppResult<Vec<Candidate>> {
-    let mut found: Vec<Candidate> = Vec::new();
+    // What only the listings for everyone find is held to their rule
+    // (`Viewer::keep_for_everyone`); followed channels and friends are the
+    // viewer's own choice.
+    let mut public: Vec<Candidate> = Vec::new();
     let recent: &str = candidate_query!("s.listed", "s.published_at DESC, s.id DESC");
     let top: &str = candidate_query!("s.listed", "s.score DESC, s.id DESC");
     for sql in [recent, top] {
         let rows: Vec<Candidate> = viewer.query_as(sql).bind(seen).bind(per_source).fetch_all(&core.db).await?;
-        found.extend(rows);
+        public.extend(rows);
     }
+    let mut found: Vec<Candidate> = Vec::new();
     if !taste.followed.is_empty() {
         let followed: Vec<Uuid> = taste.followed.iter().copied().collect();
         let rows: Vec<Candidate> = viewer
@@ -325,8 +329,10 @@ pub async fn candidates(
             .bind(&hashtags)
             .fetch_all(&core.db)
             .await?;
-        found.extend(rows);
+        public.extend(rows);
     }
+    viewer.keep_for_everyone(core, &mut public, |candidate| (candidate.owner_id, true, false)).await?;
+    found.extend(public);
     let mut known = HashSet::new();
     found.retain(|candidate| known.insert(candidate.id));
     Ok(found)

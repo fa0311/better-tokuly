@@ -1210,7 +1210,10 @@ message Clip {
   string id = 1;
   string short_id = 2;
   string title = 3;
-  // Who cut it.
+  // Who cut it. Unset for a clip the channel's owner cut from their own
+  // channel, and, to everyone but the channel's owner and the creator's
+  // friends, for a creator under 16 (or without a birthdate). Those clips are
+  // not listed by `ListClipsRequest.creator_id` either.
   tokuly.common.v1.UserSummary creator = 4;
   // The channel it was cut from.
   tokuly.common.v1.ChannelSummary channel = 5;

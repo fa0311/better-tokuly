@@ -1403,3 +1403,56 @@ async fn the_streamer_gets_a_dashboard_and_a_report() {
     assert_eq!(reports.reports.len(), 1);
     assert_eq!(reports.reports[0].stream.as_option().unwrap().id, card(&stream).id);
 }
+
+/// A clip does not tell the source's audience who cut it while that person
+/// may not post publicly; friends and the channel's owner are told.
+#[tokio::test]
+async fn under_sixteen_a_clips_creator_is_not_named_to_strangers() {
+    let ctx = start().await;
+    let (alice, young, friend, stranger) = (
+        ctx.app.user("alice").await,
+        ctx.app.user("young").await,
+        ctx.app.user("friend").await,
+        ctx.app.user("stranger").await,
+    );
+    ctx.befriend(&young, &friend).await;
+    let channel = ctx.channel(&alice, "クリップch").await;
+    let source = video(&ctx, &alice, &channel, Visibility::VISIBILITY_PUBLIC).await;
+    let request = CreateClipRequest {
+        video_id: source.id.to_string(),
+        title: "神回".into(),
+        duration_seconds: 5.0,
+        ..Default::default()
+    };
+    let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&young), &request).await.unwrap();
+    let clip = created.clip.as_option().unwrap().clone();
+    make_ready(&ctx, &clip.id).await;
+
+    // Whether the clip names them, on its page, in the video's list and by listing it under their name.
+    let named = async |viewer: Option<&TestUser>| {
+        let get = GetClipRequest { clip_id: clip.short_id.clone(), ..Default::default() };
+        let got: GetClipResponse = ctx.call(CLIPS, "GetClip", viewer, &get).await.unwrap();
+        let named = got.clip.creator.is_set();
+        let list = |filter: Filter| ListClipsRequest { filter: Some(filter), ..Default::default() };
+        let of_video: ListClipsResponse =
+            ctx.call(CLIPS, "ListClips", viewer, &list(Filter::VideoId(source.short_id.clone()))).await.unwrap();
+        assert_eq!((of_video.clips.len(), of_video.clips[0].creator.is_set()), (1, named));
+        let of_creator: ListClipsResponse =
+            ctx.call(CLIPS, "ListClips", viewer, &list(Filter::CreatorId(young.id.to_string()))).await.unwrap();
+        assert_eq!(of_creator.clips.len(), usize::from(named));
+        named
+    };
+    assert!(named(None).await && named(Some(&stranger)).await, "from sixteen everyone is told");
+    for years in [Some(15), None] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(young.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert!(!named(None).await && !named(Some(&stranger)).await, "{years:?}");
+        for viewer in [&young, &alice, &friend] {
+            assert!(named(Some(viewer)).await, "{years:?}");
+        }
+    }
+}

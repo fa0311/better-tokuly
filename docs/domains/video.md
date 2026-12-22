@@ -49,12 +49,14 @@ that `live` and `shorts` build on.
   reference parser, `@tokuly/core/video` `parseCues`), both into the same
   `CueNode` tree; any other tag is dropped and its text kept. Both start on
   the language chosen last on the device or browser, else the default track.
-- Playlists are public, unlisted or private (under 16, and without a birthdate, a
-  public playlist is kept unlisted, on creation and on every edit; playlists have no
-  followers audience, `reach::may_post_publicly`). Watch later, liked videos and
+- Playlists are public, unlisted, for followers or private. Their audience is
+  settled by the rule of videos ([Audiences](#audiences)): under 16, and without
+  a birthdate, a public or unlisted one is stored for followers. A channel's page
+  lists its public playlists, and those for followers to followers. Watch later, liked videos and
   watch history are built-in lists; history can be paused and cleared.
 - Watch parties: host-controlled synchronized playback with party chat, a
-  seat limit and guests by link. A party ends when its video's audience
+  seat limit and guests by link (a host under 16, or without a birthdate, cannot
+  let guests in: `access::settled_open`, as `allow_link`). A party ends when its video's audience
   narrows, when the host is gone, or after its lifetime.
 - Creator analytics describe an audience only above a minimum number of
   distinct viewers, so reports cannot be compared to expose one person.
@@ -79,9 +81,17 @@ block and never content of a suspended account.
 - Under 16 (and without a birthdate) nothing an owner posts is open to everyone: `PUBLIC`, `NO_FEED` and `UNLISTED`
   are stored as `FOLLOWERS` when a video, short or stream is created or its visibility changes
   (`access::settled_visibility`, by `tokuly_social::reach::may_post_publicly` and the age today), silently, so older
-  app builds keep posting; `allow_link` of a `FRIENDS` video is not turned on (`access::settled_link`). Content
+  app builds keep posting; `allow_link` of a `FRIENDS` video is not turned on (`access::settled_open`). Content
   keeps the audience it already has (an edit that resends it changes nothing); `Me.public_posting_limited` tells
   the studios, which offer no open audience. Turning 16 lifts it.
+- The same rule applies again when something goes out: a scheduled video, "publish now", an upload that becomes READY
+  (`access::visibility_at_publishing!`; the age is read before the transaction as `access::publishing_proof`, and the
+  statement compares it with the row's owner).
+- Trending, home, related and recommended channels leave out public content of an owner who may not post publicly
+  (from before the rule), asked once per batch (`access::Viewer::keep_for_everyone`). Subscribers, followers and
+  friends still get it in their own feeds, and its link keeps working.
+- While the owner is limited, a channel's `description` and `links` are empty for everyone but the owner, followers and
+  friends (`channels::to_proto`), as the profile's fields are.
 - A circle must be one of the owner's when the content is saved
   (`CIRCLE_NOT_FOUND`, `CIRCLE_REQUIRED`); a deleted circle reaches nobody.
 - Only content of unlocked owners is in search, trending, recommendations

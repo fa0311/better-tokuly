@@ -173,15 +173,23 @@ pub fn visibility(value: buffa::EnumValue<Visibility>, default: Visibility) -> A
     }
 }
 
-/// A playlist visibility as stored: PUBLIC, UNLISTED or PRIVATE (the default).
+/// A playlist visibility as stored: PUBLIC, UNLISTED, FOLLOWERS or PRIVATE (the default).
 pub fn playlist_visibility(value: buffa::EnumValue<Visibility>) -> AppResult<i32> {
     match value.as_known() {
         Some(Visibility::VISIBILITY_UNSPECIFIED) => Ok(Visibility::VISIBILITY_PRIVATE as i32),
         Some(
-            known @ (Visibility::VISIBILITY_PUBLIC | Visibility::VISIBILITY_UNLISTED | Visibility::VISIBILITY_PRIVATE),
+            known @ (Visibility::VISIBILITY_PUBLIC
+            | Visibility::VISIBILITY_UNLISTED
+            | Visibility::VISIBILITY_FOLLOWERS
+            | Visibility::VISIBILITY_PRIVATE),
         ) => Ok(known as i32),
-        _ => Err(AppError::invalid("VISIBILITY_INVALID", "playlists are public, unlisted or private")),
+        _ => Err(playlist_visibility_invalid()),
     }
+}
+
+/// Why a playlist cannot have an audience.
+pub fn playlist_visibility_invalid() -> AppError {
+    AppError::invalid("VISIBILITY_INVALID", "playlists are public, unlisted, for followers or private")
 }
 
 /// Validates chapters and returns them sorted by start. An empty list is
@@ -388,6 +396,7 @@ mod tests {
             "VISIBILITY_INVALID"
         );
         assert_eq!(playlist_visibility(Visibility::VISIBILITY_UNSPECIFIED.into()).unwrap(), 5);
+        assert_eq!(playlist_visibility(Visibility::VISIBILITY_FOLLOWERS.into()).unwrap(), 6);
         assert_eq!(
             playlist_visibility(Visibility::VISIBILITY_FRIENDS.into()).unwrap_err().reason,
             "VISIBILITY_INVALID"

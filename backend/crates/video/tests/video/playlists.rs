@@ -619,27 +619,56 @@ async fn adding_and_removing_items_in_a_loop_is_rate_limited() {
     assert!(round >= 30, "normal use is not limited (stopped at round {round})");
 }
 
+/// One rule for playlists and videos: what is open to everyone is stored for
+/// followers, when it is made and when its audience changes.
 #[tokio::test]
-async fn under_sixteen_a_public_playlist_is_kept_unlisted() {
+async fn under_sixteen_a_public_playlist_is_for_followers() {
     let ctx = start().await;
-    let owner = ctx.app.user("owner14").await;
+    let (owner, follower, stranger) =
+        (ctx.app.user("owner14").await, ctx.app.user("follower").await, ctx.app.user("stranger").await);
+    ctx.follow(&follower, &owner).await;
+    let channel = ctx.channel(&owner, "中学生").await;
+    let earlier = create(&ctx, &owner, "前から", Visibility::VISIBILITY_UNLISTED).await;
     sqlx::query("UPDATE users SET birthdate = current_date - interval '14 years' WHERE id = $1")
         .bind(owner.id)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    let list = create(&ctx, &owner, "おすすめ", Visibility::VISIBILITY_PUBLIC).await;
-    assert_eq!(list.visibility, Visibility::VISIBILITY_UNLISTED, "listed nowhere, silently");
-    let request = UpdatePlaylistRequest {
-        playlist_id: list.id.clone(),
-        visibility: Some(Visibility::VISIBILITY_PUBLIC.into()),
-        ..Default::default()
+    let update = async |list: &Playlist, visibility: Visibility, channel_id: Option<String>| {
+        let request = UpdatePlaylistRequest {
+            playlist_id: list.id.clone(),
+            visibility: Some(visibility.into()),
+            channel_id,
+            ..Default::default()
+        };
+        let updated: UpdatePlaylistResponse =
+            ctx.call(PLAYLISTS, "UpdatePlaylist", Some(&owner), &request).await.unwrap();
+        updated.playlist.as_option().unwrap().visibility
     };
-    let updated: UpdatePlaylistResponse = ctx.call(PLAYLISTS, "UpdatePlaylist", Some(&owner), &request).await.unwrap();
-    assert_eq!(updated.playlist.as_option().unwrap().visibility, Visibility::VISIBILITY_UNLISTED);
+    use Visibility::*;
+    for asked in [VISIBILITY_PUBLIC, VISIBILITY_UNLISTED] {
+        assert_eq!(create(&ctx, &owner, "おすすめ", asked).await.visibility, VISIBILITY_FOLLOWERS, "{asked:?}");
+    }
+    let list = create(&ctx, &owner, "おすすめ", VISIBILITY_PRIVATE).await;
+    assert_eq!(update(&list, VISIBILITY_PUBLIC, Some(channel.summary.id.clone())).await, VISIBILITY_FOLLOWERS);
+    // Resending the audience it has changes nothing; a new one is settled.
+    assert_eq!(update(&earlier, VISIBILITY_UNLISTED, None).await, VISIBILITY_UNLISTED);
+    assert_eq!(update(&earlier, VISIBILITY_PUBLIC, None).await, VISIBILITY_FOLLOWERS);
+
+    // Followers open it and find it on the channel's page; nobody else does.
+    assert!(get(&ctx, Some(&follower), &list.id).await.is_ok());
+    assert_eq!(get(&ctx, Some(&stranger), &list.id).await.unwrap_err().reason, "PLAYLIST_NOT_FOUND");
+    assert_eq!(get(&ctx, None, &list.short_id).await.unwrap_err().reason, "PLAYLIST_NOT_FOUND");
+    let on_page = async |viewer: Option<&TestUser>| {
+        let request = ListChannelPlaylistsRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
+        let listed: ListChannelPlaylistsResponse =
+            ctx.call(PLAYLISTS, "ListChannelPlaylists", viewer, &request).await.unwrap();
+        listed.playlists.len()
+    };
+    assert_eq!((on_page(Some(&owner)).await, on_page(Some(&follower)).await), (1, 1));
+    assert_eq!((on_page(Some(&stranger)).await, on_page(None).await), (0, 0));
+    assert!(search_docs(&ctx, &list.id).await.is_empty(), "never searchable");
+
     let adult = ctx.app.user("adult").await;
-    assert_eq!(
-        create(&ctx, &adult, "公開", Visibility::VISIBILITY_PUBLIC).await.visibility,
-        Visibility::VISIBILITY_PUBLIC
-    );
+    assert_eq!(create(&ctx, &adult, "公開", VISIBILITY_PUBLIC).await.visibility, VISIBILITY_PUBLIC);
 }

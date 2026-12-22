@@ -173,6 +173,8 @@ impl WatchPartyService for Video {
                 "the start position is outside the video"
             );
             core.cache.rate_limit(&format!("video-party-create:{user_id}"), 20, Duration::from_secs(3600)).await?;
+            // Guests are anyone with the link: not for a host under 16.
+            let allow_guests = access::settled_open(core, user_id, req.allow_guests.unwrap_or(true)).await?;
 
             let mut tx = core.db.begin().await?;
             // One at a time per host, so the limit holds.
@@ -202,7 +204,7 @@ impl WatchPartyService for Video {
                 .bind(tokuly_core::ids::random_base62(10))
                 .bind(video.id)
                 .bind(playlist_id)
-                .bind(req.allow_guests.unwrap_or(true))
+                .bind(allow_guests)
                 .bind(req.position_seconds)
                 .bind(user_id)
                 .execute(&mut *tx)
@@ -673,6 +675,11 @@ impl WatchPartyService for Video {
             let user_id = ctx.user_id()?;
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let party_id = Uuid::parse_str(request.party_id.trim()).map_err(|_| party::not_found())?;
+            // A host under 16 cannot let guests in: the party stays as it is.
+            let wanted = match request.allow_guests {
+                Some(true) => access::settled_open(core, user_id, true).await?.then_some(true),
+                asked => asked,
+            };
             let mut tx = core.db.begin().await?;
             party::lock_open(&mut tx, party_id).await?;
             let me = party::seat_in(&mut tx, core, party_id, &Caller::User(user_id))
@@ -681,7 +688,7 @@ impl WatchPartyService for Video {
             if !me.is_host() {
                 return Err(not_host());
             }
-            let changed = match request.allow_guests {
+            let changed = match wanted {
                 Some(allow_guests) => {
                     sqlx::query("UPDATE watch_parties SET allow_guests = $2 WHERE id = $1 AND allow_guests <> $2")
                         .bind(party_id)

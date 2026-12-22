@@ -2,13 +2,15 @@
 //!
 //! Every change to a pack follows the same steps: check the caller manages
 //! the pack, validate the input, then — in one transaction — lock the pack,
-//! check the editing rules against its current status, apply the change and
+//! check the editing rules against its current status (and, once it is
+//! published, that its creator may still publish to everyone), apply the change and
 //! refresh what is derived from it (cover, counts, search document).
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{events, ids::new_short_id, prelude::*};
+use tokuly_identity::age::Everyone;
 use tokuly_proto::stamp::*;
 
 use crate::{
@@ -215,9 +217,11 @@ impl StampStudioService for Stamp {
                 Some(id) => Some(Some(parse_id(id)?)),
             };
 
+            let proof = self.proof_of(pack.creator_id).await?;
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;
             access::ensure_editable(pack.status)?;
+            access::ensure_may_edit_published(&pack.facts(), proof)?;
             if let Some(Some(stamp_id)) = cover {
                 let in_pack: bool =
                     sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM stamps WHERE id = $1 AND pack_id = $2)")
@@ -299,9 +303,11 @@ impl StampStudioService for Stamp {
                 prepared.push((source, text));
             }
 
+            let proof = self.proof_of(pack.creator_id).await?;
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;
             access::ensure_can_add_stamps(pack.status, skips_review(&mut tx, &pack).await?)?;
+            access::ensure_may_edit_published(&pack.facts(), proof)?;
             ensure!(
                 pack.stamp_count as usize + prepared.len() <= MAX_STAMPS_PER_PACK,
                 precondition,
@@ -346,11 +352,13 @@ impl StampStudioService for Stamp {
             let name = req.name.as_deref().map(validate::stamp_name).transpose()?;
             let emoji = req.emoji.as_deref().map(validate::emoji).transpose()?;
             let keywords = req.keywords.as_option().map(|list| validate::keywords(&list.keywords)).transpose()?;
-            let pack_id = self.managed_stamp(&viewer, stamp_id).await?;
+            let (pack_id, creator_id) = self.managed_stamp(&viewer, stamp_id).await?;
+            let proof = self.proof_of(creator_id).await?;
 
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack_id).await?;
             access::ensure_editable(pack.status)?;
+            access::ensure_may_edit_published(&pack.facts(), proof)?;
             stamps::update_text(&mut *tx, stamp_id, name, emoji, keywords).await?;
             tx.commit().await?;
             let view = stamps::view(&self.core, Some(user_id), stamp_id).await?.ok_or_else(stamps::not_found)?;
@@ -367,7 +375,7 @@ impl StampStudioService for Stamp {
         handle(async {
             let (viewer, _) = Viewer::signed_in(&ctx)?;
             let stamp_id = parse_id(request.stamp_id)?;
-            let pack_id = self.managed_stamp(&viewer, stamp_id).await?;
+            let (pack_id, _) = self.managed_stamp(&viewer, stamp_id).await?;
 
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack_id).await?;
@@ -411,9 +419,11 @@ impl StampStudioService for Stamp {
             let pack = self.managed_pack(&viewer, request.pack_id).await?;
             let ordered_ids = request.stamp_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
 
+            let proof = self.proof_of(pack.creator_id).await?;
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;
             access::ensure_editable(pack.status)?;
+            access::ensure_may_edit_published(&pack.facts(), proof)?;
             let current: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM stamps WHERE pack_id = $1")
                 .bind(pack.id)
                 .fetch_all(&mut *tx)
@@ -510,12 +520,22 @@ impl StampStudioService for Stamp {
 }
 
 impl Stamp {
-    /// The pack of a stamp the viewer may edit. Personal stamps, and stamps
+    /// The proof that a pack's creator may publish to everyone, for
+    /// [`access::ensure_may_edit_published`]: read before the transaction (it
+    /// reads through the pool).
+    async fn proof_of(&self, creator_id: Option<Uuid>) -> AppResult<Option<Everyone>> {
+        match creator_id {
+            Some(creator_id) => tokuly_identity::age::everyone(&self.core, creator_id).await,
+            None => Ok(None),
+        }
+    }
+
+    /// The pack of a stamp the viewer may edit, and its creator. Personal stamps, and stamps
     /// of other people's packs, are `STAMP_NOT_FOUND`.
-    async fn managed_stamp(&self, viewer: &Viewer, stamp_id: Uuid) -> AppResult<Uuid> {
+    async fn managed_stamp(&self, viewer: &Viewer, stamp_id: Uuid) -> AppResult<(Uuid, Option<Uuid>)> {
         let view = stamps::view(&self.core, viewer.user_id, stamp_id).await?.ok_or_else(stamps::not_found)?;
         match (view.pack_id, view.pack()) {
-            (Some(pack_id), Some(pack)) if viewer.manages(&pack) => Ok(pack_id),
+            (Some(pack_id), Some(pack)) if viewer.manages(&pack) => Ok((pack_id, pack.creator_id)),
             _ => Err(stamps::not_found()),
         }
     }

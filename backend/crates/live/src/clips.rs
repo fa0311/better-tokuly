@@ -330,6 +330,37 @@ fn visible(viewer: &Viewer, clip: &ClipRow, source: &Source) -> bool {
     viewer.is(clip.creator_id) || viewer.is(clip.owner_id) || (source.watchable && !viewer.hides(clip.creator_id))
 }
 
+/// Of `rows`, the clips that do not name to `viewer` who cut them:
+///
+/// - one the channel's owner cut from their own channel
+///   ([`ClipRow::is_channel_clip`]) speaks as the channel;
+/// - one cut by an account that may not post publicly (under 16, or no
+///   birthdate): a clip is open to whoever may watch its source, who would
+///   otherwise learn who they are. Their friends and the channel's owner,
+///   whose upload it is, are still told.
+///
+/// Read today, so it covers the clips from before the rule.
+pub(crate) async fn unnamed(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppResult<HashSet<Uuid>> {
+    let mut unnamed: HashSet<Uuid> = HashSet::new();
+    let mut asked: Vec<&ClipRow> = Vec::new();
+    for row in rows.iter().filter(|row| !viewer.is(row.creator_id)) {
+        if row.is_channel_clip() {
+            unnamed.insert(row.id);
+        } else if !viewer.is(row.owner_id) && !viewer.is_friend_of(row.creator_id) {
+            asked.push(row);
+        }
+    }
+    if asked.is_empty() {
+        return Ok(unnamed);
+    }
+    let mut creators: Vec<Uuid> = asked.iter().map(|row| row.creator_id).collect();
+    creators.sort_unstable();
+    creators.dedup();
+    let posters = tokuly_social::reach::public_posters_among(core, &creators).await?;
+    unnamed.extend(asked.iter().filter(|row| !posters.contains(&row.creator_id)).map(|row| row.id));
+    Ok(unnamed)
+}
+
 /// Clips as `viewer` may see them, in order: clips whose source is gone or
 /// not theirs to watch are left out, and so are clips that are not READY
 /// unless they are the viewer's own. A clip plays for whoever may play its
@@ -346,6 +377,7 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
         let block = sources.playback_block(core, viewer, &source).await?;
         shown.push((row, source, block));
     }
+    let unnamed = unnamed(core, viewer, rows).await?;
     let mut creator_ids: Vec<Uuid> = shown.iter().map(|(row, _, _)| row.creator_id).collect();
     creator_ids.sort_unstable();
     creator_ids.dedup();
@@ -360,8 +392,7 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
             id: row.id.to_string(),
             short_id: row.short_id.clone(),
             title: row.title.clone(),
-            // A channel owner cutting their own channel speaks as the channel.
-            creator: (!row.is_channel_clip() || viewer.is(row.creator_id))
+            creator: (!unnamed.contains(&row.id))
                 .then(|| tokuly_identity::users::pick(&creators, row.creator_id))
                 .into(),
             channel: channels.get(&row.channel_id).cloned().into(),

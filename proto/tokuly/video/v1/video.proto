@@ -148,6 +148,8 @@ message ChannelViewerState {
 // A channel page header and about tab.
 message Channel {
   tokuly.common.v1.ChannelSummary summary = 1;
+  // The description and `links` of an owner under 16 (or without a birthdate)
+  // are empty for everyone but the owner, their followers and their friends.
   string description = 2;
   tokuly.common.v1.Image banner = 3;
   repeated ChannelLink links = 4;
@@ -1079,7 +1081,9 @@ message Playlist {
   // Empty for built-in lists (clients show a localized name).
   string title = 4;
   string description = 5;
-  // PUBLIC, UNLISTED or PRIVATE.
+  // PUBLIC, UNLISTED, FOLLOWERS (the owner's followers and friends) or
+  // PRIVATE. From an owner under 16 (or without a birthdate) PUBLIC and
+  // UNLISTED are stored as FOLLOWERS, as with videos.
   tokuly.common.v1.Visibility visibility = 6;
   // Videos in the list, including ones the caller cannot see.
   int32 item_count = 7;
@@ -1469,7 +1473,8 @@ message CreatePartyRequest {
   string video_id = 1;
   // The playlist the video is played from. Optional.
   string playlist_id = 2;
-  // Unset = guests may join.
+  // Unset = guests may join. A host under 16 (or without a birthdate) has none:
+  // stored off, silently.
   optional bool allow_guests = 3;
   // Where playback starts.
   double position_seconds = 4;
@@ -1587,6 +1592,7 @@ message RemovePartyMemberResponse {}
 
 message UpdatePartyRequest {
   string party_id = 1;
+  // Turning it on changes nothing for a host under 16 (or without a birthdate).
   optional bool allow_guests = 2;
 }
 

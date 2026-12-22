@@ -57,6 +57,15 @@ pub async fn lock(tx: &mut Transaction<'_, Postgres>, pack_id: Uuid) -> AppResul
         .ok_or_else(not_found)
 }
 
+/// Whether `creator_id` has a pack in the store.
+pub async fn has_published(core: &Core, creator_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM stamp_packs WHERE creator_id = $1 AND status = $2)")
+        .bind(creator_id)
+        .bind(crate::model::status::PUBLISHED)
+        .fetch_one(&core.db)
+        .await?)
+}
+
 /// Deletes a pack with its stamps: their uploads are released, a published
 /// pack leaves the search index, and `subject.deleted` is emitted for the
 /// pack and each stamp. The pack must be locked.

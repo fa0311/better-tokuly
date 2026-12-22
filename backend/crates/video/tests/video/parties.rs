@@ -1083,3 +1083,36 @@ async fn a_removed_account_does_not_come_back_as_a_guest() {
         "PARTY_BANNED"
     );
 }
+
+#[tokio::test]
+async fn under_sixteen_a_host_lets_no_guests_in() {
+    let ctx = start().await;
+    let (alice, young) = (ctx.app.user("alice").await, ctx.app.user("young").await);
+    let channel = ctx.channel(&alice, "ch").await;
+    let video = ctx.public_video(&alice, &channel, "ok").await;
+    let earlier = create(&ctx, &young, &video).await;
+    assert!(earlier.party.allow_guests);
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let set = async |session: &PartySession, allow: bool| {
+        let request =
+            UpdatePartyRequest { party_id: session.party.id.clone(), allow_guests: Some(allow), ..Default::default() };
+        let response: UpdatePartyResponse = ctx.call(PARTIES, "UpdateParty", Some(&young), &request).await.unwrap();
+        response.party.allow_guests
+    };
+    // Neither by default, nor asked for, nor turned on later.
+    for allow_guests in [None, Some(true)] {
+        let request = CreatePartyRequest { video_id: card(&video).id.clone(), allow_guests, ..Default::default() };
+        let made: CreatePartyResponse = ctx.call(PARTIES, "CreateParty", Some(&young), &request).await.unwrap();
+        assert!(!made.session.party.allow_guests, "{allow_guests:?}");
+        assert!(!set(&made.session, true).await);
+        let refused = try_join(&ctx, None, &made.session.party.code, "ゲスト", "").await.unwrap_err();
+        assert_eq!(refused.reason, "PARTY_GUESTS_NOT_ALLOWED");
+    }
+    // A party from before keeps its guests until they are turned off, for good.
+    assert!(set(&earlier, true).await);
+    assert!(!set(&earlier, false).await && !set(&earlier, true).await);
+}

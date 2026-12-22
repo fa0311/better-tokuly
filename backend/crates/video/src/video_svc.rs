@@ -139,7 +139,7 @@ impl VideoService for Video {
             let visibility = req.visibility.map(explicit_visibility).transpose()?;
             // As with the visibility, only a change is settled for the owner's age.
             let allow_link = match req.allow_link {
-                Some(true) if !video.allow_link => Some(access::settled_link(core, video.owner_id, true).await?),
+                Some(true) if !video.allow_link => Some(access::settled_open(core, video.owner_id, true).await?),
                 asked => asked,
             };
             let audience = requested_audience(core, &video, visibility, &req.circle_id, allow_link).await?;
@@ -247,6 +247,7 @@ impl VideoService for Video {
             let visibility = req.visibility.map(explicit_visibility).transpose()?;
             let audience = requested_audience(core, &video, visibility, &req.circle_id, None).await?;
             let publish_at = req.publish_at.as_option().map(from_ts);
+            let proof = access::publishing_proof(core, video.owner_id).await?;
 
             let mut tx = core.db.begin().await?;
             // Locked before anything is decided from it (see `update_video`).
@@ -270,7 +271,7 @@ impl VideoService for Video {
                     videos::announce_visibility_in(&mut tx, &video, &row, planned).await?;
                 }
             } else {
-                videos::request_publish_in(&mut tx, &row, publish_at).await?;
+                videos::request_publish_in(&mut tx, &row, publish_at, proof).await?;
             }
             tx.commit().await?;
             if narrowed {

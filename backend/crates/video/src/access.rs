@@ -60,6 +60,7 @@ use sqlx::{
     query::{Query, QueryAs, QueryScalar},
 };
 use tokuly_core::prelude::*;
+use tokuly_identity::age::Everyone;
 use tokuly_proto::{common::Visibility, video::PlaybackBlock};
 use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
 
@@ -180,6 +181,23 @@ macro_rules! public_video {
     };
 }
 
+/// SQL expression for the statement that publishes a row (columns `owner_id`,
+/// `visibility`): its visibility settled as [`settled_visibility`] does, at
+/// the moment of publishing. Content that waited (scheduled, processing) was
+/// settled when it was made, and may be from before the rule. `$proof` is
+/// bound to the user of the owner's `Everyone` ([`publishing_proof`]), `NULL`
+/// without one.
+#[macro_export]
+macro_rules! visibility_at_publishing {
+    ($proof:literal) => {
+        concat!(
+            "CASE WHEN visibility IN (1, 2, 3) AND owner_id IS DISTINCT FROM ",
+            $proof,
+            " THEN 6 ELSE visibility END"
+        )
+    };
+}
+
 pub(crate) use {in_feed, listed, public_video, watchable};
 
 /// Whether a visibility is open to everyone who has the link.
@@ -212,11 +230,19 @@ pub async fn settled_visibility(core: &Core, owner_id: Uuid, visibility: i32) ->
     Ok(visibility)
 }
 
-/// Whether a FRIENDS video of `owner_id` may get `allow_link` when they ask
-/// for it: that opens it to everyone who has the link, so it follows the
-/// rule of [`settled_visibility`]. Under 16 it stays with the friends.
-pub async fn settled_link(core: &Core, owner_id: Uuid, allow_link: bool) -> AppResult<bool> {
-    Ok(allow_link && tokuly_social::reach::may_post_publicly(core, owner_id).await?)
+/// A switch of `owner_id`'s that opens something to everyone who has a link,
+/// when they ask for it: `allow_link` of a FRIENDS video, the guests of a
+/// watch party. It follows the rule of [`settled_visibility`]: under 16 it is
+/// stored off.
+pub async fn settled_open(core: &Core, owner_id: Uuid, wanted: bool) -> AppResult<bool> {
+    Ok(wanted && tokuly_social::reach::may_post_publicly(core, owner_id).await?)
+}
+
+/// The proof publishing content of `owner_id` takes
+/// ([`visibility_at_publishing!`]): read it right before the transaction that
+/// publishes (it reads through the pool).
+pub async fn publishing_proof(core: &Core, owner_id: Uuid) -> AppResult<Option<Everyone>> {
+    tokuly_social::reach::everyone(core, owner_id).await
 }
 
 /// The circle stored with an audience a creator chose: for
@@ -426,6 +452,35 @@ impl Viewer {
                 !(self.doubts_lock(owner, open, copy) && locked.contains(&owner))
             });
         }
+        Ok(())
+    }
+
+    /// [`Self::drop_newly_locked`] for a listing that shows everyone what they
+    /// did not ask for (trending, recommendations, related videos, a hashtag's
+    /// page): also drops what is open to everyone of owners who may not post
+    /// publicly today (under 16, or no birthdate). What they post now is
+    /// stored for followers; this stops what was public before that rule.
+    /// Asked once per batch. Cut the page before calling this: a dropped row
+    /// must not read as the end of the listing.
+    pub async fn keep_for_everyone<R>(
+        &self,
+        core: &Core,
+        rows: &mut Vec<R>,
+        facts: impl Fn(&R) -> (Uuid, bool, bool),
+    ) -> AppResult<()> {
+        self.drop_newly_locked(core, rows, &facts).await?;
+        let mut owners: Vec<Uuid> =
+            rows.iter().map(&facts).filter(|(_, open, _)| *open).map(|(owner, _, _)| owner).collect();
+        owners.sort_unstable();
+        owners.dedup();
+        if owners.is_empty() {
+            return Ok(());
+        }
+        let posters = tokuly_social::reach::public_posters_among(core, &owners).await?;
+        rows.retain(|row| {
+            let (owner, open, _) = facts(row);
+            !open || posters.contains(&owner)
+        });
         Ok(())
     }
 

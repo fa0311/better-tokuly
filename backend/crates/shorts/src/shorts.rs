@@ -828,21 +828,25 @@ impl Shorts {
     async fn apply_ready(&self, short: &ShortRow, asset: &AssetRow, info: &VideoInfo) -> AppResult<()> {
         let core = &self.core;
         let context = listing::Context::load(core, short).await?;
+        // The audience is settled again as the short goes out.
+        let proof = tokuly_video::access::publishing_proof(core, short.owner_id).await?;
         let mut tx = core.db.begin().await?;
         // Until a cover of the creator's choosing exists, the poster stands in.
-        let updated: Option<Uuid> = sqlx::query_scalar(
+        let updated: Option<Uuid> = sqlx::query_scalar(concat!(
             "UPDATE shorts SET status = 2, processing_error = '', playback = $2, duration_seconds = $3, width = $4,
                     height = $5, published_at = now(),
-                    cover = CASE WHEN cover_asset_id IS NULL THEN $6 ELSE cover END
-             WHERE id = $1 AND status = 1
+                    cover = CASE WHEN cover_asset_id IS NULL THEN $6 ELSE cover END, visibility = ",
+            tokuly_video::visibility_at_publishing!("$7"),
+            " WHERE id = $1 AND status = 1
              RETURNING id",
-        )
+        ))
         .bind(short.id)
         .bind(&asset.video)
         .bind(info.duration_seconds)
         .bind(info.width)
         .bind(info.height)
         .bind(&asset.image)
+        .bind(proof.map(|proof| proof.user()))
         .fetch_optional(&mut *tx)
         .await?;
         if updated.is_none() {

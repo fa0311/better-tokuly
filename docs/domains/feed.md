@@ -25,7 +25,10 @@ read that decides **when it is read** what the reader may see.
    (`subject` of type user, `with_user_ids`), because its summary carries their
    name.
 4. Entries of banned or deleted accounts are not shown to others.
-5. The location of an entry everyone may see (a public note with a place tag) is
+5. While the owner is under 16 or without a birthdate, the log on their profile is
+   for friends only, `Public` entries included (`reach::public_posters_among`).
+   Nothing is removed, so it opens again from 16.
+6. The location of an entry everyone may see (a public note with a place tag) is
    shown to others only while its author is 18 or over
    (`reach::public_place_taggers_among`); without it the entry is no map story.
    Nothing is removed, so it shows again from 18.

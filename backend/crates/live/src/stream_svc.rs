@@ -258,26 +258,7 @@ impl LiveStreamService for Live {
             if !updated.is_ended() {
                 self.push_stream_updated(&updated).await;
             }
-            let (was, now) = (stream.audience(stream.owner_locked), updated.audience(updated.owner_locked));
-            if was != now {
-                // Its clips are searchable only while it is public.
-                self.reindex_clips_of_stream(updated.id).await?;
-            }
-            if access::narrower(was, now) {
-                // Whoever the new visibility leaves out stops following the stream.
-                // (Widening, or moving between the ones open to everyone, leaves nobody out.)
-                core.rt.recheck_topic(&updated.topic()).await;
-            }
-            // Narrower than before: whoever may no longer watch is cut off now, not when their token runs out.
-            if was != now && (updated.is_live() || updated.encoder_connected) {
-                let cut = async {
-                    self.access_changed(&[updated.owner_id]).await?;
-                    self.enforce_access(&updated, true).await
-                };
-                if let Err(error) = cut.await {
-                    tracing::warn!(stream_id = %updated.id, %error, "could not cut viewers after a visibility change");
-                }
-            }
+            self.after_audience_change(&stream, &updated).await?;
             ok(UpdateStreamResponse {
                 stream: Some(self.own_stream_proto(ctx.auth()?, &updated).await?).into(),
                 ..Default::default()
@@ -412,7 +393,7 @@ impl LiveStreamService for Live {
                 .fetch_all(&core.db)
                 .await?;
             let info = page.finish(&mut rows, |row| LiveCursor { viewers: row.ranked_viewer_count, id: row.id });
-            viewer.drop_newly_locked(core, &mut rows, StreamRow::lock_facts).await?;
+            viewer.keep_for_everyone(core, &mut rows, StreamRow::lock_facts).await?;
             ok(ListLiveStreamsResponse {
                 streams: streams::summaries(core, &rows).await?,
                 page: info.into(),
@@ -449,7 +430,7 @@ impl LiveStreamService for Live {
             .fetch_all(&core.db)
             .await?;
             let info = page.finish(&mut rows, |row| UpcomingCursor { at: row.scheduled_at.unwrap_or(row.created_at), id: row.id });
-            viewer.drop_newly_locked(core, &mut rows, StreamRow::lock_facts).await?;
+            viewer.keep_for_everyone(core, &mut rows, StreamRow::lock_facts).await?;
             ok(ListUpcomingStreamsResponse { streams: streams::summaries(core, &rows).await?, page: info.into(), ..Default::default() })
         })
         .await

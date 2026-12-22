@@ -6,7 +6,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::prelude::*;
 use tokuly_proto::{Timestamp, feed::*};
-use tokuly_social::graph;
+use tokuly_social::{graph, reach};
 
 use crate::{
     Feed,
@@ -223,6 +223,12 @@ impl ActivityService for Feed {
             } else {
                 AUDIENCE_PUBLIC
             };
+
+            // What an account that may not post publicly (under 16, or no
+            // birthdate) did is for its friends, whatever the entries say.
+            if least_audience == AUDIENCE_PUBLIC && !reach::may_post_publicly(&self.core, owner_id).await? {
+                return ok(ListUserActivityResponse::default());
+            }
 
             let mut query: QueryBuilder<Postgres> =
                 QueryBuilder::new(concat!("SELECT ", activity_columns!(), " FROM activities a WHERE a.user_id = "));

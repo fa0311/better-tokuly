@@ -290,3 +290,31 @@ async fn a_deletion_racing_the_hand_over_never_takes_the_new_owners_bot() {
         }
     }
 }
+
+#[tokio::test]
+async fn under_sixteen_a_bot_that_published_something_is_not_taken_over() {
+    let ctx = start().await;
+    let (owen, young) = (ctx.app.user("owen").await, ctx.app.user("young").await);
+    let (published, plain) = (create_bot(&ctx, &owen, "Artist").await, create_bot(&ctx, &owen, "Helper").await);
+    ctx.works.published.lock().push(Uuid::parse_str(&published).unwrap());
+    let aged = async |years: Option<i32>| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(young.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    // The offer says nothing about the receiver's age.
+    aged(Some(15)).await;
+    let offered = offer(&ctx, &owen, &published, &young.id.to_string()).await.unwrap();
+    for years in [Some(15), None] {
+        aged(years).await;
+        assert_eq!(accept(&ctx, &young, &offered.id).await.unwrap_err().reason, "PUBLISHING_NOT_ALLOWED", "{years:?}");
+    }
+    get_bot(&ctx, &owen, &published).await.expect("it is still the owner's");
+    let other = offer(&ctx, &owen, &plain, &young.id.to_string()).await.unwrap();
+    accept(&ctx, &young, &other.id).await.expect("one that published nothing is theirs to take");
+    aged(Some(16)).await;
+    accept(&ctx, &young, &offered.id).await.expect("from sixteen");
+}

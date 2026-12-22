@@ -20,6 +20,12 @@
 //! owner, and limited per owner. A block made after the offer ends it: the
 //! accept asks again and answers `TRANSFER_NOT_FOUND`.
 //!
+//! What a bot published under its name (stamp packs in the store, emoji in
+//! the catalogue) is its owner's to answer for, so a receiver who may not
+//! publish to everyone (under 16, or no birthdate) cannot take over a bot that
+//! has any: the accept answers `PUBLISHING_NOT_ALLOWED`. The offer does not,
+//! which would tell the offerer how old the other person is.
+//!
 //! The new owner gets what the bot received: its direct messages, inbox,
 //! notes shared with it, readable with tokens they make. The offer and the
 //! accept screens say so. (The bot's conversations are not told: the chat
@@ -174,6 +180,9 @@ impl Dev {
         if !self.identity.can_view(Some(offerer), user_id).await? {
             return Err(transfer_not_found());
         }
+        if tokuly_identity::age::everyone(&self.core, user_id).await?.is_none() && self.has_published(bot_id).await? {
+            return Err(tokuly_identity::age::publishing_not_allowed());
+        }
         let mut tx = self.core.db.begin().await?;
         // The same lock as creating a bot: the allowance cannot be raced past.
         // Everything until the commit runs on this transaction.
@@ -224,6 +233,15 @@ impl Dev {
         // Refused already (their creator is not the owner); revoked for the record and the caches.
         self.revoke_tokens_of(bot_id, "bot_transferred", None).await?;
         Ok(bot_id)
+    }
+
+    /// Whether the bot has something in public in another domain.
+    async fn has_published(&self, bot_id: Uuid) -> AppResult<bool> {
+        let works = self.public_works.read().clone();
+        match works {
+            Some(works) => works.has_published(bot_id).await,
+            None => Ok(true),
+        }
     }
 
     /// Declines (the receiver) or withdraws (the offerer) an open offer.

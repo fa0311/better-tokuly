@@ -338,3 +338,40 @@ async fn under_sixteen_a_public_short_is_posted_for_followers() {
     let back = ctx.set_visibility(&young, &earlier.id, Visibility::VISIBILITY_PUBLIC).await;
     assert_eq!(back.visibility, buffa::EnumValue::from(Visibility::VISIBILITY_FOLLOWERS));
 }
+
+/// The audience is settled when a short goes out, not when it was uploaded,
+/// and a public one from before is in no listing for everyone.
+#[tokio::test]
+async fn under_sixteen_a_waiting_short_goes_out_for_followers_and_none_is_recommended() {
+    let ctx = start().await;
+    let (young, follower, stranger) =
+        (ctx.app.user("young").await, ctx.app.user("follower").await, ctx.app.user("stranger").await);
+    ctx.follow(&follower, &young).await;
+    let channel = ctx.channel(&young, "中学生").await;
+    let tag = unique("young");
+    let earlier = ctx.short(&young, &channel, &format!("前からの公開 #{tag}")).await;
+    let asset_id = ctx.upload(&young).await;
+    ctx.set_asset_status(&asset_id, tokuly_proto::media::AssetStatus::ASSET_STATUS_PROCESSING, "").await;
+    let waiting = ctx.short_with(&young, &channel, "処理中", |request| request.asset_id = asset_id.clone()).await;
+    let recommended = async || {
+        let taste = tokuly_shorts::ranking::Taste::default();
+        let viewer = Viewer { user_id: Some(stranger.id), ..Default::default() };
+        let found = tokuly_shorts::ranking::candidates(&ctx.app.core, &viewer, &taste, &[], 10_000).await.unwrap();
+        found.iter().any(|candidate| candidate.id == id(&earlier.id))
+    };
+    assert!(recommended().await);
+    let listed = hashtag(&ctx, Some(&stranger), &tag).await;
+    aged(&ctx, &young, 15).await;
+
+    ctx.set_asset_status(&asset_id, tokuly_proto::media::AssetStatus::ASSET_STATUS_READY, "").await;
+    let ready = serde_json::json!({ "asset_id": asset_id, "owner_id": young.id, "purpose": 13, "kind": 2 });
+    ctx.deliver_event("media.asset.ready", Some(young.id), ready).await;
+    let out = ctx.get(Some(&follower), &waiting.id).await.expect("followers watch it");
+    assert_eq!(out.visibility, buffa::EnumValue::from(Visibility::VISIBILITY_FOLLOWERS));
+    assert_eq!(ctx.get(Some(&stranger), &waiting.id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+    assert!(!ctx.row(&waiting.id).await.listed);
+
+    assert!(!recommended().await);
+    assert_ne!(hashtag(&ctx, Some(&stranger), &tag).await, listed, "gone from the hashtag's page");
+    assert!(ctx.get(Some(&stranger), &earlier.id).await.is_ok(), "it keeps its audience");
+}

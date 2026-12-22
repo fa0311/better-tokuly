@@ -16,7 +16,7 @@ use sha2::{Digest as _, Sha256};
 use sqlx::PgConnection;
 use tokuly_core::outbound::Localized;
 use tokuly_core::{AppError, AppResult, events::Event};
-use tokuly_dev::{ConversationNotices, Dev, DevConfig, ImageStore, SocialGraph};
+use tokuly_dev::{ConversationNotices, Dev, DevConfig, ImageStore, PublicWorks, SocialGraph};
 use tokuly_proto::dev::*;
 use tokuly_testkit::{TestApp, TestUser};
 use tower::ServiceExt as _;
@@ -38,6 +38,7 @@ pub struct Ctx {
     pub dev: Dev,
     pub images: Arc<FakeImages>,
     pub notices: Arc<FakeNotices>,
+    pub works: Arc<FakeWorks>,
     http: axum::Router,
     ip: IpAddr,
 }
@@ -82,13 +83,15 @@ async fn start_configured(cfg: DevConfig, configure: impl FnOnce(&mut tokuly_cor
     let notices = Arc::new(FakeNotices::default());
     dev.set_conversation_notices(notices.clone());
     dev.set_social_graph(Arc::new(SocialGraphOfTests(app.core.clone())));
+    let works = Arc::new(FakeWorks::default());
+    dev.set_public_works(works.clone());
     let http = dev
         .http_routes()
         .layer(axum::middleware::from_fn_with_state(app.core.auth_layer.clone(), tokuly_core::auth::auth_middleware));
     // An address of its own per app, so per-address limits never collide across tests.
     let bytes = Uuid::new_v4().into_bytes();
     let ip = IpAddr::from([10, bytes[0], bytes[1], bytes[2].max(1)]);
-    Ctx { app, dev, images, notices, http, ip }
+    Ctx { app, dev, images, notices, works, http, ip }
 }
 
 /// The same person, calling with an API token instead of their session.
@@ -421,6 +424,19 @@ impl SocialGraph for SocialGraphOfTests {
 
     async fn bot_owner_changed(&self, bot_id: Uuid, owners: &[Uuid]) -> AppResult<()> {
         tokuly_social::graph::bot_owner_changed(&self.0, bot_id, owners).await
+    }
+}
+
+/// Stands in for the stamp and emoji domains: the accounts that published something.
+#[derive(Default)]
+pub struct FakeWorks {
+    pub published: parking_lot::Mutex<Vec<Uuid>>,
+}
+
+#[async_trait]
+impl PublicWorks for FakeWorks {
+    async fn has_published(&self, account: Uuid) -> AppResult<bool> {
+        Ok(self.published.lock().contains(&account))
     }
 }
 
