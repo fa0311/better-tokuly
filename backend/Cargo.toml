@@ -64,7 +64,8 @@ tokuly-demo = { path = "crates/demo" }
 tokuly-testkit = { path = "crates/testkit" }
 
 # ── async runtime & http ──
-tokio = { version = "1.54", features = ["full"] }
+# `full` stopped enabling `parking_lot` in 1.55: named here so the runtime keeps its locks.
+tokio = { version = "1.55", features = ["full", "parking_lot"] }
 tokio-util = { version = "0.7", features = ["rt", "io"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 futures = "0.3"
@@ -113,7 +114,7 @@ argon2 = "0.6"
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 # LiveKit's server SDK: access tokens, webhooks, the room service (and its protocol types).
 livekit-api = { version = "0.12", default-features = false, features = ["access-token", "webhooks", "services"] }
-livekit-protocol = "0.10"
+livekit-protocol = "0.13"
 # Protobuf messages (the LiveKit room service stub in the chat tests).
 prost = "0.14"
 ed25519-dalek = { version = "3", features = ["pkcs8", "pem"] }
