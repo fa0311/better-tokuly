@@ -1,4 +1,5 @@
 import { common, identity } from "@tokuly/api";
+import type { SettingsChange } from "@tokuly/core/settings";
 import { router } from "expo-router";
 import { Ban } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -55,7 +56,7 @@ export function PrivacyScreen() {
   const { colors } = useTheme();
   const { data } = useSettings();
   const changeSettings = useChangeSettings();
-  const change = (patch: Partial<identity.PrivacySettings>) => changeSettings("privacy", patch);
+  const change = (fields: SettingsChange<"privacy">) => changeSettings("privacy", fields);
   const me = useMe();
   const minor = me?.minor ?? false;
   const userId = me?.user?.id;

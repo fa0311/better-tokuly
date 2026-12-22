@@ -60,8 +60,8 @@ async fn me(app: &TestApp, user: &TestUser) -> Me {
     response.me.into_option().unwrap()
 }
 
-async fn update_privacy(app: &TestApp, user: &TestUser, privacy: PrivacySettings) -> Result<PrivacySettings, RpcError> {
-    let request = UpdateSettingsRequest { privacy: privacy.into(), ..Default::default() };
+async fn update_privacy(app: &TestApp, user: &TestUser, change: PrivacyChange) -> Result<PrivacySettings, RpcError> {
+    let request = UpdateSettingsRequest { privacy_change: change.into(), ..Default::default() };
     let response: UpdateSettingsResponse =
         app.call("tokuly.identity.v1.AccountService/UpdateSettings", Some(user), &request).await?;
     Ok(response.settings.into_option().unwrap().privacy.into_option().unwrap())
@@ -125,17 +125,16 @@ async fn the_defaults_stay_when_a_minor_comes_of_age() {
 async fn a_minor_may_choose_any_audience_and_keeps_what_was_stored() {
     let app = app().await;
     let teen = sign_up(&app, born(15)).await;
-    let p = privacy(&app, &teen).await;
-    let narrower = PrivacySettings {
-        discoverable_to: Audience::AUDIENCE_NOBODY.into(),
-        friend_requests_from: FOF.into(),
-        nearby_discoverable: true,
-        ..p.clone()
+    let narrower = PrivacyChange {
+        discoverable_to: Some(Audience::AUDIENCE_NOBODY.into()),
+        friend_requests_from: Some(FOF.into()),
+        nearby_discoverable: Some(true),
+        ..Default::default()
     };
     let saved = update_privacy(&app, &teen, narrower).await.unwrap();
     assert_eq!((saved.discoverable_to, saved.friend_requests_from), (Audience::AUDIENCE_NOBODY.into(), FOF.into()));
     assert!(saved.nearby_discoverable);
-    let wider = PrivacySettings { discoverable_to: Audience::AUDIENCE_EVERYONE.into(), ..saved };
+    let wider = PrivacyChange { discoverable_to: Some(Audience::AUDIENCE_EVERYONE.into()), ..Default::default() };
     let saved = update_privacy(&app, &teen, wider).await.unwrap();
     assert_eq!(
         saved.discoverable_to,
@@ -168,34 +167,14 @@ async fn store_privacy_from_before(app: &TestApp, user: &TestUser, edit: impl Fn
 async fn the_note_default_takes_followers() {
     let app = app().await;
     let adult = app.user("adult").await;
-    let p = privacy(&app, &adult).await;
     let saved = update_privacy(
         &app,
         &adult,
-        PrivacySettings { default_note_visibility: Visibility::VISIBILITY_FOLLOWERS.into(), ..p },
+        PrivacyChange { default_note_visibility: Some(Visibility::VISIBILITY_FOLLOWERS.into()), ..Default::default() },
     )
     .await
     .unwrap();
     assert_eq!(saved.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
-}
-
-#[tokio::test]
-async fn a_client_that_does_not_know_discoverable_to_keeps_it() {
-    let app = app().await;
-    let user = app.user("old_client").await;
-    let p = privacy(&app, &user).await;
-    update_privacy(&app, &user, PrivacySettings { discoverable_to: Audience::AUDIENCE_NOBODY.into(), ..p.clone() })
-        .await
-        .unwrap();
-    let saved = update_privacy(
-        &app,
-        &user,
-        PrivacySettings { discoverable_to: Audience::AUDIENCE_UNSPECIFIED.into(), share_battery: false, ..p },
-    )
-    .await
-    .unwrap();
-    assert_eq!(saved.discoverable_to, Audience::AUDIENCE_NOBODY);
-    assert!(!saved.share_battery);
 }
 
 #[tokio::test]
@@ -221,11 +200,11 @@ async fn a_minor_giving_the_birthdate_gets_the_defaults_for_minors_then() {
     let app = app().await;
     let old = without_birthdate(&app).await;
     // Settings chosen while the account had the defaults for adults.
-    let mut chosen = privacy(&app, &old).await;
-    chosen.share_battery = false;
-    chosen.discoverable_to = FOF.into();
-    chosen.birthday_visible_to = Audience::AUDIENCE_EVERYONE.into();
-    chosen.birthday_show_year = true;
+    let mut chosen = PrivacyChange::default();
+    chosen.share_battery = Some(false);
+    chosen.discoverable_to = Some(FOF.into());
+    chosen.birthday_visible_to = Some(Audience::AUDIENCE_EVERYONE.into());
+    chosen.birthday_show_year = Some(true);
     update_privacy(&app, &old, chosen).await.unwrap();
 
     let birthdate = born(14);
@@ -263,10 +242,10 @@ async fn a_minor_giving_the_birthdate_gets_the_defaults_for_minors_then() {
 async fn a_minor_giving_the_birthdate_keeps_what_was_narrower_than_the_defaults() {
     let app = app().await;
     let old = without_birthdate(&app).await;
-    let mut chosen = privacy(&app, &old).await;
-    chosen.discoverable_to = Audience::AUDIENCE_NOBODY.into();
-    chosen.friend_requests_from = Audience::AUDIENCE_NOBODY.into();
-    chosen.default_note_visibility = Visibility::VISIBILITY_FRIENDS.into();
+    let mut chosen = PrivacyChange::default();
+    chosen.discoverable_to = Some(Audience::AUDIENCE_NOBODY.into());
+    chosen.friend_requests_from = Some(Audience::AUDIENCE_NOBODY.into());
+    chosen.default_note_visibility = Some(Visibility::VISIBILITY_FRIENDS.into());
     update_privacy(&app, &old, chosen).await.unwrap();
 
     let response = set_birthdate(&app, &old, &born(14).to_string()).await.unwrap();
@@ -545,13 +524,8 @@ async fn a_guest_gets_no_profile_of_a_minor_or_of_an_account_strangers_cannot_fi
     assert!(profile(&minor, Some(&adult)).await.is_ok());
 
     // An adult who is found by friends of friends only is not a guest's to see either.
-    let found_by_everyone = privacy(&app, &adult).await;
-    update_privacy(
-        &app,
-        &adult,
-        PrivacySettings { discoverable_to: Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into(), ..found_by_everyone },
-    )
-    .await
-    .unwrap();
+    update_privacy(&app, &adult, PrivacyChange { discoverable_to: Some(FOF.into()), ..Default::default() })
+        .await
+        .unwrap();
     assert_eq!(profile(&adult, None).await.unwrap_err().reason, "USER_NOT_FOUND");
 }

@@ -7,11 +7,10 @@ use chrono::{DateTime, Utc};
 use rand::RngExt as _;
 use tokuly_core::events::Event;
 use tokuly_geo::{Geo, GeoConfig, math};
-use tokuly_identity::settings;
 use tokuly_proto::{
     common::LatLng,
     geo::{geo_event::Event as Push, *},
-    identity::{PrivacySettings, UpdateSettingsRequest, UpdateSettingsResponse},
+    identity::{PrivacyChange, UpdateSettingsRequest, UpdateSettingsResponse},
     social::{
         FriendSource, RemoveFriendRequest, RemoveFriendResponse, RespondFriendRequestRequest,
         RespondFriendRequestResponse, SendFriendRequestRequest, SendFriendRequestResponse, send_friend_request_request,
@@ -180,15 +179,15 @@ impl Ctx {
     }
 
     /// Changes a user's privacy settings through the identity API and delivers the resulting event.
-    pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacySettings)) {
-        let mut privacy = settings::privacy_of(&self.app.core, user.id).await.expect("privacy");
+    pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacyChange)) {
+        let mut privacy = PrivacyChange::default();
         change(&mut privacy);
         let _: UpdateSettingsResponse = self
             .app
             .call(
                 "tokuly.identity.v1.AccountService/UpdateSettings",
                 Some(user),
-                &UpdateSettingsRequest { privacy: privacy.into(), ..Default::default() },
+                &UpdateSettingsRequest { privacy_change: privacy.into(), ..Default::default() },
             )
             .await
             .expect("update settings");

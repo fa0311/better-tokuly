@@ -189,17 +189,10 @@ test("footprints someone keeps to themselves are simply not there", async ({
   const friend = await createAccount(request, "Mio");
   await befriend(request, me, friend);
   await report(request, friend, walk(somewhereInTokyo(), 600, 1));
-  // The settings group is replaced as a whole: read it, change the one field, write it back.
-  const { settings } = await rpc<{ settings: { privacy: object } }>(
-    request,
-    "tokuly.identity.v1.AccountService/GetSettings",
-    {},
-    friend,
-  );
   await rpc(
     request,
     "tokuly.identity.v1.AccountService/UpdateSettings",
-    { privacy: { ...settings.privacy, footprintsVisibleTo: "AUDIENCE_NOBODY" } },
+    { privacyChange: { footprintsVisibleTo: "AUDIENCE_NOBODY" } },
     friend,
   );
 

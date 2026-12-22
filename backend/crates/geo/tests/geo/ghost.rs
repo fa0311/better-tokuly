@@ -306,7 +306,7 @@ async fn footprints_stop_for_a_viewer_where_their_view_of_the_person_stopped() {
     ctx.befriend(&aoi, &ren).await;
     ctx.befriend(&aoi, &kai).await;
     ctx.set_privacy(&aoi, |privacy| {
-        privacy.footprints_visible_to = tokuly_proto::identity::Audience::AUDIENCE_EVERYONE.into()
+        privacy.footprints_visible_to = Some(tokuly_proto::identity::Audience::AUDIENCE_EVERYONE.into())
     })
     .await;
     // Two made-up countries far out at sea.
@@ -385,7 +385,7 @@ async fn footprints_stop_for_a_viewer_where_their_view_of_the_person_stopped() {
 
     // "Nobody" means nobody, numbers included.
     ctx.set_privacy(&aoi, |privacy| {
-        privacy.footprints_visible_to = tokuly_proto::identity::Audience::AUDIENCE_NOBODY.into()
+        privacy.footprints_visible_to = Some(tokuly_proto::identity::Audience::AUDIENCE_NOBODY.into())
     })
     .await;
     for viewer in [&ren, &kai, &stranger] {
@@ -498,7 +498,7 @@ async fn a_home_alert_stops_when_place_labels_are_no_longer_shared() {
     ctx.at(&aoi, home).await;
     assert_eq!(ctx.notifications_for(ren.id, "geo.place_alert").await.len(), 1, "it works while labels are shared");
 
-    ctx.set_privacy(&aoi, |privacy| privacy.share_place_labels = false).await;
+    ctx.set_privacy(&aoi, |privacy| privacy.share_place_labels = Some(false)).await;
     let mut rens = ctx.open_app(&ren).await;
     for spot in [away, home, away, home] {
         ctx.at(&aoi, spot).await;
@@ -678,8 +678,8 @@ async fn smaller_leaks_and_loose_ends_are_closed() {
 
     // Share links: the table holds no token, and the link shows what the privacy switches allow.
     ctx.set_privacy(&aoi, |privacy| {
-        privacy.share_battery = false;
-        privacy.share_activity = false;
+        privacy.share_battery = Some(false);
+        privacy.share_activity = Some(false);
     })
     .await;
     ctx.report(

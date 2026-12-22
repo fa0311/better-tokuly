@@ -17,16 +17,10 @@ test("a received request names the friends both know, whatever the sender shows"
     await befriend(request, teen, friend);
     await befriend(request, sender, friend);
   }
-  const { settings } = await rpc<{ settings: { privacy: Record<string, unknown> } }>(
-    request,
-    "tokuly.identity.v1.AccountService/GetSettings",
-    {},
-    sender,
-  );
   await rpc(
     request,
     "tokuly.identity.v1.AccountService/UpdateSettings",
-    { privacy: { ...settings.privacy, friendListVisibleTo: "AUDIENCE_NOBODY" } },
+    { privacyChange: { friendListVisibleTo: "AUDIENCE_NOBODY" } },
     sender,
   );
   await rpc(

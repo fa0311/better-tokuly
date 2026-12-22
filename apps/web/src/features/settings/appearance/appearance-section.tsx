@@ -1,13 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import type { identity } from "@tokuly/api";
+import type { SettingsChange } from "@tokuly/core/settings";
 import {
   ACCENTS,
   accentTokens,
   accountColors,
+  BRAND_TOKENS,
   DEFAULT_COLORS,
   isHexColor,
   overridesBrand,
-  withoutBrand,
 } from "@tokuly/core/theme";
 import { Check, ChevronRight, Paintbrush } from "lucide-react";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
@@ -21,7 +21,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useChangeSettings, useSettings } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
 import { MAX_LEVEL, setAppearance, useAppearance } from "./appearance-store";
-import { customColorsMessage } from "./colors";
 import { DopaminePreview } from "./dopamine-preview";
 import { ThemePicker } from "./theme-picker";
 
@@ -41,7 +40,7 @@ export function AppearanceSection() {
   const { theme, level } = useAppearance();
   const settings = useSettings().data?.appearance;
   const change = useChangeSettings();
-  const save = (patch: Partial<identity.AppearanceSettings>) => change("appearance", patch);
+  const save = (fields: SettingsChange<"appearance">) => change("appearance", fields);
 
   const changeTheme = (next: ThemeSetting) => {
     setAppearance({ theme: next });
@@ -98,12 +97,7 @@ export function AppearanceSection() {
               value={settings.accentColor}
               overridden={overridesBrand(accountColors(settings).custom)}
               // The brand tokens follow the new accent, also where the theme editor had changed them.
-              onChange={(accentColor) =>
-                save({
-                  accentColor,
-                  customColors: customColorsMessage(withoutBrand(accountColors(settings).custom)),
-                })
-              }
+              onChange={(accentColor) => save({ accentColor, dropCustomColors: [...BRAND_TOKENS] })}
             />
             <ThemeEditorLink />
           </Group>

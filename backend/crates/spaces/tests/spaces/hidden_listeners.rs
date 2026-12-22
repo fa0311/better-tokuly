@@ -47,7 +47,7 @@ impl World {
         let quiet = ctx.app.user("quiet").await;
         if hidden_from_start {
             for hidden in [&shy, &quiet] {
-                ctx.set_privacy(hidden, |privacy| privacy.share_online_status = false).await;
+                ctx.set_privacy(hidden, |privacy| privacy.share_online_status = Some(false)).await;
             }
         }
         let room = ctx.public_room(&host, "ひみつのラジオ").await;
@@ -303,7 +303,7 @@ async fn nothing_from_the_hidden_time_comes_out_later() {
     let host = ctx.app.user("host").await;
     let observer = ctx.app.user("observer").await;
     let shy = ctx.app.user("shy").await;
-    ctx.set_privacy(&shy, |privacy| privacy.share_online_status = false).await;
+    ctx.set_privacy(&shy, |privacy| privacy.share_online_status = Some(false)).await;
     let room = ctx.public_room(&host, "あとから").await;
     for user in [&observer, &shy] {
         ctx.join(user, &room.id).await;
@@ -313,7 +313,7 @@ async fn nothing_from_the_hidden_time_comes_out_later() {
 
     // She stops hiding: from now on she shows, but not the hand she raised
     // while hidden, nor since when she has been inside.
-    ctx.set_privacy(&shy, |privacy| privacy.share_online_status = true).await;
+    ctx.set_privacy(&shy, |privacy| privacy.share_online_status = Some(true)).await;
     let list = |filter: ParticipantFilter| ListParticipantsRequest {
         space_id: room.id.clone(),
         filter: filter.into(),
@@ -355,7 +355,7 @@ async fn nothing_from_the_hidden_time_comes_out_later() {
     );
 
     // On stage she shows from when she came up, not from when she entered.
-    ctx.set_privacy(&shy, |privacy| privacy.share_online_status = false).await;
+    ctx.set_privacy(&shy, |privacy| privacy.share_online_status = Some(false)).await;
     let before_stage = chrono::Utc::now();
     let invite = InviteToStageRequest { space_id: room.id.clone(), user_id: shy.id.to_string(), ..Default::default() };
     let _: InviteToStageResponse = ctx.call("Space", "InviteToStage", &host, &invite).await.unwrap();
@@ -440,7 +440,7 @@ async fn a_hand_raised_in_view_names_nobody_once_its_owner_hides() {
                     ctx.call("Space", "SetHandRaised", user, &hand(&world.room.id, true)).await.unwrap();
             }
             for user in [&world.shy, &world.quiet] {
-                ctx.set_privacy(user, |privacy| privacy.share_online_status = false).await;
+                ctx.set_privacy(user, |privacy| privacy.share_online_status = Some(false)).await;
             }
             let before = world.observe(&ctx).await.0;
             worlds.push((world, shy_acts, before));

@@ -144,9 +144,9 @@ async fn a_recurring_alert_on_the_friends_home_needs_their_approval() {
     // No home to watch yet — and a friend who hides place labels has none as far as others are concerned.
     assert_eq!(create_alert(&ctx, &aoi, request()).await.unwrap_err().reason, "SUBJECT_PLACE_UNAVAILABLE");
     make_home(&ctx, &ren, home).await;
-    ctx.set_privacy(&ren, |privacy| privacy.share_place_labels = false).await;
+    ctx.set_privacy(&ren, |privacy| privacy.share_place_labels = Some(false)).await;
     assert_eq!(create_alert(&ctx, &aoi, request()).await.unwrap_err().reason, "SUBJECT_PLACE_UNAVAILABLE");
-    ctx.set_privacy(&ren, |privacy| privacy.share_place_labels = true).await;
+    ctx.set_privacy(&ren, |privacy| privacy.share_place_labels = Some(true)).await;
 
     let alert = create_alert(&ctx, &aoi, request()).await.unwrap();
     assert_eq!(alert.status, AlertStatus::ALERT_STATUS_PENDING_APPROVAL);

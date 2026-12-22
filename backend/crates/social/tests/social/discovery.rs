@@ -54,10 +54,10 @@ async fn friends_of_friends_are_suggested_until_related_or_dismissed() {
     }
     ctx.befriend(&f2, &close).await;
     ctx.befriend(&f2, &dismissed).await;
-    ctx.set_privacy(&private, |p| p.discoverable_to = Audience::AUDIENCE_NOBODY.into()).await;
+    ctx.set_privacy(&private, |p| p.discoverable_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
     // Mutual friends come from the candidate's friend list: shown only when
     // that list is visible to me (friends only, the default, hides them).
-    ctx.set_privacy(&close, |p| p.friend_list_visible_to = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into()).await;
+    ctx.set_privacy(&close, |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into())).await;
     ctx.request(&me, &requested).await;
     let _: BlockUserResponse = ctx
         .friends("BlockUser", &blocker, &BlockUserRequest { user_id: me.id.to_string(), ..Default::default() })
@@ -140,7 +140,7 @@ async fn someone_found_by_friends_of_friends_only_is_suggested_only_as_one() {
     let (me, friend, stranger) =
         (ctx.app.user("me").await, ctx.app.user("friend").await, ctx.app.user("stranger").await);
     let (shy, kid) = (ctx.app.user("shy").await, ctx.app.user("kid").await);
-    ctx.set_privacy(&shy, |p| p.discoverable_to = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into()).await;
+    ctx.set_privacy(&shy, |p| p.discoverable_to = Some(Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into())).await;
     ctx.make_minor(&kid).await; // stored "everyone": adults reach them as friends of friends only
     ctx.befriend(&me, &friend).await;
     for hidden in [&shy, &kid] {
@@ -185,7 +185,7 @@ async fn contacts_match_verified_discoverable_accounts_by_email_hash() {
         ctx.app.user("unverified").await,
     );
     ctx.befriend(&me, &friend).await;
-    ctx.set_privacy(&hidden, |p| p.discoverable_to = Audience::AUDIENCE_NOBODY.into()).await;
+    ctx.set_privacy(&hidden, |p| p.discoverable_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
     sqlx::query("UPDATE users SET email_verified_at = NULL WHERE id = $1")
         .bind(unverified.id)
         .execute(&ctx.app.core.db)
@@ -502,7 +502,7 @@ async fn intro_lists_follow_friend_list_privacy() {
 
     let denied = intros_of_inviter(&stranger, PageRequest::default()).await.unwrap_err();
     assert_eq!(denied.reason, "FRIEND_LIST_PRIVATE");
-    ctx.set_privacy(&inviter, |p| p.friend_list_visible_to = Audience::AUDIENCE_EVERYONE.into()).await;
+    ctx.set_privacy(&inviter, |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_EVERYONE.into())).await;
     assert_eq!(intros_of_inviter(&stranger, PageRequest::default()).await.unwrap().total, 3);
 }
 
@@ -596,7 +596,7 @@ async fn nearby_stream_rejects_bad_input_and_opted_out_users() {
     assert_eq!(open(Some(&user), nearby_at((91.0, 0.0))).await.unwrap_err().reason, "INVALID_LOCATION");
     assert_eq!(open(None, nearby_at(somewhere())).await.unwrap_err().reason, "SIGN_IN_REQUIRED");
 
-    ctx.set_privacy(&hermit, |p| p.nearby_discoverable = false).await;
+    ctx.set_privacy(&hermit, |p| p.nearby_discoverable = Some(false)).await;
     assert_eq!(open(Some(&hermit), nearby_at(somewhere())).await.unwrap_err().reason, "NEARBY_DISCOVERY_DISABLED");
 
     // Every session is a look at a point of the client's choosing: there are
@@ -825,7 +825,7 @@ async fn switching_nearby_discovery_off_ends_the_open_session() {
     };
     let switch_off = async {
         tokio::time::sleep(Duration::from_secs(1)).await;
-        ctx.set_privacy(&alice, |p| p.nearby_discoverable = false).await;
+        ctx.set_privacy(&alice, |p| p.nearby_discoverable = Some(false)).await;
         let changed = Event {
             id: Uuid::now_v7(),
             topic: "identity.user.privacy_changed".into(),

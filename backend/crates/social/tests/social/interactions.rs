@@ -258,7 +258,7 @@ async fn strangers_bump_only_when_both_can_be_found_nearby() {
     let ctx = start().await;
     let (hermit, stranger, friend) =
         (ctx.app.user("hermit").await, ctx.app.user("stranger").await, ctx.app.user("friend").await);
-    ctx.set_privacy(&hermit, |p| p.nearby_discoverable = false).await;
+    ctx.set_privacy(&hermit, |p| p.nearby_discoverable = Some(false)).await;
     ctx.befriend(&hermit, &friend).await;
 
     // A bump tells a stranger who you are: not for someone who keeps out of
@@ -663,7 +663,7 @@ async fn map_views_count_everyone_but_name_only_those_who_share() {
     );
     ctx.befriend(&owner, &open).await;
     ctx.befriend(&owner, &shy).await;
-    ctx.set_privacy(&shy, |p| p.share_views = false).await;
+    ctx.set_privacy(&shy, |p| p.share_views = Some(false)).await;
     let view = |viewer: &TestUser| {
         let (ctx, viewer, user_id) = (&ctx, viewer.clone(), owner.id.to_string());
         async move {

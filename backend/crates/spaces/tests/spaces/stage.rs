@@ -852,7 +852,7 @@ async fn who_is_listening_is_not_for_everyone() {
     for user in [&open, &shy] {
         ctx.join(user, &room.id).await;
     }
-    ctx.set_privacy(&shy, |privacy| privacy.share_online_status = false).await;
+    ctx.set_privacy(&shy, |privacy| privacy.share_online_status = Some(false)).await;
     let list = |filter: ParticipantFilter| ListParticipantsRequest {
         space_id: room.id.clone(),
         filter: filter.into(),

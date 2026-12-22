@@ -124,12 +124,12 @@ async fn profiles_carry_footprint_numbers() {
     assert!((percent - explored).abs() < 1e-9, "{percent} vs {explored}");
     assert_eq!(numbers(Some(&aoi)).await, (percent, 1));
     ctx.set_privacy(&aoi, |privacy| {
-        privacy.footprints_visible_to = tokuly_proto::identity::Audience::AUDIENCE_EVERYONE.into()
+        privacy.footprints_visible_to = Some(tokuly_proto::identity::Audience::AUDIENCE_EVERYONE.into())
     })
     .await;
     assert_eq!(numbers(None).await, (percent, 1));
     ctx.set_privacy(&aoi, |privacy| {
-        privacy.footprints_visible_to = tokuly_proto::identity::Audience::AUDIENCE_NOBODY.into()
+        privacy.footprints_visible_to = Some(tokuly_proto::identity::Audience::AUDIENCE_NOBODY.into())
     })
     .await;
     assert_eq!(numbers(Some(&ren)).await, (0.0, 0));

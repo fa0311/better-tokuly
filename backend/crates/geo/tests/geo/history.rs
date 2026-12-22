@@ -170,7 +170,7 @@ async fn home_shows_friends_a_badge_but_never_its_name() {
     assert_eq!(seen.place_label, PlaceLabel::PLACE_LABEL_HOME);
     assert!(seen.place_name.is_empty() && seen.place_emoji.is_empty());
     // Hiding place labels hides the badge as well.
-    ctx.set_privacy(&aoi, |privacy| privacy.share_place_labels = false).await;
+    ctx.set_privacy(&aoi, |privacy| privacy.share_place_labels = Some(false)).await;
     assert_eq!(ctx.seen_by(&ren, &aoi).await.unwrap().place_label, PlaceLabel::PLACE_LABEL_UNSPECIFIED);
     // The owner sees their own place by name in their history.
     assert_eq!(visits(&ctx, &aoi).await[0].name, "世田谷のアパート");
@@ -638,7 +638,7 @@ async fn retention_deletes_raw_history_older_than_the_setting() {
         )
         .await;
     }
-    ctx.set_privacy(&aoi, |privacy| privacy.location_history_days = 1).await;
+    ctx.set_privacy(&aoi, |privacy| privacy.location_history_days = Some(1)).await;
     assert!(ctx.geo.enforce_retention().await.unwrap() >= 1);
 
     let everything =
@@ -654,7 +654,7 @@ async fn nothing_is_recorded_when_history_is_switched_off() {
     let ctx = start().await;
     let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
     ctx.befriend(&aoi, &ren).await;
-    ctx.set_privacy(&aoi, |privacy| privacy.record_history = false).await;
+    ctx.set_privacy(&aoi, |privacy| privacy.record_history = Some(false)).await;
     let from = somewhere();
     let start = minutes_ago(25);
     walk_then_stay(&ctx, &aoi, from, start).await;
@@ -679,6 +679,6 @@ async fn nothing_is_recorded_when_history_is_switched_off() {
     let bob = ctx.app.user("bob").await;
     ctx.stay(&bob, somewhere(), minutes_ago(9), seconds_ago(5)).await;
     assert!(visits(&ctx, &bob).await[0].departed_at.as_option().is_none());
-    ctx.set_privacy(&bob, |privacy| privacy.record_history = false).await;
+    ctx.set_privacy(&bob, |privacy| privacy.record_history = Some(false)).await;
     assert!(visits(&ctx, &bob).await[0].departed_at.as_option().is_some());
 }
