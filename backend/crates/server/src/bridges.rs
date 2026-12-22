@@ -445,7 +445,7 @@ impl tokuly_identity::ProfileExtension for AudienceForProfiles {
                 member_of.push(*circle);
             }
         }
-        Ok(Some(AudienceTie { tier, owner_locked, close_friend, circles: member_of }))
+        Ok(Some(AudienceTie { tier, owner_locked, close_friend, circles: member_of, ..Default::default() }))
     }
 
     async fn locked_among(&self, owners: &[Uuid]) -> AppResult<std::collections::HashSet<Uuid>> {

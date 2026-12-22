@@ -66,6 +66,12 @@ pub enum Tier {
 pub struct AudienceTie {
     pub tier: Tier,
     pub owner_locked: bool,
+    /// The owner may open nothing to everyone today (the minors' rule,
+    /// [`crate::age::Everyone`]): what they share as public reaches their
+    /// followers, as on a locked account. Read each time, so the column
+    /// defaults and what was set before the rule are covered, and nothing
+    /// stored changes when they turn 16.
+    pub owner_limited: bool,
     pub close_friend: bool,
     pub circles: Vec<Uuid>,
 }
@@ -115,7 +121,7 @@ pub fn reaches(visibility: i32, circle: Option<Uuid>, viewer: &Viewer) -> bool {
     let tied = matches!(tie.tier, Tier::Friend | Tier::Follower);
     let friend = tie.tier == Tier::Friend;
     match Visibility::from_i32(visibility) {
-        Some(Visibility::VISIBILITY_PUBLIC) => !tie.owner_locked || tied,
+        Some(Visibility::VISIBILITY_PUBLIC) => !(tie.owner_locked || tie.owner_limited) || tied,
         Some(Visibility::VISIBILITY_FOLLOWERS) => tied,
         Some(Visibility::VISIBILITY_FRIENDS) => friend,
         Some(Visibility::VISIBILITY_CLOSE_FRIENDS) => tied && tie.close_friend,
@@ -1152,8 +1158,11 @@ pub async fn search_terms(
     user_ids: &[Uuid],
     locked: &HashSet<Uuid>,
 ) -> AppResult<HashMap<Uuid, ProfileSearchTerms>> {
-    // A locked account's public fields reach only its followers and friends.
-    let user_ids: Vec<Uuid> = user_ids.iter().copied().filter(|id| !locked.contains(id)).collect();
+    // A locked account's public fields reach only its followers and
+    // friends, and so do those of an account under 16 ([`AudienceTie::owner_limited`]).
+    let limited = crate::age::limited_among(core, user_ids).await?;
+    let user_ids: Vec<Uuid> =
+        user_ids.iter().copied().filter(|id| !locked.contains(id) && !limited.contains(id)).collect();
     let user_ids = user_ids.as_slice();
     if user_ids.is_empty() {
         return Ok(HashMap::new());
@@ -1237,7 +1246,9 @@ impl Identity {
         let mut owners: Vec<Uuid> = rows.iter().map(|(user, _, _)| *user).collect();
         owners.sort_unstable();
         owners.dedup();
-        let locked = self.locked_among(&owners).await?;
+        let mut locked = self.locked_among(&owners).await?;
+        // Nor those whose public reads as followers (under 16).
+        locked.extend(crate::age::limited_among(&self.core, &owners).await?);
         let mut by_key: HashMap<String, (HashSet<Uuid>, HashMap<String, usize>)> = HashMap::new();
         for (user, key, name) in rows {
             if locked.contains(&user) {
@@ -1330,6 +1341,11 @@ mod tests {
         assert!(!reaches(0, None, &Viewer::Moderator));
         // A locked account's public parts reach followers and friends only.
         assert!(!reaches(v(VISIBILITY_PUBLIC), None, &tie(Tier::Other, true)));
+        // Under 16 public reads as followers.
+        let limited = |tier| Viewer::Audience(AudienceTie { tier, owner_limited: true, ..Default::default() });
+        assert!(!reaches(v(VISIBILITY_PUBLIC), None, &limited(Tier::Other)));
+        assert!(reaches(v(VISIBILITY_PUBLIC), None, &limited(Tier::Follower)));
+        assert!(reaches(v(VISIBILITY_PUBLIC), None, &limited(Tier::Friend)));
         assert!(reaches(v(VISIBILITY_PUBLIC), None, &tie(Tier::Follower, true)));
         // Close friends and circles: tied, and in them.
         let circle = Uuid::now_v7();

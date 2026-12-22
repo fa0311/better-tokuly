@@ -104,6 +104,16 @@ impl Ask {
         Ok((asset_id, assets::require_image_json(&self.core, asset_id, owner, IMAGE_PURPOSES).await?))
     }
 
+    /// The audience an answer of `owner` is stored with: an answer for
+    /// everyone needs the owner's proof (the minors' rule,
+    /// `reach::everyone`); without it, it is an answer for friends.
+    async fn settled_audience(&self, owner: Uuid, wanted: i16) -> AppResult<i16> {
+        if wanted == PUBLIC && tokuly_social::reach::everyone(&self.core, owner).await?.is_none() {
+            return Ok(FRIENDS);
+        }
+        Ok(wanted)
+    }
+
     /// Answers a question of `owner`'s box.
     pub(crate) async fn write_answer(
         &self,
@@ -133,7 +143,7 @@ impl Ask {
                 }
                 None => None,
             },
-            audience: audience_of(audience, Some(PUBLIC))?,
+            audience: self.settled_audience(owner, audience_of(audience, Some(PUBLIC))?).await?,
         };
         draft.check()?;
         self.limit_answers(owner).await?;
@@ -199,7 +209,8 @@ impl Ask {
                 }
             },
             audience: match request.audience {
-                Some(audience) => audience_of(audience, None)?,
+                Some(audience) => self.settled_audience(owner, audience_of(audience, None)?).await?,
+                // What was answered before keeps its audience until it is chosen again.
                 None => current.answer_audience,
             },
         };

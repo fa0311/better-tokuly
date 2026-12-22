@@ -133,6 +133,13 @@ pub async fn everyone(core: &Core, user_id: Uuid) -> AppResult<Option<Everyone>>
     Ok(Everyone::granted(user_id, band(core, user_id).await?))
 }
 
+/// Those of `user_ids` without an [`Everyone`] today: what they share as
+/// public is read as shared with their followers.
+pub async fn limited_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    let bands = bands_among(core, user_ids).await?;
+    Ok(bands.into_iter().filter(|(_, band)| !band.may_post_publicly()).map(|(id, _)| id).collect())
+}
+
 /// The [`Everyone`] of `user_id`, or `PUBLISHING_NOT_ALLOWED`: for what is
 /// offered to everyone by its nature and has no narrower form to fall back
 /// to (a stamp pack in the store, a custom emoji, a mini app), each with
