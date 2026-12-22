@@ -208,7 +208,7 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/spaces`, `/spaces/hangouts/$hangoutId` | see Live, rooms, hangouts; the gaps are in #1759 | partial |
 | `/stamps/$packId` (buying a paid pack), `/stamps/library` (favourites, ordering) | `stamps/[packId]`, `stamps/library`; none of the three (#1761) | partial |
 | `/quest/settings` | web screen | missing |
-| `/quest/showcase` | — | missing |
-| `/quest/xp` | — | missing |
-| `/quest/u/$handle` | — | missing |
+| `/quest/showcase` | `quest/showcase` | same |
+| `/quest/xp` | `quest/xp` | same |
+| `/quest/u/$handle` | `quest/u/[handle]`, from the rankings and the profile | same |
 | `/g/$handle/manage`, `/g/$handle/manage/$section` | web screen | missing |

@@ -414,6 +414,11 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w) => ({ key: w.questBadge }),
     }),
     "(app)/quest/ranking.tsx": member("_app/quest.ranking.tsx"),
+    "(app)/quest/showcase.tsx": owner("_app/quest.showcase.tsx"),
+    "(app)/quest/xp.tsx": owner("_app/quest.xp.tsx"),
+    "(app)/quest/u/[handle].tsx": member("_app/quest.u.$handle.tsx", {
+      params: (w) => ({ handle: w.friend.handle }),
+    }),
   }),
 
   ...area("wallet", {
