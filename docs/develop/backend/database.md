@@ -30,8 +30,12 @@ need by number (a test that lists `"0600"` gets `0601…` too). A number is used
 by it).
 
 A file a stable release shipped is listed in `backend/migrations/frozen.sha384` and never changes: a server
-test and every deployment's `tokuly migrate` refuse an edited one. A file not listed there may still be
-edited in place. Upgrades from alpha and beta releases are not supported.
+test and every deployment's `tokuly migrate` refuse an edited one. A file on `main` that is not listed there
+is not edited either ([`rules.md`](../../agents/rules.md#no-patchwork)): every development database has applied
+it, and sqlx refuses to start on a changed or missing file. A mistake in it is corrected by a new file. The one
+exception is a file that destroys what people wrote and is in no release: it is taken out, and the pull request
+states the one statement that removes its record (`DELETE FROM _sqlx_migrations WHERE version = <n>`). Upgrades
+from alpha and beta releases are not supported.
 
 ## After a release
 
