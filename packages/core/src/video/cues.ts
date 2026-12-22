@@ -1,5 +1,5 @@
 /// <reference path="./webvtt-parser.d.ts" />
-import { WebVTTParser } from "webvtt-parser";
+import webvtt from "webvtt-parser";
 
 /**
  * A subtitle cue's rich text, as both players draw it: `<b>`, `<i>`, `<u>`,
@@ -97,7 +97,7 @@ function nodesOf(parsed: readonly ParsedNode[]): CueNode[] {
  * rest are kept, as a browser does.
  */
 export function parseCues(text: string): Cue[] {
-  const parsed = new WebVTTParser(ENTITIES).parse(text, "metadata") as {
+  const parsed = new webvtt.WebVTTParser(ENTITIES).parse(text, "metadata") as {
     cues: { startTime: number; endTime: number; tree: { children: ParsedNode[] } }[];
   };
   return parsed.cues
