@@ -57,7 +57,7 @@ export function EarningsScreen() {
         <Available
           summary={summary.data}
           // Unread, a request could be open: nothing is asked for until it is known.
-          payouts={payouts.isSuccess ? payouts.requests : undefined}
+          payouts={payouts.data ? payouts.requests : undefined}
         />
       ) : (
         <Skeleton className="h-72 w-full" />
@@ -200,7 +200,12 @@ function Available({
         </Text>
       )}
       {asking && terms && (
-        <PayoutForm available={summary.available} terms={terms} onClose={() => setAsking(false)} />
+        <PayoutForm
+          available={summary.available}
+          terms={terms}
+          open={open}
+          onClose={() => setAsking(false)}
+        />
       )}
     </Card>
   );

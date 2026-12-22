@@ -1,6 +1,6 @@
 import { create, wallet } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { earningsPeriod, payoutBlock, payoutSteps } from "./payouts";
+import { earningsPeriod, payoutAttempt, payoutBlock, payoutSteps } from "./payouts";
 
 const { PayoutStatus } = wallet;
 const payout = (status: wallet.PayoutStatus, more: { reviewNote?: string } = {}) =>
@@ -39,6 +39,31 @@ describe("asking for a payout", () => {
   it("is closed where the server names no terms", () => {
     const none = create(wallet.GetEarningsSummaryResponseSchema, { available: 900n });
     expect(payoutBlock(none, []).canRequest).toBe(false);
+  });
+});
+
+describe("an attempt at a payout", () => {
+  const asked = {
+    coins: 500n,
+    method: wallet.PayoutMethod.BANK_TRANSFER,
+    destination: "Test Bank 001",
+    note: "",
+  };
+  let keys = 0;
+  const newKey = () => `k${++keys}`;
+
+  it("keeps its key while it asks for the same, and is another once anything changed", () => {
+    const first = payoutAttempt(undefined, asked, newKey);
+    expect(payoutAttempt(first, { ...asked }, newKey).idempotencyKey).toBe(first.idempotencyKey);
+    for (const change of [
+      { coins: 501n },
+      { method: wallet.PayoutMethod.PAYPAL },
+      { destination: "Test Bank 002" },
+      { note: "By Friday" },
+    ])
+      expect(payoutAttempt(first, { ...asked, ...change }, newKey).idempotencyKey).not.toBe(
+        first.idempotencyKey,
+      );
   });
 });
 

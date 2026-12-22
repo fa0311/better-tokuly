@@ -7,17 +7,19 @@ import {
   PAYOUT_METHOD_NAMES,
   PAYOUT_METHODS,
   PAYOUT_TEXT_MAX,
+  type PayoutAttempt,
   type PayoutMethodName,
   parseCoins,
   payoutAmountRule,
   payoutAnswered,
+  payoutAttempt,
   payoutDestinationRule,
   payoutMoney,
   payoutNoteRule,
   walletKeys,
 } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import * as v from "valibot";
@@ -26,28 +28,35 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { type Account, currentAccount } from "#/features/session/account";
 import { refusal, ruleProblem } from "#/lib/field-error";
 import { asAccount } from "./data";
+
+/** A request on its way, in the mutation cache of the account: one at a time, however often the button is tapped. */
+const sendKey = [...walletKeys.payouts, "request"] as const;
 
 type PayoutField = (typeof PAYOUT_FIELDS)[keyof typeof PAYOUT_FIELDS];
 
 /**
  * Asking for a payout, in a sheet: how much, how and where to. Amounts are checked against the
- * server's minimum and what is available as they are typed; the server has the last word. The
- * sheet is one attempt: a request sent again after a lost answer is the same request.
+ * server's minimum and what is available as they are typed; the server has the last word. A
+ * request sent again after a lost answer is the same request (`payoutAttempt`).
  */
 export function PayoutForm({
   available,
   terms,
+  open,
   onClose,
 }: {
   available: bigint;
   terms: wallet.PayoutTerms;
+  /** A request is in progress: this one after all (its answer was lost), or one made elsewhere. */
+  open: boolean;
   onClose(): void;
 }) {
   const { t, i18n } = useTranslation("wallet");
   const queryClient = useQueryClient();
-  const [idempotencyKey] = useState(randomUUID);
+  const attempt = useRef<PayoutAttempt>(undefined);
   const [amount, setAmount] = useState(available.toString());
   const [method, setMethod] = useState<PayoutMethodName>("bank");
   const [destination, setDestination] = useState("");
@@ -55,32 +64,14 @@ export function PayoutForm({
   /** What the server said no to; about no field, it stands above the button (a toast is drawn under a sheet). */
   const [refused, setRefused] = useState<{ field?: PayoutField; message: string }>();
 
-  const checked = v.safeParse(payoutAmountRule(available, terms.minCoins), amount);
-  const amountReason = checked.success ? undefined : checked.issues[0].message;
-  // The wallet's own words for what is wrong with an amount, with the numbers in them.
-  const amountProblem =
-    amountReason &&
-    (amountReason === "PAYOUT_BELOW_MINIMUM"
-      ? t("payout.form.belowMinimum", { coins: formatCoins(terms.minCoins) })
-      : amountReason === "INSUFFICIENT_EARNINGS"
-        ? t("payout.form.aboveAvailable", { coins: formatCoins(available) })
-        : t("payout.form.amountInvalid"));
-  const destinationProblem = ruleProblem(payoutDestinationRule, destination, "wallet");
-  const noteProblem = ruleProblem(payoutNoteRule, note, "wallet");
-  const refusedAt = (field: PayoutField) =>
-    refused?.field === field ? refused.message : undefined;
-  const coins = amountProblem ? 0n : (parseCoins(amount) ?? 0n);
-
   const send = useMutation({
-    mutationFn: () =>
-      asAccount((account) =>
-        account.api.service(wallet.EarningsService).requestPayout({
-          coins,
-          method: PAYOUT_METHODS[method],
-          destination: destination.trim(),
-          note: note.trim(),
-          idempotencyKey,
-        }),
+    mutationKey: sendKey,
+    // Offline it fails at once and says so: a payout never waits for the network to be sent later.
+    networkMode: "always",
+    mutationFn: ({ request, owner }: { request: PayoutAttempt; owner: Account | null }) =>
+      asAccount(
+        (account) => account.api.service(wallet.EarningsService).requestPayout(request),
+        owner,
       ),
     onMutate: () => setRefused(undefined),
     onSuccess: (answer) => {
@@ -96,6 +87,40 @@ export function PayoutForm({
       void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
     },
   });
+
+  const checked = v.safeParse(payoutAmountRule(available, terms.minCoins), amount);
+  // Once a request holds the coins (the push may come before the answer), what is left says
+  // nothing about this amount.
+  const amountReason =
+    checked.success || send.isPending || open ? undefined : checked.issues[0].message;
+  // The wallet's own words for what is wrong with an amount, with the numbers in them.
+  const amountProblem =
+    amountReason &&
+    (amountReason === "PAYOUT_BELOW_MINIMUM"
+      ? t("payout.form.belowMinimum", { coins: formatCoins(terms.minCoins) })
+      : amountReason === "INSUFFICIENT_EARNINGS"
+        ? t("payout.form.aboveAvailable", { coins: formatCoins(available) })
+        : t("payout.form.amountInvalid"));
+  const destinationProblem = ruleProblem(payoutDestinationRule, destination, "wallet");
+  const noteProblem = ruleProblem(payoutNoteRule, note, "wallet");
+  const refusedAt = (field: PayoutField) =>
+    refused?.field === field ? refused.message : undefined;
+  const coins = amountProblem ? 0n : (parseCoins(amount) ?? 0n);
+  /** What stands in the way and is about no field. */
+  const blocked = open ? t("earnings.blockedOpen") : refused?.field ? undefined : refused?.message;
+
+  const submit = () => {
+    if (queryClient.isMutating({ mutationKey: sendKey }) > 0) return;
+    const asked = {
+      coins,
+      method: PAYOUT_METHODS[method],
+      destination: destination.trim(),
+      note: note.trim(),
+    };
+    attempt.current = payoutAttempt(attempt.current, asked, randomUUID);
+    send.mutate({ request: attempt.current, owner: currentAccount() });
+  };
+  // What is typed while a request is on its way would be gone with the form: the fields wait for the answer.
   const typed = (field: PayoutField, set: (text: string) => void) => (text: string) => {
     if (refused?.field === field) setRefused(undefined);
     set(text);
@@ -116,6 +141,7 @@ export function PayoutForm({
         <View className="gap-2">
           <TextField
             testID="payout-amount"
+            editable={!send.isPending}
             label={t("payout.form.amount")}
             value={amount}
             onChangeText={typed("amount", setAmount)}
@@ -158,6 +184,7 @@ export function PayoutForm({
         </Field>
         <TextField
           testID="payout-destination"
+          editable={!send.isPending}
           label={t("payout.form.destination")}
           placeholder={t(`payout.form.destinationPlaceholder.${method}`)}
           value={destination}
@@ -171,6 +198,7 @@ export function PayoutForm({
         />
         <TextField
           testID="payout-note"
+          editable={!send.isPending}
           label={t("payout.form.note")}
           placeholder={t("payout.form.notePlaceholder")}
           value={note}
@@ -179,21 +207,21 @@ export function PayoutForm({
           maxLength={PAYOUT_TEXT_MAX}
           error={noteProblem ?? refusedAt("note")}
         />
-        {refused && !refused.field && (
+        {blocked && !send.isPending && (
           <Text
             testID="payout-refused"
             accessibilityLiveRegion="polite"
             className="text-center text-sm font-bold text-danger"
           >
-            {refused.message}
+            {blocked}
           </Text>
         )}
         <Button
           testID="payout-send"
           block
-          disabled={Boolean(amountProblem || destinationProblem || noteProblem)}
+          disabled={Boolean(open || amountProblem || destinationProblem || noteProblem)}
           loading={send.isPending}
-          onPress={() => send.mutate()}
+          onPress={submit}
         >
           {t("payout.form.submit")}
         </Button>

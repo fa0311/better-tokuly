@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
 import {
   formatCoins,
@@ -7,10 +7,12 @@ import {
   payoutStatusKey,
   walletKeys,
 } from "@tokuly/core/wallet";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
+import { type Account, currentAccount } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asAccount } from "./data";
@@ -59,14 +61,25 @@ export function PayoutAmount({
   );
 }
 
-/** Withdrawing one's own request that waits for review, after a question; the coins return to the earnings. */
+/**
+ * Withdrawing one's own request that waits for review, after a question; the coins return to the
+ * earnings. It is asked and sent once at a time, on however many screens the request is shown (the
+ * withdrawal is found in the account's mutation cache), and only as the account that was asked.
+ */
 export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined) {
   const { t } = useTranslation("wallet");
   const queryClient = useQueryClient();
+  const mutationKey = [...walletKeys.payout(payout?.id ?? ""), "cancel"];
+  const pending = useIsMutating({ mutationKey }) > 0;
+  const asking = useRef(false);
   const cancel = useMutation({
-    mutationFn: (payoutId: string) =>
-      asAccount((account) =>
-        account.api.service(wallet.EarningsService).cancelPayoutRequest({ payoutId }),
+    mutationKey,
+    // Offline it fails at once and says so, instead of being sent whenever the network is back.
+    networkMode: "always",
+    mutationFn: ({ payoutId, owner }: { payoutId: string; owner: Account | null }) =>
+      asAccount(
+        (account) => account.api.service(wallet.EarningsService).cancelPayoutRequest({ payoutId }),
+        owner,
       ),
     onSuccess: (answer) => {
       if (!answer) return;
@@ -75,20 +88,23 @@ export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined)
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "wallet" }));
-      // Most likely reviewed a moment ago: show what it became.
+      // Reviewed a moment ago, or withdrawn and the answer lost: show what it became.
       void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
+      void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
     },
   });
-  return {
-    pending: cancel.isPending,
-    ask: () =>
-      payout &&
-      void confirm({
-        title: t("payout.cancelConfirm.title"),
-        description: t("payout.cancelConfirm.body", { coins: formatCoins(payout.coins) }),
-        confirmLabel: t("payout.cancelConfirm.confirm"),
-        danger: true,
-        onConfirm: () => cancel.mutate(payout.id),
-      }),
+  const ask = async () => {
+    if (!payout || asking.current || queryClient.isMutating({ mutationKey }) > 0) return;
+    const owner = currentAccount();
+    asking.current = true;
+    const yes = await confirm({
+      title: t("payout.cancelConfirm.title"),
+      description: t("payout.cancelConfirm.body", { coins: formatCoins(payout.coins) }),
+      confirmLabel: t("payout.cancelConfirm.confirm"),
+      danger: true,
+    });
+    asking.current = false;
+    if (yes) cancel.mutate({ payoutId: payout.id, owner });
   };
+  return { pending, ask: () => void ask() };
 }

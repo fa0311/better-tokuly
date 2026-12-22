@@ -78,6 +78,36 @@ export function payoutMethodKey(method: wallet.PayoutMethod): string {
   return `payout.method.${name ?? "unknown"}`;
 }
 
+/** What a payout request asks for, as it is sent. */
+export interface PayoutAsked {
+  coins: bigint;
+  method: wallet.PayoutMethod;
+  destination: string;
+  note: string;
+}
+/** One attempt at a payout: what it asks for, under one idempotency key however often it is sent. */
+export type PayoutAttempt = PayoutAsked & { idempotencyKey: string };
+
+/**
+ * The attempt `asked` belongs to: `last` again while the form says the same (its answer may have
+ * been lost), a new one once anything in it changed. Under the old key the server would answer a
+ * changed request with the one it already has, or refuse the key as used; under a new one it says
+ * that a request is open.
+ */
+export function payoutAttempt(
+  last: PayoutAttempt | undefined,
+  asked: PayoutAsked,
+  newKey: () => string,
+): PayoutAttempt {
+  const same =
+    last &&
+    last.coins === asked.coins &&
+    last.method === asked.method &&
+    last.destination === asked.destination &&
+    last.note === asked.note;
+  return same ? last : { ...asked, idempotencyKey: newKey() };
+}
+
 /** Which field of the request form a refusal of the server belongs under. */
 export const PAYOUT_FIELDS = {
   AMOUNT_INVALID: "amount",
