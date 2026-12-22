@@ -13,7 +13,10 @@ community's own safety tools. Discovery by category, tag, trend, and from friend
 
 - **Visibility.** Public: anyone reads and joins. Restricted: anyone sees the front page; joining takes the staff's
   approval or an invite (link, QR, code). Hidden: exists only for its members; invite only. Under 16 (and without a
-  birthdate, `reach::may_post_publicly`) an owner's community is stored hidden, on creation and on every edit; a
+  birthdate, `reach::may_post_publicly`) an owner's community is stored hidden, on creation and on every edit
+  (`UpdateCommunity`, whoever of the staff makes it and whatever it changes: the profile, handle, pictures, rules,
+  questions, switches). Safety settings, slow mode, channels, members, posts and a picture taken down are not edits of
+  the community and leave its visibility alone. A
   community opened before keeps its visibility until edited, and the directory, trending and school communities leave
   it out (`reach::retain_public_posters`; popular tags still count it). A listed community is not handed to such a member
   (`NEW_OWNER_NOT_ALLOWED`, `may_own_listed`); when it passes to one because its owner's account is deleted, it

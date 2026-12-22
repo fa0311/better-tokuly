@@ -354,8 +354,11 @@ impl Community {
         let visibility_changed = edit.visibility.is_some_and(|v| v != current.visibility);
         let rules = edit.rules.as_ref().map(to_json).transpose()?;
         self.limit("community-edit", actor, 30, Duration::from_secs(3600)).await?;
-        if visibility_changed {
+        if visibility_changed && settled == asked {
             // Every change walks all the threads of the community (search).
+            // One the owner's limit makes is not counted: it happens once (the
+            // community cannot be opened again), and a refusal would keep the
+            // community listed and block the edit of something else.
             self.limit("visibility", current.id, 4, Duration::from_secs(24 * 3600)).await?;
         }
 
