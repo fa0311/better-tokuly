@@ -27,7 +27,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/security/device` | `settings/device-login` | same |
 | `/settings/privacy` | `settings/privacy` | same |
 | `/settings/privacy/blocked` | `settings/blocked` | same |
-| `/settings/appearance` | — | missing |
+| `/settings/appearance` | `settings/appearance`: theme, accent, map style, distance unit, vibration, the theme editor as a web screen; not the ドパガキ度 (the app has no animations it would govern yet), nor sound effects and autoplay (nothing sounds or plays by itself, on the web either) | partial |
 | `/settings/appearance/theme` | — | web only |
 | `/settings/connections` | `settings/connections` | same |
 | `/settings/connections/callback/$provider` | `settings/connection-callback` | same |

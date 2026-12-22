@@ -6,6 +6,7 @@ export default [
   { path: /^\/settings\/profile$/, screen: () => "/settings/profile" },
   { path: /^\/settings\/account$/, screen: () => "/settings/account" },
   { path: /^\/settings\/privacy$/, screen: () => "/settings/privacy" },
+  { path: /^\/settings\/appearance$/, screen: () => "/settings/appearance" },
   { path: /^\/settings\/data$/, screen: () => "/settings/data" },
   { path: /^\/settings\/security$/, screen: () => "/settings/security" },
   { path: /^\/settings\/security\/log$/, screen: () => "/settings/security-log" },

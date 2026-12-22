@@ -7,6 +7,7 @@ import {
   FileText,
   Link2,
   LockKeyhole,
+  Paintbrush,
   Scale,
   ShieldCheck,
   ShieldHalf,
@@ -52,6 +53,15 @@ export default [
     label: () => i18n.t("settings:sections.security.title"),
     hint: () => i18n.t("settings:sections.security.hint"),
     onPress: () => router.push("/settings/security"),
+  },
+  {
+    id: "appearance",
+    group: "appearance",
+    order: 10,
+    icon: Paintbrush,
+    label: () => i18n.t("settings:sections.appearance.title"),
+    hint: () => i18n.t("mobile:appearance.hint"),
+    onPress: () => router.push("/settings/appearance"),
   },
   {
     id: "data",

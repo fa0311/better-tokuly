@@ -510,6 +510,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/settings/totp.tsx": owner(undefined, { secure: true }),
     "(app)/settings/privacy.tsx": owner("_app/settings.privacy.index.tsx"),
     "(app)/settings/blocked.tsx": owner("_app/settings.privacy.blocked.tsx"),
+    "(app)/settings/appearance.tsx": owner("_app/settings.appearance.index.tsx"),
     "(app)/settings/data.tsx": owner("_app/settings.data.tsx"),
     "(app)/settings/notes.tsx": owner("_app/settings.notes.tsx"),
     "(app)/settings/reactions.tsx": owner("_app/settings.reactions.tsx"),
@@ -520,8 +521,8 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/share.tsx": member("_app/share-in.tsx", {
       note: "opened without anything shared: the chooser the system's share sheet lands on",
     }),
-    "(app)/web.tsx": member("_app/settings.appearance.index.tsx", {
-      search: () => `path=${encodeURIComponent("/settings/appearance")}`,
+    "(app)/web.tsx": member("_app/settings.appearance.theme.tsx", {
+      search: () => `path=${encodeURIComponent("/settings/appearance/theme")}`,
       note: "a page only the web has, in the app's web screen",
     }),
   }),

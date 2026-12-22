@@ -90,6 +90,12 @@ export default {
         "Off: your contacts are not sent again, and the people found through them leave your suggestions.",
     },
   },
+  appearance: {
+    hint: "Theme, colours, map and vibration",
+    hapticsHint: "A little buzz when you move or swipe something",
+    themeEditor: "Theme editor",
+    themeEditorHint: "Change the colours of backgrounds, text and buttons. Opens on the web",
+  },
   settings: {
     licenses: "Open-source licences",
     terms: "Terms of Service",

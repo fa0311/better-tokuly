@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Code, ExternalLink, Paintbrush, Sparkles } from "lucide-react-native";
+import { Code, ExternalLink, Sparkles } from "lucide-react-native";
 import i18n from "#/lib/i18n";
 import type { SettingsRow } from "#/seams/settings";
 import { webScreenHref } from "./handoff";
@@ -11,15 +11,6 @@ const onWeb = (path: string) => () => router.push(webScreenHref(path) as never);
  * leaves once the app has its own screen.
  */
 export default [
-  {
-    id: "appearance",
-    group: "appearance",
-    order: 10,
-    icon: Paintbrush,
-    label: () => i18n.t("settings:sections.appearance.title"),
-    hint: () => i18n.t("settings:sections.appearance.hint"),
-    onPress: onWeb("/settings/appearance"),
-  },
   {
     id: "features",
     group: "features",

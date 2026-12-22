@@ -25,7 +25,13 @@ async function open(element: ReactElement, service: Record<string, jest.Mock>) {
   jest
     .mocked(currentAccount)
     .mockReturnValue({ sessionId: "here", userId: "u1", api: object as never });
-  await render(<QueryClientProvider client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}>{element}</QueryClientProvider>);
+  await render(
+    <QueryClientProvider
+      client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      {element}
+    </QueryClientProvider>,
+  );
 }
 
 const event = (id: string, type: string) =>

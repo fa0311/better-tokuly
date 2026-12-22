@@ -209,6 +209,7 @@ describe("the features on the seams", () => {
       "school/timetable",
       "search",
       "settings/account",
+      "settings/appearance",
       "settings/blocked",
       "settings/connection-callback",
       "settings/connections",

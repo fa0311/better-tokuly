@@ -1,7 +1,9 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import "#/lib/i18n";
+import { testQueryClient } from "#/testing/query";
 import { Button } from "../button";
 import { Card } from "../card";
 import { FullScreenModal } from "../full-screen-modal";
@@ -12,6 +14,11 @@ import { moved, Sortable } from "../sortable";
 import { SwipeableRow } from "../swipeable-row";
 import { TabPages, TabSwipe, Tabs, useIsCurrentPage } from "../tabs";
 import { Field } from "../text-field";
+
+/** The account's cache around a primitive that asks for its settings. */
+const Account = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={testQueryClient()}>{children}</QueryClientProvider>
+);
 
 const START = "はじめる";
 
@@ -159,6 +166,7 @@ describe("SwipeableRow", () => {
       >
         <Text>お知らせ</Text>
       </SwipeableRow>,
+      { wrapper: Account },
     );
     const actionable = screen.getByTestId("row");
     expect(actionable.props.accessibilityActions).toEqual([
@@ -175,6 +183,7 @@ describe("SwipeableRow", () => {
       <SwipeableRow testID="row" right={{ key: "delete", label: "削除", onPress: () => {} }}>
         <Text>下書き</Text>
       </SwipeableRow>,
+      { wrapper: Account },
     );
     const actionable = screen.getByTestId("row");
     expect(actionable.props.accessibilityActions).toEqual([{ name: "delete", label: "削除" }]);
@@ -190,6 +199,7 @@ describe("Sortable", () => {
       <Sortable testID="list" items={items} getKey={(item) => item} onReorder={onReorder}>
         {(item) => <Text>{item}</Text>}
       </Sortable>,
+      { wrapper: Account },
     );
     const names = (key: string) =>
       screen
@@ -209,6 +219,7 @@ describe("Sortable", () => {
       <Sortable testID="list" items={items} getKey={(item) => item} onReorder={() => {}} disabled>
         {(item) => <Text>{item}</Text>}
       </Sortable>,
+      { wrapper: Account },
     );
     expect(screen.getByTestId("list-い").props.accessibilityActions).toEqual([]);
   });

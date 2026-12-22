@@ -20,6 +20,10 @@ export default [
     options: () => ({ title: i18n.t("settings:privacy.blocked.title") }),
   },
   {
+    name: "settings/appearance",
+    options: () => ({ title: i18n.t("settings:sections.appearance.title") }),
+  },
+  {
     name: "settings/data",
     options: () => ({ title: i18n.t("settings:sections.data.title") }),
   },
