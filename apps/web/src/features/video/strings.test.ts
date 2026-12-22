@@ -41,13 +41,16 @@ function sourceFiles(directory: string): string[] {
  * Keys a feature's code asks for: the first argument of a literal `t("...")`
  * and every other string literal shaped like a dotted key of the namespace
  * (the branches of `t(open ? "a.b" : "a.c")`, keys kept in tables). Keys
- * built with template strings are not seen.
+ * built with template strings are not seen. A file that reads only other
+ * namespaces (`useTranslation("common")`) asks for their keys, not these.
  */
-function usedKeys(directory: string, strings: Strings): string[] {
+function usedKeys(directory: string, namespace: string, strings: Strings): string[] {
   const groups = new Set(Object.keys(strings));
   const used = new Set<string>();
   for (const file of sourceFiles(directory)) {
     const source = readFileSync(file, "utf8");
+    const read = [...source.matchAll(/\buseTranslation\(\s*"(\w+)"/g)].map((match) => match[1]);
+    if (read.length > 0 && !read.includes(namespace)) continue;
     for (const match of source.matchAll(/\bt\(\s*"([A-Za-z0-9_.]+)"/g))
       used.add(match[1] as string);
     for (const match of source.matchAll(/"([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)"/g)) {
@@ -61,7 +64,7 @@ function usedKeys(directory: string, strings: Strings): string[] {
 describe.each([
   ["video", jaVideo as Strings, enVideo as Strings, "src/features/video"],
   ["comments", jaComments as Strings, enComments as Strings, "src/features/comments"],
-])("%s strings", (_namespace, ja, en, directory) => {
+])("%s strings", (namespace, ja, en, directory) => {
   it("have the same keys in Japanese and English", () => {
     expect(keysOf(en).sort()).toEqual(keysOf(ja).sort());
   });
@@ -77,6 +80,6 @@ describe.each([
       keysOf(ja).map((key) => key.replace(/_(zero|one|two|few|many|other)$/, "")),
     );
     const known = (key: string) => defined.has(key) || keysOf(ja).includes(key);
-    expect(usedKeys(directory, ja).filter((key) => !known(key))).toEqual([]);
+    expect(usedKeys(directory, namespace, ja).filter((key) => !known(key))).toEqual([]);
   });
 });
