@@ -6,7 +6,7 @@
 //! (and pushed to the stream's viewers while it is on air), likes of a clip
 //! in `live_clips.like_count`. Chat messages take no likes or comments;
 //! they resolve so that they can be reported.
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -125,6 +125,10 @@ impl SubjectResolver for ClipSubjects {
             interactions_enabled: clip.is_ready(),
             own_replies: false,
         }))
+    }
+
+    async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        clips::open_among(&self.core, ids).await
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

@@ -297,6 +297,13 @@ impl ChannelService for Video {
             let core = &self.core;
             let viewer = Viewer::load(core, ctx.maybe_user_id()?).await?;
             let channel = channels::find_visible(core, &viewer, request.channel_id).await?;
+            // A closed owner's page has no sections for a stranger, playlists included.
+            if channels::shut_for(core, &viewer, channel.owner_id).await? {
+                return ok(GetChannelPageResponse {
+                    channel: channels::to_proto(core, &viewer, &channel).await?.into(),
+                    ..Default::default()
+                });
+            }
             let mut sections = Vec::new();
             let mut video_section = |kind: ChannelSectionKind, videos: Vec<VideoSummary>| {
                 if !videos.is_empty() {

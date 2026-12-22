@@ -1498,6 +1498,7 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
         ..Default::default()
     };
     let short = ctx.create(&alice, &request).await.unwrap();
+    let sound_id = short.sound.as_option().expect("its own sound").id.clone();
     let other = ctx.short(&alice, &channel, "自分の動画").await;
     ctx.shorts.set_clip_directory(Arc::new(ClosedClip { clip, reached: vec![follower.id] }));
 
@@ -1515,5 +1516,22 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
         let grid: ListChannelShortsResponse = ctx.call(DISCOVERY, "ListChannelShorts", viewer, &request).await.unwrap();
         assert_eq!(grid.shorts.iter().any(|listed| listed.id == short.id), reached);
         assert!(grid.shorts.iter().any(|listed| listed.id == other.id), "her own footage follows nothing");
+        // Its sound leads no way back to it, and nothing can be done with it.
+        let request = GetSoundRequest { sound_id: sound_id.clone(), ..Default::default() };
+        let sound: GetSoundResponse = ctx.call(DISCOVERY, "GetSound", viewer, &request).await.unwrap();
+        let sound = sound.sound.as_option().unwrap();
+        assert_eq!(
+            (!sound.origin_short_id.is_empty(), sound.channel.is_set(), sound.cover.is_set(), sound.reusable),
+            (reached, reached, reached, reached)
+        );
+        if let Some(viewer) = viewer {
+            let save = SaveShortRequest { short_id: short.id.clone(), ..Default::default() };
+            let saved = ctx.call::<_, SaveShortResponse>(SHORTS, "SaveShort", Some(viewer), &save).await;
+            assert_eq!(saved.map_err(|error| error.reason).err().as_deref(), (!reached).then_some("SHORT_NOT_FOUND"));
+        }
     }
+    // What search asks for a page of hits.
+    let ids = [id(&short.id), id(&other.id), Uuid::now_v7()];
+    let open = ctx.app.core.subjects.open_among(SubjectType::SUBJECT_TYPE_SHORT, &ids).await.unwrap();
+    assert_eq!(open, HashSet::from([id(&other.id)]));
 }

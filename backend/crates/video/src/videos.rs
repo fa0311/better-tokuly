@@ -268,6 +268,20 @@ pub async fn find_by_id(core: &Core, video_id: Uuid) -> AppResult<Option<VideoRo
     find(core, &Ref::Id(video_id)).await
 }
 
+/// The videos with the given IDs, whatever their state, keyed by ID.
+/// Unknown IDs are absent.
+pub async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, VideoRow>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<VideoRow> =
+        sqlx::query_as(concat!("SELECT ", video_columns!(), " FROM videos v WHERE v.id = ANY($1)"))
+            .bind(ids)
+            .fetch_all(&core.db)
+            .await?;
+    Ok(rows.into_iter().map(|row| (row.id, row)).collect())
+}
+
 /// A video by what clients send as `video_id`. A malformed reference names
 /// no video.
 pub async fn find_ref(core: &Core, reference: &str) -> AppResult<Option<VideoRow>> {

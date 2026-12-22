@@ -303,6 +303,22 @@ pub async fn find_by_id(core: &Core, stream_id: Uuid) -> AppResult<Option<Stream
     find(core, &Ref::Id(stream_id)).await
 }
 
+/// The streams with the given IDs that were not deleted, keyed by ID.
+pub async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, StreamRow>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<StreamRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        stream_columns!(),
+        " FROM live_streams s WHERE s.id = ANY($1) AND s.deleted_at IS NULL"
+    ))
+    .bind(ids)
+    .fetch_all(&core.db)
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.id, row)).collect())
+}
+
 /// A stream by what clients send as `stream_id`. A malformed reference
 /// names no stream.
 pub async fn find_ref(core: &Core, reference: &str) -> AppResult<Option<StreamRow>> {

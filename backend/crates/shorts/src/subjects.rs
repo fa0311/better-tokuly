@@ -10,7 +10,7 @@
 //! domain's events, once per account (`workers`). Saves and shares are
 //! this domain's own ([`crate::library`]); engagement's bookmark and share
 //! counters for shorts are ignored.
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -23,7 +23,6 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Clips,
     access::{self, Viewer},
-    hydrate,
     shorts::{self, ShortRow, short_columns},
     signals,
 };
@@ -46,9 +45,7 @@ impl SubjectResolver for ShortSubjects {
         let Some(short) = shorts::find_ref(&self.core, id).await? else { return Ok(None) };
         let viewer = Viewer::load(&self.core, viewer).await?;
         let clips = self.clips.read().clone();
-        let watchable = shorts::can_watch_now(&self.core, &viewer, &short).await?
-            && (viewer.is(short.owner_id)
-                || hydrate::closed_clips(clips.as_deref(), &viewer, std::iter::once(&short)).await?.is_empty());
+        let watchable = shorts::can_watch_now(&self.core, clips.as_deref(), &viewer, &short).await?;
         // Someone who was notified of a mention in this short can always
         // point at it (to report it), whatever its owner did with it
         // since: made it private, took the mention out, deleted it.
@@ -68,6 +65,11 @@ impl SubjectResolver for ShortSubjects {
             interactions_enabled: watchable && short.comments_enabled && short.is_published(),
             own_replies: false,
         }))
+    }
+
+    async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let clips = self.clips.read().clone();
+        shorts::open_among(&self.core, clips.as_deref(), ids).await
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

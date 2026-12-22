@@ -85,8 +85,9 @@ block and never content of a suspended account.
   page, and only about what a viewer reaches as anyone would: a tie to the owner answers without it. The lock is also
   copied to the rows (`owner_locked`) for the SQL of listings; the owner's limit is stored nowhere, so content from
   before the rule opens again by itself with a birthdate or at 16. Listings, single reads by ID or link, the
-  channel's page and trailer, playlists, link cards and share pages (the subject resolver), announcements to
-  subscribers, clips and shorts posted from clips all follow it.
+  channel's page and its sections, playlists, link cards and share pages (the subject resolver), announcements to
+  subscribers, clips and shorts posted from clips all follow it. A notification delivered while the content was open
+  stays in the inbox (a lock withdraws it, by its event); it opens nothing.
 - Under 16 (and without a birthdate) nothing an owner posts is open to everyone: `PUBLIC`, `NO_FEED` and `UNLISTED`
   are stored as `FOLLOWERS` when a video, short or stream is created or its visibility changes
   (`access::settled_visibility`, by `tokuly_social::reach::may_post_publicly` and the age today), silently, so older

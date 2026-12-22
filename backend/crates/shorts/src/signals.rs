@@ -47,6 +47,7 @@ use crate::{
     Shorts,
     access::{self, Viewer},
     events::{SHORT_VIEWED, ShortViewed},
+    hydrate,
     shorts::{self, ShortRow},
     text,
 };
@@ -402,6 +403,12 @@ impl Shorts {
             .filter(|report| report.short.is_published() && access::can_watch(viewer, &report.short.facts()))
             .collect();
         viewer.drop_closed(core, &mut reports, |report| report.short.lock_facts()).await?;
+        let clips = self.clip_directory();
+        let closed =
+            hydrate::closed_clips(clips.as_deref(), viewer, reports.iter().map(|report| &report.short)).await?;
+        reports.retain(|report| {
+            viewer.is(report.short.owner_id) || !report.short.clip_played().is_some_and(|clip| closed.contains(&clip))
+        });
         let (own, reports): (Vec<Report>, Vec<Report>) =
             reports.into_iter().partition(|report| viewer.is(report.short.owner_id));
         if let (Some(user_id), false) = (viewer.user_id, own.is_empty()) {

@@ -29,6 +29,7 @@ use tokuly_proto::{
 };
 
 use crate::{
+    Shorts,
     access::{self, ShortFacts, Viewer},
     shorts::{ShortRow, Tx, short_columns},
     text,
@@ -76,6 +77,12 @@ pub struct SoundRow {
     pub origin_owner_locked: Option<bool>,
     pub origin_allow_remix: Option<bool>,
     pub origin_cover: Option<serde_json::Value>,
+    /// The clip the origin short plays ([`ShortRow::clip_played`]).
+    pub origin_clip_id: Option<Uuid>,
+    /// Whether that clip's source does not reach the viewer the row was read
+    /// for ([`crate::ClipDirectory::closed_to`]).
+    #[sqlx(skip)]
+    pub origin_clip_closed: bool,
 }
 
 macro_rules! sound_select {
@@ -84,7 +91,7 @@ macro_rules! sound_select {
          o.channel_id AS origin_channel_id, o.owner_id AS origin_owner_id, o.status AS origin_status, \
          o.visibility AS origin_visibility, o.suspended AS origin_suspended, o.circle_id AS origin_circle_id, \
          o.owner_locked AS origin_owner_locked, o.allow_remix AS origin_allow_remix, \
-         o.cover AS origin_cover \
+         o.cover AS origin_cover, CASE WHEN NOT o.owns_asset AND o.source_type = 8 THEN o.source_id END AS origin_clip_id \
          FROM short_sounds d LEFT JOIN shorts o ON o.id = d.origin_short_id"
     };
 }
@@ -103,7 +110,9 @@ impl SoundRow {
 
     /// Whether the viewer may open the short the sound comes from.
     fn origin_visible_to(&self, viewer: &Viewer) -> bool {
-        self.origin().is_some_and(|origin| access::can_watch(viewer, &origin))
+        self.origin().is_some_and(|origin| {
+            access::can_watch(viewer, &origin) && (!self.origin_clip_closed || viewer.is(origin.owner_id))
+        })
     }
 
     /// Whether the viewer may set a new short to this sound: any external
@@ -145,16 +154,23 @@ fn not_found() -> AppError {
     AppError::not_found("SOUND_NOT_FOUND", "sound not found")
 }
 
-pub async fn find(core: &Core, sound_id: Uuid) -> AppResult<Option<SoundRow>> {
-    let rows: Vec<SoundRow> =
-        sqlx::query_as(concat!(sound_select!(), " WHERE d.id = $1")).bind(sound_id).fetch_all(&core.db).await?;
-    Ok(settle_closed(core, rows).await?.pop())
+pub async fn find(domain: &Shorts, viewer: &Viewer, sound_id: Uuid) -> AppResult<Option<SoundRow>> {
+    Ok(find_many(domain, viewer, &[sound_id]).await?.remove(&sound_id))
 }
 
 /// Sound rows whose origin's owner reads as locked while they are closed
 /// right now (`tokuly_social::graph::closed_among`): such an owner's short is
-/// shown behind a sound to their followers and friends only.
-async fn settle_closed(core: &Core, mut rows: Vec<SoundRow>) -> AppResult<Vec<SoundRow>> {
+/// shown behind a sound to their followers and friends only. An origin posted
+/// from a clip is held to the clip's source as well, for `viewer`.
+async fn settle_closed(domain: &Shorts, viewer: &Viewer, mut rows: Vec<SoundRow>) -> AppResult<Vec<SoundRow>> {
+    let core = &domain.core;
+    let clip_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.origin_clip_id).collect();
+    if let Some(clips) = domain.clip_directory().filter(|_| !clip_ids.is_empty()) {
+        let closed = clips.closed_to(viewer, &clip_ids).await?;
+        for row in &mut rows {
+            row.origin_clip_closed = row.origin_clip_id.is_some_and(|clip| closed.contains(&clip));
+        }
+    }
     let doubtful: Vec<Uuid> = rows
         .iter()
         .filter(|row| {
@@ -175,9 +191,9 @@ async fn settle_closed(core: &Core, mut rows: Vec<SoundRow>) -> AppResult<Vec<So
 }
 
 /// The sound a client named (`SOUND_NOT_FOUND` when there is none).
-pub async fn find_named(core: &Core, reference: &str) -> AppResult<SoundRow> {
+pub async fn find_named(domain: &Shorts, viewer: &Viewer, reference: &str) -> AppResult<SoundRow> {
     let Ok(sound_id) = Uuid::parse_str(reference.trim()) else { return Err(not_found()) };
-    find(core, sound_id).await?.ok_or_else(not_found)
+    find(domain, viewer, sound_id).await?.ok_or_else(not_found)
 }
 
 /// How many of the public shorts using each sound are hidden from `viewer`
@@ -199,13 +215,13 @@ pub async fn hidden_uses(core: &Core, viewer: &Viewer, sound_ids: &[Uuid]) -> Ap
 }
 
 /// The sounds with the given IDs, keyed by ID. Unknown IDs are absent.
-pub async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, SoundRow>> {
+pub async fn find_many(domain: &Shorts, viewer: &Viewer, ids: &[Uuid]) -> AppResult<HashMap<Uuid, SoundRow>> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
     let rows: Vec<SoundRow> =
-        sqlx::query_as(concat!(sound_select!(), " WHERE d.id = ANY($1)")).bind(ids).fetch_all(&core.db).await?;
-    Ok(settle_closed(core, rows).await?.into_iter().map(|row| (row.id, row)).collect())
+        sqlx::query_as(concat!(sound_select!(), " WHERE d.id = ANY($1)")).bind(ids).fetch_all(&domain.core.db).await?;
+    Ok(settle_closed(domain, viewer, rows).await?.into_iter().map(|row| (row.id, row)).collect())
 }
 
 fn title_invalid(message: &'static str) -> AppError {
@@ -213,7 +229,7 @@ fn title_invalid(message: &'static str) -> AppError {
 }
 
 /// Validates what a creator wants a new short set to.
-pub(crate) async fn plan(core: &Core, creator: &Viewer, choice: &SoundChoice) -> AppResult<SoundPlan> {
+pub(crate) async fn plan(domain: &Shorts, creator: &Viewer, choice: &SoundChoice) -> AppResult<SoundPlan> {
     match choice {
         SoundChoice::Own { title } => {
             let title = text::clean_line(title);
@@ -234,7 +250,7 @@ pub(crate) async fn plan(core: &Core, creator: &Viewer, choice: &SoundChoice) ->
             Ok(SoundPlan::External { title, artist, key })
         }
         SoundChoice::Existing(sound_id) => {
-            let sound = find(core, *sound_id).await?.ok_or_else(not_found)?;
+            let sound = find(domain, creator, *sound_id).await?.ok_or_else(not_found)?;
             ensure!(
                 sound.reusable_by(creator),
                 denied,
@@ -314,7 +330,7 @@ pub(crate) async fn drop_if_orphaned_in(tx: &mut Tx<'_>, sound_id: Uuid) -> AppR
 
 /// Sounds a creator could set a short to: those whose title or artist
 /// contains `query` (all of them when it is empty), the most used first.
-pub async fn suggest(core: &Core, viewer: &Viewer, query: &str, limit: i64) -> AppResult<Vec<SoundRow>> {
+pub async fn suggest(domain: &Shorts, viewer: &Viewer, query: &str, limit: i64) -> AppResult<Vec<SoundRow>> {
     let query = text::clean_line(query);
     let pattern = db::like_contains(&query);
     // Over-fetch: sounds the viewer may not use are dropped afterwards.
@@ -326,9 +342,9 @@ pub async fn suggest(core: &Core, viewer: &Viewer, query: &str, limit: i64) -> A
     .bind(&query)
     .bind(&pattern)
     .bind(limit * 3)
-    .fetch_all(&core.db)
+    .fetch_all(&domain.core.db)
     .await?;
-    let rows = settle_closed(core, rows).await?;
+    let rows = settle_closed(domain, viewer, rows).await?;
     Ok(rows.into_iter().filter(|sound| sound.reusable_by(viewer)).take(limit as usize).collect())
 }
 
@@ -382,6 +398,8 @@ mod tests {
             origin_owner_locked: Some(false),
             origin_allow_remix: Some(allow_remix),
             origin_cover: None,
+            origin_clip_id: None,
+            origin_clip_closed: false,
         }
     }
 

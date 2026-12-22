@@ -432,6 +432,10 @@ impl Live {
                     let closed = tokuly_video::access::closed_among(&self.core, open).await?;
                     for stream in read.iter().filter(|stream| !open_on_air(stream) || closed.contains(&stream.owner_id))
                     {
+                        // The chat of a stream nothing told us is closed goes with it.
+                        if open_on_air(stream) {
+                            self.core.rt.recheck_topic(&stream.topic()).await;
+                        }
                         if let Err(error) = self.enforce_access(stream, false).await {
                             tracing::warn!(stream_id = %stream.id, %error, "could not check who is reading a stream");
                         }

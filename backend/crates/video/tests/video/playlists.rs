@@ -700,6 +700,7 @@ async fn under_sixteen_a_playlist_that_was_open_before_reaches_followers_and_fri
             ctx.call(PLAYLISTS, "CreatePlaylist", Some(&owner), &request).await.unwrap();
         lists.push(created.playlist.as_option().unwrap().clone());
     }
+    add(&ctx, &owner, &lists[0].id, &video).await;
     // Someone else's open list with the video in it stays; the video is passed over.
     let theirs = create(&ctx, &stranger, "お気に入り", Visibility::VISIBILITY_PUBLIC).await;
     add(&ctx, &stranger, &theirs.id, &video).await;
@@ -708,7 +709,13 @@ async fn under_sixteen_a_playlist_that_was_open_before_reaches_followers_and_fri
         let request = ListChannelPlaylistsRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
         let listed: ListChannelPlaylistsResponse =
             ctx.call(PLAYLISTS, "ListChannelPlaylists", viewer, &request).await.unwrap();
-        listed.playlists.iter().any(|list| list.id == lists[0].id)
+        let listed = listed.playlists.iter().any(|list| list.id == lists[0].id);
+        // The page itself, whose sections carry playlists too.
+        let request = GetChannelPageRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
+        let page: GetChannelPageResponse = ctx.call(CHANNELS, "GetChannelPage", viewer, &request).await.unwrap();
+        assert_eq!(page.sections.iter().any(|section| section.playlists.iter().any(|l| l.id == lists[0].id)), listed);
+        assert_eq!(page.sections.is_empty(), !listed);
+        listed
     };
     for years in [30, 15, 16] {
         sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
@@ -738,5 +745,10 @@ async fn under_sixteen_a_playlist_that_was_open_before_reaches_followers_and_fri
             assert_eq!(seen.thumbnail.is_set(), reached, "{years}: the picture follows the video");
             assert!(items(&ctx, viewer, &theirs.id).await.iter().any(|title| title == "中の動画") == reached);
         }
+    }
+    // A locked adult's page is as empty.
+    ctx.set_locked(&owner, true).await;
+    for (viewer, reached) in [(None, false), (Some(&stranger), false), (Some(&follower), true), (Some(&friend), true)] {
+        assert_eq!(on_page(viewer).await, reached);
     }
 }

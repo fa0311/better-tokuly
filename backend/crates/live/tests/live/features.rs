@@ -1823,6 +1823,9 @@ async fn under_sixteen_clips_of_what_was_open_before_follow_it() {
             let closed = clips::closed_to(&ctx.app.core, &loaded, &[id(&clip.id)]).await.unwrap();
             assert_eq!(closed.is_empty(), reached, "{years}: a short from it");
         }
+        // What search asks for a page of hits.
+        let open = ctx.app.core.subjects.open_among(SubjectType::SUBJECT_TYPE_CLIP, &[id(&clip.id)]).await.unwrap();
+        assert_eq!(open.contains(&id(&clip.id)), years >= 16, "{years}");
         // A clip leaves its source's audience, so nobody else cuts one from
         // it: a stranger does not find the video, a follower is refused.
         if years < 16 {

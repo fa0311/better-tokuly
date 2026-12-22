@@ -62,7 +62,8 @@ pub(crate) use playlist_columns;
 
 /// SQL predicate: playlist `p` is listed on its channel's page. `$tied` is
 /// bound to whether the viewer is the owner, a follower or a friend, who also
-/// see the ones for followers.
+/// see the ones for followers. It does not know whether the owner is closed:
+/// ask [`crate::channels::shut_for`] first.
 macro_rules! listed_playlist {
     ($tied:literal) => {
         concat!("p.visibility IN (1, 6) AND (p.visibility = 1 OR ", $tied, ")")

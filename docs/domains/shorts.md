@@ -42,9 +42,10 @@ Vertical videos on the channels of [video](video.md).
   the card: title, cover and comments through the subject resolver, search and notifications, and a sound's origin.
   Nothing is stored on the short, so lifting the restriction brings it back. `hydrate::shorts` is the one place that
   asks (`ClipDirectory::withheld`). While the owner of the clip's source is **closed**, the short does not exist for
-  whoever is not tied to that owner, card included (`ClipDirectory::closed_to`, asked by `hydrate::shorts` and the
-  subject resolver); whoever cut the clip keeps it. An upload that only names a clip as its `source` is its owner's own footage and
-  follows nothing.
+  whoever is not tied to that owner, card included, and its sound shows no origin (`ClipDirectory::closed_to`, asked by
+  `shorts::can_watch_now`, `hydrate::shorts` and `sounds`); whoever cut the clip keeps it. So it is for a locked adult's
+  clips too: a copy posted from a clip reaches no further than the clip. An upload that only names a clip as its
+  `source` is its owner's own footage and follows nothing.
 - A short posted from a clip goes with the clip (`live.clip.deleted`: deleted by its creator or by the owner of the
   channel it was cut from, or with its video, stream, channel or account): once the clip is gone nothing can say
   who may watch that footage. As when the owner deletes, a short that was reported or told someone of a mention is

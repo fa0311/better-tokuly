@@ -151,7 +151,7 @@ impl ShortFeedService for Shorts {
         handle(async {
             let user_id = ctx.user_id()?;
             let viewer = Viewer::load(&self.core, Some(user_id)).await?;
-            let short = shorts::find_watchable(&self.core, &viewer, request.short_id).await?;
+            let short = shorts::find_watchable(self, &viewer, request.short_id).await?;
             self.core.cache.rate_limit(&format!("shorts-hide:{user_id}"), 120, Duration::from_secs(60)).await?;
             self.hide(user_id, &short).await?;
             ok(MarkNotInterestedResponse::default())

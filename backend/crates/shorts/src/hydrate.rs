@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use tokuly_core::prelude::*;
 use tokuly_proto::{
-    common::{SubjectRef, SubjectType},
+    common::SubjectRef,
     shorts::{Mention, RemixSource, Short, ShortStudioInfo, ShortViewerState},
 };
 use tokuly_video::channels;
@@ -97,7 +97,7 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
     let mut sound_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.sound_id).collect();
     sound_ids.sort_unstable();
     sound_ids.dedup();
-    let sound_rows = sounds::find_many(core, &sound_ids).await?;
+    let sound_rows = sounds::find_many(domain, viewer, &sound_ids).await?;
     let hidden_sound_uses = sounds::hidden_uses(core, viewer, &sound_ids).await?;
     let hidden_remixes = hidden_remixes(core, viewer, rows).await?;
 
@@ -116,7 +116,7 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
     let closed = closed_clips(clips.as_deref(), viewer, rows.iter().chain(&originals)).await?;
     let kept_from_viewer = |row: &ShortRow| {
         !viewer.is(row.owner_id)
-            && (withheld.contains(&row.asset_id) || clip_played(row).is_some_and(|clip_id| closed.contains(&clip_id)))
+            && (withheld.contains(&row.asset_id) || row.clip_played().is_some_and(|clip_id| closed.contains(&clip_id)))
     };
     originals.retain(|original| !kept_from_viewer(original));
     let originals: HashMap<Uuid, ShortRow> = originals.into_iter().map(|original| (original.id, original)).collect();
@@ -232,12 +232,6 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
         .collect())
 }
 
-/// The clip whose media a short plays. An upload that only names a clip as
-/// its source is its owner's own footage and plays none.
-fn clip_played(row: &ShortRow) -> Option<Uuid> {
-    (row.source_type == SubjectType::SUBJECT_TYPE_CLIP as i32 && !row.owns_asset).then_some(row.source_id).flatten()
-}
-
 /// The clips played by `rows` whose source does not reach `viewer` right now
 /// ([`ClipDirectory::closed_to`]). Asks nothing when no short plays a clip.
 pub(crate) async fn closed_clips(
@@ -245,7 +239,7 @@ pub(crate) async fn closed_clips(
     viewer: &Viewer,
     rows: impl Iterator<Item = &ShortRow>,
 ) -> AppResult<HashSet<Uuid>> {
-    let clip_ids: Vec<Uuid> = rows.filter_map(clip_played).collect();
+    let clip_ids: Vec<Uuid> = rows.filter_map(ShortRow::clip_played).collect();
     match clips {
         Some(clips) if !clip_ids.is_empty() => clips.closed_to(viewer, &clip_ids).await,
         _ => Ok(HashSet::new()),
@@ -260,7 +254,7 @@ async fn withheld_media(
     viewer: &Viewer,
     rows: impl Iterator<Item = &ShortRow>,
 ) -> AppResult<HashSet<Uuid>> {
-    let from_clips: Vec<(Uuid, Uuid)> = rows.filter_map(|row| Some((clip_played(row)?, row.asset_id))).collect();
+    let from_clips: Vec<(Uuid, Uuid)> = rows.filter_map(|row| Some((row.clip_played()?, row.asset_id))).collect();
     match domain.clip_directory() {
         Some(clips) if !from_clips.is_empty() => clips.withheld(viewer.user_id, &from_clips).await,
         _ => Ok(HashSet::new()),

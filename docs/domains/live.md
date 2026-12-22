@@ -20,11 +20,14 @@ becomes a video.
 - Clips: short ranges of a live archive or video. Overlay widgets (chat, alerts, goals) for OBS with style presets and
   custom CSS.
 - Audiences follow videos' ([video.md](video.md)); CIRCLE is shown to everyone but the owner as FOLLOWERS. A closed
-  owner's (locked, or may not post publicly today: [video.md](video.md#audiences)) open streams leave "live now", upcoming and search, need a playback token like FRIENDS streams and reach
-  only followers and friends; both apply at the next read. Who may follow a stream's topic or keep a media session
+  owner's (locked, or may not post publicly today: [video.md](video.md#audiences)) open streams leave "live now",
+  upcoming and search, need a playback token like FRIENDS streams and reach only followers and friends; both apply at
+  the next read. Who may follow a stream's topic or keep a media session
   is re-checked when a follow ends, a circle loses members or is deleted, a friendship ends, a block is made, the
   audience narrows or the owner locks the account; nothing tells of a changed birthdate, so the reconciler's regular
-  pass cuts the sessions it closed.
+  pass (every tenth look) ends the media sessions and chat subscriptions it closed. A session opened without a token
+  while the stream was open to everyone is nobody's and is cut whoever watches; the player of a follower or friend
+  comes back with the token it is then given.
 - Deleting: a chat message deleted by its author, a moderator or a ban leaves the chat but its row stays, so it can be
   reported. A deleted stream is gone for every RPC at once, with its recording, reminders and thumbnail; the row and
   its chat are kept for a retention period counted from the deletion, still resolving as subjects (interactions off),
@@ -42,8 +45,8 @@ becomes a video.
   it was cut from and held by `live:clip:<clip_id>`; its ID (`Clip.asset_id`) is given to the clip's creator once it is
   READY, for `CreateShort` (which checks through the clip), and empty for everyone else. A clip the owner cut from
   their own channel is the channel's: `Clip.creator` is empty for everyone else and search leaves the hit's owner out
-  (`extra.channel_clip`). A source that becomes restricted, or whose owner is closed, hides the
-  clip from everyone it does not reach.
+  (`extra.channel_clip`). A source that becomes restricted, or whose owner is closed, hides the clip from everyone it
+  does not reach.
 - `Clip.creator` is empty as well while the creator is under 16 or without a birthdate, for everyone but the creator,
   their friends and the owner of the channel (`clips::unnamed`), and `ListClips` by that creator then lists nothing.
 - The audience of a stream is settled when it is made, when it is edited and again when it goes on air (`go_live`), by

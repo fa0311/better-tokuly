@@ -423,23 +423,20 @@ impl Search {
 
     /// The hits of [`FOLLOWS_A_SOURCE`] that not everyone may open today. The
     /// owner of such a hit is whoever cut or posted it; whose content it
-    /// shows, and whether that is open, only its domain can say, so it is
-    /// asked as a visitor would.
+    /// shows, and whether that is open, only its domain can say: asked once
+    /// per kind for the whole page (`SubjectResolver::open_among`).
     async fn closed_by_source(&self, hits: &[RawHit]) -> AppResult<HashSet<Uuid>> {
-        let asked = hits.iter().filter_map(|hit| {
-            let (_, subject_type) = FOLLOWS_A_SOURCE.iter().find(|(kind, _)| *kind == hit.doc.kind)?;
+        let mut closed = HashSet::new();
+        for (kind, subject_type) in FOLLOWS_A_SOURCE {
+            let ids: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == *kind).map(|hit| hit.doc.id).collect();
             // Not registered: this process does not serve that domain.
-            self.core.subjects.is_registered(*subject_type).then_some((hit.doc.id, *subject_type))
-        });
-        let answers = futures::future::try_join_all(asked.map(|(id, subject_type)| async move {
-            match self.core.subjects.resolve(subject_type, &id.to_string(), None).await {
-                Ok(_) => Ok(None),
-                Err(error) if error.is_not_found() => Ok(Some(id)),
-                Err(error) => Err(error),
+            if ids.is_empty() || !self.core.subjects.is_registered(*subject_type) {
+                continue;
             }
-        }))
-        .await?;
-        Ok(answers.into_iter().flatten().collect())
+            let open = self.core.subjects.open_among(*subject_type, &ids).await?;
+            closed.extend(ids.into_iter().filter(|id| !open.contains(id)));
+        }
+        Ok(closed)
     }
 }
 
