@@ -250,6 +250,9 @@ stop the API or the worker (`tokuly_core::model_calls`).
 - Every way of not getting an answer is `unavailable` with `MODEL_UNREACHABLE`, `MODEL_BUSY` or `MODEL_TIMED_OUT`, and
   is not tried again. The domain turns it into what its clients already know (the cut-out's `CUTOUT_UNAVAILABLE`) or
   does without (the news ranker). The timeout is shorter than the API's own.
+- A call that waited in vain (the process hangs or its machine is gone) is followed by 15 seconds in which the model
+  counts as unreachable at once; then one call tries it again. The request of a caller who finds the queue full is
+  not kept in memory.
 - The endpoint (`TOKULY_MODELS_LISTEN`, asked at `TOKULY_MODELS_URL`) is for the internal network: the edge never
   routes to it, and it takes only calls with a token derived from `TOKULY_SECRET`.
 - The API checks once a minute that each registered model is served. One that is not is an error in the log that names

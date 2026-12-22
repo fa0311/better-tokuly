@@ -75,8 +75,9 @@ with either file: a machine between the two sizes starts from `compose.small.yam
 PostgreSQL (`POSTGRES_SHARED_BUFFERS`, `POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRES_MEM_LIMIT`) and `media` first.
 
 Transcodes have a container of their own because they are what runs out of memory: when `media` is killed, its videos
-are transcoded again after the restart, and the worker goes on publishing events, notifications and feeds. The models have one for the same reason: when
-`models` is killed, the cut-out that was running fails, the editors cut by colour until it is back, and the API goes on.
+are transcoded again after the restart, and the worker goes on publishing events, notifications and feeds. The models
+have one for the same reason: when `models` is killed, the cut-out that was running fails, the editors cut by colour
+until it is back, and the API goes on.
 
 The limits add up to more than a small machine's RAM: the services never all peak together. The `monitoring` profile
 adds about 2.2 GB of limits (under 1 GB in use) and `observability` 2 GB; neither is in the budget
@@ -106,7 +107,9 @@ profile it also runs an exporter for the card, shown in the Infrastructure dashb
 checked against a pinned SHA-256 and kept in the `stamp-models` volume.
 
 `TOKULY_MEDIA_CUTOUT_DEVICE` is `gpu`, `cpu` or `off`. Without a GPU the editor cuts by colour; `cpu` runs a lighter model
-at tens of seconds and several GB of memory per photo, for servers that can spare them (`MODELS_MEM_LIMIT`).
+at 10 to 50 seconds a photo, for servers that can spare the memory: `models` then holds 12.5 GB (measured) from the
+first photo until the model is released, so set `MODELS_MEM_LIMIT=16g` with it. It does not fit under the default 4 GB:
+the container is killed and the editor cuts by colour.
 
 ### Video encoding
 

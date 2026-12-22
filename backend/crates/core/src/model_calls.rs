@@ -21,6 +21,12 @@
 //! [`TIMED_OUT`]. Nothing is tried again here: the person can, and an answer
 //! that took a process down would take the next one too.
 //!
+//! A call that waited in vain (the process hangs, or its machine is gone)
+//! would cost the next person the same wait, on every page: for [`PAUSE`]
+//! after it the model counts as unreachable at once, then one call tries it
+//! again. A process that refuses connections answers fast enough by itself,
+//! and is asked again as soon as it is back.
+//!
 //! The endpoint belongs on the internal network only. It takes nothing
 //! without a token derived from `TOKULY_SECRET`, so whoever reaches it by
 //! mistake cannot use it.
@@ -43,12 +49,12 @@ use axum::{
 };
 use bytes::Bytes;
 use connectrpc::ErrorCode;
-use futures::FutureExt as _;
+use futures::{FutureExt as _, StreamExt as _};
 use http::{HeaderMap, StatusCode, header};
 use opentelemetry::{KeyValue, metrics::Histogram};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::{
     Core,
@@ -67,6 +73,12 @@ pub const TIMED_OUT: &str = "MODEL_TIMED_OUT";
 const TOKEN_LABEL: &str = "models/call";
 /// How long connecting may take: the process is on the same network or missing.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long a request may take to arrive once its headers have.
+const RECEIVE_TIMEOUT: Duration = Duration::from_secs(10);
+/// A call without an answer that took this long is followed by a [`PAUSE`].
+const COSTLY: Duration = Duration::from_secs(1);
+/// How long a model that let a caller wait in vain is not asked.
+const PAUSE: Duration = Duration::from_secs(15);
 /// How often a process that asks models looks whether they are served; the
 /// first look leaves the models process of the same deploy the time to come up.
 const CHECK_EVERY: Duration = Duration::from_secs(60);
@@ -156,6 +168,8 @@ struct Entry<S> {
     /// One for the run going on and one for each caller that may wait.
     places: Arc<Semaphore>,
     turn: Arc<Semaphore>,
+    /// Until when the models process is not asked for this model ([`PAUSE`]).
+    paused_until: Mutex<Option<Instant>>,
 }
 
 /// An [`Entry`] whatever its service is.
@@ -163,14 +177,23 @@ trait Registered: Send + Sync {
     fn name(&self) -> &'static str;
     fn max_request_bytes(&self) -> usize;
     fn warm_up(&self) -> Pin<Box<dyn Future<Output = ()> + Send>>;
-    fn answer(&self, request: Bytes) -> Pin<Box<dyn Future<Output = AppResult<Vec<u8>>> + Send + '_>>;
+    /// A place among those who run or wait, or [`BUSY`].
+    fn place(&self) -> AppResult<OwnedSemaphorePermit>;
+    fn answer(
+        &self,
+        place: OwnedSemaphorePermit,
+        request: Bytes,
+    ) -> Pin<Box<dyn Future<Output = AppResult<Vec<u8>>> + Send + '_>>;
 }
 
 impl<S: ModelService> Entry<S> {
-    async fn run(&self, request: S::Request) -> AppResult<S::Answer> {
-        let place = self.places.clone().try_acquire_owned().map_err(|_| {
-            AppError::unavailable(BUSY, format!("too many are waiting for the model {} already", S::NAME))
-        })?;
+    /// Waits for the turn and runs, for [`ModelService::TIMEOUT`] at most.
+    async fn run(&self, place: OwnedSemaphorePermit, request: S::Request) -> AppResult<S::Answer> {
+        let answer = tokio::time::timeout(S::TIMEOUT, self.run_in_turn(place, request)).await;
+        answer.unwrap_or_else(|_| Err(timed_out(S::NAME)))
+    }
+
+    async fn run_in_turn(&self, place: OwnedSemaphorePermit, request: S::Request) -> AppResult<S::Answer> {
         let turn = self.turn.clone().acquire_owned().await.expect("the semaphore is never closed");
         let service = self.service.clone();
         // A caller that stops waiting leaves the queue. A run that has begun goes on to its end
@@ -180,6 +203,27 @@ impl<S: ModelService> Entry<S> {
             service.answer(request).await
         })
         .await?
+    }
+
+    /// Whether the models process may be asked now. After a pause it is one
+    /// caller who finds out; the others go on without until it has.
+    fn may_ask(&self) -> bool {
+        let mut paused_until = self.paused_until.lock();
+        match *paused_until {
+            None => true,
+            Some(until) if Instant::now() < until => false,
+            Some(_) => {
+                *paused_until = Some(Instant::now() + PAUSE);
+                true
+            }
+        }
+    }
+
+    /// Learns from a call that took `took` and ended with `answer`.
+    fn asked(&self, answer: &AppResult<S::Answer>, took: Duration) {
+        let in_vain = took >= COSTLY
+            && answer.as_ref().is_err_and(|error| matches!(error.reason.as_ref(), UNREACHABLE | TIMED_OUT));
+        *self.paused_until.lock() = in_vain.then(|| Instant::now() + PAUSE);
     }
 }
 
@@ -197,8 +241,19 @@ impl<S: ModelService> Registered for Entry<S> {
         async move { service.warm_up().await }.boxed()
     }
 
-    fn answer(&self, request: Bytes) -> Pin<Box<dyn Future<Output = AppResult<Vec<u8>>> + Send + '_>> {
-        async move { self.run(S::Request::decode(request)?).await?.encode() }.boxed()
+    fn place(&self) -> AppResult<OwnedSemaphorePermit> {
+        self.places
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| AppError::unavailable(BUSY, format!("too many are waiting for the model {} already", S::NAME)))
+    }
+
+    fn answer(
+        &self,
+        place: OwnedSemaphorePermit,
+        request: Bytes,
+    ) -> Pin<Box<dyn Future<Output = AppResult<Vec<u8>>> + Send + '_>> {
+        async move { self.run(place, S::Request::decode(request)?).await?.encode() }.boxed()
     }
 }
 
@@ -217,9 +272,16 @@ impl<S: ModelService> ModelHandle<S> {
     pub async fn call(&self, request: S::Request) -> AppResult<S::Answer> {
         let started = Instant::now();
         let answer = if self.calls.is_here() {
-            tokio::time::timeout(S::TIMEOUT, self.entry.run(request)).await.unwrap_or_else(|_| Err(timed_out(S::NAME)))
+            match self.entry.place() {
+                Ok(place) => self.entry.run(place, request).await,
+                Err(busy) => Err(busy),
+            }
+        } else if self.entry.may_ask() {
+            let answer = self.ask(request).await;
+            self.entry.asked(&answer, started.elapsed());
+            answer
         } else {
-            self.ask(request).await
+            Err(unreachable(S::NAME))
         };
         record(S::NAME, outcome(&answer), started.elapsed());
         answer
@@ -305,6 +367,7 @@ impl ModelCalls {
             service: Arc::new(service),
             places: Arc::new(Semaphore::new(1 + S::QUEUE)),
             turn: Arc::new(Semaphore::new(1)),
+            paused_until: Mutex::default(),
         });
         self.0.registered.lock().push(entry.clone());
         ModelHandle { calls: self.clone(), entry }
@@ -386,23 +449,50 @@ async fn answer(State(calls): State<ModelCalls>, Path(name): Path<String>, reque
     let Some(model) = calls.0.registered.lock().iter().find(|model| model.name() == name).cloned() else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Ok(body) = axum::body::to_bytes(request.into_body(), model.max_request_bytes()).await else {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
-    };
-    match model.answer(body).await {
-        Ok(answer) => answer.into_response(),
-        Err(error) => {
-            if let Some(source) = &error.source {
-                tracing::error!(model = name, error = %format!("{source:#}"), "model failed");
-            }
-            let refusal = Refusal {
-                code: error.code.as_str().to_owned(),
-                reason: error.reason.into_owned(),
-                message: error.message.into_owned(),
-            };
-            (error.code.http_status(), axum::Json(refusal)).into_response()
+    let (body, limit) = (request.into_body(), model.max_request_bytes());
+    // The place first: only the requests of those who have one are held in memory.
+    let place = match model.place() {
+        Ok(place) => place,
+        Err(busy) => {
+            discard(body, limit).await;
+            return refuse(&name, busy);
         }
+    };
+    let body = match tokio::time::timeout(RECEIVE_TIMEOUT, axum::body::to_bytes(body, limit)).await {
+        Ok(Ok(body)) => body,
+        Ok(Err(_)) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+        Err(_) => return StatusCode::REQUEST_TIMEOUT.into_response(),
+    };
+    match model.answer(place, body).await {
+        Ok(answer) => answer.into_response(),
+        Err(error) => refuse(&name, error),
     }
+}
+
+/// Lets a request that is not going to be answered arrive, keeping none of it:
+/// a caller still sending when the connection closes would not see the refusal.
+async fn discard(body: axum::body::Body, limit: usize) {
+    let mut chunks = body.into_data_stream();
+    let mut left = limit;
+    let arrive = async {
+        while let Some(Ok(chunk)) = chunks.next().await {
+            let Some(rest) = left.checked_sub(chunk.len()) else { return };
+            left = rest;
+        }
+    };
+    let _ = tokio::time::timeout(RECEIVE_TIMEOUT, arrive).await;
+}
+
+fn refuse(model: &str, error: AppError) -> Response {
+    if let Some(source) = &error.source {
+        tracing::error!(model, error = %format!("{source:#}"), "model failed");
+    }
+    let refusal = Refusal {
+        code: error.code.as_str().to_owned(),
+        reason: error.reason.into_owned(),
+        message: error.message.into_owned(),
+    };
+    (error.code.http_status(), axum::Json(refusal)).into_response()
 }
 
 /// Reports, until the process stops, the models it asks that nobody serves: a
@@ -483,7 +573,7 @@ mod tests {
         const NAME: &'static str = "echo";
         const TIMEOUT: Duration = Duration::from_secs(2);
         const QUEUE: usize = 1;
-        const MAX_REQUEST_BYTES: usize = 1024;
+        const MAX_REQUEST_BYTES: usize = 1024 * 1024;
         type Request = Vec<u8>;
         type Answer = Vec<u8>;
 
@@ -604,6 +694,8 @@ mod tests {
         let waiting = ask(b"second");
         until("the second waits", || places() == 0).await;
         assert_eq!(reason(api.echo.call(b"third".to_vec()).await), (ErrorCode::Unavailable, BUSY.into()));
+        // A large request is told the same: it is not kept, nor cut off while it is being sent.
+        assert_eq!(reason(api.echo.call(vec![0; 1024 * 1024]).await), (ErrorCode::Unavailable, BUSY.into()));
 
         // The second gives up (its person closed the editor): somebody else may wait.
         waiting.abort();
@@ -620,9 +712,10 @@ mod tests {
     async fn a_run_outlives_its_caller_and_keeps_its_turn() {
         let (api, models, _serving) = pair().await;
         assert_eq!(reason(api.echo.call(b"wait".to_vec()).await), (ErrorCode::Unavailable, TIMED_OUT.into()));
-        // Still going: the next one waits for it rather than running beside it.
+        // Still going: the next one, of another process, waits for it rather than running beside it.
+        let other = side(&models.calls.0.url, Keys::new(SECRET));
         let next = tokio::spawn({
-            let echo = api.echo.clone();
+            let echo = other.echo.clone();
             async move { echo.call(b"next".to_vec()).await }
         });
         until("the next waits", || models.echo.entry.places.available_permits() == 0).await;
@@ -658,10 +751,39 @@ mod tests {
         assert_eq!(api.calls.unserved().await, Vec::<&str>::new());
     }
 
+    /// A models process that takes connections and answers nothing (it hangs)
+    /// costs one caller the wait, not everybody.
+    #[tokio::test]
+    async fn after_a_wait_in_vain_nobody_waits_until_one_call_finds_it_back() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let api = side(&format!("http://{address}"), Keys::new(SECRET));
+        assert_eq!(reason(api.echo.call(b"hello".to_vec()).await), (ErrorCode::Unavailable, TIMED_OUT.into()));
+        let started = Instant::now();
+        for _ in 0..20 {
+            assert_eq!(reason(api.echo.call(b"hello".to_vec()).await), (ErrorCode::Unavailable, UNREACHABLE.into()));
+        }
+        assert!(started.elapsed() < COSTLY, "nobody waited: {:?}", started.elapsed());
+
+        // The pause is over: one call tries, the others do not wait for what it finds.
+        let pause_over = || *api.echo.entry.paused_until.lock() = Some(Instant::now());
+        pause_over();
+        assert_eq!((api.echo.entry.may_ask(), api.echo.entry.may_ask()), (true, false));
+
+        drop(listener);
+        let models = side("", Keys::new(SECRET));
+        let _serving = serve(&models, TcpListener::bind(address).await.unwrap());
+        pause_over();
+        for _ in 0..2 {
+            assert_eq!(api.echo.call(b"hello".to_vec()).await.unwrap(), b"hello");
+        }
+        assert!(api.echo.entry.paused_until.lock().is_none());
+    }
+
     #[tokio::test]
     async fn a_request_larger_than_the_model_takes_is_refused_unread() {
         let (api, models, _serving) = pair().await;
-        assert_eq!(reason(api.echo.call(vec![0; 2000]).await).0, ErrorCode::Unavailable);
+        assert_eq!(reason(api.echo.call(vec![0; 2 * 1024 * 1024]).await).0, ErrorCode::Unavailable);
         assert_eq!(models.runs.load(Ordering::SeqCst), 0);
     }
 }

@@ -128,7 +128,7 @@ pub struct MediaConfig {
 
     // ── the cut-out ("背景を消す") ──
     /// Where the segmentation model runs: `gpu` through CUDA, `cpu` (slow:
-    /// tens of seconds and several GB a photo), or `off`. Where it cannot run,
+    /// tens of seconds a photo, and 12.5 GB of memory), or `off`. Where it cannot run,
     /// the editors cut by colour instead.
     #[arg(long, env = "TOKULY_MEDIA_CUTOUT_DEVICE", value_enum, default_value_t = CutoutDevice::Gpu)]
     pub cutout_device: CutoutDevice,
@@ -167,7 +167,7 @@ pub enum CutoutDevice {
     /// cut-out is unavailable and the editors fall back to their own tools.
     Gpu,
     /// The CPU, for a server without a GPU that can spare it: the lighter
-    /// model, still tens of seconds and several GB of memory a photo.
+    /// model, still tens of seconds a photo and 12.5 GB of memory.
     Cpu,
     Off,
 }

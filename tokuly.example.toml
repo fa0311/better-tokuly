@@ -615,8 +615,8 @@
 # (TOKULY_MEDIA_WORK_DIR; restart: api, worker, media, models)
 # work_dir = ""  # not set by default
 
-# Where the segmentation model runs: `gpu` through CUDA, `cpu` (slow: tens of seconds and several GB
-# a photo), or `off`. Where it cannot run, the editors cut by colour instead.
+# Where the segmentation model runs: `gpu` through CUDA, `cpu` (slow: tens of seconds a photo, and
+# 12.5 GB of memory), or `off`. Where it cannot run, the editors cut by colour instead.
 # (TOKULY_MEDIA_CUTOUT_DEVICE; restart: api, worker, media, models; one of: gpu, cpu, off)
 # cutout_device = "gpu"
 

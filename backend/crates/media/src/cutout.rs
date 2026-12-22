@@ -9,7 +9,7 @@
 //! `TOKULY_MEDIA_CUTOUT_ONNXRUNTIME`, on the device `TOKULY_MEDIA_CUTOUT_DEVICE`
 //! names: the GPU through CUDA (the full model in half precision, under a
 //! second a photo), or the CPU with the lighter BiRefNet_lite (tens of
-//! seconds and several GB a photo: for a server that has no GPU and can
+//! seconds a photo and 12.5 GB: for a server that has no GPU and can
 //! spare them). Where it cannot run, requests answer `CUTOUT_UNAVAILABLE` and
 //! the editors fall back to cutting by colour.
 //!
