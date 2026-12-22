@@ -690,8 +690,9 @@ service FollowService {
   // Follows a user, or asks to when their account is locked. Following
   // someone already followed (or asking again) returns the current state.
   // Errors: MISSING_TARGET, USER_NOT_FOUND, CANNOT_FOLLOW_SELF, USER_BLOCKED
-  // (the caller blocked the target), FOLLOW_LIMIT_REACHED (following plus
-  // pending requests), RATE_LIMITED.
+  // (the caller blocked the target), FOLLOW_NOT_ALLOWED (the reach policy:
+  // `FollowRelation.may_follow` is false), FOLLOW_LIMIT_REACHED (following
+  // plus pending requests), RATE_LIMITED.
   rpc Follow(FollowRequest) returns (FollowResponse);
   // Stops following a user, or withdraws a pending request to them.
   // Succeeds when there was nothing to undo.
@@ -733,8 +734,10 @@ service FollowService {
   // The caller's follow settings.
   rpc GetFollowSettings(GetFollowSettingsRequest) returns (GetFollowSettingsResponse);
   // Locks or unlocks the caller's account. Unlocking approves every request
-  // that is still waiting; declined ones are dropped silently (their senders
-  // then see an open account they do not follow).
+  // that is still waiting and that the reach policy would let through now
+  // (any other stays waiting for the caller to decide); declined ones are
+  // dropped silently (their senders then see an open account they do not
+  // follow).
   rpc UpdateFollowSettings(UpdateFollowSettingsRequest) returns (UpdateFollowSettingsResponse);
 
   // Accounts the caller may want to follow: people who follow the caller,
@@ -780,6 +783,11 @@ message FollowRelation {
   bool self = 4;
   // The viewer blocked them.
   bool blocked = 5;
+  // Whether the viewer may follow them, or ask to (the reach policy: an
+  // adult who is no friend or friend of a friend does not follow a minor).
+  // Clients offer no follow button when false and the viewer does not
+  // follow them yet.
+  bool may_follow = 6;
 }
 
 message FollowRequest {

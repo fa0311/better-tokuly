@@ -147,6 +147,7 @@ impl Social {
                 ("following_count".to_owned(), following_count.to_string()),
                 ("following".to_owned(), following.to_owned()),
                 ("follows_you".to_owned(), relation.follows_you.to_string()),
+                ("may_follow".to_owned(), relation.may_follow.to_string()),
                 ("locked".to_owned(), summary.locked.to_string()),
                 ("known_follower_count".to_owned(), summary.known_follower_count.to_string()),
             ]

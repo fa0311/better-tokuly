@@ -91,6 +91,8 @@ export function FollowButton({
   });
 
   if (!relation || relation.self || relation.blocked) return null;
+  // Nothing to offer when the server does not take a follow from the viewer (and they follow nobody here yet).
+  if (!relation.mayFollow && state === social.FollowState.NONE) return null;
 
   const following = state === social.FollowState.FOLLOWING;
   const requested = state === social.FollowState.REQUESTED;

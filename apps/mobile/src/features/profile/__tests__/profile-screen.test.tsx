@@ -58,7 +58,7 @@ jest.mock("#/generated/seams/profile", () => {
 
 const FOLLOW_CARD = {
   kind: "social.follow",
-  data: { follower_count: "3", following_count: "4", following: "NONE", follows_you: "false" },
+  data: { follower_count: "3", following_count: "4", following: "NONE", follows_you: "false", may_follow: "true" },
 };
 
 function profileOf(relationship: identity.Relationship) {

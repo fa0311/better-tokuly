@@ -229,6 +229,8 @@ export function FollowButton({
   const [busy, setBusy] = useState(false);
   if (relation?.self) return null;
   const current = override?.from === shown ? override.to : shown;
+  // Nothing to offer when the server does not take a follow from the viewer (and they follow nobody here yet).
+  if (relation && !relation.mayFollow && current === social.FollowState.NONE) return null;
   const followsYou = Boolean(relation?.followsYou);
   const name = nameOf({ user });
 

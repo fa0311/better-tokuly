@@ -61,10 +61,13 @@ pub enum Action {
     /// Naming someone with an `@handle` in a note, a short or a comment, which
     /// links them and notifies them. Where denied the handle stays text.
     Mention,
+    /// Following someone, or asking to when their account is locked (the
+    /// request notifies them).
+    Follow,
 }
 
 impl Action {
-    pub const ALL: [Action; 11] = [
+    pub const ALL: [Action; 12] = [
         Self::Find,
         Self::Suggest,
         Self::MatchContacts,
@@ -76,6 +79,7 @@ impl Action {
         Self::SeeFootprints,
         Self::AskQuestion,
         Self::Mention,
+        Self::Follow,
     ];
 
     pub fn name(self) -> &'static str {
@@ -91,6 +95,7 @@ impl Action {
             Self::SeeFootprints => "See footprints",
             Self::AskQuestion => "Question box",
             Self::Mention => "Mention",
+            Self::Follow => "Follow, follow request",
         }
     }
 }
@@ -269,6 +274,18 @@ pub const fn verdict(action: Action, rel: Relationship, actor: AgeBand, target: 
         // to them, whatever the conversation it is in.
         (Mention, Friend | FriendOfFriend) => Allow,
         (Mention, MetInPerson | Follower | Stranger) => {
+            if adult_toward_minor {
+                Deny
+            } else {
+                Allow
+            }
+        }
+
+        // Following a minor reads what they post for followers, the audience
+        // their band limits them to: an unknown adult neither follows nor
+        // asks to, locked account or not.
+        (Follow, Friend | FriendOfFriend) => Allow,
+        (Follow, MetInPerson | Follower | Stranger) => {
             if adult_toward_minor {
                 Deny
             } else {
@@ -604,6 +621,7 @@ mod tests {
             assert!(allowed(Action::Find, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(allowed(Action::AskQuestion, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(allowed(Action::Mention, Relationship::FriendOfFriend, AgeBand::Adult, target));
+            assert!(allowed(Action::Follow, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(!allowed(Action::MatchContacts, Relationship::FriendOfFriend, AgeBand::Adult, target));
         }
     }

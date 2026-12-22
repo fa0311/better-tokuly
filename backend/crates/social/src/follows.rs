@@ -51,7 +51,7 @@ use crate::{
         FOLLOW_SETTINGS_CHANGED, FollowCreated, FollowEndReason, FollowPrefsChanged, FollowRemoved,
         FollowRequestWithdrawn, FollowRequested, FollowSettingsChanged,
     },
-    graph, idcache, people,
+    graph, idcache, people, reach,
 };
 
 const HOUR: Duration = Duration::from_secs(3600);
@@ -274,6 +274,15 @@ impl Social {
         if let Some(request_id) = state.request_id {
             return Ok(FollowOutcome::Requested(self.follow_request(follower, request_id).await?));
         }
+        // Whether a follow or a request may reach them is the reach policy's
+        // (an unknown adult does not follow a minor). Asked before the
+        // transaction: it reads through the pool.
+        ensure!(
+            reach::may(core, Some(follower), followee, reach::Action::Follow).await?,
+            denied,
+            "FOLLOW_NOT_ALLOWED",
+            "this account does not take follows from you"
+        );
         core.cache.rate_limit(&format!("follow:{follower}"), 200, HOUR).await?;
         core.cache.rate_limit(&format!("follow-day:{follower}"), 1000, 24 * HOUR).await?;
         // Following and unfollowing again must not become a way to ping someone.
@@ -682,6 +691,7 @@ impl Social {
         .bind(others)
         .fetch_all(&self.core.db)
         .await?;
+        let may_follow = reach::may_many(&self.core, Some(viewer), others, reach::Action::Follow).await?;
         let mut relations: HashMap<Uuid, FollowRelation> = others
             .iter()
             .map(|id| {
@@ -690,6 +700,7 @@ impl Social {
                     FollowRelation {
                         following: FollowState::FOLLOW_STATE_NONE.into(),
                         self_: *id == viewer,
+                        may_follow: *id != viewer && may_follow.contains(id),
                         ..Default::default()
                     },
                 )
@@ -954,6 +965,27 @@ impl Social {
         let core = &self.core;
         core.cache.rate_limit(&format!("follow-settings:{user_id}"), 30, HOUR).await?;
         let owner = users::summary(core, user_id).await?;
+        // Unlocking approves only the requests the reach policy would let
+        // through now (one waiting from before the policy, of an unknown
+        // adult to a minor, stays for its owner to decide). Asked before the
+        // transaction; requests made meanwhile passed the policy already.
+        let refused: HashSet<Uuid> = if locked {
+            HashSet::new()
+        } else {
+            let requesters: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT follower_id FROM follow_requests WHERE followee_id = $1 AND declined_at IS NULL",
+            )
+            .bind(user_id)
+            .fetch_all(&core.db)
+            .await?;
+            let mut refused = HashSet::new();
+            for requester in requesters {
+                if !reach::may(core, Some(requester), user_id, reach::Action::Follow).await? {
+                    refused.insert(requester);
+                }
+            }
+            refused
+        };
         let mut tx = core.db.begin().await?;
         graph::lock_follow_settings(&mut tx, user_id, true).await?;
         let was_locked = is_locked(&mut *tx, user_id).await?;
@@ -973,6 +1005,8 @@ impl Social {
                     .bind(user_id)
                     .fetch_all(&mut *tx)
                     .await?;
+            let waiting: Vec<(Uuid, Uuid)> =
+                waiting.into_iter().filter(|(_, follower)| !refused.contains(follower)).collect();
             approve_requests(&mut tx, &owner, &waiting).await?;
             approved = waiting.into_iter().map(|(_, follower)| follower).collect();
             // Requests declined earlier go too, without a word: their
