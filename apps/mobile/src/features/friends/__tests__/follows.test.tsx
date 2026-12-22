@@ -100,7 +100,7 @@ async function show(tab: FollowListTab = "followers") {
 
 const follower = create(social.FollowEntrySchema, {
   user: aoi,
-  relation: { followsYou: true, friends: true },
+  relation: { followsYou: true, friends: true, mayFollow: true },
 });
 
 afterEach(() => jest.clearAllMocks());

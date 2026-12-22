@@ -20,6 +20,10 @@ async fn summary(ctx: &Ctx, viewer: &TestUser, owner: &TestUser) -> FollowSummar
     response.summary.into_option().unwrap()
 }
 
+async fn relation(ctx: &Ctx, viewer: &TestUser, owner: &TestUser) -> FollowRelation {
+    summary(ctx, viewer, owner).await.relation.into_option().unwrap()
+}
+
 async fn requests(ctx: &Ctx, user: &TestUser, direction: FollowRequestDirection) -> ListFollowRequestsResponse {
     ctx.follows(
         "ListFollowRequests",
@@ -126,6 +130,69 @@ async fn follows_are_refused_for_oneself_blocks_and_missing_accounts() {
     };
     let followed: FollowResponse = ctx.follows("Follow", &alice, &by_handle).await.unwrap();
     assert_eq!(state(&followed), FollowState::FOLLOW_STATE_FOLLOWING);
+}
+
+#[tokio::test]
+async fn an_unknown_adult_neither_follows_a_minor_nor_asks_to() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let (teen, child, classmate, adult, bridge, fof, old_request) = (
+        ctx.app.user("teen").await,
+        ctx.app.user("child").await,
+        ctx.app.user("classmate").await,
+        ctx.app.user("adult").await,
+        ctx.app.user("bridge").await,
+        ctx.app.user("fof").await,
+        ctx.app.user("oldrequest").await,
+    );
+    for (user, years) in [(&teen, 16), (&child, 14), (&classmate, 15)] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(user.id)
+            .bind(years)
+            .execute(&core.db)
+            .await
+            .unwrap();
+    }
+    ctx.set_locked(&child, true).await;
+    ctx.befriend(&teen, &bridge).await;
+    ctx.befriend(&bridge, &fof).await;
+
+    // An adult stranger: not an unlocked 16-year-old, not a locked 14-year-old
+    // (no request, so nothing reaches them), and no button offered.
+    for minor in [&teen, &child] {
+        let refused = ctx.follows::<_, FollowResponse>("Follow", &adult, &follow_request(minor.id)).await;
+        assert_eq!(refused.unwrap_err().reason, "FOLLOW_NOT_ALLOWED");
+        assert!(!relation(&ctx, &adult, minor).await.may_follow);
+    }
+    assert!(ctx.notifications_for(child.id, "social.follow_request").await.is_empty());
+    assert!(ctx.notifications_for(teen.id, "social.new_follower").await.is_empty());
+    assert!(!graph::follows(core, adult.id, teen.id).await.unwrap());
+
+    // A minor follows a minor; an adult friend of a friend follows too.
+    assert!(relation(&ctx, &classmate, &teen).await.may_follow);
+    assert_eq!(state(&ctx.follow(&classmate, &teen).await), FollowState::FOLLOW_STATE_FOLLOWING);
+    assert_eq!(state(&ctx.follow(&classmate, &child).await), FollowState::FOLLOW_STATE_REQUESTED);
+    assert!(relation(&ctx, &fof, &teen).await.may_follow);
+    assert_eq!(state(&ctx.follow(&fof, &teen).await), FollowState::FOLLOW_STATE_FOLLOWING);
+    // Adults follow adults as before.
+    assert!(relation(&ctx, &teen, &adult).await.may_follow);
+
+    // A request waiting from before the policy is not approved by unlocking:
+    // it stays for the minor to decide.
+    sqlx::query("INSERT INTO follow_requests (follower_id, followee_id) VALUES ($1, $2)")
+        .bind(old_request.id)
+        .bind(child.id)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let unlocked = ctx.set_locked(&child, false).await;
+    assert_eq!(unlocked.approved_request_count, 1, "the classmate's");
+    assert!(graph::follows(core, classmate.id, child.id).await.unwrap());
+    assert!(!graph::follows(core, old_request.id, child.id).await.unwrap());
+    let waiting = requests(&ctx, &child, FollowRequestDirection::FOLLOW_REQUEST_DIRECTION_INCOMING).await;
+    assert_eq!(waiting.requests.len(), 1);
+    respond(&ctx, &child, &waiting.requests[0].id, true).await.unwrap();
+    assert!(graph::follows(core, old_request.id, child.id).await.unwrap(), "the minor's own choice");
 }
 
 #[tokio::test]
@@ -269,7 +336,10 @@ async fn minors_start_locked_and_birthdays_change_nothing() {
     created(&ctx, &adult, false).await;
     assert!(locked(&ctx, &teen).await);
     assert!(!locked(&ctx, &adult).await);
-    assert_eq!(state(&ctx.follow(&adult, &teen).await), FollowState::FOLLOW_STATE_REQUESTED);
+    // (A fellow minor: an adult stranger may not ask, the reach policy says.)
+    let peer = ctx.app.user("peer").await;
+    ctx.make_minor(&peer).await;
+    assert_eq!(state(&ctx.follow(&peer, &teen).await), FollowState::FOLLOW_STATE_REQUESTED);
 
     // The 18th birthday passes: nothing anyone can see changes.
     sqlx::query("UPDATE users SET birthdate = current_date - interval '18 years 1 day' WHERE id = $1")
