@@ -870,3 +870,43 @@ test("a guest watches a stream on air and reads its chat; writing and a gift ask
   await expect(page.getByTestId("live-room")).toHaveAttribute("data-status", "3");
   await studio.context().close();
 });
+
+test("the chat moderation keeps the banned words another device added, and lets people in and out", async ({
+  page,
+  request,
+  me,
+}) => {
+  const channelId = await createChannel(request, me);
+  const helper = await createAccount(request, "helper");
+  await rpc(request, `${CHANNELS}/Subscribe`, { channelId }, helper);
+  const troll = await createAccount(request, "troll");
+  await rpc(
+    request,
+    `${CHAT}/RestrictChatUser`,
+    { channelId, userId: troll.userId, reason: "荒らし" },
+    me,
+  );
+  const words = async () =>
+    (await rpc<{ words?: string[] }>(request, `${CHAT}/GetBannedWords`, { channelId }, me)).words ??
+    [];
+  await rpc(request, `${CHAT}/SetBannedWords`, { channelId, words: ["ばか"] }, me);
+  await page.goto("/studio/live/moderation");
+  await expect(page.getByTestId("banned-words")).toContainText("ばか");
+
+  // Meanwhile another device adds one; this page still shows the old list.
+  await rpc(request, `${CHAT}/SetBannedWords`, { channelId, words: ["ばか", "spam"] }, me);
+  await page.getByRole("textbox", { name: "ワード", exact: true }).fill("bet");
+  await page.getByRole("button", { name: "追加", exact: true }).click();
+  await expect(page.getByTestId("banned-words")).toContainText("bet");
+  expect(await words()).toEqual(["ばか", "spam", "bet"]);
+  await page.getByRole("button", { name: "「ばか」を削除" }).click();
+  await expect(page.getByTestId("banned-words")).not.toContainText("ばか");
+  expect(await words()).toEqual(["spam", "bet"]);
+
+  await page.getByLabel("ハンドル").fill(`@${helper.handle}`);
+  await page.getByRole("button", { name: "任命する" }).click();
+  await expect(page.getByTestId("moderators")).toContainText(helper.handle);
+  await expect(page.getByTestId("restrictions")).toContainText("荒らし");
+  await page.getByRole("button", { name: "解除する" }).click();
+  await expect(page.getByText("制限中の人はいないよ。平和だね！")).toBeVisible();
+});

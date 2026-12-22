@@ -3,6 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, live } from "@tokuly/api";
+import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
@@ -102,8 +103,8 @@ function signIn(who: ReturnType<typeof account>, sessionId: string) {
   useSessionStore.setState({ state: { status: "signedIn", sessionId, me: {} } as never });
 }
 
-async function open() {
-  await render(
+function open() {
+  return render(
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 320, height: 640 },
@@ -124,6 +125,24 @@ const push = (event: live.LiveEvent["event"]) =>
   });
 
 describe("WatchLiveScreen", () => {
+  it("leads the streamer to the app's moderation, and a moderator of someone else's channel not to their own", async () => {
+    const stream = (viewer: { isOwner?: boolean; isModerator?: boolean }) => {
+      const own = clone(live.StreamSchema, STREAM);
+      own.viewer = create(live.StreamViewerStateSchema, { canChat: true, ...viewer });
+      return own;
+    };
+    signIn(account("a", stream({ isModerator: true })), "session-a");
+    const view = await open();
+    await fireEvent.press(await screen.findByTestId("live-more"));
+    expect(screen.queryByTestId("sheet-moderation")).toBeNull();
+    await view.unmount();
+    signIn(account("a", stream({ isModerator: true, isOwner: true })), "session-a");
+    await open();
+    await fireEvent.press(await screen.findByTestId("live-more"));
+    await fireEvent.press(screen.getByTestId("sheet-moderation"));
+    expect(router.push).toHaveBeenCalledWith("/studio/live/moderation");
+  });
+
   it("plays the stream and keeps its chat live, without the lines of people the viewer blocked", async () => {
     const a = account("a");
     signIn(a, "session-a");

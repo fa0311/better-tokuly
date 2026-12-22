@@ -17,6 +17,7 @@ import { ChatComposer, type ComposerHandle } from "./composer";
 import { chatClient, useBlockedIds, useGiftTiers } from "./data";
 import { GiftSheet } from "./gift-sheet";
 import { PollCard } from "./poll-card";
+import { RestrictSheet } from "./restrict-sheet";
 import { useChatMessages } from "./room";
 
 const { StreamStatus } = live;
@@ -111,6 +112,7 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
   const now = useNow(1000);
   const composer = useRef<ComposerHandle>(null);
   const [selected, setSelected] = useState<live.ChatMessage | null>(null);
+  const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
   const [reporting, setReporting] = useState<Subject | null>(null);
   const [gifting, setGifting] = useState(false);
 
@@ -190,7 +192,15 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
         onReport={(message) =>
           setReporting({ type: common.SubjectType.LIVE_CHAT_MESSAGE, id: message.id })
         }
+        onRestrict={setRestricting}
       />
+      {restricting && (
+        <RestrictSheet
+          channelId={stream.summary?.channel?.id ?? ""}
+          user={restricting}
+          onClose={() => setRestricting(null)}
+        />
+      )}
       <ReportSheet subject={reporting} onClose={() => setReporting(null)} />
       {canGift && <GiftSheet stream={stream} visible={gifting} onClose={() => setGifting(false)} />}
     </View>

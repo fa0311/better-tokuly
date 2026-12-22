@@ -278,6 +278,7 @@ describe("the features on the seams", () => {
       "studio/live/[id]/edit",
       "studio/live/[id]/index",
       "studio/live/index",
+      "studio/live/moderation",
       "studio/live/new",
       "studio/upload",
       "studio/videos/[videoId]",

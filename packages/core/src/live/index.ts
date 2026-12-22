@@ -64,6 +64,14 @@ export {
   tierFor,
 } from "./model";
 export {
+  appointModerator,
+  BANNED_WORD_LENGTH,
+  BANNED_WORDS_MAX,
+  changeBannedWords,
+  RESTRICT_DURATIONS,
+  RESTRICT_REASON_LENGTH,
+} from "./moderation";
+export {
   boundedNumber,
   OVERLAY_KINDS,
   OVERLAY_LIMIT,

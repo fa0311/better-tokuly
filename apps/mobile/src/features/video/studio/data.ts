@@ -1,5 +1,6 @@
 import {
   type InfiniteData,
+  type QueryClient,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -34,6 +35,13 @@ export function useMyChannels() {
  */
 const CHOICE_KEY = ["video-studio-channel"] as const;
 
+/** Opens the studio's screens on this channel of the person's. */
+export function selectStudioChannel(queryClient: QueryClient, channelId: string): void {
+  // Set before any studio screen read it, the choice must outlive the way there.
+  queryClient.setQueryDefaults(CHOICE_KEY, { gcTime: Number.POSITIVE_INFINITY });
+  queryClient.setQueryData(CHOICE_KEY, channelId);
+}
+
 /** The channel the studio shows: the chosen one, else the main one. */
 export function useStudioChannel() {
   const queryClient = useQueryClient();
@@ -52,7 +60,7 @@ export function useStudioChannel() {
     channels,
     channel,
     maxChannels: query.data?.maxChannels ?? 5,
-    select: (channelId: string) => queryClient.setQueryData(CHOICE_KEY, channelId),
+    select: (channelId: string) => selectStudioChannel(queryClient, channelId),
   };
 }
 
