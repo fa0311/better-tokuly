@@ -8,6 +8,7 @@ use common::*;
 use tokuly_proto::{
     common::{PageRequest, SubjectType, Visibility},
     geo::{check_in_request::Where, destination::Target, *},
+    social::{BlockUserRequest, BlockUserResponse},
 };
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
@@ -352,10 +353,19 @@ async fn a_trip_there_shows_others_neither_its_name_nor_the_spot() {
     ctx.befriend(&world.friend, &world.stranger).await;
     ctx.at(&world.friend, offset(world.spot, 90.0, 3000.0)).await;
     let seen = async || {
-        let destination = Destination { target: Some(Target::PlaceId(world.place.id.clone())), ..Default::default() };
-        let request = StartTripRequest { destination: destination.into(), ..Default::default() };
+        // The web sends the place's own name along.
+        let target = Some(Target::PlaceId(world.place.id.clone()));
+        let destination = Destination { target, name: "たまり場".into(), ..Default::default() };
+        let request = StartTripRequest {
+            destination: destination.into(),
+            share_with_user_ids: vec![world.stranger.id.to_string()],
+            notify_on_arrival: true,
+            ..Default::default()
+        };
         let started: StartTripResponse = ctx.trips("StartTrip", &world.friend, &request).await.unwrap();
-        let trip_id = started.trip.as_option().unwrap().id.clone();
+        let own = started.trip.as_option().unwrap();
+        assert_eq!(own.destination.as_option().unwrap().name, "たまり場", "the traveller's own view");
+        let trip_id = own.id.clone();
         let trip: GetTripResponse =
             ctx.trips("GetTrip", &world.stranger, &GetTripRequest { trip_id, ..Default::default() }).await.unwrap();
         trip.trip.into_option().unwrap()
@@ -366,6 +376,12 @@ async fn a_trip_there_shows_others_neither_its_name_nor_the_spot() {
     assert_ne!(destination.name, "たまり場");
     assert!(destination.target.is_none() && destination.resolved.as_option().is_none());
     assert!(trip.route_polyline.is_empty());
+    ctx.at(&world.friend, world.spot).await;
+    for kind in ["geo.trip_started", "geo.trip_arrived"] {
+        let told = ctx.notifications_for(world.stranger.id, kind).await.pop().expect(kind);
+        assert!(!told.data["title"].to_string().contains("たまり場"), "{kind}");
+    }
+    ctx.at(&world.friend, offset(world.spot, 90.0, 3000.0)).await;
     world.aged(Some(18)).await;
     let trip = seen().await;
     let destination = trip.destination.as_option().unwrap();
@@ -404,4 +420,64 @@ async fn a_search_reindex_publishes_it_from_eighteen() {
     let _: UpdatePlaceResponse = ctx.places("UpdatePlace", &world.teen, &rename).await.unwrap();
     let last = ctx.app.events("search.changed").await.into_iter().rfind(|event| event.data["id"] == world.place.id);
     assert!(last.unwrap().data["doc"].is_null());
+}
+
+/// The decision has a form for rows and one for SQL: a card and a search say
+/// the same of every kind of owner, stored visibility and viewer.
+#[tokio::test]
+async fn a_card_and_a_search_agree_on_who_may_know_a_place() {
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let (friend, stranger, blocked) =
+        (ctx.app.user("friend").await, ctx.app.user("stranger").await, ctx.app.user("blocked").await);
+    let grown = [("adult", Some(18), None), ("minor", Some(17), None), ("ageless", None, None)];
+    // A bot goes by its owner's birthdate, whatever its own says.
+    let bots =
+        [("adults_bot", Some(17), Some(0)), ("minors_bot", Some(18), Some(1)), ("ageless_bot", Some(18), Some(2))];
+    let mut owners: Vec<TestUser> = Vec::new();
+    for (name, years, bot_of) in grown.into_iter().chain(bots) {
+        let owner = ctx.app.user(name).await;
+        ctx.befriend(&owner, &friend).await;
+        let spot = somewhere();
+        let mut places = Vec::new();
+        for visibility in
+            [Visibility::VISIBILITY_PUBLIC, Visibility::VISIBILITY_FRIENDS, Visibility::VISIBILITY_PRIVATE]
+        {
+            places.push((visibility, create(&ctx, &owner, "ひろば", spot, visibility).await.id));
+        }
+        let block = BlockUserRequest { user_id: blocked.id.to_string(), ..Default::default() };
+        let _: BlockUserResponse =
+            ctx.app.call("tokuly.social.v1.FriendService/BlockUser", Some(&owner), &block).await.unwrap();
+        sqlx::query(
+            "UPDATE users SET birthdate = (current_date - make_interval(years => $2))::date, bot = $3 IS NOT NULL, bot_owner_id = $3 WHERE id = $1",
+        )
+        .bind(owner.id)
+        .bind(years)
+        .bind(bot_of.map(|index: usize| owners[index].id))
+        .execute(db)
+        .await
+        .unwrap();
+        let public = matches!(name, "adult" | "adults_bot");
+        for (viewer, is_friend, is_stranger) in
+            [(&owner, true, false), (&friend, true, false), (&stranger, false, true), (&blocked, false, false)]
+        {
+            let request = SearchPlacesRequest { near: lat_lng(spot).into(), limit: 20, ..Default::default() };
+            let found: SearchPlacesResponse = ctx.places("SearchPlaces", viewer, &request).await.unwrap();
+            let found: Vec<Place> = found.results.into_iter().filter_map(|result| result.place.into_option()).collect();
+            for (stored, id) in &places {
+                let request = GetPlaceRequest { place_id: id.clone(), ..Default::default() };
+                let card: Result<GetPlaceResponse, _> = ctx.places("GetPlace", viewer, &request).await;
+                let card = card.ok().map(|card| card.place.as_option().unwrap().visibility);
+                let hit = found.iter().find(|place| place.id == *id).map(|place| place.visibility);
+                assert_eq!(card, hit, "{name}, {stored:?}, seen by {}", viewer.handle);
+                let known = match stored {
+                    Visibility::VISIBILITY_PUBLIC => is_friend || (is_stranger && public),
+                    Visibility::VISIBILITY_FRIENDS => is_friend,
+                    _ => viewer.id == owner.id,
+                };
+                assert_eq!(card.is_some(), known, "{name}, {stored:?}, seen by {}", viewer.handle);
+            }
+        }
+        owners.push(owner);
+    }
 }

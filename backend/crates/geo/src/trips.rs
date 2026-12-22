@@ -53,7 +53,10 @@ pub(crate) struct TripRow {
     pub user_id: Uuid,
     pub dest_user_id: Option<Uuid>,
     pub dest_place_id: Option<Uuid>,
+    /// As the traveller reads it; others read [`TripRow::told_name`].
     pub dest_name: String,
+    /// What others read instead, where that differs.
+    pub dest_told_name: Option<String>,
     pub dest_lat: f64,
     pub dest_lng: f64,
     pub dest_hidden: bool,
@@ -68,7 +71,7 @@ pub(crate) struct TripRow {
     pub notify_on_arrival: bool,
 }
 
-const TRIP_COLUMNS: &str = "id, user_id, dest_user_id, dest_place_id, dest_name, dest_lat, dest_lng, dest_hidden, mode, status, started_at, ended_at, eta, \
+const TRIP_COLUMNS: &str = "id, user_id, dest_user_id, dest_place_id, dest_name, dest_told_name, dest_lat, dest_lng, dest_hidden, mode, status, started_at, ended_at, eta, \
                             distance_remaining_m, route_polyline, shared_with, notify_on_arrival";
 
 fn trip_not_found() -> AppError {
@@ -81,6 +84,8 @@ struct Resolved {
     place_id: Option<Uuid>,
     point: Point,
     name: String,
+    /// What others are told instead of `name`.
+    told_name: Option<String>,
     arrive_radius_m: f64,
     /// Coordinates are for the traveller only.
     hidden: bool,
@@ -98,6 +103,11 @@ pub(crate) fn eta_seconds(trip: &TripCtx, remaining_m: f64) -> f64 {
 }
 
 impl TripRow {
+    /// The destination's name for everyone but the traveller.
+    fn told_name(&self) -> &str {
+        self.dest_told_name.as_deref().unwrap_or(&self.dest_name)
+    }
+
     /// The trip as `viewer` may see it. Where the destination is a friend or
     /// a private place, only the traveller gets coordinates and the route.
     fn message(&self, user: tokuly_proto::common::UserSummary, viewer: Uuid) -> Trip {
@@ -113,7 +123,7 @@ impl TripRow {
             user: user.into(),
             destination: Destination {
                 target,
-                name: self.dest_name.clone(),
+                name: if viewer == self.user_id { self.dest_name.clone() } else { self.told_name().to_owned() },
                 resolved: reveal.then(|| math::lat_lng(self.dest_lat, self.dest_lng)).into(),
                 ..Default::default()
             }
@@ -223,6 +233,7 @@ impl Geo {
                     place_id: None,
                     point,
                     name: named(name),
+                    told_name: None,
                     arrive_radius_m: FRIEND_RADIUS_M,
                     hidden: true,
                 })
@@ -230,19 +241,19 @@ impl Geo {
             Target::PlaceId(place_id) => {
                 let place = self.visible_place(caller, place_id).await?;
                 // A friend's place for friends is not the traveller's to show:
-                // others get neither the spot nor its name, only the area.
+                // others get neither the spot nor its name, only the area. Nor
+                // the name in the request: an app sends the place's own there.
                 let anothers = place.owner_id != caller && place.visibility != PUBLIC;
-                let name = if anothers {
+                let told_name = anothers.then(|| {
                     let (lat, lng) = place.center();
                     Gazetteer::shared().nearest(lat, lng).map(|found| found.locality(ja).to_owned()).unwrap_or_default()
-                } else {
-                    place.name.clone()
-                };
+                });
                 Ok(Resolved {
                     user_id: None,
                     place_id: Some(place.id),
                     point: place.center(),
-                    name: named(name),
+                    name: named(place.name.clone()),
+                    told_name,
                     arrive_radius_m: place.radius_m,
                     hidden: anothers || place.visibility == PRIVATE,
                 })
@@ -258,6 +269,7 @@ impl Geo {
                     place_id: None,
                     point,
                     name: named(locality),
+                    told_name: None,
                     arrive_radius_m: POINT_RADIUS_M,
                     hidden: false,
                 })
@@ -285,12 +297,13 @@ impl Geo {
                 self.trip_row(trip_id).await?.filter(|row| row.status == ACTIVE && row.notify_on_arrival)
         {
             let name = tokuly_identity::summary(&self.core, before.user_id).await?.display_name;
-            let title = if before.dest_name.is_empty() {
+            let destination = before.told_name();
+            let title = if destination.is_empty() {
                 Localized::new(format!("{name}さんが到着したよ！"), format!("{name} has arrived"))
             } else {
                 Localized::new(
-                    format!("{name}さんが{}に到着したよ！", before.dest_name),
-                    format!("{name} arrived at {}", before.dest_name),
+                    format!("{name}さんが{destination}に到着したよ！"),
+                    format!("{name} arrived at {destination}"),
                 )
             };
             announcement = Some((title, self.trip_viewers(&before).await?));
@@ -469,8 +482,8 @@ impl TripService for Geo {
             let row: TripRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO geo_trips
                      (user_id, dest_user_id, dest_place_id, dest_name, dest_lat, dest_lng, arrive_radius_m, dest_hidden, mode, eta,
-                      distance_remaining_m, route_polyline, plan_distance_m, plan_duration_s, shared_with, notify_on_arrival)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10), $11, $12, $13, $14, $15, $16)
+                      distance_remaining_m, route_polyline, plan_distance_m, plan_duration_s, shared_with, notify_on_arrival, dest_told_name)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10), $11, $12, $13, $14, $15, $16, $17)
                  RETURNING {TRIP_COLUMNS}"
             )))
             .bind(user_id)
@@ -489,6 +502,7 @@ impl TripService for Geo {
             .bind(route.duration_s)
             .bind(&sharees)
             .bind(req.notify_on_arrival)
+            .bind(&destination.told_name)
             .fetch_one(&mut *tx)
             .await?;
             tx.commit().await?;
@@ -499,10 +513,11 @@ impl TripService for Geo {
                 self.trip_viewers(&row).await?.into_iter().filter(|viewer| sharees.contains(viewer)).collect();
             if !told.is_empty() {
                 let mut tx = self.core.db.begin().await?;
-                let title = if row.dest_name.is_empty() {
+                let destination = row.told_name();
+                let title = if destination.is_empty() {
                     Localized::new(format!("{name}さんが移動を開始したよ"), format!("{name} is on the way"))
                 } else {
-                    Localized::new(format!("{name}さんが{}に向かっているよ", row.dest_name), format!("{name} is heading to {}", row.dest_name))
+                    Localized::new(format!("{name}さんが{destination}に向かっているよ"), format!("{name} is heading to {destination}"))
                 };
                 for recipient in &told {
                     let notification = NotificationRequest::new(*recipient, "geo.trip_started", title.clone(), Localized::default(), "/map")
@@ -671,6 +686,7 @@ mod tests {
             dest_user_id: dest_user,
             dest_place_id: dest_place,
             dest_name: "自宅".into(),
+            dest_told_name: None,
             dest_lat: 35.68,
             dest_lng: 139.76,
             dest_hidden: hidden,

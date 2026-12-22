@@ -866,6 +866,10 @@ impl PlaceService for Geo {
             // friend — an activity entry cannot be kept from some of them.
             let audience: HashSet<Uuid> = friends.iter().copied().filter(|friend| precise.includes(*friend)).collect();
             let open = precise.is_all_friends();
+            // A tagged friend is named in the story only to people who may see
+            // where they are (`tags_to_name`). They are still told, and the visit
+            // keeps them for the user. Asked before the transaction takes a connection.
+            let named = if open { self.tags_to_name(&friends, &tagged).await? } else { tagged.clone() };
             let mut tx = self.core.db.begin().await?;
             for friend in tagged.iter().filter(|friend| audience.contains(friend)) {
                 let (where_ja, where_en) = spot(named_to(Some(*friend)));
@@ -903,10 +907,6 @@ impl PlaceService for Geo {
             let summary = Localized::new(format!("{where_ja}にチェックイン！"), format!("Checked in at {where_en}"));
             // `place_name` is what the feed's recaps read.
             let place_name = shareable.map_or_else(|| area.label(ja), |place| place.name.clone());
-            // A tagged friend is named in it only to people who may see where they
-            // are (`tags_to_name`). They are still told, and the visit keeps them
-            // for the user.
-            let named = if open { self.tags_to_name(&friends, &tagged).await? } else { tagged.clone() };
             let mut entry = ActivityEntry::new(user_id, "geo.visit", if open { ActivityAudience::Friends } else { ActivityAudience::Private }, summary)
                 .with(named)
                 .path("/map")

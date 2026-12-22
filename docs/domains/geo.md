@@ -130,7 +130,7 @@ public again from 18. Under 18 a new place, and any place saved again, is stored
 - A pin keeps the place as stored, since a stay or a frozen copy can last: whether it is named is decided when the pin
   is shown (`visibility::shown_place` with `ViewEnv::public_owners`), for friends and for a share link's guests.
 - Someone else's place for friends is not passed on: a check-in there names it only to its owner (to others, and in the
-  story, the area), a trip there shows others neither its name (unless the traveller typed one) nor the spot, and a
+  story, the area), a trip there shows others the area, neither the spot nor any name the request carried, and a
   bump is named after a place of one of the two only when they are friends.
 - Not covered, because it is a person's own record: the name kept in one's own visits, nights and data export.
 
