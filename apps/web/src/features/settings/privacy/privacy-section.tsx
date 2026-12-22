@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { common, identity } from "@tokuly/api";
+import type { SettingsChange } from "@tokuly/core/settings";
 import { Ban, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -48,8 +49,8 @@ const BIRTHDAY_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS", "NOBODY"];
 const HISTORY_DAYS = [0, 7, 30, 90, 365];
 
 /**
- * Who may do and see what. Every control saves the moment it changes; the
- * API stores the group as a whole, so each save sends all of it.
+ * Who may do and see what. Every control saves the moment it changes, and
+ * only what it changed.
  */
 export function PrivacySection() {
   const { t } = useTranslation("settings");
@@ -71,10 +72,10 @@ export function PrivacySection() {
     );
   }
 
-  const set = <K extends keyof identity.PrivacySettings>(
+  const set = <K extends keyof SettingsChange<"privacy">>(
     field: K,
-    value: identity.PrivacySettings[K],
-  ) => change("privacy", { [field]: value } as Partial<identity.PrivacySettings>);
+    value: SettingsChange<"privacy">[K],
+  ) => change("privacy", { [field]: value });
 
   const audience = (field: AudienceField, offered: AudienceName[] = EVERY_AUDIENCE) => {
     const current = identity.Audience[privacy[field]] as AudienceName;

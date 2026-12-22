@@ -8,11 +8,18 @@
 //! [`crate::age`]). The settings are what the person chose; how far they
 //! reach toward whom, age included, is decided by the reach policy
 //! (`tokuly_social::reach`), never by reading an audience here alone.
-use tokuly_core::prelude::*;
+use buffa::Message as _;
+use chrono::{NaiveDate, Utc};
+use tokuly_core::{events, prelude::*};
 use tokuly_proto::{
     common::Visibility,
-    identity::{AppearanceSettings, Audience, PrivacySettings, Settings},
+    identity::{
+        AppearanceChange, AppearanceSettings, Audience, PrivacyChange, PrivacySettings, Settings, ThemeColors,
+        UpdateSettingsRequest,
+    },
 };
+
+use crate::maintenance::UserRef;
 
 pub fn default_privacy() -> PrivacySettings {
     PrivacySettings {
@@ -149,6 +156,178 @@ pub async fn privacy_of_many(
     let rows: Vec<(Uuid, serde_json::Value)> =
         sqlx::query_as("SELECT id, privacy FROM users WHERE id = ANY($1)").bind(user_ids).fetch_all(&core.db).await?;
     Ok(rows.into_iter().map(|(id, value)| (id, privacy_from_json(&value))).collect())
+}
+
+/// An account's settings while [`update`] changes them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct StoredSettings {
+    pub privacy: PrivacySettings,
+    pub appearance: AppearanceSettings,
+}
+
+impl StoredSettings {
+    pub(crate) fn into_proto(self) -> Settings {
+        Settings { privacy: self.privacy.into(), appearance: self.appearance.into(), ..Default::default() }
+    }
+}
+
+/// Changes what `edit` changes of an account's settings and nothing else:
+/// they are read and written under a lock on the account's row, so of two
+/// saves at once both land. A group that stays as it was is not written, and
+/// `identity.user.privacy_changed` goes out only when a privacy setting
+/// changed. The rules about several settings hold for the result. Returns
+/// the settings as they are stored now.
+pub(crate) async fn update(
+    core: &Core,
+    user_id: Uuid,
+    edit: impl FnOnce(&mut StoredSettings),
+) -> AppResult<StoredSettings> {
+    let mut tx = core.db.begin().await?;
+    let row: Option<(serde_json::Value, serde_json::Value, Option<NaiveDate>)> = sqlx::query_as(
+        "SELECT privacy, appearance, birthdate FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+    )
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (privacy, appearance, birthdate) = row.or_not_found("USER_NOT_FOUND", "user not found")?;
+    let before = StoredSettings { privacy: privacy_from_json(&privacy), appearance: appearance_from_json(&appearance) };
+    let mut after = before.clone();
+    edit(&mut after);
+    if after == before {
+        return Ok(after);
+    }
+    let encode = |e: serde_json::Error| AppError::internal(anyhow::anyhow!("settings encode: {e}"));
+    if after.privacy != before.privacy {
+        crate::birthdays::check_year_rule(&after.privacy, birthdate, Utc::now().date_naive())?;
+        sqlx::query("UPDATE users SET privacy = $2 WHERE id = $1")
+            .bind(user_id)
+            .bind(serde_json::to_value(&after.privacy).map_err(encode)?)
+            .execute(&mut *tx)
+            .await?;
+        // Location visibility, history retention etc. depend on these.
+        events::emit(&mut *tx, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
+    }
+    if after.appearance != before.appearance {
+        sqlx::query("UPDATE users SET appearance = $2 WHERE id = $1")
+            .bind(user_id)
+            .bind(serde_json::to_value(&after.appearance).map_err(encode)?)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(after)
+}
+
+/// Refuses a request that names no setting, or (told by the fields the
+/// message does not have) one this server does not know: answered with a
+/// success, either would look saved.
+pub(crate) fn ensure_names_a_setting(request: &UpdateSettingsRequest) -> AppResult<()> {
+    let privacy = request.privacy_change.as_option();
+    let appearance = request.appearance_change.as_option();
+    let unknown = !request.__buffa_unknown_fields.is_empty()
+        || privacy.is_some_and(|change| !change.__buffa_unknown_fields.is_empty())
+        || appearance.is_some_and(|change| !change.__buffa_unknown_fields.is_empty());
+    ensure!(!unknown, invalid, "SETTINGS_INVALID", "the request names a setting this server does not know");
+    // By what is on the wire, not by comparing with an empty change: to that comparison
+    // `custom_colors` set to no colours (back to the app's own) is the same as not named.
+    let named = privacy.is_some_and(|change| change.encoded_len() > 0)
+        || appearance.is_some_and(|change| change.encoded_len() > 0);
+    ensure!(named, invalid, "SETTINGS_INVALID", "name the settings to change");
+    Ok(())
+}
+
+/// Puts each value that was sent in its place; what was not sent stays.
+macro_rules! set_named {
+    ($settings:ident: $($field:ident),+ $(,)?) => {
+        $(if let Some(value) = $field { $settings.$field = value; })+
+    };
+}
+
+/// Lays the settings `change` names over `settings`. Taken apart field by
+/// field, so a setting added to the message does not compile until it is
+/// applied here.
+pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChange) {
+    let PrivacyChange {
+        friend_requests_from,
+        friend_list_visible_to,
+        footprints_visible_to,
+        nearby_discoverable,
+        share_battery,
+        share_activity,
+        share_online_status,
+        share_place_labels,
+        share_now_playing,
+        location_history_days,
+        record_history,
+        share_views,
+        direct_messages_from,
+        calls_from,
+        default_note_visibility,
+        birthday_visible_to,
+        birthday_show_year,
+        discoverable_to,
+        __buffa_unknown_fields: _,
+    } = change;
+    set_named!(settings:
+        friend_requests_from,
+        friend_list_visible_to,
+        footprints_visible_to,
+        nearby_discoverable,
+        share_battery,
+        share_activity,
+        share_online_status,
+        share_place_labels,
+        share_now_playing,
+        location_history_days,
+        record_history,
+        share_views,
+        direct_messages_from,
+        calls_from,
+        default_note_visibility,
+        birthday_visible_to,
+        birthday_show_year,
+        discoverable_to,
+    );
+}
+
+/// [`apply_privacy`] for the appearance settings.
+pub(crate) fn apply_appearance(settings: &mut AppearanceSettings, change: AppearanceChange) {
+    let AppearanceChange {
+        theme,
+        map_style,
+        accent_color,
+        dopamine_level,
+        sounds,
+        haptics,
+        distance_unit,
+        autoplay,
+        custom_colors,
+        deck,
+        drop_custom_colors,
+        __buffa_unknown_fields: _,
+    } = change;
+    set_named!(settings:
+        theme,
+        map_style,
+        accent_color,
+        dopamine_level,
+        sounds,
+        haptics,
+        distance_unit,
+        autoplay,
+    );
+    if custom_colors.is_set() {
+        settings.custom_colors = custom_colors;
+    }
+    if deck.is_set() {
+        settings.deck = deck;
+    }
+    if let Some(ThemeColors { light, dark, .. }) = settings.custom_colors.as_option_mut() {
+        for name in &drop_custom_colors {
+            light.remove(name);
+            dark.remove(name);
+        }
+    }
 }
 
 #[cfg(test)]

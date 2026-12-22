@@ -389,7 +389,7 @@ async fn profiles_show_relationship_mutual_friends_and_counters() {
     let hidden = profile(&ctx, Some(&viewer), &owner).await.unwrap();
     assert_eq!((hidden.mutual_friend_count, hidden.mutual_friends.len()), (0, 0));
     // ...friends of friends shows them.
-    ctx.set_privacy(&owner, |p| p.friend_list_visible_to = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into()).await;
+    ctx.set_privacy(&owner, |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into())).await;
     let before = profile(&ctx, Some(&viewer), &owner).await.unwrap();
     assert_eq!(before.relationship, Relationship::RELATIONSHIP_NONE);
     assert_eq!(before.mutual_friend_count, 1);
@@ -439,7 +439,7 @@ async fn blocked_users_cannot_see_each_other_in_profiles_or_search() {
         (ctx.app.user(&name).await, ctx.app.user("viewer").await, ctx.app.user("friend").await);
     ctx.befriend(&viewer, &friend).await;
     ctx.befriend(&owner, &friend).await;
-    ctx.set_privacy(&owner, |p| p.friend_list_visible_to = Audience::AUDIENCE_EVERYONE.into()).await;
+    ctx.set_privacy(&owner, |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_EVERYONE.into())).await;
 
     let search = |who: &TestUser| {
         let (ctx, who, query) = (&ctx, who.clone(), name.to_lowercase());

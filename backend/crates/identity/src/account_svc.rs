@@ -267,47 +267,19 @@ impl AccountService for Identity {
         request: ServiceRequest<'_, UpdateSettingsRequest>,
     ) -> ServiceResult<UpdateSettingsResponse> {
         handle(async {
-        let user_id = ctx.user_id()?;
-        let req = request.to_owned_message();
-        let encode = |v: &dyn Fn() -> Result<serde_json::Value, serde_json::Error>| v().map_err(|e| AppError::internal(anyhow::anyhow!("settings encode: {e}")));
-        let privacy = match req.privacy.as_option() {
-            Some(p) => {
-                let user = users::get(&self.core, user_id).await?;
-                let mut p = p.clone();
-                // A client that does not know a setting yet keeps what is stored.
-                let stored = settings::privacy_from_json(&user.privacy);
-                if p.birthday_visible_to.as_known() == Some(Audience::AUDIENCE_UNSPECIFIED) {
-                    p.birthday_visible_to = stored.birthday_visible_to;
-                    p.birthday_show_year = stored.birthday_show_year;
+            let user_id = ctx.user_id()?;
+            let change = request.to_owned_message();
+            settings::ensure_names_a_setting(&change)?;
+            let settings = settings::update(&self.core, user_id, |settings| {
+                if let Some(change) = change.privacy_change.into_option() {
+                    settings::apply_privacy(&mut settings.privacy, change);
                 }
-                if p.discoverable_to.as_known() == Some(Audience::AUDIENCE_UNSPECIFIED) {
-                    p.discoverable_to = stored.discoverable_to;
+                if let Some(change) = change.appearance_change.into_option() {
+                    settings::apply_appearance(&mut settings.appearance, change);
                 }
-                crate::birthdays::check_year_rule(&p, user.birthdate, Utc::now().date_naive())?;
-                Some(encode(&|| serde_json::to_value(&p))?)
-            }
-            None => None,
-        };
-        let appearance = match req.appearance.as_option() {
-            Some(a) => Some(encode(&|| serde_json::to_value(a))?),
-            None => None,
-        };
-        let mut tx = self.core.db.begin().await?;
-        let (privacy, appearance): (serde_json::Value, serde_json::Value) = sqlx::query_as(
-            "UPDATE users SET privacy = COALESCE($2, privacy), appearance = COALESCE($3, appearance) WHERE id = $1 RETURNING privacy, appearance",
-        )
-        .bind(user_id)
-        .bind(&privacy)
-        .bind(appearance)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(AppError::from)?;
-        if req.privacy.is_set() {
-            // Location visibility, history retention etc. depend on these.
-            events::emit(&mut *tx, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
-        }
-        tx.commit().await.map_err(AppError::from)?;
-        ok(UpdateSettingsResponse { settings: settings::settings_from_json(&privacy, &appearance).into(), ..Default::default() })
+            })
+            .await?;
+            ok(UpdateSettingsResponse { settings: settings.into_proto().into(), ..Default::default() })
         })
         .await
     }

@@ -9,10 +9,9 @@ use std::{
 
 use rand::RngExt as _;
 use tokuly_core::events::Event;
-use tokuly_identity::settings;
 use tokuly_proto::{
     common::LatLng,
-    identity::{PrivacySettings, UpdateSettingsRequest, UpdateSettingsResponse},
+    identity::{PrivacyChange, UpdateSettingsRequest, UpdateSettingsResponse},
     realtime::{PresenceEvent, server_frame::Body},
     social::{social_event::Event as Push, *},
 };
@@ -228,15 +227,15 @@ impl Ctx {
     }
 
     /// Changes one user's privacy settings through the identity API.
-    pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacySettings)) {
-        let mut privacy = settings::privacy_of(&self.app.core, user.id).await.expect("privacy");
+    pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacyChange)) {
+        let mut privacy = PrivacyChange::default();
         change(&mut privacy);
         let _: UpdateSettingsResponse = self
             .app
             .call(
                 "tokuly.identity.v1.AccountService/UpdateSettings",
                 Some(user),
-                &UpdateSettingsRequest { privacy: privacy.into(), ..Default::default() },
+                &UpdateSettingsRequest { privacy_change: privacy.into(), ..Default::default() },
             )
             .await
             .expect("update settings");

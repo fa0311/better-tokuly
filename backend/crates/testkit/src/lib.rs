@@ -310,12 +310,25 @@ impl TestApp {
         request: &Req,
     ) -> Result<Resp, RpcError> {
         let body = serde_json::to_vec(request).expect("testkit: encode request");
-        let response = self
-            .router
-            .clone()
-            .oneshot(self.request(procedure, user, "application/json", Bytes::from(body)))
-            .await
-            .expect("router is infallible");
+        let bytes = self.unary(self.request(procedure, user, "application/json", Bytes::from(body))).await?;
+        serde_json::from_slice(&bytes).map_err(|e| {
+            panic!("testkit: {procedure} returned undecodable JSON ({e}): {}", String::from_utf8_lossy(&bytes))
+        })
+    }
+
+    /// [`Self::call`] in the binary encoding, which the apps speak, with the
+    /// bytes as given: for what another version of a client may send.
+    pub async fn call_bytes(
+        &self,
+        procedure: &str,
+        user: Option<&TestUser>,
+        request: &[u8],
+    ) -> Result<Bytes, RpcError> {
+        self.unary(self.request(procedure, user, "application/proto", Bytes::copy_from_slice(request))).await
+    }
+
+    async fn unary(&self, request: http::Request<Body>) -> Result<Bytes, RpcError> {
+        let response = self.router.clone().oneshot(request).await.expect("router is infallible");
         let status = response.status().as_u16();
         let reason =
             response.headers().get("x-tokuly-error").and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
@@ -323,9 +336,7 @@ impl TestApp {
         if status != 200 {
             return Err(Self::error_from(status, reason, &bytes));
         }
-        serde_json::from_slice(&bytes).map_err(|e| {
-            panic!("testkit: {procedure} returned undecodable JSON ({e}): {}", String::from_utf8_lossy(&bytes))
-        })
+        Ok(bytes)
     }
 
     /// Calls a server-streaming RPC and returns the first `take` messages

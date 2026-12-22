@@ -1,6 +1,6 @@
 //! End-to-end tests of the identity RPCs against real PostgreSQL, Valkey and NATS.
 use tokuly_proto::identity::*;
-use tokuly_testkit::{TestApp, TestUser};
+use tokuly_testkit::{RpcError, TestApp, TestUser};
 
 const MIGRATIONS: &[&str] = &["0001", "0100", "0400"];
 
@@ -365,15 +365,10 @@ async fn a_released_handle_is_kept_for_its_previous_owner() {
 async fn one_account_cannot_tie_up_the_database_pool() {
     let app = app().await;
     let user = app.user("burst").await;
-    let current: GetSettingsResponse = app
-        .call("tokuly.identity.v1.AccountService/GetSettings", Some(&user), &GetSettingsRequest::default())
-        .await
-        .unwrap();
-    let appearance = current.settings.as_option().unwrap().appearance.clone();
     // Twice as many writes at once as the test pool has connections, all
     // from one account, through every RPC that opens a transaction.
     let calls = (0..10).map(|i| {
-        let (app, user, appearance) = (&app, user.clone(), appearance.clone());
+        let (app, user) = (&app, user.clone());
         async move {
             match i % 3 {
                 0 => app
@@ -396,7 +391,11 @@ async fn one_account_cannot_tie_up_the_database_pool() {
                     .call::<_, UpdateSettingsResponse>(
                         "tokuly.identity.v1.AccountService/UpdateSettings",
                         Some(&user),
-                        &UpdateSettingsRequest { appearance, ..Default::default() },
+                        &UpdateSettingsRequest {
+                            appearance_change: AppearanceChange { dopamine_level: Some(i % 6), ..Default::default() }
+                                .into(),
+                            ..Default::default()
+                        },
                     )
                     .await
                     .map(drop),
@@ -475,43 +474,185 @@ async fn settings_default_then_persist() {
         .await
         .unwrap();
     let settings = response.settings.into_option().unwrap();
-    let mut privacy = settings.privacy.into_option().unwrap();
-    let mut appearance = settings.appearance.into_option().unwrap();
+    let privacy = settings.privacy.into_option().unwrap();
+    let appearance = settings.appearance.into_option().unwrap();
     assert!(privacy.discoverable_to == Audience::AUDIENCE_EVERYONE && privacy.record_history);
     assert_eq!(appearance.dopamine_level, 3);
 
-    privacy.discoverable_to = Audience::AUDIENCE_NOBODY.into();
-    privacy.location_history_days = 30;
-    appearance.dopamine_level = 5;
-    appearance.theme = "dark".into();
-    let updated: UpdateSettingsResponse = app
-        .call(
-            "tokuly.identity.v1.AccountService/UpdateSettings",
-            Some(&user),
-            &UpdateSettingsRequest {
-                privacy: privacy.into(),
-                appearance: appearance.clone().into(),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-    let settings = updated.settings.into_option().unwrap();
-    assert_eq!(settings.privacy.as_option().unwrap().discoverable_to, Audience::AUDIENCE_NOBODY);
-    assert_eq!(settings.privacy.as_option().unwrap().location_history_days, 30);
-    assert_eq!(settings.appearance.as_option().unwrap().dopamine_level, 5);
+    let settings = save_settings(
+        &app,
+        &user,
+        PrivacyChange {
+            discoverable_to: Some(Audience::AUDIENCE_NOBODY.into()),
+            location_history_days: Some(30),
+            ..Default::default()
+        },
+        AppearanceChange { dopamine_level: Some(5), theme: Some("dark".into()), ..Default::default() },
+    )
+    .await
+    .unwrap();
+    let stored =
+        PrivacySettings { discoverable_to: Audience::AUDIENCE_NOBODY.into(), location_history_days: 30, ..privacy };
+    assert_eq!(settings.privacy.as_option(), Some(&stored), "nothing else of the group moved");
+    let stored = AppearanceSettings { dopamine_level: 5, theme: "dark".into(), ..appearance };
+    assert_eq!(settings.appearance.as_option(), Some(&stored));
+    assert_eq!(settings_of(&app, &user).await, settings, "stored as answered");
     assert_eq!(app.events_by("identity.user.privacy_changed", user.id).await.len(), 1);
 
-    appearance.dopamine_level = 11;
-    let err = app
-        .call::<_, UpdateSettingsResponse>(
-            "tokuly.identity.v1.AccountService/UpdateSettings",
-            Some(&user),
-            &UpdateSettingsRequest { appearance: appearance.into(), ..Default::default() },
-        )
-        .await
-        .unwrap_err();
+    let too_much = AppearanceChange { dopamine_level: Some(11), ..Default::default() };
+    let err = save_settings(&app, &user, PrivacyChange::default(), too_much).await.unwrap_err();
     assert_eq!(err.reason, "SETTINGS_INVALID");
+}
+
+async fn settings_of(app: &TestApp, user: &TestUser) -> Settings {
+    let response: GetSettingsResponse = app
+        .call("tokuly.identity.v1.AccountService/GetSettings", Some(user), &GetSettingsRequest::default())
+        .await
+        .unwrap();
+    response.settings.into_option().unwrap()
+}
+
+async fn save_settings(
+    app: &TestApp,
+    user: &TestUser,
+    privacy: PrivacyChange,
+    appearance: AppearanceChange,
+) -> Result<Settings, RpcError> {
+    let request = UpdateSettingsRequest {
+        privacy_change: privacy.into(),
+        appearance_change: appearance.into(),
+        ..Default::default()
+    };
+    let response: UpdateSettingsResponse =
+        app.call("tokuly.identity.v1.AccountService/UpdateSettings", Some(user), &request).await?;
+    Ok(response.settings.into_option().unwrap())
+}
+
+#[tokio::test]
+async fn settings_saved_at_once_on_several_devices_all_land() {
+    let app = app().await;
+    let user = app.user("devices").await;
+    let before = settings_of(&app, &user).await;
+    // Each device changes one setting and knows nothing of the others.
+    let nobody = || Some(Audience::AUDIENCE_NOBODY.into());
+    let (privacy, appearance) = (PrivacyChange::default, AppearanceChange::default);
+    let saves = [
+        (PrivacyChange { discoverable_to: nobody(), ..privacy() }, appearance()),
+        (PrivacyChange { friend_requests_from: nobody(), ..privacy() }, appearance()),
+        (PrivacyChange { friend_list_visible_to: nobody(), ..privacy() }, appearance()),
+        (PrivacyChange { share_battery: Some(false), ..privacy() }, appearance()),
+        (PrivacyChange { record_history: Some(false), ..privacy() }, appearance()),
+        (PrivacyChange { location_history_days: Some(7), ..privacy() }, appearance()),
+        (privacy(), AppearanceChange { theme: Some("dark".into()), ..appearance() }),
+        (privacy(), AppearanceChange { sounds: Some(false), ..appearance() }),
+    ];
+    let results = futures::future::join_all(
+        saves.into_iter().map(|(privacy, appearance)| save_settings(&app, &user, privacy, appearance)),
+    )
+    .await;
+    assert!(results.iter().all(Result::is_ok), "{results:?}");
+    let expected = Settings {
+        privacy: PrivacySettings {
+            discoverable_to: Audience::AUDIENCE_NOBODY.into(),
+            friend_requests_from: Audience::AUDIENCE_NOBODY.into(),
+            friend_list_visible_to: Audience::AUDIENCE_NOBODY.into(),
+            share_battery: false,
+            record_history: false,
+            location_history_days: 7,
+            ..before.privacy.into_option().unwrap()
+        }
+        .into(),
+        appearance: AppearanceSettings {
+            theme: "dark".into(),
+            sounds: false,
+            ..before.appearance.into_option().unwrap()
+        }
+        .into(),
+        ..Default::default()
+    };
+    assert_eq!(settings_of(&app, &user).await, expected);
+}
+
+#[tokio::test]
+async fn a_settings_save_that_names_nothing_or_something_unknown_is_refused() {
+    let app = app().await;
+    let user = app.user("nameless").await;
+    let before = settings_of(&app, &user).await;
+    let path = "tokuly.identity.v1.AccountService/UpdateSettings";
+    let refused = async |request: UpdateSettingsRequest| {
+        let err = app.call::<_, UpdateSettingsResponse>(path, Some(&user), &request).await.unwrap_err();
+        assert_eq!((err.code.as_str(), err.reason.as_str()), ("invalid_argument", "SETTINGS_INVALID"));
+    };
+    refused(UpdateSettingsRequest::default()).await;
+    refused(UpdateSettingsRequest {
+        privacy_change: PrivacyChange::default().into(),
+        appearance_change: AppearanceChange::default().into(),
+        ..Default::default()
+    })
+    .await;
+    // A whole group, as clients once sent it, in both encodings.
+    let group = serde_json::json!({ "privacy": { "discoverableTo": "AUDIENCE_NOBODY" } });
+    let err = app.call::<_, UpdateSettingsResponse>(path, Some(&user), &group).await.unwrap_err();
+    assert_eq!(err.reason, "SETTINGS_INVALID");
+    // `share_battery` off inside: field 1, field 3 (`privacy_change`) with a field 99 beside it.
+    for bytes in [&[0x0a, 2, 0x30, 0][..], &[0x1a, 5, 0x30, 0, 0x98, 0x06, 1]] {
+        let err = app.call_bytes(path, Some(&user), bytes).await.unwrap_err();
+        assert_eq!(err.reason, "SETTINGS_INVALID", "{bytes:?}");
+    }
+
+    assert_eq!(settings_of(&app, &user).await, before);
+    assert!(app.events_by("identity.user.privacy_changed", user.id).await.is_empty());
+    // The same without the unknown field is taken.
+    app.call_bytes(path, Some(&user), &[0x1a, 2, 0x30, 0]).await.unwrap();
+    assert!(!settings_of(&app, &user).await.privacy.as_option().unwrap().share_battery);
+}
+
+#[tokio::test]
+async fn others_hear_of_a_privacy_change_only_when_there_is_one() {
+    let app = app().await;
+    let user = app.user("quiet").await;
+    let heard = async || app.events_by("identity.user.privacy_changed", user.id).await.len();
+    let dark = AppearanceChange { theme: Some("dark".into()), ..Default::default() };
+    save_settings(&app, &user, PrivacyChange::default(), dark).await.unwrap();
+    assert_eq!(heard().await, 0, "the look alone");
+    let hidden = PrivacyChange { share_battery: Some(false), ..Default::default() };
+    save_settings(&app, &user, hidden.clone(), AppearanceChange::default()).await.unwrap();
+    assert_eq!(heard().await, 1);
+    save_settings(&app, &user, hidden, AppearanceChange::default()).await.unwrap();
+    assert_eq!(heard().await, 1, "the value it had already");
+}
+
+#[tokio::test]
+async fn a_new_accent_takes_its_tokens_back_and_leaves_the_other_colours() {
+    let app = app().await;
+    let user = app.user("painter").await;
+    let colors = |pairs: &[(&str, &str)]| pairs.iter().map(|(name, color)| ((*name).into(), (*color).into())).collect();
+    let painted = AppearanceChange {
+        custom_colors: ThemeColors {
+            light: colors(&[("bg", "#fff4e0"), ("brand", "#d02060")]),
+            dark: colors(&[("brand", "#d02060")]),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    save_settings(&app, &user, PrivacyChange::default(), painted).await.unwrap();
+    let accent = AppearanceChange {
+        accent_color: Some("#12a36b".into()),
+        drop_custom_colors: vec!["brand".into(), "on-brand".into()],
+        ..Default::default()
+    };
+    let settings = save_settings(&app, &user, PrivacyChange::default(), accent).await.unwrap();
+    let appearance = settings.appearance.into_option().unwrap();
+    assert_eq!(appearance.accent_color, "#12a36b");
+    let left = ThemeColors { light: colors(&[("bg", "#fff4e0")]), ..Default::default() };
+    assert_eq!(appearance.custom_colors.as_option(), Some(&left));
+
+    // Back to the app's own colours: no colours is a value, and names the setting.
+    let none = AppearanceChange { custom_colors: ThemeColors::default().into(), ..Default::default() };
+    let settings = save_settings(&app, &user, PrivacyChange::default(), none).await.unwrap();
+    assert_eq!(settings.appearance.as_option().unwrap().custom_colors.as_option(), Some(&ThemeColors::default()));
+    assert_eq!(settings_of(&app, &user).await, settings);
 }
 
 #[tokio::test]
@@ -526,30 +667,24 @@ async fn the_deck_layout_is_kept_with_the_account_within_its_rules() {
         width,
         ..Default::default()
     };
-    let current: GetSettingsResponse = app
-        .call("tokuly.identity.v1.AccountService/GetSettings", Some(&user), &GetSettingsRequest::default())
-        .await
-        .unwrap();
-    let defaults = current.settings.into_option().unwrap().appearance.into_option().unwrap();
-    assert!(defaults.deck.is_unset(), "no deck until one is saved");
+    assert!(
+        settings_of(&app, &user).await.appearance.as_option().unwrap().deck.is_unset(),
+        "no deck until one is saved"
+    );
     let save = async |deck: DeckLayout| {
-        let appearance = AppearanceSettings { deck: deck.into(), ..defaults.clone() };
-        app.call::<_, UpdateSettingsResponse>(
-            "tokuly.identity.v1.AccountService/UpdateSettings",
-            Some(&user),
-            &UpdateSettingsRequest { appearance: appearance.into(), ..Default::default() },
-        )
-        .await
+        let change = AppearanceChange { deck: deck.into(), ..Default::default() };
+        save_settings(&app, &user, PrivacyChange::default(), change).await
     };
 
     let deck = DeckLayout { enabled: true, columns: vec![column("a", 360), column("b", 640)], ..Default::default() };
     save(deck.clone()).await.unwrap();
-    let read: GetSettingsResponse = app
-        .call("tokuly.identity.v1.AccountService/GetSettings", Some(&user), &GetSettingsRequest::default())
-        .await
-        .unwrap();
-    let appearance = read.settings.into_option().unwrap().appearance.into_option().unwrap();
+    let appearance = settings_of(&app, &user).await.appearance.into_option().unwrap();
     assert_eq!(appearance.deck.as_option(), Some(&deck));
+    // Turned off with its last column gone, it is all zero values, and still a layout to keep.
+    save(DeckLayout::default()).await.unwrap();
+    let appearance = settings_of(&app, &user).await.appearance.into_option().unwrap();
+    assert_eq!(appearance.deck.as_option(), Some(&DeckLayout::default()));
+    save(deck.clone()).await.unwrap();
 
     // Refused as a whole, with the deck's reason: a column too narrow, two columns of one ID, too many.
     for bad in [

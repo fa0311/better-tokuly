@@ -154,7 +154,7 @@ async fn rooms_with_friends_inside_are_found() {
     let public_room = ctx.public_room(&stranger, "ひろば").await;
     ctx.join(&listening, &public_room.id).await;
     // A friend who hides their online status listens somewhere else.
-    ctx.set_privacy(&hiding, |privacy| privacy.share_online_status = false).await;
+    ctx.set_privacy(&hiding, |privacy| privacy.share_online_status = Some(false)).await;
     let other_host = ctx.app.user("other").await;
     let quiet_room = ctx.public_room(&other_host, "しずかな部屋").await;
     ctx.join(&hiding, &quiet_room.id).await;
@@ -256,7 +256,7 @@ async fn profiles_show_friends_where_someone_is() {
     // A listener who hides their online status keeps their whereabouts to themselves.
     ctx.join(&friend, &room.id).await;
     assert_eq!(cards(&ctx, &host, &friend).await.len(), 1);
-    ctx.set_privacy(&friend, |privacy| privacy.share_online_status = false).await;
+    ctx.set_privacy(&friend, |privacy| privacy.share_online_status = Some(false)).await;
     assert!(cards(&ctx, &host, &friend).await.is_empty());
 
     // After the room: nothing.

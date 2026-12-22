@@ -145,7 +145,7 @@ async fn privacy_decides_who_may_send_requests() {
     ctx.befriend(&picky, &friend).await;
     ctx.befriend(&friend, &friend_of_friend).await;
 
-    ctx.set_privacy(&picky, |p| p.friend_requests_from = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into()).await;
+    ctx.set_privacy(&picky, |p| p.friend_requests_from = Some(Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into())).await;
     let denied = ctx
         .friends::<_, SendFriendRequestResponse>("SendFriendRequest", &stranger, &request_to(picky.id))
         .await
@@ -153,7 +153,7 @@ async fn privacy_decides_who_may_send_requests() {
     assert_eq!((denied.status, denied.reason.as_str()), (403, "FRIEND_REQUESTS_RESTRICTED"));
     assert_eq!(ctx.request(&friend_of_friend, &picky).await.relationship, Relationship::RELATIONSHIP_REQUEST_SENT);
 
-    ctx.set_privacy(&picky, |p| p.friend_requests_from = Audience::AUDIENCE_NOBODY.into()).await;
+    ctx.set_privacy(&picky, |p| p.friend_requests_from = Some(Audience::AUDIENCE_NOBODY.into())).await;
     let denied = ctx
         .friends::<_, SendFriendRequestResponse>("SendFriendRequest", &stranger, &request_to(picky.id))
         .await
@@ -403,7 +403,7 @@ async fn requests_are_listed_per_direction_with_pagination_and_mutual_friends() 
     }
     ctx.befriend(&fans[2], &mutual).await;
     // Mutual friends show for senders whose friend list the star may see.
-    ctx.set_privacy(&fans[2], |p| p.friend_list_visible_to = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into()).await;
+    ctx.set_privacy(&fans[2], |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into())).await;
 
     let first: ListFriendRequestsResponse = ctx
         .friends(
@@ -457,7 +457,7 @@ async fn requests_are_listed_per_direction_with_pagination_and_mutual_friends() 
 async fn new_friendships_are_announced_only_by_those_who_show_their_friend_list() {
     let ctx = start().await;
     let (open, private) = (ctx.app.user("open").await, ctx.app.user("private").await);
-    ctx.set_privacy(&private, |p| p.friend_list_visible_to = Audience::AUDIENCE_NOBODY.into()).await;
+    ctx.set_privacy(&private, |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
     ctx.befriend(&open, &private).await;
     assert_eq!(ctx.activities_of(open.id, "social.friend_added").await[0].data["audience"], "friends");
     assert_eq!(
@@ -579,7 +579,7 @@ async fn a_received_request_shows_the_friends_both_know_whatever_the_senders_aud
         ctx.befriend(&sender, friend).await;
     }
     for user in [&teen, &sender] {
-        ctx.set_privacy(user, |p| p.friend_list_visible_to = Audience::AUDIENCE_NOBODY.into()).await;
+        ctx.set_privacy(user, |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
     }
     ctx.request(&sender, &teen).await;
 
@@ -632,7 +632,7 @@ async fn minors_ask_minors_and_adults_reach_them_through_friends_or_in_person() 
     assert_eq!(ctx.request(&fof_adult, &kid).await.relationship, Relationship::RELATIONSHIP_REQUEST_SENT);
 
     // The kid's own setting closes requests to everyone; the QR code still works.
-    ctx.set_privacy(&kid, |p| p.friend_requests_from = Audience::AUDIENCE_NOBODY.into()).await;
+    ctx.set_privacy(&kid, |p| p.friend_requests_from = Some(Audience::AUDIENCE_NOBODY.into())).await;
     let invite: GetMyInviteResponse = ctx.friends("GetMyInvite", &kid, &GetMyInviteRequest::default()).await.unwrap();
     let code = invite.invite.as_option().unwrap().code.clone();
     let mut wrong = request_to(kid.id);

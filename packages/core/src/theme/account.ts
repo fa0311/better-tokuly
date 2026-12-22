@@ -64,15 +64,6 @@ export function cleanColors(value: unknown, base?: Colors): Partial<Colors> {
   return clean;
 }
 
-/** `custom` without the tokens an accent colour sets. */
-export function withoutBrand(custom: ThemeColors): ThemeColors {
-  const drop = (theme: Partial<Colors>) =>
-    Object.fromEntries(
-      Object.entries(theme).filter(([name]) => !BRAND_TOKENS.includes(name as ColorName)),
-    ) as Partial<Colors>;
-  return { light: drop(custom.light), dark: drop(custom.dark) };
-}
-
 /** The theme editor set a brand colour of its own, so the brand on screen is not the accent's. */
 export function overridesBrand(custom: ThemeColors): boolean {
   return [custom.light, custom.dark].some((theme) =>

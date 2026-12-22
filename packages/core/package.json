@@ -45,6 +45,7 @@
     "./search/params": "./src/search/params.ts",
     "./session": "./src/session/index.ts",
     "./session/challenge": "./src/session/challenge.ts",
+    "./settings": "./src/settings/index.ts",
     "./shorts": "./src/shorts/index.ts",
     "./shorts/search": "./src/shorts/search.ts",
     "./links": "./src/links/index.ts",

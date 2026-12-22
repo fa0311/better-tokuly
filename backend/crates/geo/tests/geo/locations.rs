@@ -617,9 +617,9 @@ async fn privacy_settings_withhold_battery_activity_and_the_online_halo() {
 
     let mut rens = ctx.open_app(&ren).await;
     ctx.set_privacy(&aoi, |privacy| {
-        privacy.share_battery = false;
-        privacy.share_activity = false;
-        privacy.share_online_status = false;
+        privacy.share_battery = Some(false);
+        privacy.share_activity = Some(false);
+        privacy.share_online_status = Some(false);
     })
     .await;
     // The change reaches friends at once, not with the next sample.

@@ -143,13 +143,11 @@ test("an account's theme follows it to a new browser, and a new accent takes the
   me,
   request,
 }) => {
-  const appearance = await appearanceOf(request, me);
   await rpc(
     request,
     `${ACCOUNT}/UpdateSettings`,
     {
-      appearance: {
-        ...appearance,
+      appearanceChange: {
         customColors: { light: { bg: "#fff4e0", brand: "#d02060" }, dark: { ink: "#ffe0f0" } },
       },
     },

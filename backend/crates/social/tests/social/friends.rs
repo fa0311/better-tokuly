@@ -151,7 +151,7 @@ async fn someone_elses_friend_list_follows_their_privacy() {
     .unwrap();
     assert!(by_nickname.friends.is_empty());
 
-    ctx.set_privacy(&owner, |p| p.friend_list_visible_to = Audience::AUDIENCE_EVERYONE.into()).await;
+    ctx.set_privacy(&owner, |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_EVERYONE.into())).await;
     assert_eq!(list_friends(&ctx, &stranger, of_owner()).await.unwrap().total, 2);
 
     // People in a block with the viewer are left out of what the viewer sees...
@@ -168,7 +168,7 @@ async fn someone_elses_friend_list_follows_their_privacy() {
     let hidden = list_friends(&ctx, &stranger, of_owner()).await.unwrap_err();
     assert_eq!((hidden.status, hidden.reason.as_str()), (404, "USER_NOT_FOUND"));
 
-    ctx.set_privacy(&owner, |p| p.friend_list_visible_to = Audience::AUDIENCE_NOBODY.into()).await;
+    ctx.set_privacy(&owner, |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
     assert_eq!(list_friends(&ctx, &friend, of_owner()).await.unwrap_err().reason, "FRIEND_LIST_PRIVATE");
     assert_eq!(
         list_friends(&ctx, &owner, ListFriendsRequest::default()).await.unwrap().total,
@@ -516,7 +516,7 @@ async fn best_friends_list_starred_friends_and_is_shown_to_friends_only() {
     assert_eq!(best(&stranger, Some(&alice)).await.unwrap_err().reason, "NOT_FRIENDS");
 
     // Best friends are part of the friend list: hiding that hides them too.
-    ctx.set_privacy(&alice, |p| p.friend_list_visible_to = Audience::AUDIENCE_NOBODY.into()).await;
+    ctx.set_privacy(&alice, |p| p.friend_list_visible_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
     assert_eq!(best(&bob, Some(&alice)).await.unwrap_err().reason, "FRIEND_LIST_PRIVATE");
     assert_eq!(best(&alice, None).await.unwrap().friends.len(), 1, "the owner still sees their own");
 }

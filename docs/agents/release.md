@@ -15,8 +15,10 @@ not part of the gate: they run only when the SDKs are brought up to date.
 
 ## The server first
 
-A release is the server, which carries the web; the apps follow. The owner deploys the server by hand and
-waits for its images, so the time until the images are in the registry is what counts.
+A release is the server, which carries the web; the apps follow, never lead: a server ignores the request
+fields it does not know, so an app newer than its server may be told that something was saved which was not. The
+owner deploys the server by hand and waits for its images, so the time until the images are in the registry is
+what counts.
 
 - The tag waits for the server only: the backend's jobs of CI and the image build of Stack on the candidate.
   A red that belongs to the apps (the Android build, Maestro, the app's strings) does not hold the tag; fix it

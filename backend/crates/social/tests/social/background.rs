@@ -165,7 +165,7 @@ async fn presence_is_fanned_out_to_friends_unless_hidden() {
 
     // Hiding the online status: friends see Alice go offline, without a "last seen"...
     presence::mark_online(&ctx.app.core.cache, alice.id).await.unwrap();
-    ctx.set_privacy(&alice, |p| p.share_online_status = false).await;
+    ctx.set_privacy(&alice, |p| p.share_online_status = Some(false)).await;
     let privacy_changed = |user: &TestUser| Event {
         id: Uuid::now_v7(),
         topic: "identity.user.privacy_changed".into(),
@@ -181,7 +181,7 @@ async fn presence_is_fanned_out_to_friends_unless_hidden() {
     assert!(presence_events(&mut bob_devices, QUIET).await.is_empty());
 
     // Sharing again while online reveals her at once.
-    ctx.set_privacy(&alice, |p| p.share_online_status = true).await;
+    ctx.set_privacy(&alice, |p| p.share_online_status = Some(true)).await;
     ctx.social.handle_event(&privacy_changed(&alice)).await.unwrap();
     assert!(next_presence(&mut bob_devices).await.expect("friends see her again").online);
 }
@@ -192,7 +192,7 @@ async fn friend_lists_carry_online_state_when_shared() {
     let (me, open, hidden) = (ctx.app.user("me").await, ctx.app.user("open").await, ctx.app.user("hidden").await);
     ctx.befriend(&me, &open).await;
     ctx.befriend(&me, &hidden).await;
-    ctx.set_privacy(&hidden, |p| p.share_online_status = false).await;
+    ctx.set_privacy(&hidden, |p| p.share_online_status = Some(false)).await;
     let cache = &ctx.app.core.cache;
     presence::mark_online(cache, open.id).await.unwrap();
     presence::mark_online(cache, hidden.id).await.unwrap();

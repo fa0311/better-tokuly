@@ -949,11 +949,10 @@ test("an account's look is taken over when it signs in on a new browser", async 
   me,
   request,
 }) => {
-  const { appearance } = await getSettings(request, me);
   await rpc(
     request,
     `${ACCOUNT}/UpdateSettings`,
-    { appearance: { ...appearance, theme: "dark", dopamineLevel: 5, accentColor: "#ec3f8c" } },
+    { appearanceChange: { theme: "dark", dopamineLevel: 5, accentColor: "#ec3f8c" } },
     me,
   );
 
