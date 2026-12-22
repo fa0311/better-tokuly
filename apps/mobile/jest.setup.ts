@@ -38,6 +38,14 @@ jest.mock("@livekit/react-native-webrtc", () => ({
   mediaDevices: { getUserMedia: jest.fn() },
 }));
 
+// The microphone (`expo-audio`) of voice messages: a recorder a test can look into.
+jest.mock("expo-audio", () => ({
+  AudioQuality: { HIGH: 96 },
+  IOSOutputFormat: { MPEG4AAC: "aac " },
+  setAudioModeAsync: jest.fn(async () => {}),
+  AudioModule: { AudioRecorder: jest.fn() },
+}));
+
 // The system's share sheet: nothing was shared with the app unless a test says so.
 jest.mock("expo-sharing", () => ({
   isAvailableAsync: jest.fn(async () => true),

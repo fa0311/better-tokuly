@@ -1,10 +1,10 @@
 import type { Client } from "@connectrpc/connect";
 import { ConnectError, media } from "@tokuly/api";
 import { AssetFailedError, TransferError } from "@tokuly/core/errors";
+import { learnRecordingLimit } from "@tokuly/core/media";
 import { type Account, ensureActive } from "#/features/session/account";
 import { SERVER_URL } from "#/lib/config";
 import { deleteFile, putFile, slicePart } from "#/platform/transfer";
-import { learnLimit } from "./limits";
 
 /**
  * Where one file's upload stands. Kept with the post it belongs to, so an
@@ -122,7 +122,7 @@ async function upload(
         { signal },
       ),
     );
-    learnLimit(purpose, created.maxDurationSeconds);
+    learnRecordingLimit(purpose, created.maxDurationSeconds);
     keep({
       uploadId: created.uploadId,
       assetId: created.assetId,

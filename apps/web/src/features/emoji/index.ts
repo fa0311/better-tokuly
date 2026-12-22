@@ -43,7 +43,7 @@ export { Emoji, EmojiImage, type EmojiImageProps, type EmojiProps } from "./emoj
 export { EmojiText, type EmojiTextProps } from "./emoji-text";
 export { EmojiPicker, EmojiPickerPanel, type EmojiPickerProps } from "./picker-entry";
 export { useEmojiSuggest } from "./suggest";
-export { completeShortcode, EmojiSuggestBar, type EmojiSuggestBarProps } from "./suggest-bar";
+export { EmojiSuggestBar, type EmojiSuggestBarProps } from "./suggest-bar";
 export { recordEmojiUse } from "./use";
 
 import { shortcodesIn as shortcodesInText } from "@tokuly/core/emoji";

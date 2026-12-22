@@ -5,9 +5,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { errorMessage } from "#/lib/errors";
 import type { PendingPhoto } from "./photos";
+import { VideoStill } from "./video-still";
 
 /**
- * The photos of a post being written, in a row: how far each upload is, why one failed, taking one out.
+ * The photos (or the one video) of a post being written, in a row: how far each upload is, why one failed, taking one out.
  * `below` draws what is set for each photo under it (a note's alt text and sensitivity); the tiles are
  * then wider, so it fits.
  */
@@ -29,14 +30,22 @@ export function PhotoStrip({
           <View
             className={`${below ? "h-24 w-32" : "size-24"} overflow-hidden rounded-2xl bg-surface-3`}
           >
-            <Image
-              source={photo.uri}
-              contentFit="cover"
-              style={{ width: "100%", height: "100%" }}
-            />
+            {photo.kind === "video" && photo.uri.startsWith("file:") ? (
+              <VideoStill uri={photo.uri} />
+            ) : (
+              <Image
+                source={photo.uri}
+                contentFit="cover"
+                style={{ width: "100%", height: "100%" }}
+              />
+            )}
             {!photo.assetId && !photo.error && (
               <View className="absolute inset-0 items-center justify-center bg-black/40">
-                <Text className="font-black text-white">{Math.round(photo.progress * 100)}%</Text>
+                <Text className="font-black text-white">
+                  {photo.progress < 1
+                    ? `${Math.round(photo.progress * 100)}%`
+                    : t("uploads.processing")}
+                </Text>
               </View>
             )}
             {photo.error !== undefined && (

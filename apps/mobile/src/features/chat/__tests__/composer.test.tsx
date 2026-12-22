@@ -2,15 +2,18 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, emoji } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
+import { AudioModule } from "expo-audio";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import type { ReactNode } from "react";
+import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { syncCatalog, useCatalogStore } from "#/features/emoji/catalog";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { Composer } from "../composer";
+import { editMessage } from "../data";
 import { clearDrafts, loadDraft } from "../drafts";
 import { send } from "../outbox";
 
@@ -107,7 +110,7 @@ async function openComposer(props: Partial<Parameters<typeof Composer>[0]> = {})
           replyTo={null}
           editing={null}
           onDone={() => {}}
-          textOnly={false}
+          requestLeft={-1}
           group={false}
           {...with_}
         />
@@ -139,7 +142,7 @@ describe("Composer", () => {
     expect(screen.getByTestId("composer-input").props.value).toBe("やあ :neko: ");
   });
 
-  it("adds no emoji past the longest message the conversation takes", async () => {
+  it("says how far a text is over the longest message, and does not send it", async () => {
     await openComposer();
     await fireEvent.changeText(screen.getByTestId("composer-input"), "1234567");
     await fireEvent(screen.getByTestId("composer-input"), "selectionChange", {
@@ -147,7 +150,57 @@ describe("Composer", () => {
     });
     await fireEvent.press(screen.getByTestId("composer-emoji"));
     await fireEvent.press(await screen.findByTestId("emoji-neko"));
-    expect(screen.getByTestId("composer-input").props.value).toBe("1234567");
+    expect(field().props.value).toBe("1234567 :neko: ");
+    expect(screen.getByTestId("composer-left")).toHaveTextContent("-3");
+    expect(screen.getByTestId("composer-send")).toBeDisabled();
+  });
+
+  it("offers the emoji named after a colon, and writes the one tapped in", async () => {
+    await openComposer();
+    await fireEvent.changeText(field(), "ね :nek");
+    await caretAt(6);
+    await fireEvent.press(await screen.findByTestId("emoji-suggestion-neko"));
+    expect(field().props.value).toBe("ね :neko: ");
+    expect(screen.queryByTestId("emoji-suggestions")).toBeNull();
+  });
+
+  it("counts what a message request may still send, and says when it waits", async () => {
+    const view = await openComposer({ requestLeft: 2 });
+    expect(screen.getByTestId("request-left")).toHaveTextContent(/2/);
+    // Texts and stamps only: no photo, and no voice message in the send button's place.
+    expect(screen.queryByTestId("composer-photo")).toBeNull();
+    expect(screen.queryByTestId("composer-voice")).toBeNull();
+    await view.show({ requestLeft: 0 });
+    expect(screen.getByTestId("request-waiting")).toBeOnTheScreen();
+    expect(screen.queryByTestId("composer-input")).toBeNull();
+  });
+
+  it("keeps an edit in the field until the server has it", async () => {
+    const onDone = jest.fn();
+    const editing = create(chat.MessageSchema, { id: "m1", text: "なおす前" });
+    jest.mocked(editMessage).mockRejectedValueOnce(new Error("offline"));
+    await openComposer({ editing, onDone });
+    await fireEvent.changeText(field(), "なおした");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(field().props.value).toBe("なおした");
+    expect(onDone).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
+  it("lets a photo's caption be edited away, and no other text", async () => {
+    const photo = create(chat.MessageSchema, {
+      id: "m1",
+      text: "そら",
+      kind: chat.MessageKind.MEDIA,
+    });
+    const view = await openComposer({ editing: photo });
+    await fireEvent.changeText(field(), "");
+    expect(screen.getByTestId("composer-send")).not.toBeDisabled();
+    await view.show({ editing: create(chat.MessageSchema, { id: "m2", text: "やあ" }) });
+    await fireEvent.changeText(field(), "");
+    expect(screen.getByTestId("composer-send")).toBeDisabled();
   });
 
   // An iCloud photo may not download: the tap says so instead of nothing.
@@ -336,5 +389,110 @@ describe("Composer", () => {
     await fireEvent.changeText(field(), "@");
     await caretAt(1);
     expect(screen.queryByTestId("mention-list")).toBeNull();
+  });
+});
+
+describe("a voice message", () => {
+  const recorder = {
+    isRecording: false,
+    uri: "file:///cache/voice.m4a",
+    seconds: 3,
+    prepareToRecordAsync: jest.fn(async () => {}),
+    record: jest.fn(() => {
+      recorder.isRecording = true;
+    }),
+    pause: jest.fn(() => {
+      recorder.isRecording = false;
+    }),
+    stop: jest.fn(async () => {
+      recorder.isRecording = false;
+    }),
+    getStatus: () => ({ durationMillis: recorder.seconds * 1000, metering: -6 }),
+    release: jest.fn(),
+  };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    recorder.seconds = 3;
+    jest.mocked(AudioModule.AudioRecorder).mockImplementation(() => recorder as never);
+  });
+  const activate = (testID: string) =>
+    fireEvent(screen.getByTestId(testID), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
+
+  it("is recorded until the button is tapped again, and goes out by itself", async () => {
+    await openComposer();
+    await activate("composer-voice");
+    expect(await screen.findByTestId("voice-recording")).toBeOnTheScreen();
+    expect(screen.queryByTestId("composer-input")).toBeNull();
+    await activate("voice-send");
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        expect.anything(),
+        "c1",
+        expect.objectContaining({
+          text: "",
+          files: [
+            expect.objectContaining({
+              kind: "audio",
+              uri: "file:///cache/voice.m4a",
+              type: "audio/mp4",
+              durationSeconds: 3,
+              waveform: expect.any(Uint8Array),
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(recorder.release).toHaveBeenCalled();
+    expect(screen.getByTestId("composer-input")).toBeOnTheScreen();
+  });
+
+  it("is thrown away with the bin, when it is too short, and when the conversation is left", async () => {
+    await openComposer();
+    await activate("composer-voice");
+    await fireEvent.press(await screen.findByTestId("voice-cancel"));
+    await waitFor(() => expect(recorder.release).toHaveBeenCalledTimes(1));
+    expect(said).not.toHaveBeenCalled();
+
+    recorder.seconds = 0.2;
+    await activate("composer-voice");
+    await screen.findByTestId("voice-recording");
+    await activate("voice-send");
+    await waitFor(() => expect(said).toHaveBeenCalled());
+
+    await activate("composer-voice");
+    await screen.findByTestId("voice-recording");
+    await screen.unmount();
+    await waitFor(() => expect(recorder.release).toHaveBeenCalledTimes(3));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("waits while the app is in the background", async () => {
+    let change: ((state: "active" | "background") => void) | undefined;
+    const listen = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((_type, listener) => {
+        change = listener as typeof change;
+        return { remove: jest.fn() } as never;
+      });
+    await openComposer();
+    await activate("composer-voice");
+    await screen.findByTestId("voice-recording");
+    change?.("background");
+    expect(recorder.pause).toHaveBeenCalled();
+    change?.("active");
+    expect(recorder.record).toHaveBeenCalledTimes(2);
+    await fireEvent.press(screen.getByTestId("voice-cancel"));
+    listen.mockRestore();
+  });
+
+  it("says why it could not start", async () => {
+    recorder.prepareToRecordAsync.mockRejectedValueOnce(new Error("busy"));
+    await openComposer();
+    await activate("composer-voice");
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(screen.queryByTestId("voice-recording")).toBeNull();
+    expect(recorder.release).toHaveBeenCalled();
   });
 });

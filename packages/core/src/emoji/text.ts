@@ -57,3 +57,16 @@ export function shortcodePrefixAt(
   const prefix = match[1] as string;
   return { prefix, start: caret - prefix.length - 1 };
 }
+
+/** The text with the `:prefix` between `start` and `caret` replaced by an emoji, and where the caret goes. */
+export function completeShortcode(
+  text: string,
+  start: number,
+  caret: number,
+  emoji: string,
+): { text: string; caret: number } {
+  const before = text.slice(0, start);
+  const after = text.slice(caret);
+  const inserted = `${emoji}${after.startsWith(" ") ? "" : " "}`;
+  return { text: before + inserted + after, caret: before.length + inserted.length };
+}

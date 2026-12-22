@@ -1,17 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, type common, create } from "@tokuly/api";
+import { chat, type common } from "@tokuly/api";
 import { classifyAttachment, mentionAt, needsConversion, playTime } from "@tokuly/core/chat";
+import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
-import {
-  Clapperboard,
-  FileText,
-  ImagePlus,
-  SendHorizontal,
-  Smile,
-  Sticker,
-  X,
-} from "lucide-react-native";
+import { FileText, ImagePlus, SendHorizontal, Smile, Sticker, X } from "lucide-react-native";
 import { type ComponentRef, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -19,9 +12,11 @@ import { ActionSheet } from "#/components/action-sheet";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
+import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useAddMedia, useLimitsText } from "#/features/media/add-media";
 import { pickFile } from "#/features/media/files";
 import type { LocalMedia } from "#/features/media/posts";
+import { VideoStill } from "#/features/media/video-still";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
 import { useHanded } from "#/features/share/shared";
 import { StampPicker } from "#/features/stamps/picker";
@@ -35,10 +30,14 @@ import { loadDraft, saveDraft, useDrafts } from "./drafts";
 import { useMembers } from "./members";
 import { type OutgoingFile, send } from "./outbox";
 import { PlaceShare } from "./place-card";
-import { replyText } from "./text";
+import { contentText } from "./text";
+import { useVoiceRecorder } from "./voice-recorder";
 
 /** A typing indicator is repeated this often while typing goes on (others drop it after 6 s). */
 const TYPING_EVERY_MS = 3_000;
+
+/** The characters left show once a message gets this close to the limit. */
+const COUNT_LEFT_FROM = 200;
 
 /** As many members as the web's list offers at once. */
 const MENTION_CHOICES = 6;
@@ -63,8 +62,8 @@ function fileOf(media: LocalMedia): OutgoingFile {
 
 /**
  * Writing in a conversation: text with custom emoji, photos and videos from the library or the
- * camera (through `useAddMedia`), a file from the system's chooser, a place, a stamp, a mini app
- * from the store (its card), asking for a POV, a reply to a message, or editing one of the viewer's own messages.
+ * camera (through `useAddMedia`), a file from the system's chooser, a voice message, a place, a
+ * stamp, a mini app from the store (its card), asking for a POV, a reply to a message, or editing one of the viewer's own messages.
  * In a group, an `@` being typed lists the members (and everyone) to pick from. What is typed
  * and not sent is the conversation's draft (`./drafts`): it is back when the conversation opens
  * again and after an edit. Others see "typing" while it goes on.
@@ -75,7 +74,7 @@ export function Composer({
   replyTo,
   editing,
   onDone,
-  textOnly,
+  requestLeft,
   group,
   onRequestPov,
 }: {
@@ -85,19 +84,20 @@ export function Composer({
   editing: chat.Message | null;
   /** Clears the reply or the edit. */
   onDone(): void;
-  /** A message request still waiting: text and stamps only. */
-  textOnly: boolean;
+  /** The viewer's own message request, not accepted yet: how many more texts or stamps may go; -1 otherwise. */
+  requestLeft: number;
   /** Opens "ask for a POV" (a friend in a direct conversation, or everyone in a group). */
   onRequestPov?(): void;
   /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
   group: boolean;
 }) {
-  const { t } = useTranslation("chat");
+  const { t, i18n } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
   const { t: tmedia } = useTranslation("media");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { maxTextLength, maxAttachments } = useCapabilities();
+  const textOnly = requestLeft >= 0;
   const [text, setText] = useState(() => loadDraft(conversationId));
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [place, setPlace] = useState(false);
@@ -105,6 +105,7 @@ export function Composer({
   const [stamps, setStamps] = useState(false);
   const [miniApps, setMiniApps] = useState(false);
   const [emoji, setEmoji] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [caret, setCaret] = useState(text.length);
   /** Where the caret belongs once an inserted mention or emoji is in the field. */
   const caretAfterInsert = useRef<number | null>(null);
@@ -133,10 +134,7 @@ export function Composer({
     const handed = useHanded.getState().take(`chat:${conversationId}`);
     if (!handed) return;
     const handedText = handed.text;
-    if (handedText)
-      setText((current) =>
-        (current ? `${current}\n${handedText}` : handedText).slice(0, maxTextLength),
-      );
+    if (handedText) setText((current) => (current ? `${current}\n${handedText}` : handedText));
     if (!textOnly && handed.files.length > 0) {
       if (handed.files.length > maxAttachments)
         toast.error(t("composer.tooManyFiles", { count: maxAttachments }));
@@ -225,22 +223,33 @@ export function Composer({
   };
 
   const trimmed = text.trim();
-  const canSend = editing ? trimmed.length > 0 : trimmed.length > 0 || files.length > 0;
-  const submit = () => {
+  const tooLong = text.length > maxTextLength;
+  // A caption may be edited away; any other message needs something in it.
+  const hasContent = editing
+    ? trimmed.length > 0 || editing.kind === chat.MessageKind.MEDIA
+    : trimmed.length > 0 || files.length > 0;
+  const canSend = hasContent && !tooLong && !saving;
+  const submit = async () => {
     if (!canSend) return;
     if (editing) {
-      editMessage(queryClient, editing, trimmed).catch((error) =>
-        toast.error(errorMessage(error, { namespace: "chat" })),
-      );
-    } else {
-      send(queryClient, conversationId, {
-        text: trimmed,
-        files,
-        replyTo: replyTo ?? undefined,
-      });
-      typedAt.current = 0;
-      saveDraft(conversationId, "");
+      // What was written stays in the field until the server has it.
+      if (trimmed !== editing.text.trim()) {
+        setSaving(true);
+        try {
+          await editMessage(queryClient, editing, trimmed);
+        } catch (error) {
+          toast.error(errorMessage(error, { namespace: "chat" }));
+          return;
+        } finally {
+          setSaving(false);
+        }
+      }
+      onDone();
+      return;
     }
+    send(queryClient, conversationId, { text: trimmed, files, replyTo: replyTo ?? undefined });
+    typedAt.current = 0;
+    saveDraft(conversationId, "");
     setText("");
     setFiles([]);
     onDone();
@@ -270,7 +279,6 @@ export function Composer({
     if (!mention) return;
     const inserted = `@${choice.handle} `;
     const next = text.slice(0, mention.start) + inserted + text.slice(caret);
-    if (next.length > maxTextLength) return;
     const position = mention.start + inserted.length;
     caretAfterInsert.current = position;
     setCaret(position);
@@ -283,7 +291,7 @@ export function Composer({
     onDone();
   };
 
-  // An emoji goes in where the caret is (a custom one as its `:name:`, between spaces), while the message has room for it.
+  // An emoji goes in where the caret is (a custom one as its `:name:`, between spaces).
   const insertEmoji = (code: string) => {
     const at = Math.min(caret, text.length);
     const before = text.slice(0, at);
@@ -291,33 +299,52 @@ export function Composer({
       ? `${before && !/\s$/.test(before) ? " " : ""}${code} `
       : code;
     const next = before + spaced + text.slice(at);
-    if (next.length > maxTextLength) return;
     caretAfterInsert.current = at + spaced.length;
     setCaret(at + spaced.length);
     change(next);
   };
 
+  // A voice message goes out on its own, as a stamp does.
+  const voice = useVoiceRecorder((file) => {
+    send(queryClient, conversationId, {
+      text: "",
+      files: [file],
+      replyTo: replyTo ?? undefined,
+    });
+    onDone();
+  });
+
   const banner = editing
-    ? { title: t("composer.editing"), body: editing.text }
+    ? { title: t("composer.editing"), body: contentText(editing, myId) }
     : replyTo
       ? {
           title: t("composer.replyingTo", { name: nameOf({ user: replyTo.sender }) }),
-          body: replyText(
-            create(chat.ReplyReferenceSchema, {
-              messageId: replyTo.id,
-              seq: replyTo.seq,
-              sender: replyTo.sender,
-              kind: replyTo.kind,
-              text: replyTo.text,
-            }),
-            myId,
-          ),
+          body: contentText(replyTo, myId),
         }
       : null;
+
+  if (requestLeft === 0)
+    return (
+      <Text
+        testID="request-waiting"
+        className="border-t border-line bg-surface px-4 py-4 text-center text-sm font-bold text-ink-soft"
+      >
+        {t("composer.requestWaiting")}
+      </Text>
+    );
 
   return (
     <View className="gap-2 border-t border-line bg-surface px-3 pt-2 pb-2">
       {group && <BotMentionHint text={text} />}
+      <EmojiSuggestBar
+        text={text}
+        caret={Math.min(caret, text.length)}
+        onComplete={(next) => {
+          caretAfterInsert.current = next.caret;
+          setCaret(next.caret);
+          change(next.text);
+        }}
+      />
       {choices.length > 0 && (
         <View
           testID="mention-list"
@@ -383,13 +410,10 @@ export function Composer({
               {file.kind === "image" ? (
                 <Image source={file.uri} style={{ width: 64, height: 64, borderRadius: 12 }} />
               ) : file.kind === "video" ? (
-                <View
-                  testID="composer-video"
-                  className="size-16 items-center justify-center gap-0.5 rounded-xl bg-ink"
-                >
-                  <Clapperboard size={22} color={colors.surface} />
+                <View testID="composer-video" className="size-16 overflow-hidden rounded-xl">
+                  <VideoStill uri={file.uri} />
                   {file.durationSeconds ? (
-                    <Text className="text-[11px] font-bold text-surface">
+                    <Text className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[10px] font-bold text-white">
                       {playTime(file.durationSeconds)}
                     </Text>
                   ) : null}
@@ -400,9 +424,16 @@ export function Composer({
                   className="h-16 max-w-48 flex-row items-center gap-2 rounded-xl bg-surface-2 px-3"
                 >
                   <FileText size={20} color={colors["ink-soft"]} />
-                  <Text numberOfLines={2} className="shrink text-xs font-bold text-ink">
-                    {file.name}
-                  </Text>
+                  <View className="min-w-0 shrink">
+                    <Text numberOfLines={1} className="text-xs font-bold text-ink">
+                      {file.name}
+                    </Text>
+                    {file.size ? (
+                      <Text className="text-[11px] text-ink-soft">
+                        {byteSize(file.size, i18n.language)}
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
               )}
               <Pressable
@@ -417,8 +448,21 @@ export function Composer({
           ))}
         </View>
       )}
+      {requestLeft > 0 && (
+        <Text testID="request-left" className="px-1 text-xs font-bold text-ink-soft">
+          {t("composer.requestLeft", { count: requestLeft })}
+        </Text>
+      )}
+      {text.length > maxTextLength - COUNT_LEFT_FROM && (
+        <Text
+          testID="composer-left"
+          className={`self-end text-[11px] font-bold ${tooLong ? "text-danger" : "text-ink-soft"}`}
+        >
+          {maxTextLength - text.length}
+        </Text>
+      )}
       <View className="flex-row items-end gap-2">
-        {!editing && !textOnly && (
+        {!editing && !textOnly && !voice.recording && (
           <Pressable
             testID="composer-photo"
             accessibilityRole="button"
@@ -429,7 +473,7 @@ export function Composer({
             <ImagePlus size={22} color={colors.ink} />
           </Pressable>
         )}
-        {!editing && (
+        {!editing && !voice.recording && (
           <Pressable
             testID="composer-stamp"
             accessibilityRole="button"
@@ -440,40 +484,51 @@ export function Composer({
             <Sticker size={22} color={colors.ink} />
           </Pressable>
         )}
-        <TextInput
-          ref={input}
-          testID="composer-input"
-          accessibilityLabel={editing ? t("composer.editPlaceholder") : t("composer.placeholder")}
-          placeholder={editing ? t("composer.editPlaceholder") : t("composer.placeholder")}
-          placeholderTextColor={colors["ink-faint"]}
-          value={text}
-          onChangeText={change}
-          onSelectionChange={(event) => setCaret(event.nativeEvent.selection.end)}
-          onBlur={stopTyping}
-          multiline
-          maxLength={maxTextLength}
-          className="max-h-32 min-h-11 flex-1 rounded-3xl bg-surface-2 px-4 py-2.5 text-base text-ink"
-        />
-        <Pressable
-          testID="composer-emoji"
-          accessibilityRole="button"
-          accessibilityLabel={tm("emoji.pick")}
-          onPress={() => setEmoji(true)}
-          className="h-11 w-9 items-center justify-center"
-        >
-          <Smile size={22} color={colors["ink-soft"]} />
-        </Pressable>
-        <Pressable
-          testID="composer-send"
-          accessibilityRole="button"
-          accessibilityLabel={editing ? t("composer.save") : t("composer.send")}
-          accessibilityState={{ disabled: !canSend }}
-          disabled={!canSend}
-          onPress={submit}
-          className={`h-11 w-11 items-center justify-center rounded-full ${canSend ? "bg-brand" : "bg-surface-3"}`}
-        >
-          <SendHorizontal size={20} color={canSend ? colors["on-brand"] : colors["ink-faint"]} />
-        </Pressable>
+        {voice.recording ? (
+          voice.bar
+        ) : (
+          <>
+            <TextInput
+              ref={input}
+              testID="composer-input"
+              accessibilityLabel={
+                editing ? t("composer.editPlaceholder") : t("composer.placeholder")
+              }
+              placeholder={editing ? t("composer.editPlaceholder") : t("composer.placeholder")}
+              placeholderTextColor={colors["ink-faint"]}
+              value={text}
+              onChangeText={change}
+              onSelectionChange={(event) => setCaret(event.nativeEvent.selection.end)}
+              onBlur={stopTyping}
+              multiline
+              className="max-h-32 min-h-11 flex-1 rounded-3xl bg-surface-2 px-4 py-2.5 text-base text-ink"
+            />
+            <Pressable
+              testID="composer-emoji"
+              accessibilityRole="button"
+              accessibilityLabel={tm("emoji.pick")}
+              onPress={() => setEmoji(true)}
+              className="h-11 w-9 items-center justify-center"
+            >
+              <Smile size={22} color={colors["ink-soft"]} />
+            </Pressable>
+          </>
+        )}
+        {voice.recording || !(hasContent || editing || textOnly) ? (
+          voice.button
+        ) : (
+          <Pressable
+            testID="composer-send"
+            accessibilityRole="button"
+            accessibilityLabel={editing ? t("composer.save") : t("composer.send")}
+            accessibilityState={{ disabled: !canSend, busy: saving }}
+            disabled={!canSend}
+            onPress={() => void submit()}
+            className={`h-11 w-11 items-center justify-center rounded-full ${canSend ? "bg-brand" : "bg-surface-3"}`}
+          >
+            <SendHorizontal size={20} color={canSend ? colors["on-brand"] : colors["ink-faint"]} />
+          </Pressable>
+        )}
       </View>
       <EmojiPicker visible={emoji} onPick={insertEmoji} onClose={() => setEmoji(false)} />
       <StampPicker visible={stamps} onPick={sendStamp} onClose={() => setStamps(false)} />

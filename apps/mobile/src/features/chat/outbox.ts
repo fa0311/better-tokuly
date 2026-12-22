@@ -36,6 +36,8 @@ export interface OutgoingFile extends LocalFile {
   width?: number;
   height?: number;
   durationSeconds?: number;
+  /** A voice message: its peaks (0-255), for the bubble shown while it is on its way. */
+  waveform?: Uint8Array;
   /** Bytes, when the chooser said. */
   size?: number;
   /** Set once the bytes are on the server, so a retry does not send them again. */
@@ -110,6 +112,7 @@ export function localAttachment(file: OutgoingFile): media.Attachment {
           hasAudio: true,
         }
       : undefined,
+    waveform: file.waveform,
     status: media.AssetStatus.READY,
   });
 }

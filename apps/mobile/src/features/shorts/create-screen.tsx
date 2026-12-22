@@ -24,7 +24,7 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { EmptyState, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
-import { useRecordingLimits } from "#/features/media/limits";
+import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -46,7 +46,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const { t } = useTranslation("shorts");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
-  const limit = useRecordingLimits((limits) => limits[media.AssetPurpose.SHORT]);
+  const limit = useRecordingLimit(media.AssetPurpose.SHORT);
   const channels = useMyChannels();
   const [channelId, setChannelId] = useState("");
   const [video, setVideo] = useState<LocalMedia | null>(null);

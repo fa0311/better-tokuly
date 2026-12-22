@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyChanges, type CatalogEmoji } from "./catalog";
 import { normalizeQuery, searchEmoji } from "./search";
-import { shortcodePrefixAt, shortcodesIn, splitEmojiText } from "./text";
+import { completeShortcode, shortcodePrefixAt, shortcodesIn, splitEmojiText } from "./text";
 
 function custom(name: string, fields: Partial<CatalogEmoji> = {}): CatalogEmoji {
   return {
@@ -83,6 +83,16 @@ describe("shortcodePrefixAt", () => {
     expect(shortcodePrefixAt(":neko: ", 7)).toBeUndefined();
     expect(shortcodePrefixAt("12:30", 5)).toBeUndefined();
     expect(shortcodePrefixAt("neko", 4)).toBeUndefined();
+  });
+});
+
+describe("completeShortcode", () => {
+  it("puts the emoji in place of what was typed, a space after it, and the caret behind", () => {
+    expect(completeShortcode("やっほー :ne", 5, 8, ":neko:")).toEqual({
+      text: "やっほー :neko: ",
+      caret: 12,
+    });
+    expect(completeShortcode(":ne だよ", 0, 3, "🐱")).toEqual({ text: "🐱 だよ", caret: 2 });
   });
 });
 

@@ -16,7 +16,7 @@ import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { friendClient } from "#/features/friends/data";
 import { useAddMedia } from "#/features/media/add-media";
-import { useRecordingLimits } from "#/features/media/limits";
+import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
 import { useHanded } from "#/features/share/shared";
 import { errorMessage } from "#/lib/errors";
@@ -48,7 +48,7 @@ export function StoryComposerScreen() {
   const { t } = useTranslation("stories");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
-  const limit = useRecordingLimits((limits) => limits[media.AssetPurpose.STORY]);
+  const limit = useRecordingLimit(media.AssetPurpose.STORY);
   const [items, setItems] = useState<Item[]>([]);
   // What the share chooser handed to a new story: its pictures and videos, as if picked.
   useEffect(() => {

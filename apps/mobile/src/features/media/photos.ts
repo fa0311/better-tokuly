@@ -1,13 +1,17 @@
 import { media } from "@tokuly/api";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "#/components/toast";
 import { uploadFile } from "#/features/media/upload";
 import type { Account } from "#/features/session/account";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useAddMedia } from "./add-media";
+import { useRecordingLimit } from "./limits";
 
 export interface PendingPhoto {
   key: string;
-  /** What the tile shows: the picked file, or a draft's stored image. */
+  kind: "image" | "video";
+  /** What the tile shows: the picked file, or a draft's stored image (a video's still). */
   uri: string;
   /** Set once the upload is processed (or for a draft's photo, from the start). */
   assetId?: string;
@@ -15,11 +19,20 @@ export interface PendingPhoto {
   error?: unknown;
 }
 
+/** A file as the library, the camera or another app's share gives it. */
+interface Picked {
+  uri: string;
+  kind: "image" | "video";
+  name: string;
+  contentType: string;
+}
+
 let counter = 0;
 
 /**
  * The photos of a post being written (a note, a community thread or reply:
- * uploads of purpose NOTE_IMAGE), `max` at most. Each goes up as soon as it is picked,
+ * uploads of purpose NOTE_IMAGE), `max` at most; with `video`, one video instead
+ * of them (a note takes either, never both: NOTE_VIDEO). Each goes up as soon as it is picked,
  * as the account that opened the library (captured before the library is
  * awaited: pictures chosen after another account took over, or after the
  * composer closed, are dropped; the upload stops when that account is no
@@ -27,7 +40,12 @@ let counter = 0;
  * the composer stops what is still going and throws the copies away; the
  * server drops unused uploads itself.
  */
-export function usePhotoUploads(max: number, initial: PendingPhoto[] = []) {
+export function usePhotoUploads(
+  max: number,
+  { initial = [], video = false }: { initial?: PendingPhoto[]; video?: boolean } = {},
+) {
+  const { t } = useTranslation("notes");
+  const videoLimit = useRecordingLimit(media.AssetPurpose.NOTE_VIDEO);
   const [photos, setPhotos] = useState<PendingPhoto[]>(initial);
   const aborts = useRef(new Map<string, AbortController>());
   const closed = useRef(false);
@@ -48,18 +66,14 @@ export function usePhotoUploads(max: number, initial: PendingPhoto[] = []) {
       current.map((photo) => (photo.key === key ? { ...photo, ...change } : photo)),
     );
 
-  const upload = async (
-    account: Account,
-    key: string,
-    picked: { uri: string; name: string; contentType: string },
-  ) => {
+  const upload = async (account: Account, key: string, picked: Picked) => {
     const abort = new AbortController();
     aborts.current.set(key, abort);
     try {
       const kept = await keepFile(key, picked.uri, picked.name);
       const asset = await uploadFile(
         account,
-        media.AssetPurpose.NOTE_IMAGE,
+        picked.kind === "video" ? media.AssetPurpose.NOTE_VIDEO : media.AssetPurpose.NOTE_IMAGE,
         { uri: kept.uri, name: picked.name, contentType: picked.contentType, size: kept.size },
         {
           until: "ready",
@@ -77,36 +91,42 @@ export function usePhotoUploads(max: number, initial: PendingPhoto[] = []) {
     }
   };
 
-  // The sheet (撮る, ライブラリ) and the editor; what comes back belongs to the account that
-  // opened it, in the composer still open (`useAddMedia` drops the rest).
-  const adder = useAddMedia({
-    rules: { kinds: ["image"], max: Math.max(0, max - photos.length) },
-    onAdd: (picked, account) => {
-      if (closed.current) return;
-      const added = picked.map((media) => ({
-        picked: media,
-        key: `photo-${Date.now()}-${counter++}`,
-      }));
-      setPhotos((current) => [
-        ...current,
-        ...added.map(({ picked, key }) => ({ key, uri: picked.uri, progress: 0 })),
-      ]);
-      for (const { picked, key } of added) void upload(account, key, picked);
-    },
-  });
-
-  /** Adds pictures that are already chosen (shared from another app), for `account`. */
-  const add = (account: Account, picked: { uri: string; name: string; contentType: string }[]) => {
+  /** Adds what is already chosen (the sheet's, or shared from another app), for `account`. */
+  const add = (account: Account, picked: Picked[]) => {
     if (closed.current) return;
-    const added = picked
-      .slice(0, Math.max(0, max - photos.length))
-      .map((one) => ({ picked: one, key: `photo-${Date.now()}-${counter++}` }));
+    const taken: Picked[] = [];
+    for (const one of picked) {
+      const beside = [...photos, ...taken];
+      if (beside.length >= max) break;
+      // A video goes alone: the first thing added says which of the two the post has.
+      if (beside.length > 0 && [one, ...beside].some((item) => item.kind === "video"))
+        toast.error(t("uploads.videoAlone"));
+      else taken.push(one);
+    }
+    const added = taken.map((one) => ({ picked: one, key: `photo-${Date.now()}-${counter++}` }));
     setPhotos((current) => [
       ...current,
-      ...added.map(({ picked, key }) => ({ key, uri: picked.uri, progress: 0 })),
+      ...added.map(({ picked, key }) => ({
+        key,
+        kind: picked.kind,
+        uri: picked.uri,
+        progress: 0,
+      })),
     ]);
     for (const { picked, key } of added) void upload(account, key, picked);
   };
+
+  const full = photos.length >= max || photos.some((photo) => photo.kind === "video");
+  // The sheet (撮る, ライブラリ) and the editor; what comes back belongs to the account that
+  // opened it, in the composer still open (`useAddMedia` drops the rest).
+  const adder = useAddMedia({
+    rules: {
+      kinds: video && photos.length === 0 ? ["image", "video"] : ["image"],
+      max: full ? 0 : max - photos.length,
+      maxVideoSeconds: videoLimit,
+    },
+    onAdd: (picked, account) => add(account, picked),
+  });
 
   const remove = (key: string) => {
     aborts.current.get(key)?.abort();
@@ -120,7 +140,7 @@ export function usePhotoUploads(max: number, initial: PendingPhoto[] = []) {
     photos,
     add,
     clear,
-    full: photos.length >= max,
+    full,
     /** Opens the add-media sheet; `node` must be rendered. */
     pick: adder.open,
     node: adder.node,

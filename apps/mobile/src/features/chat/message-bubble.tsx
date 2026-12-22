@@ -42,8 +42,9 @@ function MessageText({ message, mine }: { message: chat.Message; mine: boolean }
   const big = message.bigEmojiCount > 0;
   const withEmoji = useEmojiText();
   return (
+    // Not `selectable`: the system's text selection would take the long press that opens the menu
+    // (which has "copy").
     <Text
-      selectable
       style={{ writingDirection: "auto", textAlign: "auto" }}
       className={`${big ? "text-5xl" : "text-base"} ${mine ? "text-on-brand" : "text-ink"}`}
     >

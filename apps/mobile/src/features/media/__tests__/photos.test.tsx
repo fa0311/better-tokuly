@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
+import { media } from "@tokuly/api";
 import { Pressable, Text } from "react-native";
 import { pickFromLibrary } from "#/features/media/pick";
 import { uploadFile } from "#/features/media/upload";
 import type { Account } from "#/features/session/account";
+import { said } from "#/testing/overlays";
 import { usePhotoUploads } from "../photos";
 
 let mockActive: Account | null = null;
@@ -97,5 +99,28 @@ describe("the photos of a post being written", () => {
     await chooseFromLibrary();
     await fireEvent.press(await screen.findByTestId("media-editor-skip-rest"));
     await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("3"));
+  });
+});
+
+describe("a video in place of photos", () => {
+  const VIDEO = {
+    uri: "file:///clip.mp4",
+    kind: "video" as const,
+    name: "clip.mp4",
+    contentType: "video/mp4",
+  };
+  const PICTURE = { ...PHOTO, kind: "image" as const };
+
+  it("goes up as a note's video, alone", async () => {
+    const main = account("main");
+    mockActive = main;
+    jest.mocked(uploadFile).mockReset();
+    jest.mocked(uploadFile).mockResolvedValue({ id: "asset-v" } as never);
+    const { result } = await renderHook(() => usePhotoUploads(10, { video: true }));
+    await act(async () => result.current.add(main, [VIDEO, PICTURE]));
+    expect(result.current.photos).toHaveLength(1);
+    expect(said).toHaveBeenCalledWith("動画は1つだけ、写真とはいっしょにつけられないよ");
+    expect(jest.mocked(uploadFile).mock.calls[0]?.[1]).toBe(media.AssetPurpose.NOTE_VIDEO);
+    expect(result.current.full).toBe(true);
   });
 });

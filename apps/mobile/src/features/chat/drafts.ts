@@ -1,3 +1,4 @@
+import type { Audience } from "@tokuly/core/notes";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { AppState } from "react-native";
@@ -19,14 +20,23 @@ const MAX_DRAFTS = 100;
 /** The file is written this long after the last key. */
 const WRITE_AFTER_MS = 400;
 
+/** What was set for a note besides its words, kept with them. */
+export interface NoteChoices {
+  audience?: Audience;
+  contentWarning?: boolean;
+  contentWarningText?: string;
+}
+
 interface Drafts {
   /** What the device kept is in `texts` (a field that opened earlier takes its draft now). */
   ready: boolean;
   /** Conversation → text, the one typed last at the end. */
   texts: Record<string, string>;
+  /** Note drafts (`note:…`): what was set besides the words. */
+  choices: Record<string, NoteChoices>;
 }
 
-export const useDrafts = create<Drafts>(() => ({ ready: false, texts: {} }));
+export const useDrafts = create<Drafts>(() => ({ ready: false, texts: {}, choices: {} }));
 
 /** The session whose drafts are written to the device, while its screens are up. */
 let keptFor: string | null = null;
@@ -36,10 +46,10 @@ function write(): void {
   if (timer) clearTimeout(timer);
   timer = undefined;
   if (!keptFor) return;
-  const { texts } = useDrafts.getState();
+  const { texts, choices } = useDrafts.getState();
   writeKeptDrafts(
     keptFor,
-    Object.keys(texts).length > 0 ? toKeptText({ version: 1, texts }) : null,
+    Object.keys(texts).length > 0 ? toKeptText({ version: 1, texts, choices }) : null,
   );
 }
 
@@ -48,13 +58,27 @@ export function loadDraft(conversationId: string): string {
   return useDrafts.getState().texts[conversationId] ?? "";
 }
 
-/** Keeps `text` as the conversation's draft; nothing but spaces takes the draft away. */
-export function saveDraft(conversationId: string, text: string): void {
-  const { [conversationId]: before, ...others } = useDrafts.getState().texts;
-  if ((before ?? "") === text) return;
+/** What was set for the note kept under `key`, besides its words. */
+export function loadNoteChoices(key: string): NoteChoices {
+  return useDrafts.getState().choices[key] ?? {};
+}
+
+/**
+ * Keeps `text` as the conversation's draft (a note's with what was set for it); nothing but
+ * spaces takes the draft away.
+ */
+export function saveDraft(conversationId: string, text: string, noteChoices?: NoteChoices): void {
+  const state = useDrafts.getState();
+  const { [conversationId]: before, ...others } = state.texts;
+  if ((before ?? "") === text && !noteChoices) return;
   const texts = text.trim() ? { ...others, [conversationId]: text } : others;
   for (const oldest of Object.keys(texts).slice(0, -MAX_DRAFTS)) delete texts[oldest];
-  useDrafts.setState({ texts });
+  const choices = Object.fromEntries(
+    Object.entries(
+      noteChoices ? { ...state.choices, [conversationId]: noteChoices } : state.choices,
+    ).filter(([key]) => key in texts),
+  );
+  useDrafts.setState({ texts, choices });
   timer ??= setTimeout(write, WRITE_AFTER_MS);
 }
 
@@ -70,13 +94,23 @@ export function useDraftsKept(): void {
     keptFor = sessionId;
     void readKeptDrafts(sessionId).then((text) => {
       if (keptFor !== sessionId) return;
-      const kept = text ? (fromKeptText(text) as { version?: number; texts?: unknown }) : null;
+      const kept = text
+        ? (fromKeptText(text) as {
+            version?: number;
+            texts?: unknown;
+            choices?: Record<string, NoteChoices>;
+          })
+        : null;
       const texts: Record<string, string> = {};
       if (kept?.version === 1 && kept.texts && typeof kept.texts === "object")
         for (const [conversationId, draft] of Object.entries(kept.texts))
           if (typeof draft === "string" && draft.trim()) texts[conversationId] = draft;
       // What was typed while the file was read is newer than the file.
-      useDrafts.setState((state) => ({ ready: true, texts: { ...texts, ...state.texts } }));
+      useDrafts.setState((state) => ({
+        ready: true,
+        texts: { ...texts, ...state.texts },
+        choices: { ...kept?.choices, ...state.choices },
+      }));
     });
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active" && timer) write();
@@ -94,5 +128,5 @@ export function useDraftsKept(): void {
 export function clearDrafts(): void {
   if (timer) write();
   keptFor = null;
-  useDrafts.setState({ ready: false, texts: {} });
+  useDrafts.setState({ ready: false, texts: {}, choices: {} });
 }

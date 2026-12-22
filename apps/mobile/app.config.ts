@@ -213,7 +213,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
             cameraPermission:
               "トークの写真や、記憶・ショート・いまの瞬間を撮るために使います。/ Lets you take photos and videos for chats, stories, shorts and Moments.",
             microphonePermission:
-              "ルームやたまり場で話すときと、記憶やショートの動画に音を入れるときに使うよ！/ Lets you talk in rooms and hangouts, and records sound with the videos of your stories and shorts.",
+              "トークでボイスメッセージを送るとき、ルームやたまり場で話すとき、記憶やショートの動画に音を入れるときに使うよ！/ Lets you send voice messages, talk in rooms and hangouts, and record sound with the videos of your stories and shorts.",
           },
         ],
         [

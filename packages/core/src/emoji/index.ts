@@ -28,7 +28,13 @@ export {
 } from "./search";
 export { emojiPageParam, shortcode, shortcodeName } from "./shortcode";
 export { catalogSyncer } from "./sync";
-export { shortcodePrefixAt, shortcodesIn, splitEmojiText, type TextSegment } from "./text";
+export {
+  completeShortcode,
+  shortcodePrefixAt,
+  shortcodesIn,
+  splitEmojiText,
+  type TextSegment,
+} from "./text";
 export {
   MAX_EMOJI_VERSION,
   type UnicodeEmoji,

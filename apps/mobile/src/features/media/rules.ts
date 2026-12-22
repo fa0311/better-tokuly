@@ -16,7 +16,7 @@ export interface MediaRules {
   max: number;
   /** Width / height every picture is cropped to (a profile picture: 1, a banner: 3). */
   aspect?: number;
-  /** The longest video, in seconds (the server's limit for the purpose: `useRecordingLimits`). */
+  /** The longest video, in seconds (the server's limit for the purpose: `useRecordingLimit`). */
   maxVideoSeconds?: number;
   /** The editor's tools; `[]` adds what was chosen as it is. Default: crop for pictures, trim for videos. */
   tools?: readonly EditTool[];

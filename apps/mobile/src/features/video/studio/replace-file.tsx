@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
-import { useRecordingLimits } from "#/features/media/limits";
+import { useRecordingLimit } from "#/features/media/limits";
 import { submitPost, usePosts } from "#/features/media/posts";
 import { PostsBanner } from "#/features/media/posts-banner";
 import { asAccount } from "#/features/session/as-account";
@@ -39,7 +39,7 @@ export function ReplaceFile({
   const { colors } = useTheme();
   const summary = item.summary as video.VideoSummary;
   const replacement = item.studio?.replacement;
-  const limit = useRecordingLimits((limits) => limits[media.AssetPurpose.VIDEO]);
+  const limit = useRecordingLimit(media.AssetPurpose.VIDEO);
   // A new file for this video still on its way up.
   const uploading = usePosts((state) =>
     state.posts.some(

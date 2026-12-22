@@ -541,6 +541,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             <FlashList
               ref={list}
               testID="message-list"
+              // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
+              keyboardShouldPersistTaps="handled"
               data={window.rows}
               keyExtractor={(row) => row.key}
               getItemType={(row) => row.type}
@@ -608,7 +610,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               myId={me.id}
               replyTo={replyTo}
               editing={editing}
-              textOnly={(viewer?.requestMessagesLeft ?? -1) >= 0}
+              requestLeft={viewer?.requestMessagesLeft ?? -1}
               group={isGroup(conversation)}
               onRequestPov={requestPov}
               onDone={() => {
