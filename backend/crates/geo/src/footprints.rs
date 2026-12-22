@@ -656,7 +656,7 @@ fn ranking_query(
             query.push(" AND NOT (s.user_id = ANY(").push_bind(hidden).push("))");
             query.push(
                 " AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = s.user_id AND r.mode <> 1
-                                  AND (r.until IS NULL OR r.until > now()))))",
+                                  AND (r.until IS NULL OR r.until > now() OR r.by_default))))",
             );
         }
     }

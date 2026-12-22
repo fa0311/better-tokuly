@@ -6,12 +6,14 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, Utc};
 use tokuly_core::prelude::*;
+use tokuly_identity::age;
 use tokuly_proto::geo::{GetGhostSettingsResponse, GhostMode, GhostSetting};
 use tokuly_social::graph;
 
 use crate::{
     Geo,
-    ctx::{FrozenPin, OwnerCtx},
+    ctx::{FrozenPin, GhostRule, OwnerCtx},
+    footprints::FootprintSnapshot,
     state::Pin,
 };
 
@@ -52,95 +54,144 @@ struct NewRule {
 }
 
 impl Geo {
-    /// The caller's ghost settings as stored (rules past their end left out).
+    /// The caller's ghost settings (rules past their end left out).
     pub(crate) async fn ghost_settings(&self, owner: Uuid) -> AppResult<GetGhostSettingsResponse> {
-        let rows: Vec<(Uuid, i16, DateTime<Utc>, Option<DateTime<Utc>>, bool)> = sqlx::query_as(
-            "SELECT viewer_id, mode, since, until, by_default FROM geo_ghost_rules
-             WHERE owner_id = $1 AND (until IS NULL OR until > now())",
-        )
-        .bind(owner)
-        .fetch_all(&self.core.db)
-        .await?;
-        let mut everyone = setting(PRECISE, None, None);
-        let mut everyone_by_default = false;
-        let mut overrides = HashMap::new();
-        for (viewer_id, mode, since, until, by_default) in rows {
-            let rule = setting(mode as i32, Some(since), until);
-            if viewer_id.is_nil() {
-                everyone = rule;
-                everyone_by_default = by_default;
-            } else {
-                overrides.insert(viewer_id.to_string(), rule);
-            }
-        }
+        let now_ms = Utc::now().timestamp_millis();
+        let ghost = self.ctx_of(owner).await?.ghost;
+        let shown = |rule: &GhostRule| {
+            let at = DateTime::from_timestamp_millis;
+            setting(rule.mode, at(rule.since_ms), rule.until_ms.and_then(at))
+        };
+        let everyone = ghost.default_rule(now_ms).filter(|rule| rule.mode != PRECISE);
         Ok(GetGhostSettingsResponse {
-            everyone: everyone.into(),
-            overrides: overrides.into_iter().collect(),
-            everyone_by_default,
+            everyone: everyone.map_or_else(|| setting(PRECISE, None, None), shown).into(),
+            overrides: ghost
+                .overrides
+                .iter()
+                .filter(|(_, rule)| rule.active(now_ms))
+                .map(|(viewer, rule)| (viewer.to_string(), shown(rule)))
+                .collect(),
+            everyone_by_default: ghost.is_age_default(now_ms),
             ..Default::default()
         })
     }
 
-    /// The default for everyone by the age group on the day the birthdate is
-    /// known (`identity.user.created`, `identity.user.birthdate_given`),
-    /// stored and never worked out again. A minor starts with friends seeing
-    /// nothing (FROZEN without a position, `by_default`) until they turn
-    /// sharing on, unless they already chose a default or have shared their
-    /// location before (an account older than this rule keeps what it has).
-    /// An adult loses a default stored while the age was unknown. Idempotent.
+    /// The birthdate of `owner` is known, or known to be missing
+    /// (`identity.user.created`, `identity.user.birthdate_given`). What a
+    /// minor's friends see does not wait for this ([`crate::ctx`] decides
+    /// where nothing is stored); it stores the default early, so that it
+    /// stays when they turn 18. An adult loses a default stored while the
+    /// age was unknown. Idempotent.
     pub(crate) async fn apply_age_defaults(&self, owner: Uuid, minor: bool) -> AppResult<()> {
-        if !minor {
-            let removed =
-                sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2 AND by_default")
-                    .bind(owner)
-                    .bind(Uuid::nil())
-                    .execute(&self.core.db)
-                    .await?
-                    .rows_affected();
-            if removed > 0 {
-                self.invalidate_ctx(&[owner]).await;
-                self.sight_changed(owner).await?;
-                self.refresh_friends(owner).await?;
-            }
-            return Ok(());
+        if minor {
+            return self.settle_age_default_of(owner).await;
         }
+        // Under the lock: a default being stored from the context as it was
+        // before the birthdate is in by now, or sees the new one.
         let lock = self.lock_user(owner).await?;
-        let stored: AppResult<()> = async {
-            let shared_before = self.load_state(owner).await?.is_some()
-                || sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM geo_cells WHERE user_id = $1)")
-                    .bind(owner)
-                    .fetch_one(&self.core.db)
-                    .await?;
-            if shared_before {
-                return Ok(());
-            }
-            let now = Utc::now();
-            let ctx = self.ctx_of(owner).await?;
-            let mut tx = self.core.db.begin().await?;
-            let chosen: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2)",
-            )
-            .bind(owner)
-            .bind(Uuid::nil())
-            .fetch_one(&mut *tx)
-            .await?;
-            if chosen {
-                return Ok(());
-            }
-            let rule = NewRule { viewer: None, mode: FROZEN, until: None, fresh: false };
-            self.store_hidden_rule(&mut tx, owner, &ctx, None, &rule, now).await?;
-            sqlx::query("UPDATE geo_ghost_rules SET by_default = true WHERE owner_id = $1 AND viewer_id = $2")
-                .bind(owner)
-                .bind(Uuid::nil())
-                .execute(&mut *tx)
-                .await?;
-            tx.commit().await?;
-            Ok(())
-        }
-        .await;
+        let lifted = self.lift_age_default(owner).await;
+        // Also where nothing was stored: the context was decided by the age.
         self.invalidate_ctx(&[owner]).await;
         self.unlock_user(lock).await;
-        stored
+        let lifted = lifted?;
+        if lifted {
+            self.sight_changed(owner).await?;
+            self.refresh_friends(owner).await?;
+        }
+        Ok(())
+    }
+
+    /// Removes the default a minor starts with. True if it was in force.
+    async fn lift_age_default(&self, owner: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        // A timed rule they chose runs on and ends as an adult's does.
+        sqlx::query(
+            "UPDATE geo_ghost_rules SET by_default = false
+             WHERE owner_id = $1 AND viewer_id = $2 AND by_default AND until > now()",
+        )
+        .bind(owner)
+        .bind(Uuid::nil())
+        .execute(&mut *tx)
+        .await?;
+        let lifted = sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2 AND by_default")
+            .bind(owner)
+            .bind(Uuid::nil())
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        tx.commit().await?;
+        Ok(lifted > 0)
+    }
+
+    /// [`Self::settle_age_default`] under the owner's lock.
+    async fn settle_age_default_of(&self, owner: Uuid) -> AppResult<()> {
+        let lock = self.lock_user(owner).await?;
+        let settled = self.settle_age_default(owner).await;
+        self.unlock_user(lock).await;
+        settled
+    }
+
+    /// Stores the default for everyone of a minor nothing is stored for, as
+    /// the context has it now: friends see nothing (`by_default`), or PRECISE
+    /// for who shared before that rule. From then on it does not follow the
+    /// age or the live state any more. Does nothing for anyone else. The
+    /// caller holds the owner's lock and has not stored a new live state yet:
+    /// a position without a stored default means "shared before the rule".
+    pub(crate) async fn settle_age_default(&self, owner: Uuid) -> AppResult<()> {
+        let ctx = self.ctx_of(owner).await?;
+        if !ctx.unsettled {
+            return Ok(());
+        }
+        let now = Utc::now();
+        let hidden = ctx.ghost.age_default.as_ref();
+        let since = hidden.and_then(|rule| DateTime::from_timestamp_millis(rule.since_ms)).unwrap_or(now);
+        sqlx::query(
+            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, hidden_since, footprint, by_default)
+             SELECT id, $2, $3, $4, $4, $5, $6 FROM users WHERE id = $1 AND deleted_at IS NULL
+             ON CONFLICT (owner_id, viewer_id) DO NOTHING",
+        )
+        .bind(owner)
+        .bind(Uuid::nil())
+        .bind(hidden.map_or(PRECISE, |rule| rule.mode) as i16)
+        .bind(since)
+        // Hidden from the first day: friends have seen no footprints.
+        .bind(hidden.map(|_| sqlx::types::Json(FootprintSnapshot::default())))
+        .bind(hidden.is_some())
+        .execute(&self.core.db)
+        .await?;
+        self.invalidate_ctx(&[owner]).await;
+        Ok(())
+    }
+
+    /// Stores the default of every minor who has none yet: accounts older
+    /// than the rule, and any whose event was lost. It must be stored before
+    /// they turn 18. Returns how many accounts it looked at.
+    pub async fn settle_age_defaults(&self) -> AppResult<u64> {
+        // Yesterday's date takes in every time zone; the context decides.
+        let adult_born_by = age::adult_if_born_by((Utc::now() - Duration::days(1)).date_naive());
+        let (mut seen, mut after) = (0, Uuid::nil());
+        loop {
+            let owners: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT u.id FROM users u LEFT JOIN users o ON o.id = u.bot_owner_id
+                 WHERE u.id > $1 AND u.deleted_at IS NULL
+                   AND (CASE WHEN u.bot THEN o.birthdate ELSE u.birthdate END <= $2) IS NOT TRUE
+                   AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = u.id AND r.viewer_id = $3)
+                 ORDER BY u.id LIMIT 500",
+            )
+            .bind(after)
+            .bind(adult_born_by)
+            .bind(Uuid::nil())
+            .fetch_all(&self.core.db)
+            .await?;
+            let Some(last) = owners.last() else { return Ok(seen) };
+            after = *last;
+            seen += owners.len() as u64;
+            for owner in owners {
+                if let Err(e) = self.settle_age_default_of(owner).await {
+                    tracing::warn!(%owner, error = %e, "could not store a minor's sharing default; will retry");
+                }
+            }
+        }
     }
 
     /// Stores a non-precise rule. The viewers it applies to keep what they
@@ -170,14 +221,17 @@ impl Geo {
             (true, false) => frozen_copy(ctx, rule.viewer, pin, now),
         };
         let frozen = frozen.and_then(|frozen| serde_json::to_value(frozen).ok());
+        // A timed rule over the default a minor starts with is no lasting
+        // choice: that default is back when it ends.
+        let by_default = rule.viewer.is_none() && rule.until.is_some() && ctx.ghost.age_default.is_some();
         match before {
             Some((before, inherited_row)) => {
                 sqlx::query(
-                    "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, hidden_since, footprint)
-                     SELECT $1, $2, $3, $4, $5, $6, $7, (SELECT footprint FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $8)
+                    "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, hidden_since, footprint, by_default)
+                     SELECT $1, $2, $3, $4, $5, $6, $7, (SELECT footprint FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $8), $9
                      ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
                          frozen = EXCLUDED.frozen, hidden_since = EXCLUDED.hidden_since, footprint = EXCLUDED.footprint,
-                         by_default = false",
+                         by_default = EXCLUDED.by_default",
                 )
                 .bind(owner)
                 .bind(row_viewer)
@@ -187,17 +241,18 @@ impl Geo {
                 .bind(frozen)
                 .bind(DateTime::from_timestamp_millis(before.hidden_since_ms).unwrap_or(now))
                 .bind(inherited_row)
+                .bind(by_default)
                 .execute(&mut **tx)
                 .await?;
             }
             None => {
                 let footprint = self.footprint_snapshot(tx, owner, None).await?;
                 sqlx::query(
-                    "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, hidden_since, footprint)
-                     VALUES ($1, $2, $3, $4, $5, $6, $4, $7)
+                    "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, hidden_since, footprint, by_default)
+                     VALUES ($1, $2, $3, $4, $5, $6, $4, $7, $8)
                      ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
                          frozen = EXCLUDED.frozen, hidden_since = EXCLUDED.hidden_since, footprint = EXCLUDED.footprint,
-                         by_default = false",
+                         by_default = EXCLUDED.by_default",
                 )
                 .bind(owner)
                 .bind(row_viewer)
@@ -206,6 +261,7 @@ impl Geo {
                 .bind(rule.until)
                 .bind(frozen)
                 .bind(sqlx::types::Json(footprint))
+                .bind(by_default)
                 .execute(&mut **tx)
                 .await?;
             }
@@ -254,12 +310,24 @@ impl Geo {
             if viewers.is_empty() {
                 if mode == PRECISE {
                     // Back to precise for everyone: exceptions saying "precise" say nothing any more.
-                    sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND (viewer_id = $2 OR mode = $3)")
+                    sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id <> $2 AND mode = $3")
                         .bind(owner)
                         .bind(Uuid::nil())
                         .bind(PRECISE as i16)
                         .execute(&mut *tx)
                         .await?;
+                    // Stored, not left out: a choice must not look like none.
+                    sqlx::query(
+                        "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, hidden_since) VALUES ($1, $2, $3, $4, $4)
+                         ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = NULL,
+                             frozen = NULL, hidden_since = EXCLUDED.hidden_since, footprint = NULL, by_default = false",
+                    )
+                    .bind(owner)
+                    .bind(Uuid::nil())
+                    .bind(PRECISE as i16)
+                    .bind(now)
+                    .execute(&mut *tx)
+                    .await?;
                 } else {
                     self.store_hidden_rule(&mut tx, owner, &ctx, pin, &NewRule { viewer: None, mode, until, fresh: false }, now).await?;
                 }
@@ -403,6 +471,24 @@ impl Geo {
                         .await?
                         .rows_affected();
                     }
+                    // The default goes back to what it stands on: the one a
+                    // minor starts with, or PRECISE.
+                    (true, ..) => {
+                        ended += sqlx::query(
+                            "UPDATE geo_ghost_rules SET mode = CASE WHEN by_default THEN $3 ELSE $4 END, since = $5, until = NULL, frozen = NULL,
+                                 hidden_since = CASE WHEN by_default THEN hidden_since ELSE $5 END,
+                                 footprint = CASE WHEN by_default THEN footprint END
+                             WHERE owner_id = $1 AND viewer_id = $2 AND until <= now()",
+                        )
+                        .bind(owner)
+                        .bind(viewer)
+                        .bind(FROZEN as i16)
+                        .bind(PRECISE as i16)
+                        .bind(now)
+                        .execute(&mut *tx)
+                        .await?
+                        .rows_affected();
+                    }
                     _ => {
                         ended += sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2 AND until <= now()")
                             .bind(owner)
@@ -416,8 +502,8 @@ impl Geo {
             if default_ended {
                 // With the default back to precise, "precise" exceptions are redundant.
                 sqlx::query(
-                    "DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND mode = $2
-                     AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules d WHERE d.owner_id = $1 AND d.viewer_id = $3)",
+                    "DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id <> $3 AND mode = $2
+                     AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules d WHERE d.owner_id = $1 AND d.viewer_id = $3 AND d.mode <> $2)",
                 )
                 .bind(owner)
                 .bind(PRECISE as i16)
@@ -456,7 +542,7 @@ impl Geo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ctx::{GhostConfig, GhostRule};
+    use crate::ctx::GhostConfig;
 
     fn pin(lat: f64) -> Pin {
         Pin { lat, lng: 139.7, recorded_ms: 1, sharing: true, ..Default::default() }

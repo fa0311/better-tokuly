@@ -67,15 +67,20 @@ Aoi frozen for Ren, everything Ren can observe is the same whether Aoi stays put
 | FROZEN | the pin as it was when freezing began, with its original `recorded_at` and battery, the same message a phone that stopped reporting would produce; nothing is pushed. What is computed for the viewer afterwards (distance, directions, a trip towards the person) is answered from that copy |
 | SOS active | the people alerted get the precise live pin with nothing withheld |
 
-Rules are a default for everyone plus per-friend overrides, optionally timed. An account that is a minor on the day its
-birthdate is known (no birthdate counts as a minor) starts with a default for everyone the server stored by the age
-(`by_default`): FROZEN without a position, so friends see nothing even when the device reports. It is not the
-person's choice: `GetGhostSettings.everyone_by_default` says so, and turning location sharing on in the web or the
-app (the first run asks) sets PRECISE for everyone (`@tokuly/core/map` `liftSharingDefault`). Any default for
-everyone the person sets replaces it. It is stored once and never worked out again: turning 18 lifts nothing, an
-adult birthdate given after sign-up without one removes it, and an older account that already shared (a live pin or
-footprints) or chose a default keeps what it has. An override saying PRECISE is kept as an
-exception while the default is not PRECISE. What follows, path by path:
+Rules are a default for everyone plus per-friend overrides, optionally timed. A minor (no birthdate counts as one; a bot
+goes by its owner) starts with friends seeing nothing even when the device reports: FROZEN without a position. That is
+the server's answer whenever no choice of theirs is stored (`load_ctx`, `GhostConfig::age_default`), whichever client
+reports and whether or not an event about the account was handled. It is not the person's choice:
+`GetGhostSettings.everyone_by_default` says so, and turning location sharing on in the web or the app (the first run
+asks) sets PRECISE for everyone (`@tokuly/core/map` `liftSharingDefault`), which is stored like any other default: no
+row means "never chose". A timed default over it ends back in it.
+
+It is also stored (`by_default`), so that turning 18 lifts nothing: before the first live state is
+(`save_state_locked`), when the identity event is handled, and by the daily pass for accounts older than the rule. An
+adult birthdate given after sign-up without one removes it. An account that shared before the rule keeps sharing:
+migration 0302 wrote PRECISE down for minors with footprints or visits from a device, and a live state with a position but
+no stored default can only be from before (it is stored first), so those get PRECISE too. An override saying PRECISE is
+kept as an exception while the default is not PRECISE. What follows, path by path:
 
 - Proximity, companions, gatherings: two friends are near each other only while each sees the other precisely. Visit
   companions, time together reported to social, and gatherings are built from that alone. A gathering is shown per
@@ -148,8 +153,8 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `identity.user.privacy_changed` — rebuilds the cached context, mirrors `footprints_visible_to`, closes the open visit
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
-- `identity.user.created`, `identity.user.birthdate_given` — the default for everyone by the age group (above): a
-  minor who has neither shared nor chosen gets the FROZEN `by_default` rule, an adult loses one.
+- `identity.user.created`, `identity.user.birthdate_given` — stores a minor's default for everyone where
+  nothing is stored (above; what friends see does not wait for it), an adult loses one.
 - `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
   gatherings, samples ignored; unbanned: the pin is pushed again.
 - `social.friend.accepted` — each gets the other's pin at once.
@@ -227,7 +232,8 @@ Search documents: kind `place` for public places.
   waited too long, SOS past its maximum, abandoned or overlong trips, and gathering members silent too long.
 - Stuck-import sweep — fails imports queued or reading for hours (their job was dead-lettered) and deletes their
   uploads.
-- Daily pass (`enforce_retention`, `prune`) — deletes raw points older than each user's `location_history_days`
+- Daily pass (`enforce_retention`, `settle_age_defaults`, `prune`) — stores the sharing default of minors who have none
+  stored; deletes raw points older than each user's `location_history_days`
   (0 = keep), ended alerts, shares, gatherings, SOS and trips after their retention.
 
 ## Registrations
