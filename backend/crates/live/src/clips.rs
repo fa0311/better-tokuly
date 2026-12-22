@@ -241,11 +241,14 @@ impl Source {
     }
 }
 
-/// Looks up the sources of clips, remembering what it already resolved.
+/// Looks up the sources of clips for one viewer, remembering what it already resolved.
 #[derive(Default)]
 pub struct Sources {
     videos: HashMap<Uuid, Option<VideoRow>>,
     streams: HashMap<Uuid, Option<StreamRow>>,
+    /// Why the viewer may not play an age-restricted source of someone
+    /// else: that depends on the viewer alone, so it is asked once.
+    restricted: Option<Option<PlaybackBlock>>,
 }
 
 impl Sources {
@@ -261,6 +264,22 @@ impl Sources {
             e.insert(streams::find_by_id(core, stream_id).await?);
         }
         Ok(self.streams.get(&stream_id).cloned().flatten())
+    }
+
+    /// [`Source::playback_block`] of one of these sources.
+    async fn playback_block(
+        &mut self,
+        core: &Core,
+        viewer: &Viewer,
+        source: &Source,
+    ) -> AppResult<Option<PlaybackBlock>> {
+        if !source.age_restricted || viewer.is(source.owner_id) {
+            return Ok(None);
+        }
+        Ok(match self.restricted {
+            Some(block) => block,
+            None => *self.restricted.insert(source.playback_block(core, viewer).await?),
+        })
     }
 
     /// The source of `clip` as `viewer` sees it; `None` when it is gone.
@@ -316,22 +335,12 @@ fn visible(viewer: &Viewer, clip: &ClipRow, source: &Source) -> bool {
 pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppResult<Vec<Clip>> {
     let mut sources = Sources::default();
     let mut shown: Vec<(&ClipRow, Source, Option<PlaybackBlock>)> = Vec::new();
-    // The block of an age-restricted source depends on the viewer alone
-    // once they are not its owner: asked once per call.
-    let mut restricted: Option<Option<PlaybackBlock>> = None;
     for row in rows {
         let Some(source) = sources.of(core, viewer, row).await? else { continue };
         if !(visible(viewer, row, &source) && (row.is_ready() || viewer.is(row.creator_id))) {
             continue;
         }
-        let block = if source.age_restricted && !viewer.is(source.owner_id) {
-            match restricted {
-                Some(block) => block,
-                None => *restricted.insert(source.playback_block(core, viewer).await?),
-            }
-        } else {
-            None
-        };
+        let block = sources.playback_block(core, viewer, &source).await?;
         shown.push((row, source, block));
     }
     let mut creator_ids: Vec<Uuid> = shown.iter().map(|(row, _, _)| row.creator_id).collect();
@@ -394,7 +403,7 @@ pub async fn withheld_media(core: &Core, viewer: &Viewer, played: &[(Uuid, Uuid)
     for row in &rows {
         let Some(asset_id) = row.asset_id.filter(|asset_id| played.contains(&(row.id, *asset_id))) else { continue };
         let Some(source) = sources.of(core, viewer, row).await? else { continue };
-        if source.playback_block(core, viewer).await?.is_some() {
+        if sources.playback_block(core, viewer, &source).await?.is_some() {
             withheld.insert(asset_id);
         }
     }

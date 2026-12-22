@@ -68,22 +68,15 @@ async fn viewer_marks(core: &Core, user_id: Uuid, rows: &[ShortRow]) -> AppResul
 ///
 /// A short posted from a clip plays for whoever may play the clip
 /// ([`crate::ClipDirectory::withheld`]): while the clip's source is
-/// age-restricted it is left out for a guest and for an account under 18,
-/// and its owner, if one of them, keeps it without `playback`.
+/// age-restricted it is left out for a guest and for an account under 18
+/// (as a remix's original too), and its owner, if one of them, keeps it
+/// without `playback` and without the asset ID, which would lead to the
+/// same media.
 pub async fn shorts(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow]) -> AppResult<Vec<Short>> {
     if rows.is_empty() {
         return Ok(Vec::new());
     }
     let core = &domain.core;
-    let from_clips: Vec<(Uuid, Uuid)> = rows
-        .iter()
-        .filter(|row| row.source_type == SubjectType::SUBJECT_TYPE_CLIP as i32)
-        .filter_map(|row| Some((row.source_id?, row.asset_id)))
-        .collect();
-    let withheld = match domain.clip_directory() {
-        Some(clips) if !from_clips.is_empty() => clips.withheld(viewer.user_id, &from_clips).await?,
-        _ => HashSet::new(),
-    };
     let mut sound_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.sound_id).collect();
     sound_ids.sort_unstable();
     sound_ids.dedup();
@@ -101,6 +94,8 @@ pub async fn shorts(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow]) -> AppR
         .filter(|original| access::can_watch(viewer, &original.facts()))
         .collect();
     viewer.drop_newly_locked(core, &mut originals, ShortRow::lock_facts).await?;
+    let withheld = withheld_media(domain, viewer, rows.iter().chain(&originals)).await?;
+    originals.retain(|original| viewer.is(original.owner_id) || !withheld.contains(&original.asset_id));
     let originals: HashMap<Uuid, ShortRow> = originals.into_iter().map(|original| (original.id, original)).collect();
 
     let mut channel_ids: Vec<Uuid> = rows
@@ -137,7 +132,7 @@ pub async fn shorts(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow]) -> AppR
                 ..Default::default()
             });
             let studio = is_owner.then(|| ShortStudioInfo {
-                asset_id: row.asset_id.to_string(),
+                asset_id: if withheld { String::new() } else { row.asset_id.to_string() },
                 processing_error: row.processing_error.clone(),
                 cover_offset_ms: row.cover_offset_ms.unwrap_or(0),
                 cover_pending: row.cover_kind == COVER_FRAME && row.cover_asset_id.is_none(),
@@ -212,6 +207,24 @@ pub async fn shorts(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow]) -> AppR
             })
         })
         .collect())
+}
+
+/// The media of `rows` that `viewer` may not play today because the clip a
+/// short was posted from is withheld from them. Asks nothing when no short
+/// names a clip.
+async fn withheld_media(
+    domain: &Shorts,
+    viewer: &Viewer,
+    rows: impl Iterator<Item = &ShortRow>,
+) -> AppResult<HashSet<Uuid>> {
+    let from_clips: Vec<(Uuid, Uuid)> = rows
+        .filter(|row| row.source_type == SubjectType::SUBJECT_TYPE_CLIP as i32)
+        .filter_map(|row| Some((row.source_id?, row.asset_id)))
+        .collect();
+    match domain.clip_directory() {
+        Some(clips) if !from_clips.is_empty() => clips.withheld(viewer.user_id, &from_clips).await,
+        _ => Ok(HashSet::new()),
+    }
 }
 
 /// How many of the public remixes of each short are hidden from `viewer`

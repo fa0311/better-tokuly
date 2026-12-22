@@ -403,7 +403,7 @@ const PLAYABLE = [
     embed: "/embed/shorts/",
     rpc: "tokuly.shorts.v1.ShortService/GetShort",
     ask: (id: string) => ({ shortId: id }),
-    // Shorts have no age restriction; one that is not published has no playback.
+    // A guest does not get a short of an age-restricted clip at all; one that is not published has no playback.
     read: (answer: unknown): Playback | undefined => (answer as { short?: Playback } | null)?.short,
   },
 ] as const;

@@ -1014,6 +1014,18 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
+    let b = ctx.channel(&adult, "b").await;
+    let remix = ctx.short(&adult, &b, "リミックス").await;
+    sqlx::query("UPDATE shorts SET remix_of_id = $2, remix_kind = $3 WHERE id = $1")
+        .bind(id(&remix.id))
+        .bind(id(&from_clip.id))
+        .bind(RemixKind::REMIX_KIND_REMIX as i32)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let remixed = async |viewer: Option<&TestUser>| {
+        ctx.get(viewer, &remix.short_id).await.unwrap().remix_of.as_option().unwrap().short_id.clone()
+    };
     let grid = ListChannelShortsRequest { channel_id: a.summary.id.clone(), page: page(10, ""), ..Default::default() };
     let listed = async |viewer: Option<&TestUser>| {
         let page: ListChannelShortsResponse = ctx.call(DISCOVERY, "ListChannelShorts", viewer, &grid).await.unwrap();
@@ -1022,6 +1034,7 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     for viewer in [None, Some(&minor), Some(&adult)] {
         assert!(ctx.get(viewer, &from_clip.short_id).await.unwrap().playback.as_option().is_some());
         assert_eq!(listed(viewer).await, vec!["自分の動画", "切り抜きから"]);
+        assert_eq!(remixed(viewer).await, from_clip.short_id);
     }
 
     // The clip's video becomes age-restricted: read at every read, nothing stored.
@@ -1034,8 +1047,10 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
         let batch = BatchGetShortsRequest { short_ids: vec![from_clip.short_id.clone()], ..Default::default() };
         let got: BatchGetShortsResponse = ctx.call(SHORTS, "BatchGetShorts", viewer, &batch).await.unwrap();
         assert!(got.shorts.is_empty());
+        assert!(remixed(viewer).await.is_empty(), "a remix does not lead to it");
     }
     for viewer in [&adult, &alice] {
+        assert_eq!(remixed(Some(viewer)).await, from_clip.short_id);
         assert!(ctx.get(Some(viewer), &from_clip.short_id).await.unwrap().playback.as_option().is_some());
         assert_eq!(listed(Some(viewer)).await, vec!["自分の動画", "切り抜きから"]);
     }
@@ -1043,6 +1058,8 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     ctx.shorts.set_clip_directory(restricted(vec![adult.id]));
     let hers = ctx.get(Some(&alice), &from_clip.short_id).await.unwrap();
     assert!(hers.playback.as_option().is_none() && hers.status == ShortStatus::SHORT_STATUS_PUBLISHED);
+    // The asset's ID would lead to the same media (`MediaService.GetAsset`).
+    assert!(hers.studio.as_option().unwrap().asset_id.is_empty());
 }
 
 #[tokio::test]

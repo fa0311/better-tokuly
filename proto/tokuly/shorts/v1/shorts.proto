@@ -234,7 +234,8 @@ message ShortViewerState {
 
 // Details only the owner sees.
 message ShortStudioInfo {
-  // The media asset the short plays.
+  // The media asset the short plays. Empty while `Short.playback` is withheld
+  // from the owner because of the clip's age restriction.
   string asset_id = 1;
   // While FAILED: the media failure reason (e.g. CORRUPT_MEDIA),
   // SHORT_TOO_LONG or SHORT_NOT_VERTICAL.
@@ -268,7 +269,9 @@ message Short {
   // Unset while PROCESSING without a custom cover.
   tokuly.common.v1.Image cover = 7;
   CoverKind cover_kind = 8;
-  // Streams and preview of the processed upload. Unset until PUBLISHED.
+  // Streams and preview of the processed upload. Unset until PUBLISHED, and
+  // for an owner under 18 while the clip it was posted from is age-restricted
+  // (guests and other minors do not get such a short at all).
   tokuly.media.v1.VideoInfo playback = 9;
   double duration_seconds = 10;
   // Pixel size of the video. Portrait and square videos fill the player;
