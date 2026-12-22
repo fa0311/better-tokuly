@@ -67,7 +67,14 @@ Aoi frozen for Ren, everything Ren can observe is the same whether Aoi stays put
 | FROZEN | the pin as it was when freezing began, with its original `recorded_at` and battery, the same message a phone that stopped reporting would produce; nothing is pushed. What is computed for the viewer afterwards (distance, directions, a trip towards the person) is answered from that copy |
 | SOS active | the people alerted get the precise live pin with nothing withheld |
 
-Rules are a default for everyone plus per-friend overrides, optionally timed. An override saying PRECISE is kept as an
+Rules are a default for everyone plus per-friend overrides, optionally timed. An account that is a minor on the day its
+birthdate is known (no birthdate counts as a minor) starts with a default for everyone the server stored by the age
+(`by_default`): FROZEN without a position, so friends see nothing even when the device reports. It is not the
+person's choice: `GetGhostSettings.everyone_by_default` says so, and turning location sharing on in the web or the
+app (the first run asks) sets PRECISE for everyone (`@tokuly/core/map` `liftSharingDefault`). Any default for
+everyone the person sets replaces it. It is stored once and never worked out again: turning 18 lifts nothing, an
+adult birthdate given after sign-up without one removes it, and an older account that already shared (a live pin or
+footprints) or chose a default keeps what it has. An override saying PRECISE is kept as an
 exception while the default is not PRECISE. What follows, path by path:
 
 - Proximity, companions, gatherings: two friends are near each other only while each sees the other precisely. Visit
@@ -141,6 +148,8 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `identity.user.privacy_changed` — rebuilds the cached context, mirrors `footprints_visible_to`, closes the open visit
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
+- `identity.user.created`, `identity.user.birthdate_given` — the default for everyone by the age group (above): a
+  minor who has neither shared nor chosen gets the FROZEN `by_default` rule, an adult loses one.
 - `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
   gatherings, samples ignored; unbanned: the pin is pushed again.
 - `social.friend.accepted` — each gets the other's pin at once.

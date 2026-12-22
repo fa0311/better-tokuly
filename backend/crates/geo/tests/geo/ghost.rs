@@ -953,3 +953,73 @@ async fn after_an_sos_the_frozen_pin_is_where_it_was_last_seen() {
     ctx.at(&aoi, offset(away, 0.0, 3000.0)).await;
     assert_eq!(ctx.seen_by(&ren, &aoi).await.unwrap().position, after.position);
 }
+
+async fn ghost_settings(ctx: &Ctx, user: &TestUser) -> GetGhostSettingsResponse {
+    ctx.location("GetGhostSettings", user, &GetGhostSettingsRequest::default()).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_minor_starts_unseen_by_friends_until_sharing_is_turned_on() {
+    let ctx = start().await;
+    let (minor, friend) = (ctx.app.user("minor").await, ctx.app.user("friend").await);
+    ctx.befriend(&minor, &friend).await;
+    let created = serde_json::json!({ "user_id": minor.id, "handle": minor.handle, "invite_code": "", "minor": true });
+    ctx.deliver("identity.user.created", minor.id, created.clone()).await;
+    let settings = ghost_settings(&ctx, &minor).await;
+    assert!(settings.everyone_by_default);
+    assert_eq!(settings.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_FROZEN);
+
+    // Reporting alone shows friends nothing: the minor sees themselves only.
+    ctx.at(&minor, somewhere()).await;
+    assert!(ctx.seen_by(&friend, &minor).await.is_none());
+    assert!(ctx.my_location(&minor).await.location.as_option().is_some());
+
+    // Turning sharing on is a choice: the default is gone and stays gone.
+    let settings = ctx.ghost(&minor, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    assert!(!settings.everyone_by_default);
+    ctx.at(&minor, offset(somewhere(), 0.0, 50.0)).await;
+    assert!(ctx.seen_by(&friend, &minor).await.is_some());
+    ctx.deliver("identity.user.created", minor.id, created).await;
+    assert!(ctx.seen_by(&friend, &minor).await.is_some(), "a repeated event changes nothing chosen");
+}
+
+#[tokio::test]
+async fn the_age_default_follows_the_age_known_and_spares_what_was_chosen_or_shared() {
+    let ctx = start().await;
+    let (adult, unknown, chose, shared) = (
+        ctx.app.user("adult").await,
+        ctx.app.user("unknown").await,
+        ctx.app.user("chose").await,
+        ctx.app.user("shared").await,
+    );
+    let created = |user: &TestUser, minor: bool| serde_json::json!({ "user_id": user.id, "handle": user.handle, "invite_code": "", "minor": minor });
+    let given = |user: &TestUser, minor: bool| serde_json::json!({ "user_id": user.id, "minor": minor });
+
+    // An adult starts as everyone does.
+    ctx.deliver("identity.user.created", adult.id, created(&adult, false)).await;
+    assert!(ghost_settings(&ctx, &adult).await.everyone.as_option().unwrap().mode == GhostMode::GHOST_MODE_PRECISE);
+
+    // No birthdate at sign-up counts as a minor; an adult birthdate lifts the default.
+    ctx.deliver("identity.user.created", unknown.id, created(&unknown, true)).await;
+    assert!(ghost_settings(&ctx, &unknown).await.everyone_by_default);
+    ctx.deliver("identity.user.birthdate_given", unknown.id, given(&unknown, false)).await;
+    let settings = ghost_settings(&ctx, &unknown).await;
+    assert!(!settings.everyone_by_default);
+    assert_eq!(settings.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_PRECISE);
+
+    // A default chosen before is kept, and so is an adult's choice.
+    ctx.ghost(&chose, &[], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    ctx.deliver("identity.user.birthdate_given", chose.id, given(&chose, true)).await;
+    let settings = ghost_settings(&ctx, &chose).await;
+    assert!(!settings.everyone_by_default);
+    assert_eq!(settings.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_BLURRED);
+    ctx.deliver("identity.user.birthdate_given", chose.id, given(&chose, false)).await;
+    assert_eq!(ghost_settings(&ctx, &chose).await.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_BLURRED);
+
+    // An older account that already shares keeps sharing when it gives a minor's birthdate.
+    ctx.at(&shared, somewhere()).await;
+    ctx.deliver("identity.user.birthdate_given", shared.id, given(&shared, true)).await;
+    let settings = ghost_settings(&ctx, &shared).await;
+    assert!(!settings.everyone_by_default);
+    assert_eq!(settings.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_PRECISE);
+}
