@@ -54,7 +54,8 @@ pub struct ShortEvent {
     #[serde(default)]
     pub first_publication: bool,
     /// Only on `shorts.short.deleted`: `owner`, `channel_deleted`,
-    /// `account_deleted`, `moderation` or `asset_deleted`.
+    /// `account_deleted`, `moderation` (the short or its channel was taken
+    /// down), `asset_deleted` or `source_deleted`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
 }
@@ -107,6 +108,9 @@ pub struct ContentRemoved {
 #[derive(Debug, Clone, Deserialize)]
 pub struct ChannelDeleted {
     pub channel_id: Uuid,
+    /// A moderator took the channel down, and its shorts with it.
+    #[serde(default)]
+    pub taken_down: bool,
 }
 
 /// Payload of `video.channel.subscribed` and `video.channel.unsubscribed`.

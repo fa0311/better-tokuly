@@ -1114,11 +1114,11 @@ pub async fn unpin(core: &Core, short: &ShortRow) -> AppResult<ShortRow> {
 pub enum Removal {
     /// The owner deleted it.
     Owner,
-    /// Its channel was deleted.
+    /// Its channel was deleted by its owner.
     ChannelDeleted,
     /// The owner's account was erased.
     AccountDeleted,
-    /// A moderator took it down: the upload goes whatever else holds it.
+    /// A moderator took it or its channel down: the upload goes whatever else holds it.
     Moderation,
     /// The media it played was deleted under it.
     AssetDeleted,

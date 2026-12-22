@@ -253,7 +253,7 @@ impl Shorts {
             }
             FOLLOW_SETTINGS_CHANGED => self.sync_owner_lock(event.data::<UserRef>()?.user_id).await.map(drop),
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
-            CHANNEL_DELETED => self.on_channel_deleted(event.data::<ChannelDeleted>()?.channel_id).await,
+            CHANNEL_DELETED => self.on_channel_deleted(event.data()?).await,
             // What was posted from a clip goes with it.
             CLIP_DELETED => {
                 let clip: ClipDeleted = event.data()?;
@@ -464,10 +464,13 @@ impl Shorts {
     }
 
     /// A channel was deleted: its shorts go with it, and nobody follows it
-    /// or holds marks against it any more.
-    async fn on_channel_deleted(&self, channel_id: Uuid) -> AppResult<()> {
+    /// or holds marks against it any more. When a moderator took the channel
+    /// down, its shorts go as taken down too.
+    async fn on_channel_deleted(&self, channel: ChannelDeleted) -> AppResult<()> {
         let core = &self.core;
-        shorts::delete_of_channel(core, channel_id, Removal::ChannelDeleted).await?;
+        let channel_id = channel.channel_id;
+        let removal = if channel.taken_down { Removal::Moderation } else { Removal::ChannelDeleted };
+        shorts::delete_of_channel(core, channel_id, removal).await?;
         sqlx::query("DELETE FROM short_follows WHERE channel_id = $1").bind(channel_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM short_hidden WHERE channel_id = $1").bind(channel_id).execute(&core.db).await?;
         Ok(())

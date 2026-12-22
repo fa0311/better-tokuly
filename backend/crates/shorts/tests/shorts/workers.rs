@@ -263,6 +263,18 @@ async fn takedowns_deleted_channels_and_deleted_uploads_remove_shorts() {
         .unwrap();
     assert_eq!(follows, 0);
 
+    // A channel a moderator took down: its shorts go as taken down, media included.
+    let banned_channel = ctx.channel(&alice, "banned").await;
+    let with_banned = ctx.short(&alice, &banned_channel, "違反チャンネル").await;
+    let upload = id(&with_banned.studio.as_option().unwrap().asset_id);
+    assets::attach(&ctx.app.core.db, upload, "test:another-holder").await.unwrap();
+    let banned = serde_json::json!({ "channel_id": banned_channel.summary.id, "owner_id": alice.id, "handle": banned_channel.summary.handle, "taken_down": true });
+    for _ in 0..2 {
+        ctx.deliver_event("video.channel.deleted", None, banned.clone()).await;
+    }
+    assert_eq!(reason_of(with_banned.id.clone()).await, "moderation");
+    assert!(assets::find(&ctx.app.core, upload).await.unwrap().is_none());
+
     // The upload is deleted under the short (a takedown of the file).
     let upload = id(&with_upload.studio.as_option().unwrap().asset_id);
     assets::delete(&ctx.app.core, upload, None).await.unwrap();

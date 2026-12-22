@@ -10,12 +10,12 @@
 //! acknowledged, not retried: redelivery cannot make them valid.
 //!
 //! A takedown closes the content's pending impressions without payout: a
-//! moderator's removal (`admin.content.removed`, every content type) or an
+//! moderator's removal (`admin.content.removed`, every content type), an
 //! upload deleted by force (`notes.note.deleted` with reason `media_deleted`,
-//! `shorts.short.deleted` with `asset_deleted`), or a video or stream that
-//! went with a channel a moderator removed (`video.video.deleted` and
-//! `live.stream.deleted` with `taken_down`: the admin event names the
-//! channel only).
+//! `shorts.short.deleted` with `asset_deleted`), or a video, stream or short
+//! that went with a channel a moderator removed (`video.video.deleted` and
+//! `live.stream.deleted` with `taken_down`, `shorts.short.deleted` with
+//! `moderation`: the admin event names the channel only).
 //! A deletion by the creator closes nothing: those views were real. A settled
 //! impression, or one already claimed into a settlement, is never taken back.
 use chrono::Duration;
@@ -109,8 +109,8 @@ fn taken_down(event: &tokuly_core::events::Event) -> Option<(&'static str, Uuid)
             };
             Some((content_type, removed.subject_id))
         }
-        // `moderation` arrives as `admin.content.removed` too; taking it here
-        // as well keeps the rule in one place should the order differ.
+        // `moderation` of the content itself arrives as `admin.content.removed`
+        // too, in either order; a short that went with its channel only here.
         NOTE_DELETED => {
             let deleted = event.data::<NoteDeleted>().ok()?;
             matches!(deleted.reason.as_str(), "moderation" | "media_deleted").then_some(("note", deleted.note_id))

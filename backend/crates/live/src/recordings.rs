@@ -305,10 +305,11 @@ impl Live {
         .rows_affected()
             == 1;
         if !recorded {
-            // Deleted in the last moment: the video that was just made goes too.
+            // Deleted in the last moment: the video that was just made goes too. That is
+            // tidying up, not a takedown, and nothing else holds its upload.
             drop(tx);
             if let Some(video) = videos::find_by_id(core, video_id).await? {
-                videos::delete(core, &video, None, true).await?;
+                videos::delete(core, &video, None, false).await?;
             }
             return Ok(());
         }
