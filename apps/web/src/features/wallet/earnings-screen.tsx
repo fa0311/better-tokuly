@@ -229,6 +229,8 @@ function EarningsHero({
           onOpenChange={(open) => setDialog((previous) => ({ ...previous, open }))}
           available={summary.available}
           terms={terms}
+          // The coins held say it too, and may be read again before the list is.
+          requested={open || summary.pendingPayout > 0n}
         />
       )}
     </section>

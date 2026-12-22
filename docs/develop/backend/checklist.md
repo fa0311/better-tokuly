@@ -11,6 +11,9 @@ request which items led to a change.
 - Every crate you touched builds, and so does the crate that implements a proto service you changed.
 - Every RPC is tested: the happy path, authorization (someone else's data, no account) and the validation
   errors with their reasons ([testing](../testing.md#backend)).
+- Every new error reason has its words in both languages (`packages/i18n/src/{ja,en}/errors.ts`):
+  `pnpm --filter @tokuly/i18n exec vitest run src/reasons.test.ts` reads the reasons from the Rust code, and
+  fails on `main` for everyone when a backend change leaves one out.
 - Every new RPC has its line in `api_access.rs`; every new setting follows [settings](settings.md).
 - The domain's `docs/domains/<domain>.md` lists the events, pushes and notification kinds it adds.
 

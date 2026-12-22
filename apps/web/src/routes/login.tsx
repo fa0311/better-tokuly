@@ -44,7 +44,7 @@ function Login() {
 
   const finish = async () => {
     // A new account beside others starts the app over as that account.
-    if (addAccount) return enterAccount();
+    if (addAccount) return enterAccount(redirect);
     await navigate({ to: redirect ?? "/map", replace: true });
   };
 
@@ -111,7 +111,7 @@ function Login() {
       }
     >
       {!addAccount && !needsTotp && <SharedThing path={redirect} />}
-      {!addAccount && !needsTotp && <DeviceAccountsOnLogin />}
+      {!addAccount && !needsTotp && <DeviceAccountsOnLogin to={redirect} />}
       <form.AppForm>
         <form.Form className="flex flex-col gap-4">
           {needsTotp ? (

@@ -609,6 +609,7 @@ export default {
   INVALID_LANGUAGE: "そのことばはえらべないよ",
   INVALID_TAG: "そのタグでは絞り込めないよ",
   NEWS_ARTICLE_NOT_FOUND: "このニュースはもう読めないみたい",
+  NEWS_RANKER_UNAVAILABLE: "いまはニュースのおすすめを選べないよ。少ししてからためしてね",
   NEWS_TRAINING_CHOICE_REQUIRED: "オンかオフをえらんでね",
   NEWS_TRAINING_MINORS: "おすすめの改善への協力は18歳から！",
   // notelists

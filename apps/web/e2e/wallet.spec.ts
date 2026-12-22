@@ -1,4 +1,4 @@
-import { toBinary } from "@bufbuild/protobuf";
+import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { create, fromDate, wallet } from "@tokuly/api";
 import { holdAnswers, pushes } from "./races";
@@ -421,6 +421,75 @@ test.describe("earnings", () => {
       await expect(available.getByRole("button", { name: "出金を申請する" })).toBeEnabled();
       expect((await balanceOf(request, me)).earnings).toBe("2500");
       expect((await payoutsOf(request, me))[0]?.status).toBe("PAYOUT_STATUS_CANCELLED");
+    } finally {
+      for (const payout of await payoutsOf(request, me)) await withdraw(request, me, payout.id);
+    }
+  });
+
+  test("a payout sent again is the same request, and another one once the form changed", async ({
+    page,
+    request,
+    me,
+  }) => {
+    await grantEarnings(request, me, 2500);
+    const keys: string[] = [];
+    // The answers are lost before the server hears of it.
+    await page.route("**/RequestPayout", async (route) => {
+      const body = route.request().postDataBuffer() ?? new Uint8Array();
+      keys.push(fromBinary(wallet.RequestPayoutRequestSchema, body).idempotencyKey);
+      await route.abort();
+    });
+    await page.goto("/wallet/earnings");
+    await page.getByRole("button", { name: "出金を申請する" }).click();
+    const form = page.getByRole("dialog", { name: "出金を申請する" });
+    await form.getByLabel("受け取り先").fill("Test Bank 001");
+    const send = form.getByRole("button", { name: "申請する" });
+    const reread = page.waitForResponse(/\/GetEarningsSummary$/);
+    await send.click();
+    await expect.poll(() => keys.length).toBe(1);
+    await reread;
+    await send.click();
+    await expect.poll(() => keys.length).toBe(2);
+    await form.getByLabel("受け取り先").fill("Test Bank 002");
+    await send.click();
+    await expect.poll(() => keys.length).toBe(3);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  test("a payout whose answer was lost shows as in progress, and what is typed meanwhile waits", async ({
+    page,
+    request,
+    me,
+  }) => {
+    await grantEarnings(request, me, 2500);
+    let lose = () => {};
+    const lost = new Promise<void>((resolve) => {
+      lose = resolve;
+    });
+    let sent = 0;
+    await page.route("**/RequestPayout", async (route) => {
+      sent++;
+      await route.fetch();
+      await lost;
+      await route.abort();
+    });
+    await page.goto("/wallet/earnings");
+    await page.getByRole("button", { name: "出金を申請する" }).click();
+    const form = page.getByRole("dialog", { name: "出金を申請する" });
+    const destination = form.getByLabel("受け取り先");
+    await destination.fill("Test Bank 001");
+    try {
+      await form.getByRole("button", { name: "申請する" }).dblclick();
+      await expect.poll(async () => (await payoutsOf(request, me)).length).toBe(1);
+      await expect(destination).not.toBeEditable();
+      lose();
+      await expect(form.getByText(/進行中の申請があるよ/)).toBeVisible();
+      await expect(form.getByText(/コインまでだよ/)).toHaveCount(0);
+      await expect(destination).toHaveValue("Test Bank 001");
+      await expect(form.getByRole("button", { name: "申請する" })).toBeDisabled();
+      expect(sent).toBe(1);
+      expect(await payoutsOf(request, me)).toHaveLength(1);
     } finally {
       for (const payout of await payoutsOf(request, me)) await withdraw(request, me, payout.id);
     }

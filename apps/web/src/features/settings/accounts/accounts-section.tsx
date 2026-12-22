@@ -3,19 +3,17 @@ import { Link } from "@tanstack/react-router";
 import type { identity } from "@tokuly/api";
 import { accountKeys, canAddAccount, deviceAccountsQuery } from "@tokuly/core/session";
 import { Check, LogOut, Plus, ShieldCheck } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { Group, SettingsPage, StateChip } from "../shell/settings-page";
-import { enterAccount } from "./enter-account";
+import { useSwitchAccount } from "./use-switch-account";
 
 /**
  * The accounts on this browser (a main one, a 裏垢, a creator account) and
@@ -26,23 +24,9 @@ export function AccountsSection() {
   const { t } = useTranslation("accounts");
   const queryClient = useQueryClient();
   const { data, isPending } = useQuery(deviceAccountsQuery(authClient));
-  const [asking, setAsking] = useState<identity.DeviceAccount | null>(null);
-  const [code, setCode] = useState("");
   const [removing, setRemoving] = useState<identity.DeviceAccount | null>(null);
 
-  const switchTo = useMutation({
-    mutationFn: ({ sessionId, totpCode }: { sessionId: string; totpCode?: string }) =>
-      authClient().switchAccount({ sessionId, totpCode: totpCode ?? "" }),
-    onSuccess: (response, { sessionId }) => {
-      if (response.mfaRequired) {
-        setAsking(data?.accounts.find((a) => a.sessionId === sessionId) ?? null);
-        return;
-      }
-      toast.success(t("switched", { name: nameOf({ user: response.me?.user }) }));
-      enterAccount();
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "accounts" })),
-  });
+  const { switchTo, isSwitching, question } = useSwitchAccount();
   const remove = useMutation({
     mutationFn: (sessionId: string) => authClient().removeDeviceAccount({ sessionId }),
     onSuccess: () => {
@@ -55,10 +39,6 @@ export function AccountsSection() {
 
   const accounts = data?.accounts ?? [];
   const full = !canAddAccount(data);
-  const confirmCode = (event: FormEvent) => {
-    event.preventDefault();
-    if (asking) switchTo.mutate({ sessionId: asking.sessionId, totpCode: code });
-  };
 
   return (
     <SettingsPage title={t("title")}>
@@ -85,10 +65,8 @@ export function AccountsSection() {
                     )}
                     <Button
                       size="sm"
-                      loading={
-                        switchTo.isPending && switchTo.variables?.sessionId === account.sessionId
-                      }
-                      onClick={() => switchTo.mutate({ sessionId: account.sessionId })}
+                      loading={isSwitching(account)}
+                      onClick={() => switchTo(account)}
                     >
                       {t("switch")}
                     </Button>
@@ -144,32 +122,7 @@ export function AccountsSection() {
         onConfirm={() => removing && remove.mutate(removing.sessionId)}
       />
 
-      <Dialog
-        open={asking !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setAsking(null);
-            setCode("");
-          }
-        }}
-        title={t("codeTitle", { handle: asking?.user?.handle ?? "" })}
-        description={t("codeLead")}
-      >
-        <form onSubmit={confirmCode} className="flex flex-col gap-4">
-          <TextField
-            label={t("code")}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            required
-          />
-          <Button type="submit" block loading={switchTo.isPending}>
-            {t("codeSubmit")}
-          </Button>
-        </form>
-      </Dialog>
+      {question}
     </SettingsPage>
   );
 }

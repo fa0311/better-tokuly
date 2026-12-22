@@ -87,7 +87,7 @@ function SignUp() {
         // A new account sees the first run before the app, whichever account it was added beside.
         const userId = response.me?.user?.id;
         if (userId) startFirstRun(userId);
-        if (add) return enterAccount();
+        if (add) return enterAccount(redirect);
         await api().session.adopt(response);
         await navigate({ to: redirect ?? "/map", replace: true });
       } catch (e) {

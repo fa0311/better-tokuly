@@ -1,20 +1,28 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { deviceAccountsQuery } from "@tokuly/core/session";
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { EmptyState } from "#/components/ui/page";
+import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
-import { accountClient } from "#/lib/api";
+import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
+import { useSwitchAccount } from "../accounts/use-switch-account";
 import { keys } from "../data";
 import { SettingsPage } from "../shell/settings-page";
 import { PROVIDERS, type Provider } from "./connections-section";
+import { connectionOwner, forgetConnection } from "./pending-connection";
 
 /**
  * `/settings/connections/callback/:provider`: where a provider (Spotify)
  * sends the person back with `code` and `state`, or with `error` when they
- * declined. Finishes the connection and returns to the list.
+ * declined. Finishes the connection and returns to the list. Another account may be in use by
+ * now: the request is then not sent (the server takes it once), but waits for the account that
+ * began it.
  */
 export function ConnectionCallbackScreen({
   provider,
@@ -33,12 +41,16 @@ export function ConnectionCallbackScreen({
   const known = (PROVIDERS as readonly string[]).includes(provider);
   const complete = known && Boolean(code) && Boolean(state) && !error;
 
+  const userId = useMe()?.user?.id;
+  const owner = userId && complete && state ? connectionOwner(state) : undefined;
+  const others = owner !== undefined && owner !== userId;
+
   // A query, so the one-time code is spent exactly once however often this renders.
   const finish = useQuery({
     queryKey: ["identity", "connection-finish", provider, state],
     queryFn: () =>
       accountClient().finishConnection({ provider, code: code ?? "", state: state ?? "" }),
-    enabled: complete,
+    enabled: complete && userId !== undefined && !others,
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
@@ -46,6 +58,7 @@ export function ConnectionCallbackScreen({
   const connected = finish.data?.connection;
   useEffect(() => {
     if (!connected) return;
+    if (state) forgetConnection(state);
     const t = i18n.getFixedT(null, "settings");
     toast.success(
       t("connections.connectedToast", {
@@ -54,7 +67,7 @@ export function ConnectionCallbackScreen({
     );
     void queryClient.invalidateQueries({ queryKey: keys.connections });
     void navigate({ to: "/settings/connections", replace: true });
-  }, [connected, provider, navigate, queryClient, i18n]);
+  }, [connected, state, provider, navigate, queryClient, i18n]);
 
   const back = (
     <Link
@@ -76,6 +89,8 @@ export function ConnectionCallbackScreen({
           body={t("connections.callback.cancelledBody")}
           action={back}
         />
+      ) : others ? (
+        <OthersConnection ownerId={owner} />
       ) : finish.isError ? (
         <EmptyState
           emoji="😢"
@@ -90,5 +105,52 @@ export function ConnectionCallbackScreen({
         </div>
       )}
     </SettingsPage>
+  );
+}
+
+/**
+ * The connection was begun with another account. It is named when it is signed in on this browser,
+ * and switching to it comes back here; otherwise signing in to it does.
+ */
+function OthersConnection({ ownerId }: { ownerId: string }) {
+  const { t } = useTranslation("settings");
+  // Without a `#` the provider may have added: with one, going to the same address loads nothing.
+  const here = useLocation({ select: ({ pathname, searchStr }) => pathname + searchStr });
+  const { switchTo, isSwitching, question } = useSwitchAccount(here);
+  const accounts = useQuery(deviceAccountsQuery(authClient));
+  if (accounts.isPending) return <Skeleton className="h-72" />;
+  // Not known is not "not signed in here".
+  if (!accounts.data)
+    return <LoadFailed error={accounts.error} retry={() => void accounts.refetch()} />;
+  const account = accounts.data.accounts.find(({ user }) => user?.id === ownerId);
+  const handle = account?.user?.handle ?? "";
+  return (
+    <>
+      <EmptyState
+        emoji="👥"
+        title={t("connections.callback.others")}
+        body={
+          account
+            ? t("connections.callback.othersBody", { handle })
+            : t("connections.callback.othersAwayBody")
+        }
+        action={
+          account ? (
+            <Button loading={isSwitching(account)} onClick={() => switchTo(account)}>
+              {t("connections.callback.othersSwitch", { handle })}
+            </Button>
+          ) : (
+            <Link
+              to="/login"
+              search={{ add: true, redirect: here }}
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("connections.callback.othersSignIn")}
+            </Link>
+          )
+        }
+      />
+      {question}
+    </>
   );
 }

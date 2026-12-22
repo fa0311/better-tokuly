@@ -8,22 +8,24 @@ import {
   PAYOUT_METHOD_NAMES,
   PAYOUT_METHODS,
   PAYOUT_TEXT_MAX,
+  type PayoutAttempt,
   type PayoutMethodName,
   parseCoins,
   payoutAmountRule,
   payoutAnswered,
+  payoutAttempt,
   payoutDestinationRule,
   payoutMoney,
   payoutNoteRule,
   payoutStatusKey,
   walletKeys,
 } from "@tokuly/core/wallet";
-import { useState } from "react";
+import { useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
-import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
+import { FormError, reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -46,25 +48,45 @@ export function PayoutStatusChip({ status }: { status: wallet.PayoutStatus }) {
 /**
  * The payout request form. Amounts are checked against the server's minimum
  * and the available earnings as they are typed; the server has the last word.
- * Mount it fresh for every request: each mount is one idempotent attempt.
+ * Sent again after a lost answer it is the same request, and a new one once anything in the form
+ * changed (`payoutAttempt`). Mount it fresh each time it is opened.
  */
 export function PayoutRequestDialog({
   open,
   onOpenChange,
   available,
   terms,
+  requested,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   available: bigint;
   terms: wallet.PayoutTerms;
+  /** A request is in progress: this one after all (its answer was lost), or one made elsewhere. */
+  requested: boolean;
 }) {
   const { t, i18n } = useTranslation(["wallet", "common"]);
   const queryClient = useQueryClient();
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const attempt = useRef<PayoutAttempt>(undefined);
+  const send = useMutation({
+    mutationFn: (request: PayoutAttempt) => earningsClient().requestPayout(request),
+    onSuccess: (answer) => {
+      payoutAnswered(queryClient, answer);
+      toast.success(t("payout.toast.requested"));
+      onOpenChange(false);
+    },
+    onError: () => {
+      // The answer may have been lost after the request went through: show what the server has.
+      void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
+      void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
+    },
+  });
   const amountRule = payoutAmountRule(available, terms.minCoins);
   /** The wallet's own words for what is wrong with an amount, with the numbers in them. */
   const amountProblem = (text: string) => {
+    // Once a request holds the coins (the push may come before the answer), what is left says
+    // nothing about this amount.
+    if (requested || send.isPending) return undefined;
     const reason = reasonOf(amountRule, text);
     if (reason === "PAYOUT_BELOW_MINIMUM")
       return t("payout.form.belowMinimum", { coins: formatCoins(terms.minCoins) });
@@ -82,16 +104,17 @@ export function PayoutRequestDialog({
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        const response = await earningsClient().requestPayout({
-          coins: parseCoins(value.amount) ?? 0n,
-          method: PAYOUT_METHODS[value.method],
-          destination: value.destination.trim(),
-          note: value.note.trim(),
-          idempotencyKey,
-        });
-        payoutAnswered(queryClient, response);
-        toast.success(t("payout.toast.requested"));
-        onOpenChange(false);
+        attempt.current = payoutAttempt(
+          attempt.current,
+          {
+            coins: parseCoins(value.amount) ?? 0n,
+            method: PAYOUT_METHODS[value.method],
+            destination: value.destination.trim(),
+            note: value.note.trim(),
+          },
+          () => crypto.randomUUID(),
+        );
+        await send.mutateAsync(attempt.current);
       } catch (error) {
         const text = refuseFields(formApi, error, PAYOUT_FIELDS, "wallet");
         if (text) toast.error(text);
@@ -110,6 +133,7 @@ export function PayoutRequestDialog({
       <Dialog
         open={open}
         onOpenChange={onOpenChange}
+        dismissible={!sending}
         title={t("payout.form.title")}
         description={t("payout.form.lead")}
         footer={
@@ -117,12 +141,13 @@ export function PayoutRequestDialog({
             <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={sending}>
               {t("common:actions.cancel")}
             </Button>
-            <form.SubmitButton form="wallet-payout-form">
+            <form.SubmitButton form="wallet-payout-form" disabled={requested}>
               {t("payout.form.submit")}
             </form.SubmitButton>
           </>
         }
       >
+        {/* What is typed while a request is on its way would go with the form: the fields wait. */}
         <form.Form id="wallet-payout-form" className="flex flex-col gap-4">
           {/* The amount is wrong the moment it is typed; do not wait for a submit to say so. */}
           <form.AppField
@@ -132,6 +157,7 @@ export function PayoutRequestDialog({
             {(field) => (
               <field.TextField
                 live
+                readOnly={sending}
                 label={t("payout.form.amount")}
                 inputMode="numeric"
                 autoComplete="off"
@@ -143,6 +169,7 @@ export function PayoutRequestDialog({
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={sending}
                     onClick={() => field.handleChange(available.toString())}
                   >
                     {t("payout.form.all")}
@@ -169,6 +196,7 @@ export function PayoutRequestDialog({
                     label={t("payout.form.method")}
                     value={value}
                     onChange={change}
+                    disabled={sending}
                     options={PAYOUT_METHOD_NAMES.map((key) => ({
                       value: key,
                       label: t(`payout.method.${key}`),
@@ -182,6 +210,7 @@ export function PayoutRequestDialog({
             {(field) => (
               <field.TextArea
                 namespace="wallet"
+                readOnly={sending}
                 label={t("payout.form.destination")}
                 maxLength={PAYOUT_TEXT_MAX}
                 placeholder={t(`payout.form.destinationPlaceholder.${method}`)}
@@ -193,14 +222,16 @@ export function PayoutRequestDialog({
             {(field) => (
               <field.TextArea
                 namespace="wallet"
+                readOnly={sending}
                 label={t("payout.form.note")}
                 maxLength={PAYOUT_TEXT_MAX}
                 placeholder={t("payout.form.notePlaceholder")}
               />
             )}
           </form.AppField>
+          <FormError error={requested && !sending ? t("earnings.blockedOpen") : undefined} />
           {/* Lets the keyboard's "go" key send the form. */}
-          <button type="submit" hidden />
+          <button type="submit" hidden disabled={requested} />
         </form.Form>
       </Dialog>
     </form.AppForm>

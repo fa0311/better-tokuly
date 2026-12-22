@@ -11,6 +11,8 @@ describe("parseRedirect", () => {
     expect(parseRedirect("https://example.com/")).toBeUndefined();
     expect(parseRedirect("//example.com/")).toBeUndefined();
     expect(parseRedirect("/\\example.com")).toBeUndefined();
+    expect(parseRedirect("/\t/example.com")).toBeUndefined();
+    expect(parseRedirect("/\n\\example.com")).toBeUndefined();
     expect(parseRedirect("map")).toBeUndefined();
     expect(parseRedirect(undefined)).toBeUndefined();
     expect(parseRedirect(42)).toBeUndefined();
