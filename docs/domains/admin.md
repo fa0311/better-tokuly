@@ -42,8 +42,15 @@ lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is h
 
 **Cases about staff.** A case about a moderator's content or account is not theirs: `GetCase` returns it with
 `conflict_of_interest` and the actions taken but no reports, notes or owner record, and the case RPCs that act on it
-answer `CONFLICT_OF_INTEREST`. Moderators cannot sanction staff or change a staff account's verified badge (their
-own included): admins do (`TARGET_IS_STAFF`).
+answer `CONFLICT_OF_INTEREST`. Moderators cannot sanction staff or change a staff account's verified badge or
+birthdate (their own included): admins do (`TARGET_IS_STAFF`).
+
+**Birthdate.** `SetUserBirthdate` corrects the date of birth of an account (any date, also under the minimum age:
+that is how an account found to be too young is held until its 13th birthday). It needs the grounds as its note, kept
+in the audit entry `user.birthdate_changed` with both dates so that a wrong correction can be put back (both go when
+the account is erased), and counts against a moderator's hourly limit of sanctions. Identity stores the date on the
+same transaction and tells the domains (`moderation::correct_birthdate_on`, [identity](identity.md)); the person gets the notice `system.birthdate_corrected`,
+which does not say the date. A bot has none: it goes by its owner's (`BOT_HAS_NO_BIRTHDATE`).
 
 **Evidence.** An unsend, edit or deletion by the owner does not take the evidence with it: a case holds its
 subject's uploads under the media holder `admin:case:<case id>` from the first report until the evidence retention

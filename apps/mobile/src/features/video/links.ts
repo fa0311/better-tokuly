@@ -18,6 +18,8 @@ export default [
   },
   { path: /^\/studio\/?$/, screen: () => "/studio" },
   { path: /^\/studio\/analytics\/?$/, screen: () => "/studio/analytics" },
+  // A new channel, or one's own by its ID or handle.
+  { path: /^\/studio\/channels\/([^/]+)$/, screen: (match) => `/studio/channels/${match[1]}` },
   { path: /^\/studio\/upload$/, screen: () => "/studio/upload" },
   // The editor of one video; `?tab=subtitles` and `?tab=analytics` open on that tab.
   { path: /^\/studio\/videos\/([A-Za-z0-9_-]+)$/, screen: (match) => `/studio/videos/${match[1]}` },

@@ -22,7 +22,6 @@ import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
 import { useAccountToday } from "#/features/history/data";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
-import { webScreenHref } from "#/features/web/handoff";
 import { api } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
 import { ShortCover } from "./cover";
@@ -69,7 +68,7 @@ export function ShortAnalyticsScreen({ shortId }: { shortId?: string }) {
           emoji="📊"
           title={t("create.needChannel")}
           action={
-            <Button onPress={() => router.push(webScreenHref("/studio/channels/new") as never)}>
+            <Button onPress={() => router.push("/studio/channels/new")}>
               {t("create.makeChannel")}
             </Button>
           }

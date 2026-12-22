@@ -4,6 +4,7 @@ import { admin, toMillis } from "@tokuly/api";
 import {
   BadgeCheck,
   Ban,
+  Cake,
   ExternalLink,
   FlaskConical,
   Gavel,
@@ -33,6 +34,8 @@ import { ToneChip } from "../ui/tone";
 import { UserCell } from "../ui/user";
 import { AccountStateChip, RoleChips } from "./parts";
 import {
+  ageOn,
+  BirthdateDialog,
   RevokeSessionsDialog,
   RolesDialog,
   SuspendDialog,
@@ -161,6 +164,16 @@ export function UserScreen({ userId }: { userId: string }) {
                     )}
                   </span>
                 </Fact>
+                {!user.bot && (
+                  <Fact label={t("users.facts.birthdate")}>
+                    {account.birthdate
+                      ? t("users.facts.birthdateAge", {
+                          date: account.birthdate,
+                          age: ageOn(account.birthdate, new Date()),
+                        })
+                      : t("users.facts.birthdateMissing")}
+                  </Fact>
+                )}
                 <Fact label={t("users.facts.locale")}>{account.locale || "—"}</Fact>
                 <Fact label={t("users.columns.created")}>{formatDateTime(account.createdAt)}</Fact>
                 <Fact label={t("users.columns.lastActive")}>
@@ -191,6 +204,7 @@ export function UserScreen({ userId }: { userId: string }) {
       <SuspendDialog {...dialog("suspend")} />
       <UnsuspendDialog {...dialog("unsuspend")} />
       <VerifyDialog {...dialog("verify")} />
+      <BirthdateDialog {...dialog("birthdate")} />
       <RolesDialog {...dialog("roles")} />
       <RevokeSessionsDialog {...dialog("revoke")} />
     </ConsolePage>
@@ -342,6 +356,10 @@ function Actions({
           t(user?.verified ? "users.verify.removeOpen" : "users.verify.grantOpen"),
           { disabled: gone },
         )}
+        {!user?.bot &&
+          item("birthdate", <Cake className="size-4" />, t("users.birthdate.open"), {
+            disabled: gone || protectedStaff || (self && !access.admin),
+          })}
         {item("revoke", <LogOut className="size-4" />, t("users.revoke.open"), {
           danger: true,
           disabled: gone || protectedStaff,

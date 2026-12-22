@@ -156,7 +156,9 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
 - `identity.user.created`, `identity.user.birthdate_given` — stores a minor's default for everyone where
-  nothing is stored (above; what friends see does not wait for it), an adult loses one.
+  nothing is stored (above; what friends see does not wait for it), an adult loses one. A correction by a moderator
+  (`replaces`): an adult found to be a minor gets that default too unless they chose one, although they were sharing,
+  and friends lose the pin; one found to be an adult keeps what is stored.
 - `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
   gatherings, samples ignored; unbanned: the pin is pushed again.
 - `social.friend.accepted` — each gets the other's pin at once.

@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 pub(crate) const KIND_WARNING: &str = "system.warning";
 pub(crate) const KIND_CONTENT_REMOVED: &str = "system.content_removed";
+pub(crate) const KIND_BIRTHDATE_CORRECTED: &str = "system.birthdate_corrected";
 pub(crate) const KIND_REPORT_RESOLVED: &str = "system.report_resolved";
 /// Not a `system.` kind on purpose: notify files `announcement.*` under the
 /// "feed" category, which users can switch off and which does not wake a
@@ -34,6 +35,21 @@ pub(crate) fn warning(user_id: Uuid, reason: &str) -> NotificationRequest {
         Localized::new(
             format!("コミュニティルールに反する行為が確認されました。理由: {reason}"),
             format!("Something on your account goes against the community rules. Reason: {reason}"),
+        ),
+        INBOX_PATH,
+    )
+}
+
+/// "Your date of birth was corrected" — inbox and push. Without the date: a
+/// push is read on a lock screen, and the settings show it.
+pub(crate) fn birthdate_corrected(user_id: Uuid) -> NotificationRequest {
+    NotificationRequest::new(
+        user_id,
+        KIND_BIRTHDATE_CORRECTED,
+        Localized::new("生年月日が修正されました", "Your date of birth was corrected"),
+        Localized::new(
+            "運営が登録内容を確認し、生年月日を修正しました。年齢に応じて、使える機能や公開範囲が変わることがあります。",
+            "The Tokuly team reviewed your account and corrected your date of birth. What you can use and who sees your posts may change with your age.",
         ),
         INBOX_PATH,
     )

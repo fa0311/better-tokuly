@@ -1,5 +1,4 @@
 import { type geo, type social, toMillis } from "@tokuly/api";
-import { formatDistance } from "@tokuly/core/format";
 import { byDistance, distanceTo, ghostRuleFor, seeEachOther } from "@tokuly/core/map";
 import { router } from "expo-router";
 import { Battery, BatteryCharging, Plus, Search, X } from "lucide-react-native";
@@ -10,6 +9,7 @@ import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
 import { friendName } from "./data";
 import { useLocations } from "./locations-store";
@@ -42,6 +42,7 @@ export function FriendList({
   onPick(userId: string): void;
 }) {
   const { t } = useTranslation("map");
+  const formatDistance = useFormatDistance();
   const { t: searchCopy } = useTranslation("search");
   const { t: plans } = useTranslation("plans");
   const { colors } = useTheme();

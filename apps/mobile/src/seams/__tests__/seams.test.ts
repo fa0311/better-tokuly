@@ -209,7 +209,12 @@ describe("the features on the seams", () => {
       "school/timetable",
       "search",
       "settings/account",
+      "settings/appearance",
       "settings/blocked",
+      "settings/connection-callback",
+      "settings/connections",
+      "settings/data",
+      "settings/device-login",
       "settings/federation",
       "settings/import",
       "settings/index",
@@ -220,6 +225,7 @@ describe("the features on the seams", () => {
       "settings/profile",
       "settings/reactions",
       "settings/security",
+      "settings/security-log",
       "settings/server",
       "settings/totp",
       "share",
@@ -249,6 +255,8 @@ describe("the features on the seams", () => {
       "stories/highlights/index",
       "stories/new",
       "studio/analytics",
+      "studio/channels/[id]",
+      "studio/channels/new",
       "studio/index",
       "studio/upload",
       "studio/videos/[videoId]",
@@ -334,7 +342,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/quest/guide")).toBe(`/web?path=${encodeURIComponent("/quest/guide")}`);
     expect(screenFor("/settings/privacy")).toBe("/settings/privacy");
     expect(screenFor("/notifications/settings")).toBe("/settings/notifications");
-    expect(screenFor("/settings/data")).toBe(`/web?path=${encodeURIComponent("/settings/data")}`);
+    expect(screenFor("/settings/deck")).toBe(`/web?path=${encodeURIComponent("/settings/deck")}`);
     expect(screenFor("/wallet")).toBe("/wallet");
     expect(screenFor("/wallet/history")).toBe("/wallet/history");
     expect(screenFor("/wallet/buy")).toBe("/wallet/buy");

@@ -1,5 +1,5 @@
 import { geo } from "@tokuly/api";
-import { compactDuration, formatDistance, kmh, shiftDate, zonedMoment } from "@tokuly/core/format";
+import { compactDuration, kmh, shiftDate, zonedMoment } from "@tokuly/core/format";
 import { activityMeta } from "@tokuly/core/history";
 import { placeEmoji } from "@tokuly/core/places";
 import { useState } from "react";
@@ -8,6 +8,7 @@ import { Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { EmptyState, LoadFailed, Row, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone, useAccountToday, useMyPlaces, useStats } from "./data";
 import { openPath } from "./open";
@@ -25,6 +26,7 @@ const flag = (code: string) =>
 /** The numbers of a stretch of time: how far, how many places, how the person got around, where they keep going. */
 export function StatsPanel() {
   const { t, i18n } = useTranslation(NS);
+  const formatDistance = useFormatDistance();
   const zone = useAccountTimeZone();
   const today = useAccountToday();
   const [period, setPeriod] = useState<Period>("month");

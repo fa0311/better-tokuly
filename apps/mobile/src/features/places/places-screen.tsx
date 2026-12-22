@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, geo } from "@tokuly/api";
 import { staySuggestions } from "@tokuly/core/footprints";
-import { compactDuration, formatDistance } from "@tokuly/core/format";
+import { compactDuration } from "@tokuly/core/format";
 import {
   LABELS,
   labelMeta,
@@ -24,6 +24,7 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import {
@@ -273,6 +274,7 @@ function SavedPlaces() {
  */
 function PlaceSearch() {
   const { t } = useTranslation(NS);
+  const formatDistance = useFormatDistance();
   const { colors } = useTheme();
   const [text, setText] = useState("");
   // The request follows the typing a moment later.

@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PrivacyScreen } from "../privacy-screen";
 
@@ -25,15 +26,27 @@ function account(stored: MessageInitShape<typeof identity.PrivacySettingsSchema>
     ...stored,
   });
   const saves: identity.PrivacySettings[] = [];
+  /** Set: no request gets through, and each fails once this ends. */
+  const server: { lost?: Promise<void> } = {};
   const service = {
-    getSettings: async () => ({ settings: create(identity.SettingsSchema, { privacy }) }),
+    getSettings: async () => {
+      if (server.lost) {
+        await server.lost;
+        throw new Error("no connection");
+      }
+      return { settings: create(identity.SettingsSchema, { privacy }) };
+    },
     updateSettings: async (request: { privacy: identity.PrivacySettings }) => {
       saves.push(request.privacy);
       privacy = request.privacy;
       return { settings: create(identity.SettingsSchema, { privacy }) };
     },
   };
-  return { object: { service: () => service }, saves };
+  /** Changed on another device: the app has not read it. */
+  const elsewhere = (patch: Partial<identity.PrivacySettings>) => {
+    privacy = { ...privacy, ...patch };
+  };
+  return { object: { service: () => service }, saves, server, elsewhere };
 }
 
 async function open() {
@@ -76,6 +89,57 @@ describe("privacy settings", () => {
       "accessibilityHint",
       "だれにも",
     );
+  });
+
+  it("never write back a value another device changed meanwhile", async () => {
+    const main = account();
+    jest.mocked(api).mockReturnValue(main.object as never);
+    jest
+      .mocked(currentAccount)
+      .mockReturnValue({ sessionId: "s1", userId: "u1", api: main.object as never });
+    await open();
+
+    main.elsewhere({ friendRequestsFrom: identity.Audience.NOBODY });
+    await fireEvent(screen.getByTestId("privacy-shareBattery"), "valueChange", false);
+    await waitFor(() => expect(main.saves).toHaveLength(1));
+    expect(main.saves[0]).toMatchObject({
+      shareBattery: false,
+      friendRequestsFrom: identity.Audience.NOBODY,
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("privacy-friendRequestsFrom")).toHaveProp(
+        "accessibilityHint",
+        "だれにも",
+      ),
+    );
+  });
+
+  it("show what the server has after several changes in a row were not saved", async () => {
+    const main = account();
+    jest.mocked(api).mockReturnValue(main.object as never);
+    jest
+      .mocked(currentAccount)
+      .mockReturnValue({ sessionId: "s1", userId: "u1", api: main.object as never });
+    await open();
+    const hint = () => screen.getByTestId("privacy-friendRequestsFrom").props.accessibilityHint;
+    const before = hint();
+
+    let fail = () => {};
+    main.server.lost = new Promise((resolve) => {
+      fail = resolve;
+    });
+    said.mockClear();
+    for (const choice of ["FRIENDS_OF_FRIENDS", "NOBODY"]) {
+      await fireEvent.press(screen.getByTestId("privacy-friendRequestsFrom"));
+      await fireEvent.press(screen.getByTestId(`privacy-friendRequestsFrom-${choice}`));
+    }
+    // Both are still on their way when the first one fails.
+    expect(said).not.toHaveBeenCalled();
+    expect(hint()).toBe("だれにも");
+    fail();
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(hint()).toBe(before));
+    expect(main.saves).toHaveLength(0);
   });
 
   it("send a change as the account that made it, even once another is active", async () => {

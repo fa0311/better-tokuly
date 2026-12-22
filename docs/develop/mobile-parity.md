@@ -23,15 +23,15 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/accounts` | `accounts` | same |
 | `/settings/account` | `settings/account` | same |
 | `/settings/security` | `settings/security`, `settings/totp` | partial |
-| `/settings/security/log` | — | missing |
-| `/settings/security/device` | — | missing |
+| `/settings/security/log` | `settings/security-log` | same |
+| `/settings/security/device` | `settings/device-login` | same |
 | `/settings/privacy` | `settings/privacy` | same |
 | `/settings/privacy/blocked` | `settings/blocked` | same |
-| `/settings/appearance` | — | missing |
+| `/settings/appearance` | `settings/appearance`: theme, accent, map style, distance unit, vibration, the theme editor as a web screen; not the ドパガキ度 (the app has no animations it would govern yet), nor sound effects and autoplay (nothing sounds or plays by itself, on the web either) | partial |
 | `/settings/appearance/theme` | — | web only |
-| `/settings/connections` | — | missing |
-| `/settings/connections/callback/$provider` | — | missing |
-| `/settings/data` | — | missing |
+| `/settings/connections` | `settings/connections` | same |
+| `/settings/connections/callback/$provider` | `settings/connection-callback` | same |
+| `/settings/data` | `settings/data` | same |
 | `/settings/chat-ai` | — | missing |
 | `/settings/comments` | — | missing |
 | `/settings/deck` | — | web only |
@@ -113,7 +113,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/studio/videos/$videoId?tab=subtitles` | `studio/videos/[videoId]?tab=subtitles` | same |
 | `/studio/videos/$videoId?tab=analytics` | `studio/videos/[videoId]?tab=analytics` | same |
 | `/studio/analytics` | `studio/analytics` | same |
-| `/studio/channels/new`, `/studio/channels/$channelId` | web screen | missing |
+| `/studio/channels/new`, `/studio/channels/$channelId` | `studio/channels/new`, `studio/channels/[id]` | same |
 | `/party/$partyId`, `/join/party/$code` | `party/[code]` (the preview and joining, the room in step with the host, chat with stamps and reports, members and their roles, inviting by link, QR code and to friends, changing the video, ending; started from a video's menu). Joining as a guest without an account stays on the web: the app has no signed-out screens | same |
 | `/clip/$clipId` | `clip/[id]` (play, like, comments, share, save; rename and delete for its maker; the source at its moment) | same |
 
