@@ -115,6 +115,12 @@ pub struct Progress {
     last: Mutex<(i32, Instant)>,
 }
 
+/// What the name of a job's scratch directory starts with; the asset's ID follows.
+const SCRATCH_PREFIX: &str = "tokuly-media-";
+
+/// Well past a missed heartbeat: a job that is running keeps its files.
+const SCRATCH_ABANDONED_AFTER_SECONDS: i64 = 600;
+
 const PROGRESS_MIN_INTERVAL: Duration = Duration::from_secs(1);
 
 impl Progress {
@@ -303,10 +309,12 @@ impl Media {
         Ok(())
     }
 
-    /// A scratch directory for one job, removed when dropped.
-    pub(crate) fn scratch_dir(&self) -> ProcessResult<tempfile::TempDir> {
+    /// A scratch directory for the job on `asset_id`, removed when dropped
+    /// (and by [`Media::sweep_scratch`] when the process was killed).
+    pub(crate) fn scratch_dir(&self, asset_id: Uuid) -> ProcessResult<tempfile::TempDir> {
+        let prefix = format!("{SCRATCH_PREFIX}{asset_id}-");
         let mut builder = tempfile::Builder::new();
-        builder.prefix("tokuly-media-");
+        builder.prefix(&prefix);
         let dir = match &self.cfg.work_dir {
             Some(root) => {
                 std::fs::create_dir_all(root)?;
@@ -315,6 +323,42 @@ impl Media {
             None => builder.tempdir()?,
         };
         Ok(dir)
+    }
+
+    /// Removes the scratch directories of jobs whose process was killed (out
+    /// of memory, a crash) and could not clean up: those of assets nobody
+    /// has worked on for [`SCRATCH_ABANDONED_AFTER_SECONDS`]. Only in a
+    /// directory of our own (`TOKULY_MEDIA_WORK_DIR`): the system's temporary
+    /// directory may be shared with a server on another database.
+    pub async fn sweep_scratch(&self) -> AppResult<u32> {
+        let io = |e: std::io::Error| AppError::internal(anyhow::anyhow!("media scratch i/o: {e}"));
+        let Some(root) = &self.cfg.work_dir else { return Ok(0) };
+        let mut entries = match tokio::fs::read_dir(root).await {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(io(e)),
+        };
+        let mut removed = 0;
+        while let Some(entry) = entries.next_entry().await.map_err(io)? {
+            let name = entry.file_name();
+            let asset_id = name
+                .to_str()
+                .and_then(|name| name.strip_prefix(SCRATCH_PREFIX)?.get(..36))
+                .and_then(|id| id.parse::<Uuid>().ok());
+            let Some(asset_id) = asset_id else { continue };
+            if lifecycle::worked_on_within(&self.core, asset_id, SCRATCH_ABANDONED_AFTER_SECONDS).await? {
+                continue;
+            }
+            match tokio::fs::remove_dir_all(entry.path()).await {
+                Ok(()) => removed += 1,
+                // The job ended meanwhile and removed it itself.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    tracing::warn!(dir = %entry.path().display(), error = %e, "could not remove abandoned scratch files")
+                }
+            }
+        }
+        Ok(removed)
     }
 
     /// Downloads the original into `dir` and, when the client supplied a

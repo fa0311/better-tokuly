@@ -35,7 +35,10 @@ waits for its images, so the time until the images are in the registry is what c
   services of one image, `api`, `realtime`, `worker` and `media`; `docker compose up -d` starts them all. With a
   `compose.yaml` that has no `media` service nothing transcodes: uploaded videos, images and voice messages, live
   clips and archives stay in processing until `media` runs (the worker's log and the alert `JobsUnserved` say so),
-  and are then worked off.
+  and are then worked off; a live clip that waited half an hour has failed and is cut again by hand.
+- Tell the owner the deploy step by step: [`backup.md`](../operate/backup.md#update), with every variable of `.env`
+  that changed its meaning. For a server from before `media`: `WORKER_MEM_LIMIT` was the transcodes' limit and is now
+  the limit of events and light jobs, so a value set for transcodes moves to `MEDIA_MEM_LIMIT`.
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
   job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 

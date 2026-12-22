@@ -298,6 +298,7 @@ pub fn spawn_roles(core: &Core, domains: &Domains, roles: &[Process]) {
     }
     if roles.contains(&Process::Media) {
         domains.media.find_video_encoder();
+        domains.media.keep_scratch_tidy();
     }
     core.start_jobs(roles);
 }

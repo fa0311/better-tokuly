@@ -270,7 +270,7 @@ is public).
 - Reconciler — follows MediaMTX, ends abandoned and over-long streams, samples viewers; one worker at a time (Valkey
   lock).
 - Polls (every second) — close polls whose time is up and push held-back vote counts.
-- Sweep (every five minutes) — recordings nobody needs, trims the recording of an unarchived stream on air to the DVR
+- Sweep (every five minutes) — recordings nobody needs (one a waiting clip is cut from is kept), trims the recording of an unarchived stream on air to the DVR
   window, requeues stuck archives, fails stuck clips, erases deleted streams past retention, finishes interrupted gifts.
 
 ## Registrations

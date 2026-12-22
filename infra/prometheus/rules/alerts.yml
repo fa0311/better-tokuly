@@ -110,7 +110,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "No process does the job {{ $labels.tokuly_job }}"
-          description: "Its jobs wait on the queue and nobody takes them: a container of the backend (`worker`, `media`) is missing or does not start. `docker compose ps` shows which; the worker's log names the role."
+          description: "Its jobs wait on the queue and nobody takes them: a container of the backend (`worker`, `media`) is missing or does not start, or another version left them. `docker compose ps` shows which; the worker's log names the role."
       - alert: TranscodesFailing
         expr: |
           sum(increase(tokuly_jobs_runs_total{tokuly_job="media.transcode",outcome!="ok"}[30m])) >= 3

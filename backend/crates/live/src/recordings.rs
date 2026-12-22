@@ -15,7 +15,7 @@
 //! - **cuts clips** of a stream on air out of them ([`crate::clips`]);
 //! - **sweeps** ([`Live::sweep_recordings`]): recordings of streams that
 //!   are gone, that will not be archived or whose archive exists are
-//!   deleted; a stream on air that will not be archived keeps only its DVR
+//!   deleted, unless a clip is still to be cut from them; a stream on air that will not be archived keeps only its DVR
 //!   window; failed archives are kept for `recordings_max_age_hours` so
 //!   they can be retried, then dropped. The same sweep erases deleted
 //!   streams whose retention period is over and finishes gifts whose
@@ -37,7 +37,7 @@ use tokuly_proto::{common::Visibility, live::live_event::Event, media::AssetPurp
 use tokuly_video::videos::{self, NewVideo};
 
 use crate::{
-    Live, LiveConfig,
+    Live, LiveConfig, clips,
     events::{ArchiveJob, JOB_ARCHIVE, STREAM_ARCHIVED, StreamArchived},
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, ARCHIVE_PENDING, ARCHIVE_PROCESSING, ARCHIVE_READY, StreamRow},
 };
@@ -385,6 +385,13 @@ impl Live {
                     continue;
                 }
                 let stream = streams::find(core, &tokuly_core::ids::Ref::Short(short_id.clone())).await?;
+                // The media role cuts the clips and may be away while this runs. Bounded:
+                // a clip that waits too long fails below.
+                if let Some(stream) = &stream
+                    && clips::waiting_for_recording(core, stream.id).await?
+                {
+                    continue;
+                }
                 let drop_all = match &stream {
                     None => true,
                     Some(stream) if stream.is_ended() => {

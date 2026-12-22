@@ -176,6 +176,26 @@ impl Media {
         });
     }
 
+    /// Removes what killed processes left in the scratch space, now and every
+    /// few minutes ([`Media::sweep_scratch`]). For the processes that have it:
+    /// those of the media role.
+    pub fn keep_scratch_tidy(&self) {
+        let media = self.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(JANITOR_INTERVAL);
+            loop {
+                tokio::select! {
+                    _ = media.core.shutdown.cancelled() => break,
+                    _ = tick.tick() => match media.sweep_scratch().await {
+                        Ok(0) => {}
+                        Ok(removed) => tracing::info!(removed, "abandoned scratch directories removed"),
+                        Err(e) => tracing::error!(error = %e, "sweeping the scratch space failed"),
+                    },
+                }
+            }
+        });
+    }
+
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     fn register_jobs(&self) {
         let media = self.clone();

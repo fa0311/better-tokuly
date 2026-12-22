@@ -288,6 +288,17 @@ pub(crate) async fn heartbeat(core: &Core, asset_id: Uuid) -> AppResult<()> {
     Ok(())
 }
 
+/// Whether a job showed a sign of life for this asset within `seconds`.
+pub(crate) async fn worked_on_within(core: &Core, asset_id: Uuid, seconds: i64) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM media_assets WHERE id = $1 AND heartbeat_at > now() - make_interval(secs => $2))",
+    )
+    .bind(asset_id)
+    .bind(seconds as f64)
+    .fetch_one(&core.db)
+    .await?)
+}
+
 /// Gives an asset back after a failed attempt so the retry can claim it.
 pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
     sqlx::query("UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status = $2")

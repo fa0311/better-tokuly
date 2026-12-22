@@ -197,6 +197,8 @@ None. The domains that own the content notify about it.
   checks, with a concurrency setting.
 - `media.transcode` — video, on the fair queue above.
 - Both claim the asset (`media_assets.heartbeat_at`), so duplicates are no-ops.
+- Scratch sweep (every few minutes, media role) — removes the working files in `TOKULY_MEDIA_WORK_DIR` that a killed
+  process left: those of assets without a heartbeat for ten minutes.
 - Janitor (every few minutes, worker processes) — aborts stale uploads, removes
   unheld failed assets, deletes unheld ready assets, purges objects of deleted
   assets, re-queues assets whose process died and drops expired budget rows,
