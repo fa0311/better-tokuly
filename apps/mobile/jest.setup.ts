@@ -256,6 +256,11 @@ jest.mock("react-native-pager-view", () => {
 // Reanimated and Worklets run on the JavaScript thread in tests (their own mocks); Gesture
 // Handler's native module is its own mock.
 jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
+
+// The keyboard is native: the library's own mock (views as plain views, the keyboard closed).
+jest.mock("react-native-keyboard-controller", () =>
+  require("react-native-keyboard-controller/jest"),
+);
 // The gallery of the photo viewer draws on Reanimated and gestures: tests get its pages laid out
 // side by side, and its props to call what a swipe or a pull would (`gallery`).
 jest.mock("react-native-zoom-toolkit", () => {

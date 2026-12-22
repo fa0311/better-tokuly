@@ -3,9 +3,10 @@ import { HeaderHeightContext } from "expo-router/react-navigation";
 import { ChevronRight } from "lucide-react-native";
 import { type ReactNode, useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Animated, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Animated, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -30,14 +31,13 @@ export function Page({
   const underHeader = (useContext(HeaderHeightContext) ?? 0) > 0;
   return (
     <SafeAreaView edges={underHeader ? ["bottom"] : ["top", "bottom"]} className="flex-1 bg-bg">
-      <ScrollView
+      <KeyboardAwareScrollView
         testID={testID}
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
-        keyboardShouldPersistTaps="handled"
         refreshControl={refresh ? <PullRefreshControl refresh={refresh} /> : undefined}
       >
         {children}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

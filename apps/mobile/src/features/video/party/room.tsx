@@ -24,14 +24,15 @@ import {
   UserPlus,
   Users,
 } from "lucide-react-native";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Text, useWindowDimensions, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -77,9 +78,6 @@ export function PartyRoomView({
   const [inviting, setInviting] = useState(false);
   const [changing, setChanging] = useState(false);
   const [menu, setMenu] = useState(false);
-  // Where this screen starts on the window (below the header): what the keyboard's padding counts from.
-  const keyboardArea = useRef<ComponentRef<typeof View>>(null);
-  const [top, setTop] = useState(0);
 
   const isHost = viewer.role === PartyRole.HOST;
   const canControl = isHost || viewer.role === PartyRole.COHOST;
@@ -191,11 +189,7 @@ export function PartyRoomView({
           ),
         }}
       />
-      <View
-        ref={keyboardArea}
-        onLayout={() => keyboardArea.current?.measureInWindow((_x, y) => setTop(y))}
-      />
-      <KeyboardAvoidingView className="flex-1" behavior="padding" keyboardVerticalOffset={top}>
+      <KeyboardAvoidingView className="flex-1">
         <View className="aspect-video w-full bg-black">
           {playable ? (
             <PartyPlayer

@@ -19,13 +19,14 @@ import {
 import { randomUUID } from "expo-crypto";
 import { router, useNavigation, usePreventRemove } from "expo-router";
 import { BarChart3, ImagePlus, Smile, Sticker, TriangleAlert, X } from "lucide-react-native";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserName } from "#/components/identity";
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { saveDraft as keepUnsent, loadDraft as loadUnsent } from "#/features/chat/drafts";
@@ -417,23 +418,11 @@ function Composer({
       ? t("compose.title.quote")
       : t("compose.title.new");
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
-  // Android draws edge to edge: the window is not resized for the keyboard, so the toolbar is
-  // lifted above it. The view starts below the header, which the keyboard's position counts.
-  const screen = useRef<ComponentRef<typeof View>>(null);
-  const [top, setTop] = useState(0);
+  // The toolbar stays on the keyboard; the field being typed in scrolls above it.
   return (
-    <SafeAreaView
-      ref={screen}
-      edges={["bottom"]}
-      className="flex-1 bg-bg"
-      testID="note-composer"
-      onLayout={() => screen.current?.measureInWindow((_x, y) => setTop(y))}
-    >
-      <KeyboardAvoidingView className="flex-1" behavior="padding" keyboardVerticalOffset={top}>
-        <ScrollView
-          contentContainerClassName="gap-3 px-4 pt-4 pb-6"
-          keyboardShouldPersistTaps="handled"
-        >
+    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-composer">
+      <KeyboardAvoidingView className="flex-1">
+        <KeyboardAwareScrollView contentContainerClassName="gap-3 px-4 pt-4 pb-6">
           {replyTo && (
             <View className="gap-1 rounded-2xl bg-surface p-3">
               <Text className="text-xs font-bold text-ink-soft">
@@ -608,7 +597,7 @@ function Composer({
               <NoteRichText note={quote} numberOfLines={3} />
             </View>
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
         {/* The tools, then what is done with the note; on a narrow phone the two wrap. */}
         <View className="flex-row flex-wrap items-center gap-1 border-t border-line bg-surface px-2 py-2">
           <Pressable

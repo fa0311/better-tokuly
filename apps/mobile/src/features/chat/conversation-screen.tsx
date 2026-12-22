@@ -6,13 +6,14 @@ import { router } from "expo-router";
 import { Camera, Images, Info, MoreVertical, Phone, Pin, Search } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserName } from "#/components/identity";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
@@ -531,11 +532,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       }}
     >
       <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg" testID="conversation-screen">
-        <KeyboardAvoidingView
-          className="flex-1"
-          // Android draws edge to edge: the window is not resized for the keyboard, so both pad.
-          behavior="padding"
-        >
+        <KeyboardAvoidingView className="flex-1">
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
           <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />
           {window.loading || opensAt === undefined ? (

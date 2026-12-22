@@ -12,7 +12,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Keyboard, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+import { useKeyboardHeight } from "#/components/keyboard";
 
 import { AccountThemes, StageTheme, useTheme } from "#/lib/theme";
 
@@ -167,19 +168,3 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(functi
     </BottomSheet>
   );
 });
-
-/** How much of the window the soft keyboard covers (0 while it is closed). */
-function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(() => Keyboard.metrics()?.height ?? 0);
-  useEffect(() => {
-    const shown = Keyboard.addListener("keyboardDidShow", (event) =>
-      setHeight(event.endCoordinates.height),
-    );
-    const hidden = Keyboard.addListener("keyboardDidHide", () => setHeight(0));
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
-  return height;
-}

@@ -1,0 +1,54 @@
+import { cssInterop } from "nativewind";
+import type { ComponentProps } from "react";
+import {
+  KeyboardAvoidingView as AvoidingView,
+  KeyboardAwareScrollView as AwareScrollView,
+  useKeyboardState,
+} from "react-native-keyboard-controller";
+
+/**
+ * The soft keyboard, for every screen, through react-native-keyboard-controller (its
+ * `KeyboardProvider` is in the root layout). The library follows the keyboard frame by frame on
+ * both platforms, Android edge to edge and the iOS interactive swipe-down included, and finds
+ * where a view sits on the window itself: no screen measures its header or carries an offset
+ * per platform, and none listens to `Keyboard` on its own.
+ */
+
+cssInterop(AvoidingView, { className: "style" });
+cssInterop(AwareScrollView, {
+  className: "style",
+  contentContainerClassName: "contentContainerStyle",
+});
+
+type AvoidingProps = Omit<
+  ComponentProps<typeof AvoidingView>,
+  "behavior" | "automaticOffset" | "keyboardVerticalOffset" | "contentContainerStyle"
+> & { className?: string };
+
+/**
+ * A part of a screen that keeps its bottom above the keyboard: a composer at the foot of a list,
+ * a form's last field. It pads by as much of it as the keyboard covers, wherever it sits.
+ */
+export function KeyboardAvoidingView(props: AvoidingProps) {
+  return <AvoidingView behavior="padding" automaticOffset {...props} />;
+}
+
+type AwareProps = ComponentProps<typeof AwareScrollView> & {
+  className?: string;
+  contentContainerClassName?: string;
+};
+
+/** A scrolling form: the field being typed in is scrolled above the keyboard, with room under it. */
+export function KeyboardAwareScrollView(props: AwareProps) {
+  return <AwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" {...props} />;
+}
+
+/** Whether the soft keyboard is up. */
+export function useKeyboardVisible(): boolean {
+  return useKeyboardState((state) => state.isVisible);
+}
+
+/** How much of the window the soft keyboard covers (0 while it is closed). */
+export function useKeyboardHeight(): number {
+  return useKeyboardState((state) => (state.isVisible ? state.height : 0));
+}

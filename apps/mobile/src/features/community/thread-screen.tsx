@@ -14,11 +14,12 @@ import {
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import { Bell, ImagePlus, SendHorizontal, Sticker, X } from "lucide-react-native";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { nameOf } from "#/components/identity";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -105,8 +106,6 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
     await Promise.all([query.refetch(), replies.refetch()]);
   });
   const [replyTo, setReplyTo] = useState<community.Reply | null>(null);
-  const keyboardArea = useRef<ComponentRef<typeof View>>(null);
-  const [top, setTop] = useState(0);
   const member = isMember(c ?? undefined);
   const threadUuid = thread?.id;
   const unread = thread?.viewer?.unread ?? false;
@@ -138,19 +137,8 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="thread-screen">
-      {/* Where this screen starts on the window: below the header. */}
-      <View
-        ref={keyboardArea}
-        onLayout={() => keyboardArea.current?.measureInWindow((_x, y) => setTop(y))}
-      />
       <Stack.Screen options={{ title: c?.name ?? "" }} />
-      <KeyboardAvoidingView
-        className="flex-1"
-        // Android draws edge to edge: the window is not resized for the keyboard, so both pad,
-        // by as much as the header above this screen takes.
-        behavior="padding"
-        keyboardVerticalOffset={top}
-      >
+      <KeyboardAvoidingView className="flex-1">
         <FlashList
           data={itemsOf(replies.data)}
           keyExtractor={(reply) => reply.id}
