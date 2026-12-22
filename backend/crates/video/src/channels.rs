@@ -22,7 +22,7 @@ use tokuly_proto::{
 };
 
 use crate::{
-    access::{self, Viewer},
+    access::Viewer,
     events::{
         CHANNEL_CREATED, CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CHANNEL_UPDATED, ChannelEvent,
         SubscriptionEvent,
@@ -292,11 +292,12 @@ struct SubscriptionState {
 
 /// The channel header and about tab as `viewer` sees them.
 ///
-/// A channel of a locked account stays visible as a channel (it never
+/// A channel of a closed owner (`tokuly_social::graph::closed_among`: locked, or
+/// may not post publicly) stays visible as a channel (it never
 /// reveals its owner), but to anyone who is neither the owner nor one of
 /// their followers or friends it looks like a channel without videos: no
 /// video count and no trailer. Its view count is the real one (a channel
-/// that shows 0 whatever happened would stand out as a locked account's).
+/// that shows 0 whatever happened would stand out as a closed one).
 ///
 /// The description and links are free text about a person: of an owner who may
 /// not post publicly (under 16, or no birthdate) they are read as shared with
@@ -307,20 +308,19 @@ pub async fn to_proto(core: &Core, viewer: &Viewer, channel: &ChannelRow) -> App
     if shut_for(core, viewer, channel.owner_id).await? {
         page.video_count = 0;
         page.trailer_video_id = String::new();
-    }
-    let tied = viewer.is(channel.owner_id) || viewer.is_tied_to(channel.owner_id);
-    if !tied && !tokuly_social::reach::may_post_publicly(core, channel.owner_id).await? {
-        page.description = String::new();
-        page.links = Vec::new();
+        if !tokuly_social::reach::may_post_publicly(core, channel.owner_id).await? {
+            page.description = String::new();
+            page.links = Vec::new();
+        }
     }
     Ok(page)
 }
 
 /// Whether the channels of `owner_id` show `viewer` nothing of what is on
-/// them: the owner's account is locked (right now) and the viewer is
-/// neither the owner nor one of their followers or friends.
+/// them: the owner is closed right now ([`access::is_closed_now`]) and the
+/// viewer is neither the owner nor one of their followers or friends.
 pub async fn shut_for(core: &Core, viewer: &Viewer, owner_id: Uuid) -> AppResult<bool> {
-    Ok(!viewer.is(owner_id) && !viewer.is_tied_to(owner_id) && access::is_locked_now(core, owner_id).await?)
+    Ok(!viewer.reaches_now(core, owner_id, true, false).await?)
 }
 
 async fn page(core: &Core, viewer: &Viewer, channel: &ChannelRow) -> AppResult<Channel> {

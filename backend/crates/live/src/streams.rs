@@ -139,9 +139,12 @@ impl StreamRow {
         access::audience(self.visibility, self.circle_id, locked)
     }
 
-    /// Playable without a token (see [`access::open_to_everyone`]).
-    pub fn open_to_everyone(&self) -> bool {
-        access::open_to_everyone(self.visibility, self.owner_locked)
+    /// Whether anyone with the link may open the stream right now
+    /// ([`access::open_to_everyone`]): on air it then plays without a token.
+    /// Asks the social domain, as every read does.
+    pub async fn open_now(&self, core: &Core) -> AppResult<bool> {
+        Ok(access::open_to_everyone(self.visibility, self.owner_locked)
+            && !tokuly_video::access::is_closed_now(core, self.owner_id).await?)
     }
 
     /// The visibility in effect, as `live.stream.visibility_changed` names
@@ -298,6 +301,22 @@ pub async fn find_with_deleted(core: &Core, reference: &Ref) -> AppResult<Option
 
 pub async fn find_by_id(core: &Core, stream_id: Uuid) -> AppResult<Option<StreamRow>> {
     find(core, &Ref::Id(stream_id)).await
+}
+
+/// The streams with the given IDs that were not deleted, keyed by ID.
+pub async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, StreamRow>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<StreamRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        stream_columns!(),
+        " FROM live_streams s WHERE s.id = ANY($1) AND s.deleted_at IS NULL"
+    ))
+    .bind(ids)
+    .fetch_all(&core.db)
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.id, row)).collect())
 }
 
 /// A stream by what clients send as `stream_id`. A malformed reference

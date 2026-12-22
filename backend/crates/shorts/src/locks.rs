@@ -12,7 +12,7 @@
 //! it was stored) reads the social domain and brings the rows in line, one
 //! short at a time through [`listing::after_change_in`], with one
 //! `shorts.short.visibility_changed` per published open short. Reads do not
-//! wait for it: `Viewer::drop_newly_locked` covers the time until then.
+//! wait for it: `Viewer::drop_closed` covers the time until then.
 use tokuly_core::prelude::*;
 use tokuly_social::graph::ContentAudience;
 

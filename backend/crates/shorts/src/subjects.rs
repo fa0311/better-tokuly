@@ -10,7 +10,7 @@
 //! domain's events, once per account (`workers`). Saves and shares are
 //! this domain's own ([`crate::library`]); engagement's bookmark and share
 //! counters for shorts are ignored.
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -21,19 +21,21 @@ use tokuly_core::{
 use tokuly_proto::common::SubjectType;
 
 use crate::{
+    Clips,
     access::{self, Viewer},
     shorts::{self, ShortRow, short_columns},
     signals,
 };
 
 /// Registers the resolver and the exporter. Called once from `Shorts::new`.
-pub fn register(core: &Core) {
-    core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(ShortSubjects { core: core.clone() }));
+pub(crate) fn register(core: &Core, clips: Clips) {
+    core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(ShortSubjects { core: core.clone(), clips }));
     core.exporters.register(Arc::new(ShortsExporter { core: core.clone() }));
 }
 
 struct ShortSubjects {
     core: Core,
+    clips: Clips,
 }
 
 #[async_trait]
@@ -42,7 +44,8 @@ impl SubjectResolver for ShortSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Some(short) = shorts::find_ref(&self.core, id).await? else { return Ok(None) };
         let viewer = Viewer::load(&self.core, viewer).await?;
-        let watchable = shorts::can_watch_now(&self.core, &viewer, &short).await?;
+        let clips = self.clips.read().clone();
+        let watchable = shorts::can_watch_now(&self.core, clips.as_deref(), &viewer, &short).await?;
         // Someone who was notified of a mention in this short can always
         // point at it (to report it), whatever its owner did with it
         // since: made it private, took the mention out, deleted it.
@@ -62,6 +65,11 @@ impl SubjectResolver for ShortSubjects {
             interactions_enabled: watchable && short.comments_enabled && short.is_published(),
             own_replies: false,
         }))
+    }
+
+    async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let clips = self.clips.read().clone();
+        shorts::open_among(&self.core, clips.as_deref(), ids).await
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
@@ -117,8 +125,13 @@ impl DataExporter for ShortsExporter {
         let kept = |sql: &'static str| {
             let viewer = &viewer;
             async move {
-                let rows: Vec<serde_json::Value> = viewer.query_scalar(sql).fetch_all(db).await?;
-                AppResult::Ok(serde_json::Value::Array(rows))
+                let mut rows: Vec<(serde_json::Value, Uuid, i32, bool)> = viewer.query_as(sql).fetch_all(db).await?;
+                viewer
+                    .drop_closed(&self.core, &mut rows, |(_, owner_id, visibility, locked)| {
+                        (*owner_id, tokuly_video::access::is_open(*visibility), *locked)
+                    })
+                    .await?;
+                AppResult::Ok(serde_json::Value::Array(rows.into_iter().map(|(entry, ..)| entry).collect()))
             }
         };
         Ok(serde_json::json!({
@@ -140,12 +153,12 @@ impl DataExporter for ShortsExporter {
                  FROM shorts s WHERE s.owner_id = $1 ORDER BY s.id"
             ).await?,
             "saved": kept(concat!(
-                "SELECT jsonb_build_object('short_id', v.short_id, 'saved_at', v.created_at)
+                "SELECT jsonb_build_object('short_id', v.short_id, 'saved_at', v.created_at), s.owner_id, s.visibility, s.owner_locked
                  FROM short_saves v JOIN shorts s ON s.id = v.short_id
                  WHERE v.user_id = $1 AND ", access::watchable!(), " ORDER BY v.created_at"
             )).await?,
             "liked": kept(concat!(
-                "SELECT jsonb_build_object('short_id', l.short_id, 'liked_at', l.created_at)
+                "SELECT jsonb_build_object('short_id', l.short_id, 'liked_at', l.created_at), s.owner_id, s.visibility, s.owner_locked
                  FROM short_likes l JOIN shorts s ON s.id = l.short_id
                  WHERE l.user_id = $1 AND l.liked AND ", access::watchable!(), " ORDER BY l.created_at"
             )).await?,

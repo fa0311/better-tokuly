@@ -51,6 +51,12 @@ use crate::{
     streams::{self, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, Tx, stream_columns},
 };
 
+/// Whether the row says that anyone may watch the stream right now; whether
+/// its owner is closed today is not in it.
+fn open_on_air(stream: &StreamRow) -> bool {
+    stream.is_live() && access::open_to_everyone(stream.visibility, stream.owner_locked)
+}
+
 /// After this long without an answer from the media server its encoders
 /// are taken for gone (and their streams run into the reconnect grace).
 pub const OUTAGE_GRACE_SECONDS: i64 = 300;
@@ -406,26 +412,32 @@ impl Live {
             Ok(paths) => {
                 cache.del(MEDIA_DOWN_KEY).await?;
                 let report = self.apply_media_state(Some(&paths)).await?;
-                // Every so often, look whether everyone reading a restricted
-                // stream may still do so (the events that take access away
-                // are acted on at once; this catches what they missed).
+                // Every so often, look whether everyone reading a stream may
+                // still do so (the events that take access away are acted on
+                // at once; this catches what they missed, and an owner who
+                // may no longer post publicly, which no event tells).
                 let run = self.reconcile_runs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if run % ENFORCE_EVERY == ENFORCE_EVERY - 1 {
-                    let restricted: Vec<StreamRow> = sqlx::query_as(concat!(
+                    let mut read: Vec<StreamRow> = sqlx::query_as(concat!(
                         "SELECT ",
                         stream_columns!(),
-                        " FROM live_streams s WHERE (s.status = 2 AND ",
-                        access::restricted!(),
-                        ") OR (s.status = 1 AND s.encoder_connected)"
+                        " FROM live_streams s WHERE s.status = 2 OR (s.status = 1 AND s.encoder_connected)"
                     ))
                     .fetch_all(&self.core.db)
                     .await?;
-                    for stream in restricted
-                        .iter()
-                        .filter(|stream| paths.iter().any(|path| path.name == stream.media_path() && path.readers > 0))
+                    read.retain(|stream| paths.iter().any(|path| path.name == stream.media_path() && path.readers > 0));
+                    // One question for the owners of all that is open by what
+                    // the rows say, so that open streams cost nothing more.
+                    let open = read.iter().filter(|stream| open_on_air(stream)).map(|stream| stream.owner_id);
+                    let closed = tokuly_video::access::closed_among(&self.core, open).await?;
+                    for stream in read.iter().filter(|stream| !open_on_air(stream) || closed.contains(&stream.owner_id))
                     {
+                        // The chat of a stream nothing told us is closed goes with it.
+                        if open_on_air(stream) {
+                            self.core.rt.recheck_topic(&stream.topic()).await;
+                        }
                         if let Err(error) = self.enforce_access(stream, false).await {
-                            tracing::warn!(stream_id = %stream.id, %error, "could not check who is reading a restricted stream");
+                            tracing::warn!(stream_id = %stream.id, %error, "could not check who is reading a stream");
                         }
                     }
                 }

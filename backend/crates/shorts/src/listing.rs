@@ -46,7 +46,7 @@ use crate::{
 };
 
 /// What a change to a short needs to know from other domains: the channel
-/// it is on, whether the owner is locked, who is in the owner's audiences
+/// it is on, whether the owner is locked or closed, who is in the owner's audiences
 /// and who is in a block with them (who may be told about it). Loaded
 /// before the transaction of the change begins.
 #[derive(Debug, Clone, Default)]
@@ -54,8 +54,12 @@ pub struct Context {
     /// `None` when the channel is gone already (its shorts are deleted
     /// right after it): nothing is published in its name then.
     pub channel: Option<ChannelRow>,
-    /// The owner's account is locked, as the social domain says now.
+    /// The owner's account is locked, as the social domain says now: what
+    /// the copy on the rows becomes.
     pub locked: bool,
+    /// The owner is closed right now (`tokuly_social::graph::closed_among`):
+    /// who may be told about an open short.
+    pub closed: bool,
     /// The owner's friends.
     pub friends: HashSet<Uuid>,
     /// The owner's followers and friends.
@@ -76,12 +80,13 @@ impl Context {
     /// `circle_id`: the circle the short is or will be shared with, if any.
     pub async fn of(core: &Core, channel_id: Uuid, owner_id: Uuid, circle_id: Option<Uuid>) -> AppResult<Self> {
         let channel = channels::find_by_id(core, channel_id).await?;
-        let (friends, tied, close_friends, hidden, locked) = tokio::try_join!(
+        let (friends, tied, close_friends, hidden, locked, closed) = tokio::try_join!(
             graph::friend_ids(core, owner_id),
             graph::audience_member_ids(core, owner_id, ContentAudience::Followers),
             graph::audience_member_ids(core, owner_id, ContentAudience::CloseFriends),
             graph::blocked_ids_either(core, owner_id),
             tokuly_video::access::is_locked_now(core, owner_id),
+            tokuly_video::access::is_closed_now(core, owner_id),
         )?;
         let circle = match circle_id {
             Some(circle_id) => Some((
@@ -96,6 +101,7 @@ impl Context {
         Ok(Self {
             channel,
             locked,
+            closed,
             friends: friends.into_iter().collect(),
             tied: tied.into_iter().collect(),
             close_friends: close_friends.into_iter().collect(),
@@ -128,7 +134,7 @@ impl Context {
         if row.status != access::PUBLISHED || row.suspended || self.hidden.contains(&user_id) {
             return false;
         }
-        match self.members(row.audience(self.locked)) {
+        match self.members(row.audience(self.closed)) {
             None => true,
             Some(members) => members.binary_search(&user_id).is_ok(),
         }

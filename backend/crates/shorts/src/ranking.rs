@@ -290,7 +290,7 @@ pub async fn candidates(
     per_source: i64,
 ) -> AppResult<Vec<Candidate>> {
     // What only the listings for everyone find is held to their rule
-    // (`Viewer::keep_for_everyone`); followed channels and friends are the
+    // (`access::keep_for_everyone`); followed channels and friends are the
     // viewer's own choice.
     let mut public: Vec<Candidate> = Vec::new();
     let recent: &str = candidate_query!("s.listed", "s.published_at DESC, s.id DESC");
@@ -331,7 +331,7 @@ pub async fn candidates(
             .await?;
         public.extend(rows);
     }
-    viewer.keep_for_everyone(core, &mut public, |candidate| (candidate.owner_id, true, false)).await?;
+    tokuly_video::access::keep_for_everyone(core, &mut public, |candidate| Some(candidate.owner_id)).await?;
     found.extend(public);
     let mut known = HashSet::new();
     found.retain(|candidate| known.insert(candidate.id));

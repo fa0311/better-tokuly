@@ -88,7 +88,7 @@ impl ShortDiscoveryService for Shorts {
                 .fetch_all(&core.db)
                 .await?;
             let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
-            viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
+            viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
             ok(ListUserShortsResponse {
                 shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
@@ -149,7 +149,7 @@ impl ShortDiscoveryService for Shorts {
                 let info = rest.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
                 (pinned.into_iter().chain(rows).collect(), info)
             };
-            viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
+            viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
             ok(ListChannelShortsResponse {
                 shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
@@ -264,7 +264,7 @@ impl ShortDiscoveryService for Shorts {
         handle(async {
             let core = &self.core;
             let viewer = self.viewer(&ctx).await?;
-            let sound = sounds::find_named(core, request.sound_id).await?;
+            let sound = sounds::find_named(self, &viewer, request.sound_id).await?;
             let channel_ids: Vec<Uuid> = sound.channel_id_for(&viewer).into_iter().collect();
             let channel_cards = channels::summaries(core, &channel_ids).await?;
             let hidden = sounds::hidden_uses(core, &viewer, &[sound.id]).await?.get(&sound.id).copied().unwrap_or(0);
@@ -281,7 +281,7 @@ impl ShortDiscoveryService for Shorts {
         handle(async {
             let core = &self.core;
             let viewer = self.viewer(&ctx).await?;
-            let sound = sounds::find_named(core, request.sound_id).await?;
+            let sound = sounds::find_named(self, &viewer, request.sound_id).await?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
             let (rows, info) = sounds::shorts_page(core, &viewer, sound.id, &page).await?;
             ok(ListSoundShortsResponse {
@@ -302,7 +302,7 @@ impl ShortDiscoveryService for Shorts {
             let core = &self.core;
             self.limit_suggestions(&ctx).await?;
             let viewer = self.viewer(&ctx).await?;
-            let found = sounds::suggest(core, &viewer, request.query, bounded(request.limit, 10, 20)).await?;
+            let found = sounds::suggest(self, &viewer, request.query, bounded(request.limit, 10, 20)).await?;
             let mut channel_ids: Vec<Uuid> = found.iter().filter_map(|sound| sound.channel_id_for(&viewer)).collect();
             channel_ids.sort_unstable();
             channel_ids.dedup();

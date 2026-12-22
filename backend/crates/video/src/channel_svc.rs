@@ -8,7 +8,7 @@ use tokuly_proto::video::*;
 
 use crate::{
     Video,
-    access::{Viewer, listed},
+    access::{self, Viewer, listed},
     analytics,
     channels::{self, ChannelEdit, ChannelRow, channel_columns},
     playlists::{self, PlaylistRow, playlist_columns},
@@ -111,7 +111,7 @@ impl Video {
             query.bind(after.and_then(|cursor| cursor.at))
         };
         let mut rows = query.bind(after.map(|cursor| cursor.id)).bind(limit).fetch_all(&self.core.db).await?;
-        viewer.drop_newly_locked(&self.core, &mut rows, VideoRow::lock_facts).await?;
+        viewer.drop_closed(&self.core, &mut rows, VideoRow::lock_facts).await?;
         Ok(rows)
     }
 
@@ -297,6 +297,13 @@ impl ChannelService for Video {
             let core = &self.core;
             let viewer = Viewer::load(core, ctx.maybe_user_id()?).await?;
             let channel = channels::find_visible(core, &viewer, request.channel_id).await?;
+            // A closed owner's page has no sections for a stranger, playlists included.
+            if channels::shut_for(core, &viewer, channel.owner_id).await? {
+                return ok(GetChannelPageResponse {
+                    channel: channels::to_proto(core, &viewer, &channel).await?.into(),
+                    ..Default::default()
+                });
+            }
             let mut sections = Vec::new();
             let mut video_section = |kind: ChannelSectionKind, videos: Vec<VideoSummary>| {
                 if !videos.is_empty() {
@@ -305,9 +312,12 @@ impl ChannelService for Video {
             };
 
             let trailer = match channel.trailer_video_id {
-                Some(video_id) => videos::find_by_id(core, video_id)
-                    .await?
-                    .filter(|video| video.is_public() && !viewer.hides(video.owner_id)),
+                Some(video_id) => match videos::find_by_id(core, video_id).await? {
+                    Some(video) if video.is_public() && viewer.can_watch_now(core, &video.facts()).await? => {
+                        Some(video)
+                    }
+                    _ => None,
+                },
                 None => None,
             };
             video_section(
@@ -567,7 +577,7 @@ impl ChannelService for Video {
             .bind(limit * RECOMMENDED_SPARE)
             .fetch_all(&self.core.db)
             .await?;
-            viewer.keep_for_everyone(&self.core, &mut rows, |channel| (channel.owner_id, true, false)).await?;
+            access::keep_for_everyone(&self.core, &mut rows, |channel| Some(channel.owner_id)).await?;
             rows.truncate(limit as usize);
             ok(ListRecommendedChannelsResponse {
                 channels: rows.iter().map(ChannelRow::summary).collect(),

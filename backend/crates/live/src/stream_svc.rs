@@ -119,6 +119,7 @@ impl Live {
             gifts_age_restricted,
             ..Default::default()
         });
+        let playback = if playable { self.playback_for(row, viewer.user_id, session).await? } else { None };
         let mut summary = streams::summary(core, row).await?;
         if is_owner {
             summary.visibility = row.visibility.into();
@@ -131,7 +132,7 @@ impl Live {
             auto_archive: row.auto_archive,
             gifts_enabled: row.gifts_enabled && (is_owner || !gifts_age_restricted),
             chat: Some(settings).into(),
-            playback: playable.then(|| self.playback_for(row, viewer.user_id, session)).flatten().into(),
+            playback: playback.into(),
             pinned_message: pinned.into(),
             highlighted_gifts: highlighted,
             active_poll: poll.into(),
@@ -352,7 +353,7 @@ impl LiveStreamService for Live {
                     .await?
             };
             let info = page.finish(&mut rows, |row| row.id);
-            viewer.drop_newly_locked(core, &mut rows, StreamRow::lock_facts).await?;
+            viewer.drop_closed(core, &mut rows, StreamRow::lock_facts).await?;
             ok(ListChannelStreamsResponse {
                 streams: streams::summaries(core, &rows).await?,
                 page: info.into(),
@@ -393,7 +394,7 @@ impl LiveStreamService for Live {
                 .fetch_all(&core.db)
                 .await?;
             let info = page.finish(&mut rows, |row| LiveCursor { viewers: row.ranked_viewer_count, id: row.id });
-            viewer.keep_for_everyone(core, &mut rows, StreamRow::lock_facts).await?;
+            tokuly_video::access::keep_for_everyone(core, &mut rows, |row| Some(row.owner_id)).await?;
             ok(ListLiveStreamsResponse {
                 streams: streams::summaries(core, &rows).await?,
                 page: info.into(),
@@ -430,7 +431,7 @@ impl LiveStreamService for Live {
             .fetch_all(&core.db)
             .await?;
             let info = page.finish(&mut rows, |row| UpcomingCursor { at: row.scheduled_at.unwrap_or(row.created_at), id: row.id });
-            viewer.keep_for_everyone(core, &mut rows, StreamRow::lock_facts).await?;
+            tokuly_video::access::keep_for_everyone(core, &mut rows, |row| Some(row.owner_id)).await?;
             ok(ListUpcomingStreamsResponse { streams: streams::summaries(core, &rows).await?, page: info.into(), ..Default::default() })
         })
         .await
@@ -460,7 +461,7 @@ impl LiveStreamService for Live {
                 .bind(SUBSCRIBED_CANDIDATES)
                 .fetch_all(&core.db)
                 .await?;
-            viewer.drop_newly_locked(core, &mut candidates, StreamRow::lock_facts).await?;
+            viewer.drop_closed(core, &mut candidates, StreamRow::lock_facts).await?;
             let mut subscribed: HashMap<Uuid, bool> = HashMap::new();
             let mut kept = Vec::new();
             for stream in candidates {
@@ -709,12 +710,13 @@ impl LiveStreamService for Live {
             // as long as the viewer may still watch (which was just checked).
             let playable = self.cfg.media_server_configured()
                 && (stream.is_live() || (viewer.is(stream.owner_id) && stream.encoder_connected && !stream.is_ended()));
+            let playback = if playable { self.playback_for(&stream, user_id, session).await? } else { None };
             ok(ReportWatchingResponse {
                 viewer_count: if stream.is_live() { stream.viewer_count } else { 0 },
                 like_count: stream.like_count,
                 status: stream.status.into(),
                 report_interval_seconds: interval as i32,
-                playback: playable.then(|| self.playback_for(&stream, user_id, session)).flatten().into(),
+                playback: playback.into(),
                 ..Default::default()
             })
         })
@@ -788,10 +790,17 @@ impl LiveStreamService for Live {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let target = streams::find_ref(core, request.target_stream_id).await?;
             // The audience must be able to follow: the target is open to everyone.
+            let target = match target {
+                Some(target)
+                    if access::can_watch(&viewer, &target.facts())
+                        && !target.suspended
+                        && target.open_now(core).await? =>
+                {
+                    Some(target)
+                }
+                _ => None,
+            };
             let target = target
-                .filter(|target| {
-                    access::can_watch(&viewer, &target.facts()) && target.open_to_everyone() && !target.suspended
-                })
                 .ok_or_else(|| AppError::not_found("RAID_TARGET_NOT_FOUND", "the stream to raid was not found"))?;
             ensure!(target.channel_id != stream.channel_id, invalid, "RAID_SELF", "a channel cannot raid itself");
             ensure!(target.is_live(), precondition, "RAID_TARGET_NOT_LIVE", "the stream to raid is not on air");

@@ -149,7 +149,7 @@ impl VideoRow {
     }
 
     /// The owner, whether the video is open to everyone, and the copy of the
-    /// owner's lock: what [`Viewer::drop_newly_locked`] needs.
+    /// owner's lock: what [`Viewer::drop_closed`] needs.
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
         (self.owner_id, self.is_open(), self.owner_locked)
     }
@@ -266,6 +266,20 @@ pub async fn find(core: &Core, reference: &Ref) -> AppResult<Option<VideoRow>> {
 
 pub async fn find_by_id(core: &Core, video_id: Uuid) -> AppResult<Option<VideoRow>> {
     find(core, &Ref::Id(video_id)).await
+}
+
+/// The videos with the given IDs, whatever their state, keyed by ID.
+/// Unknown IDs are absent.
+pub async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, VideoRow>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<VideoRow> =
+        sqlx::query_as(concat!("SELECT ", video_columns!(), " FROM videos v WHERE v.id = ANY($1)"))
+            .bind(ids)
+            .fetch_all(&core.db)
+            .await?;
+    Ok(rows.into_iter().map(|row| (row.id, row)).collect())
 }
 
 /// A video by what clients send as `video_id`. A malformed reference names

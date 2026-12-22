@@ -6,12 +6,19 @@
 //! turns.
 use crate::common;
 
-use std::time::Duration;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use common::*;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokuly_core::presence;
 use tokuly_live::{LiveConfig, hooks::AuthRequest, lifecycle::Reconciled, media_server::MediaPath};
 use tokuly_proto::live::*;
+use tokuly_realtime::testing::TestGateway;
+use tokuly_testkit::TestUser;
 
 /// One test at a time: each one's look at the media server would end the
 /// other's streams.
@@ -142,8 +149,14 @@ async fn a_stream_without_auto_start_goes_on_air_when_its_owner_says_so() {
     // A playback token is a credential for the media server: a caller with an API token is
     // not handed one, not even the owner's own.
     let row = ctx.row(&stream).await;
-    assert!(ctx.live.playback_for(&row, Some(alice.id), true).is_some_and(|playback| !playback.token.is_empty()));
-    assert!(ctx.live.playback_for(&row, Some(alice.id), false).is_none());
+    assert!(
+        ctx.live
+            .playback_for(&row, Some(alice.id), true)
+            .await
+            .unwrap()
+            .is_some_and(|playback| !playback.token.is_empty())
+    );
+    assert!(ctx.live.playback_for(&row, Some(alice.id), false).await.unwrap().is_none());
     let read = AuthRequest {
         action: "read".into(),
         path: format!("live/{}", card(&stream).short_id),
@@ -175,8 +188,20 @@ async fn a_stream_without_auto_start_goes_on_air_when_its_owner_says_so() {
     );
     // What anyone may watch, an API token may be told the URLs of, the owner's too.
     let row = ctx.row(&stream).await;
-    assert!(ctx.live.playback_for(&row, Some(bob.id), false).is_some_and(|playback| playback.token.is_empty()));
-    assert!(ctx.live.playback_for(&row, Some(alice.id), false).is_some_and(|playback| playback.token.is_empty()));
+    assert!(
+        ctx.live
+            .playback_for(&row, Some(bob.id), false)
+            .await
+            .unwrap()
+            .is_some_and(|playback| playback.token.is_empty())
+    );
+    assert!(
+        ctx.live
+            .playback_for(&row, Some(alice.id), false)
+            .await
+            .unwrap()
+            .is_some_and(|playback| playback.token.is_empty())
+    );
     assert!(
         playback.whep_url.ends_with("/whep")
             && playback.dvr_window_seconds == 3600
@@ -235,4 +260,136 @@ async fn the_streamer_is_no_viewer_of_their_own_stream() {
     let row = ctx.row(&stream).await;
     assert_eq!((row.viewer_count, row.peak_viewer_count), (0, 1));
     ctx.end(&alice, &stream).await;
+}
+
+/// A media server as far as the regular pass asks it: the paths with their
+/// readers, and cutting one of them. Returns its address.
+async fn stand_in_media_server(paths: Arc<Mutex<BTreeMap<String, Vec<String>>>>) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 1024];
+            while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+                match socket.read(&mut chunk).await {
+                    Ok(read) if read > 0 => request.extend_from_slice(&chunk[..read]),
+                    _ => break,
+                }
+            }
+            let request = String::from_utf8_lossy(&request).into_owned();
+            let target = request.split(' ').nth(1).unwrap_or_default().split('?').next().unwrap_or_default().to_owned();
+            let answer = {
+                let mut paths = paths.lock().unwrap();
+                let item = |name: &String, readers: &Vec<String>| {
+                    let readers: Vec<_> =
+                        readers.iter().map(|id| serde_json::json!({ "type": "hlsSession", "id": id })).collect();
+                    let source = serde_json::json!({ "type": "rtmpConn", "id": "encoder" });
+                    serde_json::json!({ "name": name, "online": true, "source": source, "readers": readers })
+                };
+                if target.ends_with("/paths/list") {
+                    let items: Vec<_> = paths.iter().map(|(name, readers)| item(name, readers)).collect();
+                    Some(serde_json::json!({ "pageCount": 1, "items": items }))
+                } else if let Some((_, name)) = target.split_once("/paths/get/") {
+                    paths.get(name).map(|readers| item(&name.to_owned(), readers))
+                } else if let Some((_, id)) = target.split_once("/kick/") {
+                    paths.values_mut().for_each(|readers| readers.retain(|reader| reader != id));
+                    Some(serde_json::json!({}))
+                } else {
+                    None
+                }
+            };
+            let (status, body) = match answer {
+                Some(body) => ("200 OK", body.to_string()),
+                None => ("404 Not Found", String::new()),
+            };
+            let head = format!(
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = socket.write_all((head + &body).as_bytes()).await;
+        }
+    });
+    address
+}
+
+/// No event tells that an owner may no longer post publicly (a birthdate was
+/// corrected): the regular pass cuts the guests of their running open stream,
+/// from the picture and from the chat, and nobody else.
+#[tokio::test]
+async fn the_regular_pass_cuts_the_guests_of_an_owner_who_became_closed() {
+    let _turn = TURN.lock().await;
+    let paths = Arc::new(Mutex::new(BTreeMap::new()));
+    let ctx =
+        start_with(LiveConfig { mediamtx_api_url: stand_in_media_server(paths.clone()).await, ..with_media_server() })
+            .await;
+    let gateway = TestGateway::start(&ctx.app.core).await;
+    let (young, adult) = (ctx.app.user("young").await, ctx.app.user("adult").await);
+    let (follower, friend) = (ctx.app.user("follower").await, ctx.app.user("friend").await);
+    let aged = async |user: &TestUser, years: i32| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(user.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    aged(&young, 30).await;
+    aged(&adult, 30).await;
+    ctx.follow(&follower, &young).await;
+    ctx.befriend(&young, &friend).await;
+    let mut streams = Vec::new();
+    for owner in [&young, &adult] {
+        let channel = ctx.channel(owner, "公開ch").await;
+        let stream = ctx.on_air(owner, &channel, "公開").await;
+        paths.lock().unwrap().insert(format!("live/{}", card(&stream).short_id), Vec::new());
+        streams.push(stream);
+    }
+    // Opens a media session with the URLs the viewer is given.
+    let watch = async |stream: &Stream, viewer: Option<&TestUser>, session: &str| {
+        let seen = ctx.get_stream(viewer, &card(stream).id).await.unwrap();
+        let token = seen.playback.as_option().unwrap().token.clone();
+        let path = format!("live/{}", card(stream).short_id);
+        let request = AuthRequest {
+            action: "read".into(),
+            path: path.clone(),
+            protocol: "hls".into(),
+            id: Some(session.to_owned()),
+            query: format!("t={token}"),
+            ..Default::default()
+        };
+        assert_eq!(ctx.live.authorize_media(&request).await.unwrap(), Ok(()));
+        paths.lock().unwrap().get_mut(&path).unwrap().push(session.to_owned());
+    };
+    let readers = |stream: &Stream| paths.lock().unwrap()[&format!("live/{}", card(stream).short_id)].clone();
+    // The pass runs once in ten looks.
+    let pass = async || {
+        for _ in 0..10 {
+            ctx.live.reconcile().await.unwrap();
+        }
+    };
+    watch(&streams[0], None, "guest").await;
+    watch(&streams[0], Some(&young), "owner").await;
+    watch(&streams[1], None, "guest-of-adult").await;
+    let topic = streams[0].realtime_topic.clone();
+    let mut guest = gateway.client(None).await;
+    let mut follows = gateway.client(Some(&follower.token)).await;
+    guest.subscribe(&[&topic]).await.unwrap();
+    follows.subscribe(&[&topic]).await.unwrap();
+    pass().await;
+    assert_eq!(readers(&streams[0]), ["guest", "owner"], "open to everyone: nobody is cut");
+
+    aged(&young, 15).await;
+    watch(&streams[0], Some(&follower), "follower").await;
+    watch(&streams[0], Some(&friend), "friend").await;
+    pass().await;
+    assert_eq!(readers(&streams[0]), ["owner", "follower", "friend"]);
+    assert_eq!(readers(&streams[1]), ["guest-of-adult"], "an unlocked adult's guests stay");
+    assert_eq!(guest.unsubscribed(&topic, Duration::from_secs(2)).await.as_deref(), Some("TOPIC_FORBIDDEN"));
+    ctx.app.core.rt.to_topic(&topic, &LiveEvent::default()).await.unwrap();
+    assert!(follows.next_event_on::<LiveEvent>(&topic, Duration::from_secs(2)).await.is_some());
+    pass().await;
+    assert_eq!(readers(&streams[0]), ["owner", "follower", "friend"], "and they stay");
+    ctx.end(&young, &streams[0]).await;
+    ctx.end(&adult, &streams[1]).await;
 }

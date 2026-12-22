@@ -187,7 +187,7 @@ impl Shorts {
                 .into_iter()
                 .filter(|row| access::feeds_carry(viewer, &row.facts()))
                 .collect();
-            viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
+            viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
             let rows = self.without_hidden(viewer, rows).await?;
             out.extend(self.feed_items(viewer, &rows, &placements).await?);
         }
@@ -332,7 +332,7 @@ impl Shorts {
             .fetch_all(&self.core.db)
             .await?;
         let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
-        viewer.drop_newly_locked(&self.core, &mut rows, ShortRow::lock_facts).await?;
+        viewer.drop_closed(&self.core, &mut rows, ShortRow::lock_facts).await?;
         let items = self.feed_items(viewer, &rows, &HashMap::new()).await?;
         Ok((items, info))
     }
@@ -363,7 +363,7 @@ impl Shorts {
             .fetch_all(&self.core.db)
             .await?;
         let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
-        viewer.drop_newly_locked(&self.core, &mut rows, ShortRow::lock_facts).await?;
+        viewer.drop_closed(&self.core, &mut rows, ShortRow::lock_facts).await?;
         let placements: HashMap<Uuid, Placement> =
             rows.iter().map(|row| (row.id, Placement { name_friend: true, ..Default::default() })).collect();
         let items = self.feed_items(viewer, &rows, &placements).await?;

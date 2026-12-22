@@ -218,6 +218,8 @@ async fn only_streamers_of_eighteen_and_over_receive_gifts() {
     let streamer = ctx.app.user("streamer").await;
     let bob = ctx.app.user("bob").await;
     ctx.coins(&bob, 1_000).await;
+    // Without a birthdate the stream reaches followers and friends only.
+    ctx.follow(&bob, &streamer).await;
     let channel = ctx.channel(&streamer, "放課後ch").await;
     let stream = ctx.on_air(&streamer, &channel, "放課後の配信").await;
     let id = card(&stream).id.clone();
@@ -243,7 +245,8 @@ async fn only_streamers_of_eighteen_and_over_receive_gifts() {
     for birthday_in in [Some(1), None] {
         set_birthday_in(birthday_in).await;
         // Viewers see a stream that takes no gifts, nothing more.
-        for viewer in [Some(&bob), None] {
+        let viewers: &[Option<&TestUser>] = if birthday_in.is_some() { &[Some(&bob), None] } else { &[Some(&bob)] };
+        for viewer in viewers.iter().copied() {
             let seen = ctx.get_stream(viewer, &id).await.unwrap();
             assert!(!seen.gifts_enabled, "{birthday_in:?}");
             assert!(!seen.studio.is_set());
@@ -1767,6 +1770,67 @@ async fn under_sixteen_a_clips_creator_is_not_named_to_strangers() {
         assert!(!named(None).await && !named(Some(&stranger)).await, "{years:?}");
         for viewer in [&young, &alice, &friend] {
             assert!(named(Some(viewer)).await, "{years:?}");
+        }
+    }
+}
+
+/// A clip follows its source, and so does what was posted from it: while the
+/// source's owner may not post publicly, both reach the owner's followers and
+/// friends, and whoever cut the clip keeps it.
+#[tokio::test]
+async fn under_sixteen_clips_of_what_was_open_before_follow_it() {
+    let ctx = start().await;
+    let (young, fan, follower, stranger) = (
+        ctx.app.user("young").await,
+        ctx.app.user("fan").await,
+        ctx.app.user("follower").await,
+        ctx.app.user("stranger").await,
+    );
+    ctx.follow(&follower, &young).await;
+    let channel = ctx.channel(&young, "中学生").await;
+    let source = video(&ctx, &young, &channel, Visibility::VISIBILITY_PUBLIC).await;
+    let cut = CreateClipRequest {
+        video_id: source.id.to_string(),
+        title: "神回".into(),
+        duration_seconds: 5.0,
+        ..Default::default()
+    };
+    let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&fan), &cut).await.unwrap();
+    let clip = created.clip.as_option().unwrap().clone();
+    make_ready(&ctx, &clip.id).await;
+    for years in [30, 15, 16] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(young.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        for (viewer, reached) in [
+            (None, years >= 16),
+            (Some(&stranger), years >= 16),
+            (Some(&follower), true),
+            (Some(&fan), true),
+            (Some(&young), true),
+        ] {
+            let get = GetClipRequest { clip_id: clip.short_id.clone(), ..Default::default() };
+            let got = ctx.call::<_, GetClipResponse>(CLIPS, "GetClip", viewer, &get).await;
+            assert_eq!(got.is_ok(), reached, "{years}");
+            let user_id = viewer.map(|user| user.id);
+            let card = ctx.app.core.subjects.resolve(SubjectType::SUBJECT_TYPE_CLIP, &clip.short_id, user_id).await;
+            assert_eq!(card.is_ok(), reached, "{years}: the link's card");
+            // What a short posted from the clip asks.
+            let loaded = tokuly_video::access::Viewer::load(&ctx.app.core, user_id).await.unwrap();
+            let closed = clips::closed_to(&ctx.app.core, &loaded, &[id(&clip.id)]).await.unwrap();
+            assert_eq!(closed.is_empty(), reached, "{years}: a short from it");
+        }
+        // What search asks for a page of hits.
+        let open = ctx.app.core.subjects.open_among(SubjectType::SUBJECT_TYPE_CLIP, &[id(&clip.id)]).await.unwrap();
+        assert_eq!(open.contains(&id(&clip.id)), years >= 16, "{years}");
+        // A clip leaves its source's audience, so nobody else cuts one from
+        // it: a stranger does not find the video, a follower is refused.
+        if years < 16 {
+            assert_eq!(ctx.reason(CLIPS, "CreateClip", Some(&stranger), &cut).await, "VIDEO_NOT_FOUND");
+            assert_eq!(ctx.reason(CLIPS, "CreateClip", Some(&follower), &cut).await, "CLIP_SOURCE_NOT_PUBLIC");
         }
     }
 }

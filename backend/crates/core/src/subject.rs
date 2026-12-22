@@ -6,7 +6,10 @@
 //! generic domains (engagement, notify, search) look subjects up through
 //! [`Subjects`] without depending on the owning crates. A new kind of content
 //! gets comments, likes and reports by registering one resolver.
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 use parking_lot::RwLock;
@@ -68,6 +71,19 @@ pub trait SubjectResolver: Send + Sync + 'static {
         self.resolve(id, viewer).await
     }
 
+    /// Of `ids`, the subjects a visitor without an account may open right
+    /// now ([`Self::resolve`] with no viewer), for a page of a list shown to
+    /// everyone. Asks one by one unless the domain can answer for all at once.
+    async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let mut open = HashSet::new();
+        for id in ids {
+            if self.resolve(&id.to_string(), None).await?.is_some() {
+                open.insert(*id);
+            }
+        }
+        Ok(open)
+    }
+
     /// What is going on with a subject that [`Self::resolve`] just answered
     /// for the viewer. Domains whose content happens at a time (a stream)
     /// answer; the rest are timeless.
@@ -118,6 +134,12 @@ impl Subjects {
             .resolve_for_report(id, viewer)
             .await?
             .ok_or_else(|| AppError::not_found("SUBJECT_NOT_FOUND", "the item does not exist or is not visible to you"))
+    }
+
+    /// Of `ids`, those everyone may open right now (see
+    /// [`SubjectResolver::open_among`]).
+    pub async fn open_among(&self, subject_type: SubjectType, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        self.resolver(subject_type)?.open_among(ids).await
     }
 
     /// The state of a subject the caller resolved for its viewer (see

@@ -3,7 +3,11 @@
 use crate::common;
 
 use common::*;
-use tokuly_proto::{common::Visibility, shorts::*, video::Channel};
+use tokuly_proto::{
+    common::{SubjectType, Visibility},
+    shorts::*,
+    video::Channel,
+};
 use tokuly_shorts::access;
 use tokuly_testkit::TestUser;
 use tokuly_video::access::Viewer;
@@ -307,7 +311,8 @@ async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
 
 /// Under 16 a short reaches followers at most: a public (or unlisted) one is
 /// posted for followers and never listed. From 16 it may be public. What was
-/// posted before keeps its audience.
+/// posted before stays as it was posted
+/// ([`under_sixteen_what_was_open_before_reaches_followers_and_friends`]).
 #[tokio::test]
 async fn under_sixteen_a_public_short_is_posted_for_followers() {
     let ctx = start().await;
@@ -373,5 +378,59 @@ async fn under_sixteen_a_waiting_short_goes_out_for_followers_and_none_is_recomm
 
     assert!(!recommended().await);
     assert_ne!(hashtag(&ctx, Some(&stranger), &tag).await, listed, "gone from the hashtag's page");
-    assert!(ctx.get(Some(&stranger), &earlier.id).await.is_ok(), "it keeps its audience");
+    assert_eq!(ctx.get(Some(&stranger), &earlier.id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+    assert!(ctx.get(Some(&follower), &earlier.id).await.is_ok());
+}
+
+/// Something open to everyone from before the rule reaches, while its owner
+/// may not post publicly, the people a locked owner's does: decided at the
+/// read, so that nothing has to be touched for it to open again.
+#[tokio::test]
+async fn under_sixteen_what_was_open_before_reaches_followers_and_friends() {
+    let ctx = start().await;
+    let (young, follower, friend, stranger) = (
+        ctx.app.user("young").await,
+        ctx.app.user("follower").await,
+        ctx.app.user("friend").await,
+        ctx.app.user("stranger").await,
+    );
+    ctx.follow(&follower, &young).await;
+    ctx.befriend(&young, &friend).await;
+    let channel = ctx.channel(&young, "中学生").await;
+    let public = ctx.short(&young, &channel, "公開").await;
+    let unlisted = ctx
+        .short_with(&young, &channel, "限定公開", |request| {
+            request.visibility = Visibility::VISIBILITY_UNLISTED.into()
+        })
+        .await;
+    let outside = [None, Some(&stranger)];
+    let inside = [Some(&young), Some(&follower), Some(&friend)];
+    // By ID, by link, and as what a link's card and a share page ask.
+    let opens = async |viewer: Option<&TestUser>, short: &Short| {
+        let by_id = ctx.get(viewer, &short.id).await;
+        let by_link = ctx.get(viewer, &short.short_id).await;
+        let resolved = ctx
+            .app
+            .core
+            .subjects
+            .resolve(SubjectType::SUBJECT_TYPE_SHORT, &short.short_id, viewer.map(|user| user.id))
+            .await;
+        assert_eq!((by_id.is_ok(), resolved.is_ok()), (by_link.is_ok(), by_link.is_ok()));
+        if let Err(error) = by_link {
+            assert_eq!(error.reason, "SHORT_NOT_FOUND");
+        }
+        by_id.is_ok()
+    };
+    for years in [30, 15, 16] {
+        aged(&ctx, &young, years).await;
+        for viewer in outside {
+            assert_eq!(opens(viewer, &public).await, years >= 16, "{years}");
+            assert_eq!(opens(viewer, &unlisted).await, years >= 16, "{years}");
+            assert_eq!(!grid(&ctx, viewer, &channel).await.is_empty(), years >= 16, "{years}");
+        }
+        for viewer in inside {
+            assert!(opens(viewer, &public).await && opens(viewer, &unlisted).await, "{years}");
+            assert!(grid(&ctx, viewer, &channel).await.contains(&"公開".to_owned()), "{years}");
+        }
+    }
 }

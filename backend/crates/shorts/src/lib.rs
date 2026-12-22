@@ -93,7 +93,17 @@ pub trait ClipDirectory: Send + Sync + 'static {
     /// short has no age restriction of its own: it follows its clip at
     /// every read. A clip that plays other media withholds nothing.
     async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>>;
+
+    /// Of `clip_ids`, the clips whose source belongs to an owner who is
+    /// closed right now (locked, or may not post publicly) and whom `viewer`
+    /// is not tied to. A short that plays such a clip's media does not exist
+    /// for them, card included; whoever cut the clip keeps it.
+    async fn closed_to(&self, viewer: &access::Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>>;
 }
+
+/// The [`ClipDirectory`] once the server has handed it over, shared with the
+/// subject resolver.
+type Clips = Arc<RwLock<Option<Arc<dyn ClipDirectory>>>>;
 
 pub struct ShortsInner {
     pub core: Core,
@@ -102,7 +112,7 @@ pub struct ShortsInner {
     pub(crate) signal_buffer_prefix: String,
     /// The server's ffmpeg (the media domain's), for cover frames.
     pub(crate) ffmpeg: Arc<Ffmpeg>,
-    clips: RwLock<Option<Arc<dyn ClipDirectory>>>,
+    clips: Clips,
 }
 
 /// The shorts domain. Cheap to clone.
@@ -138,15 +148,10 @@ impl Shorts {
         prefix: impl Into<String>,
     ) -> anyhow::Result<Self> {
         cfg.validate()?;
-        subjects::register(&core);
-        let shorts = Self(Arc::new(ShortsInner {
-            core,
-            identity,
-            cfg,
-            signal_buffer_prefix: prefix.into(),
-            ffmpeg,
-            clips: RwLock::new(None),
-        }));
+        let clips = Clips::default();
+        subjects::register(&core, clips.clone());
+        let shorts =
+            Self(Arc::new(ShortsInner { core, identity, cfg, signal_buffer_prefix: prefix.into(), ffmpeg, clips }));
         shorts.register_jobs();
         Ok(shorts)
     }

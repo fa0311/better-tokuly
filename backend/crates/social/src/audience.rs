@@ -49,6 +49,7 @@ use tokuly_proto::common::Visibility;
 use crate::{
     graph,
     idcache::{self, Record},
+    reach,
 };
 
 /// The audience of a piece of content. See the module docs for who is in each.
@@ -115,6 +116,25 @@ pub async fn locked_among(core: &Core, owners: &[Uuid]) -> AppResult<HashSet<Uui
             .fetch_all(&core.db)
             .await?;
     Ok(locked.into_iter().collect())
+}
+
+/// Which of `owners` are closed right now: what they opened to everyone
+/// ([`ContentAudience::Public`], open by link included) reaches only their
+/// followers and friends. An owner is closed while their account is locked
+/// ([`locked_among`]) and while they may not post publicly (under 16, or no
+/// birthdate: [`reach::public_posters_among`]), whatever they opened before.
+///
+/// For answering a read, never for storing: nobody announces that an owner
+/// turned 16, so a copy of this answer would not end. An owner nobody knows
+/// is closed.
+pub async fn closed_among(core: &Core, owners: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    if owners.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let (mut closed, posters) =
+        tokio::try_join!(locked_among(core, owners), reach::public_posters_among(core, owners))?;
+    closed.extend(owners.iter().filter(|owner| !posters.contains(owner)));
+    Ok(closed)
 }
 
 /// A circle a user is a member of, as cached for them.

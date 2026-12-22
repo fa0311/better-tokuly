@@ -26,7 +26,7 @@
 //! the owner's friends, uploads) is read *before* the transaction begins
 //! ([`listing::Context`]). Otherwise a handful of concurrent requests could
 //! each hold one connection while waiting for a second, and stall the pool.
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*};
@@ -40,11 +40,11 @@ use tokuly_social::graph::ContentAudience;
 use tokuly_video::channels::{ChannelRow, NotifyLevel};
 
 use crate::{
-    Shorts,
+    ClipDirectory, Shorts,
     access::{self, PROCESSING, PUBLISHED, ShortFacts, Viewer, WITHDRAWN},
     config::ShortsConfig,
     events::{ClipDeleted, CoverJob, JOB_COVER, SHORT_CREATED, SHORT_DELETED, ShortEvent},
-    listing,
+    hydrate, listing,
     sounds::{self, SoundChoice},
     text,
 };
@@ -158,6 +158,12 @@ macro_rules! short_columns {
 pub(crate) use short_columns;
 
 impl ShortRow {
+    /// The clip whose media the short plays. An upload that only names a clip
+    /// as its source is its owner's own footage and plays none.
+    pub fn clip_played(&self) -> Option<Uuid> {
+        self.source_id.filter(|_| self.source_type == SubjectType::SUBJECT_TYPE_CLIP as i32 && !self.owns_asset)
+    }
+
     pub fn facts(&self) -> ShortFacts {
         ShortFacts {
             owner_id: self.owner_id,
@@ -313,24 +319,50 @@ pub async fn find_ref(core: &Core, reference: &str) -> AppResult<Option<ShortRow
 
 /// The short a client named, if `viewer` may watch it (`SHORT_NOT_FOUND`
 /// otherwise, whatever the reason).
-pub async fn find_watchable(core: &Core, viewer: &Viewer, reference: &str) -> AppResult<ShortRow> {
-    let short = find_ref(core, reference).await?.ok_or_else(not_found)?;
-    ensure!(can_watch_now(core, viewer, &short).await?, not_found, "SHORT_NOT_FOUND", "short not found");
+pub async fn find_watchable(domain: &Shorts, viewer: &Viewer, reference: &str) -> AppResult<ShortRow> {
+    let short = find_ref(&domain.core, reference).await?.ok_or_else(not_found)?;
+    let clips = domain.clip_directory();
+    ensure!(
+        can_watch_now(&domain.core, clips.as_deref(), viewer, &short).await?,
+        not_found,
+        "SHORT_NOT_FOUND",
+        "short not found"
+    );
     Ok(short)
 }
 
-/// Whether `viewer` may watch `short`, with its owner's lock as the social
-/// domain knows it right now ([`access::can_watch`] and
-/// `Viewer::newly_locked`).
-pub async fn can_watch_now(core: &Core, viewer: &Viewer, short: &ShortRow) -> AppResult<bool> {
-    if !access::can_watch(viewer, &short.facts()) {
-        return Ok(false);
-    }
+/// Whether `viewer` may watch `short` right now: [`access::can_watch`],
+/// `Viewer::reaches_now`, and, for one posted from a clip, whether the clip's
+/// source reaches them ([`ClipDirectory::closed_to`]).
+pub async fn can_watch_now(
+    core: &Core,
+    clips: Option<&dyn ClipDirectory>,
+    viewer: &Viewer,
+    short: &ShortRow,
+) -> AppResult<bool> {
     let (owner, open, locked) = short.lock_facts();
-    if !viewer.doubts_lock(owner, open, locked) {
-        return Ok(true);
-    }
-    Ok(!tokuly_video::access::is_locked_now(core, owner).await?)
+    Ok(access::can_watch(viewer, &short.facts())
+        && viewer.reaches_now(core, owner, open, locked).await?
+        && (viewer.is(owner) || hydrate::closed_clips(clips, viewer, std::iter::once(short)).await?.is_empty()))
+}
+
+/// Of `short_ids`, those a visitor without an account may open right now:
+/// [`can_watch_now`] for a page of a list, asked once.
+pub async fn open_among(
+    core: &Core,
+    clips: Option<&dyn ClipDirectory>,
+    short_ids: &[Uuid],
+) -> AppResult<HashSet<Uuid>> {
+    let visitor = Viewer::anonymous();
+    let mut rows = find_many(core, short_ids).await?;
+    rows.retain(|row| access::can_watch(&visitor, &row.facts()));
+    visitor.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
+    let closed = hydrate::closed_clips(clips, &visitor, rows.iter()).await?;
+    Ok(rows
+        .iter()
+        .filter(|row| !row.clip_played().is_some_and(|clip| closed.contains(&clip)))
+        .map(|row| row.id)
+        .collect())
 }
 
 /// The short a client named, which must belong to `owner_id` (and not have
@@ -510,10 +542,10 @@ impl Shorts {
         }
         let cover = self.plan_cover(owner_id, &new.cover).await?;
         let remix = match &new.remix {
-            Some((reference, kind)) => Some(resolve_remix(core, &owner, reference, *kind).await?),
+            Some((reference, kind)) => Some(resolve_remix(self, &owner, reference, *kind).await?),
             None => None,
         };
-        let sound = sounds::plan(core, &owner, &new.sound).await?;
+        let sound = sounds::plan(self, &owner, &new.sound).await?;
         let circle_id = tokuly_video::access::chosen_circle(core, owner_id, new.visibility, new.circle_id).await?;
         let owner_locked = tokuly_video::access::is_locked_now(core, owner_id).await?;
         self.charge_mentions(owner_id, &mentions, &[]).await?;
@@ -774,7 +806,7 @@ impl Shorts {
 
 /// The short a new one builds on: it must be live, visible to the creator
 /// and allow that kind of reuse (its own owner always may).
-async fn resolve_remix(core: &Core, creator: &Viewer, reference: &str, kind: i32) -> AppResult<(Uuid, i32)> {
+async fn resolve_remix(domain: &Shorts, creator: &Viewer, reference: &str, kind: i32) -> AppResult<(Uuid, i32)> {
     let duet = RemixKind::REMIX_KIND_DUET as i32;
     ensure!(
         kind == RemixKind::REMIX_KIND_REMIX as i32 || kind == duet,
@@ -783,9 +815,10 @@ async fn resolve_remix(core: &Core, creator: &Viewer, reference: &str, kind: i32
         "say whether this is a remix or a duet"
     );
     let missing = || AppError::not_found("REMIX_NOT_FOUND", "the short to remix does not exist");
-    let original = find_ref(core, reference).await?.filter(|short| short.is_published()).ok_or_else(missing)?;
+    let original = find_ref(&domain.core, reference).await?.filter(|short| short.is_published()).ok_or_else(missing)?;
+    let clips = domain.clip_directory();
     ensure!(
-        can_watch_now(core, creator, &original).await?,
+        can_watch_now(&domain.core, clips.as_deref(), creator, &original).await?,
         not_found,
         "REMIX_NOT_FOUND",
         "the short to remix does not exist"

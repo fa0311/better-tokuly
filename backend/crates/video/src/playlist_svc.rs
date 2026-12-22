@@ -318,7 +318,7 @@ impl PlaylistService for Video {
                 .fetch_all(&core.db)
                 .await?;
             let info = page.finish(&mut rows, |row| (row.position, row.video.id));
-            viewer.drop_newly_locked(core, &mut rows, |row| row.video.lock_facts()).await?;
+            viewer.drop_closed(core, &mut rows, |row| row.video.lock_facts()).await?;
             let videos: Vec<VideoRow> = rows.iter().map(|row| row.video.clone()).collect();
             let summaries = videos::summaries(core, &viewer, &videos).await?;
             let items = rows

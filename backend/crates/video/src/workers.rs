@@ -461,8 +461,8 @@ impl Video {
     /// Who hears what: level ALL gets inbox and push; PERSONALIZED gets the
     /// inbox entry, and the push only if they watched the channel recently;
     /// NONE gets nothing. A video shared with an audience (friends,
-    /// followers, close friends, a circle — or a public video of a locked
-    /// account, which reaches followers) is announced to the subscribers in
+    /// followers, close friends, a circle — or a public video of a closed
+    /// owner, which reaches followers) is announced to the subscribers in
     /// that audience only. Notifications of one video share a collapse key,
     /// so a batch that is retried does not double up.
     pub async fn announce(&self, job: AnnounceJob) -> AppResult<u64> {
@@ -491,9 +491,9 @@ impl Video {
         let Some(last) = batch.last().map(|(user_id, _, _)| *user_id) else { return Ok(0) };
 
         let hidden = graph::blocked_ids_either(core, video.owner_id).await?;
-        // The lock as the social domain knows it now, not the copy.
-        let locked = access::is_locked_now(core, video.owner_id).await?;
-        let audience = VideoRow { owner_locked: locked, ..video.clone() }.effective_audience();
+        // Whom a video open to everyone reaches right now, not by the copy.
+        let closed = access::is_closed_now(core, video.owner_id).await?;
+        let audience = VideoRow { owner_locked: closed, ..video.clone() }.effective_audience();
         let members: Option<std::collections::HashSet<Uuid>> = match audience {
             graph::ContentAudience::Public => None,
             audience => Some(graph::audience_member_ids(core, video.owner_id, audience).await?.into_iter().collect()),

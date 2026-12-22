@@ -187,19 +187,23 @@ impl ShortService for Shorts {
             let core = &self.core;
             let viewer = self.viewer(&ctx).await?;
             let row = shorts::find_ref(core, request.short_id).await?.ok_or_else(shorts::not_found)?;
-            let watchable = shorts::can_watch_now(core, &viewer, &row).await?;
-            // Moderators review what was reported, also after its owner
-            // deleted it; never their own shorts.
-            let reviewing = !watchable
-                && ctx
-                    .maybe_auth()?
-                    .is_some_and(|auth| auth.has_role("moderator") && access::moderator_sees(auth.user_id, &row));
-            ensure!(watchable || reviewing, not_found, "SHORT_NOT_FOUND", "short not found");
-            let mut short = hydrate::short(self, &viewer, &row).await?;
-            if reviewing {
-                // What they review is the video, whatever state it is in.
-                short.playback = row.playback().into();
-            }
+            let watched = match shorts::can_watch_now(core, self.clip_directory().as_deref(), &viewer, &row).await? {
+                true => hydrate::shorts(self, &viewer, std::slice::from_ref(&row)).await?.pop(),
+                false => None,
+            };
+            let short = match watched {
+                Some(short) => short,
+                None => {
+                    // Moderators review what was reported, also after its
+                    // owner deleted it, or while the clip it was posted from
+                    // is kept from them; never their own shorts.
+                    let reviewing = ctx
+                        .maybe_auth()?
+                        .is_some_and(|auth| auth.has_role("moderator") && access::moderator_sees(auth.user_id, &row));
+                    ensure!(reviewing, not_found, "SHORT_NOT_FOUND", "short not found");
+                    hydrate::for_review(self, &viewer, &row).await?
+                }
+            };
             ok(GetShortResponse { short: short.into(), ..Default::default() })
         })
         .await
@@ -222,7 +226,7 @@ impl ShortService for Shorts {
                     rows.push(row);
                 }
             }
-            viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
+            viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
             ok(BatchGetShortsResponse { shorts: hydrate::shorts(self, &viewer, &rows).await?, ..Default::default() })
         })
         .await
@@ -305,7 +309,7 @@ impl ShortService for Shorts {
         handle(async {
             let user_id = ctx.user_id()?;
             let viewer = Viewer::load(&self.core, Some(user_id)).await?;
-            let short = shorts::find_watchable(&self.core, &viewer, request.short_id).await?;
+            let short = shorts::find_watchable(self, &viewer, request.short_id).await?;
             // Drafts are not content yet, not even for their owner's lists.
             ensure!(short.is_published(), not_found, "SHORT_NOT_FOUND", "short not found");
             self.core.cache.rate_limit(&format!("shorts-save:{user_id}"), 120, Duration::from_secs(60)).await?;
@@ -328,10 +332,13 @@ impl ShortService for Shorts {
             };
             // The count of a short the caller cannot see is not theirs to
             // learn: such a short answers like one that is gone.
-            let save_count = short
-                .filter(|short| access::can_watch(&viewer, &short.facts()))
-                .map(|short| short.save_count)
-                .unwrap_or(0);
+            let clips = self.clip_directory();
+            let save_count = match short {
+                Some(short) if shorts::can_watch_now(&self.core, clips.as_deref(), &viewer, &short).await? => {
+                    short.save_count
+                }
+                _ => 0,
+            };
             ok(UnsaveShortResponse { save_count, ..Default::default() })
         })
         .await
@@ -386,7 +393,7 @@ impl ShortService for Shorts {
                 Some(known) => known,
                 None => bail!(invalid, "SHARE_TARGET_INVALID", "unknown share target"),
             };
-            let short = shorts::find_watchable(core, &viewer, request.short_id).await?;
+            let short = shorts::find_watchable(self, &viewer, request.short_id).await?;
             ensure!(short.is_published(), not_found, "SHORT_NOT_FOUND", "short not found");
             let ip = ctx.client().ip.to_string();
             match viewer.user_id {
@@ -409,7 +416,7 @@ impl ShortService for Shorts {
         handle(async {
             let core = &self.core;
             let viewer = self.viewer(&ctx).await?;
-            let original = shorts::find_watchable(core, &viewer, request.short_id).await?;
+            let original = shorts::find_watchable(self, &viewer, request.short_id).await?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
             let before: Option<(Time, Uuid)> = page.decode()?;
             let mut rows: Vec<ShortRow> = viewer
@@ -428,7 +435,7 @@ impl ShortService for Shorts {
                 .fetch_all(&core.db)
                 .await?;
             let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
-            viewer.keep_for_everyone(core, &mut rows, ShortRow::lock_facts).await?;
+            tokuly_video::access::keep_for_everyone(core, &mut rows, |row| Some(row.owner_id)).await?;
             ok(ListRemixesResponse {
                 shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),

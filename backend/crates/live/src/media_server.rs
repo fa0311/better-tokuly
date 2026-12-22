@@ -52,9 +52,10 @@ fn playback_text(short_id: &str, viewer: Uuid, expiry: i64) -> String {
     format!("{short_id}.{}.{expiry}", viewer.simple())
 }
 
-/// Whether a stream's URLs need a token: it is off air or not open to everyone.
-fn restricted(stream: &StreamRow) -> bool {
-    !(stream.is_live() && stream.open_to_everyone())
+/// Whether a stream's URLs need a token: it is off air or not open to
+/// everyone right now, which is what the hook will say.
+async fn restricted(core: &Core, stream: &StreamRow) -> AppResult<bool> {
+    Ok(!(stream.is_live() && stream.open_now(core).await?))
 }
 
 /// A path as the media server reports it.
@@ -302,7 +303,7 @@ impl Live {
     /// that lost bookkeeping never throws legitimate viewers out again and
     /// again. Returns how many were cut.
     pub async fn enforce_access(&self, stream: &StreamRow, cut_unknown: bool) -> AppResult<u32> {
-        if !self.cfg.media_server_configured() || (stream.is_live() && stream.open_to_everyone()) {
+        if !self.cfg.media_server_configured() || !restricted(&self.core, stream).await? {
             return Ok(0);
         }
         let Some(path) = self.media_path(&stream.media_path()).await? else { return Ok(0) };
@@ -341,16 +342,23 @@ impl Live {
     /// credential for the media server, and those are handed to signed-in
     /// sessions only: a caller with an API token gets the URLs of a stream
     /// anyone may watch, and nothing for one that needs a token.
-    pub fn playback_for(&self, stream: &StreamRow, viewer: Option<Uuid>, session: bool) -> Option<Playback> {
+    pub async fn playback_for(
+        &self,
+        stream: &StreamRow,
+        viewer: Option<Uuid>,
+        session: bool,
+    ) -> AppResult<Option<Playback>> {
+        let restricted = restricted(&self.core, stream).await?;
         // Not even the streamer's own URLs, which carry a token whenever they can.
-        let viewer = if session { viewer } else { viewer.filter(|_| restricted(stream)) };
-        let playback = self.playback(stream, viewer);
-        (session || playback.token.is_empty()).then_some(playback)
+        let viewer = if session { viewer } else { viewer.filter(|_| restricted) };
+        let playback = self.playback(stream, viewer, restricted);
+        Ok((session || playback.token.is_empty()).then_some(playback))
     }
 
     /// The URLs a player needs for a stream the caller may play.
-    /// `viewer` is who the URLs are for: a restricted stream's token is bound to them.
-    pub fn playback(&self, stream: &StreamRow, viewer: Option<Uuid>) -> Playback {
+    /// `viewer` is who the URLs are for: the token of a stream that is
+    /// `restricted` ([`restricted`]) is bound to them.
+    fn playback(&self, stream: &StreamRow, viewer: Option<Uuid>, restricted: bool) -> Playback {
         let cfg = &self.cfg;
         let path = stream.media_path();
         // On air and open to everyone: plain URLs that can be shared with
@@ -358,7 +366,7 @@ impl Live {
         // streamer's own: the hook then knows their sessions, which are
         // not counted as viewers (`viewing_readers`).
         let expires = now() + Duration::minutes(PLAYBACK_TOKEN_TTL_MINUTES);
-        let token = match viewer.filter(|viewer| restricted(stream) || *viewer == stream.owner_id) {
+        let token = match viewer.filter(|viewer| restricted || *viewer == stream.owner_id) {
             Some(viewer) => self.playback_token(&stream.short_id, viewer, expires),
             None => String::new(),
         };

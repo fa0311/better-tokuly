@@ -62,7 +62,8 @@ pub(crate) use playlist_columns;
 
 /// SQL predicate: playlist `p` is listed on its channel's page. `$tied` is
 /// bound to whether the viewer is the owner, a follower or a friend, who also
-/// see the ones for followers.
+/// see the ones for followers. It does not know whether the owner is closed:
+/// ask [`crate::channels::shut_for`] first.
 macro_rules! listed_playlist {
     ($tied:literal) => {
         concat!("p.visibility IN (1, 6) AND (p.visibility = 1 OR ", $tied, ")")
@@ -94,7 +95,7 @@ impl PlaylistRow {
     /// Whether `viewer` may open the playlist: the owner always; everyone
     /// else when its owner is not hidden from them and they are in its
     /// audience, as for a video ([`Viewer::reaches`]): everyone for a public
-    /// or unlisted one (a locked owner's: followers and friends), followers
+    /// or unlisted one (a closed owner's: followers and friends), followers
     /// and friends for one for followers.
     pub fn visible_to(&self, viewer: &Viewer) -> bool {
         viewer.is(self.owner_id)
@@ -103,15 +104,10 @@ impl PlaylistRow {
                 && viewer.reaches(self.owner_id, self.visibility, None, self.owner_locked, self.is_open()))
     }
 
-    /// [`Self::visible_to`], with the owner's lock as the social domain knows it now.
+    /// [`Self::visible_to`] and [`Viewer::reaches_now`].
     pub async fn visible_now(&self, core: &Core, viewer: &Viewer) -> AppResult<bool> {
-        if !self.visible_to(viewer) {
-            return Ok(false);
-        }
-        if !viewer.doubts_lock(self.owner_id, self.is_open(), self.owner_locked) {
-            return Ok(true);
-        }
-        Ok(!access::is_locked_now(core, self.owner_id).await?)
+        Ok(self.visible_to(viewer)
+            && viewer.reaches_now(core, self.owner_id, self.is_open(), self.owner_locked).await?)
     }
 }
 
@@ -445,10 +441,9 @@ pub async fn to_protos(
         return Ok(Vec::new());
     }
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-    // The thumbnail is that of the first video the viewer may watch.
-    // The picture comes from the first video the viewer may watch. Owners
-    // whose lock this domain has not heard of yet are asked about, and their
-    // videos passed over ($8).
+    // The picture comes from the first video the viewer may watch. Owners of
+    // videos they reach only as anyone would are asked about, and those who
+    // are closed passed over ($8).
     let mut passed_over: Vec<Uuid> = Vec::new();
     let thumbnails = loop {
         let found: Vec<ThumbnailRow> = viewer
@@ -469,13 +464,15 @@ pub async fn to_protos(
             .await?;
         let doubtful = found.iter().filter_map(|row| {
             let owner = row.owner_id?;
-            viewer.doubts_lock(owner, row.open.unwrap_or(false), row.owner_locked.unwrap_or(false)).then_some(owner)
+            viewer
+                .reaches_as_anyone(owner, row.open.unwrap_or(false), row.owner_locked.unwrap_or(false))
+                .then_some(owner)
         });
-        let locked = viewer.newly_locked(core, doubtful).await?;
-        if locked.is_empty() {
+        let closed = access::closed_among(core, doubtful).await?;
+        if closed.is_empty() {
             break found;
         }
-        passed_over.extend(locked);
+        passed_over.extend(closed);
     };
     let thumbnails: Vec<(Uuid, Option<serde_json::Value>)> =
         thumbnails.into_iter().map(|row| (row.id, row.thumbnail)).collect();

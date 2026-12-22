@@ -226,7 +226,9 @@ pub struct Source {
     pub video_short_id: Option<String>,
     /// Whether the viewer may watch the source (and with it the clip).
     pub watchable: bool,
-    /// Whether everyone may find it (search).
+    /// Whether everyone may find it by what is stored: what its search
+    /// document is written from. Says nothing about today (`watchable` does):
+    /// search asks about each hit of a clip.
     pub public: bool,
     /// Who owns the source, and whether it is a video marked age-restricted
     /// (a stream on air is never: the restriction is the video's).
@@ -244,17 +246,64 @@ impl Source {
     }
 }
 
-/// Looks up the sources of clips for one viewer, remembering what it already resolved.
+/// Looks up the sources of clips for one viewer, remembering what it already
+/// resolved. For several clips start with [`Sources::of_all`], which reads the
+/// sources and asks about their owners once for all of them.
 #[derive(Default)]
 pub struct Sources {
     videos: HashMap<Uuid, Option<VideoRow>>,
     streams: HashMap<Uuid, Option<StreamRow>>,
+    /// Whether an owner is closed right now (`tokuly_video::access::closed_among`).
+    closed: HashMap<Uuid, bool>,
     /// Why the viewer may not play an age-restricted source of someone
     /// else: that depends on the viewer alone, so it is asked once.
     restricted: Option<Option<PlaybackBlock>>,
 }
 
 impl Sources {
+    /// The sources of `clips`, read at once.
+    async fn of_all(core: &Core, viewer: &Viewer, clips: &[ClipRow]) -> AppResult<Self> {
+        let distinct = |ids: Vec<Uuid>| ids.into_iter().collect::<HashSet<_>>().into_iter().collect::<Vec<_>>();
+        let video_ids = distinct(clips.iter().filter_map(|clip| clip.video_id).collect());
+        let stream_ids = distinct(clips.iter().filter_map(|clip| clip.stream_id).collect());
+        let (mut videos, mut streams) =
+            tokio::try_join!(videos::find_many(core, &video_ids), streams::find_many(core, &stream_ids))?;
+        let asked: HashSet<Uuid> = videos
+            .values()
+            .map(VideoRow::lock_facts)
+            .chain(streams.values().map(StreamRow::lock_facts))
+            .filter(|(owner, open, locked)| viewer.reaches_as_anyone(*owner, *open, *locked))
+            .map(|(owner, ..)| owner)
+            .collect();
+        let closed = tokuly_video::access::closed_among(core, asked.iter().copied()).await?;
+        Ok(Self {
+            videos: video_ids.into_iter().map(|id| (id, videos.remove(&id))).collect(),
+            streams: stream_ids.into_iter().map(|id| (id, streams.remove(&id))).collect(),
+            closed: asked.into_iter().map(|owner| (owner, closed.contains(&owner))).collect(),
+            restricted: None,
+        })
+    }
+
+    /// `Viewer::reaches_now`, asking about each owner once.
+    async fn reaches_now(
+        &mut self,
+        core: &Core,
+        viewer: &Viewer,
+        (owner, open, locked): (Uuid, bool, bool),
+    ) -> AppResult<bool> {
+        if !viewer.reaches_as_anyone(owner, open, locked) {
+            return Ok(true);
+        }
+        Ok(!match self.closed.get(&owner) {
+            Some(closed) => *closed,
+            None => {
+                let closed = tokuly_video::access::is_closed_now(core, owner).await?;
+                self.closed.insert(owner, closed);
+                closed
+            }
+        })
+    }
+
     async fn video(&mut self, core: &Core, video_id: Uuid) -> AppResult<Option<VideoRow>> {
         if let std::collections::hash_map::Entry::Vacant(e) = self.videos.entry(video_id) {
             e.insert(videos::find_by_id(core, video_id).await?);
@@ -299,7 +348,8 @@ impl Sources {
                 visibility: tokuly_video::access::shown_visibility(video.visibility, viewer.is(video.owner_id)),
                 stream_short_id: stream.map(|stream| stream.short_id),
                 video_short_id: Some(video.short_id.clone()),
-                watchable: viewer.can_watch_now(core, &video.facts()).await?,
+                watchable: viewer.can_watch(&video.facts())
+                    && self.reaches_now(core, viewer, video.lock_facts()).await?,
                 public: video.is_public(),
                 owner_id: video.owner_id,
                 age_restricted: video.age_restricted,
@@ -309,7 +359,8 @@ impl Sources {
         Ok(Some(Source {
             title: stream.title.clone(),
             visibility: tokuly_video::access::shown_visibility(stream.visibility, viewer.is(stream.owner_id)),
-            watchable: access::can_watch_now(core, viewer, &stream.facts()).await?,
+            watchable: access::can_watch(viewer, &stream.facts())
+                && self.reaches_now(core, viewer, stream.lock_facts()).await?,
             public: stream.visibility == access::PUBLIC && !stream.suspended && !stream.owner_locked,
             owner_id: stream.owner_id,
             age_restricted: false,
@@ -361,13 +412,31 @@ pub(crate) async fn unnamed(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> A
     Ok(unnamed)
 }
 
+/// Of `clip_ids`, the clips a visitor without an account may open right now.
+pub async fn open_among(core: &Core, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    let rows: Vec<ClipRow> =
+        sqlx::query_as(concat!("SELECT ", clip_columns!(), " FROM live_clips c WHERE c.id = ANY($1)"))
+            .bind(clip_ids)
+            .fetch_all(&core.db)
+            .await?;
+    let visitor = Viewer::anonymous();
+    let mut sources = Sources::of_all(core, &visitor, &rows).await?;
+    let mut open = HashSet::new();
+    for row in rows.iter().filter(|row| row.is_ready()) {
+        if sources.of(core, &visitor, row).await?.is_some_and(|source| visible(&visitor, row, &source)) {
+            open.insert(row.id);
+        }
+    }
+    Ok(open)
+}
+
 /// Clips as `viewer` may see them, in order: clips whose source is gone or
 /// not theirs to watch are left out, and so are clips that are not READY
 /// unless they are the viewer's own. A clip plays for whoever may play its
 /// source: `playback` is withheld with the source's [`PlaybackBlock`], from
 /// the clip's creator too (a clip is no way around an age restriction).
 pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppResult<Vec<Clip>> {
-    let mut sources = Sources::default();
+    let mut sources = Sources::of_all(core, viewer, rows).await?;
     let mut shown: Vec<(&ClipRow, Source, Option<PlaybackBlock>)> = Vec::new();
     for row in rows {
         let Some(source) = sources.of(core, viewer, row).await? else { continue };
@@ -434,7 +503,7 @@ pub async fn withheld_media(core: &Core, viewer: &Viewer, played: &[(Uuid, Uuid)
             .bind(&clip_ids)
             .fetch_all(&core.db)
             .await?;
-    let mut sources = Sources::default();
+    let mut sources = Sources::of_all(core, viewer, &rows).await?;
     let mut withheld: HashSet<Uuid> = played
         .iter()
         .filter(|(clip_id, _)| !rows.iter().any(|row| row.id == *clip_id))
@@ -453,6 +522,25 @@ pub async fn withheld_media(core: &Core, viewer: &Viewer, played: &[(Uuid, Uuid)
         }
     }
     Ok(withheld)
+}
+
+/// Of `clip_ids`, the clips something posted from them must not show to
+/// `viewer` right now: their source belongs to an owner who is closed
+/// (`tokuly_video::access::is_closed_now`: locked, or may not post publicly)
+/// and whom the viewer is not tied to. Whoever cut the clip keeps it, as
+/// they keep the clip itself ([`visible`]).
+pub async fn closed_to(core: &Core, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    // The owner of the channel a clip was cut from is its source's.
+    let mut clips: Vec<(Uuid, Uuid, Uuid)> =
+        sqlx::query_as("SELECT id, owner_id, creator_id FROM live_clips WHERE id = ANY($1)")
+            .bind(clip_ids)
+            .fetch_all(&core.db)
+            .await?;
+    clips.retain(|(_, owner_id, creator_id)| {
+        !viewer.is(*creator_id) && viewer.reaches_as_anyone(*owner_id, true, false)
+    });
+    let closed = tokuly_video::access::closed_among(core, clips.iter().map(|(_, owner_id, _)| *owner_id)).await?;
+    Ok(clips.into_iter().filter(|(_, owner_id, _)| closed.contains(owner_id)).map(|(id, _, _)| id).collect())
 }
 
 /// One clip as `viewer` sees it (`CLIP_NOT_FOUND` when they may not).
@@ -581,14 +669,14 @@ impl Live {
         // A clip is a copy that outlives the moment: only what anyone with
         // the link may watch can be clipped. Friends-only and private
         // streams and videos stay with their audience, and so do those of
-        // a locked account (as the social domain says right now).
+        // an owner who is closed right now (locked, or may not post publicly).
         let (source_visibility, source_owner) = match &source {
             NewSource::Stream(stream) => (stream.visibility, stream.owner_id),
             NewSource::Video { video, .. } => (video.visibility, video.owner_id),
         };
-        let source_locked = tokuly_video::access::is_locked_now(core, source_owner).await?;
+        let source_closed = tokuly_video::access::is_closed_now(core, source_owner).await?;
         ensure!(
-            access::open_to_everyone(source_visibility, source_locked),
+            access::open_to_everyone(source_visibility, source_closed),
             precondition,
             "CLIP_SOURCE_NOT_PUBLIC",
             "friends-only and private streams and videos cannot be clipped"
@@ -899,7 +987,7 @@ impl Live {
             return Ok(());
         }
         // The sources are read first; the transaction only writes.
-        let mut sources = Sources::default();
+        let mut sources = Sources::of_all(core, &Viewer::anonymous(), &clips).await?;
         let mut public = Vec::with_capacity(clips.len());
         for clip in &clips {
             public.push(sources.of(core, &Viewer::anonymous(), clip).await?.is_some_and(|source| source.public));
