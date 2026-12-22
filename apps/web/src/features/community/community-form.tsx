@@ -5,6 +5,7 @@ import {
   CATEGORIES,
   emptyDraft,
   imageUrl,
+  offeredCommunityVisibilities,
   usesSchool,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
@@ -34,6 +35,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { communityClient, NS } from "./api";
 import { SectionTitle } from "./parts";
 
@@ -58,6 +60,10 @@ export const CommunityFields = withForm({
   render: function CommunityFieldsRender({ form, current }) {
     const { t } = useTranslation(NS);
     const handle = useHandleValidators(current?.handle, communityHandle);
+    // Under 16 only a hidden community is offered (the server stores the others hidden); what it is now stays shown.
+    const offered = offeredCommunityVisibilities(useMe()?.publicPostingLimited ?? false);
+    const visibilities =
+      current && !offered.includes(current.visibility) ? [current.visibility, ...offered] : offered;
     const [category, visibility] = useStore(form.store, (state) => [
       state.values.category,
       state.values.visibility,
@@ -150,7 +156,7 @@ export const CommunityFields = withForm({
                 {t("form.visibility")}
               </legend>
               <div className="flex flex-col gap-2">
-                {[V.PUBLIC, V.RESTRICTED, V.HIDDEN].map((value) => (
+                {visibilities.map((value) => (
                   <button
                     key={value}
                     type="button"

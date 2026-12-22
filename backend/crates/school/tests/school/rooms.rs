@@ -847,3 +847,23 @@ async fn entering_while_being_removed_does_not_get_past_the_removal() {
         assert_eq!(ctx.reason(ROOMS, "LeaveStudyRoom", &guest, &LeaveStudyRoomRequest::default()).await, "NOT_IN_ROOM");
     }
 }
+
+#[tokio::test]
+async fn under_sixteen_a_public_study_room_is_kept_for_friends() {
+    let ctx = start().await;
+    let host = ctx.app.user("host14").await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '14 years' WHERE id = $1")
+        .bind(host.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let room = room_of(&ctx.create_room(&host, |room| room.audience = RoomAudience::ROOM_AUDIENCE_PUBLIC.into()).await);
+    assert_eq!(room.audience, RoomAudience::ROOM_AUDIENCE_FRIENDS, "stored for friends, silently");
+    let update = UpdateStudyRoomRequest {
+        room_id: room.id.clone(),
+        audience: RoomAudience::ROOM_AUDIENCE_PUBLIC.into(),
+        ..Default::default()
+    };
+    let updated: UpdateStudyRoomResponse = ctx.ok(ROOMS, "UpdateStudyRoom", &host, &update).await;
+    assert_eq!(updated.room.as_option().unwrap().audience, RoomAudience::ROOM_AUDIENCE_FRIENDS);
+}

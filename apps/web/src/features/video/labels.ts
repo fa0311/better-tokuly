@@ -40,6 +40,20 @@ export const PLAYLIST_VISIBILITIES: VisibilityOption[] = VIDEO_VISIBILITIES.filt
     option.value === Visibility.PRIVATE,
 );
 
+/**
+ * The playlist audiences someone may choose: under 16 (`Me.publicPostingLimited`) a playlist is not
+ * public (the server keeps it unlisted); the one it has now stays shown.
+ */
+export function playlistVisibilities(
+  publicPostingLimited: boolean,
+  current?: common.Visibility,
+): VisibilityOption[] {
+  return PLAYLIST_VISIBILITIES.filter(
+    (option) =>
+      !publicPostingLimited || option.value !== Visibility.PUBLIC || option.value === current,
+  );
+}
+
 export function visibilityOption(visibility: common.Visibility): VisibilityOption {
   return (
     VIDEO_VISIBILITIES.find((option) => option.value === visibility) ??

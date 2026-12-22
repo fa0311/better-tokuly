@@ -553,3 +553,33 @@ async fn a_block_closes_the_door_both_ways() {
     let their_room = ctx.public_room(&listener, "こっちのルーム").await;
     assert_eq!(ctx.reason("Space", "JoinSpace", &host, &id_request(&their_room.id)).await, "SPACE_NOT_FOUND");
 }
+
+#[tokio::test]
+async fn under_sixteen_a_public_room_is_kept_for_friends() {
+    let ctx = start().await;
+    let host = ctx.app.user("host14").await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '14 years' WHERE id = $1")
+        .bind(host.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let (space, _) = ctx.open_room(&host, "みんなおいで", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
+    assert_eq!(space.audience, SpaceAudience::SPACE_AUDIENCE_FRIENDS, "stored for friends, silently");
+    let scheduled = ctx.schedule(&host, "あとで", SpaceAudience::SPACE_AUDIENCE_FRIENDS).await;
+    let update = UpdateSpaceRequest {
+        space_id: scheduled.id.clone(),
+        audience: Some(SpaceAudience::SPACE_AUDIENCE_PUBLIC.into()),
+        ..Default::default()
+    };
+    let updated: UpdateSpaceResponse = ctx.call("Space", "UpdateSpace", &host, &update).await.unwrap();
+    assert_eq!(updated.space.as_option().unwrap().audience, SpaceAudience::SPACE_AUDIENCE_FRIENDS);
+    // From 16 a room may be public.
+    let older = ctx.app.user("host16").await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
+        .bind(older.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let (space, _) = ctx.open_room(&older, "みんなおいで", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
+    assert_eq!(space.audience, SpaceAudience::SPACE_AUDIENCE_PUBLIC);
+}

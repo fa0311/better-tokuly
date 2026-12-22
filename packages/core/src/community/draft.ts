@@ -31,13 +31,22 @@ export interface CommunityDraft {
   membersCanCreateEvents: boolean;
 }
 
-export function emptyDraft(): CommunityDraft {
+/**
+ * The visibilities a person may choose for a community they own. Under 16
+ * (`Me.public_posting_limited`) nothing they post is listed, and the server
+ * stores a public or restricted community as hidden: only that is offered.
+ */
+export function offeredCommunityVisibilities(limited: boolean): community.CommunityVisibility[] {
+  return limited ? [V.HIDDEN] : [V.PUBLIC, V.RESTRICTED, V.HIDDEN];
+}
+
+export function emptyDraft(limited = false): CommunityDraft {
   return {
     name: "",
     handle: "",
     description: "",
     category: C.CLUB,
-    visibility: V.PUBLIC,
+    visibility: limited ? V.HIDDEN : V.PUBLIC,
     tags: "",
     schoolName: "",
     rules: [],

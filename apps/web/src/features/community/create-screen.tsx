@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { communityClient, NS, useMyCommunities } from "./api";
 import { CommunityFields } from "./community-form";
 import { Notice } from "./parts";
@@ -25,9 +26,10 @@ export function CreateCommunityScreen() {
   const queryClient = useQueryClient();
   const mine = useMyCommunities();
   const atLimit = mine.maxOwned > 0 && mine.ownedCount >= mine.maxOwned;
+  const limited = useMe()?.publicPostingLimited ?? false;
 
   const form = useAppForm({
-    defaultValues: emptyDraft(),
+    defaultValues: emptyDraft(limited),
     onSubmit: async ({ value, formApi }) => {
       try {
         const { community } = await communityClient().createCommunity({

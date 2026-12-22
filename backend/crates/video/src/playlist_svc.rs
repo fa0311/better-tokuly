@@ -30,6 +30,17 @@ fn read_only() -> AppError {
     AppError::precondition("PLAYLIST_READ_ONLY", "liked videos change by liking and unliking videos")
 }
 
+/// The visibility a playlist is stored with. Under 16 (the reach policy,
+/// `tokuly_social::reach::may_post_publicly`) nothing an account posts is
+/// listed: a public playlist is stored unlisted (playlists have no followers
+/// audience, and an unlisted one is listed nowhere), silently, as notes are.
+async fn settled_playlist_visibility(core: &Core, owner_id: Uuid, visibility: i32) -> AppResult<i32> {
+    if visibility == access::PUBLIC && !tokuly_social::reach::may_post_publicly(core, owner_id).await? {
+        return Ok(access::UNLISTED);
+    }
+    Ok(visibility)
+}
+
 impl Video {
     async fn playlist_response(&self, viewer: &Viewer, playlist_id: Uuid) -> AppResult<Playlist> {
         let playlist = playlists::find_by_id(&self.core, playlist_id)
@@ -60,7 +71,7 @@ impl PlaylistService for Video {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let title = validate::playlist_title(request.title)?;
             let description = validate::playlist_description(request.description)?;
-            let visibility = validate::playlist_visibility(request.visibility)?;
+            let visibility = settled_playlist_visibility(core, user_id, validate::playlist_visibility(request.visibility)?).await?;
             let channel_id = self.playlist_channel(user_id, request.channel_id).await?;
             let first_video = match request.video_id.trim() {
                 "" => None,
@@ -133,7 +144,9 @@ impl PlaylistService for Video {
                 Some(value) if value.as_known() == Some(tokuly_proto::common::Visibility::VISIBILITY_UNSPECIFIED) => {
                     bail!(invalid, "VISIBILITY_INVALID", "playlists are public, unlisted or private")
                 }
-                Some(value) => Some(validate::playlist_visibility(value)?),
+                Some(value) => {
+                    Some(settled_playlist_visibility(core, user_id, validate::playlist_visibility(value)?).await?)
+                }
                 None => None,
             };
             // `Some(None)`: make it a personal playlist.

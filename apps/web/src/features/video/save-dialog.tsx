@@ -12,8 +12,9 @@ import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { playlistClient, videoKeys } from "./api";
-import { PLAYLIST_VISIBILITIES } from "./labels";
+import { playlistVisibilities } from "./labels";
 import { useSaveTarget } from "./save-target";
 
 const { PlaylistKind } = video;
@@ -154,6 +155,7 @@ function NewPlaylistForm({ videoId, onDone }: { videoId: string; onDone(): void 
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
+  const limited = useMe()?.publicPostingLimited ?? false;
   const [visibility, setVisibility] = useState<common.Visibility>(common.Visibility.PRIVATE);
 
   const create = useMutation({
@@ -186,7 +188,7 @@ function NewPlaylistForm({ videoId, onDone }: { videoId: string; onDone(): void 
         label={t("playlist.form.visibility")}
         value={String(visibility)}
         onChange={(value) => setVisibility(Number(value) as common.Visibility)}
-        options={PLAYLIST_VISIBILITIES.map((option) => ({
+        options={playlistVisibilities(limited).map((option) => ({
           value: String(option.value),
           label: t(`visibility.${option.key}`),
           hint: t(`visibility.${option.key}ListHint`),

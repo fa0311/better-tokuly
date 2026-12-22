@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { community, errorReason, media } from "@tokuly/api";
+import { type community, errorReason, media } from "@tokuly/api";
 import {
   CATEGORIES,
   type CommunityDraft,
@@ -8,6 +8,7 @@ import {
   draftTags,
   emptyDraft,
   FIELD_OF_REASON,
+  offeredCommunityVisibilities,
   refreshMembership,
   storeCommunity,
   usesSchool,
@@ -25,13 +26,13 @@ import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
+import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME, fitToFrame } from "#/features/settings/profile-image";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
 import { asAccount, communityClient, NS, useMyCommunities } from "./data";
 
-const V = community.CommunityVisibility;
 type FieldName = "name" | "handle" | "description" | "tags" | "schoolName";
 
 /**
@@ -48,7 +49,8 @@ export function CreateCommunityScreen() {
   const mine = useMyCommunities();
   const first = mine.data?.pages[0];
   const atLimit = first !== undefined && first.maxOwned > 0 && first.ownedCount >= first.maxOwned;
-  const [draft, setDraft] = useState<CommunityDraft>(emptyDraft);
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const [draft, setDraft] = useState<CommunityDraft>(() => emptyDraft(limited));
   const [refused, setRefused] = useState<Partial<Record<FieldName, string>>>({});
   const [uploading, setUploading] = useState(false);
   const update = (patch: Partial<CommunityDraft>) => {
@@ -205,7 +207,7 @@ export function CreateCommunityScreen() {
           testID="community-visibility"
           label={t("form.visibility")}
           value={String(draft.visibility)}
-          options={[V.PUBLIC, V.RESTRICTED, V.HIDDEN].map((value) => ({
+          options={offeredCommunityVisibilities(limited).map((value) => ({
             value: String(value),
             label: t(`visibility.${VISIBILITY_KEYS[value]}`),
             hint: t(`visibility.${VISIBILITY_KEYS[value]}Hint`),

@@ -50,13 +50,14 @@ Every feature, in every app and every domain, follows these.
   | Locked account | by default (can turn off) | not by default |
   | Notes | for followers at most (a public note is posted for followers, so never listed in timelines, search, trends or recommendations) | for followers by default; may post publicly and be listed |
   | Shorts, videos, live streams | for followers at most (public, no-feed and unlisted are posted for followers, so never listed) | may post publicly and be listed |
+  | Audio rooms, study rooms, communities, playlists they open | never open to everyone: a public room is opened for friends, a community is hidden (invite only), a public playlist is unlisted; a thread they post in a public community is never listed in search; what they opened before keeps its audience | may open them to everyone |
   | Location | footprints reach friends only, whatever the setting; nearby discovery and the location on a moment are off by default; the live position reaches friends, as for everyone | same |
   | Money | a monthly payment limit; no paid gifts received on a live stream | same |
   | Other servers and apps | no federation and no posts from other servers; a friend cannot hand them to a mini app | same |
   | Other | by default, push previews name the sender only and AI does not use their messages; the birth year is never shown to everyone | same |
 
-  The bands decide nothing else: comments, audio rooms, study rooms and
-  communities follow their own audiences, the locked account and blocks, the same for every age.
+  The bands decide nothing else: comments, and joining audio rooms, study rooms and communities, follow their own
+  audiences, the locked account and blocks, the same for every age.
 
   Defaults are decided from the age on the day the birthdate is given and stored, never recomputed: turning 16 or 18
   unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. Every

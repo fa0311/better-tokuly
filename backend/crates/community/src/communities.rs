@@ -72,6 +72,17 @@ fn has_school(category: i32) -> bool {
 
 /// The search document of a community. Hidden and closed communities are
 /// not public, which removes them from the index.
+/// The visibility a community of `owner_id` is stored with. Under 16 (the
+/// reach policy, `tokuly_social::reach::may_post_publicly`) nothing a person
+/// posts is listed: a public or restricted community (both listed) is stored
+/// hidden, for its members, silently, as notes are.
+async fn settled_visibility(core: &Core, owner_id: Uuid, value: i32) -> AppResult<i32> {
+    if value != visibility::HIDDEN && !tokuly_social::reach::may_post_publicly(core, owner_id).await? {
+        return Ok(visibility::HIDDEN);
+    }
+    Ok(value)
+}
+
 pub fn search_doc(community: &CommunityRow) -> SearchDoc {
     SearchDoc {
         kind: "community".into(),
@@ -158,7 +169,7 @@ impl Community {
         let handle = validate::unheld_handle(core, &req.handle).await?;
         let description = validate::description(&req.description, validate::MAX_DESCRIPTION_CHARS)?;
         let category = validate::category(req.category)?;
-        let visibility = validate::visibility(req.visibility)?;
+        let visibility = settled_visibility(core, user_id, validate::visibility(req.visibility)?).await?;
         let tags = validate::tags(&req.tags, validate::MAX_TAGS)?;
         let rules = validate::rules(req.rules)?;
         let join_questions = validate::join_questions(&req.join_questions)?;
@@ -284,6 +295,10 @@ impl Community {
         let current = &access.community;
         let actor = access.user_id.ok_or_else(permission_denied)?;
 
+        let mut edit = edit;
+        if let Some(visibility) = edit.visibility {
+            edit.visibility = Some(settled_visibility(core, current.owner_id, visibility).await?);
+        }
         let category = edit.category.unwrap_or(current.category);
         let school_name = match edit.school_name {
             _ if !has_school(category) => String::new(),
