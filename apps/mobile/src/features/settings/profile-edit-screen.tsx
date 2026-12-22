@@ -3,13 +3,15 @@ import { errorReason, identity, media } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import { Image } from "expo-image";
+import { router } from "expo-router";
+import { NotebookPen } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace } from "#/components/identity";
-import { Page, Section } from "#/components/page";
+import { Page, Row, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
@@ -49,15 +51,26 @@ const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` :
 /**
  * Everything other people see about the account, as on the web: the avatar
  * and banner (cropped by the system picker, scaled down as on the web), the name, handle,
- * bio and school. The status stays on the web.
+ * bio and school, and the way to the プロフ帳. The status stays on the web.
  */
 export function ProfileEditScreen() {
+  const { t } = useTranslation("profileBook");
+  const { colors } = useTheme();
   const me = useMe();
   if (!me?.user) return null;
   return (
     <Page testID="profile-edit">
       <ProfileImages me={me} />
       <ProfileForm me={me} />
+      <Section>
+        <Row
+          testID="profile-book-open"
+          icon={<NotebookPen size={20} color={colors.ink} />}
+          label={t("title")}
+          hint={t("about.lead")}
+          onPress={() => router.push("/settings/profile-book")}
+        />
+      </Section>
     </Page>
   );
 }

@@ -4,6 +4,7 @@ import type { LinkTarget } from "#/seams/links";
 export default [
   { path: /^\/settings$/, screen: () => "/settings" },
   { path: /^\/settings\/profile$/, screen: () => "/settings/profile" },
+  { path: /^\/settings\/profile-book$/, screen: () => "/settings/profile-book" },
   { path: /^\/settings\/account$/, screen: () => "/settings/account" },
   { path: /^\/settings\/privacy$/, screen: () => "/settings/privacy" },
   { path: /^\/settings\/appearance$/, screen: () => "/settings/appearance" },

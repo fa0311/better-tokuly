@@ -35,7 +35,7 @@ fn card(prompt: &str, question: &str, answer: &str, visibility: Visibility, hidd
         question: question.into(),
         answer: answer.into(),
         audience: tokuly_proto::common::AudienceRef { visibility: vis(visibility), ..Default::default() }.into(),
-        hidden,
+        hidden: Some(hidden),
         ..Default::default()
     }
 }
@@ -435,6 +435,68 @@ async fn cards_reorder_keep_their_ids_and_groups_left_out_stay() {
     .await
     .unwrap();
     assert!(emptied.qa_cards.is_empty() && emptied.mbti.is_empty());
+}
+
+#[tokio::test]
+async fn an_audience_left_out_of_a_save_keeps_what_is_stored() {
+    let ext = start(IdentityConfig::default()).await;
+    let user = ext.app.user("Kept").await;
+    let with_cards = |items: Vec<ProfileQaCardInput>| UpdateProfileExtrasRequest {
+        qa_cards: ProfileQaCardList { items, ..Default::default() }.into(),
+        ..Default::default()
+    };
+    let circle = uuid::Uuid::now_v7().to_string();
+    let mut in_circle = card("dream", "", "宇宙飛行士", Visibility::VISIBILITY_CIRCLE, true);
+    in_circle.audience.get_or_insert_default().circle_id = circle.clone();
+    let saved = update(
+        &ext,
+        &user,
+        &UpdateProfileExtrasRequest { visibility: everything_public().into(), ..with_cards(vec![in_circle]) },
+    )
+    .await
+    .unwrap();
+    let id = saved.qa_cards[0].id.clone();
+
+    // One device closes the tags, another the bio: neither knows of the other.
+    for visibility in [
+        ProfileFieldVisibility { tags: vis(Visibility::VISIBILITY_PRIVATE), ..Default::default() },
+        ProfileFieldVisibility { long_bio: vis(Visibility::VISIBILITY_FRIENDS), ..Default::default() },
+    ] {
+        update(&ext, &user, &UpdateProfileExtrasRequest { visibility: visibility.into(), ..Default::default() })
+            .await
+            .unwrap();
+    }
+    // A form that only edits the answer says nothing about who sees the card.
+    let edited = ProfileQaCardInput {
+        id: id.clone(),
+        prompt_id: "dream".into(),
+        answer: "パティシエ".into(),
+        ..Default::default()
+    };
+    let kept = update(&ext, &user, &with_cards(vec![edited.clone()])).await.unwrap();
+    let audiences = kept.visibility.as_option().unwrap();
+    assert_eq!(audiences.tags, Visibility::VISIBILITY_PRIVATE);
+    assert_eq!(audiences.long_bio, Visibility::VISIBILITY_FRIENDS);
+    assert_eq!(audiences.mbti, Visibility::VISIBILITY_PUBLIC);
+    assert_eq!(kept.qa_cards[0].answer, "パティシエ");
+    let audience = kept.qa_cards[0].audience.as_option().unwrap();
+    assert_eq!(audience.visibility, Visibility::VISIBILITY_CIRCLE);
+    assert_eq!(audience.circle_id, circle);
+    assert!(kept.qa_cards[0].hidden);
+
+    // Chosen, both change; the circle does not stay behind.
+    let chosen =
+        ProfileQaCardInput { id, ..card("dream", "", "パティシエ", Visibility::VISIBILITY_FRIENDS, false) };
+    let changed = update(&ext, &user, &with_cards(vec![chosen])).await.unwrap();
+    let audience = changed.qa_cards[0].audience.as_option().unwrap();
+    assert_eq!(audience.visibility, Visibility::VISIBILITY_FRIENDS);
+    assert_eq!(audience.circle_id, "");
+    assert!(!changed.qa_cards[0].hidden);
+
+    // A new card has nothing to keep.
+    let err =
+        update(&ext, &user, &with_cards(vec![ProfileQaCardInput { id: String::new(), ..edited }])).await.unwrap_err();
+    assert_eq!(err.reason, "VISIBILITY_INVALID");
 }
 
 async fn held_by(ext: &Ext, asset_id: uuid::Uuid, holder: &str) -> bool {

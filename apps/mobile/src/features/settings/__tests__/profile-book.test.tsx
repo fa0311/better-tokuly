@@ -1,0 +1,225 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Code, ConnectError, common, create, identity, type MessageInitShape } from "@tokuly/api";
+import { audiencesOf } from "@tokuly/core/profile";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ProfileBook } from "#/features/profile/profile-book";
+import { currentAccount } from "#/features/session/account";
+import { useSessionStore } from "#/features/session/store";
+import { api, profileClient } from "#/lib/api";
+import { testQueryClient } from "#/testing/query";
+import { ProfileBookScreen } from "../profile-book/profile-book-screen";
+
+jest.mock("#/lib/api", () => ({
+  api: jest.fn(),
+  apiWith: jest.fn(),
+  authClient: jest.fn(),
+  profileClient: jest.fn(),
+}));
+jest.mock("#/features/session/account", () => ({
+  currentAccount: jest.fn(),
+  isActive: () => true,
+  ensureActive: () => {},
+  AccountChanged: class AccountChanged extends Error {},
+}));
+jest.mock("expo-image-picker", () => ({}));
+jest.mock("expo-image-manipulator", () => ({}));
+
+const { UNSPECIFIED, PUBLIC, FRIENDS, PRIVATE } = common.Visibility;
+
+const extrasOf = (
+  value: Exclude<MessageInitShape<typeof identity.ProfileExtrasSchema>, identity.ProfileExtras>,
+) => create(identity.ProfileExtrasSchema, { visibility: audiencesOf(undefined), ...value });
+
+const meOf = (extras: identity.ProfileExtras, publicPostingLimited = false) =>
+  create(identity.MeSchema, { user: { id: "u1", handle: "aoi" }, extras, publicPostingLimited });
+
+const refused = (reason: string) =>
+  new ConnectError(reason, Code.InvalidArgument, { "x-tokuly-error": reason });
+
+/** The account as the server has it: a save changes it, `getMe` answers it. */
+async function open(
+  stored: identity.ProfileExtras,
+  {
+    remembered = stored,
+    refusal,
+    limited = false,
+  }: { remembered?: typeof stored; refusal?: string; limited?: boolean } = {},
+) {
+  const server = { extras: stored };
+  const saves: identity.UpdateProfileExtrasRequest[] = [];
+  const setMe = (me: identity.Me) =>
+    useSessionStore.setState({ state: { status: "signedIn", sessionId: "s1", me } as never });
+  const service = {
+    getMe: async () => ({ me: meOf(server.extras, limited) }),
+    listCircles: async () => ({ circles: [] }),
+    updateProfileExtras: async (request: identity.UpdateProfileExtrasRequest) => {
+      saves.push(request);
+      if (refusal) throw refused(refusal);
+      return { extras: server.extras };
+    },
+  };
+  const object = { service: () => service, session: { updateMe: setMe } };
+  jest.mocked(api).mockReturnValue(object as never);
+  jest
+    .mocked(currentAccount)
+    .mockReturnValue({ sessionId: "s1", userId: "u1", api: object as never });
+  jest.mocked(profileClient).mockReturnValue({
+    listProfilePrompts: async () => ({
+      prompts: [
+        { id: "p1", emoji: "🍜", question: { ja: "好きな食べもの", en: "Favourite food" } },
+      ],
+    }),
+    suggestProfileTags: async () => ({ suggestions: [{ name: "ramen", count: 3 }] }),
+  } as never);
+  setMe(meOf(remembered, limited));
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 320, height: 640 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>
+        <ProfileBookScreen />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+  await screen.findByTestId("book-mbti");
+  return { saves, server, setMe };
+}
+
+describe("the profile book editor", () => {
+  it("starts from what the server has, not from what this device remembers", async () => {
+    await open(extrasOf({ mbti: "INFJ" }), { remembered: extrasOf({ mbti: "ENFP" }) });
+    expect(screen.getByTestId("book-mbti").props.value).toBe("INFJ");
+  });
+
+  it("sends only the audience that was chosen; the server keeps the others", async () => {
+    const { saves, server, setMe } = await open(extrasOf({ mbti: "INFJ" }));
+    // Another device closes two parts while this draft is open, and this one hears of it.
+    server.extras = extrasOf({
+      visibility: { ...audiencesOf(undefined), pronouns: PRIVATE, tags: PRIVATE },
+    });
+    await act(async () => setMe(meOf(server.extras)));
+
+    await fireEvent.press(screen.getByTestId("book-audience-mbti"));
+    await fireEvent.press(await screen.findByTestId("book-audience-mbti-FRIENDS"));
+    await fireEvent.press(screen.getByTestId("book-about-save"));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.visibility).toMatchObject({
+      mbti: FRIENDS,
+      pronouns: UNSPECIFIED,
+      tags: UNSPECIFIED,
+      longBio: UNSPECIFIED,
+    });
+  });
+
+  it("does not send what breaks a rule, and says so under the field", async () => {
+    const { saves } = await open(extrasOf({}));
+    await fireEvent.changeText(screen.getByTestId("book-mbti"), "ABCD");
+    await fireEvent.press(screen.getByTestId("book-about-save"));
+    expect(saves).toHaveLength(0);
+    // The hint gave way to what is wrong.
+    expect(screen.queryByText(/INFJ-T みたいに|Like ENFP or INFJ-T/)).toBeNull();
+  });
+
+  it("keeps the draft when the server refuses", async () => {
+    const { saves } = await open(extrasOf({}), { refusal: "PRONOUNS_INVALID" });
+    await fireEvent.changeText(screen.getByTestId("book-pronouns"), "they/them");
+    await fireEvent.press(screen.getByTestId("book-about-save"));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(screen.getByTestId("book-pronouns").props.value).toBe("they/them");
+  });
+
+  it("adds a card for a classic question and moves it up", async () => {
+    const { saves } = await open(
+      extrasOf({ qaCards: [{ id: "c1", question: { ja: "趣味は？" }, answer: "寝ること" }] }),
+    );
+    await fireEvent.press(screen.getByTestId("book-card-pick"));
+    await fireEvent.press(await screen.findByTestId("book-card-pick-p1"));
+    await fireEvent.press(screen.getByTestId("book-card-add"));
+    await fireEvent.press(screen.getByTestId("book-cards-save"));
+    expect(saves).toHaveLength(0); // It has no answer yet.
+
+    await fireEvent.changeText(screen.getByTestId("book-card-answer-1"), "ラーメン");
+    await fireEvent.press(screen.getByTestId("book-card-up-1"));
+    await fireEvent.press(screen.getByTestId("book-cards-save"));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.qaCards?.items).toMatchObject([
+      { id: "", promptId: "p1", answer: "ラーメン", audience: { visibility: PUBLIC } },
+      { id: "c1", promptId: "", question: "趣味は？", answer: "寝ること" },
+    ]);
+    // Who sees the card that was only moved is left to the server.
+    expect(saves[0]?.qaCards?.items[1]?.audience).toBeUndefined();
+  });
+
+  it("under 16 a part is not offered to everyone, and a new card starts with followers", async () => {
+    const { saves } = await open(
+      extrasOf({ visibility: { ...audiencesOf(undefined), mbti: FRIENDS } }),
+      { limited: true },
+    );
+    await fireEvent.press(screen.getByTestId("book-audience-mbti"));
+    expect(await screen.findByTestId("book-audience-mbti-FOLLOWERS")).toBeTruthy();
+    expect(screen.queryByTestId("book-audience-mbti-PUBLIC")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("book-card-add"));
+    await fireEvent.changeText(screen.getByTestId("book-card-question-0"), "趣味は？");
+    await fireEvent.changeText(screen.getByTestId("book-card-answer-0"), "寝ること");
+    await fireEvent.press(screen.getByTestId("book-cards-save"));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.qaCards?.items[0]?.audience?.visibility).toBe(common.Visibility.FOLLOWERS);
+  });
+
+  it("drops a link left empty", async () => {
+    const { saves } = await open(extrasOf({}));
+    await fireEvent.press(screen.getByTestId("book-link-add"));
+    await fireEvent.press(screen.getByTestId("book-link-add"));
+    await fireEvent.changeText(screen.getByTestId("book-link-url-1"), " https://example.com ");
+    await fireEvent.press(screen.getByTestId("book-links-save"));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.links?.items).toMatchObject([{ title: "", url: "https://example.com" }]);
+  });
+
+  it("adds a suggested favourite once", async () => {
+    const { saves } = await open(extrasOf({}));
+    const suggestion = await screen.findByTestId("book-tag-suggestion-ramen");
+    await fireEvent.press(suggestion);
+    await fireEvent.press(suggestion);
+    await fireEvent.press(screen.getByTestId("book-tags-save"));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.tags?.items).toMatchObject([{ name: "ramen" }]);
+  });
+});
+
+describe("the profile book on a profile", () => {
+  const show = async (extras: identity.ProfileExtras | undefined) => {
+    jest.mocked(api).mockReturnValue({
+      service: () => ({ listEmojis: async () => ({ emojis: [] }) }),
+    } as never);
+    const profile = create(identity.ProfileSchema, { user: { id: "u2", handle: "mio" }, extras });
+    await render(
+      <QueryClientProvider client={testQueryClient()}>
+        <ProfileBook profile={profile} user={profile.user!} isSelf={false} isFriend={false} />
+      </QueryClientProvider>,
+    );
+  };
+
+  it("is not there when it holds nothing for the viewer", async () => {
+    await show(create(identity.ProfileExtrasSchema, { pronouns: "they/them" }));
+    expect(screen.queryByTestId("profile-book-view")).toBeNull();
+  });
+
+  it("follows no address but a web one", async () => {
+    await show(
+      create(identity.ProfileExtrasSchema, {
+        links: [
+          { id: "good", title: "Site", url: "https://example.com" },
+          { id: "bad", title: "Trap", url: "intent://example.com" },
+        ],
+      }),
+    );
+    expect(screen.getByTestId("profile-link-good").props.accessibilityRole).toBe("link");
+    expect(screen.getByTestId("profile-link-bad").props.accessibilityRole).toBeUndefined();
+  });
+});

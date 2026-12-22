@@ -37,6 +37,7 @@ describe("the seam registries", () => {
       "friends",
       "notes",
       "plans",
+      "profile",
       "quest",
       "shorts",
       "stamps",
