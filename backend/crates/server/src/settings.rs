@@ -182,6 +182,7 @@ pub fn sections() -> Vec<SectionSpec> {
             .check(check!(NotifyConfig, production)),
         SectionSpec::new("admin", AdminConfig::augment_args)
             .editable(AdminConfig::CONSOLE_EDITABLE)
+            .empty_is_value(AdminConfig::EMPTY_IS_A_VALUE)
             .check(check!(AdminConfig)),
         SectionSpec::new("feed", FeedConfig::augment_args)
             .editable(FeedConfig::CONSOLE_EDITABLE)

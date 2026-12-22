@@ -73,6 +73,14 @@ export default {
       row: "{{signedUp}} ({{confirmed}} confirmed)",
       detail: "{{confirmed}} of {{signedUp}} confirmed their address",
     },
+    release: {
+      running: "Running version: {{version}}",
+      newer: "Version {{version}} is out",
+      newerBody: "This server runs {{version}}. Read the release notes before updating.",
+      security: "Security update {{version}} is out",
+      securityBody: "This server runs {{version}}. The update fixes a vulnerability, so install it soon.",
+      notes: "Read the release notes",
+    },
     mailCaught: {
       title: "Mail is not delivered",
       body: "Mail goes to the built-in catcher while this server is reachable from outside, so confirmation and password reset mails reach nobody. Set TOKULY_SMTP_URL to a real mail server.",

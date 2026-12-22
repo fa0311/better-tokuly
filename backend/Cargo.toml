@@ -140,6 +140,7 @@ serde_json = "1"
 uuid = { version = "1.29", features = ["v4", "v7", "serde"] }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
 chrono-tz = "0.10"
+semver = { version = "1", features = ["serde"] }
 url = "2.5"
 # HTTP header formats from their RFCs: cookies (6265), credentials (6750, 7617), Accept-Language (9110).
 cookie = "0.18"

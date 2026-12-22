@@ -46,7 +46,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    auth::ClientMeta,
+    auth::{ClientMeta, EMAIL_UNVERIFIED},
     cache::Cache,
     error::{AppError, REASON_HEADER},
     request_limits::{RateStatus, count_per_minute},
@@ -170,6 +170,10 @@ pub enum TokenRejection {
     Expired,
     /// Revoked, or its account or application is suspended or gone.
     Revoked,
+    /// The account behind it has yet to confirm its address where the server
+    /// asks for that first. The token works again once it has, so the request
+    /// is refused as `permission_denied`, as one of the account's sessions is.
+    Unverified,
     /// The verifier could not reach its stores. The request fails with
     /// `unavailable` instead of being treated as unauthenticated.
     Unavailable,
@@ -182,6 +186,7 @@ impl TokenRejection {
             Self::Invalid => "TOKEN_INVALID",
             Self::Expired => "TOKEN_EXPIRED",
             Self::Revoked => "TOKEN_REVOKED",
+            Self::Unverified => EMAIL_UNVERIFIED,
             Self::Unavailable => "TOKEN_CHECK_UNAVAILABLE",
         }
     }
@@ -305,6 +310,10 @@ impl ApiGate {
                     TokenRejection::Unavailable.reason(),
                     "the token could not be checked right now, try again",
                 );
+                return Err(Refusal::Respond(render(error, request_headers)));
+            }
+            Err(TokenRejection::Unverified) => {
+                let error = AppError::denied(EMAIL_UNVERIFIED, "confirm the account's email address first");
                 return Err(Refusal::Respond(render(error, request_headers)));
             }
             Err(rejection) => return Err(Refusal::Unauthenticated(rejection.reason())),

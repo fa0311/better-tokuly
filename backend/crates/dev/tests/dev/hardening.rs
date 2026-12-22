@@ -902,3 +902,44 @@ async fn one_persons_webhooks_cannot_flood_a_host() {
     );
     assert_eq!(ctx.dev.fan_out(&to_bob).await.unwrap(), 1);
 }
+
+#[tokio::test]
+async fn an_account_held_for_its_address_acts_through_no_token_or_bot() {
+    // Mail is delivered, so a confirmed address is asked for.
+    let ctx = start_configured(config(), |core| core.smtp_url = "smtp://mail.example.com:25".to_owned()).await;
+    let user = ctx.app.user("held").await;
+    let (_, personal) = personal_token(&ctx, &user, &["identity:read"]).await;
+    let request = CreateBotTokenRequest {
+        bot_id: create_bot(&ctx, &user, "Held").await.unwrap(),
+        name: "runner".into(),
+        scopes: vec!["identity:read".into()],
+        ..Default::default()
+    };
+    let bot: CreateBotTokenResponse =
+        ctx.app.call(&format!("{BOT_SERVICE}/CreateBotToken"), Some(&user), &request).await.unwrap();
+    let callers = [with_token(&user, &personal), with_token(&user, &bot.secret)];
+    for caller in &callers {
+        whoami(&ctx, caller).await.expect("a confirmed account's token works");
+    }
+
+    let address = async |confirmed: bool| {
+        sqlx::query("UPDATE users SET email_verified_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(user.id)
+            .bind(confirmed)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        // What judges the tokens afresh, whichever way the address went.
+        let verified = event("identity.user.email_verified", serde_json::json!({ "user_id": user.id }));
+        ctx.dev.on_account_event(&verified).await.unwrap();
+    };
+    address(false).await;
+    for caller in &callers {
+        let refused = whoami(&ctx, caller).await.unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "EMAIL_UNVERIFIED"));
+    }
+    address(true).await;
+    for caller in &callers {
+        whoami(&ctx, caller).await.expect("the token works once the address is confirmed");
+    }
+}

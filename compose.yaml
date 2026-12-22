@@ -111,6 +111,8 @@ x-backend: &backend
     <<: *browser-addresses
     TOKULY_CONFIG: /etc/tokuly/tokuly.toml
     TOKULY_ENV: production
+    # Which release this is: the staff console compares it with the published ones.
+    TOKULY_ADMIN_RUNNING_VERSION: ${TOKULY_VERSION:-edge}
     TOKULY_SECRET: ${TOKULY_SECRET:?run tools/init-env.sh first (it writes .env)}
     TOKULY_DATABASE_URL: postgres://tokuly:${POSTGRES_PASSWORD:?run tools/init-env.sh first}@postgres:5432/tokuly
     TOKULY_VALKEY_URL: redis://valkey:6379

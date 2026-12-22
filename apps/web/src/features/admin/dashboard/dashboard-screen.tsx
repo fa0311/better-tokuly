@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { admin, toDate } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
-import { CircleAlert, CircleCheck, RefreshCw } from "lucide-react";
+import { CircleAlert, CircleArrowUp, CircleCheck, RefreshCw } from "lucide-react";
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -63,6 +63,9 @@ function Dashboard() {
           className={cn("flex flex-col gap-4 transition-opacity", stats.isFetching && "opacity-60")}
         >
           {data.mailCaught && <MailCaughtBlock />}
+          {data.newerRelease && (
+            <NewerReleaseBlock running={data.runningVersion} release={data.newerRelease} />
+          )}
           <AlertsBlock source={data.alertSource} alerts={data.alerts} />
           <UsersBlock users={data.users} />
           <SignupsBlock days={data.users?.signupsByDay ?? []} />
@@ -75,6 +78,11 @@ function Dashboard() {
             <QueuesBlock queues={data.queues} />
           </div>
           <StorageBlock storage={data.storage} />
+          {data.runningVersion && (
+            <p className="text-xs text-ink-faint">
+              {t("dashboard.release.running", { version: data.runningVersion })}
+            </p>
+          )}
         </div>
       )}
     </ConsolePage>
@@ -158,6 +166,46 @@ function MailCaughtBlock() {
         <span className="block font-bold">{t("dashboard.mailCaught.title")}</span>
         <span className="block text-ink-soft">{t("dashboard.mailCaught.body")}</span>
       </span>
+    </div>
+  );
+}
+
+/** A newer Tokuly than the one that runs here, with its notes; louder when it fixes a vulnerability. */
+function NewerReleaseBlock({ running, release }: { running: string; release: admin.ServerRelease }) {
+  const { t } = useTranslation("admin");
+  const Icon = release.security ? CircleAlert : CircleArrowUp;
+  return (
+    <div
+      role={release.security ? "alert" : undefined}
+      className={cn(
+        "flex items-start gap-3 rounded-2xl border-2 bg-surface px-4 py-3 text-sm",
+        release.security ? "border-danger" : "border-line",
+      )}
+    >
+      <Icon
+        className={cn("mt-0.5 size-5 shrink-0", release.security ? "text-danger" : "text-brand")}
+        aria-hidden
+      />
+      <div className="min-w-0 flex-1">
+        <p className="font-bold">
+          {t(release.security ? "dashboard.release.security" : "dashboard.release.newer", {
+            version: release.version,
+          })}
+        </p>
+        <p className="text-ink-soft">
+          {t(release.security ? "dashboard.release.securityBody" : "dashboard.release.newerBody", {
+            version: running,
+          })}
+        </p>
+        <a
+          href={release.notesUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-1 inline-block font-bold text-brand hover:underline"
+        >
+          {t("dashboard.release.notes")}
+        </a>
+      </div>
     </div>
   );
 }

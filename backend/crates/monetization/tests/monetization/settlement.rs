@@ -27,6 +27,35 @@ async fn an_unverified_creator_gets_no_payout() {
 }
 
 #[tokio::test]
+async fn a_creator_suspended_since_the_views_gets_no_payout_not_even_later() {
+    let _settlement_tests = settlement_test_lock().await;
+    let (app, monetization) = app().await;
+    let creator = creator(&app).await;
+    let viewer = app.user("viewer").await;
+    let suspended = async |sql: &'static str| {
+        sqlx::query(sql).bind(creator.id).execute(&app.core.db).await.unwrap();
+    };
+    // 50 milli-coins from before the suspension.
+    admit(&monetization, &creator, &viewer, "video").await;
+    monetization.settle_pending().await.unwrap();
+    for _ in 0..20 {
+        admit(&monetization, &creator, &viewer, "video").await;
+    }
+    suspended("UPDATE users SET banned_at = now() WHERE id = $1").await;
+
+    monetization.settle_pending().await.unwrap();
+
+    assert_eq!(earnings(&app, &creator).await, 0);
+    assert_eq!(earning_entries(&app, &creator).await, 0);
+    assert_eq!(settled_count(&app, &creator).await, 21);
+    assert_eq!(carry(&app, &creator, "video").await, 50, "what was earned before stays");
+
+    suspended("UPDATE users SET banned_at = NULL WHERE id = $1").await;
+    monetization.settle_pending().await.unwrap();
+    assert_eq!(earnings(&app, &creator).await, 0);
+}
+
+#[tokio::test]
 async fn a_verified_creator_earns_with_carry_over_between_settlements() {
     let _settlement_tests = settlement_test_lock().await;
     let (app, monetization) = app().await;

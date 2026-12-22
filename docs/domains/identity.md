@@ -100,7 +100,12 @@ beside rotating refresh tokens.
   set that is not the stack's mail catcher or one on the machine itself, so a
   server whose mail reaches nobody never locks anyone out. `on` and `off` say
   it outright. It holds accounts that already exist as well; a bot has no
-  address and is not held. An API token made before the hold keeps working.
+  address and goes by its owner's. API tokens are held with the account: a
+  personal token, a bot's token (by the bot's owner) and what the person
+  authorized are refused with `EMAIL_UNVERIFIED`, an open stream ends at its
+  next check (30 s), their webhooks stay silent and an application they own is
+  suspended for its users. Nothing is revoked: from the confirmation on
+  everything works again.
 - **Several accounts on one device** (main, 裏垢, creator; a limit of five):
   each is added by a full sign-in with `add_account` and keeps its own session;
   the others are parked (`RefreshToken` answers `SWITCH_REQUIRED` for a parked

@@ -64,6 +64,9 @@ git tag -a vX.Y.Z -m "<summary>" <commit> && git push origin vX.Y.Z
 The tag is annotated, and its message is a short English summary of what changed for users: it opens the
 release notes, above GitHub's generated list of changes. `release.yml` refuses a lightweight tag.
 
+A stable release that fixes a vulnerability begins its message with `Security:`. Servers read that mark once a day and
+notify their admins (`backend/crates/admin/src/releases.rs`), so it is never used for anything else and never left out.
+
 ## What a release carries
 
 The server images in the GitHub Container Registry, the self-host kit, and the apps people install: the

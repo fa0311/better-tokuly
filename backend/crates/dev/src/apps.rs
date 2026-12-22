@@ -48,6 +48,7 @@ pub(crate) struct AppRow {
     pub owner_active: bool,
     pub owner_birthdate: Option<chrono::NaiveDate>,
     pub owner_time_zone: String,
+    pub owner_confirmed: bool,
 }
 
 /// `SELECT … FROM` the applications (`p`) as [`AppRow`]s, with their owner (`w`).
@@ -57,7 +58,8 @@ macro_rules! select_apps {
          p.secret_hash, p.secret_hint, p.previous_secret_hash, p.previous_secret_expires_at, p.status, p.disabled_reason, p.created_at, p.updated_at, \
          (SELECT count(*) FROM dev_oauth_consents a WHERE a.client_id = p.id::text) AS user_count, \
          COALESCE(w.banned_at IS NULL AND w.deleted_at IS NULL, false) AS owner_active, \
-         w.birthdate AS owner_birthdate, COALESCE(w.time_zone, 'UTC') AS owner_time_zone \
+         w.birthdate AS owner_birthdate, COALESCE(w.time_zone, 'UTC') AS owner_time_zone, \
+         w.email_verified_at IS NOT NULL AS owner_confirmed \
          FROM dev_apps p LEFT JOIN users w ON w.id = p.owner_id"
     };
 }
@@ -75,10 +77,13 @@ impl AppRow {
 
     /// Whether the application may be used at all: not taken down, and its
     /// owner neither suspended nor gone nor under the minimum age (until that
-    /// birthday). Everything users and clients see treats an application
+    /// birthday) nor held until it confirms its address. Everything users and clients see treats an application
     /// that is not usable as one that does not exist.
     pub(crate) fn is_usable(&self, identity: &Identity) -> bool {
-        self.is_active() && self.owner_active && !identity.too_young(self.owner_birthdate, &self.owner_time_zone)
+        self.is_active()
+            && self.owner_active
+            && !identity.too_young(self.owner_birthdate, &self.owner_time_zone)
+            && !identity.held_for_email(self.owner_confirmed)
     }
 
     fn to_proto(&self) -> App {

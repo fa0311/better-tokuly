@@ -62,6 +62,24 @@ pub struct AdminConfig {
     /// dropped. A person can also turn the reporting off on their device.
     #[arg(long, env = "TOKULY_ADMIN_CLIENT_ERROR_REPORTS", action = clap::ArgAction::Set, default_value_t = true)]
     pub client_error_reports: bool,
+
+    /// Where the published Tokuly releases are listed (GitHub's API format).
+    /// Once a day a worker reads it, and the staff console says when a newer
+    /// version is out; admins are notified of a security release. The request
+    /// says nothing about this server. Not asked while the public address is
+    /// one only this machine or network reaches. Empty: never asked.
+    #[arg(
+        long,
+        env = "TOKULY_ADMIN_RELEASES_URL",
+        default_value = "https://api.github.com/repos/fa0311/better-tokuly/releases"
+    )]
+    pub releases_url: String,
+
+    /// The release that runs here, compared with the published ones. The
+    /// Compose stack passes `TOKULY_VERSION`; a build that is no release
+    /// (`edge`) is shown and never compared.
+    #[arg(long, env = "TOKULY_ADMIN_RUNNING_VERSION", default_value = "")]
+    pub running_version: String,
 }
 
 impl Default for AdminConfig {
@@ -77,6 +95,8 @@ impl Default for AdminConfig {
             storage_usage_interval_minutes: 60,
             alertmanager_url: String::new(),
             client_error_reports: true,
+            releases_url: "https://api.github.com/repos/fa0311/better-tokuly/releases".to_owned(),
+            running_version: String::new(),
         }
     }
 }
@@ -105,11 +125,21 @@ impl AdminConfig {
                 "TOKULY_ADMIN_ALERTMANAGER_URL must be an http or https address"
             );
         }
+        if !self.releases_url.trim().is_empty() {
+            let url = url::Url::parse(self.releases_url.trim())
+                .map_err(|e| anyhow::anyhow!("TOKULY_ADMIN_RELEASES_URL is not a URL: {e}"))?;
+            tokuly_core::egress::check_url(&url, tokuly_core::egress::Policy::default())
+                .map_err(|_| anyhow::anyhow!("TOKULY_ADMIN_RELEASES_URL must be an address on the public internet"))?;
+        }
         Ok(())
     }
 }
 
 impl AdminConfig {
+    /// Settings whose empty value means something (none, off): an empty
+    /// environment variable is that value, not "unset".
+    pub const EMPTY_IS_A_VALUE: &'static [&'static str] = &["releases_url"];
+
     /// The settings the staff console (「サーバー設定」) may change, by
     /// `tokuly.toml` key. Everything else is set in tokuly.toml or the
     /// environment only: addresses, credentials, egress guards, paths,
@@ -142,5 +172,9 @@ mod tests {
         assert!(alerts.validate().is_ok());
         let bad_alerts = AdminConfig { alertmanager_url: "alertmanager:9093".into(), ..Default::default() };
         assert!(bad_alerts.validate().is_err());
+        let no_releases = AdminConfig { releases_url: String::new(), ..Default::default() };
+        assert!(no_releases.validate().is_ok());
+        let bad_releases = AdminConfig { releases_url: "http://169.254.169.254/".into(), ..Default::default() };
+        assert!(bad_releases.validate().is_err());
     }
 }

@@ -113,6 +113,12 @@ so the same failure can be counted in the logs. Anyone may send one, signed in o
 address, the rest dropped without an error. `client_error_reports = false` drops them all; a person turns their own
 off under Settings, Privacy. How to read them: [`monitoring.md`](../operate/monitoring.md).
 
+**A newer release.** `releases.rs` reads the published releases through the egress guard and keeps the newest stable
+one and the newest security release (notes that begin with `Security:`) in `admin_releases`; drafts and pre-releases
+do not count. The comparison with the running version is made here, on read, and nothing about the server goes out
+with the request. `GetServerStats` carries the running version and the newer release. A build that is no release
+(`edge`) is never compared and never notified about. A failed look is logged and waits for the next day.
+
 ## For other domains
 
 ```rust
@@ -169,6 +175,7 @@ Through `outbound::notify`, no actor, Japanese and English.
 | `system.warning` | the warned account | inbox + push | WARN resolution, `UserAdminService.WarnUser` |
 | `system.content_removed` | the content owner | inbox + push | content taken down; path `/notifications` (the content is gone) |
 | `system.report_resolved` | each distinct reporter | inbox only | a case was resolved; collapse `report-resolved:<case>` |
+| `system.security_release` | every active admin | inbox + push | a security release newer than the running version was found, once per release; path `/admin` |
 | `announcement.published` | every active account | inbox + push | an announcement published with `notify_users`; path `/news/<id>`; notify's user-switchable `feed` category |
 
 "Active" for a broadcast: not deleted, not suspended, with a session that is neither revoked nor expired and was
@@ -186,7 +193,8 @@ active within `TOKULY_ANNOUNCEMENT_NOTIFY_ACTIVE_DAYS`.
 - Maintenance timer (every 60 s, first pass at start): lifts suspensions past `expires_at`
   (`expire_due_suspensions`), releases the evidence of cases resolved longer ago than the retention
   (`release_due_evidence`), queues broadcasts of announcements that became visible (`queue_due_broadcasts`; this
-  fires scheduled announcements). Safe with several workers.
+  fires scheduled announcements), looks for a newer release at most once a day (`check_releases_if_due`). Safe with
+  several workers.
 
 ## Registrations
 
@@ -198,5 +206,6 @@ Data exporter `moderation`; role gates `moderator` / `admin`.
 `TOKULY_ANNOUNCEMENT_NOTIFY_*` (broadcast audience and chunk size), `TOKULY_MODERATOR_SANCTIONS_PER_HOUR`,
 `TOKULY_MODERATOR_REVEALS_PER_HOUR`, `TOKULY_MODERATION_EVIDENCE_DAYS`, `TOKULY_ADMIN_ALERTMANAGER_URL` (where the
 dashboard's alerts come from), `TOKULY_ADMIN_STORAGE_USAGE_INTERVAL_MINUTES` (how often storage use is measured),
-`TOKULY_ADMIN_CLIENT_ERROR_REPORTS` (whether errors of the web and the app are taken). Keys, defaults and which are
+`TOKULY_ADMIN_CLIENT_ERROR_REPORTS` (whether errors of the web and the app are taken), `TOKULY_ADMIN_RELEASES_URL`
+(where releases are looked up; empty: never), `TOKULY_ADMIN_RUNNING_VERSION` (what runs here; Compose sets it). Keys, defaults and which are
 console-editable are in `tokuly.example.toml`.
