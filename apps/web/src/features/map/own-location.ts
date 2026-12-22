@@ -2,6 +2,7 @@ import { fromDate, type geo } from "@tokuly/api";
 import {
   finiteOrUndefined,
   type LastReport,
+  liftSharingDefault,
   locationSample,
   nextSequence,
   type OwnPosition,
@@ -221,6 +222,10 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
     writeStored(stopOwedKey(userId), null);
     useLocations.getState().setOwn(null);
     set((state) => ({ choice: "on", asked: true, attempt: state.attempt + 1, stopFailed: false }));
+    // The yes is the consent a minor's account waits for: friends see them from now on.
+    void liftSharingDefault(locationClient()).catch((error: unknown) =>
+      toast.error(errorMessage(error, { namespace: "map" })),
+    );
     if (choice === "on") return;
     // Honest about what this browser can remember: without storage the question comes back.
     if (kept) toast.success(t("sharing.turnedOn"));

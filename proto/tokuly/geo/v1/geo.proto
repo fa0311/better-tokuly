@@ -287,6 +287,11 @@ message GetGhostSettingsResponse {
   GhostSetting everyone = 1;
   // Per-friend overrides keyed by user ID.
   map<string, GhostSetting> overrides = 2;
+  // `everyone` is the default a minor's account starts with (FROZEN without a
+  // position: friends see nothing), not a rule the caller chose. The clients
+  // set PRECISE for everyone when the person turns location sharing on; any
+  // SetGhostMode for everyone replaces it.
+  bool everyone_by_default = 3;
 }
 
 message SetGhostModeRequest {

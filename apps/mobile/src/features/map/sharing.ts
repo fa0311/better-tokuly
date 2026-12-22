@@ -1,6 +1,7 @@
 import { type Api, fromDate, geo } from "@tokuly/api";
 import {
   type LastReport,
+  liftSharingDefault,
   locationSample,
   type OwnPosition,
   reportDecision,
@@ -8,9 +9,11 @@ import {
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { create } from "zustand";
+import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import {
@@ -176,6 +179,12 @@ export async function turnOn(): Promise<void> {
   // Sharing again: a stop the server never heard of is void, and one on its way is not told again.
   await setStopOwed(userId, null);
   await setChoice(userId, "on");
+  // The yes is the consent a minor's account waits for: friends see them from now on.
+  try {
+    await liftSharingDefault(api().service(geo.LocationService));
+  } catch (error) {
+    toast.error(errorMessage(error, { namespace: "map" }));
+  }
 }
 
 /** The second step: "always", so friends keep getting fixes while the app is closed. */

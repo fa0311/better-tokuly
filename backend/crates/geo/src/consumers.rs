@@ -2,7 +2,7 @@
 //! handler is idempotent: events are delivered at least once.
 use chrono::{DateTime, Utc};
 use tokuly_core::{events::Event, geoindex, prelude::*};
-use tokuly_identity::maintenance::UserRef;
+use tokuly_identity::maintenance::{BirthdateGiven, UserCreated, UserRef};
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, geo::geo_event::Event as Push, media::AssetPurpose};
 use tokuly_social::events::{BlockChanged, BumpCreated, FriendAccepted, FriendRemoved};
@@ -20,6 +20,8 @@ pub(crate) const USER_UNBANNED: &str = "identity.user.unbanned";
 pub(crate) const USER_UPDATED: &str = "identity.user.updated";
 pub(crate) const PRIVACY_CHANGED: &str = "identity.user.privacy_changed";
 pub(crate) const STATUS_CHANGED: &str = "identity.user.status_changed";
+pub(crate) const USER_CREATED: &str = "identity.user.created";
+pub(crate) const BIRTHDATE_GIVEN: &str = "identity.user.birthdate_given";
 pub(crate) const FRIEND_ACCEPTED: &str = tokuly_social::events::FRIEND_ACCEPTED;
 pub(crate) const FRIEND_REMOVED: &str = tokuly_social::events::FRIEND_REMOVED;
 pub(crate) const USER_BLOCKED: &str = tokuly_social::events::USER_BLOCKED;
@@ -38,6 +40,8 @@ pub(crate) const TOPICS: &[&str] = &[
     USER_UPDATED,
     PRIVACY_CHANGED,
     STATUS_CHANGED,
+    USER_CREATED,
+    BIRTHDATE_GIVEN,
     FRIEND_ACCEPTED,
     FRIEND_REMOVED,
     USER_BLOCKED,
@@ -78,6 +82,15 @@ impl Geo {
             USER_UNBANNED => self.unhide_user(event.data::<UserRef>()?.user_id).await,
             STATUS_CHANGED | USER_UPDATED => self.user_changed(event.data::<UserRef>()?.user_id).await,
             PRIVACY_CHANGED => self.privacy_changed(event.data::<UserRef>()?.user_id).await,
+            // The defaults by the age group on the day the birthdate is known.
+            USER_CREATED => {
+                let created: UserCreated = event.data()?;
+                self.apply_age_defaults(created.user_id, created.minor).await
+            }
+            BIRTHDATE_GIVEN => {
+                let given: BirthdateGiven = event.data()?;
+                self.apply_age_defaults(given.user_id, given.minor).await
+            }
             FRIEND_ACCEPTED => {
                 let accepted: FriendAccepted = event.data()?;
                 self.became_friends(accepted.user_id, accepted.friend_id).await
