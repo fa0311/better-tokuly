@@ -618,3 +618,28 @@ async fn adding_and_removing_items_in_a_loop_is_rate_limited() {
     assert_eq!(reason, "RATE_LIMITED");
     assert!(round >= 30, "normal use is not limited (stopped at round {round})");
 }
+
+#[tokio::test]
+async fn under_sixteen_a_public_playlist_is_kept_unlisted() {
+    let ctx = start().await;
+    let owner = ctx.app.user("owner14").await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '14 years' WHERE id = $1")
+        .bind(owner.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let list = create(&ctx, &owner, "おすすめ", Visibility::VISIBILITY_PUBLIC).await;
+    assert_eq!(list.visibility, Visibility::VISIBILITY_UNLISTED, "listed nowhere, silently");
+    let request = UpdatePlaylistRequest {
+        playlist_id: list.id.clone(),
+        visibility: Some(Visibility::VISIBILITY_PUBLIC.into()),
+        ..Default::default()
+    };
+    let updated: UpdatePlaylistResponse = ctx.call(PLAYLISTS, "UpdatePlaylist", Some(&owner), &request).await.unwrap();
+    assert_eq!(updated.playlist.as_option().unwrap().visibility, Visibility::VISIBILITY_UNLISTED);
+    let adult = ctx.app.user("adult").await;
+    assert_eq!(
+        create(&ctx, &adult, "公開", Visibility::VISIBILITY_PUBLIC).await.visibility,
+        Visibility::VISIBILITY_PUBLIC
+    );
+}

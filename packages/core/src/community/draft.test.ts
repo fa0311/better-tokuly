@@ -1,6 +1,12 @@
 import { community } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { draftFields, draftProblems, draftTags, emptyDraft } from "./draft";
+import {
+  draftFields,
+  draftProblems,
+  draftTags,
+  emptyDraft,
+  offeredCommunityVisibilities,
+} from "./draft";
 
 describe("a community draft", () => {
   it("becomes the request's fields, the school only for a school or a club", () => {
@@ -34,5 +40,13 @@ describe("a community draft", () => {
         tags: Array.from({ length: 11 }, (_, i) => `#t${i}`).join(" "),
       }).tags,
     ).toBe("TOO_MANY_TAGS");
+  });
+
+  it("under 16 is hidden and offers nothing wider", () => {
+    const V = community.CommunityVisibility;
+    expect(emptyDraft(true).visibility).toBe(V.HIDDEN);
+    expect(offeredCommunityVisibilities(true)).toEqual([V.HIDDEN]);
+    expect(emptyDraft().visibility).toBe(V.PUBLIC);
+    expect(offeredCommunityVisibilities(false)).toEqual([V.PUBLIC, V.RESTRICTED, V.HIDDEN]);
   });
 });

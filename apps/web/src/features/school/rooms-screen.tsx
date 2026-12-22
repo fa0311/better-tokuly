@@ -26,6 +26,7 @@ import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { roomClient, toastError } from "./api";
 import { Block, RowsSkeleton, SchoolPage, Segmented, useNow } from "./parts";
 import { setActiveSession } from "./session-store";
@@ -180,6 +181,9 @@ export function RoomFormFields({
   onChange(form: RoomForm): void;
 }) {
   const { t } = useTranslation("school");
+  // Under 16 a room is not opened to everyone (the server keeps it for friends); what it is now stays shown.
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const offerPublic = !limited || form.audience === school.RoomAudience.PUBLIC;
   return (
     <>
       <TextField
@@ -198,7 +202,9 @@ export function RoomFormFields({
           onChange={(audience) => onChange({ ...form, audience })}
           options={[
             { value: school.RoomAudience.FRIENDS, label: t("rooms.audience.friends") },
-            { value: school.RoomAudience.PUBLIC, label: t("rooms.audience.public") },
+            ...(offerPublic
+              ? [{ value: school.RoomAudience.PUBLIC, label: t("rooms.audience.public") }]
+              : []),
             { value: school.RoomAudience.INVITED, label: t("rooms.audience.invited") },
           ]}
         />

@@ -16,7 +16,7 @@ School life: a shared timetable, a study timer with rankings and rooms, exams an
 - Study sessions: a stopwatch or pomodoro timer per subject, daily and weekly totals, a goal and streak, a heatmap,
   "勉強中" shown to friends, a weekly ranking among friends.
 - Study rooms (もくもく部屋): a shared timer everyone in the room follows, presence, cheers and reactions; public or
-  friends-only. A room's members are the active sessions pointing at it, so presence and counted time are one fact.
+  friends-only (under 16, and without a birthdate, a public room is opened for friends, `reach::may_post_publicly`). A room's members are the active sessions pointing at it, so presence and counted time are one fact.
 - Exams and assignments: exam periods with countdowns ("テスト期間" on the profile), assignments with due dates and
   reminders.
 

@@ -297,7 +297,7 @@ macro_rules! thread_columns {
         "t.id, t.short_id, t.community_id, t.channel_id, t.author_id, t.anonymous, t.title, t.body, t.mentions, t.images, \
          t.asset_ids, t.stamp_id, t.tags, t.pinned_at, t.locked_at, t.announcement, t.announced_at, t.state, \
          t.hidden_reason, t.reviewed_at, t.reply_count, t.like_count, t.comment_count, \
-         t.hot_score, t.last_activity_at, t.edited_at, t.edit_count, t.deleted_at, t.created_at"
+         t.hot_score, t.last_activity_at, t.edited_at, t.edit_count, t.deleted_at, t.created_at, t.listed"
     };
 }
 pub(crate) use thread_columns;
@@ -333,6 +333,9 @@ pub struct ThreadRow {
     pub edit_count: i32,
     pub deleted_at: Option<Time>,
     pub created_at: Time,
+    /// Listed for everyone (search) when the community is public: false for
+    /// a thread whose author was under 16 when posting it.
+    pub listed: bool,
 }
 
 impl ThreadRow {

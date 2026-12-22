@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { Tabs } from "#/components/tabs";
 import { Field, TextField } from "#/components/text-field";
+import { useMe } from "#/features/session/store";
 import { NS } from "./data";
 
 const AUDIENCES = {
@@ -28,6 +29,8 @@ export function RoomFormFields({
   const { t } = useTranslation(NS);
   const audience = audienceKey(form.audience);
   const mode = form.mode === school.StudyMode.STOPWATCH ? "stopwatch" : "pomodoro";
+  // Under 16 a room is not opened to everyone (the server keeps it for friends); what it is now stays shown.
+  const offerPublic = !useMe()?.publicPostingLimited || audience === "public";
   return (
     <>
       <TextField
@@ -45,7 +48,9 @@ export function RoomFormFields({
           onChange={(key) => onChange({ ...form, audience: AUDIENCES[key] })}
           items={[
             { value: "friends", label: t("rooms.audience.friends") },
-            { value: "public", label: t("rooms.audience.public") },
+            ...(offerPublic
+              ? [{ value: "public" as const, label: t("rooms.audience.public") }]
+              : []),
             { value: "invited", label: t("rooms.audience.invited") },
           ]}
         />

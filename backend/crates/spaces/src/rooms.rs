@@ -225,6 +225,17 @@ fn audience_of(value: buffa::EnumValue<pb::SpaceAudience>) -> AppResult<i16> {
 }
 
 impl Spaces {
+    /// The audience a host's room is stored with. Under 16 (the reach
+    /// policy, `tokuly_social::reach::may_post_publicly`) nothing they host
+    /// is open to everyone or listed: a public room is stored for friends,
+    /// silently, as notes are.
+    async fn settled_audience(&self, host_id: Uuid, audience: i16) -> AppResult<i16> {
+        if audience == audience::PUBLIC && !tokuly_social::reach::may_post_publicly(&self.core, host_id).await? {
+            return Ok(audience::FRIENDS);
+        }
+        Ok(audience)
+    }
+
     /// A room that exists as far as its users are concerned: one its host
     /// deleted is gone.
     pub(crate) async fn find_space(&self, space_id: Uuid) -> AppResult<Option<SpaceRow>> {
@@ -354,7 +365,7 @@ impl Spaces {
         let title = rules::title(&request.title)?;
         let tags = rules::tags(&request.tags)?;
         let language = rules::language(&request.language)?;
-        let audience = audience_of(request.audience)?;
+        let audience = self.settled_audience(user_id, audience_of(request.audience)?).await?;
         let scheduled_at = match request.scheduled_at.as_option() {
             Some(at) => Some(rules::schedule(from_ts(at), now(), self.cfg.max_schedule_days)?),
             None => None,
@@ -484,7 +495,10 @@ impl Spaces {
         let title = request.title.as_deref().map(rules::title).transpose()?;
         let tags = request.set_tags.then(|| rules::tags(&request.tags)).transpose()?;
         let language = request.language.as_deref().map(rules::language).transpose()?;
-        let audience = request.audience.map(audience_of).transpose()?;
+        let audience = match request.audience.map(audience_of).transpose()? {
+            Some(audience) => Some(self.settled_audience(user_id, audience).await?),
+            None => None,
+        };
         let scheduled_at = match request.scheduled_at.as_option() {
             Some(at) => Some(rules::schedule(from_ts(at), now(), self.cfg.max_schedule_days)?),
             None => None,

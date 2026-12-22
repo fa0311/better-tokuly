@@ -57,7 +57,12 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const config = useSpacesConfig().data;
-  const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
+  const me = useMe();
+  const zone = me?.timeZone || DEFAULT_TIME_ZONE;
+  // Under 16 a room is not opened to everyone (the server keeps it for friends).
+  const choices = me?.publicPostingLimited
+    ? CHOICES.filter((choice) => choice.audience !== spaces.SpaceAudience.PUBLIC)
+    : CHOICES;
   const [mode, setMode] = useState(initialMode);
   const [title, setTitle] = useState("");
   const [tags, setTags] = useState("");
@@ -142,7 +147,7 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
       <View className="gap-2">
         <Text className="text-sm font-black text-ink">{t("form.audience")}</Text>
         <View className="flex-row gap-2">
-          {CHOICES.map((choice) => {
+          {choices.map((choice) => {
             const chosen = audience === choice.audience;
             return (
               <Pressable

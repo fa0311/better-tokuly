@@ -12,7 +12,10 @@ community's own safety tools. Discovery by category, tag, trend, and from friend
 ## Behaviour
 
 - **Visibility.** Public: anyone reads and joins. Restricted: anyone sees the front page; joining takes the staff's
-  approval or an invite (link, QR, code). Hidden: exists only for its members; invite only.
+  approval or an invite (link, QR, code). Hidden: exists only for its members; invite only. Under 16 (and without a
+  birthdate, `reach::may_post_publicly`) an owner's community is stored hidden, on creation and on every edit; a
+  community opened before keeps its visibility until edited. A thread posted under 16 carries `listed = false`,
+  decided at posting and never recomputed, and stays out of search even in a public community.
 - **Roles.** Owner, admin, moderator, member. Who may do what is one table in `crates/community/src/permissions.rs`;
   a member only ever acts on members of a lower role. Responses with a `viewer` block tell the client what the caller
   may do.
@@ -146,8 +149,8 @@ Emitted:
 
 Requests to the generic domains:
 
-- `search.changed` — kind `community` for communities that are not hidden; kind `thread` for visible threads of
-  **public** communities (`owner_id` unset for anonymous threads). A visibility change re-indexes or removes the
+- `search.changed` — kind `community` for communities that are not hidden; kind `thread` for visible, listed threads
+  of **public** communities (`owner_id` unset for anonymous threads). A visibility change re-indexes or removes the
   threads (job `community.sweep`).
 - `activity.recorded` — `community.created`; `community.joined` and `community.event_attended` (both private).
 

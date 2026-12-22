@@ -566,3 +566,37 @@ async fn a_community_cannot_take_a_reserved_look_alike_or_a_held_handle() {
         UpdateCommunityRequest { community_id: community.id.clone(), handle: Some(given_up), ..Default::default() };
     assert_eq!(ctx.reason(SVC, "UpdateCommunity", Some(&owner), &rename).await, "HANDLE_TAKEN");
 }
+
+#[tokio::test]
+async fn under_sixteen_nothing_posted_in_a_community_is_listed() {
+    let ctx = start().await;
+    let (child, adult) = (ctx.app.user("Child").await, ctx.app.user("Adult").await);
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '14 years' WHERE id = $1")
+        .bind(child.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // A community of a 13–15 account is stored hidden: for its members, listed nowhere.
+    for asked in
+        [CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC, CommunityVisibility::COMMUNITY_VISIBILITY_RESTRICTED]
+    {
+        let own = ctx.try_create(&child, &ctx.new_community(asked)).await.unwrap();
+        assert_eq!(own.visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN, "{asked:?}");
+        let update = UpdateCommunityRequest {
+            community_id: own.id.clone(),
+            visibility: Some(CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC.into()),
+            ..Default::default()
+        };
+        let updated: UpdateCommunityResponse = ctx.call(SVC, "UpdateCommunity", Some(&child), &update).await.unwrap();
+        assert_eq!(updated.community.as_option().unwrap().visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN);
+    }
+    // In an adult's public community their thread is read there but kept out of search.
+    let community = ctx.public(&adult).await;
+    ctx.join(&child, &community).await;
+    let general = ctx.general(&child, &community).await;
+    let thread = ctx.thread(&child, &general, "はじめまして", "よろしく").await;
+    assert!(ctx.search_changes("thread", &thread.id).await.last().unwrap()["doc"].is_null());
+    let general = ctx.general(&adult, &community).await;
+    let listed = ctx.thread(&adult, &general, "おしらせ", "ようこそ").await;
+    assert!(!ctx.search_changes("thread", &listed.id).await.last().unwrap()["doc"].is_null());
+}

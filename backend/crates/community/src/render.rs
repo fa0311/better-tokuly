@@ -425,6 +425,7 @@ mod tests {
             edit_count: 0,
             deleted_at: None,
             created_at: now(),
+            listed: true,
         }
     }
 

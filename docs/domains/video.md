@@ -49,7 +49,9 @@ that `live` and `shorts` build on.
   reference parser, `@tokuly/core/video` `parseCues`), both into the same
   `CueNode` tree; any other tag is dropped and its text kept. Both start on
   the language chosen last on the device or browser, else the default track.
-- Playlists are public, unlisted or private. Watch later, liked videos and
+- Playlists are public, unlisted or private (under 16, and without a birthdate, a
+  public playlist is kept unlisted, on creation and on every edit; playlists have no
+  followers audience, `reach::may_post_publicly`). Watch later, liked videos and
   watch history are built-in lists; history can be paused and cleared.
 - Watch parties: host-controlled synchronized playback with party chat, a
   seat limit and guests by link. A party ends when its video's audience
