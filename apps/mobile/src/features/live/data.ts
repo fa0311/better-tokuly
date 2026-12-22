@@ -18,6 +18,7 @@ export const clipClient = () => api().service(live.ClipService);
 export const giftClient = () => api().service(live.LiveGiftService);
 const friendClient = () => api().service(social.FriendService);
 export const analyticsClient = () => api().service(live.LiveAnalyticsService);
+export const overlayClient = () => api().service(live.OverlayService);
 const walletClient = () => api().service(wallet.WalletService);
 
 /** Who helps moderate a channel's chats. */

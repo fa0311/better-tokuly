@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { live } from "@tokuly/api";
 
 /**
@@ -47,4 +47,35 @@ export function overlaySettings(overlay: live.Overlay): live.OverlaySettings {
 export function boundedNumber(text: string, min: number, max: number): number {
   const value = Number.parseInt(text, 10);
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : 0;
+}
+
+/**
+ * A widget as it would look if it were saved, for `/overlay/preview`: the page that draws a widget
+ * with made-up content. The app shows that page in a web view and hands it what the form holds by
+ * putting `encodeOverlayDraft` on the page's window and firing the event of the same name.
+ */
+export interface OverlayDraft {
+  /** The style's CSS and the streamer's own, in that order. */
+  css: string;
+  settings: live.OverlaySettings;
+}
+
+/** The property of `window` that holds the draft, and the event that says it changed. */
+export const OVERLAY_DRAFT = "tokulyOverlayDraft";
+
+export const encodeOverlayDraft = ({ css, settings }: OverlayDraft): string =>
+  JSON.stringify({ css, settings: toJsonString(live.OverlaySettingsSchema, settings) });
+
+/** The draft in what the page was given; `null` when there is none, or none that can be read. */
+export function decodeOverlayDraft(encoded: unknown): OverlayDraft | null {
+  if (typeof encoded !== "string") return null;
+  try {
+    const { css, settings } = JSON.parse(encoded) as { css: unknown; settings: string };
+    return {
+      css: typeof css === "string" ? css : "",
+      settings: fromJsonString(live.OverlaySettingsSchema, settings, { ignoreUnknownFields: true }),
+    };
+  } catch {
+    return null;
+  }
 }

@@ -315,6 +315,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/live.gifts.tsx": member(),
     "_app/live.clips.new.tsx": owner({ search: (w) => `video=${w.video.video}` }),
     "_app/clip.$clipId.tsx": member({ params: (w) => ({ clipId: w.live.clip }) }),
+    // Draws only what the app hands it: blank by itself.
+    "overlay.preview.tsx": guest(),
     "overlay.$token.tsx": guest({ params: (w) => ({ token: w.live.overlayToken }) }),
     "embed.watch.$videoId.tsx": guest({
       params: (w) => ({ videoId: w.video.videoShortId }),

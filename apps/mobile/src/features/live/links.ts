@@ -5,8 +5,8 @@ import type { LinkTarget } from "#/seams/links";
  * The live list and every stream (`/live/<id>`, its UUID or short ID: a
  * `live.reminder` push, a friend going live, a shared link) open here, and
  * so do the gift history, the clip editor (`/live/clips/new`), a clip (`/clip/<id>`) and the
- * streamer's studio: its home, the new-stream form, the chat moderation, a stream's control
- * room, its form and its report. The overlays under `/studio/live` open on the web, signed in.
+ * streamer's studio: its home, the new-stream form, the OBS widgets, the chat moderation, a
+ * stream's control room, its form and its report.
  */
 export default [
   { path: /^\/live\/?$/, screen: () => "/live" },
@@ -16,6 +16,7 @@ export default [
   { path: /^\/studio\/live\/?$/, screen: () => "/studio/live" },
   { path: /^\/studio\/live\/new\/?$/, screen: () => "/studio/live/new" },
   { path: /^\/studio\/live\/moderation\/?$/, screen: () => "/studio/live/moderation" },
+  { path: /^\/studio\/live\/overlays\/?$/, screen: () => "/studio/live/overlays" },
   {
     path: /^\/studio\/live\/(?!(?:new|overlays|moderation)$)([^/]+)\/?$/,
     screen: (match) => `/studio/live/${match[1]}`,

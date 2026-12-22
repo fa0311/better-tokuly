@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { identity, live, toMillis } from "@tokuly/api";
 import {
   appointModerator,
@@ -20,48 +20,13 @@ import { LoadMore } from "#/components/load-more";
 import { LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { type Account, currentAccount } from "#/features/session/account";
-import { asAccount } from "#/features/session/as-account";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useBannedWords, useModerators, useRaidSettings, useRestrictions } from "../data";
 import { formatMoment } from "../parts";
 import { NoChannel } from "./parts";
-
-const fail = (error: unknown) => {
-  toast.error(errorMessage(error, { namespace: "live" }));
-};
-
-/**
- * One kind of change to a channel's moderation, as the account that tapped. It is sent now or
- * refused: offline it fails and says so, since a dismissal or a ban lifted that waits for the
- * network would be sent whenever it is back. Changes of one kind (`scope`) go out one after another,
- * so two taps never write over each other. `done` is only called for the account still here.
- */
-function useWrite<Asked, Answer>(
-  scope: string,
-  send: (account: Account, asked: Asked) => Promise<Answer>,
-  done: (answer: Exclude<Answer, undefined>, asked: Asked) => void,
-) {
-  const { mutate, isPending, variables } = useMutation({
-    scope: { id: scope },
-    networkMode: "always",
-    mutationFn: ({ asked, owner }: { asked: Asked; owner: Account | null }) =>
-      asAccount((account) => send(account, asked), owner),
-    onSuccess: (answer, { asked }) => {
-      if (answer !== undefined) done(answer as Exclude<Answer, undefined>, asked);
-    },
-    onError: fail,
-  });
-  return {
-    write: (asked: Asked) => mutate({ asked, owner: currentAccount() }),
-    isPending,
-    /** What is being written now. */
-    asked: isPending ? variables.asked : undefined,
-  };
-}
+import { useWrite } from "./write";
 
 /** `/studio/live/moderation`: a channel's moderators, timeouts and bans, banned words and whose raids it takes. */
 export function ModerationScreen() {
