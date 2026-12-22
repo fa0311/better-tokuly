@@ -107,10 +107,10 @@ pathDefaults:
   overridePublisher: yes
 
   # Everything published is recorded as fragmented MP4 into the directory the
-  # Tokuly worker shares (TOKULY_LIVE_RECORDINGS_DIR): one folder per stream,
+  # Tokuly backend shares (TOKULY_LIVE_RECORDINGS_DIR): one folder per stream,
   # one file per segment, named after the moment the segment starts (Unix
-  # seconds and microseconds). The worker builds archives and clips from
-  # these files and deletes them; MediaMTX itself never does.
+  # seconds and microseconds). `tokuly media` builds archives and clips from
+  # these files, the worker deletes them; MediaMTX itself never does.
   record: yes
   recordPath: /recordings/%path/%s-%f
   recordFormat: fmp4

@@ -200,13 +200,15 @@ impl Identity {
                  (localhost works); set TOKULY_PUBLIC_URL to a domain to enable them"
             );
         }
-        Ok(Self(Arc::new(IdentityInner {
+        let identity = Self(Arc::new(IdentityInner {
             core,
             cfg,
             webauthn,
             extensions: RwLock::new(Vec::new()),
             link_hosts: parking_lot::Mutex::new(HashMap::new()),
-        })))
+        }));
+        identity.register_jobs();
+        Ok(identity)
     }
 
     /// Whether passkeys can be registered and used on this server.

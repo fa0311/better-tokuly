@@ -23,6 +23,7 @@ use sha2::Sha256;
 use tokuly_core::{
     egress::{self, is_public},
     events,
+    jobs::JobKind,
     keys::secure_eq,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
@@ -35,7 +36,7 @@ use crate::{
     webhooks::{PING, WEBHOOK_COLUMNS, WebhookRow},
 };
 
-pub const DELIVER_JOB: &str = "dev.webhook.deliver";
+pub const DELIVER_JOB: JobKind = JobKind::worker("dev.webhook.deliver");
 /// The signature header of every delivery.
 pub const SIGNATURE_HEADER: &str = "tokuly-signature";
 /// How much of an endpoint's answer is kept in the log.

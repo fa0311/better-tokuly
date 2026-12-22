@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The previous release's backend keeps working on this checkout's schema, as it has
-# to while the API and the workers are replaced one after the other (backend/README.md,
+# to while the backend's processes are replaced one after the other (backend/README.md,
 # "After a release"). Next to a Compose stack of this checkout's images (CI only: it
 # empties the stack), twice:
 #
@@ -8,7 +8,8 @@
 #   - the previous release's demo data (tools/ci/demo-data.sh), migrated by this
 #     checkout's image: a migration that fails on existing rows fails here;
 #
-# then the previous release's api, realtime and worker take over and
+# then the previous release's processes take over (the worker did the media jobs in a release
+# without `tokuly media`) and
 # tools/ci/smoke.sh runs. The previous release is the highest stable tag not on
 # this commit; without one there is nothing to check and it says so.
 #
@@ -29,10 +30,14 @@ TOKULY_IMAGES="$IMAGES" TOKULY_VERSION=previous tools/ci/use-images.sh backend="
 
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
+roles=(api realtime worker)
+if docker run --rm --entrypoint tokuly "$IMAGES/backend:previous" media --help >/dev/null 2>&1; then roles+=(media); fi
+
 # This checkout's migration has run; the previous release's backend replaces this one's.
 previous_backend_smoke() {
-  echo "== $release's api, realtime and worker"
-  TOKULY_VERSION=previous docker compose up -d --no-deps --wait --wait-timeout 300 api realtime worker
+  echo "== $release's ${roles[*]}"
+  docker compose stop media
+  TOKULY_VERSION=previous docker compose up -d --no-deps --wait --wait-timeout 300 "${roles[@]}"
   tools/ci/smoke.sh "$ORIGIN"
 }
 

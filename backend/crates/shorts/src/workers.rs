@@ -78,6 +78,31 @@ const ANNOUNCE_STARTED: Uuid = Uuid::nil();
 const ANNOUNCE_FINISHED: Uuid = Uuid::max();
 
 impl Shorts {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let shorts = self.clone();
+        let options = JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 };
+        self.core.jobs.handle(JOB_ANNOUNCE, options, move |job: AnnounceJob| {
+            let shorts = shorts.clone();
+            async move { shorts.announce(job).await.map(|_| ()) }
+        });
+
+        let shorts = self.clone();
+        // Cutting a frame downloads the upload and runs ffmpeg.
+        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 4 };
+        self.core.jobs.handle(JOB_COVER, options, move |job: CoverJob| {
+            let shorts = shorts.clone();
+            async move { shorts.cut_cover(job).await }
+        });
+
+        let shorts = self.clone();
+        let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 5 };
+        self.core.jobs.handle(JOB_REINDEX, options, move |job: ReindexJob| {
+            let shorts = shorts.clone();
+            async move { shorts.reindex(job).await }
+        });
+    }
+
     /// Starts the workers listed in the module documentation. Call once, in
     /// worker processes.
     pub fn spawn_workers(&self) {
@@ -116,49 +141,6 @@ impl Shorts {
                 },
             )
             .await;
-        });
-
-        let shorts = self.clone();
-        tokio::spawn(async move {
-            let handler = shorts.clone();
-            let options = JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 };
-            shorts
-                .core
-                .jobs
-                .run(JOB_ANNOUNCE, options, shorts.core.shutdown.clone(), move |job: AnnounceJob| {
-                    let shorts = handler.clone();
-                    async move { shorts.announce(job).await.map(|_| ()) }
-                })
-                .await;
-        });
-
-        let shorts = self.clone();
-        tokio::spawn(async move {
-            let handler = shorts.clone();
-            // Cutting a frame downloads the upload and runs ffmpeg.
-            let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 4 };
-            shorts
-                .core
-                .jobs
-                .run(JOB_COVER, options, shorts.core.shutdown.clone(), move |job: CoverJob| {
-                    let shorts = handler.clone();
-                    async move { shorts.cut_cover(job).await }
-                })
-                .await;
-        });
-
-        let shorts = self.clone();
-        tokio::spawn(async move {
-            let handler = shorts.clone();
-            let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 5 };
-            shorts
-                .core
-                .jobs
-                .run(JOB_REINDEX, options, shorts.core.shutdown.clone(), move |job: ReindexJob| {
-                    let shorts = handler.clone();
-                    async move { shorts.reindex(job).await }
-                })
-                .await;
         });
 
         let shorts = self.clone();

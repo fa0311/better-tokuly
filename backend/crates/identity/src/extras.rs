@@ -29,7 +29,7 @@ use std::time::Duration;
 use chrono::{DateTime, Datelike as _, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
-use tokuly_core::{db, events, prelude::*};
+use tokuly_core::{db, events, jobs::JobKind, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{
     common::{AudienceRef, LocalizedText, Visibility},
@@ -44,7 +44,7 @@ use crate::{Identity, maintenance::UserRef};
 const LONG_BIO_MAX: usize = 2000;
 
 /// Job that checks an account's links for a link back.
-pub const LINK_CHECK_JOB: &str = "identity.profile.links";
+pub const LINK_CHECK_JOB: JobKind = JobKind::worker("identity.profile.links");
 
 /// How close a viewer is to an owner, as the social graph says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

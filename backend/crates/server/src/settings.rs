@@ -66,11 +66,13 @@ impl Default for ApiConfig {
     }
 }
 
-/// Settings of the worker process.
+/// Settings of the processes that work in the background (`tokuly worker`, `tokuly media`).
 #[derive(Args, Clone, Debug)]
 pub struct WorkerConfig {
-    /// Address of the worker's health endpoint (`/healthz`: the outbox
-    /// relay is running), for the container health check.
+    /// Address of the health endpoint of `tokuly worker` (`/healthz`: the
+    /// outbox relay is running) and of `tokuly media` (it takes its jobs),
+    /// for the container health check. Two of them on one machine outside
+    /// containers need an address each.
     #[arg(
         long = "worker-health-listen",
         id = "worker_health_listen",
@@ -100,7 +102,10 @@ impl ApiConfig {
     }
 }
 
-const ALL: &[Process] = &[Process::Api, Process::Realtime, Process::Worker];
+const ALL: &[Process] = &[Process::Api, Process::Realtime, Process::Worker, Process::Media];
+
+/// The sections of the domains whose jobs the media role does.
+const WITH_MEDIA: &[Process] = &[Process::Api, Process::Worker, Process::Media];
 
 /// The AI provider settings, which the staff console edits on its own
 /// screen (with the environment as initial values).
@@ -153,7 +158,7 @@ pub fn sections() -> Vec<SectionSpec> {
             .empty_is_value(Config::EMPTY_IS_A_VALUE)
             .check(check!(Config)),
         SectionSpec::new("api", ApiConfig::augment_args).processes(&[Process::Api]),
-        SectionSpec::new("worker", WorkerConfig::augment_args).processes(&[Process::Worker]),
+        SectionSpec::new("worker", WorkerConfig::augment_args).processes(&[Process::Worker, Process::Media]),
         SectionSpec::new("realtime", RealtimeConfig::augment_args)
             .env_prefix("RT")
             .processes(&[Process::Realtime])
@@ -162,6 +167,7 @@ pub fn sections() -> Vec<SectionSpec> {
             .check(check!(RealtimeConfig)),
         SectionSpec::new("identity", IdentityConfig::augment_args).editable(IdentityConfig::CONSOLE_EDITABLE),
         SectionSpec::new("media", MediaConfig::augment_args)
+            .processes(WITH_MEDIA)
             .editable(MediaConfig::CONSOLE_EDITABLE)
             .live(MEDIA_LIVE)
             .check(check!(MediaConfig)),
@@ -214,9 +220,11 @@ pub fn sections() -> Vec<SectionSpec> {
             .editable(QuestConfig::CONSOLE_EDITABLE)
             .check(check!(QuestConfig)),
         SectionSpec::new("live", LiveConfig::augment_args)
+            .processes(WITH_MEDIA)
             .editable(LiveConfig::CONSOLE_EDITABLE)
             .check(check!(LiveConfig)),
         SectionSpec::new("shorts", ShortsConfig::augment_args)
+            .processes(WITH_MEDIA)
             .editable(ShortsConfig::CONSOLE_EDITABLE)
             .check(check!(ShortsConfig)),
         SectionSpec::new("spaces", SpacesConfig::augment_args)

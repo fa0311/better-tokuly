@@ -38,6 +38,7 @@ async fn documents_published_by_other_domains_become_searchable_through_the_work
 
     // What a worker process runs.
     ctx.search.spawn_workers();
+    ctx.app.core.start_jobs(tokuly_core::jobs::JOB_ROLES);
     tokio::spawn(tokuly_core::events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
 
     // Another domain publishes a document inside its own transaction.

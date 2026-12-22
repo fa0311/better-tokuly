@@ -16,6 +16,7 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
     events,
+    jobs::JobKind,
     outbound::{self, SearchDoc},
     prelude::*,
 };
@@ -55,13 +56,13 @@ pub const MAX_PINNED: i64 = 5;
 const IDEMPOTENCY_WINDOW: Duration = Duration::from_secs(600);
 
 /// Name of the background job that fetches a note's link preview.
-pub const JOB_LINK_PREVIEW: &str = "notes.link_preview";
+pub const JOB_LINK_PREVIEW: JobKind = JobKind::worker("notes.link_preview");
 /// Name of the background job that puts a new note into the antennas it matches.
-pub const JOB_ANTENNA_MATCH: &str = "notes.antenna_match";
+pub const JOB_ANTENNA_MATCH: JobKind = JobKind::worker("notes.antenna_match");
 
 /// Name of the background job that tells followers who turned on post
 /// notifications (tokuly.social.v1 notify level ALL) about a new note.
-pub const JOB_POST_NOTIFY: &str = "notes.post_notify";
+pub const JOB_POST_NOTIFY: JobKind = JobKind::worker("notes.post_notify");
 
 /// Payload of [`JOB_POST_NOTIFY`].
 #[derive(Debug, Clone, Serialize, Deserialize)]

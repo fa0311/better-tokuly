@@ -32,6 +32,7 @@ async fn workers_run_the_pipeline_the_event_consumer_and_the_housekeeping() {
     let ctx = start().await;
     let core = &ctx.app.core;
     ctx.geo.spawn_workers();
+    core.start_jobs(tokuly_core::jobs::JOB_ROLES);
     // The worker process also runs the relay that moves outbox rows to the event stream.
     tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
     let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);

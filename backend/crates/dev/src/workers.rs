@@ -13,6 +13,21 @@ const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 const HOUSEKEEPING_INTERVAL: Duration = Duration::from_secs(3600);
 
 impl Dev {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let dev = self.clone();
+        // The lease outlasts the slowest attempt: a connect and a full timeout.
+        let options = JobOptions {
+            concurrency: 16,
+            lease: dev.cfg.webhook_timeout() * 2 + Duration::from_secs(30),
+            max_deliver: 3,
+        };
+        self.core.jobs.handle(DELIVER_JOB, options, move |job: DeliverJob| {
+            let dev = dev.clone();
+            async move { dev.deliver(job.delivery_id).await.map(|_| ()) }
+        });
+    }
+
     /// Starts the event consumers (webhook fan-out; account bans, deletions,
     /// takedowns and bot hand-overs), the delivery job, the retry sweep and housekeeping.
     pub fn spawn_workers(&self) {
@@ -44,24 +59,6 @@ impl Dev {
                 },
             )
             .await;
-        });
-
-        let dev = self.clone();
-        tokio::spawn(async move {
-            // The lease outlasts the slowest attempt: a connect and a full timeout.
-            let options = JobOptions {
-                concurrency: 16,
-                lease: dev.cfg.webhook_timeout() * 2 + Duration::from_secs(30),
-                max_deliver: 3,
-            };
-            let handler_dev = dev.clone();
-            dev.core
-                .jobs
-                .run(DELIVER_JOB, options, dev.core.shutdown.clone(), move |job: DeliverJob| {
-                    let dev = handler_dev.clone();
-                    async move { dev.deliver(job.delivery_id).await.map(|_| ()) }
-                })
-                .await;
         });
 
         let dev = self.clone();

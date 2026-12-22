@@ -1,5 +1,5 @@
 //! The real asynchronous path: `CompleteUpload` queues a job on JetStream
-//! and the workers started by `spawn_workers` pick it up. (The other test
+//! and the processes of the media role pick it up, never those of the worker role. (The other test
 //! files run jobs in place so that they do not depend on worker timing;
 //! this file is on its own so its workers only ever see its own jobs.)
 #[path = "media/support/mod.rs"]
@@ -8,12 +8,16 @@ mod support;
 use std::time::Duration;
 
 use support::*;
+use tokuly_core::{job_coverage, settings::Process};
+use tokuly_media::{JOB_PROCESS, JOB_TRANSCODE};
 use tokuly_proto::media::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn queued_jobs_are_processed_by_the_workers() {
+async fn queued_jobs_are_processed_by_the_media_role_and_left_alone_by_the_worker_role() {
     let h = start().await;
+    // A worker process: everything it runs of this domain.
     h.media.spawn_workers();
+    h.app.core.start_jobs(&[Process::Worker]);
     let alice = h.app.user("alice").await;
     let dir = fixture_dir();
 
@@ -27,6 +31,20 @@ async fn queued_jobs_are_processed_by_the_workers() {
         (AssetStatus::ASSET_STATUS_PROCESSING.into(), AssetStatus::ASSET_STATUS_PROCESSING.into())
     );
 
+    // With only a worker nobody does them, and the kinds are named.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    for asset in [&image, &clip] {
+        let now = h.get_asset(&alice, &asset.id).await.unwrap();
+        assert_eq!(now.status, AssetStatus::ASSET_STATUS_PROCESSING, "{} waits", asset.file_name);
+    }
+    let missing = job_coverage::unserved(&h.app.core).await.unwrap();
+    for kind in [JOB_PROCESS, JOB_TRANSCODE] {
+        let unserved = missing.iter().find(|u| u.job == kind.name()).expect("a kind nobody does is found");
+        assert_eq!((unserved.role, unserved.waiting), (Some("media"), 1), "{}", kind.name());
+    }
+
+    // The media process of the deployment starts, and takes what was queued before it.
+    h.app.core.start_jobs(&[Process::Media]);
     for asset in [&image, &clip] {
         let request = WatchAssetRequest { asset_id: asset.id.clone(), ..Default::default() };
         let updates = h
@@ -52,4 +70,8 @@ async fn queued_jobs_are_processed_by_the_workers() {
     }
     let ready = h.get_asset(&alice, &clip.id).await.unwrap();
     assert!(ready.video.as_option().is_some_and(|v| !v.hls_url.is_empty() && !v.mp4_url.is_empty()));
+
+    // Once it has said what it does, nothing is missing any more.
+    job_coverage::announce(&h.app.core).await.unwrap();
+    assert_eq!(job_coverage::unserved(&h.app.core).await.unwrap(), vec![]);
 }

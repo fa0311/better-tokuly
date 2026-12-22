@@ -521,6 +521,18 @@ struct CutInput {
     probe: Option<String>,
 }
 
+/// Whether a clip is still to be cut from the recording of this stream.
+pub(crate) async fn waiting_for_recording(core: &Core, stream_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM live_clips
+                        WHERE stream_id = $1 AND video_id IS NULL AND asset_id IS NULL AND status = $2)",
+    )
+    .bind(stream_id)
+    .bind(PROCESSING)
+    .fetch_one(&core.db)
+    .await?)
+}
+
 impl Live {
     /// Creates a clip (PROCESSING) and queues its cut.
     pub async fn start_clip(

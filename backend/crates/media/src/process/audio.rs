@@ -112,7 +112,7 @@ fn parse_loudness(output: &str) -> Option<f64> {
 impl Media {
     pub(crate) async fn process_audio(&self, asset: &AssetRow, progress: &Progress) -> ProcessResult<Processed> {
         let core = &self.core;
-        let scratch = self.scratch_dir()?;
+        let scratch = self.scratch_dir(asset.id)?;
         let work = scratch.path();
         let path = self.fetch_original(asset, work).await?;
         progress.set(10).await?;

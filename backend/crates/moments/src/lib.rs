@@ -110,6 +110,7 @@ impl Moments {
         cfg.validate()?;
         let moments = Self(Arc::new(MomentsInner { core, identity, cfg, regions_refreshed: Mutex::new(None) }));
         subjects::register(&moments);
+        moments.register_jobs();
         Ok(moments)
     }
 

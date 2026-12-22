@@ -85,6 +85,7 @@ scrape_configs:
       - { targets: ["http://api:8081/readyz"], labels: { service: api, __param_module: http_2xx } }
       - { targets: ["http://realtime:8082/healthz"], labels: { service: realtime, __param_module: http_2xx } }
       - { targets: ["http://worker:8083/healthz"], labels: { service: worker, __param_module: http_2xx } }
+      - { targets: ["http://media:8083/healthz"], labels: { service: media, __param_module: http_2xx } }
       - { targets: ["http://web:3000/"], labels: { service: web, __param_module: http_2xx } }
       - { targets: ["http://edge:80/"], labels: { service: edge, __param_module: http_reachable } }
       - { targets: ["http://storage:9000/health"], labels: { service: storage, __param_module: http_2xx } }

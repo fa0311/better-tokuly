@@ -38,6 +38,15 @@ pub struct RetentionReport {
 }
 
 impl Notify {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let notify = self.clone();
+        self.core.jobs.handle(PUSH_JOB, job_options(), move |job: PushJob| {
+            let notify = notify.clone();
+            async move { notify.run_push_job(job).await }
+        });
+    }
+
     /// Starts the notify workers (worker processes only):
     /// the event consumer, the `notify.push` job runner and the hourly
     /// retention sweep.
@@ -57,19 +66,6 @@ impl Notify {
                 },
             )
             .await;
-        });
-
-        let notify = self.clone();
-        tokio::spawn(async move {
-            let handler = notify.clone();
-            notify
-                .core
-                .jobs
-                .run(PUSH_JOB, job_options(), notify.core.shutdown.clone(), move |job: PushJob| {
-                    let notify = handler.clone();
-                    async move { notify.run_push_job(job).await }
-                })
-                .await;
         });
 
         let notify = self.clone();

@@ -184,8 +184,6 @@ active within `TOKULY_ANNOUNCEMENT_NOTIFY_ACTIVE_DAYS`.
 
 ## Background work
 
-`Admin::spawn_workers` (worker processes):
-
 - Event consumer `admin`.
 - Announcement broadcast, job `admin.announcement.broadcast`: notifies active users in chunks of one transaction
   each; the cursor is stored on the announcement in that transaction, so retries and duplicate jobs resume instead of

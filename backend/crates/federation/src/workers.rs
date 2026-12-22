@@ -17,6 +17,16 @@ const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 const HOUSEKEEPING_INTERVAL: Duration = Duration::from_secs(3600);
 
 impl Federation {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let federation = self.clone();
+        let options = JobOptions { concurrency: 16, lease: federation.delivery_lease(), max_deliver: 3 };
+        self.core.jobs.handle(DELIVER_JOB, options, move |job: DeliverJob| {
+            let federation = federation.clone();
+            async move { federation.deliver(job.delivery_id).await.map(|_| ()) }
+        });
+    }
+
     /// Starts the consumers of the notes events and of account deletions,
     /// the delivery job, the retry sweep and housekeeping.
     pub fn spawn_workers(&self) {
@@ -88,20 +98,6 @@ impl Federation {
                 },
             )
             .await;
-        });
-
-        let federation = self.clone();
-        tokio::spawn(async move {
-            let options = JobOptions { concurrency: 16, lease: federation.delivery_lease(), max_deliver: 3 };
-            let handler = federation.clone();
-            federation
-                .core
-                .jobs
-                .run(DELIVER_JOB, options, federation.core.shutdown.clone(), move |job: DeliverJob| {
-                    let federation = handler.clone();
-                    async move { federation.deliver(job.delivery_id).await.map(|_| ()) }
-                })
-                .await;
         });
 
         let federation = self.clone();

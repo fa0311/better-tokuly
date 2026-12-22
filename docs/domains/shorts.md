@@ -194,7 +194,7 @@ carries it; rewritten by the ranking worker when its count moved).
 ## Background work
 
 - `shorts.announce` — subscriber notifications in batches.
-- `shorts.cover` — cuts a cover frame from the original (through the media domain's ffmpeg).
+- `shorts.cover` (media role) — cuts a cover frame from the original (through the media domain's ffmpeg).
 - `shorts.reindex` — republishes search documents.
 - Flush — moves buffered playback counters to the short and its hourly
   statistics; fires view milestones.

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events::{self, ConsumeOptions},
     export::DataExporter,
-    jobs::JobOptions,
+    jobs::{JobKind, JobOptions},
     prelude::*,
 };
 
@@ -19,7 +19,7 @@ use crate::{
 };
 
 /// Job that applies the stored synonym groups to every index.
-pub const APPLY_SYNONYMS_JOB: &str = "search.synonyms.apply";
+pub const APPLY_SYNONYMS_JOB: JobKind = JobKind::worker("search.synonyms.apply");
 
 const SWEEP_INTERVAL: Duration = Duration::from_secs(3600);
 /// Rows deleted per statement, so a backlog never holds one long lock.
@@ -42,6 +42,35 @@ pub struct SweepReport {
 }
 
 impl Search {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let search = self.clone();
+        self.core.jobs.handle(
+            REINDEX_USERS_JOB,
+            JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 },
+            move |_: ReindexUsersJob| {
+                let search = search.clone();
+                async move {
+                    let report = search.reindex_users().await?;
+                    tracing::info!(?report, "users reindexed");
+                    Ok(())
+                }
+            },
+        );
+
+        let search = self.clone();
+        self.core.jobs.handle(
+            APPLY_SYNONYMS_JOB,
+            JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 5 },
+            move |_: ApplySynonymsJob| {
+                let search = search.clone();
+                // Index setup compares the stored synonyms with what
+                // each index has and changes only what differs.
+                async move { search.ensure_indexes().await }
+            },
+        );
+    }
+
     /// Starts the search workers (worker processes only):
     /// index setup followed by the indexer, the event consumer, the
     /// `search.reindex.users` and `search.synonyms.apply` job runners, the
@@ -83,48 +112,6 @@ impl Search {
                 },
             )
             .await;
-        });
-
-        let search = self.clone();
-        tokio::spawn(async move {
-            let handler = search.clone();
-            search
-                .core
-                .jobs
-                .run(
-                    REINDEX_USERS_JOB,
-                    JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 },
-                    search.core.shutdown.clone(),
-                    move |_: ReindexUsersJob| {
-                        let search = handler.clone();
-                        async move {
-                            let report = search.reindex_users().await?;
-                            tracing::info!(?report, "users reindexed");
-                            Ok(())
-                        }
-                    },
-                )
-                .await;
-        });
-
-        let search = self.clone();
-        tokio::spawn(async move {
-            let handler = search.clone();
-            search
-                .core
-                .jobs
-                .run(
-                    APPLY_SYNONYMS_JOB,
-                    JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 5 },
-                    search.core.shutdown.clone(),
-                    move |_: ApplySynonymsJob| {
-                        let search = handler.clone();
-                        // Index setup compares the stored synonyms with what
-                        // each index has and changes only what differs.
-                        async move { search.ensure_indexes().await }
-                    },
-                )
-                .await;
         });
 
         let search = self.clone();

@@ -120,14 +120,16 @@ impl Chat {
             "TOKULY_AI_ALLOW_LOOPBACK must not be set in production"
         );
         subjects::register(&core);
-        Ok(Self(Arc::new(ChatInner {
+        let chat = Self(Arc::new(ChatInner {
             core,
             identity,
             cfg,
             livekit,
             bot: tokio::sync::OnceCell::new(),
             personal_plans: std::sync::RwLock::new(None),
-        })))
+        }));
+        chat.register_jobs();
+        Ok(chat)
     }
 
     /// Registers the chat services on the Connect router.

@@ -64,6 +64,18 @@ impl Admin {
         }
     }
 
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let admin = self.clone();
+        // One broadcast at a time per process: each is a long, chunked
+        // loop and there is no hurry. The lease is renewed while it runs.
+        let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 5 };
+        self.core.jobs.handle(BROADCAST_JOB, options, move |job: BroadcastJob| {
+            let admin = admin.clone();
+            async move { admin.run_broadcast(job).await }
+        });
+    }
+
     /// Starts the admin workers. Call once, in worker processes.
     pub fn spawn_workers(&self) {
         let admin = self.clone();
@@ -81,22 +93,6 @@ impl Admin {
                 },
             )
             .await;
-        });
-
-        let admin = self.clone();
-        tokio::spawn(async move {
-            let handler = admin.clone();
-            // One broadcast at a time per process: each is a long, chunked
-            // loop and there is no hurry. The lease is renewed while it runs.
-            let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 5 };
-            admin
-                .core
-                .jobs
-                .run(BROADCAST_JOB, options, admin.core.shutdown.clone(), move |job: BroadcastJob| {
-                    let admin = handler.clone();
-                    async move { admin.run_broadcast(job).await }
-                })
-                .await;
         });
 
         let admin = self.clone();

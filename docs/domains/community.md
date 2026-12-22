@@ -218,8 +218,6 @@ threads. Notifications about posts in anonymous channels carry the pseudonym in 
 
 ## Background work
 
-`Community::spawn_workers`:
-
 - Event consumer `community`.
 - Job `community.announce` (`AnnounceJob`): fans an announcement out in chunks; the cursor is stored on the thread, so
   retries and duplicate jobs continue instead of repeating.

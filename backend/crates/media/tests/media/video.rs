@@ -615,3 +615,33 @@ async fn live_archive_is_ingested_from_a_server_side_file() {
     assert!(info.has_audio && (info.duration_seconds - 2.0).abs() < 0.3, "{}", info.duration_seconds);
     check_media_playlist(&h, &info.renditions[0].url).await;
 }
+
+/// A process that ran out of memory leaves its working files behind; the media role removes
+/// them, and never those of a job that is running.
+#[tokio::test]
+async fn scratch_files_of_a_killed_process_are_removed_and_a_running_jobs_are_kept() {
+    let scratch = tempfile::tempdir().unwrap();
+    let h = start_with(MediaConfig { work_dir: Some(scratch.path().to_owned()), ..Default::default() }).await;
+    let alice = h.app.user("alice").await;
+    let png = png(32, 32);
+    let mut dirs = Vec::new();
+    for heartbeat in ["now()", "now() - interval '1 hour'", "NULL"] {
+        let asset = h.upload(&alice, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, "a.png", "image/png", png.clone()).await;
+        let id = asset_id(&asset);
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE media_assets SET heartbeat_at = {heartbeat} WHERE id = $1")))
+            .bind(id)
+            .execute(&h.app.core.db)
+            .await
+            .unwrap();
+        let dir = scratch.path().join(format!("tokuly-media-{id}-abc123"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("source"), b"half a video").unwrap();
+        dirs.push(dir);
+    }
+    let other = scratch.path().join("somebody-elses");
+    std::fs::create_dir(&other).unwrap();
+
+    assert_eq!(h.media.sweep_scratch().await.unwrap(), 2);
+    assert_eq!(dirs.iter().map(|dir| dir.exists()).collect::<Vec<_>>(), [true, false, false]);
+    assert!(other.exists(), "only our own directories");
+}

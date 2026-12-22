@@ -31,6 +31,7 @@ pub mod flags;
 pub mod geoindex;
 pub mod html;
 pub mod ids;
+pub mod job_coverage;
 pub mod jobs;
 pub mod keys;
 pub mod language;

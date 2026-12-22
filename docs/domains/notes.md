@@ -209,7 +209,7 @@ Paths: `/notes/<note_id>`, `/notes/tags/<tag>`, `/stories/<story_id>`, `/notes/l
 
 ## Background work
 
-`Notes::spawn_workers` starts the event consumer and:
+The event consumer and:
 
 - job `notes.link_preview` — fetches the preview of a note's first link and pushes `link_preview_resolved`;
 - job `notes.post_notify` — `notes.post` notifications in batches;

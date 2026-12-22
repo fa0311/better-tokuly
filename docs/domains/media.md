@@ -45,13 +45,13 @@ pictures and videos as media assets.
   (`DAILY_TRANSCODE_LIMIT_EXCEEDED`); media the server makes itself (live
   archives, clips) is not booked.
 - **Video encoding** is decided in one module (`crates/media/src/process/encode.rs`) for every video the
-  server encodes: the ladder of an upload, its AV1 rendition, the cut of a live clip. At its start the worker
-  tries the hardware encoders its ffmpeg lists with a trial encode (NVENC, then Quick Sync, then VAAPI) and
+  server encodes: the ladder of an upload, its AV1 rendition, the cut of a live clip. At its start the media
+  role (`tokuly media`) tries the hardware encoders its ffmpeg lists with a trial encode (NVENC, then Quick Sync, then VAAPI) and
   uses the first that works; without one, or with `TOKULY_MEDIA_VIDEO_ENCODER=cpu`, libx264 encodes. The
   output is the same either way: the same rungs, H.264 High, a keyframe on every segment boundary.
   **Where a hardware encoder works, an encode waits for the GPU and never moves to the CPU because the GPU is
   busy**: encodes take the card's encode sessions (`TOKULY_MEDIA_GPU_ENCODE_SESSIONS`, one per rung) in the
-  order the worker hands out jobs, and the asset stays `PROCESSING` meanwhile; a session that does not open
+  order the media role hands out jobs, and the asset stays `PROCESSING` meanwhile; a session that does not open
   because the card is at its limit or out of memory is waited for and tried again; an encode that fails in the
   middle is tried again on the GPU as long as the trial encode still works. Only when the trial fails too has
   the encoder stopped working: the process then encodes with libx264 until it is restarted and says so once,
@@ -192,13 +192,16 @@ None. The domains that own the content notify about it.
 
 ## Background work
 
+- Both jobs are done by the media role (`tokuly media`); the worker does the rest.
 - `media.process` — images, animations, voice messages and deferred file
   checks, with a concurrency setting.
 - `media.transcode` — video, on the fair queue above.
 - Both claim the asset (`media_assets.heartbeat_at`), so duplicates are no-ops.
+- Scratch sweep (every few minutes, media role) — removes the working files in `TOKULY_MEDIA_WORK_DIR` that a killed
+  process left: those of assets without a heartbeat for ten minutes.
 - Janitor (every few minutes, worker processes) — aborts stale uploads, removes
   unheld failed assets, deletes unheld ready assets, purges objects of deleted
-  assets, re-queues assets whose worker died and drops expired budget rows,
+  assets, re-queues assets whose process died and drops expired budget rows,
   link-preview cache rows and cached preview pictures.
 
 ## Registrations

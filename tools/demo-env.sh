@@ -49,5 +49,5 @@ fi
 if [ "${#added[@]}" -eq 0 ]; then
   echo ".env already has the demo's settings; nothing to do."
 else
-  echo "Added to .env: ${added[*]}. Next: docker compose up -d (the api and worker restart with the new setting)."
+  echo "Added to .env: ${added[*]}. Next: docker compose up -d (the backend restarts with the new setting)."
 fi

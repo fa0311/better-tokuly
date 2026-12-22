@@ -145,8 +145,6 @@ depend on it; it searches the cached catalogue.
 
 ## Background work
 
-`Emoji::spawn_workers`:
-
 - Event consumer `emoji`.
 - Jobs `emoji.import` (reads an uploaded pack, plans every entry, hands pictures to media; resumable; an unreadable
   pack fails without retry) and `emoji.export` (writes the ZIP; marks the export FAILED instead of retrying). Both

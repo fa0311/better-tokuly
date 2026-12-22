@@ -41,6 +41,35 @@ const RECONCILE_EVERY: u64 = 20;
 const ENGAGED_WINDOW: &str = "30 days";
 
 impl Video {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let video = self.clone();
+        self.core.jobs.handle(
+            JOB_ANNOUNCE,
+            JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 },
+            move |job: AnnounceJob| {
+                let video = video.clone();
+                async move { video.announce(job).await.map(|_| ()) }
+            },
+        );
+
+        let core = self.core.clone();
+        self.core.jobs.handle(
+            JOB_PLAYLIST_SEARCH,
+            JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 5 },
+            move |job: PlaylistSearchJob| {
+                let core = core.clone();
+                async move {
+                    if let Some(next) = playlists::refresh_search(&core, &job).await? {
+                        let key = format!("{}:{}", next.video_id.unwrap_or_default(), next.after.unwrap_or_default());
+                        core.jobs.enqueue_unique(JOB_PLAYLIST_SEARCH, &key, &next).await?;
+                    }
+                    Ok(())
+                }
+            },
+        );
+    }
+
     /// Starts the workers listed in the module documentation. Call once, in
     /// worker processes.
     pub fn spawn_workers(&self) {
@@ -72,49 +101,6 @@ impl Video {
                 },
             )
             .await;
-        });
-
-        let video = self.clone();
-        tokio::spawn(async move {
-            let handler = video.clone();
-            video
-                .core
-                .jobs
-                .run(
-                    JOB_ANNOUNCE,
-                    JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 },
-                    video.core.shutdown.clone(),
-                    move |job: AnnounceJob| {
-                        let video = handler.clone();
-                        async move { video.announce(job).await.map(|_| ()) }
-                    },
-                )
-                .await;
-        });
-
-        let video = self.clone();
-        tokio::spawn(async move {
-            let core = video.core.clone();
-            video
-                .core
-                .jobs
-                .run(
-                    JOB_PLAYLIST_SEARCH,
-                    JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 5 },
-                    video.core.shutdown.clone(),
-                    move |job: PlaylistSearchJob| {
-                        let core = core.clone();
-                        async move {
-                            if let Some(next) = playlists::refresh_search(&core, &job).await? {
-                                let key =
-                                    format!("{}:{}", next.video_id.unwrap_or_default(), next.after.unwrap_or_default());
-                                core.jobs.enqueue_unique(JOB_PLAYLIST_SEARCH, &key, &next).await?;
-                            }
-                            Ok(())
-                        }
-                    },
-                )
-                .await;
         });
 
         let video = self.clone();
