@@ -517,10 +517,12 @@ impl Geo {
         .fetch_all(db)
         .await?;
         // Minors nothing is stored for: friends see nothing of them. Only who
-        // was sharing before that rule goes on; they have a live state, and
-        // everyone since had their default stored before their first state
-        // was (`save_state_locked`). So the states are read before the rules:
-        // a state that appeared meanwhile comes with the rule stored for it.
+        // was sharing before that rule goes on; they have a position in their
+        // live state (one without is what a stop leaves of someone who never
+        // shared), and everyone since had their default stored before their
+        // first state was (`save_state_locked`). So the states are read
+        // before the rules: a state that appeared meanwhile comes with the
+        // rule stored for it.
         let now = Utc::now();
         let mut unsettled: HashMap<Uuid, DateTime<Utc>> = users
             .iter()
@@ -528,7 +530,12 @@ impl Geo {
             .map(|user| (user.id, user.created_at))
             .collect();
         let ids: Vec<Uuid> = unsettled.keys().copied().collect();
-        let shared: Vec<bool> = self.load_states(&ids).await?.iter().map(Option::is_some).collect();
+        let shared: Vec<bool> = self
+            .load_states(&ids)
+            .await?
+            .iter()
+            .map(|state| state.as_ref().is_some_and(crate::state::LiveState::located))
+            .collect();
         let shared: HashMap<Uuid, bool> = ids.into_iter().zip(shared).collect();
 
         for user in users {

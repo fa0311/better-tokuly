@@ -136,7 +136,7 @@ impl Geo {
     /// for who shared before that rule. From then on it does not follow the
     /// age or the live state any more. Does nothing for anyone else. The
     /// caller holds the owner's lock and has not stored a new live state yet:
-    /// a live state without a stored default means "shared before the rule".
+    /// a position without a stored default means "shared before the rule".
     pub(crate) async fn settle_age_default(&self, owner: Uuid) -> AppResult<()> {
         let ctx = self.ctx_of(owner).await?;
         if !ctx.unsettled {

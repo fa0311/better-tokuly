@@ -1050,6 +1050,12 @@ async fn a_stop_before_the_first_report_does_not_pass_for_having_shared() {
     born(&ctx, &minor, Some(15)).await;
     ctx.befriend(&minor, &friend).await;
     let _: StopSharingResponse = ctx.location("StopSharing", &minor, &StopSharingRequest::default()).await.unwrap();
+    // As a version without the rule left it: the stop in the live state, no default.
+    sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1")
+        .bind(minor.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     forget_context(&ctx, &minor).await;
     ctx.at(&minor, somewhere()).await;
     assert!(ctx.seen_by(&friend, &minor).await.is_none());

@@ -78,8 +78,8 @@ row means "never chose". A timed default over it ends back in it.
 It is also stored (`by_default`), so that turning 18 lifts nothing: before the first live state is
 (`save_state_locked`), when the identity event is handled, and by the daily pass for accounts older than the rule. An
 adult birthdate given after sign-up without one removes it. An account that shared before the rule keeps sharing:
-migration 0302 wrote PRECISE down for minors with footprints, visits or rules of their own, and a live state without a
-stored default can only be from before (it is stored first), so those get PRECISE too. An override saying PRECISE is
+migration 0302 wrote PRECISE down for minors with footprints or visits from a device, and a live state with a position but
+no stored default can only be from before (it is stored first), so those get PRECISE too. An override saying PRECISE is
 kept as an exception while the default is not PRECISE. What follows, path by path:
 
 - Proximity, companions, gatherings: two friends are near each other only while each sees the other precisely. Visit

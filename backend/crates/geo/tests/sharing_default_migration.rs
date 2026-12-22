@@ -1,7 +1,7 @@
-//! Migration 0302: minors who already shared their location or set rules of
-//! their own keep what friends see; nobody else is written down as sharing. A
-//! test binary of its own: the migration touches every account of the
-//! database.
+//! Migration 0302: minors who already shared their location keep what friends
+//! see; nobody else is written down as sharing, a rule for one friend
+//! included. A test binary of its own: the migration touches every account of
+//! the database.
 #[path = "geo/common/mod.rs"]
 mod common;
 
@@ -64,9 +64,8 @@ async fn existing_minors_keep_what_they_shared_and_the_others_are_unseen() {
         .unwrap();
 
     assert_eq!(stored_default(&ctx, &walked).await, Some((1, false)));
-    assert_eq!(stored_default(&ctx, &ruled).await, Some((1, false)));
     assert_eq!(stored_default(&ctx, &frozen).await, Some((3, false)), "their own choice stays");
-    for user in [&never, &imported, &adult] {
+    for user in [&never, &imported, &ruled, &adult] {
         assert_eq!(stored_default(&ctx, user).await, None);
     }
 
@@ -74,10 +73,15 @@ async fn existing_minors_keep_what_they_shared_and_the_others_are_unseen() {
     for user in minors {
         ctx.at(user, somewhere()).await;
     }
-    for (user, seen) in [(&never, false), (&imported, false), (&walked, true), (&ruled, true), (&frozen, false)] {
+    for (user, seen) in [(&never, false), (&imported, false), (&walked, true), (&ruled, false), (&frozen, false)] {
         assert_eq!(ctx.seen_by(&friend, user).await.is_some(), seen, "{}", user.handle);
         let settings: GetGhostSettingsResponse =
             ctx.location("GetGhostSettings", user, &GetGhostSettingsRequest::default()).await.unwrap();
-        assert_eq!(settings.everyone_by_default, [never.id, imported.id].contains(&user.id), "{}", user.handle);
+        assert_eq!(
+            settings.everyone_by_default,
+            [never.id, imported.id, ruled.id].contains(&user.id),
+            "{}",
+            user.handle
+        );
     }
 }
