@@ -433,7 +433,6 @@ export default {
     deckEmptyBody: "Open an emoji and pin it to your deck!",
     submit: "Submit an emoji",
     submissions: "Your submissions",
-    onWeb: "Opens on the web",
   },
   miniApps: {
     back: "Back",

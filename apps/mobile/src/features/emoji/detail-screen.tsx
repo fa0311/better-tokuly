@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { toDate } from "@tokuly/api";
+import { emoji as emojiApi, toDate } from "@tokuly/api";
 import { DECK_MAX, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -12,11 +12,15 @@ import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { NS, saveDeck, useDeck, useEmojiDetail } from "./data";
 import { EmojiImage } from "./emoji-image";
+import { OwnerActions, ReviewNote, StateChip } from "./submission-parts";
+
+const { EmojiState } = emojiApi;
 
 /**
  * One custom emoji: its picture (a sensitive one blurred until tapped), its
  * code, aliases, category, who made it and its licence, and pinning it to
- * the deck or taking it off.
+ * the deck or taking it off. Its author also sees where one that is not in
+ * the catalogue stands, and changes it or takes it back.
  */
 export function DetailScreen({ name }: { name: string }) {
   const { t, i18n } = useTranslation(NS);
@@ -40,6 +44,7 @@ export function DetailScreen({ name }: { name: string }) {
     );
   const entry = toCatalogEmoji(emoji);
   const code = shortcode(entry.name);
+  const approved = data.state === EmojiState.APPROVED;
   const facts: [string, string][] = [
     [t("fields.aliasesShort"), entry.aliases.join("、") || t("detail.none")],
     [t("fields.category"), entry.category || t("browse.uncategorized")],
@@ -67,11 +72,21 @@ export function DetailScreen({ name }: { name: string }) {
           {code}
         </Text>
         <View className="flex-row flex-wrap justify-center gap-1.5">
+          {!approved && <StateChip state={data.state} />}
           {entry.animated && <Flag label={t("flags.animated")} />}
           {entry.sensitive && <Flag label={t("flags.sensitive")} />}
           {entry.localOnly && <Flag label={t("flags.localOnly")} />}
         </View>
-        <PinButton code={code} />
+        {!approved && data.reviewNote !== "" && <ReviewNote note={data.reviewNote} />}
+        {approved && <PinButton code={code} />}
+        {data.canEdit && (
+          <OwnerActions
+            detail={data}
+            emojiId={entry.id}
+            name={entry.name}
+            onWithdrawn={() => router.dismissTo("/emoji/submissions")}
+          />
+        )}
       </View>
       <View className="overflow-hidden rounded-card bg-surface">
         {facts.map(([label, value]) => (

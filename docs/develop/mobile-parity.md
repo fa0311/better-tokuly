@@ -155,7 +155,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/stamps/studio`, `stamps/studio/$packId` | web screen | missing |
 | `/emoji`, `emoji/$name` | `emoji/index`, `emoji/[name]` | partial |
 | `/emoji/my-deck` | the マイデッキ tab of `emoji/index` (pinned emoji, remove, the suggested deck) | partial |
-| `/emoji/new-emoji`, `emoji/submissions`, `emoji/submissions/$emojiId` | web screen | missing |
+| `/emoji/new-emoji`, `emoji/submissions`, `emoji/submissions/$emojiId` | `emoji/new-emoji`, `emoji/submissions/index`, `emoji/submissions/[emojiId]` | same |
 
 ## Shorts, stories, recap
 

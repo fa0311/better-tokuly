@@ -459,6 +459,11 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/emoji/[name].tsx": member("_app/emoji.$name.tsx", {
       params: (w) => ({ name: w.emoji.name }),
     }),
+    "(app)/emoji/new-emoji.tsx": owner("_app/emoji.new-emoji.tsx"),
+    "(app)/emoji/submissions/index.tsx": owner("_app/emoji.submissions.index.tsx"),
+    "(app)/emoji/submissions/[emojiId].tsx": owner("_app/emoji.submissions.$emojiId.tsx", {
+      params: (w) => ({ emojiId: w.emoji.submission }),
+    }),
   }),
 
   ...area("news", {

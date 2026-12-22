@@ -10,7 +10,6 @@ import { EmptyState, Row, Section, Spinner } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useCatalog } from "./catalog";
@@ -22,8 +21,8 @@ const openEmoji = (name: string) => router.push({ pathname: "/emoji/[name]", par
 
 /**
  * 絵文字: every custom emoji of the server to look through and search, and
- * the person's deck (what pickers and reactions offer first). Making and
- * sending in new ones is on the web screens.
+ * the person's deck (what pickers and reactions offer first), with the way to
+ * sending in new ones.
  */
 export function BrowseScreen() {
   const { t } = useTranslation(NS);
@@ -135,16 +134,14 @@ function Deck() {
       )}
       <Section>
         <Row
-          testID="emoji-submit-web"
+          testID="emoji-submit-new"
           label={tm("emoji.submit")}
-          hint={tm("emoji.onWeb")}
-          onPress={() => router.push(webScreenHref("/emoji/new-emoji"))}
+          onPress={() => router.push("/emoji/new-emoji")}
         />
         <Row
-          testID="emoji-submissions-web"
+          testID="emoji-submissions-mine"
           label={tm("emoji.submissions")}
-          hint={tm("emoji.onWeb")}
-          onPress={() => router.push(webScreenHref("/emoji/submissions"))}
+          onPress={() => router.push("/emoji/submissions")}
         />
       </Section>
     </ScrollView>
