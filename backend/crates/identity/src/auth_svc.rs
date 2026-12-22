@@ -5,6 +5,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, Response, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use tokuly_core::{analytics::AnalyticsEvent, auth::ClientMeta, events, keys::random_token, prelude::*};
 use tokuly_proto::identity::*;
 
@@ -344,6 +345,29 @@ impl Identity {
             self.core.cache.get_json(&format!("id:devlogin:{key}")).await?.ok_or_else(not_found)?;
         Ok((key, login))
     }
+}
+
+/// The account has shown that `email` is its own (a link mailed there was
+/// opened): where that is its address and was not confirmed yet, it is from
+/// now on, and every domain hears of it.
+async fn confirm_address_on(conn: &mut PgConnection, user_id: Uuid, email: &str) -> AppResult<()> {
+    let done = sqlx::query(
+        "UPDATE users SET email_verified_at = now() WHERE id = $1 AND email = $2::citext AND email_verified_at IS NULL",
+    )
+    .bind(user_id)
+    .bind(email)
+    .execute(&mut *conn)
+    .await?;
+    if done.rows_affected() == 1 {
+        events::emit(
+            &mut *conn,
+            "identity.user.email_verified",
+            Some(user_id),
+            &crate::maintenance::UserRef { user_id },
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 #[protovalidate_buffa::connect_impl]
@@ -849,15 +873,7 @@ impl AuthService for Identity {
             }
         } else {
             let mut tx = self.core.db.begin().await?;
-            let done = sqlx::query("UPDATE users SET email_verified_at = now() WHERE id = $1 AND email = $2::citext AND email_verified_at IS NULL")
-                .bind(user_id)
-                .bind(&email)
-                .execute(&mut *tx)
-                .await
-                .map_err(AppError::from)?;
-            if done.rows_affected() == 1 {
-                events::emit(&mut *tx, "identity.user.email_verified", Some(user_id), &crate::maintenance::UserRef { user_id }).await?;
-            }
+            confirm_address_on(&mut tx, user_id, &email).await?;
             tx.commit().await?;
         }
         ok(VerifyEmailResponse { email_change_reverted: reverted, ..Default::default() })
@@ -916,25 +932,29 @@ impl AuthService for Identity {
         request: ServiceRequest<'_, ResetPasswordRequest>,
     ) -> ServiceResult<ResetPasswordResponse> {
         handle(async {
-        self.core.cache.rate_limit(&format!("reset:finish:ip:{}", ctx.client().ip), 30, Duration::from_secs(3600)).await?;
-        users::validate_password(request.new_password)?;
-        // Hashing a password is the most expensive thing an anonymous caller
-        // can ask for: only a link that would be accepted gets that far.
-        self.require_live_email_token(request.token, &["reset"]).await?;
-        let hash = crate::password::hash(request.new_password).await?;
-        let (user_id, _, email) = self.consume_email_token(request.token, &["reset"]).await?;
-        // Receiving the reset mail proves control of the address.
-        sqlx::query("UPDATE users SET password_hash = $2, email_verified_at = COALESCE(email_verified_at, CASE WHEN email = $3::citext THEN now() END) WHERE id = $1")
-            .bind(user_id)
-            .bind(hash)
-            .bind(&email)
-            .execute(&self.core.db)
-            .await
-            .map_err(AppError::from)?;
-        self.drop_account_links(user_id).await?;
-        self.revoke_all_sessions(user_id, None).await?;
-        self.log_security_event(user_id, "PASSWORD_RESET", &ctx.client(), "", serde_json::json!({})).await;
-        ok(ResetPasswordResponse::default())
+            self.core
+                .cache
+                .rate_limit(&format!("reset:finish:ip:{}", ctx.client().ip), 30, Duration::from_secs(3600))
+                .await?;
+            users::validate_password(request.new_password)?;
+            // Hashing a password is the most expensive thing an anonymous caller
+            // can ask for: only a link that would be accepted gets that far.
+            self.require_live_email_token(request.token, &["reset"]).await?;
+            let hash = crate::password::hash(request.new_password).await?;
+            let (user_id, _, email) = self.consume_email_token(request.token, &["reset"]).await?;
+            let mut tx = self.core.db.begin().await?;
+            sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+                .bind(user_id)
+                .bind(hash)
+                .execute(&mut *tx)
+                .await?;
+            // Receiving the reset mail proves control of the address.
+            confirm_address_on(&mut tx, user_id, &email).await?;
+            tx.commit().await?;
+            self.drop_account_links(user_id).await?;
+            self.revoke_all_sessions(user_id, None).await?;
+            self.log_security_event(user_id, "PASSWORD_RESET", &ctx.client(), "", serde_json::json!({})).await;
+            ok(ResetPasswordResponse::default())
         })
         .await
     }

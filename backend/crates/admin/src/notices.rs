@@ -15,6 +15,7 @@ pub(crate) const KIND_WARNING: &str = "system.warning";
 pub(crate) const KIND_CONTENT_REMOVED: &str = "system.content_removed";
 pub(crate) const KIND_BIRTHDATE_CORRECTED: &str = "system.birthdate_corrected";
 pub(crate) const KIND_REPORT_RESOLVED: &str = "system.report_resolved";
+pub(crate) const KIND_SECURITY_RELEASE: &str = "system.security_release";
 /// Not a `system.` kind on purpose: notify files `announcement.*` under the
 /// "feed" category, which users can switch off and which does not wake a
 /// sleeping device. Product news should not be as loud as a warning.
@@ -106,6 +107,21 @@ pub(crate) fn report_resolved(reporter_id: Uuid, case_id: Uuid, action_taken: bo
     .inbox_only()
     .collapse(format!("report-resolved:{case_id}"))
     .data(serde_json::json!({ "case_id": case_id, "action_taken": action_taken }))
+}
+
+/// "Update this server" — to its admins, inbox and push.
+pub(crate) fn security_release(admin_id: Uuid, version: &str) -> NotificationRequest {
+    NotificationRequest::new(
+        admin_id,
+        KIND_SECURITY_RELEASE,
+        Localized::new("セキュリティの更新があるよ", "A security update is out"),
+        Localized::new(
+            format!("Tokuly {version} で安全にかかわる問題が直ったよ。このサーバーを早めに更新してね。"),
+            format!("Tokuly {version} fixes a vulnerability. Update this server soon."),
+        ),
+        "/admin",
+    )
+    .collapse(format!("security-release:{version}"))
 }
 
 /// "There is news" — sent to every active user when an announcement is

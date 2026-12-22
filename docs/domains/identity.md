@@ -120,7 +120,12 @@ beside rotating refresh tokens.
   set that is not the stack's mail catcher or one on the machine itself, so a
   server whose mail reaches nobody never locks anyone out. `on` and `off` say
   it outright. It holds accounts that already exist as well; a bot has no
-  address and is not held. An API token made before the hold keeps working.
+  address and goes by its owner's. API tokens are held with the account: a
+  personal token, a bot's token (by the bot's owner) and what the person
+  authorized are refused with `EMAIL_UNVERIFIED`, an open stream ends at its
+  next check (30 s), their webhooks stay silent and an application they own is
+  suspended for its users. Nothing is revoked: from the confirmation on
+  everything works again.
 - **Several accounts on one device** (main, 裏垢, creator; a limit of five):
   each is added by a full sign-in with `add_account` and keeps its own session;
   the others are parked (`RefreshToken` answers `SWITCH_REQUIRED` for a parked
@@ -167,8 +172,9 @@ beside rotating refresh tokens.
   an account without a session; its sessions reach
   `tokuly_core::auth::reachable_while_too_young` only, tokens already out
   included (`Core::hold_too_young`). An unconfirmed address:
-  `Identity::requires_verified_email()`, `Identity::held_unverified(user)`;
-  its sessions reach `tokuly_core::auth::reachable_while_unverified` only (the
+  `Identity::requires_verified_email()`, `Identity::held_unverified(user)`,
+  `Identity::held_for_email(confirmed)` for what acts for an account without a
+  session; its sessions reach `tokuly_core::auth::reachable_while_unverified` only (the
   claim is in the access token, so the hold ends with the next token).
 - **Bots** (`bots`): `create_bot_account(tx, owner, handle, display_name, bio)`,
   `set_bot_owner`, `forget_deleted_bot_owners(tx, bots)` (only bots whose
@@ -220,7 +226,8 @@ Emitted:
 - `identity.user.status_changed`, `identity.user.privacy_changed` (a privacy
   setting got another value, who sees the birthday included, also when plans
   changed it; or the birthdate was given), `identity.user.deletion_requested`,
-  `identity.user.email_verified` (verification, change or undo of a change).
+  `identity.user.email_verified` (verification, a password reset that confirmed
+  the address, change or undo of a change).
 - `identity.user.deleted` — the account was erased: every domain removes that
   user's data.
 - `identity.user.banned` / `.unbanned`.

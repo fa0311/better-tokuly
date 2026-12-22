@@ -263,16 +263,17 @@ pub async fn banned_among(core: &Core, ids: &[Uuid]) -> AppResult<HashSet<Uuid>>
     Ok(banned.into_iter().collect())
 }
 
-/// The verified, active accounts among `ids`: the creators whose views a
-/// content domain reports when view events are wanted
-/// ([`tokuly_core::view_events`]). Runs on the caller's executor, so a
-/// producer that holds a transaction asks on it.
+/// The verified, active people among `ids`: the creators impressions pay.
+/// One rule for the whole way of an impression: the content domain that
+/// reports a view ([`tokuly_core::view_events`]), its admission and its
+/// settlement all ask here. A bot is never paid, verified or not. Runs on the
+/// caller's executor, so a producer that holds a transaction asks on it.
 pub async fn verified_among<'e>(db: impl sqlx::PgExecutor<'e>, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
     if ids.is_empty() {
         return Ok(HashSet::new());
     }
     let verified: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM users WHERE id = ANY($1) AND verified AND banned_at IS NULL AND deleted_at IS NULL",
+        "SELECT id FROM users WHERE id = ANY($1) AND verified AND NOT bot AND banned_at IS NULL AND deleted_at IS NULL",
     )
     .bind(ids)
     .fetch_all(db)

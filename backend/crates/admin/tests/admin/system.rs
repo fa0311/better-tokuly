@@ -394,3 +394,41 @@ async fn storage_is_measured_by_kind_with_its_growth_per_day() {
     admin.run_maintenance().await;
     assert_eq!(of(&stats(&app, &boss).await.storage, "private", "originals").measured_at, measured_at);
 }
+
+#[tokio::test]
+async fn admins_hear_once_of_a_security_release_newer_than_what_runs() {
+    let list = |security: &str| {
+        format!(
+            r#"[{{"tag_name":"v1.3.0","html_url":"https://example.com/1.3.0","body":"Maps"}},
+                {{"tag_name":"v{security}","html_url":"https://example.com/s","body":"Security: a fix"}}]"#
+        )
+    };
+    let running = |version: &str| tokuly_admin::AdminConfig { running_version: version.into(), ..Default::default() };
+    let (app, admin) = start_with(running("1.2.0")).await;
+    let boss = app.user_with_roles("boss", &["admin"]).await;
+    let user = app.user("user").await;
+    let told = async |id: Uuid| {
+        notifications_for(&app, id).await.iter().filter(|sent| sent.kind == "system.security_release").count()
+    };
+
+    // One that is already installed is no news.
+    admin.record_releases(list("1.1.1").as_bytes()).await.unwrap();
+    let seen = stats(&app, &boss).await;
+    assert_eq!(seen.running_version, "1.2.0");
+    let newer = seen.newer_release.as_option().expect("1.3.0 is newer");
+    assert_eq!((newer.version.as_str(), newer.security), ("1.3.0", false));
+    assert_eq!(told(boss.id).await, 0);
+
+    for _ in 0..2 {
+        admin.record_releases(list("1.2.1").as_bytes()).await.unwrap();
+    }
+    assert!(stats(&app, &boss).await.newer_release.as_option().unwrap().security);
+    assert_eq!((told(boss.id).await, told(user.id).await), (1, 0));
+
+    // The newest release, and a build that is none, have nothing to compare.
+    for version in ["1.3.0", "edge"] {
+        let (app, _admin) = start_with(running(version)).await;
+        let boss = app.user_with_roles("boss", &["admin"]).await;
+        assert!(stats(&app, &boss).await.newer_release.is_unset(), "{version}");
+    }
+}

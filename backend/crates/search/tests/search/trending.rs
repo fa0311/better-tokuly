@@ -9,11 +9,30 @@ use tokuly_testkit::TestUser;
 
 use crate::common::*;
 
+/// `count` people whom the counter tells apart. Searchers are counted with a
+/// HyperLogLog, which takes two of five random IDs for one person about once
+/// in 1700 times: such a pair is not used, so the tests can name exact counts.
 async fn searchers(ctx: &Ctx, count: usize) -> Vec<TestUser> {
-    let mut users = Vec::new();
-    for n in 0..count {
-        users.push(ctx.app.user(&format!("searcher{n}")).await);
+    let mut conn = ctx.app.core.cache.conn();
+    let counter = unique("test:searchers:");
+    let mut users: Vec<TestUser> = Vec::new();
+    while users.len() < count {
+        let user = ctx.app.user(&format!("searcher{}", users.len())).await;
+        let (told_apart,): (usize,) = redis::pipe()
+            .cmd("PFADD")
+            .arg(&counter)
+            .arg(user.id.simple().to_string())
+            .ignore()
+            .cmd("PFCOUNT")
+            .arg(&counter)
+            .query_async(&mut conn)
+            .await
+            .unwrap();
+        if told_apart > users.len() {
+            users.push(user);
+        }
     }
+    let _: () = redis::cmd("DEL").arg(&counter).query_async(&mut conn).await.unwrap();
     users
 }
 

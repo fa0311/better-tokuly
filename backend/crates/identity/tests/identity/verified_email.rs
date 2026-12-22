@@ -33,13 +33,14 @@ async fn settings(app: &TestApp, user: &TestUser) -> Result<GetSettingsResponse,
     app.call("tokuly.identity.v1.AccountService/GetSettings", Some(user), &GetSettingsRequest::default()).await
 }
 
-/// The verification link of the mail sent at sign-up, as the mail carries it.
-async fn mailed_link(app: &TestApp, user: &TestUser, email: &str) -> String {
+/// A link for `purpose` mailed to `email`, as the mail carries it.
+async fn mailed_link(app: &TestApp, user: &TestUser, purpose: &str, email: &str) -> String {
     let token = tokuly_core::keys::random_token(32);
-    sqlx::query("INSERT INTO email_tokens (token_hash, user_id, purpose, email, expires_at) VALUES ($1, $2, 'verify', $3::citext, now() + interval '1 hour')")
+    sqlx::query("INSERT INTO email_tokens (token_hash, user_id, purpose, email, expires_at) VALUES ($1, $2, $4, $3::citext, now() + interval '1 hour')")
         .bind(app.core.keys.token_hash(&token))
         .bind(user.id)
         .bind(email)
+        .bind(purpose)
         .execute(&app.core.db)
         .await
         .unwrap();
@@ -92,7 +93,7 @@ async fn an_unconfirmed_account_reaches_its_confirmation_and_itself_until_the_li
     assert_eq!(settings(app, &session_of(&elsewhere)).await.unwrap_err().reason, "EMAIL_UNVERIFIED");
 
     // The link is opened, wherever: the next token is a normal one.
-    let link = mailed_link(app, &held, &format!("{tag}@example.com")).await;
+    let link = mailed_link(app, &held, "verify", &format!("{tag}@example.com")).await;
     app.call::<_, VerifyEmailResponse>(
         "tokuly.identity.v1.AuthService/VerifyEmail",
         None,
@@ -123,4 +124,43 @@ async fn a_server_whose_mail_reaches_nobody_holds_no_account() {
     let account = auth.me.as_option().unwrap();
     assert!(!account.email_verified && !account.email_verification_required);
     settings(&ext.app, &session_of(&auth)).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_password_reset_confirms_the_address_and_every_domain_hears_of_it_once() {
+    let ext = start(IdentityConfig { require_verified_email: RequireVerifiedEmail::On, ..Default::default() }).await;
+    let app = &ext.app;
+    let tag = unique("vr");
+    let auth: AuthResponse =
+        app.call("tokuly.identity.v1.AuthService/SignUp", None, &sign_up_request(&tag)).await.unwrap();
+    let held = session_of(&auth);
+    let told = async || {
+        let events = app.events("identity.user.email_verified").await;
+        events.iter().filter(|event| event.data["user_id"] == held.id.to_string()).count()
+    };
+    let reset = async |password: &str| {
+        let token = mailed_link(app, &held, "reset", &format!("{tag}@example.com")).await;
+        app.call::<_, ResetPasswordResponse>(
+            "tokuly.identity.v1.AuthService/ResetPassword",
+            None,
+            &ResetPasswordRequest { token, new_password: password.into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+    };
+    assert_eq!(told().await, 0);
+    reset("a much better secret").await;
+    assert_eq!(told().await, 1);
+    let auth: AuthResponse = app
+        .call(
+            "tokuly.identity.v1.AuthService/SignIn",
+            None,
+            &SignInRequest { identifier: tag.clone(), password: "a much better secret".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+    settings(app, &session_of(&auth)).await.unwrap();
+    // Confirmed already: nothing new to tell.
+    reset("an even better secret").await;
+    assert_eq!(told().await, 1);
 }

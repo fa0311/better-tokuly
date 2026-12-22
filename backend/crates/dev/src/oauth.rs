@@ -605,6 +605,21 @@ impl Dev {
         Ok(active != Some(true))
     }
 
+    /// Whether `user_id` may act on Tokuly now: neither suspended nor gone,
+    /// nor held for its age or until it confirms its address.
+    pub(crate) async fn may_act(&self, user_id: Uuid) -> AppResult<bool> {
+        let account: Option<(Option<chrono::NaiveDate>, String, bool)> = sqlx::query_as(
+            "SELECT birthdate, time_zone, email_verified_at IS NOT NULL FROM users
+             WHERE id = $1 AND banned_at IS NULL AND deleted_at IS NULL",
+        )
+        .bind(user_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        Ok(account.is_some_and(|(birthdate, time_zone, confirmed)| {
+            !self.identity.too_young(birthdate, &time_zone) && !self.identity.held_for_email(confirmed)
+        }))
+    }
+
     // ───────────────────────────── the device page ─────────────────────────────
 
     /// The waiting device a user code stands for. One answer for every code

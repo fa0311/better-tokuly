@@ -8,5 +8,6 @@ mod indexing;
 mod queries;
 mod safety;
 mod suggest;
+mod synonyms;
 mod trending;
 mod users;

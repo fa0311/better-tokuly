@@ -1066,15 +1066,15 @@ mod tests {
     struct FakeVerifier {
         known: HashMap<&'static str, Result<ApiToken, TokenRejection>>,
         calls: parking_lot::Mutex<Vec<(Uuid, ApiCall)>>,
-        /// Tokens revoked while the test runs.
-        revoked: parking_lot::Mutex<Vec<String>>,
+        /// Tokens turned down since the test started.
+        turned_down: parking_lot::Mutex<HashMap<String, TokenRejection>>,
     }
 
     #[async_trait::async_trait]
     impl ApiTokenVerifier for FakeVerifier {
         async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection> {
-            if self.revoked.lock().iter().any(|revoked| revoked == token) {
-                return Err(TokenRejection::Revoked);
+            if let Some(rejection) = self.turned_down.lock().get(token) {
+                return Err(*rejection);
             }
             self.known.get(token).cloned().unwrap_or(Err(TokenRejection::Invalid))
         }
@@ -1294,6 +1294,8 @@ mod tests {
             ("tkl_pat_revoked", Err(TokenRejection::Revoked)),
             ("tkl_pat_expired", Err(TokenRejection::Expired)),
             ("tkl_pat_outage", Err(TokenRejection::Unavailable)),
+            ("tkl_pat_held", Err(TokenRejection::Unverified)),
+            ("tkl_oat_suspended", Err(TokenRejection::AppSuspended)),
         ]);
         for (token, seen) in [
             ("tkl_pat_revoked", "invalid TOKEN_REVOKED"),
@@ -1305,6 +1307,12 @@ mod tests {
         // A verifier that cannot answer fails the request instead of demoting the caller to a guest.
         let (status, reason, _) = app.unary(LIST_NOTES, Some("tkl_pat_outage")).await;
         assert_eq!((status, reason.as_str()), (503, "TOKEN_CHECK_UNAVAILABLE"));
+        // An account that has yet to confirm its address is refused as its sessions are.
+        let (status, reason, _) = app.unary(LIST_NOTES, Some("tkl_pat_held")).await;
+        assert_eq!((status, reason.as_str()), (403, "EMAIL_UNVERIFIED"));
+        // Nor is a token of an application that is suspended for now a dead one.
+        let (status, reason, _) = app.unary(LIST_NOTES, Some("tkl_oat_suspended")).await;
+        assert_eq!((status, reason.as_str()), (403, "APP_SUSPENDED"));
         assert!(app.verifier.calls(0).await.is_empty(), "nothing is recorded for tokens that were never valid");
 
         // Without a verifier no API token is valid.
@@ -1444,13 +1452,17 @@ mod tests {
         // While the token is good the stream stays open through many re-checks.
         let stream = open("tkl_pat_stream".to_owned()).await;
         assert!(stream_ends_within(stream, Duration::from_millis(400)).await.is_none());
-        // Revoked while a stream is open: the stream ends at the next check.
-        let stream = open("tkl_pat_stream".to_owned()).await;
-        verifier.revoked.lock().push("tkl_pat_stream".to_owned());
-        assert_eq!(
-            stream_ends_within(stream, Duration::from_secs(5)).await.expect("the stream was cut off"),
-            ["first"]
-        );
+        // Revoked while a stream is open, or its account held until it confirms
+        // its address: the stream ends at the next check.
+        for rejection in [TokenRejection::Revoked, TokenRejection::Unverified] {
+            verifier.turned_down.lock().clear();
+            let stream = open("tkl_pat_stream".to_owned()).await;
+            verifier.turned_down.lock().insert("tkl_pat_stream".to_owned(), rejection);
+            assert_eq!(
+                stream_ends_within(stream, Duration::from_secs(5)).await.expect("the stream was cut off"),
+                ["first"]
+            );
+        }
         // A token that runs out mid-stream ends it too, without the verifier having to say so.
         let stream = open("tkl_pat_expiring".to_owned()).await;
         assert!(stream_ends_within(stream, Duration::from_secs(5)).await.is_some());

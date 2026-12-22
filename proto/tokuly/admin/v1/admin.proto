@@ -1194,6 +1194,23 @@ message GetServerStatsResponse {
   // public address is one others reach: confirmation and reset mails reach
   // nobody until `TOKULY_SMTP_URL` names a real mail server.
   bool mail_caught = 10;
+  // The release that runs, e.g. `1.2.0`; `edge` or empty for a build that is
+  // no release.
+  string running_version = 11;
+  // The newest stable release when it is newer than `running_version`. Unset
+  // when this is the newest, when the running version is unknown and when the
+  // server does not look for releases.
+  ServerRelease newer_release = 12;
+}
+
+// A published release of Tokuly.
+message ServerRelease {
+  string version = 1;
+  // The page with its notes (https).
+  string notes_url = 2;
+  google.protobuf.Timestamp published_at = 3;
+  // It, or a release between the running one and it, fixes a vulnerability.
+  bool security = 4;
 }
 
 // One administrative action.

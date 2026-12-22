@@ -25,6 +25,15 @@ Settings live in three places. The higher one wins; a setting none of them sets 
 Adding a setting: [`docs/develop/backend/settings.md`](../develop/backend/settings.md). Metrics and dashboards:
 [`monitoring.md`](monitoring.md). Memory and GPU: [`hardware.md`](hardware.md).
 
+## News of releases
+
+Once a day the worker reads the public list of Tokuly's releases on GitHub (`[admin] releases_url`,
+`TOKULY_ADMIN_RELEASES_URL`). The staff console's front page then says when a newer stable version is out, and admins
+are notified once of a security release. The request is what fetching a public page sends: the server's IP address
+and the name `Tokuly`, without its version, its address or any count. A server whose `TOKULY_PUBLIC_URL` is local
+does not ask, and `TOKULY_ADMIN_RELEASES_URL=` turns it off everywhere. On `edge` the console shows the version
+without comparing it.
+
 ## Rotating `TOKULY_SECRET`
 
 Do it on a schedule, or when the secret may have leaked. Nobody is signed out and no handed-out URL breaks.
