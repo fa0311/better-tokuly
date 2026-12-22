@@ -875,6 +875,7 @@ export default {
   SORT_UNKNOWN: "That order is not available",
   // settings
   BIRTHDATE_ALREADY_SET: "Your date of birth is already set",
+  BOT_HAS_NO_BIRTHDATE: "A bot goes by the date of birth of its owner",
   BIRTHDAY_YEAR_RESTRICTED: "Under 18 the year of your birthday cannot be shown to everyone",
   CONNECTION_EXPIRED: "That took too long. Try connecting again",
   EMAIL_ALREADY_VERIFIED: "Your email is already verified",

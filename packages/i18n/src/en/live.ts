@@ -401,7 +401,7 @@ export default {
     renamed: "Title changed",
     delete: "Delete clip",
     deleteTitle: "Delete this clip?",
-    deleteBody: "This can't be undone.",
+    deleteBody: "This can't be undone. Shorts posted from this clip are deleted with it.",
     deleted: "Clip deleted",
     cutBy: "Clipped by",
     cutFrom: "Channel",
@@ -514,7 +514,8 @@ export default {
     edit: "Edit",
     delete: "Delete stream",
     deleteTitle: "Delete this stream?",
-    deleteBody: "Its page and recording are removed. The archive video and clips stay.",
+    deleteBody:
+      "Its page and recording are removed. The archive video and its clips stay; without an archive, the clips and the shorts posted from them go too.",
     deleted: "Stream deleted",
     methodTitle: "How to broadcast",
     methodLead: "Go live straight from this browser, or use OBS or another encoder.",

@@ -90,6 +90,12 @@ export default {
         "Off: your contacts are not sent again, and the people found through them leave your suggestions.",
     },
   },
+  appearance: {
+    hint: "Theme, colours, map and vibration",
+    hapticsHint: "A little buzz when you move or swipe something",
+    themeEditor: "Theme editor",
+    themeEditorHint: "Change the colours of backgrounds, text and buttons. Opens on the web",
+  },
   settings: {
     licenses: "Open-source licences",
     terms: "Terms of Service",
@@ -103,6 +109,9 @@ export default {
     signOutAll: "Sign out everywhere",
     signOutAllPending:
       "You were offline: your other devices are signed out as soon as this phone is back online.",
+    signOutDevice: "Sign every account out of this device",
+    signOutDeviceConfirm:
+      "Sign every account out of this device? Accounts you switch between are signed out too. Your other devices stay signed in.",
     signOutConfirm: "Sign this account out of this device? Your other accounts stay.",
     version: "Version {{version}}",
     server: "Server {{url}}",
@@ -424,7 +433,6 @@ export default {
     deckEmptyBody: "Open an emoji and pin it to your deck!",
     submit: "Submit an emoji",
     submissions: "Your submissions",
-    onWeb: "Opens on the web",
   },
   miniApps: {
     back: "Back",

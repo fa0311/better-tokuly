@@ -4,6 +4,7 @@ import { sticker, useTheme } from "#/lib/theme";
 const TONES = {
   surface: "bg-surface",
   sun: "bg-sun",
+  lime: "bg-lime",
   brand: "bg-brand",
   brandSoft: "bg-brand-soft",
 } as const;

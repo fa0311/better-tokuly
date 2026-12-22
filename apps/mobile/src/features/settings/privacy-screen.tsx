@@ -11,7 +11,7 @@ import { SharingCard } from "#/features/map/sharing-card";
 import { useMe } from "#/features/session/store";
 import { setClientErrorsEnabled, useClientErrorsEnabled } from "#/lib/client-errors";
 import { useTheme } from "#/lib/theme";
-import { useChangePrivacy, useSettings } from "./data";
+import { useChangeSettings, useSettings } from "./data";
 
 type AudienceName = "EVERYONE" | "FRIENDS_OF_FRIENDS" | "FRIENDS" | "NOBODY";
 type AudienceField =
@@ -54,7 +54,8 @@ export function PrivacyScreen() {
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const { data } = useSettings();
-  const change = useChangePrivacy();
+  const changeSettings = useChangeSettings();
+  const change = (patch: Partial<identity.PrivacySettings>) => changeSettings("privacy", patch);
   const me = useMe();
   const minor = me?.minor ?? false;
   const userId = me?.user?.id;

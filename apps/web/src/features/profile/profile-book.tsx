@@ -1,12 +1,10 @@
 import { identity } from "@tokuly/api";
+import { hasProfileBook, profileLinkUrl } from "@tokuly/core/profile";
 import { BadgeCheck, ExternalLink, Music } from "lucide-react";
 import { Card, Chip } from "#/components/ui/card";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSectionProps } from "#/seams/profile";
-
-/** Only http(s) links leave the app from a profile. */
-const safeUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : undefined);
 
 /**
  * The プロフ帳 as the viewer may see it: what the server sends is already cut
@@ -15,7 +13,7 @@ const safeUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : undefined);
 export function ProfileBook({ profile }: ProfileSectionProps) {
   const { t, i18n } = useTranslation("profileBook");
   const extras = profile.extras;
-  if (!extras) return null;
+  if (!extras || !hasProfileBook(profile)) return null;
   const en = i18n.language.startsWith("en");
   // Keyed by what the fact is: its label is empty until the strings arrive.
   const facts: { id: string; label: string; value: string }[] = [];
@@ -45,15 +43,6 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
         : t("view.birthdayDay", { month: profile.birthday.month, day: profile.birthday.day }),
     });
   const accent = extras.theme?.color || undefined;
-  const nothing =
-    facts.length === 0 &&
-    !extras.longBio &&
-    extras.oshi.length === 0 &&
-    extras.tags.length === 0 &&
-    extras.links.length === 0 &&
-    extras.qaCards.length === 0 &&
-    !extras.pinnedSong?.title;
-  if (nothing) return null;
 
   return (
     <section
@@ -89,7 +78,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
           <h3 className="px-1 text-sm font-black text-ink-soft">{t("oshi.title")}</h3>
           <ul className="mt-2 flex flex-wrap gap-3">
             {extras.oshi.map((oshi) => {
-              const href = safeUrl(oshi.url);
+              const href = profileLinkUrl(oshi.url);
               const body = (
                 <>
                   <span className="grid size-12 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-pink text-xl text-[#17122b]">
@@ -137,7 +126,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
       {extras.links.length > 0 && (
         <ul className="flex flex-col gap-1">
           {extras.links.map((link) => {
-            const href = safeUrl(link.url);
+            const href = profileLinkUrl(link.url);
             return (
               <li key={link.id}>
                 <a
@@ -159,7 +148,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
       )}
       {extras.pinnedSong?.title && (
         <a
-          href={safeUrl(extras.pinnedSong.trackUrl)}
+          href={profileLinkUrl(extras.pinnedSong.trackUrl)}
           target="_blank"
           rel="noreferrer noopener"
           className="sticker flex items-center gap-3 rounded-card bg-surface p-3"

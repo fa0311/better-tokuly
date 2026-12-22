@@ -10,7 +10,24 @@ import { signOut } from "#/features/session/session";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { appVersion } from "#/platform/device";
-import { rowsOf, SETTINGS_CARDS } from "#/seams/settings";
+import { rowsOf, SETTINGS_CARDS, type SettingsRow } from "#/seams/settings";
+
+const nothingWaits = () => undefined;
+
+function SettingRow({ row }: { row: SettingsRow }) {
+  const { colors } = useTheme();
+  const useAttention = row.useAttention ?? nothingWaits;
+  const attention = useAttention();
+  return (
+    <Row
+      testID={`settings-${row.id}`}
+      icon={<row.icon size={20} color={attention ? colors.pink : colors.ink} />}
+      label={row.label()}
+      hint={attention ?? row.hint?.()}
+      onPress={row.onPress}
+    />
+  );
+}
 
 /**
  * The settings in the eight groups of `@tokuly/core/navigation`, as on the web, each a titled
@@ -37,14 +54,7 @@ export function SettingsScreen() {
           <View key={group.id} testID={`settings-group-${group.id}`}>
             <Section title={tc(group.label)}>
               {rows.map((row) => (
-                <Row
-                  key={row.id}
-                  testID={`settings-${row.id}`}
-                  icon={<row.icon size={20} color={colors.ink} />}
-                  label={row.label()}
-                  hint={row.hint?.()}
-                  onPress={row.onPress}
-                />
+                <SettingRow key={row.id} row={row} />
               ))}
             </Section>
           </View>

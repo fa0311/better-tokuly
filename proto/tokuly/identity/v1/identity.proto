@@ -1342,7 +1342,8 @@ message UpdateProfileExtrasRequest {
   // The long bio: up to 2000 characters, line breaks and the note markup.
   optional string long_bio = 4;
   ProfileTheme theme = 5;
-  // Replaces every field audience at once (see ProfileFieldVisibility).
+  // The audiences to change (see ProfileFieldVisibility): one left
+  // unspecified keeps what is stored.
   ProfileFieldVisibility visibility = 6;
   OshiList oshi = 7;
   ProfileTagList tags = 8;
@@ -1413,10 +1414,12 @@ message ProfileQaCardInput {
   string answer = 4;
   reserved 5;
   reserved "visibility";
-  // Kept but not shown on the profile.
-  bool hidden = 6;
+  // Kept but not shown on the profile. Left out: an existing card keeps what
+  // is stored, a new one is shown.
+  optional bool hidden = 6;
   // Who sees the card: PUBLIC, FOLLOWERS, FRIENDS, CLOSE_FRIENDS, CIRCLE
-  // (with `circle_id`, one of the owner's circles) or PRIVATE (only me).
+  // (with `circle_id`, one of the owner's circles) or PRIVATE (only me). Left
+  // out: an existing card keeps what is stored; a new one needs it.
   tokuly.common.v1.AudienceRef audience = 7;
 }
 

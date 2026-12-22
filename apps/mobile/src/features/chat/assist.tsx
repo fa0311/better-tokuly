@@ -12,7 +12,7 @@ import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { assistClient } from "./ai-settings";
-import { useAssistConsent } from "./assist-consent";
+import { stillAgreed, useAssistConsent } from "./assist-consent";
 
 /**
  * The AI writing assistant: rewrite the draft in another tone, suggest replies, translate a
@@ -229,17 +229,35 @@ function languageName(tag: string): string | undefined {
   return (known[tag as Language] ?? known[tag.split("-")[0] ?? ""])?.label;
 }
 
-/** The translation of a message, under its bubble, once the person asked for it. */
+class NotAgreed extends Error {}
+
+/**
+ * The translation of a message, under its bubble, once the person asked for it. The message goes
+ * out again by itself when it was edited, or comes back on screen after a while: only to a
+ * recipient the person agreed to, else the translation goes and the next tap asks.
+ */
 export function TranslationBlock({ message, onHide }: { message: chat.Message; onHide(): void }) {
   const { t, i18n } = useTranslation("chat");
   const { colors } = useTheme();
   const translation = useQuery({
     queryKey: ["chat", "translation", message.id, i18n.language, message.text],
-    queryFn: () =>
-      assistClient().translateMessage({ messageId: message.id, targetLanguage: i18n.language }),
+    queryFn: async () => {
+      if (!(await stillAgreed())) throw new NotAgreed();
+      return assistClient().translateMessage({
+        messageId: message.id,
+        targetLanguage: i18n.language,
+      });
+    },
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
+  const notAgreed = translation.error instanceof NotAgreed;
+  const hide = useRef(onHide);
+  hide.current = onHide;
+  useEffect(() => {
+    if (notAgreed) hide.current();
+  }, [notAgreed]);
+  if (notAgreed) return null;
   const from = translation.data && languageName(translation.data.sourceLanguage);
   return (
     <View

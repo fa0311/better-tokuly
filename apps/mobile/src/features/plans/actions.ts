@@ -31,6 +31,13 @@ export function asCountdownViewer<R>(
   return asAccountInUse(plans.AnniversaryService, request);
 }
 
+/** [`asViewer`] for a ひま (`FreeService` holds them). */
+export function asFreeViewer<R>(
+  request: (service: Client<typeof plans.FreeService>) => Promise<R>,
+): Promise<R | null> {
+  return asAccountInUse(plans.FreeService, request);
+}
+
 /** [`asViewer`] for a comment on a plan (`CommentService` holds them). */
 export function asCommenter<R>(
   request: (service: Client<typeof engagement.CommentService>) => Promise<R>,

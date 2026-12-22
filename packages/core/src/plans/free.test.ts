@@ -29,6 +29,8 @@ describe("ひま", () => {
   it("runs from its start, and is gone at its end whatever the server said", () => {
     expect(isFreeRunning(running, now)).toBe(true);
     expect(isFreeRunning(later, now)).toBe(false);
+    // Set a moment ago: the server's clock is ahead of this one.
+    expect(isFreeRunning({ ...later, freeNow: true }, now)).toBe(true);
     expect(hasFreeEnded(running, now)).toBe(false);
     expect(hasFreeEnded(running, Date.parse("2026-11-30T12:00:00Z"))).toBe(true);
   });

@@ -1,10 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
+import { consentStorageKey } from "@tokuly/core/chat";
 import { useState } from "react";
 import { Pressable, TextInput } from "react-native";
 import { toast } from "#/components/toast";
-import { rememberSession } from "#/features/session/kept";
+import { rememberSession, writeKeptAgreements } from "#/features/session/kept";
 import { api } from "#/lib/api";
 import { files } from "#/testing/files";
 import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
@@ -218,18 +219,47 @@ describe("the composer's assistant", () => {
   });
 });
 
-it("translates a message under its bubble, naming a language the app knows", async () => {
-  const onHide = jest.fn();
-  await render(
-    <QueryClientProvider client={testQueryClient()}>
-      <TranslationBlock
-        message={create(chat.MessageSchema, { id: "m1", text: "At five, station" })}
-        onHide={onHide}
-      />
-    </QueryClientProvider>,
+describe("a translation", () => {
+  const block = (text: string, onHide: () => void) => (
+    <TranslationBlock message={create(chat.MessageSchema, { id: "m1", text })} onHide={onHide} />
   );
-  expect(await screen.findByText("5時に駅で")).toBeTruthy();
-  expect(screen.getByText(/English/)).toBeTruthy();
-  await press("translation-hide");
-  expect(onHide).toHaveBeenCalled();
+  const agreeTo = (name: string) =>
+    writeKeptAgreements(
+      "main",
+      JSON.stringify([
+        consentStorageKey({ effectiveProvider: provider, effectiveRecipient: name }),
+      ]),
+    );
+
+  it("stands under the bubble, naming a language the app knows", async () => {
+    agreeTo("Anthropic");
+    const onHide = jest.fn();
+    await render(
+      <QueryClientProvider client={testQueryClient()}>
+        {block("At five, station", onHide)}
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("5時に駅で")).toBeTruthy();
+    expect(screen.getByText(/English/)).toBeTruthy();
+    await press("translation-hide");
+    expect(onHide).toHaveBeenCalled();
+  });
+
+  it("is not sent again by itself to a recipient nobody agreed to", async () => {
+    agreeTo("Anthropic");
+    const onHide = jest.fn();
+    const client = testQueryClient();
+    const shown = await render(
+      <QueryClientProvider client={client}>{block("At five", onHide)}</QueryClientProvider>,
+    );
+    await screen.findByText("5時に駅で");
+    expect(sent).toEqual(["translate:m1"]);
+    // The provider points elsewhere by the time the message is edited.
+    recipient = "proxy.example";
+    await shown.rerender(
+      <QueryClientProvider client={client}>{block("At six", onHide)}</QueryClientProvider>,
+    );
+    await waitFor(() => expect(onHide).toHaveBeenCalled());
+    expect(sent).toEqual(["translate:m1"]);
+  });
 });

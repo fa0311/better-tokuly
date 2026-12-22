@@ -1,11 +1,10 @@
-import { common, video } from "@tokuly/api";
+import { common } from "@tokuly/api";
 import { VIDEO_VISIBILITIES as CORE_VISIBILITIES } from "@tokuly/core/video";
 import { CircleDot, EyeOff, Globe, Link2, Lock, Star, UserRoundCheck, Users } from "lucide-react";
 import type { ComponentType } from "react";
 
 export { CATEGORIES, categoryKey } from "@tokuly/core/video";
 
-const { TrafficSource } = video;
 const { Visibility } = common;
 
 export interface VisibilityOption {
@@ -60,21 +59,3 @@ export function visibilityOption(visibility: common.Visibility): VisibilityOptio
     (VIDEO_VISIBILITIES.at(-1) as VisibilityOption)
   );
 }
-
-/** `traffic.<key>` names where viewers came from, in the studio's analytics. */
-export const TRAFFIC_SOURCE_KEYS: Record<number, string> = {
-  [TrafficSource.UNSPECIFIED]: "other",
-  [TrafficSource.DIRECT]: "direct",
-  [TrafficSource.HOME]: "home",
-  [TrafficSource.SUBSCRIPTIONS]: "subscriptions",
-  [TrafficSource.TRENDING]: "trending",
-  [TrafficSource.RELATED]: "related",
-  [TrafficSource.SEARCH]: "search",
-  [TrafficSource.CHANNEL]: "channel",
-  [TrafficSource.PLAYLIST]: "playlist",
-  [TrafficSource.NOTIFICATION]: "notification",
-  [TrafficSource.FRIENDS]: "friends",
-  [TrafficSource.WATCH_PARTY]: "watchParty",
-  [TrafficSource.EXTERNAL]: "external",
-  [TrafficSource.HISTORY]: "history",
-};

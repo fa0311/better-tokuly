@@ -15,12 +15,14 @@ import { Page } from "#/components/page";
 import { useFriends } from "#/features/friends/data";
 import { asViewer, showPlanError } from "./actions";
 import { usePlanZone } from "./data";
+import { takePlanDraft } from "./draft";
 import { PlanForm } from "./plan-form";
 
 /**
  * A new plan, empty or with a friend already invited (`inviteId`, from their
  * profile; `inviteHandle` finds them among more friends than one page
- * holds), or on a day already (`day`, from the calendar). Sent, it opens in
+ * holds) and the day and place their ひま gave (`draft.ts`), or on a day already (`day`, from
+ * the calendar). Sent, it opens in
  * place of the form.
  */
 export function PlanNewScreen({
@@ -36,6 +38,7 @@ export function PlanNewScreen({
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   const friends = useFriends(inviteHandle);
+  const [draft] = useState(takePlanDraft);
   const [edited, setEdited] = useState<PlanFormValue | null>(null);
   const [tried, setTried] = useState(false);
 
@@ -47,13 +50,14 @@ export function PlanNewScreen({
     edited ??
     formFromDraft(
       {
+        ...draft,
         inviteeIds: inviteId ? [inviteId] : [],
         time: day
           ? create(plans.PlanTimeSchema, {
               start: { case: "startDate", value: day },
               timeZone: zone,
             })
-          : undefined,
+          : draft?.time,
       },
       friendUsers,
       zone,

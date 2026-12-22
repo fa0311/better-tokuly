@@ -445,7 +445,8 @@ export default {
     addChannel: "Add a channel",
     deleteVideo: "Delete video",
     confirmDelete: "Delete “{{title}}”?",
-    confirmDeleteBody: "The video and its comments are gone for good.",
+    confirmDeleteBody:
+      "The video and its comments are gone for good. Its clips, and the shorts posted from them, go with it.",
     welcome: {
       title: "Become a creator!",
       lead: "Create a channel and you can post videos. Three easy steps!",

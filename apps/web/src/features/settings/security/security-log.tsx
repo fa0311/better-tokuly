@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type identity, toDate } from "@tokuly/api";
+import { isSuspiciousEvent, securityEventEmoji } from "@tokuly/core/session";
 import { ChevronRight } from "lucide-react";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -9,32 +10,6 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
-
-/** An emoji per kind of event; the label is `security.log.types.<TYPE>`. */
-const EVENT_EMOJI: Record<string, string> = {
-  SIGN_UP: "🎉",
-  SIGN_IN: "🚪",
-  SIGN_IN_FAILED: "⚠️",
-  SIGN_OUT: "👋",
-  PASSWORD_CHANGED: "🔑",
-  PASSWORD_RESET: "🔑",
-  EMAIL_CHANGED: "✉️",
-  PASSKEY_ADDED: "🗝️",
-  PASSKEY_REMOVED: "🗝️",
-  TOTP_ENABLED: "🛡️",
-  TOTP_DISABLED: "🛡️",
-  RECOVERY_CODE_USED: "🧯",
-  RECOVERY_CODES_REVOKED: "🧯",
-  SESSION_REVOKED: "📴",
-  DEVICE_LOGIN_APPROVED: "📲",
-  DEVICE_LOGIN_DENIED: "🚫",
-  DELETION_REQUESTED: "🗑️",
-  DELETION_CANCELLED: "↩️",
-  REFRESH_TOKEN_REUSE: "🚨",
-};
-
-/** Events worth a second look. */
-const SUSPICIOUS = new Set(["SIGN_IN_FAILED", "REFRESH_TOKEN_REUSE"]);
 
 function EventRow({ event }: { event: identity.SecurityEvent }) {
   const { t, i18n } = useTranslation("settings");
@@ -46,10 +21,10 @@ function EventRow({ event }: { event: identity.SecurityEvent }) {
         aria-hidden
         className={cn(
           "grid size-10 shrink-0 place-items-center rounded-xl text-xl",
-          SUSPICIOUS.has(event.type) ? "bg-sun" : "bg-surface-2",
+          isSuspiciousEvent(event.type) ? "bg-sun" : "bg-surface-2",
         )}
       >
-        {EVENT_EMOJI[event.type] ?? "📝"}
+        {securityEventEmoji(event.type)}
       </span>
       <div className="min-w-0 flex-1">
         {/* Kinds added on the server later show their code until they get a translation. */}

@@ -45,6 +45,7 @@ const ACTIONS: Record<string, string[]> = {
     "user.unsuspended",
     "user.suspension_expired",
     "user.verified_changed",
+    "user.birthdate_changed",
     "user.roles_changed",
     "user.sessions_revoked",
   ],

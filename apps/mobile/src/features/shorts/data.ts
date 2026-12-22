@@ -83,14 +83,15 @@ export function useSaveShort(short: shorts.Short) {
   };
 }
 
-/** The creator's own shorts in every state, newest first; still-processing ones are looked at again. */
-export function useMyShorts() {
+/** The creator's own shorts in one state or all, newest first; still-processing ones are looked at again. */
+export function useMyShorts(channelId: string, status: shorts.ShortStatus, enabled: boolean) {
   return useInfiniteQuery({
-    queryKey: shortKeys.mine("", shorts.ShortStatus.UNSPECIFIED),
+    queryKey: shortKeys.mine(channelId, status),
     queryFn: ({ pageParam }) =>
-      shortClient().listMyShorts({ page: { cursor: pageParam, limit: 24 } }),
+      shortClient().listMyShorts({ channelId, status, page: { cursor: pageParam, limit: 24 } }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
+    enabled,
     refetchInterval: (query) =>
       query.state.data?.pages.some((page) =>
         page.shorts.some((short) => short.status === shorts.ShortStatus.PROCESSING),
@@ -123,6 +124,9 @@ export function useShort(shortId: string | undefined) {
     queryFn: async () => (await shortClient().getShort({ shortId: shortId ?? "" })).short!,
     enabled: Boolean(shortId),
     retry: false,
+    // One's own, still being processed or with a new cover on its way, is looked at again.
+    refetchInterval: ({ state: { data } }) =>
+      data?.status === shorts.ShortStatus.PROCESSING || data?.studio?.coverPending ? 5_000 : false,
   });
 }
 

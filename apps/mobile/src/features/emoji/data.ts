@@ -2,6 +2,7 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { create, emoji } from "@tokuly/api";
 import { emojiKeys, emojiQueries } from "@tokuly/core/emoji";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
+import { api } from "#/lib/api";
 import { emojiClient } from "./catalog";
 
 /** Strings of this area (`@tokuly/i18n`). */
@@ -61,6 +62,16 @@ export function forgetEmojiUses(): void {
   waitingUses.clear();
   if (useTimer) clearTimeout(useTimer);
   useTimer = undefined;
+}
+
+export const submissionClient = () => api().service(emoji.EmojiSubmissionService);
+
+/** The person as a submitter: whether their emoji skip review, how many wait, and the limits. */
+export function useSubmitterProfile() {
+  return useQuery({
+    queryKey: emojiKeys.submitter,
+    queryFn: async () => (await submissionClient().getSubmitterProfile({})).profile ?? null,
+  });
 }
 
 export function useDeck() {

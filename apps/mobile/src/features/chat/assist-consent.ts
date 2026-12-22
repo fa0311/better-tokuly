@@ -19,6 +19,19 @@ async function agreements(sessionId: string): Promise<string[]> {
 }
 
 /**
+ * Whether the account agreed to who would receive its text now; asks nothing. For what is sent
+ * again without a tap (`TranslationBlock`): the recipient may be another one since the tap.
+ */
+export async function stillAgreed(): Promise<boolean> {
+  const account = currentAccount();
+  if (!account) return false;
+  const { settings } = await assistClient().getAssistSettings({});
+  const key = consentStorageKey(settings);
+  const agreed = await agreements(account.sessionId);
+  return isActive(account) && key !== "" && agreed.includes(key);
+}
+
+/**
  * Asks whether text may go to the AI service, the first time for each service: the question
  * names who receives it and what each use sends. The answer (`true`: go on) is the account's
  * own and is remembered on this device. Who receives it is asked of the server each time: the

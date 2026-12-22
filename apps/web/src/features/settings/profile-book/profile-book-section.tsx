@@ -1,6 +1,17 @@
-import { useStore } from "@tanstack/react-form";
+import { type AnyFieldLikeMetaBase, useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { common, create, identity, maxItems, media, social } from "@tokuly/api";
+import {
+  type AudienceName,
+  audienceName,
+  audiencesOf,
+  cardDraftOf,
+  cardList,
+  type ExtrasAudiences,
+  newCardDraft,
+  offeredAudiences,
+  saveProfileExtras,
+} from "@tokuly/core/profile";
 import {
   CARD_ANSWER_MAX,
   CARD_QUESTION_MAX,
@@ -57,11 +68,6 @@ const MAX_OSHI = maxItems(identity.OshiListSchema, "items") ?? Infinity;
 const MAX_TAGS = maxItems(identity.ProfileTagListSchema, "items") ?? Infinity;
 const MAX_LINKS = maxItems(identity.ProfileLinkListSchema, "items") ?? Infinity;
 
-type VisibilityName = "PUBLIC" | "FOLLOWERS" | "FRIENDS" | "CLOSE_FRIENDS" | "PRIVATE";
-/** The audiences of the social graph, widest first (a locked account's "public" is its followers). */
-const AUDIENCES: VisibilityName[] = ["PUBLIC", "FOLLOWERS", "FRIENDS", "CLOSE_FRIENDS", "PRIVATE"];
-type Field = keyof Omit<identity.ProfileFieldVisibility, "$typeName" | "$unknown">;
-
 const BLOOD_TYPES = ["UNSPECIFIED", "A", "B", "O", "AB"] as const;
 const STYLES = ["UNSPECIFIED", "POP", "PASTEL", "NEON", "MONO", "NIGHT"] as const;
 const CATEGORIES = [
@@ -77,43 +83,42 @@ const CATEGORIES = [
 ] as const;
 type Category = (typeof CATEGORIES)[number];
 
-/** The name of a stored audience; anything not offered here reads as the narrowest. */
-const visibilityName = (value: common.Visibility): VisibilityName => {
-  const name = common.Visibility[value] as VisibilityName | undefined;
-  return name && AUDIENCES.includes(name) ? name : "PRIVATE";
-};
-
-/** A card's audience as one select value: an audience name, or `circle:<id>`. */
-const cardAudienceValue = (audience: common.AudienceRef | undefined): string =>
-  audience?.visibility === common.Visibility.CIRCLE && audience.circleId
-    ? `circle:${audience.circleId}`
-    : visibilityName(audience?.visibility ?? common.Visibility.PUBLIC);
-
-const cardAudienceRef = (value: string): common.AudienceRef =>
-  value.startsWith("circle:")
-    ? create(common.AudienceRefSchema, {
-        visibility: common.Visibility.CIRCLE,
-        circleId: value.slice(7),
-      })
-    : create(common.AudienceRefSchema, { visibility: common.Visibility[value as VisibilityName] });
-
 const NS = "profileBook";
 
 /**
  * Saves one or more parts of the プロフ帳 and puts the result into the
- * session. A refusal is thrown, for the part's form to place (`refused`).
+ * session. `audiences` are only the ones chosen in the form (its field is dirty): the
+ * others keep what the server has, whatever the form still remembers. A
+ * refusal is thrown, for the part's form to place (`refused`).
  */
 function useSave() {
   const { t } = useTranslation(NS);
   const me = useMe();
-  return async (patch: Partial<identity.UpdateProfileExtrasRequest>) => {
-    const response = await accountClient().updateProfileExtras(
-      create(identity.UpdateProfileExtrasRequestSchema, patch),
-    );
+  return async (
+    patch: Parameters<typeof saveProfileExtras>[1],
+    audiences: Partial<ExtrasAudiences> = {},
+  ) => {
+    const response = await saveProfileExtras(accountClient, patch, audiences);
     if (me) adoptMe({ ...me, extras: response.extras });
     toast.success(t("saved"));
     return response;
   };
+}
+
+/**
+ * After a save, an audience that was sent counts as chosen no longer: the form stays open, and a
+ * later save must not send it over what another device chose since. One changed meanwhile stays.
+ */
+function settleAudience<Name extends string>(
+  form: {
+    getFieldValue(name: Name): unknown;
+    setFieldMeta(name: Name, update: (meta: AnyFieldLikeMetaBase) => AnyFieldLikeMetaBase): void;
+  },
+  name: Name,
+  sent: unknown,
+) {
+  if (form.getFieldValue(name) === sent)
+    form.setFieldMeta(name, (meta) => ({ ...meta, isDirty: false }));
 }
 
 /** A refusal of a save: under the field it is about, or as a toast (a row of a list). */
@@ -137,12 +142,17 @@ function AudienceSelect({
   label: string;
 }) {
   const { t } = useTranslation(NS);
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const current = audienceName(value);
   return (
-    <SelectField<VisibilityName>
+    <SelectField<AudienceName>
       label={label}
-      value={visibilityName(value)}
+      value={current}
       onChange={(next) => onChange(common.Visibility[next])}
-      options={AUDIENCES.map((name) => ({ value: name, label: t(`audience.${name}`) }))}
+      options={offeredAudiences(limited, current).map((name) => ({
+        value: name,
+        label: t(`audience.${name}`),
+      }))}
     />
   );
 }
@@ -164,7 +174,10 @@ export function ProfileBookGroups() {
       <h2 id="profile-book-title" className="px-1 text-2xl font-black">
         {t("title")}
       </h2>
-      <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
+      <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">
+        {t("lead")}
+        {me.publicPostingLimited && ` ${t("limited")}`}
+      </p>
       <AboutGroup key={`about-${extras.mbti}-${extras.pronouns}`} extras={extras} />
       <CardsGroup extras={extras} />
       <OshiGroup extras={extras} />
@@ -175,56 +188,6 @@ export function ProfileBookGroups() {
   );
 }
 
-type Audiences = Record<Field, common.Visibility>;
-
-/** The audiences of a stored visibility (or the defaults), as a plain object. */
-function audiencesOf(v: identity.ProfileFieldVisibility | undefined): Audiences {
-  const d = everyonePublic();
-  if (!v) return d;
-  const pick = (field: Field) => v[field] || d[field];
-  return {
-    mbti: pick("mbti"),
-    bloodType: pick("bloodType"),
-    pronouns: pick("pronouns"),
-    zodiac: pick("zodiac"),
-    oshi: pick("oshi"),
-    tags: pick("tags"),
-    links: pick("links"),
-    longBio: pick("longBio"),
-    pinnedSong: pick("pinnedSong"),
-  };
-}
-
-function everyonePublic(): Audiences {
-  const p = common.Visibility.PUBLIC;
-  return {
-    mbti: p,
-    bloodType: p,
-    pronouns: p,
-    zodiac: common.Visibility.PRIVATE,
-    oshi: p,
-    tags: p,
-    links: p,
-    longBio: p,
-    pinnedSong: p,
-  };
-}
-
-/** The stored audiences with one list's changed: what a list part saves with itself. */
-const visibilityWith = (
-  extras: identity.ProfileExtras,
-  field: Field,
-  audience: common.Visibility,
-) =>
-  create(identity.ProfileFieldVisibilitySchema, {
-    ...audiencesOf(extras.visibility),
-    [field]: audience,
-  });
-
-/** The audience a list part starts from. */
-const audienceOf = (extras: identity.ProfileExtras, field: Field) =>
-  extras.visibility?.[field] ?? common.Visibility.PUBLIC;
-
 // ───────────────────────────── About ─────────────────────────────
 
 const ABOUT_FIELD_OF_REASON = {
@@ -232,6 +195,12 @@ const ABOUT_FIELD_OF_REASON = {
   PRONOUNS_INVALID: "pronouns",
   LONG_BIO_TOO_LONG: "longBio",
 } as const;
+
+/** The audiences this part saves; the lists save their own. */
+const aboutAudiences = (extras: identity.ProfileExtras) => {
+  const { mbti, bloodType, pronouns, zodiac, longBio } = audiencesOf(extras);
+  return { mbti, bloodType, pronouns, zodiac, longBio };
+};
 
 function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t } = useTranslation(NS);
@@ -244,28 +213,38 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
       longBio: extras.longBio,
       color: extras.theme?.color ?? "",
       style: identity.ProfileThemeStyle[extras.theme?.style ?? 0] ?? "UNSPECIFIED",
-      visibility: audiencesOf(extras.visibility),
+      visibility: aboutAudiences(extras),
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save({
-          mbti: value.mbti.trim().toUpperCase(),
-          bloodType: identity.BloodType[value.blood as keyof typeof identity.BloodType],
-          pronouns: value.pronouns.trim(),
-          longBio: value.longBio,
-          theme: create(identity.ProfileThemeSchema, {
-            color: value.color,
-            style:
-              identity.ProfileThemeStyle[value.style as keyof typeof identity.ProfileThemeStyle],
-          }),
-          visibility: create(identity.ProfileFieldVisibilitySchema, value.visibility),
-        });
+        await save(
+          {
+            mbti: value.mbti.trim().toUpperCase(),
+            bloodType: identity.BloodType[value.blood as keyof typeof identity.BloodType],
+            pronouns: value.pronouns.trim(),
+            longBio: value.longBio,
+            theme: create(identity.ProfileThemeSchema, {
+              color: value.color,
+              style:
+                identity.ProfileThemeStyle[value.style as keyof typeof identity.ProfileThemeStyle],
+            }),
+          },
+          Object.fromEntries(
+            Object.entries(value.visibility).filter(
+              ([field]) =>
+                formApi.getFieldMeta(`visibility.${field as keyof typeof value.visibility}`)
+                  ?.isDirty,
+            ),
+          ),
+        );
+        for (const [field, sent] of Object.entries(value.visibility))
+          settleAudience(formApi, `visibility.${field as keyof typeof value.visibility}`, sent);
       } catch (error) {
         refused(formApi, error, ABOUT_FIELD_OF_REASON);
       }
     },
   });
-  const row = (field: Field, control: ReactNode) => (
+  const row = (field: keyof ReturnType<typeof aboutAudiences>, control: ReactNode) => (
     <div className="grid gap-2 sm:grid-cols-[1fr_11rem] sm:items-end">
       {control}
       <form.AppField name={`visibility.${field}`}>
@@ -397,28 +376,9 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
 
 // ───────────────────────────── Question cards ─────────────────────────────
 
-interface CardDraft {
-  id: string;
-  promptId: string;
-  question: string;
-  answer: string;
-  /** An audience name or `circle:<id>`. */
-  audience: string;
-  hidden: boolean;
-}
-
-const cardDraftsOf = (cards: identity.ProfileQaCard[]): CardDraft[] =>
-  cards.map((c) => ({
-    id: c.id,
-    promptId: c.promptId,
-    question: c.promptId ? "" : (c.question?.ja ?? ""),
-    answer: c.answer,
-    audience: cardAudienceValue(c.audience),
-    hidden: c.hidden,
-  }));
-
 function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t, i18n } = useTranslation(NS);
+  const limited = useMe()?.publicPostingLimited ?? false;
   const save = useSave();
   const { data: prompts } = useQuery({
     queryKey: ["identity", "profile-prompts"],
@@ -433,24 +393,13 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   /** The prompt chosen for the next card ("" for a question of one's own); not part of what is saved. */
   const [picking, setPicking] = useState("");
   const form = useAppForm({
-    defaultValues: { cards: cardDraftsOf(extras.qaCards) },
+    defaultValues: { cards: extras.qaCards.map(cardDraftOf) },
     onSubmit: async ({ value, formApi }) => {
       try {
         const response = await save({
-          qaCards: create(identity.ProfileQaCardListSchema, {
-            items: value.cards.map((c) =>
-              create(identity.ProfileQaCardInputSchema, {
-                id: c.id,
-                promptId: c.promptId,
-                question: c.question,
-                answer: c.answer,
-                hidden: c.hidden,
-                audience: cardAudienceRef(c.audience),
-              }),
-            ),
-          }),
+          qaCards: cardList(value.cards),
         });
-        formApi.reset({ cards: cardDraftsOf(response.extras?.qaCards ?? []) });
+        formApi.reset({ cards: (response.extras?.qaCards ?? []).map(cardDraftOf) });
       } catch (error) {
         refused(formApi, error);
       }
@@ -464,8 +413,11 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   };
   const used = new Set(cards.map((c) => c.promptId));
   const available = (prompts?.prompts ?? []).filter((p) => !used.has(p.id));
-  const audienceOptions = [
-    ...AUDIENCES.map((name) => ({ value: name, label: t(`audience.${name}`) })),
+  const audienceOptions = (current: string) => [
+    ...offeredAudiences(limited, current).map((name) => ({
+      value: name,
+      label: t(`audience.${name}`),
+    })),
     ...(circles?.circles ?? [])
       .filter((circle) => circle.kind !== social.CircleKind.CLOSE_FRIENDS)
       .map((circle) => ({
@@ -557,7 +509,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
                                   label={t("whoSees")}
                                   value={audience}
                                   onChange={change}
-                                  options={audienceOptions}
+                                  options={audienceOptions(audience)}
                                 />
                               )}
                             </field.Control>
@@ -596,14 +548,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
                     icon={<Plus className="size-4" />}
                     disabled={cards.length >= MAX_CARDS}
                     onClick={() => {
-                      list.pushValue({
-                        id: "",
-                        promptId: picking,
-                        question: "",
-                        answer: "",
-                        audience: "PUBLIC",
-                        hidden: false,
-                      });
+                      list.pushValue(newCardDraft(picking, limited));
                       setPicking("");
                     }}
                   >
@@ -641,7 +586,7 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
   const [uploading, setUploading] = useState<number | null>(null);
   const form = useAppForm({
     defaultValues: {
-      audience: audienceOf(extras, "oshi"),
+      audience: audiencesOf(extras).oshi,
       oshi: extras.oshi.map(
         (o): OshiDraft => ({
           id: o.id,
@@ -654,20 +599,23 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save({
-          visibility: visibilityWith(extras, "oshi", value.audience),
-          oshi: create(identity.OshiListSchema, {
-            items: value.oshi.map((o) =>
-              create(identity.OshiInputSchema, {
-                id: o.id,
-                name: o.name.trim(),
-                url: o.url.trim(),
-                emoji: o.emoji.trim(),
-                imageAssetId: o.imageAssetId,
-              }),
-            ),
-          }),
-        });
+        await save(
+          {
+            oshi: create(identity.OshiListSchema, {
+              items: value.oshi.map((o) =>
+                create(identity.OshiInputSchema, {
+                  id: o.id,
+                  name: o.name.trim(),
+                  url: o.url.trim(),
+                  emoji: o.emoji.trim(),
+                  imageAssetId: o.imageAssetId,
+                }),
+              ),
+            }),
+          },
+          formApi.getFieldMeta("audience")?.isDirty ? { oshi: value.audience } : {},
+        );
+        settleAudience(formApi, "audience", value.audience);
       } catch (error) {
         refused(formApi, error);
       }
@@ -809,17 +757,20 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
   const save = useSave();
   const form = useAppForm({
     defaultValues: {
-      audience: audienceOf(extras, "tags"),
+      audience: audiencesOf(extras).tags,
       tags: extras.tags.map((tag) => ({ category: tag.category, name: tag.name })),
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save({
-          visibility: visibilityWith(extras, "tags", value.audience),
-          tags: create(identity.ProfileTagListSchema, {
-            items: value.tags.map((tag) => create(identity.ProfileTagSchema, tag)),
-          }),
-        });
+        await save(
+          {
+            tags: create(identity.ProfileTagListSchema, {
+              items: value.tags.map((tag) => create(identity.ProfileTagSchema, tag)),
+            }),
+          },
+          formApi.getFieldMeta("audience")?.isDirty ? { tags: value.audience } : {},
+        );
+        settleAudience(formApi, "audience", value.audience);
       } catch (error) {
         refused(formApi, error);
       }
@@ -957,25 +908,28 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
   });
   const form = useAppForm({
     defaultValues: {
-      audience: audienceOf(extras, "links"),
+      audience: audiencesOf(extras).links,
       links: extras.links.map((l) => ({ title: l.title, url: l.url })),
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save({
-          visibility: visibilityWith(extras, "links", value.audience),
-          links: create(identity.ProfileLinkListSchema, {
-            // A row left empty is dropped.
-            items: value.links
-              .filter((l) => l.url.trim() || l.title.trim())
-              .map((l) =>
-                create(identity.ProfileLinkInputSchema, {
-                  title: l.title.trim(),
-                  url: l.url.trim(),
-                }),
-              ),
-          }),
-        });
+        await save(
+          {
+            links: create(identity.ProfileLinkListSchema, {
+              // A row left empty is dropped.
+              items: value.links
+                .filter((l) => l.url.trim() || l.title.trim())
+                .map((l) =>
+                  create(identity.ProfileLinkInputSchema, {
+                    title: l.title.trim(),
+                    url: l.url.trim(),
+                  }),
+                ),
+            }),
+          },
+          formApi.getFieldMeta("audience")?.isDirty ? { links: value.audience } : {},
+        );
+        settleAudience(formApi, "audience", value.audience);
       } catch (error) {
         refused(formApi, error);
       }
