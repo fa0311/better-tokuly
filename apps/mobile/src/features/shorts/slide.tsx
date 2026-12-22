@@ -13,7 +13,7 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Music, Volume2, VolumeX } from "lucide-react-native";
+import { Music, Play, Volume2, VolumeX } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -31,6 +31,7 @@ import {
   ShareAction,
 } from "#/features/engagement/content-actions";
 import { useEngagement, useLike } from "#/features/engagement/data";
+import { useAutoplay } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { feedClient, reportStay, useSaveShort, useShortShareLink } from "./data";
@@ -84,8 +85,8 @@ const BELOW_TOP_BAR = 52;
 
 /**
  * One short of a swipe feed. The one on screen plays (looping, with the
- * feed's sound setting) and the next one loads ahead; the others show their
- * cover. A double tap likes; every stay is measured and reported.
+ * feed's sound setting; with autoplay off it waits for a tap) and the next one
+ * loads ahead; the others show their cover. A double tap likes; every stay is measured and reported.
  */
 export function ShortSlide({
   entry,
@@ -144,6 +145,9 @@ function Player({
     created.loop = true;
   });
   const [started, setStarted] = useState(false);
+  const autoplay = useAutoplay();
+  // On screen and still until a tap: a play mark says so.
+  const [waits, setWaits] = useState(false);
   const meter = useRef(new StayMeter());
   const subject = shortSubject(short);
   const like = useLike(subject);
@@ -156,18 +160,24 @@ function Player({
     player.muted = muted;
   }, [player, muted]);
 
-  // On screen it plays; off screen (loading ahead, or swiped past) it waits at the start.
+  // On screen it plays, or waits for a tap with autoplay off; off screen (loading ahead, or
+  // swiped past) it is held at the start.
   useEffect(() => {
-    if (playing) player.play();
-    else {
-      player.pause();
-      player.currentTime = 0;
-    }
+    if (playing) return;
+    player.pause();
+    player.currentTime = 0;
+    setWaits(false);
   }, [player, playing]);
+  useEffect(() => {
+    if (!playing || autoplay === undefined) return;
+    if (autoplay) player.play();
+    else if (!player.playing) setWaits(true);
+  }, [player, playing, autoplay]);
 
   useEventListener(player, "playingChange", ({ isPlaying }) => {
     if (isPlaying) {
       setStarted(true);
+      setWaits(false);
       meter.current.play(Date.now());
     } else meter.current.pause(Date.now());
   });
@@ -199,10 +209,12 @@ function Player({
       return;
     }
     lastTap.current = now;
-    single.current = setTimeout(
-      () => (player.playing ? player.pause() : player.play()),
-      DOUBLE_TAP_MS,
-    );
+    single.current = setTimeout(() => {
+      if (player.playing) {
+        player.pause();
+        setWaits(true);
+      } else player.play();
+    }, DOUBLE_TAP_MS);
   };
 
   return (
@@ -214,6 +226,17 @@ function Player({
       {!started && cover ? (
         <Image source={cover} style={{ position: "absolute", inset: 0 }} contentFit="cover" />
       ) : null}
+      {waits && (
+        <View
+          testID="short-waits"
+          pointerEvents="none"
+          className="absolute inset-0 items-center justify-center"
+        >
+          <View className="rounded-full bg-black/40 p-4">
+            <Play color="white" fill="white" size={36} />
+          </View>
+        </View>
+      )}
     </Pressable>
   );
 }
