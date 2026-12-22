@@ -12,6 +12,7 @@ import {
   noteAudience,
   notesKeys,
   type PollDraft,
+  placeOffered,
   pollInput,
   pollReady,
   refreshChannel,
@@ -23,6 +24,7 @@ import {
   BarChart3,
   CalendarClock,
   ImagePlus,
+  MapPin,
   Smile,
   Sticker,
   TriangleAlert,
@@ -47,6 +49,7 @@ import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
 import { currentAccount } from "#/features/session/account";
+import { useMe } from "#/features/session/store";
 import { useHanded } from "#/features/share/shared";
 import { useStamp } from "#/features/stamps/data";
 import { StampPicker } from "#/features/stamps/picker";
@@ -67,6 +70,7 @@ import {
   useNoteRules,
 } from "./data";
 import { imageSource } from "./media";
+import { type NotePlace, PlaceChip, PlaceForm } from "./place-field";
 import { PollEditor } from "./poll-editor";
 import { canSchedule, proposedTime, ScheduleField } from "./schedule-field";
 
@@ -227,6 +231,15 @@ const audienceOfDraft = (content: notes.DraftContent | undefined): Audience | un
       }
     : undefined;
 
+const placeOfDraft = (content: notes.DraftContent | undefined): NotePlace | undefined =>
+  content?.place?.location
+    ? {
+        name: content.place.name,
+        lat: content.place.location.lat,
+        lng: content.place.location.lng,
+      }
+    : undefined;
+
 function Composer({
   rules,
   replyTo,
@@ -288,6 +301,8 @@ function Composer({
   const [scheduleAt, setScheduleAt] = useState<number | undefined>(() =>
     draft?.scheduledAt ? toMillis(draft.scheduledAt) : undefined,
   );
+  const [place, setPlace] = useState<NotePlace | undefined>(() => placeOfDraft(content));
+  const [placing, setPlacing] = useState(false);
   const photos = usePhotoUploads(MAX_PHOTOS, { initial: photosOfDraft(draft), video: true });
   const [details, setDetails] = useState<PhotoDetails>(() => detailsOfDraft(content));
   // Sent for the photos that are up and have something said about them, as the web's composer does.
@@ -364,6 +379,13 @@ function Composer({
   const usual = useDefaultAudience().data;
   const wanted = chosen ?? usual;
   const shownAudience = wanted ? replyAudience(wanted, answered) : undefined;
+  // Under 18 a note everyone sees carries no place: the place is kept here but not offered or
+  // sent. An audience not known yet counts as everyone.
+  const placeAllowed = placeOffered(
+    useMe(),
+    Boolean(channelId) || !shownAudience || shownAudience.key === "public",
+  );
+  const sentPlace = placeAllowed ? place : undefined;
 
   const length = charCount(text.trim());
   const over = length > NOTE_MAX_CHARS;
@@ -393,6 +415,9 @@ function Composer({
     contentWarning: warning,
     contentWarningText: warning ? warningText : "",
     poll: poll ? pollInput(poll) : undefined,
+    place: sentPlace
+      ? { name: sentPlace.name, location: { lat: sentPlace.lat, lng: sentPlace.lng } }
+      : undefined,
     channelId,
   });
 
@@ -639,6 +664,25 @@ function Composer({
               onRemove={() => setPoll(undefined)}
             />
           )}
+          {sentPlace && !placing && (
+            <PlaceChip
+              name={sentPlace.name}
+              onRemove={() => {
+                setPlace(undefined);
+                setTouched(true);
+              }}
+            />
+          )}
+          {placeAllowed && placing && (
+            <PlaceForm
+              onCancel={() => setPlacing(false)}
+              onSave={(next) => {
+                setPlace(next);
+                setPlacing(false);
+                setTouched(true);
+              }}
+            />
+          )}
           {quote && <ContextNote note={quote} />}
           {scheduleAt !== undefined && (
             <ScheduleField
@@ -711,6 +755,18 @@ function Composer({
           >
             <TriangleAlert color={warning ? colors.coral : colors.brand} size={22} />
           </Pressable>
+          {placeAllowed && (
+            <Pressable
+              testID="note-add-place"
+              accessibilityRole="button"
+              accessibilityLabel={t("compose.addPlace")}
+              accessibilityState={{ selected: Boolean(place) || placing }}
+              onPress={() => setPlacing(!placing)}
+              className={`rounded-full p-2.5 ${place || placing ? "bg-brand-soft" : ""}`}
+            >
+              <MapPin color={colors.brand} size={22} />
+            </Pressable>
+          )}
           {!replyTo && (
             <Pressable
               testID="note-add-schedule"

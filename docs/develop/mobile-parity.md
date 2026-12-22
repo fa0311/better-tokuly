@@ -77,7 +77,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/$noteId` | `notes/[id]` | partial |
 | note menu | note actions sheet: every entry of the web's menu, each a sheet of the app (the link, who liked and renoted it, its history, muting, clips, edit, redraft, pin, who sees it, its numbers, delete, report) | same |
 | a note's reactions (the full picker, custom emoji, My deck) | the reaction row (the deck in one tap) and the whole picker (`features/emoji/quick-reactions.tsx`, `picker.tsx`), the reaction chips under a note and who reacted; not yet the web's bursts on a tap and pop-ups of others' reactions | partial |
-| compose | `notes/compose`: photos or one video with their descriptions and sensitivity, poll, stamp, tag and @mention and emoji suggestions, scheduled posting, drafts on the server and what was left unsent on the device; no place tag or AI rewriting (#1765) | partial |
+| compose | `notes/compose`: photos or one video with their descriptions and sensitivity, poll, stamp, tag and @mention and emoji suggestions, scheduled posting, drafts on the server and what was left unsent on the device; a place tag where the phone is, under the web's rule for under 18 (#1765); no AI rewriting | partial |
 | `/notes/drafts` | `notes/drafts` | partial |
 | `/notes/lists` | `notes/lists/index` | same |
 | `/notes/lists/$listId` | `notes/lists/[id]` | same |

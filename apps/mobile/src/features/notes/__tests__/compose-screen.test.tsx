@@ -6,7 +6,10 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { clearDrafts, loadDraft } from "#/features/chat/drafts";
 import { uploadFile } from "#/features/media/upload";
+import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { positionSoon } from "#/platform/location";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ComposeScreen } from "../compose-screen";
 
@@ -32,6 +35,11 @@ jest.mock("#/features/session/account", () => ({
 jest.mock("#/features/media/upload", () => ({
   uploadFile: jest.fn(async () => ({ id: "asset-cam" })),
 }));
+jest.mock("#/components/permission", () => ({
+  ...jest.requireActual<object>("#/components/permission"),
+  askPermission: jest.fn(async () => true),
+}));
+jest.mock("#/platform/location", () => ({ positionSoon: jest.fn() }));
 jest.mock("#/platform/transfer", () => ({
   ...jest.requireActual<object>("#/platform/transfer"),
   keepFile: async (_key: string, uri: string) => ({ uri, size: 1 }),
@@ -482,5 +490,65 @@ describe("ComposeScreen", () => {
       text: "これ見て",
       stampId: "",
     });
+  });
+});
+
+describe("a note's place", () => {
+  const signIn = (me: { minor: boolean; publicPostingLimited: boolean }) =>
+    useSessionStore.setState({ state: { status: "signedIn", sessionId: "s-alice", me } } as never);
+  const everyone = async () => {
+    await fireEvent.press(screen.getByTestId("note-audience"));
+    await fireEvent.press(await screen.findByTestId("audience-public"));
+    await fireEvent.press(screen.getByTestId("audience-done"));
+  };
+  const tag = async (name: string) => {
+    await fireEvent.press(await screen.findByTestId("note-add-place"));
+    await fireEvent.changeText(screen.getByTestId("note-place-name"), name);
+    await fireEvent.press(screen.getByTestId("note-place-save"));
+  };
+  const posted = (alice: ReturnType<typeof account>) =>
+    alice.calls.find((call) => call.method === "createNote")?.request;
+
+  beforeEach(() => jest.mocked(positionSoon).mockResolvedValue({ lat: 35.6, lng: 139.7 } as never));
+
+  it("is where the phone is, under the name it is given", async () => {
+    signIn({ minor: false, publicPostingLimited: false });
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen text="ついた" />);
+    await tag(" えき ");
+    expect(await screen.findByTestId("note-place")).toHaveTextContent("えき");
+    await everyone();
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() => expect(posted(alice)).toBeDefined());
+    expect(posted(alice)?.place).toEqual({ name: "えき", location: { lat: 35.6, lng: 139.7 } });
+  });
+
+  it("stays off when the phone does not know where it is", async () => {
+    signIn({ minor: false, publicPostingLimited: false });
+    jest.mocked(positionSoon).mockResolvedValue(null);
+    jest.mocked(api).mockReturnValue(account().object as never);
+    await open(<ComposeScreen />);
+    await tag("えき");
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith("位置情報が取れなかった…設定を確認してね"),
+    );
+    expect(screen.getByTestId("note-place-name")).toHaveDisplayValue("えき");
+  });
+
+  it("is not offered or sent under 18 on a note everyone sees", async () => {
+    signIn({ minor: true, publicPostingLimited: false });
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen text="ついた" />);
+    // For friends (the account's default) it is.
+    await tag("えき");
+    expect(await screen.findByTestId("note-place")).toBeOnTheScreen();
+    await everyone();
+    expect(screen.queryByTestId("note-add-place")).toBeNull();
+    expect(screen.queryByTestId("note-place")).toBeNull();
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() => expect(posted(alice)).toBeDefined());
+    expect(posted(alice)?.place).toBeUndefined();
   });
 });
