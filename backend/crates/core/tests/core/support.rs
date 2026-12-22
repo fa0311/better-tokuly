@@ -40,7 +40,7 @@ impl Database {
     /// A new account with one session, and that session's access token.
     pub fn sign_up(&self, tokens: &Tokens) -> SignedIn {
         let user = Uuid::now_v7();
-        self.accounts.lock().insert(user, AccountRecord::default());
+        self.accounts.lock().insert(user, AccountRecord { user_id: user, ..Default::default() });
         self.sign_in(tokens, user)
     }
 

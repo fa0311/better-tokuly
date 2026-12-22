@@ -17,9 +17,11 @@
 //! identity domain registers. A record Valkey does not have is loaded and
 //! kept ([`ReadThrough`]); whoever changes what one says has it forgotten
 //! after the commit, and the next request of any process loads the change.
-//! While Valkey does not answer, every request asks the source. When that
-//! does not answer either there is nothing left to decide by, and the
-//! request is refused ([`Refused::Unverifiable`]).
+//! While Valkey does not answer, every request asks the source, each process
+//! once at a time for each record and [`SOURCE_AT_ONCE`] times in all, so
+//! that the database does not go down with it. When that does not answer
+//! either there is nothing left to decide by, and the request is refused
+//! ([`Refused::Unverifiable`]).
 //!
 //! Open streams and realtime connections ask the same question again at
 //! their own interval.
@@ -29,6 +31,7 @@ use async_trait::async_trait;
 use chrono::Utc;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use crate::{
@@ -37,36 +40,41 @@ use crate::{
     time::Time,
 };
 
-/// How long a record is kept. Long enough that the source is asked about an
-/// account a few times an hour at most (each refresh of a token has the
-/// account's record forgotten); short enough that one an invalidation never
-/// reached is gone soon.
-const KEEP: Duration = Duration::from_secs(3600);
+/// How long a record is kept: as long as an access token lives. An
+/// invalidation that never arrived (a process stopped between its commit and
+/// Valkey) is believed no longer than the tokens that were out by then, and
+/// neither is a record made under another configuration (the minimum age,
+/// `require_verified_email`).
+const KEEP: Duration = crate::auth::ACCESS_TOKEN_TTL;
 /// How long a request waits for Valkey before it asks the source.
 const VALKEY_TIMEOUT: Duration = Duration::from_millis(50);
 /// How long it waits for the source before it is refused.
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(2);
+/// How many questions a process has open at the source: less than half of its
+/// database connections (20), the rest are for what the requests are about.
+const SOURCE_AT_ONCE: usize = 8;
 
-/// A session, as its record says.
+/// A session, as its record says. Bytes that lack a field, or have one this
+/// release does not know, are no record: the source is asked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SessionRecord {
     /// The account it belongs to.
     pub user_id: Uuid,
     pub revoked: bool,
 }
 
-/// An account, as its record says.
+/// An account, as its record says (read as strictly as a [`SessionRecord`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AccountRecord {
+    pub user_id: Uuid,
     /// Staff roles.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<String>,
     /// The instant it reaches the minimum age, while it is under it. The
     /// record needs no change on that birthday.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub young_until: Option<Time>,
     /// It has yet to confirm its address on a server that asks for that first.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unverified: bool,
 }
 
@@ -78,7 +86,8 @@ pub trait SessionSource: Send + Sync + 'static {
     /// `None` for a session that does not exist (any more).
     async fn session(&self, session_id: Uuid) -> AppResult<Option<SessionRecord>>;
 
-    /// `None` for an account that does not exist (any more).
+    /// `None` for an account no session may act for: it does not exist (any
+    /// more), or it is suspended.
     async fn account(&self, user_id: Uuid) -> AppResult<Option<AccountRecord>>;
 
     /// Every session made at or before this instant is revoked.
@@ -109,9 +118,9 @@ impl Standing {
 /// Why a session is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
-    /// It was revoked, or it or its account is gone.
+    /// It was revoked, or it is gone, or its account is gone or suspended.
     Revoked,
-    /// The token names a session of another account.
+    /// The token names a session of another account, or a record is another account's.
     Mismatch,
     /// Neither Valkey nor the database answered.
     Unverifiable,
@@ -129,13 +138,26 @@ impl Refused {
 }
 
 /// The lookup. Cheap to clone.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub(crate) struct SessionStates {
     /// `None` asks the source every time (tests without Valkey).
     kept: Option<ReadThrough>,
     /// Ends the keys of a deployment that shares its Valkey database.
     namespace: String,
     source: Arc<RwLock<Option<Arc<dyn SessionSource>>>>,
+    /// One permit for each question open at the source ([`SOURCE_AT_ONCE`]).
+    asking: Arc<Semaphore>,
+}
+
+impl Default for SessionStates {
+    fn default() -> Self {
+        Self {
+            kept: None,
+            namespace: String::new(),
+            source: Arc::default(),
+            asking: Arc::new(Semaphore::new(SOURCE_AT_ONCE)),
+        }
+    }
 }
 
 /// What Valkey said about one record: `None` when it did not answer,
@@ -182,6 +204,9 @@ impl SessionStates {
             return Err(Refused::Mismatch);
         }
         let account = account?.ok_or(Refused::Revoked)?;
+        if account.user_id != user_id {
+            return Err(Refused::Mismatch);
+        }
         Ok(Standing::of(account, Utc::now()))
     }
 
@@ -215,12 +240,16 @@ impl SessionStates {
         ask: impl FnOnce(Arc<dyn SessionSource>) -> F,
     ) -> Result<T, Refused>
     where
-        T: Serialize + DeserializeOwned,
+        T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
         F: Future<Output = AppResult<T>>,
     {
         let load = || async {
             let source = self.source.read().clone().ok_or(Refused::Unverifiable)?;
-            match tokio::time::timeout(SOURCE_TIMEOUT, ask(source)).await {
+            let asked = async {
+                let _permit = self.asking.acquire().await;
+                ask(source).await
+            };
+            match tokio::time::timeout(SOURCE_TIMEOUT, asked).await {
                 Ok(Ok(value)) => Ok(Loaded::keep_for(Json(value), KEEP)),
                 Ok(Err(e)) => {
                     tracing::warn!(error = %e, "session state could not be read from the database");

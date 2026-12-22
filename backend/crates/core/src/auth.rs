@@ -283,14 +283,14 @@ impl Tokens {
 
     /// [`Self::forget_sessions`] for accounts: after a change of roles, of
     /// the birthdate or the time zone it counts in, or of the confirmed
-    /// address.
+    /// address, a suspension or its end, and once the account is erased.
     pub async fn forget_accounts(&self, user_ids: &[Uuid]) {
         self.states.forget_accounts(user_ids).await;
     }
 
     /// [`Self::forget_sessions`] for the instant before which every session
-    /// is revoked. Fails when Valkey does not take it: running processes
-    /// would go by the instant before.
+    /// is revoked. Fails when Valkey does not take it: running processes may
+    /// go by the instant before until its record runs out.
     pub async fn forget_cut_off(&self) -> AppResult<()> {
         self.states.forget_cut_off().await
     }
@@ -612,10 +612,11 @@ mod tests {
     impl OneSession {
         fn new(roles: &[&str]) -> Arc<Self> {
             let roles = roles.iter().map(|role| (*role).to_owned()).collect();
+            let user = Uuid::now_v7();
             Arc::new(Self {
-                user: Uuid::now_v7(),
+                user,
                 session: Uuid::now_v7(),
-                account: parking_lot::Mutex::new(AccountRecord { roles, ..Default::default() }),
+                account: parking_lot::Mutex::new(AccountRecord { user_id: user, roles, ..Default::default() }),
                 revoked: Default::default(),
                 down: Default::default(),
             })

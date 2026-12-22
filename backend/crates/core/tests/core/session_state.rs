@@ -2,7 +2,10 @@
 //! process: two [`Tokens`] on one Valkey (`TOKULY_VALKEY_URL`, as exported by
 //! `tools/dev/infra.sh env`) and one database.
 use std::{
-    sync::{Arc, atomic::Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
@@ -241,6 +244,113 @@ async fn a_kept_value_that_cannot_be_read_is_loaded_again() {
     assert!(cache.exists(&key).await.unwrap());
     cache.set_string(&key, "not a record", Some(Duration::from_secs(60))).await.unwrap();
     admitted(&reader, &alice.token).await;
+}
+
+/// Bytes that lack what decides are no clean slate, and a record of another
+/// account is no answer about this one.
+#[tokio::test]
+async fn a_record_that_is_incomplete_or_another_accounts_lets_nobody_in() {
+    let Deployment { database, writer, reader, namespace } = deployment().await;
+    let (alice, bob) = (database.sign_up(&writer), database.sign_up(&writer));
+    let cache = Cache::connect(&valkey_url()).await.unwrap();
+    let key = |kind: &str, id: Uuid| format!("auth:{kind}:{}:{namespace}", id.simple());
+    let put = async |key: &str, value: &serde_json::Value| cache.set_json(key, value, Some(KEPT)).await.unwrap();
+    database.change(alice.user, |account| account.unverified = true);
+
+    let account = key("account", alice.user);
+    let clean = serde_json::json!({ "user_id": alice.user, "roles": [], "young_until": null, "unverified": false });
+    put(&account, &clean).await;
+    assert!(!admitted(&reader, &alice.token).await.unverified, "a record is what counts while it is there");
+    let mut newer = clean.clone();
+    newer["held_for_another_reason"] = true.into();
+    for unreadable in [serde_json::json!({}), serde_json::json!({ "user_id": alice.user, "revoked": false }), newer] {
+        put(&account, &unreadable).await;
+        assert!(admitted(&reader, &alice.token).await.unverified, "{unreadable}");
+    }
+
+    put(
+        &account,
+        &serde_json::json!({ "user_id": bob.user, "roles": ["admin"], "young_until": null, "unverified": false }),
+    )
+    .await;
+    assert_eq!(refused(&reader, &alice.token).await, "TOKEN_INVALID");
+    writer.forget_accounts(&[alice.user]).await;
+    put(&key("session", alice.session), &serde_json::json!({ "user_id": bob.user, "revoked": false })).await;
+    assert_eq!(refused(&reader, &alice.token).await, "TOKEN_INVALID");
+}
+
+const KEPT: Duration = Duration::from_secs(60);
+
+/// A database that takes a moment, and counts how many ask it at once.
+#[derive(Default)]
+struct Busy {
+    database: Arc<Database>,
+    open: AtomicUsize,
+    most: AtomicUsize,
+}
+
+impl Busy {
+    async fn answer<T>(&self, answer: impl Future<Output = T>) -> T {
+        self.most.fetch_max(self.open.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let answer = answer.await;
+        self.open.fetch_sub(1, Ordering::SeqCst);
+        answer
+    }
+}
+
+#[async_trait::async_trait]
+impl SessionSource for Busy {
+    async fn session(&self, session_id: Uuid) -> tokuly_core::error::AppResult<Option<SessionRecord>> {
+        self.answer(self.database.session(session_id)).await
+    }
+
+    async fn account(&self, user_id: Uuid) -> tokuly_core::error::AppResult<Option<AccountRecord>> {
+        self.answer(self.database.account(user_id)).await
+    }
+
+    async fn cut_off(&self) -> tokuly_core::error::AppResult<Option<Time>> {
+        self.answer(self.database.cut_off()).await
+    }
+}
+
+#[tokio::test]
+async fn an_outage_of_valkey_does_not_send_every_request_to_the_database() {
+    let line = Line::open().await;
+    let Deployment { database, writer, reader, .. } = on(&line.url).await;
+    let busy = Arc::new(Busy { database: database.clone(), ..Default::default() });
+    reader.register_source(busy.clone());
+    let popular = database.sign_up(&writer);
+    let others: Vec<_> = (0..100).map(|_| database.sign_up(&writer)).collect();
+    line.cut();
+
+    // One account, many requests at once: what they ask is asked once or twice.
+    futures::future::join_all((0..200).map(|_| admitted(&reader, &popular.token))).await;
+    let asked = database.asked.swap(0, Ordering::SeqCst);
+    assert!(asked <= 30, "200 requests asked {asked} times");
+    // Many accounts: only so many questions are open at a time.
+    futures::future::join_all(others.iter().map(|other| admitted(&reader, &other.token))).await;
+    assert!(busy.most.load(Ordering::SeqCst) <= 8, "{} at once", busy.most.load(Ordering::SeqCst));
+}
+
+/// The moderator who made the change closes the page: the handler is dropped
+/// while it waits for Valkey.
+#[tokio::test]
+async fn an_invalidation_goes_on_without_its_caller() {
+    let Deployment { database, writer, reader, .. } = deployment().await;
+    let alice = database.sign_up(&writer);
+    admitted(&reader, &alice.token).await;
+    database.revoke(alice.session);
+    // Polled once, then dropped.
+    let sessions = [alice.session];
+    assert!(futures::FutureExt::now_or_never(writer.forget_sessions(&sessions)).is_none());
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while matches!(reader.authenticate(&alice.token).await, AuthState::Authenticated(_)) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the record is forgotten all the same");
 }
 
 #[tokio::test]

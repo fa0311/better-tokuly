@@ -22,7 +22,7 @@ const TTL: Duration = Duration::from_secs(600);
 const CACHE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// A fixed-size entry of a cached list.
-pub(crate) trait Record: Sized {
+pub(crate) trait Record: Clone + Send + Sync + 'static {
     const SIZE: usize;
     fn write(&self, out: &mut Vec<u8>);
     /// Reads one entry from exactly [`Self::SIZE`] bytes.
@@ -78,7 +78,7 @@ pub(crate) const MEMBER_OF: IdList = IdList { prefix: "social:member-of" };
 
 /// A list as it is cached: entries back to back in their fixed-size form,
 /// compact and trivially parsed.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 struct Entries<R>(Vec<R>);
 
 impl<R: Record> Kept for Entries<R> {

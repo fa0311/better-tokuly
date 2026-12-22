@@ -9,13 +9,14 @@
 //! (`tokuly_identity::moderation::set_banned_on`), together with the
 //! suspension record and the logs: either all of it commits or none of it,
 //! and the transaction never waits for a second connection while it holds
-//! the sanction lock. Signing the account out follows the commit
-//! ([`Admin::after_suspension`]), and identity repeats it from the
-//! `identity.user.banned` event until it has happened.
+//! the sanction lock. From the commit on the account's requests are refused
+//! ([`Admin::after_suspension`] says so); signing it out follows, and
+//! identity repeats that from the `identity.user.banned` event until it has
+//! happened.
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use tokuly_core::{outbound, prelude::*};
-use tokuly_identity::moderation::set_banned_on;
+use tokuly_identity::{moderation::set_banned_on, session_source::AccountChanged};
 use tokuly_proto::admin::ModerationActionKind;
 
 use crate::{
@@ -179,8 +180,8 @@ impl Admin {
     }
 
     /// Suspends an account until `expires_at`, or bans it when `None`, inside
-    /// the caller's transaction. An existing suspension is replaced. Call
-    /// [`Self::after_suspension`] once it has committed.
+    /// the caller's transaction. An existing suspension is replaced. Hand
+    /// the second part to [`Self::after_suspension`] once it has committed.
     pub(crate) async fn suspend(
         &self,
         conn: &mut PgConnection,
@@ -188,12 +189,12 @@ impl Admin {
         target: &Target,
         sanction: Sanction<'_>,
         expires_at: Option<DateTime<Utc>>,
-    ) -> AppResult<ActionRow> {
+    ) -> AppResult<(ActionRow, AccountChanged)> {
         if staff::is_staff(&target.roles) {
             guard_staff_sanction(conn, staff, target).await?;
         }
         lock_sanctions(conn, target.id).await?;
-        set_banned_on(conn, target.id, Some(sanction.reason)).await?;
+        let changed = set_banned_on(conn, target.id, Some(sanction.reason)).await?;
 
         let replaced: Option<Uuid> = sqlx::query_scalar(
             "UPDATE user_suspensions SET ended_at = now(), end_cause = $2, ended_by = $3 WHERE user_id = $1 AND ended_at IS NULL RETURNING id",
@@ -232,7 +233,7 @@ impl Admin {
             }))
             .record(&mut *conn)
             .await?;
-        Ok(action)
+        Ok((action, changed))
     }
 
     /// Lifts an account's suspension or ban on a staff member's request.
@@ -245,7 +246,7 @@ impl Admin {
             .fetch_one(&mut *tx)
             .await?;
         ensure!(banned, precondition, "USER_NOT_SUSPENDED", "this account is not suspended");
-        set_banned_on(&mut tx, target.id, None).await?;
+        let changed = set_banned_on(&mut tx, target.id, None).await?;
         let ended: Option<Uuid> = sqlx::query_scalar(
             "UPDATE user_suspensions SET ended_at = now(), end_cause = $2, ended_by = $3 WHERE user_id = $1 AND ended_at IS NULL RETURNING id",
         )
@@ -267,6 +268,7 @@ impl Admin {
             .record(&mut *tx)
             .await?;
         tx.commit().await?;
+        self.identity.account_changed(changed).await;
         self.send_mail(target.email.clone(), notices::suspension_lifted_mail(&target.locale));
         Ok(())
     }
@@ -305,12 +307,12 @@ impl Admin {
         if !still_due {
             return Ok(false);
         }
-        match set_banned_on(&mut tx, user_id, None).await {
-            Ok(()) => {}
+        let changed = match set_banned_on(&mut tx, user_id, None).await {
+            Ok(changed) => Some(changed),
             // The account was deleted while suspended: nothing left to unlock.
-            Err(e) if e.is_not_found() => {}
+            Err(e) if e.is_not_found() => None,
             Err(e) => return Err(e),
-        }
+        };
         sqlx::query("UPDATE user_suspensions SET ended_at = now(), end_cause = $2 WHERE id = $1")
             .bind(suspension_id)
             .bind(END_EXPIRED)
@@ -328,17 +330,26 @@ impl Admin {
             .record(&mut *tx)
             .await?;
         tx.commit().await?;
+        if let Some(changed) = changed {
+            self.identity.account_changed(changed).await;
+        }
         if let Ok(target) = self.target(user_id).await {
             self.send_mail(target.email, notices::suspension_lifted_mail(&target.locale));
         }
         Ok(true)
     }
 
-    /// Tells a user by email that their account was suspended. Call after
-    /// the suspension has committed.
     /// What follows a suspension once its transaction has committed: the
-    /// account is signed out everywhere, and its owner gets the mail.
-    pub(crate) async fn after_suspension(&self, target: &Target, reason: &str, expires_at: Option<DateTime<Utc>>) {
+    /// account's requests are refused, it is signed out everywhere, and its
+    /// owner gets the mail.
+    pub(crate) async fn after_suspension(
+        &self,
+        target: &Target,
+        changed: AccountChanged,
+        reason: &str,
+        expires_at: Option<DateTime<Utc>>,
+    ) {
+        self.identity.account_changed(changed).await;
         // At once, as a rule. Should it fail, identity's own consumer of
         // `identity.user.banned` (committed with the suspension) signs the
         // account out when the event arrives.

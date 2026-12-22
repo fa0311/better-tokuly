@@ -218,10 +218,15 @@ every process, without a new token.
   `auth:account:<account>` (roles, until when it is too young, address
   unconfirmed) and `auth:cut-off` (the instant of the last `sessions
   revoke-all`: every session made by then is revoked, which its UUIDv7 ID
-  tells). A session of another account than the token's is refused.
+  tells). A record of another account than the token's is refused, and one that
+  lacks a field is read from the source again.
 - **Source.** The database (`identity::session_source`, registered with
   `Tokens::register_source`; the cut-off is the one row of `session_cut_off`).
-  A record that is not there is read from it and kept for an hour.
+  A record that is not there is read from it and kept for 15 minutes, as long
+  as an access token. An account that is suspended or gone has none, so all its
+  sessions are refused, also one made by a sign-in that raced the ban. Requests
+  that miss the same record share one read, and a process has at most 8 reads
+  open at a time.
 - **Changes** forget the record after the commit; the next request reads what
   is true. A function that changes what a record says on the caller's
   transaction returns `AccountChanged` or `RevokedSessions` (`#[must_use]`);
@@ -234,10 +239,12 @@ every process, without a new token.
   changed it since it began. Friend lists (`social::idcache`) and the verdicts
   on API tokens (`dev::verify`) are kept the same way.
 - **Without Valkey** (no answer within 50 ms) every request asks the database.
-  An invalidation Valkey does not take is tried again in the background; one
-  that is lost with its process is mended by the account's next token (issuing
-  one forgets the account's record) or after an hour. `sessions revoke-all`
-  fails when Valkey does not take the cut-off, and is run again. Without the
+  An invalidation Valkey does not take is logged, counted
+  (`tokuly.cache.invalidations.missed`) and tried again in the background,
+  every 5 s at the latest, until it is taken; one that is lost with its process
+  holds for at most 15 minutes. `sessions revoke-all` works without Valkey and
+  then asks to be run again once it is back; when Valkey is there but refuses
+  the write, it fails, with everything revoked in the database. Without the
   database as well (2 s) every session is refused with `SESSION_UNVERIFIABLE`
   (`unavailable`: the apps keep the session and try again).
 - **What lasts longer than a request** asks the same question again: a stream

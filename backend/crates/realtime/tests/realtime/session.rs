@@ -282,6 +282,74 @@ async fn an_account_that_becomes_too_young_loses_its_connections() {
     harness.ws_as(Some(&alice), true).await;
 }
 
+/// The database of a server that asks for a confirmed address first, with an
+/// account that has not confirmed its (or has, meanwhile).
+struct AwaitsConfirmation {
+    session: SessionRecord,
+    confirmed: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl SessionSource for AwaitsConfirmation {
+    async fn session(&self, _: Uuid) -> AppResult<Option<SessionRecord>> {
+        Ok(Some(self.session.clone()))
+    }
+
+    async fn account(&self, user_id: Uuid) -> AppResult<Option<AccountRecord>> {
+        let unverified = !self.confirmed.load(std::sync::atomic::Ordering::SeqCst);
+        Ok(Some(AccountRecord { user_id, unverified, ..Default::default() }))
+    }
+
+    async fn cut_off(&self) -> AppResult<Option<tokuly_core::time::Time>> {
+        Ok(None)
+    }
+}
+
+/// An account held until it confirms its address loses the connection it
+/// has, opens none, and is let in with the token it had once it did.
+#[tokio::test]
+async fn an_account_with_an_unconfirmed_address_has_no_connection_until_it_confirms() {
+    let harness = Harness::start().await;
+    let alice = harness.app.user("alice").await;
+    let mut connected = harness.ws_as(Some(&alice), true).await;
+    let source = Arc::new(AwaitsConfirmation {
+        session: SessionRecord { user_id: alice.id, revoked: false },
+        confirmed: Default::default(),
+    });
+    let tokens = &harness.app.core.tokens;
+    tokens.register_source(source.clone());
+    tokens.forget_accounts(&[alice.id]).await;
+
+    let expected = ("permission_denied", "EMAIL_UNVERIFIED", true);
+    let frame = connected.next().await;
+    let error = error_of(&frame);
+    assert_eq!((error.code.as_str(), error.message.as_str(), error.fatal), expected);
+    connected.closed().await;
+    let mut client = harness.ws().await;
+    let reply = client.request(hello_body(&alice.token, true, &[])).await;
+    let error = error_of(&reply);
+    assert_eq!((error.code.as_str(), error.message.as_str(), error.fatal), expected);
+
+    source.confirmed.store(true, std::sync::atomic::Ordering::SeqCst);
+    tokens.forget_accounts(&[alice.id]).await;
+    harness.ws_as(Some(&alice), true).await;
+}
+
+/// Suspended on another domain's transaction: refused from the commit on,
+/// whatever became of signing the account out.
+#[tokio::test]
+async fn a_suspended_account_loses_its_connections_before_it_is_signed_out() {
+    let harness = Harness::start().await;
+    let alice = harness.app.user("alice").await;
+    let mut connected = harness.ws_as(Some(&alice), true).await;
+    let mut tx = harness.app.core.db.begin().await.unwrap();
+    let changed = tokuly_identity::moderation::set_banned_on(&mut tx, alice.id, Some("spam")).await.unwrap();
+    tx.commit().await.unwrap();
+    harness.app.identity.account_changed(changed).await;
+    assert_eq!(error_of(&connected.next().await).message, "SESSION_REVOKED");
+    connected.closed().await;
+}
+
 /// Neither Valkey nor the database says what the session may do: the client
 /// is told to come back, not that it is signed out.
 #[tokio::test]

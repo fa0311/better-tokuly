@@ -17,6 +17,16 @@ use crate::{Identity, config::RequireVerifiedEmail, session_source::RevokedSessi
 /// has no token left that is to be refused.
 const ACCESS_TOKEN_WINDOW_SECONDS: f64 = tokuly_core::auth::ACCESS_TOKEN_TTL.as_secs() as f64;
 
+/// What [`Identity::sign_everyone_out`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignedOut {
+    /// How many sessions it revoked.
+    pub sessions: u64,
+    /// Whether Valkey heard of it. If not, a server that reaches it all the
+    /// same goes by what it holds until that runs out.
+    pub valkey_told: bool,
+}
+
 /// Name of the HttpOnly cookie holding the refresh token for web clients.
 pub const REFRESH_COOKIE: &str = "tokuly_rt";
 /// RPC path the cookie is scoped to (below the public API path prefix):
@@ -109,17 +119,6 @@ impl Identity {
         !confirmed && self.requires_verified_email()
     }
 
-    /// An access token of a session of `user_id`. What it may do is looked up
-    /// with every request ([`tokuly_core::session_state`]). Whoever gets one
-    /// is known to be served anew, so the account's record is read anew too:
-    /// one that missed a change, or was made under another configuration
-    /// (the minimum age, `require_verified_email`), lives no longer than an
-    /// access token.
-    async fn access_token(&self, user_id: Uuid, session_id: Uuid) -> AppResult<(String, Time)> {
-        self.core.tokens.forget_accounts(&[user_id]).await;
-        self.core.tokens.issue(user_id, session_id)
-    }
-
     /// Creates a session for `user` and issues its first token pair.
     pub async fn create_session(
         &self,
@@ -186,7 +185,7 @@ impl Identity {
         tx.commit().await?;
         self.sessions_revoked(RevokedSessions::of(replaced)).await?;
 
-        let (access_token, access_expires_at) = self.access_token(user.id, session_id).await?;
+        let (access_token, access_expires_at) = core.tokens.issue(user.id, session_id)?;
         Ok(Issued { session_id, access_token, access_expires_at, refresh_token })
     }
 
@@ -315,7 +314,7 @@ impl Identity {
                 .map_err(|_| invalid())?
         };
 
-        let (access_token, access_expires_at) = self.access_token(user.id, row.id).await?;
+        let (access_token, access_expires_at) = core.tokens.issue(user.id, row.id)?;
         Ok((Issued { session_id: row.id, access_token, access_expires_at, refresh_token }, user))
     }
 
@@ -393,8 +392,12 @@ impl Identity {
     /// every server from its next request on, and whatever their tokens
     /// would ask for (a device's sign-in, an API token, an application's
     /// consent) with them. Sessions made later are left alone. The instant
-    /// never moves back. Fails when the running servers may not hear of it.
-    pub async fn revoke_sessions_made_before(&self, cut_off: DateTime<Utc>) -> AppResult<()> {
+    /// never moves back.
+    ///
+    /// Stored in the database, which is what counts. `false` when Valkey did
+    /// not hear of it: a server that reaches it may go by the instant before
+    /// until that record runs out.
+    pub async fn revoke_sessions_made_before(&self, cut_off: DateTime<Utc>) -> AppResult<bool> {
         sqlx::query(
             "INSERT INTO session_cut_off (made_before) VALUES ($1)
              ON CONFLICT (singleton) DO UPDATE SET made_before = GREATEST(session_cut_off.made_before, $1)",
@@ -402,7 +405,7 @@ impl Identity {
         .bind(cut_off)
         .execute(&self.core.db)
         .await?;
-        self.core.tokens.forget_cut_off().await
+        Ok(self.core.tokens.forget_cut_off().await.is_ok())
     }
 
     /// `tokuly sessions revoke-all`: every session made by `made_before`
@@ -410,12 +413,12 @@ impl Identity {
     /// are refused at once by every server. Sessions made later (people
     /// signing in again while it runs) are left alone. A few hundred
     /// sessions per statement, so sign-ins and refreshes go on meanwhile.
-    /// Returns how many were revoked.
-    pub async fn sign_everyone_out(&self, made_before: DateTime<Utc>) -> AppResult<u64> {
+    /// Valkey not taking it stops nothing ([`SignedOut::valkey_told`]).
+    pub async fn sign_everyone_out(&self, made_before: DateTime<Utc>) -> AppResult<SignedOut> {
         // First, for all of them at once: until the walk below reaches a
         // session, its tokens could still ask for new credentials, made
         // after `made_before` and so kept.
-        self.revoke_sessions_made_before(made_before).await?;
+        let mut valkey_told = self.revoke_sessions_made_before(made_before).await?;
         // A session's access tokens are issued when it is made or
         // refreshed, which marks it active, or in the minute after a
         // refresh (a rotation's grace): one idle for longer than that and
@@ -438,10 +441,18 @@ impl Identity {
             .bind(window)
             .fetch_all(&self.core.db)
             .await?;
-            let Some(last) = batch.iter().max() else { return Ok(revoked) };
+            let Some(last) = batch.iter().max() else { break };
             (after, revoked) = (*last, revoked + batch.len() as u64);
-            self.sessions_revoked(RevokedSessions::of(batch)).await?;
+            // The cut-off refuses them all: without Valkey there is no use in
+            // waiting for it with every batch.
+            if valkey_told {
+                self.sessions_revoked(RevokedSessions::of(batch)).await?;
+            }
         }
+        if !valkey_told {
+            valkey_told = self.revoke_sessions_made_before(made_before).await?;
+        }
+        Ok(SignedOut { sessions: revoked, valkey_told })
     }
 
     pub async fn list_sessions(&self, user_id: Uuid, current: Uuid) -> AppResult<Vec<Session>> {

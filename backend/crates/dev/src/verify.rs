@@ -194,15 +194,15 @@ impl Dev {
         if renewed {
             // A revocation forgets the answer under the hash it finds stored,
             // the new one from now on; but a server not yet given the new
-            // secret may have cached one under the old. Forgotten first: once
-            // the row is rewritten, no later use comes back here to do it.
-            self.forget_tokens(std::slice::from_ref(&row.token_hash)).await;
+            // secret may have one under the old. It is forgotten once the row
+            // is rewritten: from then on such a server finds nothing to keep.
             sqlx::query("UPDATE dev_tokens SET token_hash = $2 WHERE id = $1 AND token_hash = $3")
                 .bind(row.id)
                 .bind(&hashes[0])
                 .bind(&row.token_hash)
                 .execute(&self.core.db)
                 .await?;
+            self.forget_tokens(std::slice::from_ref(&row.token_hash)).await;
         }
         let verdict = self.token_verdict(row).await?;
         Ok(Judged { verdict, renewed })

@@ -138,7 +138,7 @@ async fn everyone_signs_in_again_and_every_server_refuses_the_old_tokens_at_once
     };
     let (revoked, issued, ()) =
         tokio::join!(serving.identity.sign_everyone_out(started), futures::future::join_all(refreshes), thief);
-    assert!(revoked.unwrap() >= 1200 + 2 + 4);
+    assert!(revoked.unwrap().sessions >= 1200 + 2 + 4);
 
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions WHERE revoked_at IS NULL AND created_at <= $1")
         .bind(started)

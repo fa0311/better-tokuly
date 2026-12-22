@@ -16,7 +16,7 @@ use tokuly_core::{
 use crate::Identity;
 
 /// The roles, the birthdate, the time zone or the confirmed address of an
-/// account changed. Once that is committed, call [`Identity::account_changed`].
+/// account changed, or it was suspended, let in again or erased. Once that is committed, call [`Identity::account_changed`].
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "after the commit, hand it to `Identity::account_changed`: until then requests go by the old state"]
 pub struct AccountChanged(Uuid);
@@ -90,6 +90,9 @@ impl SessionSource for Source {
         Ok(row.map(|(user_id, revoked)| SessionRecord { user_id, revoked }))
     }
 
+    /// None for a suspended account too: its sessions are revoked after the
+    /// suspension has committed, and one signing in at that moment makes
+    /// another. By this none of them is let in meanwhile.
     async fn account(&self, user_id: Uuid) -> AppResult<Option<AccountRecord>> {
         #[derive(sqlx::FromRow)]
         struct Row {
@@ -102,12 +105,13 @@ impl SessionSource for Source {
         let row: Option<Row> = sqlx::query_as(
             "SELECT roles, birthdate, time_zone, email_verified_at IS NOT NULL AS confirmed,
                     bot_owner_id IS NOT NULL AS has_owner
-             FROM users WHERE id = $1 AND deleted_at IS NULL",
+             FROM users WHERE id = $1 AND deleted_at IS NULL AND banned_at IS NULL",
         )
         .bind(user_id)
         .fetch_optional(&self.0.core.db)
         .await?;
         Ok(row.map(|row| AccountRecord {
+            user_id,
             roles: row.roles,
             young_until: self.0.too_young_until(row.birthdate, &row.time_zone),
             unverified: !row.has_owner && self.0.held_for_email(row.confirmed),
@@ -138,21 +142,57 @@ mod tests {
         !line.starts_with("//") && line.split('(').next().is_some_and(|head| head.split(' ').any(|word| word == "fn"))
     }
 
-    /// The statement of a line on: up to the end of its string.
-    fn statement(lines: &[&str]) -> String {
-        let text = lines.join("\n");
-        let start = text.find("UPDATE ").unwrap();
-        text[start..].split('"').next().unwrap().to_owned()
+    /// Whether requests go by what the SQL at the start of `text` changes,
+    /// however it is laid out: over several lines or pieces of a string, in
+    /// any case, with `ONLY` or a schema. A column only known at run time
+    /// (`format!`) counts as one of them.
+    fn changes_a_record(text: &str) -> bool {
+        // Up to the end of the Rust statement it is in.
+        // (An empty array is no hole that `format!` fills.)
+        let code = text.split(';').next().unwrap().to_lowercase().replace("'{}'", "");
+        let words: Vec<&str> =
+            code.split(|c: char| !(c.is_alphanumeric() || "_{}".contains(c))).filter(|word| !word.is_empty()).collect();
+        let deletes = words.starts_with(&["delete", "from"]);
+        if !deletes && words.first() != Some(&"update") {
+            return false;
+        }
+        let mut words =
+            words[if deletes { 2 } else { 1 }..].iter().copied().skip_while(|word| ["only", "public"].contains(word));
+        let decides: &[&str] = match words.next() {
+            Some("users") => {
+                // (Not `bot_owner_id`: a bot has no session.)
+                &["roles", "birthdate", "time_zone", "email_verified_at", "banned_at", "deleted_at"]
+            }
+            Some("sessions") => &["revoked_at", "user_id"],
+            _ => return false,
+        };
+        // What is set, not what the statement looks for.
+        deletes || words.take_while(|word| *word != "where").any(|word| decides.contains(&word) || word.contains('{'))
     }
 
-    /// Whether requests go by what `sql` changes.
-    fn changes_a_record(sql: &str) -> bool {
-        // What is set, not what the statement looks for.
-        let set = sql.split(" WHERE ").next().unwrap();
-        let sets = |column: &str| set.split([' ', ',', '\n']).any(|word| word == column);
-        (sql.starts_with("UPDATE users")
-            && ["roles", "birthdate", "time_zone", "email_verified_at"].into_iter().any(sets))
-            || (sql.starts_with("UPDATE sessions") && sets("revoked_at"))
+    #[test]
+    fn a_change_is_recognised_however_it_is_written() {
+        for change in [
+            "UPDATE users SET roles = $2 WHERE id = $1\")",
+            "update users\n  set display_name = '',\n  Banned_At = now()\")",
+            "UPDATE ONLY public.users AS u SET birthdate = NULL\")",
+            "UPDATE users SET bio = $2, \",\n \"time_zone = $3 WHERE id = $1\")",
+            "UPDATE users SET {column} = $2 WHERE id = $1\"))",
+            "UPDATE sessions s SET revoked_at = now() FROM batch WHERE s.id = batch.id\")",
+            "DELETE FROM sessions WHERE id = $1\")",
+        ] {
+            assert!(changes_a_record(change), "{change}");
+        }
+        for other in [
+            "UPDATE users SET bio = $2 WHERE deleted_at IS NULL\")",
+            "UPDATE sessions SET parked_at = now() WHERE revoked_at IS NULL\")",
+            "UPDATE users SET bio = $2 WHERE id = $1\"); let roles = 1",
+            "UPDATE users SET recovery_code_hashes = '{}' WHERE id = $1\")",
+            "DELETE FROM passkeys WHERE user_id = $1\")",
+            "update the roles",
+        ] {
+            assert!(!changes_a_record(other), "{other}");
+        }
     }
 
     /// Every function that changes what a record says has one of the two
@@ -172,8 +212,21 @@ mod tests {
             let text = std::fs::read_to_string(&file).unwrap();
             let lines: Vec<&str> = text.lines().take_while(|line| !line.starts_with("#[cfg(test)]")).collect();
             for (at, line) in lines.iter().enumerate() {
-                let writes = line.contains("UPDATE users") || line.contains("UPDATE sessions");
-                if !writes || line.trim_start().starts_with("//") || !changes_a_record(&statement(&lines[at..])) {
+                if line.trim_start().starts_with("//") {
+                    continue;
+                }
+                let lower = line.to_lowercase();
+                let mut begins = ["update", "delete"]
+                    .into_iter()
+                    .flat_map(|verb| lower.match_indices(verb))
+                    // A lock on the row.
+                    .filter(|(column, _)| !lower[..*column].trim_end().ends_with("for"))
+                    .peekable();
+                if begins.peek().is_none() {
+                    continue;
+                }
+                let rest = lines[at + 1..].join("\n");
+                if !begins.any(|(column, _)| changes_a_record(&format!("{}\n{rest}", &lower[column..]))) {
                     continue;
                 }
                 changes += 1;
@@ -185,7 +238,7 @@ mod tests {
                 }
             }
         }
-        assert!(changes >= 12, "only {changes} statements found: does the guard still read them?");
+        assert!(changes >= 18, "only {changes} statements found: does the guard still read them?");
         assert!(silent.is_empty(), "nobody is told of these changes: {silent:#?}");
     }
 }

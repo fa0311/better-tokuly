@@ -23,11 +23,13 @@ pub(crate) enum BirthdateFrom {
 
 impl Identity {
     /// Suspends an account (`reason` set) or lifts the suspension (`None`).
-    /// A suspended user is signed out everywhere and cannot sign in.
+    /// A suspended user is signed out everywhere and cannot sign in; nothing
+    /// of a session they have is let in from their next request on.
     pub async fn set_banned(&self, user_id: Uuid, reason: Option<&str>) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        set_banned_on(&mut tx, user_id, reason).await?;
+        let changed = set_banned_on(&mut tx, user_id, reason).await?;
         tx.commit().await?;
+        self.account_changed(changed).await;
         if reason.is_some() {
             self.revoke_all_sessions(user_id, None).await?;
         }
@@ -131,10 +133,12 @@ pub(crate) async fn store_birthdate_on(
 /// [`Identity::set_banned`] on the caller's transaction, for a domain that
 /// records the sanction in the same transaction (the admin domain): the
 /// account is locked if and only if the caller commits, and no second
-/// connection is needed while the caller holds its locks. A suspension
-/// (`reason` set) does not sign the account out here: once the transaction
-/// has committed, call [`Identity::revoke_all_sessions`].
-pub async fn set_banned_on(conn: &mut PgConnection, user_id: Uuid, reason: Option<&str>) -> AppResult<()> {
+/// connection is needed while the caller holds its locks. Once the
+/// transaction has committed, hand the result to
+/// [`Identity::account_changed`]: from then on a suspended account
+/// (`reason` set) is refused on every session it has or gets. Its sessions
+/// are not revoked here: call [`Identity::revoke_all_sessions`] then too.
+pub async fn set_banned_on(conn: &mut PgConnection, user_id: Uuid, reason: Option<&str>) -> AppResult<AccountChanged> {
     let done = match reason {
         Some(reason) => sqlx::query("UPDATE users SET banned_at = COALESCE(banned_at, now()), ban_reason = $2 WHERE id = $1 AND deleted_at IS NULL")
             .bind(user_id)
@@ -149,7 +153,7 @@ pub async fn set_banned_on(conn: &mut PgConnection, user_id: Uuid, reason: Optio
     ensure!(done.rows_affected() == 1, not_found, "USER_NOT_FOUND", "user not found");
     let topic = if reason.is_some() { "identity.user.banned" } else { "identity.user.unbanned" };
     events::emit(&mut *conn, topic, None, &UserRef { user_id }).await?;
-    Ok(())
+    Ok(AccountChanged::of(user_id))
 }
 
 /// [`Identity::set_roles`] on the caller's transaction: once it has

@@ -96,10 +96,22 @@ impl Core {
     /// [`Self::connect`] for a process whose settings were resolved from
     /// their layers (the server binary).
     pub async fn connect_with(cfg: Config, settings: Settings) -> anyhow::Result<Self> {
+        let cache = Cache::connect(&cfg.valkey_url).await?;
+        Self::assemble(cfg, settings, cache).await
+    }
+
+    /// [`Self::connect_with`] for a command that must work while Valkey is
+    /// unreachable: it is connected to with the first use.
+    pub async fn connect_valkey_later(cfg: Config, settings: Settings) -> anyhow::Result<Self> {
+        let cache = Cache::connect_later(&cfg.valkey_url)?;
+        Self::assemble(cfg, settings, cache).await
+    }
+
+    async fn assemble(cfg: Config, settings: Settings, cache: Cache) -> anyhow::Result<Self> {
         cfg.validate()?;
         let keys = Keys::new(&cfg.secret).with_previous(&cfg.secret_previous);
         let db = db::connect(&cfg.database_url, cfg.database_max_connections).await?;
-        let cache = Cache::connect(&cfg.valkey_url).await?.with_rate_limits(cfg.rate_limits);
+        let cache = cache.with_rate_limits(cfg.rate_limits);
         if !cfg.rate_limits {
             tracing::warn!(
                 "request rate limits are OFF (TOKULY_RATE_LIMITS=false): never expose this deployment to the internet"

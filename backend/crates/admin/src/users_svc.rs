@@ -109,11 +109,11 @@ impl UserAdminService for Admin {
             Self::check_may_sanction(&staff, &target)?;
             self.limit_sanctions(&staff).await?;
             let mut tx = self.core.db.begin().await?;
-            let action = self
+            let (action, changed) = self
                 .suspend(&mut tx, &staff, &target, Sanction { reason: &reason, note: &note, case: None }, expires_at)
                 .await?;
             tx.commit().await?;
-            self.after_suspension(&target, &reason, expires_at).await;
+            self.after_suspension(&target, changed, &reason, expires_at).await;
             ok(SuspendUserResponse {
                 user: self.admin_user(target.id).await?.into(),
                 action: self.action_to_proto(&action).await?.into(),

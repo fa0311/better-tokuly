@@ -1,0 +1,60 @@
+import { create, toBinary } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { describe, expect, it } from "vitest";
+import { createApi } from "./client.js";
+import { AuthResponseSchema } from "./gen/tokuly/identity/v1/identity_pb.js";
+import { MediaService } from "./gen/tokuly/media/v1/media_pb.js";
+
+/** A server that takes the second token it hands out and refuses the first as expired. */
+function server() {
+  const sent: string[] = [];
+  let issued = 0;
+  const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname.split("/").pop() ?? "";
+    const token = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? "";
+    sent.push(token ? `${path} ${token}` : path);
+    if (path === "RefreshToken") {
+      const auth = create(AuthResponseSchema, {
+        accessToken: `at-${++issued}`,
+        accessTokenExpiresAt: timestampFromMs(Date.now() + 900_000),
+        sessionId: "s1",
+        me: { user: { id: "alice" } },
+      });
+      return new Response(toBinary(AuthResponseSchema, auth) as BodyInit, {
+        headers: { "content-type": "application/proto" },
+      });
+    }
+    // The end of a Connect stream: a flag, the length, and the error.
+    const end = new TextEncoder().encode(
+      JSON.stringify(
+        token === "at-1"
+          ? {
+              error: { code: "unauthenticated", message: "sign in again" },
+              metadata: { "x-tokuly-error": ["TOKEN_EXPIRED"] },
+            }
+          : {},
+      ),
+    );
+    const frame = new Uint8Array(5 + end.length);
+    frame[0] = 2;
+    new DataView(frame.buffer).setUint32(1, end.length);
+    frame.set(end, 5);
+    return new Response(frame, { headers: { "content-type": "application/connect+proto" } });
+  }) as typeof globalThis.fetch;
+  return { sent, fetch };
+}
+
+describe("a stream refused for its token", () => {
+  it("fails, and is let in when it is opened again", async () => {
+    const { sent, fetch } = server();
+    const api = createApi({ baseUrl: "https://tokuly.test", client: "web", fetch });
+    const watch = async () => {
+      for await (const _ of api.service(MediaService).watchAsset({ assetId: "a" })) {
+        // Nothing is sent here.
+      }
+    };
+    await expect(watch()).rejects.toMatchObject({ rawMessage: "sign in again" });
+    await watch();
+    expect(sent).toEqual(["RefreshToken", "WatchAsset at-1", "RefreshToken", "WatchAsset at-2"]);
+  });
+});

@@ -15,14 +15,18 @@
 //!   it is.
 //! - Values expire on their own, which bounds the damage of an invalidation
 //!   that never arrived.
+//! - In one process, a key is loaded once at a time however many ask for it
+//!   (`shared_load`): neither a popular value that was just dropped nor a
+//!   Valkey that is down sends every caller to the database at once.
 //!
 //! Valkey failing never fails the caller: a value it does not answer for in
-//! time is loaded, and an invalidation it does not take is tried again in
-//! the background.
+//! time is loaded, and an invalidation it does not take is logged, counted
+//! (`tokuly.cache.invalidations.missed`) and tried again in the background.
 use std::{sync::LazyLock, time::Duration};
 
 use chrono::Utc;
 use dashmap::DashMap;
+use opentelemetry::{KeyValue, metrics::Counter};
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
@@ -37,8 +41,10 @@ const GENERATION_KEEP: Duration = Duration::from_secs(3600);
 /// How long an invalidation waits for Valkey before the caller goes on and
 /// the rest happens in the background.
 const INVALIDATE_TIMEOUT: Duration = Duration::from_secs(1);
-/// The waits between further tries of an invalidation, doubling up to the second.
-const RETRY_WAITS: (Duration, Duration) = (Duration::from_millis(100), Duration::from_secs(15));
+/// The waits between further tries of an invalidation, doubling up to the
+/// second: that long, values from before the change are believed once Valkey
+/// is back.
+const RETRY_WAITS: (Duration, Duration) = (Duration::from_millis(100), Duration::from_secs(5));
 
 /// Stores `ARGV[1]` under `KEYS[1]` (for `ARGV[2]` seconds) if the generation
 /// `KEYS[2]` is still `ARGV[3]` (empty: no change lately).
@@ -111,7 +117,8 @@ impl ReadThrough {
     /// The kept value of `key`, or what `load` finds (which is then kept).
     pub async fn get_or_load<T, E, F>(&self, key: &str, load: impl FnOnce() -> F) -> Result<T, E>
     where
-        T: Kept,
+        T: Kept + Clone + Send + Sync + 'static,
+        E: Clone + Send + Sync + 'static,
         F: Future<Output = Result<Loaded<T>, E>>,
     {
         let found = self.get_many(&[key]).await.map(|mut values| values.pop().flatten());
@@ -127,22 +134,29 @@ impl ReadThrough {
         load: impl FnOnce() -> F,
     ) -> Result<T, E>
     where
-        T: Kept,
+        T: Kept + Clone + Send + Sync + 'static,
+        E: Clone + Send + Sync + 'static,
         F: Future<Output = Result<Loaded<T>, E>>,
     {
-        let generation = match &found {
-            Some(Some(bytes)) if let Some(value) = T::decode(bytes) => return Ok(value),
-            // Read before the load: that is what makes a change in between show.
-            Some(_) => self.generation(key).await,
-            None => None,
-        };
-        let Loaded { value, keep } = load().await?;
-        // Without a generation there is no telling whether the value is
-        // still true: it is this caller's only.
-        if let (Some(generation), Some(keep)) = (generation, keep) {
-            self.store(key, &value, keep, &generation).await;
+        // Whether Valkey answers: a reader need not wait for it a second time.
+        let answers = found.is_some();
+        if let Some(value) = found.flatten().and_then(|bytes| T::decode(&bytes)) {
+            return Ok(value);
         }
-        Ok(value)
+        self.cache
+            .loads
+            .load(key, || async {
+                // Read before the load: that is what makes a change in between show.
+                let generation = if answers { self.generation(key).await } else { None };
+                let Loaded { value, keep } = load().await?;
+                // Without a generation there is no telling whether the value is
+                // still true: it goes to those who asked and is not kept.
+                if let (Some(generation), Some(keep)) = (generation, keep) {
+                    self.store(key, &value, keep, &generation).await;
+                }
+                Ok(value)
+            })
+            .await
     }
 
     async fn generation(&self, key: &str) -> Option<String> {
@@ -163,24 +177,37 @@ impl ReadThrough {
     /// Has the next reader of each key load it. Call it after the
     /// transaction that changed what they say has committed. Never fails
     /// the caller, whose change is durable already: what Valkey does not
-    /// take now is tried again until no value from before can be left.
+    /// take now is tried again until no value from before can be left. A
+    /// caller that is cancelled (its client hung up) leaves it going.
     pub async fn invalidate(&self, keys: &[String]) {
-        if self.try_invalidate(keys).await.is_ok() {
+        if keys.is_empty() {
             return;
         }
-        tracing::warn!(what = self.what, keys = keys.len(), "Valkey did not take an invalidation; trying on");
         let (this, keys) = (self.clone(), keys.to_vec());
+        let (settled, first_try) = tokio::sync::oneshot::channel();
         tokio::spawn(async move {
-            let expired = tokio::time::Instant::now() + LONGEST_KEEP;
-            let (mut wait, longest) = RETRY_WAITS;
-            while tokio::time::Instant::now() < expired {
-                tokio::time::sleep(wait).await;
-                if this.try_invalidate(&keys).await.is_ok() {
-                    return;
-                }
-                wait = (wait * 2).min(longest);
+            let done = this.try_invalidate(&keys).await.is_ok();
+            let _ = settled.send(());
+            if !done {
+                this.keep_invalidating(&keys).await;
             }
         });
+        let _ = first_try.await;
+    }
+
+    async fn keep_invalidating(&self, keys: &[String]) {
+        tracing::warn!(what = self.what, keys = keys.len(), "Valkey did not take an invalidation; trying on");
+        count_missed(self.what);
+        let expired = tokio::time::Instant::now() + LONGEST_KEEP;
+        let (mut wait, longest) = RETRY_WAITS;
+        while tokio::time::Instant::now() < expired {
+            tokio::time::sleep(wait).await;
+            if self.try_invalidate(keys).await.is_ok() {
+                tracing::info!(what = self.what, keys = keys.len(), "Valkey took the invalidation");
+                return;
+            }
+            wait = (wait * 2).min(longest);
+        }
     }
 
     /// [`Self::invalidate`] once, failing when Valkey does not take it: for
@@ -219,6 +246,18 @@ impl ReadThrough {
         }
         None
     }
+}
+
+/// `tokuly.cache.invalidations.missed`: changes Valkey did not hear of at
+/// once, by the kind of value. Until it does, readers may be told the old one.
+fn count_missed(what: &'static str) {
+    static MISSED: LazyLock<Counter<u64>> = LazyLock::new(|| {
+        opentelemetry::global::meter("tokuly")
+            .u64_counter("tokuly.cache.invalidations.missed")
+            .with_description("Invalidations Valkey did not take at the first try, by kind of value")
+            .build()
+    });
+    MISSED.add(1, &[KeyValue::new("what", what)]);
 }
 
 fn generation_key(key: &str) -> String {

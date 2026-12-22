@@ -149,23 +149,36 @@ enum SessionsAction {
     /// Revoke every session, API token and OAuth token there is: everyone
     /// signs in again, every running server refuses the old tokens at once.
     /// Safe while the servers run; who signs in meanwhile stays signed in.
+    /// Works while Valkey is down, and then says to run it again.
     RevokeAll,
 }
 
 /// Signs everyone out ([`SessionsAction::RevokeAll`]).
 async fn revoke_all(core: &Core, domains: &app::Domains) -> anyhow::Result<()> {
-    // Without Valkey running servers may go by the cut-off before for up to an hour.
-    core.cache.ping().await.map_err(|e| anyhow::anyhow!("sessions revoke-all: Valkey does not answer: {e}"))?;
     let failed = |e: tokuly_core::AppError| anyhow::anyhow!("sessions revoke-all: {e}");
     // The database's clock, not this machine's: one behind would let the latest sessions through.
     let cut_off = core.sessions_cut_off().await.map_err(failed)?;
-    let sessions = domains.identity.sign_everyone_out(cut_off).await.map_err(failed)?;
-    println!("sessions: {sessions} revoked (their accounts sign in again)");
+    let done = domains.identity.sign_everyone_out(cut_off).await.map_err(failed)?;
+    println!("sessions: {} revoked (their accounts sign in again)", done.sessions);
     let tokens = domains.dev.revoke_every_token(cut_off).await.map_err(failed)?;
     println!(
         "API tokens: {} revoked; OAuth tokens: {} revoked (applications ask again)",
         tokens.api_tokens, tokens.oauth_tokens
     );
+    if !done.valkey_told {
+        let minutes = tokuly_core::auth::ACCESS_TOKEN_TTL.as_secs() / 60;
+        anyhow::ensure!(
+            !core.cache.answers().await,
+            "sessions revoke-all: everything is revoked in the database, but Valkey refuses the change (is it out of \
+             memory? see its log): servers may accept old tokens for up to {minutes} minutes. Run this again once it \
+             takes writes"
+        );
+        eprintln!(
+            "Valkey does not answer. Everything is revoked in the database, and servers that do not reach Valkey \
+             either go by that. If it comes back with its old data, old tokens may be accepted for up to {minutes} \
+             minutes: run this again as soon as it answers."
+        );
+    }
     Ok(())
 }
 
@@ -345,7 +358,9 @@ async fn main() -> anyhow::Result<()> {
             }
         };
         async move {
-            let (core, domains) = start(cli.core.clone(), cli.domains.clone(), state).await?;
+            // Signing everyone out is for emergencies: it does not wait for Valkey.
+            let without_valkey = matches!(cli.command, Command::Sessions { action: SessionsAction::RevokeAll });
+            let (core, domains) = start(cli.core.clone(), cli.domains.clone(), state, without_valkey).await?;
             Ok((core, domains, cli))
         }
     })
@@ -365,7 +380,7 @@ async fn main() -> anyhow::Result<()> {
             let granted =
                 domains.admin.ensure_admin(&account).await.map_err(|e| anyhow::anyhow!("promote-admin: {e}"))?;
             if granted {
-                println!("{account} is an admin now (from its next sign-in or token refresh)");
+                println!("{account} is an admin now (from its next request on)");
             } else {
                 anyhow::bail!("{account}: no such account, or it already is an admin");
             }
@@ -465,13 +480,20 @@ async fn rekey(core: &Core) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Connects to the infrastructure and builds every domain.
+/// Connects to the infrastructure (`without_valkey`: even while that one is
+/// unreachable) and builds every domain.
 async fn start(
     cfg: Config,
     domains: app::DomainConfigs,
     state: tokuly_core::settings::State,
+    without_valkey: bool,
 ) -> anyhow::Result<(Core, app::Domains)> {
-    let core = Core::connect_with(cfg, Settings::new(state)).await?;
+    let settings = Settings::new(state);
+    let core = if without_valkey {
+        Core::connect_valkey_later(cfg, settings).await?
+    } else {
+        Core::connect_with(cfg, settings).await?
+    };
     match app::Domains::new(core.clone(), domains) {
         Ok(domains) => Ok((core, domains)),
         Err(e) => {

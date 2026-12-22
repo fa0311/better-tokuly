@@ -2007,29 +2007,49 @@ async fn a_ban_signs_the_account_out_even_when_the_banner_could_not() {
     // Banned on another domain's transaction, which then failed to sign the
     // account out (it is meant to right after the commit).
     let mut tx = app.core.db.begin().await.unwrap();
-    tokuly_identity::moderation::set_banned_on(&mut tx, user.id, Some("spam")).await.unwrap();
+    let changed = tokuly_identity::moderation::set_banned_on(&mut tx, user.id, Some("spam")).await.unwrap();
+    // A sign-in under way that found the account in good standing.
+    let latecomer = app.sign_in(user.id).await;
     tx.commit().await.unwrap();
-    me(&app, &user).await;
+    identity.account_changed(changed).await;
+    let refused = async |user: &TestUser| {
+        app.call::<_, GetMeResponse>("tokuly.identity.v1.AccountService/GetMe", Some(user), &GetMeRequest::default())
+            .await
+            .unwrap_err()
+            .reason
+    };
+    // No session of the account is let in, revoked by now or not.
+    let live: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions WHERE user_id = $1 AND revoked_at IS NULL")
+        .bind(user.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(live, 2);
+    for session in [&user, &latecomer] {
+        assert_eq!(refused(session).await, "SESSION_REVOKED");
+    }
 
     // The ban's event signs it out, and delivering it again changes nothing.
     let banned = app.events("identity.user.banned").await;
     let event = banned.iter().find(|event| event.data["user_id"] == user.id.to_string()).expect("the ban's event");
     identity.on_account_event(event).await.unwrap();
     identity.on_account_event(event).await.unwrap();
-    let err = app
-        .call::<_, GetMeResponse>("tokuly.identity.v1.AccountService/GetMe", Some(&user), &GetMeRequest::default())
-        .await
-        .unwrap_err();
-    assert_eq!(err.reason, "SESSION_REVOKED");
     let live: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions WHERE user_id = $1 AND revoked_at IS NULL")
         .bind(user.id)
         .fetch_one(&app.core.db)
         .await
         .unwrap();
-    assert_eq!(live, 0);
+    assert_eq!(live, 1, "the latecomer's, made after the ban");
+    assert_eq!(refused(&latecomer).await, "SESSION_REVOKED");
+
+    // Lifting it lets the account in again from the next request on. What was
+    // signed out stays so.
+    identity.set_banned(user.id, None).await.unwrap();
+    assert_eq!(refused(&user).await, "SESSION_REVOKED");
+    me(&app, &latecomer).await;
+    identity.revoke_all_sessions(user.id, None).await.unwrap();
 
     // A session made after the ban was lifted is not touched by a late copy.
-    identity.set_banned(user.id, None).await.unwrap();
     sqlx::query(
         "INSERT INTO sessions (user_id, refresh_hash, refresh_sealed, expires_at)
          VALUES ($1, md5(random()::text), '\\x00', now() + interval '1 day')",

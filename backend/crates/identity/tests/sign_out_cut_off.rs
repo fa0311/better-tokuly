@@ -53,6 +53,24 @@ async fn walk_waits_after(app: &TestApp, walked: Uuid) {
     }
 }
 
+/// The emergency tool on a day Valkey is down too: every request asks the
+/// database then, and the database has it.
+async fn signing_everyone_out_works_without_valkey(serving: &TestApp) {
+    // Who signs in within the margin of the cut-off before is signed out by it.
+    tokio::time::sleep(SESSIONS_CUT_OFF_MARGIN.to_std().unwrap()).await;
+    let alice = serving.user("alice").await;
+    let mut cfg = serving.core.cfg.clone();
+    // Nobody listens there.
+    cfg.valkey_url = "redis://127.0.0.1:1".to_owned();
+    let core = tokuly_core::Core::connect_valkey_later(cfg, Default::default()).await.unwrap();
+    let cut_off_from = tokuly_identity::Identity::new(core.clone(), Default::default()).unwrap();
+    let before = core.tokens.authenticate(&alice.token).await;
+    assert!(matches!(before, AuthState::Authenticated(_)), "{before:?}");
+    let done = cut_off_from.sign_everyone_out(core.sessions_cut_off().await.unwrap()).await.unwrap();
+    assert!(done.sessions >= 1 && !done.valkey_told, "{done:?}");
+    assert!(matches!(core.tokens.authenticate(&alice.token).await, AuthState::Invalid("SESSION_REVOKED")));
+}
+
 #[tokio::test]
 async fn the_cut_off_is_the_databases_and_holds_while_valkey_loses_everything() {
     let serving = app().await;
@@ -102,7 +120,8 @@ async fn the_cut_off_is_the_databases_and_holds_while_valkey_loses_everything() 
         held.commit().await.unwrap();
     };
     let (revoked, ()) = tokio::join!(serving.identity.sign_everyone_out(cut_off), restarted_valkey_meanwhile);
-    assert!(revoked.unwrap() >= 1200 + 2);
+    let done = revoked.unwrap();
+    assert!(done.sessions >= 1200 + 2 && done.valkey_told, "{done:?}");
     assert!(!accepted(&app().await, &mallory.token).await);
 
     // An earlier instant (a clock set back, a second operator) takes nothing back.
@@ -111,4 +130,6 @@ async fn the_cut_off_is_the_databases_and_holds_while_valkey_loses_everything() 
     let kept: Time =
         sqlx::query_scalar("SELECT made_before FROM session_cut_off").fetch_one(&serving.core.db).await.unwrap();
     assert_eq!(kept, cut_off);
+
+    signing_everyone_out_works_without_valkey(&serving).await;
 }
