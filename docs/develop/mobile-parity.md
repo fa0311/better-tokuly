@@ -101,7 +101,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | web route | app screen | status |
 |---|---|---|
 | `/watch` | `watch/index` | unchecked |
-| `/watch/$videoId` | `watch/[videoId]` | unchecked |
+| `/watch/$videoId` | `watch/[videoId]` (subtitles: the remembered or default track, the captions control, cue rich text; the web's `c` key and captions in native fullscreen are not in the app) | unchecked |
 | `/watch/channels` | `watch/channels` | unchecked |
 | `/watch/history` | `watch/history` | unchecked |
 | `/watch/playlists` | `watch/library` | unchecked |

@@ -37,6 +37,7 @@ import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
+import { CaptionLayer, CaptionsButton, useCaptions } from "../captions";
 import { alertError, useVideo } from "../data";
 import { useReplacedFile } from "../replaced";
 import { ChangeVideoSheet } from "./change-video-sheet";
@@ -296,6 +297,7 @@ function PartyPlayer({
     },
   );
   const view = useRef<VideoView>(null);
+  const captions = useCaptions(player, item.subtitles);
   /** Changes this member sent that the server has not answered yet: the player is left alone meanwhile. */
   const pending = useRef(0);
   const lastTime = useRef<number | null>(null);
@@ -400,6 +402,18 @@ function PartyPlayer({
         nativeControls={canControl}
         fullscreenOptions={{ enable: true }}
       />
+      <CaptionLayer
+        nodes={captions.nodes}
+        language={captions.track?.language}
+        raised={canControl}
+      />
+      <View className="absolute top-2 right-2">
+        <CaptionsButton
+          subtitles={item.subtitles}
+          trackId={captions.trackId}
+          onSelect={captions.select}
+        />
+      </View>
       {!canControl && (
         <View className="absolute inset-x-2 bottom-2 flex-row items-center justify-between">
           <View

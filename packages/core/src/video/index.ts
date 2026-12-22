@@ -28,6 +28,15 @@ export {
   withChapterAt,
 } from "./chapters";
 export {
+  type Cue,
+  type CueElement,
+  type CueNode,
+  cuePlainText,
+  cuesAt,
+  initialSubtitleTrack,
+  parseCues,
+} from "./cues";
+export {
   channelVideosQuery,
   type Dismissal,
   FEED_SOURCES,

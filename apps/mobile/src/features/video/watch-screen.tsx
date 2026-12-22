@@ -40,6 +40,7 @@ import {
 } from "#/features/engagement/content-actions";
 import { webScreenHref } from "#/features/web/handoff";
 import { mediaUrl, webLink } from "#/lib/config";
+import { CaptionLayer, CaptionsButton, useCaptions } from "./captions";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
 import { Chapters, Description, LinkedText } from "./description";
 import { StartPartySheet } from "./party/start-sheet";
@@ -159,6 +160,7 @@ function Watch({
       ),
   });
   useEventListener(player, "timeUpdate", ({ currentTime }) => setTime(Math.floor(currentTime)));
+  const captions = useCaptions(player, item.subtitles);
   useEventListener(player, "playToEnd", () => setEnded(true));
   useEventListener(player, "playingChange", ({ isPlaying }) => {
     if (isPlaying) setEnded(false);
@@ -204,6 +206,18 @@ function Watch({
         ) : (
           <Blocked item={item} poster={poster} />
         )}
+        {item.playback ? (
+          <>
+            <CaptionLayer nodes={captions.nodes} language={captions.track?.language} raised />
+            <View className="absolute top-2 right-2">
+              <CaptionsButton
+                subtitles={item.subtitles}
+                trackId={captions.trackId}
+                onSelect={captions.select}
+              />
+            </View>
+          </>
+        ) : null}
         {ended && next ? <UpNext next={next} onGo={playNext} onReplay={() => seek(0)} /> : null}
       </View>
       <ScrollView ref={scroller} contentContainerClassName="gap-4 px-4 pt-4 pb-12">
