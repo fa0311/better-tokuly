@@ -147,7 +147,8 @@ asks the social graph and the account's state):
 
 - `identity.user.created`, `identity.user.birthdate_given` — store the defaults
   of the age group: location on for adults, off for minors (no `minor` reads as
-  a minor's); never once the person set it themselves.
+  a minor's); never once the person set it themselves. A moderator's correction
+  (`replaces`) to an adult's age turns nothing on.
 - `identity.user.deleted` — its moments with every reaction on them, its
   reactions on others', its selfie reaction library, its vlogs, settings and
   deliveries go at once; uploads released.

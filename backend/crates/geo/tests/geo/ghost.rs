@@ -1200,3 +1200,71 @@ async fn the_age_default_follows_the_age_known_and_spares_what_was_chosen_or_sha
     assert!(!settings.everyone_by_default);
     assert_eq!(settings.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_PRECISE);
 }
+
+fn corrected(user: &TestUser, before: &str, minor: bool) -> serde_json::Value {
+    serde_json::json!({ "user_id": user.id, "minor": minor, "replaces": before })
+}
+
+#[tokio::test]
+async fn an_adult_found_to_be_a_minor_is_unseen_until_they_turn_sharing_on() {
+    let ctx = start().await;
+    let (sharing, reported, chose, timed, friend) = (
+        ctx.app.user("sharing").await,
+        ctx.app.user("reported").await,
+        ctx.app.user("chose").await,
+        ctx.app.user("timed").await,
+        ctx.app.user("friend").await,
+    );
+    ctx.ghost(&chose, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    ctx.ghost(&timed, &[], GhostMode::GHOST_MODE_BLURRED, 3600).await.unwrap();
+    for user in [&sharing, &reported, &chose, &timed] {
+        ctx.befriend(user, &friend).await;
+        ctx.at(user, somewhere()).await;
+        assert!(ctx.seen_by(&friend, user).await.is_some());
+    }
+    let at = chrono::Utc::now();
+    for user in [&sharing, &reported, &chose, &timed] {
+        born(&ctx, user, Some(14)).await;
+        forget_context(&ctx, user).await;
+    }
+    // A sample that comes before the event stores what it takes for sharing
+    // from before the rule: no choice of theirs.
+    ctx.at(&reported, offset(somewhere(), 0.0, 60.0)).await;
+    assert_eq!(stored_default(&ctx, &reported).await, Some((1, false)));
+
+    for user in [&sharing, &reported, &chose, &timed] {
+        let event = tokuly_core::events::Event {
+            id: uuid::Uuid::now_v7(),
+            topic: "identity.user.birthdate_given".into(),
+            actor_id: Some(user.id),
+            occurred_at: at,
+            data: corrected(user, "adult", true),
+        };
+        ctx.geo.handle_event(&event).await.unwrap();
+        ctx.geo.handle_event(&event).await.unwrap();
+    }
+    for user in [&sharing, &reported] {
+        assert!(ctx.seen_by(&friend, user).await.is_none());
+        assert!(ghost_settings(&ctx, user).await.everyone_by_default);
+        ctx.at(user, offset(somewhere(), 0.0, 120.0)).await;
+        assert!(ctx.seen_by(&friend, user).await.is_none());
+    }
+    // What they chose stays; a timed rule ends in the minor's default.
+    assert!(ctx.seen_by(&friend, &chose).await.is_some());
+    assert_eq!(stored_default(&ctx, &chose).await, Some((1, false)));
+    assert_eq!(stored_default(&ctx, &timed).await, Some((2, true)));
+}
+
+#[tokio::test]
+async fn a_minor_found_to_be_an_adult_is_shown_to_nobody_new() {
+    let ctx = start().await;
+    let (user, friend) = (ctx.app.user("user").await, ctx.app.user("friend").await);
+    born(&ctx, &user, Some(14)).await;
+    ctx.befriend(&user, &friend).await;
+    ctx.at(&user, somewhere()).await;
+    born(&ctx, &user, Some(20)).await;
+    ctx.deliver("identity.user.birthdate_given", user.id, corrected(&user, "child13_to15", false)).await;
+    ctx.at(&user, offset(somewhere(), 0.0, 60.0)).await;
+    assert!(ctx.seen_by(&friend, &user).await.is_none());
+    assert!(ghost_settings(&ctx, &user).await.everyone_by_default);
+}

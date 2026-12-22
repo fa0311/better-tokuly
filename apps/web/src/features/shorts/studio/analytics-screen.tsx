@@ -1,7 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { shorts } from "@tokuly/api";
-import { imageUrl } from "@tokuly/core/shorts";
+import type { shorts } from "@tokuly/api";
+import {
+  imageUrl,
+  playbackSourceKey,
+  SHORT_DAILY_METRICS,
+  type ShortDailyMetric,
+} from "@tokuly/core/shorts";
+import { ANALYTICS_RANGES } from "@tokuly/core/video";
 import type { TFunction } from "i18next";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
@@ -16,25 +22,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient, shortKeys, useShort } from "../api";
-import { type AnalyticsSearch, RANGES } from "./analytics-search";
-
-const { PlaybackSource } = shorts;
-
-const SOURCE_KEYS: Record<number, string> = {
-  [PlaybackSource.FOR_YOU]: "forYou",
-  [PlaybackSource.FOLLOWING]: "following",
-  [PlaybackSource.FRIENDS]: "friends",
-  [PlaybackSource.PROFILE]: "profile",
-  [PlaybackSource.HASHTAG]: "hashtag",
-  [PlaybackSource.SHARE_LINK]: "shareLink",
-  [PlaybackSource.SOUND]: "sound",
-  [PlaybackSource.SEARCH]: "search",
-  [PlaybackSource.NOTIFICATION]: "notification",
-};
-
-/** The counts a creator can chart by day. */
-const DAILY = ["views", "likes", "comments", "shares", "saves", "followersGained"] as const;
-type DailyMetric = (typeof DAILY)[number];
+import type { AnalyticsSearch } from "./analytics-search";
 
 interface Report {
   totals?: shorts.ShortAnalyticsTotals;
@@ -134,7 +122,7 @@ export function AnalyticsScreen({
             label={t("analytics.rangeLabel")}
             value={days}
             onChange={(next) => onSearchChange({ ...search, days: next === 28 ? undefined : next })}
-            options={RANGES.map((value) => ({
+            options={ANALYTICS_RANGES.map((value) => ({
               value,
               label: t("analytics.range", { count: value }),
             }))}
@@ -186,7 +174,7 @@ function ReportView({
   onOpenShort(shortId: string): void;
 }) {
   const { t, i18n } = useTranslation("shorts");
-  const [metric, setMetric] = useState<DailyMetric>("views");
+  const [metric, setMetric] = useState<ShortDailyMetric>("views");
   const totals = report.totals;
   const count = (value: bigint | undefined) => compactCount(Number(value ?? 0n), i18n.language);
   // How people watched is only reported for finished days with enough viewers: until then there is nothing to show, not a zero.
@@ -259,7 +247,10 @@ function ReportView({
           label={t("analytics.metricLabel")}
           value={metric}
           onChange={(next) => setMetric(next)}
-          options={DAILY.map((value) => ({ value, label: t(`analytics.metric.${value}`) }))}
+          options={SHORT_DAILY_METRICS.map((value) => ({
+            value,
+            label: t(`analytics.metric.${value}`),
+          }))}
         />
         <ol
           className="mt-4 flex h-40 items-end gap-px"
@@ -308,7 +299,7 @@ function ReportView({
               return (
                 <li key={entry.source}>
                   <div className="flex justify-between gap-3 text-sm font-bold">
-                    <span>{t(`analytics.source.${SOURCE_KEYS[entry.source] ?? "other"}`)}</span>
+                    <span>{t(`analytics.source.${playbackSourceKey(entry.source)}`)}</span>
                     <span className="tabular-nums text-ink-soft">
                       {views.toLocaleString(i18n.language)} · {Math.round(share * 100)}%
                     </span>

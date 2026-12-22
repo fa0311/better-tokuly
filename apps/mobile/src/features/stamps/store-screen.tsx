@@ -10,7 +10,7 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useShelf, useStoreHome } from "./data";
-import { PackCard, PackRow } from "./parts";
+import { PackRow, Shelf } from "./parts";
 
 /**
  * The stamp store: the team's picks, the ranking and what is new, the most
@@ -106,23 +106,6 @@ function Home({ onTag }: { onTag(tag: string): void }) {
         </View>
       )}
     </ScrollView>
-  );
-}
-
-function Shelf({ title, packs }: { title: string; packs: stamp.PackSummary[] }) {
-  if (packs.length === 0) return null;
-  return (
-    <View className="gap-2">
-      <Text className="px-4 text-lg font-black text-ink">{title}</Text>
-      <FlatList
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerClassName="gap-3 px-4"
-        data={packs}
-        keyExtractor={(pack) => pack.id}
-        renderItem={({ item }) => <PackCard pack={item} />}
-      />
-    </View>
   );
 }
 

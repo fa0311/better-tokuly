@@ -3,8 +3,11 @@ import * as WebBrowser from "expo-web-browser";
 import {
   AtSign,
   BookOpen,
+  Database,
   FileText,
+  Link2,
   LockKeyhole,
+  Paintbrush,
   Scale,
   ShieldCheck,
   ShieldHalf,
@@ -51,6 +54,24 @@ export default [
     hint: () => i18n.t("settings:sections.security.hint"),
     onPress: () => router.push("/settings/security"),
   },
+  {
+    id: "appearance",
+    group: "appearance",
+    order: 10,
+    icon: Paintbrush,
+    label: () => i18n.t("settings:sections.appearance.title"),
+    hint: () => i18n.t("mobile:appearance.hint"),
+    onPress: () => router.push("/settings/appearance"),
+  },
+  {
+    id: "data",
+    group: "data",
+    order: 10,
+    icon: Database,
+    label: () => i18n.t("settings:sections.data.title"),
+    hint: () => i18n.t("settings:sections.data.hint"),
+    onPress: () => router.push("/settings/data"),
+  },
   // The operator's documents, as the web's settings end with them: their pages open in the in-app browser.
   {
     id: "terms",
@@ -83,5 +104,14 @@ export default [
     icon: Scale,
     label: () => i18n.t("mobile:settings.licenses"),
     onPress: () => router.push("/licenses"),
+  },
+  {
+    id: "connections",
+    group: "connections",
+    order: 10,
+    icon: Link2,
+    label: () => i18n.t("settings:sections.connections.title"),
+    hint: () => i18n.t("settings:sections.connections.hint"),
+    onPress: () => router.push("/settings/connections"),
   },
 ] satisfies SettingsRow[];

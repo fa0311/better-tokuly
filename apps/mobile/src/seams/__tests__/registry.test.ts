@@ -40,6 +40,7 @@ describe("the seam registries", () => {
       "profile",
       "quest",
       "shorts",
+      "stamps",
       "stories",
     ]);
   });

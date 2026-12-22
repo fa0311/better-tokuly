@@ -1,6 +1,6 @@
+import { axisTop, positionScale, trendPaths, valueScale } from "@tokuly/core/chart";
 import { type PointerEvent, type ReactNode, useState } from "react";
 import { ReadoutSlider } from "#/components/ui/readout-slider";
-import { axisTop, positionScale, trendPaths, valueScale } from "#/lib/chart";
 import { cn } from "#/lib/cn";
 
 /** One position along a chart's horizontal axis. */

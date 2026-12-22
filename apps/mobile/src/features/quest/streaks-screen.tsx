@@ -25,27 +25,17 @@ import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
-import { conversationClient } from "#/features/chat/data";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { chatWith } from "./actions";
 import { asAccount, useCoins } from "./data";
 import { ProgressBar, useRemainingText } from "./parts";
 
 const streakClient = () => api().service(quest.StreakService);
-
-/** Opens the direct conversation with a friend (not under an account that took over meanwhile). */
-async function chatWith(userId: string) {
-  try {
-    const answer = await asAccount(() => conversationClient().openDirect({ userId }));
-    if (answer?.conversation) router.push(`/chat/${answer.conversation.id}`);
-  } catch (error) {
-    toast.error(errorMessage(error));
-  }
-}
 
 /**
  * `/quest/streaks`: every friend streak 🔥 — how many days, whose turn it is

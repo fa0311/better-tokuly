@@ -1,4 +1,4 @@
-import { errorReason, identity, toDate } from "@tokuly/api";
+import { errorReason, identity } from "@tokuly/api";
 import { isTooYoung, tooYoungUntil, watchTooYoung } from "@tokuly/core/session";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +11,7 @@ import { signOut } from "#/features/session/session";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { DeletionScheduled } from "./deletion";
 
 /**
  * An account under 13 by the birthdate it gave sees only why it cannot use
@@ -54,7 +55,7 @@ function TooYoung({ me }: { me: identity.Me }) {
         <Text className="text-2xl font-black text-ink">{t("tooYoung.title")}</Text>
         <Text className="text-sm leading-relaxed text-ink-soft">{t("tooYoung.lead")}</Text>
         <Text className="text-xs text-ink-soft">{t("tooYoung.birthdate")}</Text>
-        {me.deletionScheduledAt ? <Scheduled me={me} /> : <Deletion me={me} />}
+        {me.deletionScheduledAt ? <DeletionScheduled me={me} /> : <Deletion me={me} />}
         <Button
           testID="too-young-sign-out"
           variant="ghost"
@@ -139,47 +140,6 @@ function Deletion({ me }: { me: identity.Me }) {
       </Button>
       <Button variant="ghost" block disabled={busy} onPress={() => setAsking(false)}>
         {t("data.deletion.keep")}
-      </Button>
-    </View>
-  );
-}
-
-/** When the account will be erased, and the way to keep it after all. */
-function Scheduled({ me }: { me: identity.Me }) {
-  const { t, i18n } = useTranslation("settings");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const scheduled = toDate(me.deletionScheduledAt);
-
-  async function cancel() {
-    setBusy(true);
-    setError(null);
-    try {
-      await api().service(identity.AccountService).cancelAccountDeletion({});
-      api().session.updateMe({ ...me, deletionScheduledAt: undefined });
-    } catch (e) {
-      setError(errorMessage(e, { namespace: "settings" }));
-    }
-    setBusy(false);
-  }
-
-  if (!scheduled) return null;
-  const daysLeft = Math.max(0, Math.ceil((scheduled.getTime() - Date.now()) / (24 * 3600 * 1000)));
-  return (
-    <View className="gap-3">
-      <View testID="too-young-scheduled" className="gap-1 rounded-3xl bg-sun p-4">
-        <Text className="font-black text-[#17122b]">
-          {t("data.deletion.scheduled", {
-            date: scheduled.toLocaleDateString(i18n.language, { dateStyle: "long" }),
-          })}
-        </Text>
-        <Text className="text-sm leading-relaxed text-[#17122b]">
-          {t("data.deletion.scheduledBody", { count: daysLeft })}
-        </Text>
-      </View>
-      {error && <ErrorNote>{error}</ErrorNote>}
-      <Button variant="lime" block loading={busy} onPress={cancel}>
-        {t("data.deletion.cancel")}
       </Button>
     </View>
   );

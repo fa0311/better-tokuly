@@ -228,7 +228,8 @@ Consumed (durable consumer `social`, every handler idempotent):
   newcomer to the inviter (source `INVITE_LINK`; the inviter's request
   audience does not apply, since they handed out the link).
 - `identity.user.birthdate_given` — locked follow settings for 13–15, as
-  above (unless settings exist).
+  above (unless settings exist); `social.follow.settings_changed` with it, so
+  that what an account corrected to that age had listed comes off the lists.
 - `identity.user.deleted` — deletes every row about the user (friendships,
   requests, blocks, intros, bumps, map reactions and views, follows and
   requests, settings, their circles and memberships in others'), drops cached

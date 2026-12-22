@@ -41,9 +41,11 @@ pub struct UserCreated {
 
 /// An account made before sign-up asked for a birthdate has given one, or
 /// (once, migration `0101`) a minor gave it before the defaults for minors
-/// came. A domain that starts new minors with defaults of its own applies
-/// them now, by `minor` (the age on that day), unless the person already
-/// chose otherwise.
+/// came, or a moderator corrected it (`replaces`). A domain that starts new
+/// minors with defaults of its own applies them now, by `minor` (the age on
+/// that day), unless the person already chose otherwise. The defaults of an
+/// adult, where they are wider, are for the person's own answer only: a
+/// correction opens nothing the person did not open.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BirthdateGiven {
     pub user_id: Uuid,
@@ -52,6 +54,12 @@ pub struct BirthdateGiven {
     /// by `minor`, as the youngest band).
     #[serde(default)]
     pub band: Option<crate::age::AgeBand>,
+    /// Set when a moderator corrected the birthdate
+    /// ([`crate::moderation::correct_birthdate_on`]): the band the account
+    /// was in until then ([`crate::age::AgeBand::Unknown`] without one).
+    /// Absent for the account's own answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<crate::age::AgeBand>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

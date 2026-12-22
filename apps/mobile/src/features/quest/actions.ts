@@ -3,10 +3,12 @@ import { quest } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { badgesChanged, questKeys, showClaim, showReroll } from "@tokuly/core/quest";
 import { walletKeys } from "@tokuly/core/wallet";
+import { router } from "expo-router";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
+import { conversationClient } from "#/features/chat/data";
 import { errorMessage } from "#/lib/errors";
 import { asAccount } from "./data";
 
@@ -99,8 +101,19 @@ export function useReroll() {
   };
 }
 
+/** Opens the direct conversation with a friend (not under an account that took over meanwhile). */
+export async function chatWith(userId: string) {
+  try {
+    const answer = await asAccount(() => conversationClient().openDirect({ userId }));
+    if (answer?.conversation) router.push(`/chat/${answer.conversation.id}`);
+  } catch (error) {
+    toast.error(errorMessage(error));
+  }
+}
+
 /** How many badges a showcase holds. */
 export const SHOWCASE_SIZE = 5;
+const SHOWCASE = ["quest", "showcase"];
 
 /** Putting a badge on the profile (or taking it off) and wearing its title. */
 export function useBadgeChoices() {
@@ -115,18 +128,23 @@ export function useBadgeChoices() {
       asAccount((account) =>
         account.api.service(quest.BadgeService).setShowcase({ badgeKeys: keys }),
       ),
-    // A new order of the badges already shown shows at once; adding one waits for the answer.
+    // Each choice is sent whole, so they go out one after the other, in the order they were made.
+    mutationKey: SHOWCASE,
+    scope: { id: SHOWCASE.join() },
+    // What is shown now is known already: it is on screen before the server answers.
     onMutate: (keys) =>
-      queryClient.setQueryData<{ showcase: quest.Badge[] }>(questKeys.userBadges(""), (data) => {
+      queryClient.setQueryData<quest.ListUserBadgesResponse>(questKeys.userBadges(""), (data) => {
         if (!data) return data;
-        const byKey = new Map(data.showcase.map((badge) => [badge.key, badge]));
+        const byKey = new Map(
+          [...data.badges, ...data.showcase].map((badge) => [badge.key, badge]),
+        );
         const showcase = keys.flatMap((key) => byKey.get(key) ?? []);
         return showcase.length === keys.length ? { ...data, showcase } : data;
       }),
-    onSuccess: changed,
-    onError: (error) => {
-      changed();
-      onError(error);
+    onError,
+    // Read again after the last of them: an answer in between would undo the choices that follow it.
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: SHOWCASE }) === 1) changed();
     },
   });
   const title = useMutation({

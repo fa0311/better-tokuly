@@ -89,7 +89,12 @@ impl Geo {
             }
             BIRTHDATE_GIVEN => {
                 let given: BirthdateGiven = event.data()?;
-                self.apply_age_defaults(given.user_id, given.minor).await
+                match given.replaces {
+                    Some(before) => {
+                        self.apply_corrected_age(given.user_id, before, given.minor, event.occurred_at).await
+                    }
+                    None => self.apply_age_defaults(given.user_id, given.minor).await,
+                }
             }
             FRIEND_ACCEPTED => {
                 let accepted: FriendAccepted = event.data()?;
