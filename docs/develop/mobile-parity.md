@@ -147,8 +147,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/wallet/limit` | `wallet/limit` | same |
 | `/wallet/purchases` | `wallet/purchases/index` | same |
 | `/wallet/purchases/$purchaseId` | `wallet/purchases/[purchaseId]` | same |
-| `/wallet/earnings` | web screen | missing |
-| `/wallet/payouts/$payoutId` | web screen | missing |
+| `/wallet/earnings` | `wallet/earnings` | same |
+| `/wallet/payouts/$payoutId` | `wallet/payouts/[payoutId]` | same |
 | `/stamps`, `stamps/browse` | `stamps/index` | partial |
 | `/stamps/$packId` | `stamps/[packId]` (with a published pack's comments) | partial |
 | `/stamps/library` | `stamps/library` | partial |

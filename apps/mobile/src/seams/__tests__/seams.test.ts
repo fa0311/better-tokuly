@@ -287,9 +287,11 @@ describe("the features on the seams", () => {
       "vlog/index",
       "vlog/new",
       "wallet/buy",
+      "wallet/earnings",
       "wallet/history",
       "wallet/index",
       "wallet/limit",
+      "wallet/payouts/[payoutId]",
       "wallet/purchases/[purchaseId]",
       "wallet/purchases/index",
       "watch/[videoId]",
@@ -368,9 +370,9 @@ describe("the features on the seams", () => {
     expect(screenFor("/wallet/history")).toBe("/wallet/history");
     expect(screenFor("/wallet/buy")).toBe("/wallet/buy");
     expect(screenFor("/wallet/purchases/p1?proof=x")).toBe("/wallet/purchases/p1?proof=x");
-    expect(screenFor("/wallet/payouts/p1")).toBe(
-      `/web?path=${encodeURIComponent("/wallet/payouts/p1")}`,
-    );
+    expect(screenFor("/wallet/limit")).toBe("/wallet/limit");
+    expect(screenFor("/wallet/earnings")).toBe("/wallet/earnings");
+    expect(screenFor("/wallet/payouts/p1")).toBe("/wallet/payouts/p1");
     // What only the web has opens in the app's web view, signed in.
     expect(screenFor("/developers")).toBe(`/web?path=${encodeURIComponent("/developers")}`);
     expect(screenFor("/notes/channels")).toBe("/notes/channels");
@@ -387,8 +389,8 @@ describe("the features on the seams", () => {
     expect(screenFor("/notes/n1?comment=c9#c9")).toBe("/notes/n1?comment=c9#c9");
     expect(screenFor("/notifications?tab=mentions")).toBe("/notifications?tab=mentions");
     // The web view opens the whole link, its query and fragment included.
-    expect(screenFor("/wallet/earnings?range=30d#top")).toBe(
-      `/web?path=${encodeURIComponent("/wallet/earnings?range=30d#top")}`,
+    expect(screenFor("/studio/live/overlays?tab=goal#top")).toBe(
+      `/web?path=${encodeURIComponent("/studio/live/overlays?tab=goal#top")}`,
     );
     // A page a feature leaves to the web keeps them inside the page's own path, like any web-only one.
     expect(screenFor("/notes/antennas?tab=mine#top")).toBe(

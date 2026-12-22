@@ -1,9 +1,11 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { create, wallet } from "@tokuly/api";
+import { create, fromDate, wallet } from "@tokuly/api";
 import { type ClientSource, journal, nextCursor } from "../query";
 import { walletKeys } from "./keys";
+import { type EarningsRange, earningsPeriod } from "./payouts";
 
 type Wallet = ClientSource<typeof wallet.WalletService>;
+type Earnings = ClientSource<typeof wallet.EarningsService>;
 
 /**
  * Query options of the wallet. Each app adds its hooks around them. What
@@ -68,6 +70,47 @@ export const walletQueries = {
       client().listPurchases({ page: { limit: pageSize, cursor: pageParam } }, { signal }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
+    persister: journal,
+  }),
+
+  /** What was earned over a period, and what can be paid out now. */
+  earnings: (client: Earnings, range: EarningsRange) => ({
+    queryKey: walletKeys.earningsSummary(range),
+    queryFn: () => {
+      const { from, bucket } = earningsPeriod(range);
+      return client().getEarningsSummary({ from: fromDate(from), bucket });
+    },
+  }),
+
+  /** The caller's payout requests, newest first, page by page. Their states are pushed (`rememberPayout`). */
+  payouts: (client: Earnings, pageSize: number) => ({
+    queryKey: walletKeys.payouts,
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listPayoutRequests({ page: { limit: pageSize, cursor: pageParam } }, { signal }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    persister: journal,
+  }),
+
+  /**
+   * One payout request of the caller; `null` when there is none. The API lists them but looks none
+   * up, so this walks the list.
+   */
+  payout: (client: Earnings, payoutId: string) => ({
+    queryKey: walletKeys.payout(payoutId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      let cursor = "";
+      do {
+        const { payouts, page } = await client().listPayoutRequests(
+          { page: { limit: 100, cursor } },
+          { signal },
+        );
+        const found = payouts.find((payout) => payout.id === payoutId);
+        if (found) return found;
+        cursor = page?.nextCursor ?? "";
+      } while (cursor);
+      return null;
+    },
     persister: journal,
   }),
 };

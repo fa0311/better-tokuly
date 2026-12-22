@@ -1,8 +1,17 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { fromDate, toDate, wallet } from "@tokuly/api";
-import { journal } from "@tokuly/core/query";
-import { formatCoins, formatMoney, payoutMoney, uniqueById, walletKeys } from "@tokuly/core/wallet";
+import { toDate, wallet } from "@tokuly/api";
+import {
+  EARNINGS_RANGES,
+  type EarningsRange,
+  formatCoins,
+  formatMoney,
+  payoutBlock,
+  payoutMethodKey,
+  payoutMoney,
+  uniqueById,
+  walletQueries,
+} from "@tokuly/core/wallet";
 import { ChevronRight, Send } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -18,64 +27,19 @@ import { useTranslation } from "#/lib/use-translation";
 import { earningsClient, PAGE_SIZE } from "./api";
 import { EarningsChart } from "./earnings-chart";
 import { SectionTitle, Stat } from "./parts";
-import {
-  isOpenPayout,
-  PayoutAmount,
-  PayoutRequestDialog,
-  PayoutStatusChip,
-  payoutMethodKey,
-  useCancelPayout,
-} from "./payouts";
-
-type Range = "7d" | "30d" | "12m";
-
-/** The period a range covers, ending now, cut on local day (or month) boundaries so buckets are whole. */
-function rangeRequest(range: Range): { from: Date; bucket: wallet.EarningsBucket } {
-  const now = new Date();
-  if (range === "12m")
-    return {
-      from: new Date(now.getFullYear(), now.getMonth() - 11, 1),
-      bucket: wallet.EarningsBucket.MONTH,
-    };
-  const days = range === "7d" ? 7 : 30;
-  return {
-    from: new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)),
-    bucket: wallet.EarningsBucket.DAY,
-  };
-}
-
-/** Payout requests of the signed-in user, newest first. */
-function usePayoutRequests() {
-  return useInfiniteQuery({
-    queryKey: walletKeys.payouts,
-    queryFn: ({ pageParam, signal }) =>
-      earningsClient().listPayoutRequests(
-        { page: { limit: PAGE_SIZE, cursor: pageParam } },
-        { signal },
-      ),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-    // Statuses are pushed: a read in flight does not take them back (`rememberPayout`).
-    persister: journal,
-  });
-}
+import { PayoutAmount, PayoutRequestDialog, PayoutStatusChip, useCancelPayout } from "./payouts";
 
 /** The creator side of the wallet: what was earned, and getting it paid out. */
 export function EarningsScreen() {
   const { t } = useTranslation(["wallet", "common"]);
-  const [range, setRange] = useState<Range>("30d");
+  const [range, setRange] = useState<EarningsRange>("30d");
   const summary = useQuery({
-    queryKey: walletKeys.earningsSummary(range),
-    queryFn: () => {
-      const { from, bucket } = rangeRequest(range);
-      return earningsClient().getEarningsSummary({ from: fromDate(from), bucket });
-    },
+    ...walletQueries.earnings(earningsClient, range),
     // Switching the period keeps the previous numbers on screen (dimmed) instead of flashing a skeleton.
     placeholderData: keepPreviousData,
   });
-  const payouts = usePayoutRequests();
+  const payouts = useInfiniteQuery(walletQueries.payouts(earningsClient, PAGE_SIZE));
   const requests = uniqueById(payouts.data?.pages.flatMap((page) => page.payouts) ?? []);
-  const open = requests.find(isOpenPayout);
 
   if (summary.isError && !summary.data) {
     return (
@@ -92,7 +56,7 @@ export function EarningsScreen() {
           {summary.data ? (
             <EarningsHero
               summary={summary.data}
-              hasOpenRequest={Boolean(open)}
+              requests={requests}
               requestsLoaded={!payouts.isPending}
             />
           ) : (
@@ -128,14 +92,13 @@ export function EarningsScreen() {
         <section className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="px-1 text-sm font-black text-ink-soft">{t("earnings.period")}</h2>
-            <Tabs<Range>
+            <Tabs<EarningsRange>
               value={range}
               onChange={setRange}
-              items={[
-                { value: "7d", label: t("earnings.ranges.7d") },
-                { value: "30d", label: t("earnings.ranges.30d") },
-                { value: "12m", label: t("earnings.ranges.12m") },
-              ]}
+              items={EARNINGS_RANGES.map((value) => ({
+                value,
+                label: t(`earnings.ranges.${value}`),
+              }))}
             />
           </div>
           {summary.data ? (
@@ -164,11 +127,11 @@ export function EarningsScreen() {
 /** What can be paid out right now, and the way to ask for it. */
 function EarningsHero({
   summary,
-  hasOpenRequest,
+  requests,
   requestsLoaded,
 }: {
   summary: wallet.GetEarningsSummaryResponse;
-  hasOpenRequest: boolean;
+  requests: wallet.PayoutRequest[];
   requestsLoaded: boolean;
 }) {
   const { t, i18n } = useTranslation("wallet");
@@ -178,8 +141,7 @@ function EarningsHero({
   });
   const terms = summary.payoutTerms;
   const minimum = terms?.minCoins ?? 0n;
-  const short = minimum - summary.available;
-  const canRequest = Boolean(terms) && short <= 0n && summary.available > 0n && !hasOpenRequest;
+  const { open, short, canRequest } = payoutBlock(summary, requests);
 
   return (
     <section
@@ -222,7 +184,7 @@ function EarningsHero({
           {t("earnings.request")}
         </Button>
         {/* Why the button is off, in words; never a dead button without a reason. */}
-        {hasOpenRequest ? (
+        {open ? (
           <p className="mt-2 text-center text-sm font-bold text-ink-soft">
             {t("earnings.blockedOpen")}
           </p>

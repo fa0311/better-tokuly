@@ -428,9 +428,6 @@ export default {
     personalOnWebHint: "Web の画面でつくれるよ",
     remove: "スタンプをはずす",
   },
-  wallet: {
-    onWeb: "Webでひらく",
-  },
   emoji: {
     pick: "絵文字",
     deckEmptyBody: "絵文字をひらいて「デッキにピンどめ」しよう！",

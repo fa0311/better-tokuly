@@ -105,13 +105,13 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   const save = useSetSpendingLimit(
     (limitYen) => {
       setTyped("");
-      toast.error(
+      toast.success(
         limitYen === null
           ? t("limit.cleared")
           : t("limit.saved", { amount: yen(limitYen, i18n.language) }),
       );
     },
-    (message) => toast(message),
+    (message) => toast.error(message),
   );
   const typedYen = /^\d{1,9}$/.test(typed) ? BigInt(typed) : null;
   const problem =

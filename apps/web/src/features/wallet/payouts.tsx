@@ -4,13 +4,18 @@ import { wallet } from "@tokuly/api";
 import {
   formatCoins,
   formatMoney,
+  PAYOUT_FIELDS,
+  PAYOUT_METHOD_NAMES,
+  PAYOUT_METHODS,
   PAYOUT_TEXT_MAX,
+  type PayoutMethodName,
   parseCoins,
   payoutAmountRule,
+  payoutAnswered,
   payoutDestinationRule,
   payoutMoney,
   payoutNoteRule,
-  rememberBalance,
+  payoutStatusKey,
   walletKeys,
 } from "@tokuly/core/wallet";
 import { useState } from "react";
@@ -26,56 +31,17 @@ import { useTranslation } from "#/lib/use-translation";
 import { earningsClient } from "./api";
 import { StatusChip, type Tone } from "./parts";
 
-const STATUS: Partial<Record<wallet.PayoutStatus, { key: string; tone: Tone }>> = {
-  [wallet.PayoutStatus.PENDING]: { key: "pending", tone: "wait" },
-  [wallet.PayoutStatus.APPROVED]: { key: "approved", tone: "info" },
-  [wallet.PayoutStatus.REJECTED]: { key: "rejected", tone: "bad" },
-  [wallet.PayoutStatus.PAID]: { key: "paid", tone: "good" },
-  [wallet.PayoutStatus.CANCELLED]: { key: "cancelled", tone: "neutral" },
+const TONES: Partial<Record<wallet.PayoutStatus, Tone>> = {
+  [wallet.PayoutStatus.PENDING]: "wait",
+  [wallet.PayoutStatus.APPROVED]: "info",
+  [wallet.PayoutStatus.REJECTED]: "bad",
+  [wallet.PayoutStatus.PAID]: "good",
 };
-
-/** i18n key (under `payout.status`) of a payout state. */
-export function payoutStatusKey(status: wallet.PayoutStatus): string {
-  return `payout.status.${STATUS[status]?.key ?? "unknown"}`;
-}
 
 export function PayoutStatusChip({ status }: { status: wallet.PayoutStatus }) {
   const { t } = useTranslation("wallet");
-  return (
-    <StatusChip tone={STATUS[status]?.tone ?? "neutral"}>{t(payoutStatusKey(status))}</StatusChip>
-  );
+  return <StatusChip tone={TONES[status] ?? "neutral"}>{t(payoutStatusKey(status))}</StatusChip>;
 }
-
-const METHODS = {
-  bank: wallet.PayoutMethod.BANK_TRANSFER,
-  paypal: wallet.PayoutMethod.PAYPAL,
-  giftCard: wallet.PayoutMethod.GIFT_CARD,
-  other: wallet.PayoutMethod.OTHER,
-} as const;
-
-type MethodKey = keyof typeof METHODS;
-
-/** i18n key (under `payout.method`) of a payout method. */
-export function payoutMethodKey(method: wallet.PayoutMethod): string {
-  const key = (Object.keys(METHODS) as MethodKey[]).find((name) => METHODS[name] === method);
-  return `payout.method.${key ?? "unknown"}`;
-}
-
-/** True while a request still holds the user's earnings (waiting for review or for the money). */
-export function isOpenPayout(payout: wallet.PayoutRequest): boolean {
-  return (
-    payout.status === wallet.PayoutStatus.PENDING || payout.status === wallet.PayoutStatus.APPROVED
-  );
-}
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  AMOUNT_INVALID: "amount",
-  INSUFFICIENT_EARNINGS: "amount",
-  PAYOUT_BELOW_MINIMUM: "amount",
-  PAYOUT_DESTINATION_INVALID: "destination",
-  PAYOUT_NOTE_TOO_LONG: "note",
-} as const;
 
 /**
  * The payout request form. Amounts are checked against the server's minimum
@@ -110,7 +76,7 @@ export function PayoutRequestDialog({
   const form = useAppForm({
     defaultValues: {
       amount: available.toString(),
-      method: "bank" as MethodKey,
+      method: "bank" as PayoutMethodName,
       destination: "",
       note: "",
     },
@@ -118,19 +84,16 @@ export function PayoutRequestDialog({
       try {
         const response = await earningsClient().requestPayout({
           coins: parseCoins(value.amount) ?? 0n,
-          method: METHODS[value.method],
+          method: PAYOUT_METHODS[value.method],
           destination: value.destination.trim(),
           note: value.note.trim(),
           idempotencyKey,
         });
-        rememberBalance(queryClient, response.balance);
-        void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
-        void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
-        void queryClient.invalidateQueries({ queryKey: walletKeys.ledgers });
+        payoutAnswered(queryClient, response);
         toast.success(t("payout.toast.requested"));
         onOpenChange(false);
       } catch (error) {
-        const text = refuseFields(formApi, error, FIELD_OF_REASON, "wallet");
+        const text = refuseFields(formApi, error, PAYOUT_FIELDS, "wallet");
         if (text) toast.error(text);
       }
     },
@@ -201,12 +164,12 @@ export function PayoutRequestDialog({
           <form.AppField name="method">
             {(field) => (
               <field.Control>
-                {(value: MethodKey, change) => (
-                  <SelectField<MethodKey>
+                {(value: PayoutMethodName, change) => (
+                  <SelectField<PayoutMethodName>
                     label={t("payout.form.method")}
                     value={value}
                     onChange={change}
-                    options={(Object.keys(METHODS) as MethodKey[]).map((key) => ({
+                    options={PAYOUT_METHOD_NAMES.map((key) => ({
                       value: key,
                       label: t(`payout.method.${key}`),
                     }))}
@@ -251,10 +214,7 @@ export function useCancelPayout() {
   return useMutation({
     mutationFn: (payoutId: string) => earningsClient().cancelPayoutRequest({ payoutId }),
     onSuccess: (response) => {
-      rememberBalance(queryClient, response.balance);
-      void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
-      void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
-      void queryClient.invalidateQueries({ queryKey: walletKeys.ledgers });
+      payoutAnswered(queryClient, response);
       toast.success(t("payout.toast.cancelled"));
     },
     onError: (error) => {

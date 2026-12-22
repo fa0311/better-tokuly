@@ -329,12 +329,15 @@ describe("wallet links", () => {
     return null;
   };
 
-  it("open the front page, the shop, the history and the purchases here, the rest on the web", () => {
+  it("open every page of the wallet here, and what this version does not know on the web", () => {
     expect(screenFor("/wallet")).toBe("/wallet");
     expect(screenFor("/wallet/history")).toBe("/wallet/history");
     expect(screenFor("/wallet/purchases")).toBe("/wallet/purchases");
     expect(screenFor("/wallet/purchases/p1")).toBe("/wallet/purchases/p1");
     expect(screenFor("/wallet/buy")).toBe("/wallet/buy");
-    expect(screenFor("/wallet/earnings")).toContain("/web?path=");
+    expect(screenFor("/wallet/limit")).toBe("/wallet/limit");
+    expect(screenFor("/wallet/earnings")).toBe("/wallet/earnings");
+    expect(screenFor("/wallet/payouts/p1")).toBe("/wallet/payouts/p1");
+    expect(screenFor("/wallet/something-new")).toContain("/web?path=");
   });
 });

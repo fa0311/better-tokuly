@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
-import { journal } from "@tokuly/core/query";
-import { formatCoins, walletKeys } from "@tokuly/core/wallet";
+import {
+  formatCoins,
+  type PayoutStep,
+  payoutMethodKey,
+  payoutSteps,
+  walletQueries,
+} from "@tokuly/core/wallet";
 import { Check, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -12,35 +17,12 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { earningsClient } from "./api";
 import { Fact, LinkButton } from "./parts";
-import { PayoutAmount, PayoutStatusChip, payoutMethodKey, useCancelPayout } from "./payouts";
-
-/** The API lists a user's requests but has no single-request lookup for them: walk the list. */
-async function findPayout(
-  payoutId: string,
-  signal: AbortSignal,
-): Promise<wallet.PayoutRequest | null> {
-  let cursor = "";
-  do {
-    const page = await earningsClient().listPayoutRequests(
-      { page: { limit: 100, cursor } },
-      { signal },
-    );
-    const found = page.payouts.find((payout) => payout.id === payoutId);
-    if (found) return found;
-    cursor = page.page?.nextCursor ?? "";
-  } while (cursor);
-  return null;
-}
+import { PayoutAmount, PayoutStatusChip, useCancelPayout } from "./payouts";
 
 /** One payout request from start to finish (where the "payout approved / rejected / paid" notifications lead). */
 export function PayoutScreen({ payoutId }: { payoutId: string }) {
   const { t, i18n } = useTranslation("wallet");
-  const { data: payout, isPending } = useQuery({
-    queryKey: walletKeys.payout(payoutId),
-    queryFn: ({ signal }) => findPayout(payoutId, signal),
-    // Its status is pushed: a read in flight does not take it back (`rememberPayout`).
-    persister: journal,
-  });
+  const { data: payout, isPending } = useQuery(walletQueries.payout(earningsClient, payoutId));
   const [confirming, setConfirming] = useState(false);
   const cancel = useCancelPayout();
   const format = (value: Date | undefined) =>
@@ -68,62 +50,22 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
               <PayoutStatusChip status={payout.status} />
             </div>
             <ol className="mt-5">
-              <Step
-                done
-                title={t("payout.steps.requested")}
-                time={format(toDate(payout.createdAt))}
-              />
-              {payout.status === wallet.PayoutStatus.CANCELLED ? (
-                <Step stopped last title={t("payout.steps.cancelled")}>
-                  {t("payout.steps.returned", { coins: formatCoins(payout.coins) })}
-                </Step>
-              ) : payout.status === wallet.PayoutStatus.REJECTED ? (
+              {payoutSteps(payout).map((step, index, steps) => (
                 <Step
-                  stopped
-                  last
-                  title={t("payout.steps.rejected")}
-                  time={format(toDate(payout.reviewedAt))}
+                  key={step.name}
+                  step={step}
+                  last={index === steps.length - 1}
+                  time={format(toDate(step.at))}
                 >
-                  {payout.reviewNote && (
-                    <Quote label={t("payout.rejectedReason")}>{payout.reviewNote}</Quote>
+                  {step.name === "reviewing" && t("payout.steps.reviewingBody")}
+                  {step.note && <Quote label={t(step.note.label)}>{step.note.text}</Quote>}
+                  {step.returned && (
+                    <p className="mt-1">
+                      {t("payout.steps.returned", { coins: formatCoins(payout.coins) })}
+                    </p>
                   )}
-                  <p className="mt-1">
-                    {t("payout.steps.returned", { coins: formatCoins(payout.coins) })}
-                  </p>
                 </Step>
-              ) : (
-                <>
-                  <Step
-                    done={payout.status !== wallet.PayoutStatus.PENDING}
-                    title={
-                      payout.status === wallet.PayoutStatus.PENDING
-                        ? t("payout.steps.reviewing")
-                        : t("payout.steps.approved")
-                    }
-                    time={format(toDate(payout.reviewedAt))}
-                  >
-                    {payout.status === wallet.PayoutStatus.PENDING &&
-                      t("payout.steps.reviewingBody")}
-                    {payout.status !== wallet.PayoutStatus.PENDING && payout.reviewNote && (
-                      <Quote label={t("payout.reviewNote")}>{payout.reviewNote}</Quote>
-                    )}
-                  </Step>
-                  <Step
-                    done={payout.status === wallet.PayoutStatus.PAID}
-                    last
-                    title={
-                      payout.status === wallet.PayoutStatus.PAID
-                        ? t("payout.steps.paid")
-                        : t("payout.steps.paying")
-                    }
-                    time={format(toDate(payout.paidAt))}
-                  >
-                    {payout.paymentReference && (
-                      <Quote label={t("payout.paymentReference")}>{payout.paymentReference}</Quote>
-                    )}
-                  </Step>
-                </>
-              )}
+              ))}
             </ol>
             {payout.status === wallet.PayoutStatus.PENDING && (
               <Button
@@ -176,20 +118,19 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
 
 /** One stage of a payout's journey: reached (ticked), where it was stopped (crossed), or still ahead (hollow). */
 function Step({
-  done,
-  stopped,
+  step,
   last,
-  title,
   time,
   children,
 }: {
-  done?: boolean;
-  stopped?: boolean;
-  last?: boolean;
-  title: string;
+  step: PayoutStep;
+  last: boolean;
   time?: string;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation("wallet");
+  const done = step.state === "done";
+  const stopped = step.state === "stopped";
   const reached = done || stopped;
   return (
     <li className="relative flex gap-3 pb-5 last:pb-0">
@@ -216,9 +157,11 @@ function Step({
         {stopped && <X className="size-4" strokeWidth={3.5} />}
       </span>
       <div className="min-w-0 flex-1 pt-0.5">
-        <p className={cn("font-black", !reached && "text-ink-soft")}>{title}</p>
+        <p className={cn("font-black", !reached && "text-ink-soft")}>
+          {t(`payout.steps.${step.name}`)}
+        </p>
         {time && <p className="text-sm text-ink-soft">{time}</p>}
-        {children && <div className="mt-1 text-sm leading-relaxed text-ink-soft">{children}</div>}
+        <div className="mt-1 text-sm leading-relaxed text-ink-soft empty:hidden">{children}</div>
       </div>
     </li>
   );

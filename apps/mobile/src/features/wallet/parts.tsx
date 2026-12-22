@@ -167,7 +167,8 @@ export function EntrySheet({
   const { t, i18n } = useTranslation(["wallet", "common"]);
   if (!entry) return null;
   const created = toDate(entry.createdAt);
-  const memo = Object.entries(parseMemo(entry.memoJson)).filter(([key]) => !isReference(key));
+  const references = parseMemo(entry.memoJson);
+  const memo = Object.entries(references).filter(([key]) => !isReference(key));
   // The platform fee comes out of what the recipient gets; the payer simply paid the amount.
   const showFee = entry.fee > 0n && entry.earningsDelta !== 0n;
   const counterpart = entry.counterpart;
@@ -206,6 +207,33 @@ export function EntrySheet({
                 key: "wallet-entry-person",
                 label: nameOf({ user: counterpart }),
                 onPress: () => router.push(`/u/${counterpart.handle}`),
+              },
+            ]
+          : []),
+        ...(references.purchase_id
+          ? [
+              {
+                key: "wallet-entry-purchase",
+                label: t("entry.openPurchase"),
+                onPress: () => router.push(`/wallet/purchases/${references.purchase_id}`),
+              },
+            ]
+          : []),
+        ...(references.payout_id
+          ? [
+              {
+                key: "wallet-entry-payout",
+                label: t("entry.openPayout"),
+                onPress: () => router.push(`/wallet/payouts/${references.payout_id}`),
+              },
+            ]
+          : []),
+        ...(references.pack_id
+          ? [
+              {
+                key: "wallet-entry-pack",
+                label: t("entry.openPack"),
+                onPress: () => router.push(`/stamps/${references.pack_id}`),
               },
             ]
           : []),

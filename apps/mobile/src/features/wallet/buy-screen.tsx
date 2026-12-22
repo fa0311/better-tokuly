@@ -227,7 +227,7 @@ function PurchaseSheet({
   const purchase = usePurchase(purchaseId).data;
   const start = useStartPurchase(
     (started) => setPurchaseId(started.id),
-    (message) => toast(message),
+    (message) => toast.error(message),
   );
   const development = provider === DEVELOPMENT_PROVIDER;
   const price = formatMoney(pkg.priceMinor, pkg.currency, i18n.language);
