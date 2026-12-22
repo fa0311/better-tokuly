@@ -6,11 +6,13 @@ import {
   BANNED_WORDS_MAX,
   changeBannedWords,
   liveKeys,
+  moderationPage,
   RAID_POLICIES,
   raidPolicyKey,
 } from "@tokuly/core/live";
+import { router } from "expo-router";
 import { Plus, X } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -23,18 +25,36 @@ import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
 import { useTheme } from "#/lib/theme";
-import { useBannedWords, useModerators, useRaidSettings, useRestrictions } from "../data";
+import {
+  useBannedWords,
+  useModeratedChannels,
+  useModerators,
+  useRaidSettings,
+  useRestrictions,
+} from "../data";
 import { formatMoment } from "../parts";
 import { NoChannel } from "./parts";
 import { useWrite } from "./write";
 
-/** `/studio/live/moderation`: a channel's moderators, timeouts and bans, banned words and whose raids it takes. */
-export function ModerationScreen() {
+/**
+ * `/studio/live/moderation?channel=<id>`: a channel's moderators, timeouts and bans, banned words and
+ * whose raids it takes. A moderator who is not the streamer gets what the server lets them do on it.
+ */
+export function ModerationScreen({ asked }: { asked?: string }) {
+  const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const { query, channels, channel, select } = useStudioChannel();
-  const channelId = channel?.summary?.id;
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError)
+  const { query: own, channels: ownChannels, channel: studioChannel, select } = useStudioChannel();
+  const moderated = useModeratedChannels();
+  const page = moderationPage({
+    own,
+    ownChannels,
+    moderated,
+    moderatedChannels: moderated.data ?? [],
+    asked,
+    studioChannelId: studioChannel?.summary?.id,
+  });
+  if (page.state === "failed") {
+    const { query } = page;
     return (
       <LoadFailed
         testID="moderation-error"
@@ -43,26 +63,64 @@ export function ModerationScreen() {
         retry={() => void query.refetch()}
       />
     );
-  if (!channelId)
+  }
+  if (page.state === "none")
     return (
       <Page>
         <NoChannel />
       </Page>
     );
+  if (page.state !== "channel") return <Spinner />;
+  const { summary, own: streamer } = page.channel;
+  const channelId = summary.id;
   return (
     <Page
       testID="live-moderation"
-      refresh={() => queryClient.refetchQueries({ queryKey: liveKeys.moderation(channelId) })}
+      refresh={() =>
+        Promise.all([
+          moderated.refetch(),
+          queryClient.refetchQueries({ queryKey: liveKeys.moderation(channelId) }),
+        ])
+      }
     >
-      {channels.length > 1 && (
+      {page.channels.length > 1 && (
         <View className="-mx-4">
-          <ChannelPicker channels={channels} selectedId={channelId} onSelect={select} />
+          <ChannelPicker
+            channels={page.channels}
+            selectedId={channelId}
+            onSelect={(id) => {
+              // The rest of the studio works on the person's own channels only.
+              if (ownChannels.some((channel) => channel.summary?.id === id)) select(id);
+              router.setParams({ channel: id });
+            }}
+          />
         </View>
       )}
-      <Moderators key={`moderators-${channelId}`} channelId={channelId} />
-      <Restrictions key={`restrictions-${channelId}`} channelId={channelId} />
-      <BannedWords key={`words-${channelId}`} channelId={channelId} />
-      <Raids key={`raids-${channelId}`} channelId={channelId} />
+      {page.incomplete && (
+        <View className="gap-2">
+          <Text className="px-1 text-sm font-bold text-ink-soft">
+            {t("moderation.moderatedFailed")}
+          </Text>
+          <LoadFailed
+            compact
+            testID="moderated-error"
+            error={moderated.error}
+            namespace="live"
+            retry={() => void moderated.refetch()}
+          />
+        </View>
+      )}
+      {!streamer && (
+        <Text testID="as-moderator" className="px-1 text-sm font-bold text-ink-soft">
+          {t("moderation.asModerator", { name: nameOf({ channel: summary }) })}
+        </Text>
+      )}
+      <Fragment key={channelId}>
+        {streamer && <Moderators channelId={channelId} />}
+        <Restrictions channelId={channelId} />
+        <BannedWords channelId={channelId} canChange={streamer} />
+        {streamer && <Raids channelId={channelId} />}
+      </Fragment>
     </Page>
   );
 }
@@ -287,8 +345,8 @@ function Restrictions({ channelId }: { channelId: string }) {
   );
 }
 
-/** Words that may not appear in the channel's chats. */
-function BannedWords({ channelId }: { channelId: string }) {
+/** Words that may not appear in the channel's chats: the streamer changes them, moderators read them. */
+function BannedWords({ channelId, canChange }: { channelId: string; canChange: boolean }) {
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -307,36 +365,40 @@ function BannedWords({ channelId }: { channelId: string }) {
   );
   return (
     <Section title={t("moderation.words")} lead={t("moderation.wordsLead")}>
-      <AddRow
-        testID="banned-word"
-        label={t("moderation.word")}
-        action={t("moderation.addWord")}
-        value={word}
-        maxLength={BANNED_WORD_LENGTH}
-        onChange={setWord}
-        onAdd={() => save.write({ add: word.trim() })}
-        adding={save.isPending}
-        disabled={words.length >= BANNED_WORDS_MAX}
-      />
+      {canChange && (
+        <AddRow
+          testID="banned-word"
+          label={t("moderation.word")}
+          action={t("moderation.addWord")}
+          value={word}
+          maxLength={BANNED_WORD_LENGTH}
+          onChange={setWord}
+          onAdd={() => save.write({ add: word.trim() })}
+          adding={save.isPending}
+          disabled={words.length >= BANNED_WORDS_MAX}
+        />
+      )}
       {words.length > 0 ? (
         <View testID="banned-words" className="flex-row flex-wrap gap-2 p-4">
           {words.map((existing) => (
             <View
               key={existing}
-              className="h-10 flex-row items-center gap-1 rounded-full bg-surface-2 pr-1 pl-3"
+              className={`h-10 flex-row items-center gap-1 rounded-full bg-surface-2 pl-3 ${canChange ? "pr-1" : "pr-3"}`}
             >
               <Text className="text-sm font-bold text-ink">{existing}</Text>
-              <Pressable
-                testID={`banned-word-remove-${existing}`}
-                accessibilityRole="button"
-                accessibilityLabel={t("moderation.removeWord", { word: existing })}
-                disabled={save.isPending}
-                hitSlop={6}
-                onPress={() => save.write({ remove: existing })}
-                className="size-8 items-center justify-center rounded-full active:bg-surface-3"
-              >
-                <X size={14} color={colors["ink-soft"]} />
-              </Pressable>
+              {canChange && (
+                <Pressable
+                  testID={`banned-word-remove-${existing}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("moderation.removeWord", { word: existing })}
+                  disabled={save.isPending}
+                  hitSlop={6}
+                  onPress={() => save.write({ remove: existing })}
+                  className="size-8 items-center justify-center rounded-full active:bg-surface-3"
+                >
+                  <X size={14} color={colors["ink-soft"]} />
+                </Pressable>
+              )}
             </View>
           ))}
         </View>

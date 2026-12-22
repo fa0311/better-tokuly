@@ -129,27 +129,27 @@ pub fn banned_word<'a>(words: &'a [String], text: &str) -> Option<&'a str> {
     words.iter().map(String::as_str).find(|word| !word.is_empty() && lower.contains(word))
 }
 
-/// A channel's banned words as they are stored: trimmed, lower-cased,
-/// without duplicates (`BANNED_WORDS_INVALID`).
-pub fn normalize_banned_words<S: AsRef<str>>(inputs: &[S]) -> AppResult<Vec<String>> {
+/// A banned word as it is stored and compared: trimmed and lower-cased.
+fn banned_word_key(input: &str) -> String {
+    input.trim().to_lowercase()
+}
+
+/// Puts `input` among a channel's banned words, once
+/// (`BANNED_WORDS_INVALID`: nothing to ban, too long, or too many words).
+fn add_to_banned_words(words: &mut Vec<String>, input: &str) -> AppResult<()> {
     let bad = |message: String| AppError::invalid("BANNED_WORDS_INVALID", message);
-    let mut words: Vec<String> = Vec::new();
-    for input in inputs {
-        let word = input.as_ref().trim().to_lowercase();
-        if word.is_empty() {
-            continue;
-        }
-        if word.graphemes(true).count() > MAX_BANNED_WORD || word.chars().any(char::is_control) {
-            return Err(bad(format!("a banned word is at most {MAX_BANNED_WORD} characters")));
-        }
-        if !words.contains(&word) {
-            words.push(word);
-        }
+    let word = banned_word_key(input);
+    if word.is_empty() || word.graphemes(true).count() > MAX_BANNED_WORD || word.chars().any(char::is_control) {
+        return Err(bad(format!("a banned word is 1 to {MAX_BANNED_WORD} characters")));
     }
-    if words.len() > MAX_BANNED_WORDS {
+    if words.contains(&word) {
+        return Ok(());
+    }
+    if words.len() >= MAX_BANNED_WORDS {
         return Err(bad(format!("at most {MAX_BANNED_WORDS} banned words")));
     }
-    Ok(words)
+    words.push(word);
+    Ok(())
 }
 
 // ───────────────────────────── who may write ─────────────────────────────
@@ -432,6 +432,51 @@ pub async fn banned_words(core: &Core, channel_id: Uuid) -> AppResult<Vec<String
             .fetch_optional(&core.db)
             .await?;
     Ok(words.unwrap_or_default())
+}
+
+/// Bans one more word in the chats of a channel; returns the words as stored.
+pub async fn add_banned_word(core: &Core, channel: &ChannelRow, word: &str) -> AppResult<Vec<String>> {
+    change_banned_words(core, channel, |words| add_to_banned_words(words, word)).await
+}
+
+/// Lifts the ban on a word; returns the words as stored.
+pub async fn remove_banned_word(core: &Core, channel: &ChannelRow, word: &str) -> AppResult<Vec<String>> {
+    let word = banned_word_key(word);
+    change_banned_words(core, channel, |words| {
+        words.retain(|existing| *existing != word);
+        Ok(())
+    })
+    .await
+}
+
+/// Changes a channel's banned words under the lock of its settings, so two
+/// changes at once both count.
+async fn change_banned_words(
+    core: &Core,
+    channel: &ChannelRow,
+    change: impl FnOnce(&mut Vec<String>) -> AppResult<()>,
+) -> AppResult<Vec<String>> {
+    let mut tx = core.db.begin().await?;
+    sqlx::query(
+        "INSERT INTO live_channel_settings (channel_id, owner_id) VALUES ($1, $2) ON CONFLICT (channel_id) DO NOTHING",
+    )
+    .bind(channel.id)
+    .bind(channel.owner_id)
+    .execute(&mut *tx)
+    .await?;
+    let mut words: Vec<String> =
+        sqlx::query_scalar("SELECT banned_words FROM live_channel_settings WHERE channel_id = $1 FOR UPDATE")
+            .bind(channel.id)
+            .fetch_one(&mut *tx)
+            .await?;
+    change(&mut words)?;
+    sqlx::query("UPDATE live_channel_settings SET banned_words = $2, updated_at = now() WHERE channel_id = $1")
+        .bind(channel.id)
+        .bind(&words)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(words)
 }
 
 // ───────────────────────────── writing ─────────────────────────────
@@ -1069,14 +1114,21 @@ mod tests {
 
     #[test]
     fn banned_words_match_inside_messages_whatever_the_case() {
-        let words = normalize_banned_words(&[" Spoiler ", "ネタバレ", "spoiler", ""]).unwrap();
-        assert_eq!(words, vec!["spoiler".to_owned(), "ネタバレ".to_owned()]);
-        assert_eq!(banned_word(&words, "No SPOILERS please"), Some("spoiler"));
-        assert_eq!(banned_word(&words, "それネタバレだよ"), Some("ネタバレ"));
-        assert_eq!(banned_word(&words, "hello"), None);
-        assert_eq!(normalize_banned_words(&["x".repeat(31)]).unwrap_err().reason, "BANNED_WORDS_INVALID");
-        let many: Vec<String> = (0..201).map(|i| format!("w{i}")).collect();
-        assert_eq!(normalize_banned_words(&many).unwrap_err().reason, "BANNED_WORDS_INVALID");
+        let mut words = Vec::new();
+        for word in [" Spoiler ", "ネタバレ", "spoiler"] {
+            add_to_banned_words(&mut words, word).unwrap();
+        }
+        assert_eq!(words, vec!["spoiler", "ネタバレ"]);
+        assert_eq!(banned_word(&words, "no SPOILERS please"), Some("spoiler"));
+        assert_eq!(banned_word(&words, "これはネタバレです"), Some("ネタバレ"));
+        assert_eq!(banned_word(&words, "ふつうのコメント"), None);
+        for word in ["", "  ", "a\u{7}b", &"x".repeat(31)] {
+            assert_eq!(add_to_banned_words(&mut words, word).unwrap_err().reason, "BANNED_WORDS_INVALID");
+        }
+        words = (0..MAX_BANNED_WORDS).map(|i| format!("w{i}")).collect();
+        add_to_banned_words(&mut words, "W7").unwrap();
+        assert_eq!(add_to_banned_words(&mut words, "one more").unwrap_err().reason, "BANNED_WORDS_INVALID");
+        assert_eq!(words.len(), MAX_BANNED_WORDS);
     }
 
     #[test]

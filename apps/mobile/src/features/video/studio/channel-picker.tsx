@@ -10,7 +10,7 @@ export function ChannelPicker({
   allLabel,
   onSelect,
 }: {
-  channels: video.Channel[];
+  channels: readonly Pick<video.Channel, "summary">[];
   selectedId: string | undefined;
   /** Offers every channel at once too, under this name, as the empty ID. */
   allLabel?: string;

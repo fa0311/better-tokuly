@@ -681,10 +681,14 @@ service LiveChatService {
   // Streamer and moderators.
   // Errors: CHANNEL_NOT_FOUND, NOT_A_MODERATOR.
   rpc GetBannedWords(GetBannedWordsRequest) returns (GetBannedWordsResponse);
-  // Replaces a channel's banned words (at most 200, each up to 30
-  // characters). Streamer only.
+  // Adds a word to a channel's banned words (at most 200, each up to 30
+  // characters). One that is there already stays once. Streamer only.
   // Errors: CHANNEL_NOT_FOUND, BANNED_WORDS_INVALID.
-  rpc SetBannedWords(SetBannedWordsRequest) returns (SetBannedWordsResponse);
+  rpc AddBannedWord(AddBannedWordRequest) returns (AddBannedWordResponse);
+  // Takes a word off a channel's banned words; one that is not there is no
+  // error. Streamer only.
+  // Errors: CHANNEL_NOT_FOUND.
+  rpc RemoveBannedWord(RemoveBannedWordRequest) returns (RemoveBannedWordResponse);
   // Keeps a user out of the chat of a channel's streams: for
   // `duration_seconds` (a timeout, 10 s to 14 days) or for good (0 = ban).
   // Streamer and moderators; moderators cannot restrict each other or the
@@ -711,6 +715,9 @@ service LiveChatService {
   // A channel's moderators. Streamer and moderators.
   // Errors: CHANNEL_NOT_FOUND, NOT_A_MODERATOR.
   rpc ListModerators(ListModeratorsRequest) returns (ListModeratorsResponse);
+  // The channels the caller was appointed a moderator of, the latest
+  // appointment first. The caller's own channels are not among them.
+  rpc ListModeratedChannels(ListModeratedChannelsRequest) returns (ListModeratedChannelsResponse);
 }
 
 // What a chat line is.
@@ -859,13 +866,25 @@ message GetBannedWordsResponse {
   repeated string words = 1;
 }
 
-message SetBannedWordsRequest {
+message AddBannedWordRequest {
   string channel_id = 1;
-  repeated string words = 2;
+  // Stored trimmed and lower-cased.
+  string word = 2;
 }
 
-message SetBannedWordsResponse {
-  // As stored: trimmed, lower-cased, without duplicates.
+message AddBannedWordResponse {
+  // Every banned word of the channel after the change.
+  repeated string words = 1;
+}
+
+message RemoveBannedWordRequest {
+  string channel_id = 1;
+  // Compared trimmed and lower-cased.
+  string word = 2;
+}
+
+message RemoveBannedWordResponse {
+  // Every banned word of the channel after the change.
   repeated string words = 1;
 }
 
@@ -939,6 +958,17 @@ message ListModeratorsRequest {
 
 message ListModeratorsResponse {
   repeated Moderator moderators = 1;
+}
+
+message ListModeratedChannelsRequest {
+  tokuly.common.v1.PageRequest page = 1;
+}
+
+message ListModeratedChannelsResponse {
+  // A page can hold fewer than were asked for while more follow: channels
+  // the caller may not see are left out.
+  repeated tokuly.common.v1.ChannelSummary channels = 1;
+  tokuly.common.v1.PageInfo page = 2;
 }
 
 // ───────────────────────────── Polls ─────────────────────────────

@@ -187,6 +187,20 @@ pub async fn summaries(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Cha
     Ok(rows.into_iter().map(|row| (row.id, row.summary())).collect())
 }
 
+/// [`summaries`] of those channels `viewer` may see (as [`find_visible`]).
+pub async fn visible_summaries(core: &Core, viewer: &Viewer, ids: &[Uuid]) -> AppResult<HashMap<Uuid, ChannelSummary>> {
+    let rows: Vec<ChannelRow> =
+        sqlx::query_as(concat!("SELECT ", channel_columns!(), " FROM channels c WHERE c.id = ANY($1)"))
+            .bind(ids)
+            .fetch_all(&core.db)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| viewer.may_see_owner(row.owner_id, row.suspended))
+        .map(|row| (row.id, row.summary()))
+        .collect())
+}
+
 /// The channel `channel_id`, which must belong to `user_id`
 /// (`CHANNEL_NOT_FOUND` otherwise: other people's channels are not confirmed
 /// to exist).

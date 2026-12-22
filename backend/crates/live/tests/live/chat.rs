@@ -194,25 +194,30 @@ async fn chat_rules_decide_who_may_write_what_and_how_fast() {
     ctx.say(&moderator, &stream, "二").await.unwrap();
 
     // Banned words of the channel.
-    let words = SetBannedWordsRequest {
+    let ban = |word: &str| AddBannedWordRequest {
         channel_id: channel.summary.id.clone(),
-        words: vec![" ネタバレ ".into(), "Spoiler".into()],
+        word: word.into(),
         ..Default::default()
     };
-    assert_eq!(ctx.reason(CHAT, "SetBannedWords", Some(&moderator), &words).await, "CHANNEL_NOT_FOUND");
-    let stored: SetBannedWordsResponse = ctx.call(CHAT, "SetBannedWords", Some(&alice), &words).await.unwrap();
+    assert_eq!(ctx.reason(CHAT, "AddBannedWord", Some(&moderator), &ban("ネタバレ")).await, "CHANNEL_NOT_FOUND");
+    let _: AddBannedWordResponse = ctx.call(CHAT, "AddBannedWord", Some(&alice), &ban(" ネタバレ ")).await.unwrap();
+    let stored: AddBannedWordResponse = ctx.call(CHAT, "AddBannedWord", Some(&alice), &ban("Spoiler")).await.unwrap();
     assert_eq!(stored.words, vec!["ネタバレ", "spoiler"]);
     let get = GetBannedWordsRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
     let read: GetBannedWordsResponse = ctx.call(CHAT, "GetBannedWords", Some(&moderator), &get).await.unwrap();
     assert_eq!(read.words.len(), 2);
     assert_eq!(ctx.reason(CHAT, "GetBannedWords", Some(&bob), &get).await, "NOT_A_MODERATOR");
     assert_eq!(ctx.say(&carol, &stream, "それSPOILERだよ").await.unwrap_err().reason, "MESSAGE_BLOCKED");
-    let too_long = SetBannedWordsRequest {
+    assert_eq!(ctx.reason(CHAT, "AddBannedWord", Some(&alice), &ban(&"x".repeat(31))).await, "BANNED_WORDS_INVALID");
+    let unban = RemoveBannedWordRequest {
         channel_id: channel.summary.id.clone(),
-        words: vec!["x".repeat(31)],
+        word: " SPOILER".into(),
         ..Default::default()
     };
-    assert_eq!(ctx.reason(CHAT, "SetBannedWords", Some(&alice), &too_long).await, "BANNED_WORDS_INVALID");
+    assert_eq!(ctx.reason(CHAT, "RemoveBannedWord", Some(&moderator), &unban).await, "CHANNEL_NOT_FOUND");
+    let left: RemoveBannedWordResponse = ctx.call(CHAT, "RemoveBannedWord", Some(&alice), &unban).await.unwrap();
+    assert_eq!(left.words, vec!["ネタバレ"]);
+    ctx.say(&carol, &stream, "それSPOILERだよ").await.unwrap();
 
     // Writing too fast is refused whoever it is.
     let _: UpdateChatSettingsResponse =
@@ -226,6 +231,82 @@ async fn chat_rules_decide_who_may_write_what_and_how_fast() {
         }
     }
     assert_eq!(refused, 2);
+}
+
+/// Words changed in the same moment (the web and the phone) all count.
+#[tokio::test]
+async fn banned_words_changed_at_once_are_all_kept() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let channel_id = ctx.channel(&alice, "ワードch").await.summary.id.clone();
+    let add = |word: String| AddBannedWordRequest { channel_id: channel_id.clone(), word, ..Default::default() };
+    let _: AddBannedWordResponse = ctx.call(CHAT, "AddBannedWord", Some(&alice), &add("old".into())).await.unwrap();
+    let requests: Vec<_> = (0..8).map(|i| add(format!("word{i}"))).collect();
+    let remove = RemoveBannedWordRequest { channel_id: channel_id.clone(), word: "old".into(), ..Default::default() };
+    let (added, removed) = tokio::join!(
+        join_all(requests.iter().map(|r| ctx.call::<_, AddBannedWordResponse>(CHAT, "AddBannedWord", Some(&alice), r))),
+        ctx.call::<_, RemoveBannedWordResponse>(CHAT, "RemoveBannedWord", Some(&alice), &remove),
+    );
+    removed.unwrap();
+    for answer in added {
+        answer.unwrap();
+    }
+    let get = GetBannedWordsRequest { channel_id: channel_id.clone(), ..Default::default() };
+    let mut stored: GetBannedWordsResponse = ctx.call(CHAT, "GetBannedWords", Some(&alice), &get).await.unwrap();
+    stored.words.sort();
+    assert_eq!(stored.words, (0..8).map(|i| format!("word{i}")).collect::<Vec<_>>());
+}
+
+/// Someone finds the channels they moderate: not their own, not one they were
+/// dismissed from, and not one whose owner is suspended.
+#[tokio::test]
+async fn moderators_find_the_channels_they_moderate() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let bob = ctx.app.user("bob").await;
+    let moderator = ctx.app.user("mod").await;
+    let of_alice = ctx.channel(&alice, "アリスch").await;
+    let of_bob = ctx.channel(&bob, "ボブch").await;
+    ctx.channel(&moderator, "じぶんのch").await;
+    for (owner, channel) in [(&alice, &of_alice), (&bob, &of_bob)] {
+        ctx.befriend(owner, &moderator).await;
+        let add = AddModeratorRequest {
+            channel_id: channel.summary.id.clone(),
+            user_id: moderator.id.to_string(),
+            ..Default::default()
+        };
+        let _: AddModeratorResponse = ctx.call(CHAT, "AddModerator", Some(owner), &add).await.unwrap();
+    }
+    let list = |limit, cursor: &str| ListModeratedChannelsRequest { page: page(limit, cursor), ..Default::default() };
+    let first: ListModeratedChannelsResponse =
+        ctx.call(CHAT, "ListModeratedChannels", Some(&moderator), &list(1, "")).await.unwrap();
+    assert_eq!(first.channels.iter().map(|c| c.id.clone()).collect::<Vec<_>>(), vec![of_bob.summary.id.clone()]);
+    let cursor = first.page.as_option().unwrap().next_cursor.clone();
+    let rest: ListModeratedChannelsResponse =
+        ctx.call(CHAT, "ListModeratedChannels", Some(&moderator), &list(1, &cursor)).await.unwrap();
+    assert_eq!(rest.channels.iter().map(|c| c.id.clone()).collect::<Vec<_>>(), vec![of_alice.summary.id.clone()]);
+    assert!(!rest.page.as_option().unwrap().has_more);
+
+    // Appointing gives the streamer nothing to moderate, and a guest has no list.
+    let none: ListModeratedChannelsResponse =
+        ctx.call(CHAT, "ListModeratedChannels", Some(&alice), &list(10, "")).await.unwrap();
+    assert!(none.channels.is_empty());
+    assert_eq!(ctx.reason(CHAT, "ListModeratedChannels", None, &list(10, "")).await, "SIGN_IN_REQUIRED");
+
+    sqlx::query("UPDATE channels SET suspended = true WHERE id = $1")
+        .bind(id(&of_bob.summary.id))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let dismiss = RemoveModeratorRequest {
+        channel_id: of_alice.summary.id.clone(),
+        user_id: moderator.id.to_string(),
+        ..Default::default()
+    };
+    let _: RemoveModeratorResponse = ctx.call(CHAT, "RemoveModerator", Some(&alice), &dismiss).await.unwrap();
+    let left: ListModeratedChannelsResponse =
+        ctx.call(CHAT, "ListModeratedChannels", Some(&moderator), &list(10, "")).await.unwrap();
+    assert!(left.channels.is_empty());
 }
 
 #[tokio::test]

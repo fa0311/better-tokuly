@@ -2,6 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, live } from "@tokuly/api";
+import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -14,7 +15,7 @@ import { ModerationScreen } from "../moderation-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), setParams: jest.fn() } }));
 
 const person = (id: string) =>
   create(common.UserSummarySchema, { id, handle: `h_${id}`, displayName: `P ${id}` });
@@ -31,10 +32,15 @@ function server(methods: Record<string, unknown> = {}) {
       restrictions: [{ user: person("b1"), reason: "ads" }],
     })),
     getBannedWords: jest.fn(async () => ({ words })),
-    setBannedWords: jest.fn(async (request: { words: string[] }) => {
-      words = request.words;
+    addBannedWord: jest.fn(async ({ word }: { word: string }) => {
+      words = [...words, word];
       return { words };
     }),
+    removeBannedWord: jest.fn(async ({ word }: { word: string }) => {
+      words = words.filter((existing) => existing !== word);
+      return { words };
+    }),
+    listModeratedChannels: jest.fn(async () => ({ channels: [] as unknown[] })),
     getRaidSettings: async () => ({
       settings: { acceptFrom: live.RaidPolicy.EVERYONE, maxPerHour: 5 },
     }),
@@ -143,7 +149,7 @@ describe("the chat moderation of a channel", () => {
     await show(<ModerationScreen />);
     await screen.findByText("scam");
     const answer = later({ words: ["spam", "scam", "bet"] });
-    service.setBannedWords.mockReturnValueOnce(answer.promise);
+    service.addBannedWord.mockReturnValueOnce(answer.promise);
     await fireEvent.changeText(screen.getByTestId("banned-word"), "bet");
     await fireEvent.press(screen.getByTestId("banned-word-add"));
     await fireEvent.changeText(screen.getByTestId("banned-word"), "casino");
@@ -162,6 +168,44 @@ describe("the chat moderation of a channel", () => {
     await act(async () => answer.release());
     expect(said).not.toHaveBeenCalled();
     expect(service.listModerators).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives a moderator the restrictions of a channel that is not theirs, and nothing that is the streamer's", async () => {
+    const { service } = server({
+      listModeratedChannels: async () => ({
+        channels: [{ id: "c2", name: "ユイ", handle: "yui" }],
+      }),
+    });
+    await show(<ModerationScreen asked="c2" />);
+    await fireEvent.press(await screen.findByTestId("restriction-lift-h_b1"));
+    await waitFor(() =>
+      expect(service.unrestrictChatUser).toHaveBeenCalledWith({ channelId: "c2", userId: "b1" }),
+    );
+    // The words are shown, not changed.
+    await screen.findByText("scam");
+    for (const id of ["banned-word", "banned-word-remove-spam", "moderator-handle", "raid-policy"])
+      expect(screen.queryByTestId(id)).toBeNull();
+    expect(service.listModerators).not.toHaveBeenCalled();
+    expect(screen.getByTestId("as-moderator")).toBeOnTheScreen();
+    // Their own channel is one tap away.
+    await fireEvent.press(screen.getByTestId("studio-channel-mina"));
+    expect(router.setParams).toHaveBeenCalledWith({ channel: "c1" });
+  });
+
+  it("says so when the channel asked for could not be looked up, and shows no other", async () => {
+    server({
+      listModeratedChannels: async () => {
+        throw new ConnectError("", Code.Unavailable);
+      },
+    });
+    const view = await show(<ModerationScreen asked="c2" />);
+    await screen.findByTestId("moderation-error");
+    expect(screen.queryByTestId("live-moderation")).toBeNull();
+    await view.unmount();
+    // The streamer's own page stays, and says what is missing.
+    await show(<ModerationScreen />);
+    await screen.findByTestId("moderated-error");
+    expect(screen.getByTestId("moderator-handle")).toBeOnTheScreen();
   });
 
   it("says when nobody has the handle", async () => {

@@ -12,7 +12,7 @@ import { StudioPage } from "#/features/creator-studio/studio-page";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { analyticsClient, liveKeys, nextCursor, streamClient } from "../api";
+import { analyticsClient, liveKeys, nextCursor, streamClient, useModeratedChannels } from "../api";
 import { ClipGrid } from "../clips/clip-list";
 import { visibilityOf } from "../labels";
 import { Countdown, formatCount, formatMoment, StreamPicture } from "../parts";
@@ -30,6 +30,22 @@ function StudioLink({ to, icon, label }: { to: string; icon: ReactNode; label: s
       {icon}
       {label}
     </Link>
+  );
+}
+
+/** The way to the chats of others that someone without a channel of their own keeps in order. */
+function ModeratedLink() {
+  const { t } = useTranslation("live");
+  const { data } = useModeratedChannels();
+  if (!data?.length) return null;
+  return (
+    <div className="mt-4 flex justify-center">
+      <StudioLink
+        to="/studio/live/moderation"
+        icon={<ShieldCheck />}
+        label={t("moderation.title")}
+      />
+    </div>
   );
 }
 
@@ -210,7 +226,10 @@ export function LiveStudioHome() {
       {query.isPending ? (
         <PaneSpinner />
       ) : !channelId ? (
-        <NoChannel />
+        <>
+          <NoChannel />
+          <ModeratedLink />
+        </>
       ) : (
         <>
           <ChannelPicker className="mb-4" channels={channels} selectedId={channelId} />

@@ -238,6 +238,8 @@ export default {
   },
   moderation: {
     title: "Chat moderation",
+    asModerator: "You moderate {{name}}: you can lift restrictions here.",
+    moderatedFailed: "Couldn't load the channels you moderate",
     restrictAction: "Time out or ban",
     restrictUser: "Time out or ban {{name}}",
     restrictTitle: "Restrict {{name}}",

@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, live, toMillis } from "@tokuly/api";
-import { Bell, BellRing, ChevronDown, LayoutDashboard, Scissors, Swords } from "lucide-react";
+import {
+  Bell,
+  BellRing,
+  ChevronDown,
+  LayoutDashboard,
+  Scissors,
+  ShieldCheck,
+  Swords,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserName, UserRow } from "#/components/identity";
@@ -414,6 +422,20 @@ function StreamInfo({
               void navigate({
                 to: "/studio/live/$streamId",
                 params: { streamId: summary.shortId },
+              }),
+          },
+        ]
+      : []),
+    // The streamer has it in the studio.
+    ...(!owner && stream.viewer?.isModerator && channel
+      ? [
+          {
+            label: t("moderation.title"),
+            icon: <ShieldCheck />,
+            onSelect: () =>
+              void navigate({
+                to: "/studio/live/moderation",
+                search: { channel: channel.id },
               }),
           },
         ]

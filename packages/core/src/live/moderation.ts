@@ -1,4 +1,4 @@
-import { errorReason, type identity, type live } from "@tokuly/api";
+import { type common, errorReason, type identity, type live } from "@tokuly/api";
 import type { ClientSource } from "../query";
 
 type Chats = ClientSource<typeof live.LiveChatService>;
@@ -41,21 +41,77 @@ export async function appointModerator(
   return userId ? chat.addModerator({ channelId, userId }) : null;
 }
 
-/**
- * Adds or removes one banned word and returns the words as stored. The server replaces the whole
- * list, so it is read right before: a list that was never read, or that another device or a
- * moderator's screen shows out of date, must not take the other words with it.
- */
+/** Adds or removes one banned word and returns the channel's words as stored. */
 export async function changeBannedWords(
   chats: Chats,
   channelId: string,
   change: { add: string } | { remove: string },
 ): Promise<string[]> {
-  const chat = chats();
-  const { words } = await chat.getBannedWords({ channelId });
-  const next =
+  const { words } =
     "add" in change
-      ? [...words.filter((word) => word !== change.add), change.add]
-      : words.filter((word) => word !== change.remove);
-  return (await chat.setBannedWords({ channelId, words: next })).words;
+      ? await chats().addBannedWord({ channelId, word: change.add })
+      : await chats().removeBannedWord({ channelId, word: change.remove });
+  return words;
+}
+
+/** A channel whose chats the person keeps in order: their own, or one they were appointed for. */
+export interface ModerationChannel {
+  summary: common.ChannelSummary;
+  /** The streamer's: moderators, banned words and raids are theirs to change, not a moderator's. */
+  own: boolean;
+}
+
+interface Read {
+  isPending: boolean;
+  isFetching: boolean;
+  isLoadingError: boolean;
+}
+
+/**
+ * What the moderation page shows: the channel asked for (by its address), else the one the studio
+ * works on, else the first. A channel asked for that is not in the lists yet is waited for while
+ * they are read, so nobody acts on another channel than the one they came for.
+ */
+export function moderationPage<Own extends Read, Moderated extends Read>({
+  own,
+  ownChannels,
+  moderated,
+  moderatedChannels,
+  asked,
+  studioChannelId,
+}: {
+  own: Own;
+  ownChannels: readonly { summary?: common.ChannelSummary | undefined }[];
+  moderated: Moderated;
+  moderatedChannels: readonly common.ChannelSummary[];
+  asked: string | undefined;
+  studioChannelId: string | undefined;
+}):
+  | { state: "pending" }
+  | { state: "none" }
+  | { state: "failed"; query: Own | Moderated }
+  | {
+      state: "channel";
+      channel: ModerationChannel;
+      channels: ModerationChannel[];
+      /** The list of moderated channels could not be read: what is shown may lack some. */
+      incomplete: boolean;
+    } {
+  const channels: ModerationChannel[] = [
+    ...ownChannels.flatMap(({ summary }) => (summary ? [{ summary, own: true }] : [])),
+    ...moderatedChannels.map((summary) => ({ summary, own: false })),
+  ];
+  const find = (id: string | undefined) =>
+    id ? channels.find(({ summary }) => summary.id === id) : undefined;
+  const wanted = find(asked);
+  if (!wanted) {
+    if (own.isPending || moderated.isPending) return { state: "pending" };
+    if (own.isLoadingError) return { state: "failed", query: own };
+    if (moderated.isLoadingError && (asked || channels.length === 0))
+      return { state: "failed", query: moderated };
+    if (asked && (own.isFetching || moderated.isFetching)) return { state: "pending" };
+  }
+  const channel = wanted ?? find(studioChannelId) ?? channels[0];
+  if (!channel) return { state: "none" };
+  return { state: "channel", channel, channels, incomplete: moderated.isLoadingError };
 }

@@ -11,7 +11,8 @@
 //!   `live.archive` job joins the segments from the moment the stream went
 //!   on air (stream copy, no re-encode), stores the result as a media asset
 //!   (`ASSET_PURPOSE_LIVE_ARCHIVE`), creates the video on the channel
-//!   (`tokuly_video::videos::create_from_asset`) and deletes the segments;
+//!   (`tokuly_video::videos::check_new`), linked to the stream in the same
+//!   transaction, and deletes the segments;
 //! - **cuts clips** of a stream on air out of them ([`crate::clips`]);
 //! - **sweeps** ([`Live::sweep_recordings`]): recordings of streams that
 //!   are gone, that will not be archived or whose archive exists are
@@ -165,8 +166,12 @@ impl Live {
     pub async fn archive(&self, job: ArchiveJob) -> AppResult<()> {
         let core = &self.core;
         let Some(stream) = streams::find_by_id(core, job.stream_id).await? else { return Ok(()) };
+        if let Some(video_id) = stream.archive_video_id {
+            // The attempt that made the video may have stopped right after it.
+            return self.finish_archive(&stream, video_id).await;
+        }
         let wanted = matches!(stream.archive_status, ARCHIVE_PENDING | ARCHIVE_PROCESSING | ARCHIVE_FAILED);
-        if !stream.is_ended() || !wanted || stream.archive_video_id.is_some() {
+        if !stream.is_ended() || !wanted {
             return Ok(());
         }
         // One attempt at a time per stream, even if the job is delivered twice.
@@ -185,12 +190,16 @@ impl Live {
         if let Err(error) = &result {
             tracing::error!(stream_id = %stream.id, %error, "archiving a stream failed");
             let message: String = error.to_string().chars().take(500).collect();
-            sqlx::query("UPDATE live_streams SET archive_status = $2, archive_error = $3, archive_changed_at = now() WHERE id = $1")
-                .bind(stream.id)
-                .bind(ARCHIVE_FAILED)
-                .bind(message)
-                .execute(&core.db)
-                .await?;
+            // Not once the video exists: the job is delivered again and finishes it.
+            sqlx::query(
+                "UPDATE live_streams SET archive_status = $2, archive_error = $3, archive_changed_at = now()
+                 WHERE id = $1 AND archive_video_id IS NULL",
+            )
+            .bind(stream.id)
+            .bind(ARCHIVE_FAILED)
+            .bind(message)
+            .execute(&core.db)
+            .await?;
         }
         core.cache.del(&lock).await?;
         if let Some(updated) = streams::find_by_id(core, stream.id).await?
@@ -273,7 +282,7 @@ impl Live {
                 .then_some(id),
             None => None,
         };
-        let video_id = videos::create_from_asset(
+        let video = videos::check_new(
             core,
             NewVideo {
                 description: stream.description.clone(),
@@ -281,6 +290,7 @@ impl Live {
                 category: stream.category,
                 game: stream.game.clone(),
                 visibility,
+                circle_id: stream.circle_id,
                 // Subscribers were told when the stream went on air.
                 notify_subscribers: false,
                 thumbnail_asset_id,
@@ -292,27 +302,36 @@ impl Live {
         )
         .await?;
 
+        // The video and the stream's link to it are written together, so neither is ever there
+        // without the other. The stream's row is locked first: from here on it is deleted either
+        // before (no video is made) or after (the deletion finds the link).
         let mut tx = core.db.begin().await?;
-        let recorded = sqlx::query(
+        let locked: Option<(bool, Option<Uuid>)> = sqlx::query_as(
+            "SELECT deleted_at IS NOT NULL, archive_video_id FROM live_streams WHERE id = $1 FOR UPDATE",
+        )
+        .bind(stream.id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        match locked {
+            Some((false, None)) => {}
+            // Another attempt was faster.
+            Some((false, Some(_))) => return Ok(()),
+            _ => {
+                drop(tx);
+                assets::delete(core, asset_id, None).await?;
+                return Ok(());
+            }
+        }
+        let video_id = video.insert_in(&mut tx).await?;
+        sqlx::query(
             "UPDATE live_streams SET archive_status = $2, archive_video_id = $3, archive_error = '', archive_changed_at = now()
-             WHERE id = $1 AND deleted_at IS NULL",
+             WHERE id = $1",
         )
         .bind(stream.id)
         .bind(ARCHIVE_READY)
         .bind(video_id)
         .execute(&mut *tx)
-        .await?
-        .rows_affected()
-            == 1;
-        if !recorded {
-            // Deleted in the last moment: the video that was just made goes too. That is
-            // tidying up, not a takedown, and nothing else holds its upload.
-            drop(tx);
-            if let Some(video) = videos::find_by_id(core, video_id).await? {
-                videos::delete(core, &video, None, false).await?;
-            }
-            return Ok(());
-        }
+        .await?;
         // Clips cut while the stream was on air now also belong to the video.
         sqlx::query("UPDATE live_clips SET video_id = $2 WHERE stream_id = $1 AND video_id IS NULL")
             .bind(stream.id)
@@ -323,6 +342,12 @@ impl Live {
             StreamArchived { stream_id: stream.id, video_id, channel_id: stream.channel_id, owner_id: stream.owner_id };
         core_events::emit(&mut *tx, STREAM_ARCHIVED, None, &archived).await?;
         tx.commit().await?;
+        self.finish_archive(stream, video_id).await
+    }
+
+    /// What is left once the archive video exists. Safe to run again.
+    async fn finish_archive(&self, stream: &StreamRow, video_id: Uuid) -> AppResult<()> {
+        videos::catch_up_created(&self.core, video_id).await?;
         remove(&self.cfg, &stream.short_id).await;
         Ok(())
     }

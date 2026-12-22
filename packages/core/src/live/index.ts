@@ -68,6 +68,8 @@ export {
   BANNED_WORD_LENGTH,
   BANNED_WORDS_MAX,
   changeBannedWords,
+  type ModerationChannel,
+  moderationPage,
   RESTRICT_DURATIONS,
   RESTRICT_REASON_LENGTH,
 } from "./moderation";

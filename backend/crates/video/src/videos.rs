@@ -520,6 +520,33 @@ impl NewVideo {
 /// (`ASSET_ALREADY_USED`). With `publish`, the video goes live as soon as
 /// the asset is ready; otherwise it is a draft.
 pub async fn create_from_asset(core: &Core, new: NewVideo) -> AppResult<Uuid> {
+    let checked = check_new(core, new).await?;
+    let mut tx = core.db.begin().await?;
+    let video_id = checked.insert_in(&mut tx).await?;
+    tx.commit().await?;
+    catch_up_created(core, video_id).await?;
+    Ok(video_id)
+}
+
+/// A video that passed the checks of [`check_new`] and is not written yet.
+pub struct CheckedVideo {
+    new: NewVideo,
+    channel: ChannelRow,
+    asset: AssetRow,
+    category: i32,
+    visibility: i32,
+    chapters: Vec<Chapter>,
+    thumbnail: Option<serde_json::Value>,
+    owner_locked: bool,
+    /// See [`publish_now_in`].
+    proof: Option<Everyone>,
+}
+
+/// The first of the three steps of [`create_from_asset`], for a domain that
+/// must record the video in the transaction that creates it: check, then
+/// [`CheckedVideo::insert_in`], then, once that has committed,
+/// [`catch_up_created`].
+pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
     let channel =
         channels::find_by_id(core, new.channel_id).await?.or_not_found("CHANNEL_NOT_FOUND", "channel not found")?;
     let asset = assets::find(core, new.asset_id).await?.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
@@ -568,74 +595,94 @@ pub async fn create_from_asset(core: &Core, new: NewVideo) -> AppResult<Uuid> {
         ),
         None => None,
     };
+    let owner_id = channel.owner_id;
+    Ok(CheckedVideo {
+        new: NewVideo { title, description, tags, game, allow_link, circle_id, ..new },
+        channel,
+        asset,
+        category,
+        visibility,
+        chapters,
+        thumbnail,
+        owner_locked,
+        proof: access::publishing_proof(core, owner_id).await?,
+    })
+}
 
-    let video_id = new_id();
-    let proof = access::publishing_proof(core, channel.owner_id).await?;
-    let mut tx = core.db.begin().await?;
-    crate::replace::ensure_unused_in(&mut tx, asset.id).await?;
-    sqlx::query(
-        "INSERT INTO videos (id, short_id, channel_id, owner_id, asset_id, origin, origin_id, title, description, tags, category,
-                             game, chapters, thumbnail, thumbnail_asset_id, visibility, allow_link, age_restricted,
-                             comments_enabled, notify_subscribers, processing, playback, duration_seconds, suspended,
-                             circle_id, owner_locked)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
-                 $25, $26)",
-    )
-    .bind(video_id)
-    .bind(tokuly_core::ids::new_short_id())
-    .bind(channel.id)
-    .bind(channel.owner_id)
-    .bind(asset.id)
-    .bind(new.origin as i32)
-    .bind(new.origin_id)
-    .bind(&title)
-    .bind(&description)
-    .bind(&tags)
-    .bind(category)
-    .bind(&game)
-    .bind(chapters_json(&chapters)?)
-    .bind(thumbnail.clone().or_else(|| if ready { asset.image.clone() } else { None }))
-    .bind(new.thumbnail_asset_id)
-    .bind(visibility)
-    .bind(allow_link)
-    .bind(new.age_restricted)
-    .bind(new.comments_enabled)
-    .bind(new.notify_subscribers)
-    .bind(if ready { READY } else { PROCESSING })
-    .bind(if ready { asset.video.clone() } else { None })
-    .bind(if ready { duration } else { 0.0 })
-    .bind(channel.suspended)
-    .bind(circle_id)
-    .bind(owner_locked)
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| {
-        let error = AppError::from(e);
-        if error.is_already_exists() { AppError::already_exists("ASSET_ALREADY_USED", "this upload already belongs to a video") } else { error }
-    })?;
-    assets::attach(&mut *tx, asset.id, &holder(video_id)).await?;
-    if let Some(thumbnail_asset_id) = new.thumbnail_asset_id {
-        assets::attach(&mut *tx, thumbnail_asset_id, &holder(video_id)).await?;
+impl CheckedVideo {
+    /// Writes the video and everything that goes with it; returns its ID.
+    pub async fn insert_in(self, tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> AppResult<Uuid> {
+        let Self { new, channel, asset, category, visibility, chapters, thumbnail, owner_locked, proof } = self;
+        let ready = asset.is_ready();
+        let duration = asset.video().map(|info| info.duration_seconds).unwrap_or(0.0);
+        let video_id = new_id();
+        crate::replace::ensure_unused_in(tx, asset.id).await?;
+        sqlx::query(
+            "INSERT INTO videos (id, short_id, channel_id, owner_id, asset_id, origin, origin_id, title, description, tags, category,
+                                 game, chapters, thumbnail, thumbnail_asset_id, visibility, allow_link, age_restricted,
+                                 comments_enabled, notify_subscribers, processing, playback, duration_seconds, suspended,
+                                 circle_id, owner_locked)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
+                     $25, $26)",
+        )
+        .bind(video_id)
+        .bind(tokuly_core::ids::new_short_id())
+        .bind(channel.id)
+        .bind(channel.owner_id)
+        .bind(asset.id)
+        .bind(new.origin as i32)
+        .bind(new.origin_id)
+        .bind(&new.title)
+        .bind(&new.description)
+        .bind(&new.tags)
+        .bind(category)
+        .bind(&new.game)
+        .bind(chapters_json(&chapters)?)
+        .bind(thumbnail.clone().or_else(|| if ready { asset.image.clone() } else { None }))
+        .bind(new.thumbnail_asset_id)
+        .bind(visibility)
+        .bind(new.allow_link)
+        .bind(new.age_restricted)
+        .bind(new.comments_enabled)
+        .bind(new.notify_subscribers)
+        .bind(if ready { READY } else { PROCESSING })
+        .bind(if ready { asset.video.clone() } else { None })
+        .bind(if ready { duration } else { 0.0 })
+        .bind(channel.suspended)
+        .bind(new.circle_id)
+        .bind(owner_locked)
+        .execute(&mut **tx)
+        .await
+        .map_err(|e| {
+            let error = AppError::from(e);
+            if error.is_already_exists() { AppError::already_exists("ASSET_ALREADY_USED", "this upload already belongs to a video") } else { error }
+        })?;
+        assets::attach(&mut **tx, asset.id, &holder(video_id)).await?;
+        if let Some(thumbnail_asset_id) = new.thumbnail_asset_id {
+            assets::attach(&mut **tx, thumbnail_asset_id, &holder(video_id)).await?;
+        }
+        let row = find_in(tx, video_id).await?.ok_or_else(not_found)?;
+        core_events::emit(&mut **tx, VIDEO_CREATED, Some(channel.owner_id), &row.event(false)).await?;
+        if new.publish {
+            request_publish_in(tx, &row, None, proof).await?;
+        }
+        Ok(video_id)
     }
-    let row = find_in(&mut tx, video_id).await?.ok_or_else(not_found)?;
-    core_events::emit(&mut *tx, VIDEO_CREATED, Some(channel.owner_id), &row.event(false)).await?;
-    if new.publish {
-        request_publish_in(&mut tx, &row, None, proof).await?;
-    }
-    tx.commit().await?;
+}
+
+/// Applies to a video just created what changed while it was being written.
+/// Safe to run again: a caller that was interrupted before this repeats it.
+pub async fn catch_up_created(core: &Core, video_id: Uuid) -> AppResult<()> {
+    let Some(video) = find_by_id(core, video_id).await? else { return Ok(()) };
     // The account may have been locked or unlocked since it was read, and
     // the pass that applies that to every video may have run before this
     // one existed: apply it now (see `Video::sync_owner_lock`).
-    if access::is_locked_now(core, channel.owner_id).await? != owner_locked {
-        locks::sync_owner(core, channel.owner_id).await?;
+    if access::is_locked_now(core, video.owner_id).await? != video.owner_locked {
+        locks::sync_owner(core, video.owner_id).await?;
     }
-
     // The asset may have finished between our read and the insert, in which
     // case its `ready` event found no video to update: catch up now.
-    if !ready && let Some(row) = find_by_id(core, video_id).await? {
-        sync_processing(core, &row).await?;
-    }
-    Ok(video_id)
+    sync_processing(core, &video).await
 }
 
 pub(crate) fn chapters_json(chapters: &[Chapter]) -> AppResult<serde_json::Value> {

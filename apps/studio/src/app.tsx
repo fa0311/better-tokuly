@@ -104,7 +104,8 @@ function Studio({ name }: { name: string }) {
             </button>
           ))}
         </nav>
-        {list.length > 1 && (
+        {/* The moderation has a picker of its own, with the channels of others the person moderates. */}
+        {list.length > 1 && view !== "moderation" && (
           <select
             aria-label={t("live:studio.channelPicker")}
             className="h-9 rounded-full border-2 border-line bg-surface px-3 text-sm font-bold"
@@ -136,12 +137,18 @@ function Studio({ name }: { name: string }) {
           {t("account.signOut")}
         </Button>
       </header>
-      {channels.isPending ? null : !channel?.summary ? (
+      {view === "moderation" ? (
+        <ModerationView
+          channelId={channel?.summary?.id}
+          onOwnChannel={(id) => {
+            setChannelId(id);
+            setStreamId("");
+          }}
+        />
+      ) : channels.isPending ? null : !channel?.summary ? (
         <NoChannel />
       ) : view === "overlays" ? (
         <OverlaysView key={channel.summary.id} channelId={channel.summary.id} />
-      ) : view === "moderation" ? (
-        <ModerationView key={channel.summary.id} channelId={channel.summary.id} />
       ) : (
         <div className="flex min-h-0 flex-1">
           <aside className="flex w-72 shrink-0 flex-col border-r-2 border-line p-3">

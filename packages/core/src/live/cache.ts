@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { errorReason, live, type social } from "@tokuly/api";
+import { type common, errorReason, live, type social } from "@tokuly/api";
 import { type ClientSource, journal, nextCursor, pushTo, pushToAll, reread } from "../query";
 import { liveKeys } from "./keys";
 import { addChatMessages, mergePoll, removeChatMessage, removeChatUser } from "./model";
@@ -68,6 +68,27 @@ export const liveQueries = {
     queryKey: liveKeys.moderators(channelId),
     queryFn: async ({ signal }: { signal: AbortSignal }) =>
       (await client().listModerators({ channelId }, { signal })).moderators,
+  }),
+
+  /** The channels the caller was appointed a moderator of; read on every visit, since nothing pushes it. */
+  moderatedChannels: (client: ClientSource<typeof live.LiveChatService>) => ({
+    queryKey: liveKeys.moderatedChannels,
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<common.ChannelSummary[]> => {
+      // Every page is asked of the account the first one was.
+      const chat = client();
+      const channels: common.ChannelSummary[] = [];
+      let cursor = "";
+      do {
+        const answer = await chat.listModeratedChannels(
+          { page: { cursor, limit: 100 } },
+          { signal },
+        );
+        channels.push(...answer.channels);
+        cursor = answer.page?.nextCursor ?? "";
+      } while (cursor);
+      return channels;
+    },
+    staleTime: 0,
   }),
 
   /** Who is timed out of a channel's chats or banned, newest first, page by page. */

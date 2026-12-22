@@ -4,7 +4,7 @@ use crate::common;
 use common::*;
 use futures::future::join_all;
 use tokuly_core::prelude::*;
-use tokuly_live::{clips, gifts, tiers};
+use tokuly_live::{clips, events::ArchiveJob, gifts, tiers};
 use tokuly_proto::{
     common::{SubjectType, Visibility},
     live::{list_clips_request::Filter, overlay_settings::Widget, *},
@@ -1033,6 +1033,179 @@ async fn the_archive_of_a_stream_taken_down_goes_as_taken_down() {
         assert_eq!(ctx.row(&stream).await.archive_video_id, None);
     }
     assert!(videos::find_by_id(core, keeper.id).await.unwrap().is_some());
+}
+
+/// An ended stream whose recording was uploaded and waits to become a video.
+async fn recorded(ctx: &Ctx, owner: &TestUser, channel: &tokuly_proto::video::Channel) -> (Stream, Uuid) {
+    let stream = ctx.on_air(owner, channel, "のこる配信").await;
+    ctx.end(owner, &stream).await;
+    let asset = tokuly_media::testing::ready_video(&ctx.app.core, owner.id, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE live_streams SET archive_status = $2, archive_asset_id = $3 WHERE id = $1")
+        .bind(sid(&stream))
+        .bind(tokuly_live::streams::ARCHIVE_PENDING)
+        .bind(asset.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    (stream, asset.id)
+}
+
+/// The videos made from a stream.
+async fn archives_of(ctx: &Ctx, stream: &Stream) -> Vec<Uuid> {
+    sqlx::query_scalar("SELECT id FROM videos WHERE origin_id = $1")
+        .bind(sid(stream))
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+/// The archive video and the stream's link to it are written together: a
+/// worker that dies in between leaves neither, the next attempt makes both,
+/// and a stream deleted at that moment gets no video.
+#[tokio::test]
+async fn an_archive_and_its_stream_are_linked_in_one_step() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "ch").await;
+
+    for deleted in [false, true] {
+        let (stream, asset_id) = recorded(&ctx, &alice, &channel).await;
+        let stream_id = sid(&stream);
+        // This lock lets the attempt mark the archive as being made and stops it where it would
+        // write the video and the link.
+        let mut held = core.db.begin().await.unwrap();
+        let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM live_streams WHERE id = $1 FOR KEY SHARE")
+            .bind(stream_id)
+            .fetch_one(&mut *held)
+            .await
+            .unwrap();
+        let live = ctx.live.clone();
+        let attempt = tokio::spawn(async move { live.archive(ArchiveJob { stream_id }).await });
+        tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
+            while !sqlx::query_scalar::<_, bool>(waits).bind(holder).fetch_one(&core.db).await.unwrap() {
+                assert!(!attempt.is_finished(), "the attempt waits for the stream");
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the attempt reaches the stream");
+        assert!(archives_of(&ctx, &stream).await.is_empty(), "no video before the stream names it");
+
+        if deleted {
+            sqlx::query("UPDATE live_streams SET deleted_at = now() WHERE id = $1")
+                .bind(stream_id)
+                .execute(&mut *held)
+                .await
+                .unwrap();
+            held.commit().await.unwrap();
+            attempt.await.unwrap().unwrap();
+            assert!(archives_of(&ctx, &stream).await.is_empty(), "nothing is published from a deleted stream");
+            assert!(tokuly_media::assets::find(core, asset_id).await.unwrap().is_none(), "nor is its upload kept");
+            continue;
+        }
+        // The worker dies here; the lock it held on the job runs out.
+        attempt.abort();
+        let _ = attempt.await;
+        held.rollback().await.unwrap();
+        core.cache.del(&format!("live:archive:{stream_id}")).await.unwrap();
+        assert!(archives_of(&ctx, &stream).await.is_empty());
+        for _ in 0..2 {
+            ctx.live.archive(ArchiveJob { stream_id }).await.unwrap();
+            let row = ctx.row(&stream).await;
+            assert_eq!(row.archive_status, tokuly_live::streams::ARCHIVE_READY);
+            assert_eq!(archives_of(&ctx, &stream).await, vec![row.archive_video_id.unwrap()]);
+        }
+    }
+}
+
+/// A stream for one circle is archived for that circle.
+#[tokio::test]
+async fn the_archive_of_a_circle_stream_is_for_the_circle() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let bob = ctx.app.user("bob").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    ctx.befriend(&alice, &bob).await;
+    let circle = ctx.circle(&alice, "部活", &[&bob]).await;
+    let (stream, _) = recorded(&ctx, &alice, &channel).await;
+    sqlx::query("UPDATE live_streams SET visibility = $2, circle_id = $3 WHERE id = $1")
+        .bind(sid(&stream))
+        .bind(Visibility::VISIBILITY_CIRCLE as i32)
+        .bind(id(&circle))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.live.archive(ArchiveJob { stream_id: sid(&stream) }).await.unwrap();
+    let archive = ctx.row(&stream).await.archive_video_id.expect("an archive");
+    let archive = videos::find_by_id(&ctx.app.core, archive).await.unwrap().unwrap();
+    assert_eq!((archive.visibility, archive.circle_id), (Visibility::VISIBILITY_CIRCLE as i32, Some(id(&circle))));
+}
+
+/// 0901 links the archives an interrupted job left without their stream, so
+/// a takedown of the stream reaches them; streams without an archive stay as
+/// they are.
+#[tokio::test]
+async fn the_migration_links_archives_their_streams_never_learned_of() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let alice = ctx.app.user("alice").await;
+    let bob = ctx.app.user("bob").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let (stream, asset_id) = recorded(&ctx, &alice, &channel).await;
+    let (other, _) = recorded(&ctx, &alice, &channel).await;
+    let video_id = videos::create_from_asset(
+        core,
+        NewVideo {
+            visibility: Visibility::VISIBILITY_PUBLIC,
+            origin: tokuly_proto::video::VideoOrigin::VIDEO_ORIGIN_LIVE_ARCHIVE,
+            origin_id: Some(sid(&stream)),
+            publish: true,
+            ..NewVideo::new(id(&channel.summary.id), asset_id, "のこる配信")
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE live_streams SET archive_status = $2, archive_error = 'used' WHERE id = $1")
+        .bind(sid(&stream))
+        .bind(tokuly_live::streams::ARCHIVE_FAILED)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let clip: Uuid = sqlx::query_scalar(
+        "INSERT INTO live_clips (short_id, creator_id, channel_id, owner_id, stream_id, title, start_seconds, duration_seconds)
+         VALUES ($1, $2, $3, $4, $5, 'c', 0, 3) RETURNING id",
+    )
+    .bind(tokuly_core::ids::new_short_id())
+    .bind(bob.id)
+    .bind(id(&channel.summary.id))
+    .bind(alice.id)
+    .bind(sid(&stream))
+    .fetch_one(&core.db)
+    .await
+    .unwrap();
+
+    for _ in 0..2 {
+        sqlx::raw_sql(include_str!("../../../../migrations/0901_live_archive_links.sql"))
+            .execute(&core.db)
+            .await
+            .unwrap();
+        let row = ctx.row(&stream).await;
+        assert_eq!((row.archive_status, row.archive_video_id), (tokuly_live::streams::ARCHIVE_READY, Some(video_id)));
+        assert_eq!(row.archive_error, "");
+        assert_eq!(tokuly_live::clips::find_by_id(core, clip).await.unwrap().unwrap().video_id, Some(video_id));
+        let untouched = ctx.row(&other).await;
+        assert_eq!(
+            (untouched.archive_status, untouched.archive_video_id),
+            (tokuly_live::streams::ARCHIVE_PENDING, None)
+        );
+    }
+    let takedown = serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32, "subject_id": card(&stream).id });
+    ctx.deliver_event("admin.content.removed", None, takedown).await;
+    assert!(videos::find_by_id(core, video_id).await.unwrap().is_none());
 }
 
 // ───────────────────────────── overlays ─────────────────────────────
