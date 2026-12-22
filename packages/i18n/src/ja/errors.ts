@@ -197,6 +197,7 @@ export default {
   // chat
   AI_DISABLED: "このサーバーではAIアシストを使えないよ",
   AI_PROVIDER_UNAVAILABLE: "えらんだAIがいま使えないよ。設定で別のAIをえらんでね",
+  AI_RECIPIENT_NOT_AGREED: "AIの送り先が変わったから、なにも送ってないよ。もう一度ためしてね",
   AI_REFUSED: "この内容はAIが手伝えなかったよ",
   AI_TURNED_OFF: "AIアシストはオフになってるよ。設定でオンにしてね",
   BOT_BLOCKED: "Tokuly Bot をブロックしてるよ。話すにはブロックを解除してね",

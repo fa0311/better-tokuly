@@ -1209,8 +1209,7 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
           chat.GetAssistSettingsResponseSchema,
           create(chat.GetAssistSettingsResponseSchema, {
             settings: {
-              effectiveProvider: chat.AiProvider.ANTHROPIC,
-              effectiveRecipient: "Anthropic",
+              recipient: { provider: chat.AiProvider.ANTHROPIC, name: "Anthropic" },
               allowMessageUse: true,
             },
           }),

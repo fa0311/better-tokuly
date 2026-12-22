@@ -29,8 +29,7 @@ import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
-import { TranslationBlock } from "./assist";
-import { useAssistConsent } from "./assist-consent";
+import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { Composer } from "./composer";
@@ -316,7 +315,6 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [reactingTo, setReactingTo] = useState<chat.Message | null>(null);
   /** Messages whose translation is shown, while the conversation is open. */
   const [translated, setTranslated] = useState<ReadonlySet<string>>(new Set());
-  const consent = useAssistConsent();
   const [askingPov, setAskingPov] = useState(false);
   const [answeringPov, setAnsweringPov] = useState<string | null>(null);
   const conversationActions = useConversationActions();
@@ -411,6 +409,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       else next.delete(messageId);
       return next;
     });
+  const translate = useTranslate(showTranslation);
 
   const abilities = menuFor
     ? abilitiesOf(menuFor, {
@@ -443,7 +442,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         label: shown ? t("assist.hideTranslation") : t("assist.translate"),
         onPress: () => {
           if (shown) showTranslation(message.id, false);
-          else void consent().then((agreed) => agreed && showTranslation(message.id, true));
+          else void translate(message);
         },
       });
     }

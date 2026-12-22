@@ -15,7 +15,7 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => true,
 }));
 
-const { ANTHROPIC, OPENAI, UNSPECIFIED } = chat.AiProvider;
+const { ANTHROPIC, OPENAI } = chat.AiProvider;
 let settings: chat.AssistSettings;
 let asked: string[];
 let refuse: boolean;
@@ -35,8 +35,7 @@ beforeEach(() => {
       },
       { provider: OPENAI, recipient: "OpenAI", model: "m-o", acceptsOwnKey: true },
     ],
-    effectiveProvider: ANTHROPIC,
-    effectiveRecipient: "Anthropic",
+    recipient: { provider: ANTHROPIC, name: "Anthropic" },
     bot: { id: "bot", handle: "tokuly_bot", displayName: "Tokuly Bot", bot: true },
     botEnabled: false,
   });
@@ -59,8 +58,12 @@ beforeEach(() => {
         ({ provider, off }: { provider: chat.AiProvider; off: boolean }) => ({
           chosenProvider: provider,
           off,
-          effectiveProvider: off ? UNSPECIFIED : provider || ANTHROPIC,
-          effectiveRecipient: off ? "" : provider === OPENAI ? "OpenAI" : "Anthropic",
+          recipient: off
+            ? undefined
+            : create(chat.AssistRecipientSchema, {
+                provider: provider || ANTHROPIC,
+                name: provider === OPENAI ? "OpenAI" : "Anthropic",
+              }),
         }),
       ),
       setBotEnabled: change("bot", ({ enabled }: { enabled: boolean }) => ({

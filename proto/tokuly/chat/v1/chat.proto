@@ -1385,13 +1385,20 @@ message ListCallsResponse {
 // server: Anthropic (Claude), OpenAI, or an OpenAI-compatible server the
 // operator runs (LM Studio, Ollama, vLLM… on their network; the text still
 // leaves the user's device). Which one is the user's choice among those the
-// operator enabled (GetAssistSettings names the company or host that
-// receives the text). RewriteDraft sends the draft; SuggestReplies sends
+// operator enabled. RewriteDraft sends the draft; SuggestReplies sends
 // the text of the last few text messages of the conversation, labelled only
 // "me" / "other" (no names, handles, IDs or attachments); TranslateMessage
 // sends the text of that one message. Nothing is sent unless one of these
 // RPCs is called, and clients must make that clear to the user before
 // offering them.
+//
+// Agreement to the recipient: a client shows the user
+// `AssistSettings.recipient`, and each of the three requests names the one
+// they agreed to, as it was received (`agreed_recipient`). When the server
+// would send the text to any other one (the operator or the user, perhaps on
+// another device, changed the provider, its address or the key since), or
+// the request names none, it sends nothing and answers
+// AI_RECIPIENT_NOT_AGREED: read the settings again and ask.
 //
 // Consent of the people quoted: other people's messages are only sent when
 // their author allows it (AssistSettings.allow_message_use, default off for
@@ -1405,22 +1412,23 @@ message ListCallsResponse {
 // the assistant off or has no usable provider); otherwise the three
 // assistant RPCs fail with AI_DISABLED (unimplemented), or AI_TURNED_OFF
 // (failed_precondition) for a user who switched it off. Other shared
-// errors: AI_UNAVAILABLE (the AI service failed or timed out; retry later),
+// errors: AI_RECIPIENT_NOT_AGREED (see above), AI_UNAVAILABLE (the AI service failed or timed out; retry later),
 // AI_REFUSED (the model declined the text), RATE_LIMITED (per user and
 // hour).
 service AssistService {
   // Rewrites a draft in the chosen tone, keeping its meaning and language.
-  // Errors: TEXT_EMPTY, TEXT_TOO_LONG (more than 2000 characters), TONE_INVALID.
+  // Errors: AI_RECIPIENT_NOT_AGREED, TEXT_EMPTY, TEXT_TOO_LONG (more than
+  // 2000 characters), TONE_INVALID.
   rpc RewriteDraft(RewriteDraftRequest) returns (RewriteDraftResponse);
   // Up to three short replies the caller could send next, in the language of
   // the conversation. Empty when there is no recent text to reply to (from
   // people who allow AI use of their messages).
-  // Errors: CONVERSATION_NOT_FOUND.
+  // Errors: CONVERSATION_NOT_FOUND, AI_RECIPIENT_NOT_AGREED.
   rpc SuggestReplies(SuggestRepliesRequest) returns (SuggestRepliesResponse);
   // Translates the text of a message. Results are cached for a while (per
   // provider and model).
-  // Errors: MESSAGE_NOT_FOUND, NOTHING_TO_TRANSLATE (no text),
-  // LANGUAGE_INVALID, SENDER_DISALLOWS_AI (the author does not allow AI use
+  // Errors: MESSAGE_NOT_FOUND, AI_RECIPIENT_NOT_AGREED,
+  // NOTHING_TO_TRANSLATE (no text), LANGUAGE_INVALID, SENDER_DISALLOWS_AI (the author does not allow AI use
   // of their messages).
   rpc TranslateMessage(TranslateMessageRequest) returns (TranslateMessageResponse);
 
@@ -1498,11 +1506,24 @@ enum AiProvider {
   AI_PROVIDER_OPENAI_COMPATIBLE = 3;
 }
 
+// Who receives the text of the caller's assistant requests: what they are
+// told before anything is sent, and what they agree to. Two recipients are
+// the same only when every field is.
+message AssistRecipient {
+  AiProvider provider = 1;
+  // The company ("Anthropic", "OpenAI") when the text goes to its own API,
+  // else the host it goes to: a proxy, or the compatible server
+  // ("lmstudio.local").
+  string name = 2;
+  // It is sent with the caller's own API key, so under their account with
+  // the provider, instead of the operator's.
+  bool own_key = 3;
+}
+
 // A provider the caller can choose.
 message AssistProviderOption {
   AiProvider provider = 1;
-  // Who receives the text: "Anthropic", "OpenAI", or the host of the
-  // compatible server's base URL (e.g. "lmstudio.local").
+  // Who receives the text (see AssistRecipient.name).
   string recipient = 2;
   string model = 3;
   // The server's default.
@@ -1523,19 +1544,15 @@ message OwnApiKey {
 }
 
 message AssistSettings {
+  reserved 4, 5;
+  reserved "effective_provider", "effective_recipient";
+
   // The providers the operator enabled.
   repeated AssistProviderOption providers = 1;
   // The caller's choice; UNSPECIFIED: the server's default.
   AiProvider chosen_provider = 2;
   // The caller switched the assistant off.
   bool off = 3;
-  // What the assistant uses for the caller right now (the choice, or the
-  // default when the choice is not usable); UNSPECIFIED when off or nothing
-  // is usable.
-  AiProvider effective_provider = 4;
-  // Who receives the text with `effective_provider` (see
-  // AssistProviderOption.recipient).
-  string effective_recipient = 5;
   repeated OwnApiKey own_keys = 6;
   // Other people's suggestions and translations may send the caller's
   // messages to the AI service.
@@ -1554,6 +1571,10 @@ message AssistSettings {
   bool bot_enabled_is_default = 11;
   // What the caller lets Tokuly Bot use when it answers them.
   repeated BotTool bot_tools_allowed = 12;
+  // Where the caller's text goes right now: to their choice, or to the
+  // default without one. Unset when nothing receives it (switched off, or
+  // no usable provider).
+  AssistRecipient recipient = 13;
 }
 
 message GetAssistSettingsRequest {}
@@ -1732,6 +1753,11 @@ enum RewriteTone {
 message RewriteDraftRequest {
   string text = 1;
   RewriteTone tone = 2;
+  // `AssistSettings.recipient` as the caller agreed to it.
+  AssistRecipient agreed_recipient = 3 [
+    (buf.validate.field).required = true,
+    (tokuly.common.v1.reason) = "AI_RECIPIENT_NOT_AGREED"
+  ];
 }
 
 message RewriteDraftResponse {
@@ -1740,6 +1766,11 @@ message RewriteDraftResponse {
 
 message SuggestRepliesRequest {
   string conversation_id = 1;
+  // `AssistSettings.recipient` as the caller agreed to it.
+  AssistRecipient agreed_recipient = 2 [
+    (buf.validate.field).required = true,
+    (tokuly.common.v1.reason) = "AI_RECIPIENT_NOT_AGREED"
+  ];
 }
 
 message SuggestRepliesResponse {
@@ -1754,6 +1785,11 @@ message TranslateMessageRequest {
   // Language to translate into, as a BCP 47 tag ("ja", "en", "ko",
   // "zh-Hant"…). Empty: the language of the caller's account.
   string target_language = 2;
+  // `AssistSettings.recipient` as the caller agreed to it.
+  AssistRecipient agreed_recipient = 3 [
+    (buf.validate.field).required = true,
+    (tokuly.common.v1.reason) = "AI_RECIPIENT_NOT_AGREED"
+  ];
 }
 
 message TranslateMessageResponse {

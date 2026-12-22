@@ -1,76 +1,82 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { chatKeys, consentStorageKey } from "@tokuly/core/chat";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import type { chat } from "@tokuly/api";
+import {
+  type AgreementHost,
+  agreementPoints,
+  chatKeys,
+  NotAgreed,
+  repeatAgreed,
+  withAgreement,
+} from "@tokuly/core/chat";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
-import { currentAccount, isActive } from "#/features/session/account";
+import { type Account, currentAccount, isActive } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { readKeptAgreements, writeKeptAgreements } from "#/features/session/kept";
-import { errorMessage } from "#/lib/errors";
 import { assistClient } from "./ai-settings";
 
-/** The services the account agreed to on this device (`consentStorageKey`), out of its kept file. */
-async function agreements(sessionId: string): Promise<string[]> {
-  try {
-    const kept: unknown = JSON.parse((await readKeptAgreements(sessionId)) ?? "[]");
-    return Array.isArray(kept) ? kept.filter((item) => typeof item === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Whether the account agreed to who would receive its text now; asks nothing. For what is sent
- * again without a tap (`TranslationBlock`): the recipient may be another one since the tap.
- */
-export async function stillAgreed(): Promise<boolean> {
-  const account = currentAccount();
-  if (!account) return false;
-  const { settings } = await assistClient().getAssistSettings({});
-  const key = consentStorageKey(settings);
-  const agreed = await agreements(account.sessionId);
-  return isActive(account) && key !== "" && agreed.includes(key);
-}
-
-/**
- * Asks whether text may go to the AI service, the first time for each service: the question
- * names who receives it and what each use sends. The answer (`true`: go on) is the account's
- * own and is remembered on this device. Who receives it is asked of the server each time: the
- * operator or another device may have changed it since the settings were read.
- */
-export function useAssistConsent(): () => Promise<boolean> {
-  const { t } = useTranslation("chat");
-  const queryClient = useQueryClient();
-  return async () => {
-    const account = currentAccount();
-    if (!account) return false;
-    try {
+/** How `account` reads who receives its text, keeps its agreements on this device and is asked. */
+function agreementHost(
+  account: Account,
+  queryClient: QueryClient,
+  t: TFunction<"chat">,
+): AgreementHost {
+  return {
+    read: async () => {
+      if (!isActive(account)) return undefined;
       const { settings } = await assistClient().getAssistSettings({});
-      if (!isActive(account)) return false;
+      if (!isActive(account)) return undefined;
       queryClient.setQueryData(chatKeys.assistSettings, settings);
-      const key = consentStorageKey(settings);
-      if (!settings || !key) {
-        toast.error(t("aiSettings.nowNothing"));
-        void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
-        return false;
-      }
-      const agreed = await agreements(account.sessionId);
-      if (agreed.includes(key)) return isActive(account);
+      return settings?.recipient;
+    },
+    kept: () => readKeptAgreements(account.sessionId),
+    keep: (agreements) => writeKeptAgreements(account.sessionId, agreements),
+    ask: async (recipient) => {
       const yes = await confirm({
         title: t("assist.consent.title"),
-        description: t("assist.consent.lead", { recipient: settings.effectiveRecipient }),
-        points: [
-          t("assist.consent.rewrite"),
-          t("assist.consent.suggest"),
-          t("assist.consent.translate"),
-        ],
+        description: t("assist.consent.lead", { recipient: recipient.name }),
+        points: agreementPoints(recipient).map((key) => t(key)),
         confirmLabel: t("assist.consent.agree"),
       });
-      if (!yes || !isActive(account)) return false;
-      writeKeptAgreements(account.sessionId, JSON.stringify([...agreed, key]));
-      return true;
-    } catch (error) {
-      if (isActive(account)) toast.error(errorMessage(error, { namespace: "chat" }));
-      return false;
-    }
+      return yes && isActive(account);
+    },
+    nobody: () => {
+      if (!isActive(account)) return;
+      toast.error(t("aiSettings.nowNothing"));
+      void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
+    },
+  };
+}
+
+type Send<T> = (agreedRecipient: chat.AssistRecipient) => Promise<T>;
+
+/**
+ * The account's agreement to who receives its text (`withAgreement` of `@tokuly/core/chat`),
+ * remembered on this device per recipient. Every request of the assistant goes through it:
+ *
+ * - `use`: for a tap. Asks when it has to; `undefined`: nothing was sent, or another account
+ *   took over since.
+ * - `repeat`: for what is sent again without a tap. Never asks: `NotAgreed` is thrown instead.
+ */
+export function useAssistAgreement() {
+  const { t } = useTranslation("chat");
+  const queryClient = useQueryClient();
+  return {
+    use: <T>(send: Send<T>): Promise<T | undefined> =>
+      asAccount((account) =>
+        withAgreement<T | undefined>(agreementHost(account, queryClient, t), async (agreed) =>
+          isActive(account) ? send(agreed) : undefined,
+        ),
+      ),
+    repeat: async <T>(send: Send<T>): Promise<T> => {
+      const account = currentAccount();
+      if (!account) throw new NotAgreed();
+      return repeatAgreed(agreementHost(account, queryClient, t), async (agreed) => {
+        if (!isActive(account)) throw new NotAgreed();
+        return send(agreed);
+      });
+    },
   };
 }

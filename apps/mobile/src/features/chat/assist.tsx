@@ -1,6 +1,6 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import { REWRITE_TONES } from "@tokuly/core/chat";
+import { isNotAgreed, REWRITE_TONES } from "@tokuly/core/chat";
 import { type Language, LOCALE_METADATA } from "@tokuly/i18n/language";
 import { Languages, Sparkles, X } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -8,11 +8,10 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { toast } from "#/components/toast";
-import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { assistClient } from "./ai-settings";
-import { stillAgreed, useAssistConsent } from "./assist-consent";
+import { useAssistAgreement } from "./assist-consent";
 
 /**
  * The AI writing assistant: rewrite the draft in another tone, suggest replies, translate a
@@ -50,7 +49,7 @@ export function useAssistant({
 }): Assistant {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const consent = useAssistConsent();
+  const agreement = useAssistAgreement();
   const [choosing, setChoosing] = useState(false);
   const now = useRef({ field, text, onText });
   now.current = { field, text, onText };
@@ -63,10 +62,10 @@ export function useAssistant({
   useEffect(() => forgetUndo, [field]);
 
   const rewriting = useMutation({
-    mutationFn: async (tone: chat.RewriteTone) => {
-      if (!(await consent())) return undefined;
-      return asAccount(() => assistClient().rewriteDraft({ text: text.trim(), tone }));
-    },
+    mutationFn: (tone: chat.RewriteTone) =>
+      agreement.use((agreedRecipient) =>
+        assistClient().rewriteDraft({ text: text.trim(), tone, agreedRecipient }),
+      ),
   });
   const rewrite = (tone: chat.RewriteTone) => {
     const before = now.current;
@@ -95,10 +94,10 @@ export function useAssistant({
   };
 
   const suggesting = useMutation({
-    mutationFn: async () => {
-      if (!(await consent())) return undefined;
-      return asAccount(() => assistClient().suggestReplies({ conversationId }));
-    },
+    mutationFn: () =>
+      agreement.use((agreedRecipient) =>
+        assistClient().suggestReplies({ conversationId, agreedRecipient }),
+      ),
   });
 
   const typed = text.trim().length > 0;
@@ -229,7 +228,49 @@ function languageName(tag: string): string | undefined {
   return (known[tag as Language] ?? known[tag.split("-")[0] ?? ""])?.label;
 }
 
-class NotAgreed extends Error {}
+const translationQuery = (message: chat.Message, language: string) => ({
+  queryKey: ["chat", "translation", message.id, language, message.text],
+  staleTime: Number.POSITIVE_INFINITY,
+  retry: false,
+});
+
+const translate =
+  (message: chat.Message, targetLanguage: string) => (agreedRecipient: chat.AssistRecipient) =>
+    assistClient().translateMessage({ messageId: message.id, targetLanguage, agreedRecipient });
+
+/**
+ * Translates a message the person asked to have translated: `show` puts its `TranslationBlock`
+ * under the bubble once they agreed to who receives it, and takes it away when nothing was sent.
+ */
+export function useTranslate(show: (messageId: string, shown: boolean) => void) {
+  const { i18n } = useTranslation("chat");
+  const queryClient = useQueryClient();
+  const agreement = useAssistAgreement();
+  return async (message: chat.Message) => {
+    let shown = false;
+    const place = (on: boolean) => {
+      shown = on;
+      show(message.id, on);
+    };
+    try {
+      await agreement.use(async (agreed) => {
+        place(true);
+        try {
+          return await queryClient.fetchQuery({
+            ...translationQuery(message, i18n.language),
+            queryFn: () => translate(message, i18n.language)(agreed),
+          });
+        } catch (error) {
+          if (isNotAgreed(error)) place(false);
+          throw error;
+        }
+      });
+    } catch (error) {
+      // A translation on screen says itself what went wrong with it.
+      if (!shown) toast.error(errorMessage(error, { namespace: "chat" }));
+    }
+  };
+}
 
 /**
  * The translation of a message, under its bubble, once the person asked for it. The message goes
@@ -239,19 +280,12 @@ class NotAgreed extends Error {}
 export function TranslationBlock({ message, onHide }: { message: chat.Message; onHide(): void }) {
   const { t, i18n } = useTranslation("chat");
   const { colors } = useTheme();
+  const agreement = useAssistAgreement();
   const translation = useQuery({
-    queryKey: ["chat", "translation", message.id, i18n.language, message.text],
-    queryFn: async () => {
-      if (!(await stillAgreed())) throw new NotAgreed();
-      return assistClient().translateMessage({
-        messageId: message.id,
-        targetLanguage: i18n.language,
-      });
-    },
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
+    ...translationQuery(message, i18n.language),
+    queryFn: () => agreement.repeat(translate(message, i18n.language)),
   });
-  const notAgreed = translation.error instanceof NotAgreed;
+  const notAgreed = isNotAgreed(translation.error);
   const hide = useRef(onHide);
   hide.current = onHide;
   useEffect(() => {

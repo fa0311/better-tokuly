@@ -511,6 +511,7 @@ export default {
       suggest:
         "Reply ideas: the recent text of this chat (marked only as “me” and “other”; messages of people who didn’t allow it are left out)",
       translate: "Translate: the text of the message you chose",
+      ownKey: "It is sent with the API key you added",
       agree: "Got it, use it",
     },
   },

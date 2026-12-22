@@ -234,20 +234,46 @@ async fn start_with_stub(change: impl FnOnce(&mut ChatConfig)) -> (Ctx, Stub) {
     (start_with(cfg).await, stub)
 }
 
+/// Who receives the text in most of these tests: Anthropic's provider,
+/// pointed at the stub, with the operator's key.
+fn the_stub() -> AssistRecipient {
+    AssistRecipient {
+        provider: AiProvider::AI_PROVIDER_ANTHROPIC.into(),
+        name: "127.0.0.1".into(),
+        ..Default::default()
+    }
+}
+
+/// A draft of someone who agreed to [`the_stub`].
 fn rewrite(text: &str, tone: RewriteTone) -> RewriteDraftRequest {
-    RewriteDraftRequest { text: text.to_owned(), tone: tone.into(), ..Default::default() }
+    RewriteDraftRequest {
+        text: text.to_owned(),
+        tone: tone.into(),
+        agreed_recipient: the_stub().into(),
+        ..Default::default()
+    }
+}
+
+/// `request` of someone who agreed to `agreed`.
+fn rewrite_agreed(text: &str, agreed: &AssistRecipient) -> RewriteDraftRequest {
+    RewriteDraftRequest { agreed_recipient: agreed.clone().into(), ..rewrite(text, RewriteTone::REWRITE_TONE_CUTE) }
 }
 
 fn translate(message_id: &str, language: &str) -> TranslateMessageRequest {
     TranslateMessageRequest {
         message_id: message_id.to_owned(),
         target_language: language.to_owned(),
+        agreed_recipient: the_stub().into(),
         ..Default::default()
     }
 }
 
 fn suggest(conversation_id: &str) -> SuggestRepliesRequest {
-    SuggestRepliesRequest { conversation_id: conversation_id.to_owned(), ..Default::default() }
+    SuggestRepliesRequest {
+        conversation_id: conversation_id.to_owned(),
+        agreed_recipient: the_stub().into(),
+        ..Default::default()
+    }
 }
 
 /// Fails if anything identifying a user is in what was sent.
@@ -687,8 +713,7 @@ async fn users_choose_among_the_enabled_providers_and_can_switch_the_assistant_o
     assert_eq!(option.recipient, "127.0.0.1");
     assert_eq!(option.model, "claude-opus-5-5");
     assert!(option.is_default && option.usable && option.accepts_own_key);
-    assert_eq!(settings.effective_provider.as_known(), Some(AiProvider::AI_PROVIDER_ANTHROPIC));
-    assert_eq!(settings.effective_recipient, "127.0.0.1");
+    assert_eq!(settings.recipient.into_option(), Some(the_stub()));
 
     let choose = |provider: AiProvider, off: bool| ChooseAssistProviderRequest {
         provider: provider.into(),
@@ -706,7 +731,7 @@ async fn users_choose_among_the_enabled_providers_and_can_switch_the_assistant_o
         .await
         .unwrap();
     let off = off.settings.into_option().unwrap();
-    assert!(off.off && off.effective_provider.as_known() == Some(AiProvider::AI_PROVIDER_UNSPECIFIED));
+    assert!(off.off && off.recipient.into_option().is_none());
     assert_eq!(
         ctx.reason("Assist", "RewriteDraft", &taro, &rewrite("おはよう", RewriteTone::REWRITE_TONE_CUTE)).await,
         "AI_TURNED_OFF"
@@ -739,13 +764,12 @@ async fn openai_is_asked_for_a_strict_schema_and_translations_are_cached_per_mod
 
     let settings = settings_of(&ctx, &taro).await;
     assert_eq!(settings.providers.len(), 2);
-    assert_eq!(settings.effective_provider.as_known(), Some(AiProvider::AI_PROVIDER_OPENAI));
-    assert_eq!(settings.effective_recipient, "127.0.0.1", "the stub, not api.openai.com");
+    let openai = settings.recipient.into_option().unwrap();
+    assert_eq!(openai.provider.as_known(), Some(AiProvider::AI_PROVIDER_OPENAI));
+    assert_eq!(openai.name, "127.0.0.1", "the stub, not api.openai.com");
 
-    let rewritten: RewriteDraftResponse = ctx
-        .call("Assist", "RewriteDraft", &taro, &rewrite("おはようございます", RewriteTone::REWRITE_TONE_CUTE))
-        .await
-        .unwrap();
+    let rewritten: RewriteDraftResponse =
+        ctx.call("Assist", "RewriteDraft", &taro, &rewrite_agreed("おはようございます", &openai)).await.unwrap();
     assert_eq!(rewritten.text, "おはよ〜！今日もがんばろっ✨");
     let sent = stub.last();
     assert!(sent.openai());
@@ -759,22 +783,16 @@ async fn openai_is_asked_for_a_strict_schema_and_translations_are_cached_per_mod
     assert!(sent.prompt().contains("<draft>\nおはようございます\n</draft>"));
     assert_anonymous(&sent, &[&taro]);
 
-    assert_eq!(
-        ctx.reason("Assist", "RewriteDraft", &taro, &rewrite("REFUSE", RewriteTone::REWRITE_TONE_CUTE)).await,
-        "AI_REFUSED"
-    );
+    assert_eq!(ctx.reason("Assist", "RewriteDraft", &taro, &rewrite_agreed("REFUSE", &openai)).await, "AI_REFUSED");
     let before = stub.count();
-    assert_eq!(
-        ctx.reason("Assist", "RewriteDraft", &taro, &rewrite("BADKEY", RewriteTone::REWRITE_TONE_CUTE)).await,
-        "AI_UNAVAILABLE"
-    );
+    assert_eq!(ctx.reason("Assist", "RewriteDraft", &taro, &rewrite_agreed("BADKEY", &openai)).await, "AI_UNAVAILABLE");
     assert_eq!(stub.count() - before, 1, "a rejected key is not retried");
 
     // Translated by OpenAI, then by Anthropic: another model, another translation.
-    let _: TranslateMessageResponse =
-        ctx.call("Assist", "TranslateMessage", &taro, &translate(&message.id, "en")).await.unwrap();
-    let _: TranslateMessageResponse =
-        ctx.call("Assist", "TranslateMessage", &taro, &translate(&message.id, "en")).await.unwrap();
+    let by_openai = TranslateMessageRequest { agreed_recipient: openai.clone().into(), ..translate(&message.id, "en") };
+    for _ in 0..2 {
+        let _: TranslateMessageResponse = ctx.call("Assist", "TranslateMessage", &taro, &by_openai).await.unwrap();
+    }
     let before = stub.count();
     let _: ChooseAssistProviderResponse = ctx
         .call(
@@ -789,6 +807,58 @@ async fn openai_is_asked_for_a_strict_schema_and_translations_are_cached_per_mod
         ctx.call("Assist", "TranslateMessage", &taro, &translate(&message.id, "en")).await.unwrap();
     assert_eq!(stub.count() - before, 1);
     assert!(!stub.last().openai());
+}
+
+#[tokio::test]
+async fn nothing_is_sent_to_a_provider_the_caller_did_not_agree_to() {
+    let (ctx, stub) = start_with_stub(|cfg| {
+        cfg.openai_api_key = "sk-openai-test-key".into();
+        cfg.openai_model = "gpt-5-mini".into();
+    })
+    .await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let message = ctx.text(&hanako, &direct.id, "明日ひま？").await;
+    let agreed = settings_of(&ctx, &taro).await.recipient.into_option().unwrap();
+    let requests = |agreed: Option<&AssistRecipient>| {
+        let agreed = || agreed.cloned().into();
+        (
+            RewriteDraftRequest {
+                agreed_recipient: agreed(), ..rewrite("ひまだよ", RewriteTone::REWRITE_TONE_CUTE)
+            },
+            SuggestRepliesRequest { agreed_recipient: agreed(), ..suggest(&direct.id) },
+            TranslateMessageRequest { agreed_recipient: agreed(), ..translate(&message.id, "en") },
+        )
+    };
+    let reasons = async |agreed: Option<&AssistRecipient>| {
+        let (rewrite, suggest, translate) = requests(agreed);
+        [
+            ctx.reason("Assist", "RewriteDraft", &taro, &rewrite).await,
+            ctx.reason("Assist", "SuggestReplies", &taro, &suggest).await,
+            ctx.reason("Assist", "TranslateMessage", &taro, &translate).await,
+        ]
+    };
+
+    // Naming nobody, or a part of the answer only.
+    assert_eq!(reasons(None).await, ["AI_RECIPIENT_NOT_AGREED"; 3]);
+    assert_eq!(reasons(Some(&AssistRecipient::default())).await, ["AI_RECIPIENT_NOT_AGREED"; 3]);
+    let host_only = AssistRecipient { name: agreed.name.clone(), ..Default::default() };
+    assert_eq!(reasons(Some(&host_only)).await, ["AI_RECIPIENT_NOT_AGREED"; 3]);
+
+    // Another device chooses another provider between the settings and the use.
+    let choose = ChooseAssistProviderRequest { provider: AiProvider::AI_PROVIDER_OPENAI.into(), ..Default::default() };
+    let _: ChooseAssistProviderResponse = ctx.call("Assist", "ChooseAssistProvider", &taro, &choose).await.unwrap();
+    assert_eq!(reasons(Some(&agreed)).await, ["AI_RECIPIENT_NOT_AGREED"; 3]);
+    assert_eq!(stub.count(), 0, "nothing reached any provider");
+
+    // Asked again and agreed: each of the three is sent, to the new one.
+    let agreed = settings_of(&ctx, &taro).await.recipient.into_option().unwrap();
+    let (rewrite, suggest, translate) = requests(Some(&agreed));
+    let _: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &taro, &rewrite).await.unwrap();
+    let _: SuggestRepliesResponse = ctx.call("Assist", "SuggestReplies", &taro, &suggest).await.unwrap();
+    let _: TranslateMessageResponse = ctx.call("Assist", "TranslateMessage", &taro, &translate).await.unwrap();
+    assert_eq!(stub.count(), 3);
+    assert!(stub.requests().iter().all(Recorded::openai));
 }
 
 #[tokio::test]
@@ -830,9 +900,15 @@ async fn own_api_keys_are_used_for_their_owner_only_and_never_shown_again() {
         .unwrap();
     assert!(!String::from_utf8_lossy(&stored).contains("taro-own-key"));
 
-    // Taro's requests carry his key; Hanako's the operator's.
+    // Taro's requests carry the key Taro stored; Hanako's the operator's. The key is part of what is agreed
+    // to: the agreement from before it was stored does not cover it, nor the other way round.
     let request = rewrite("おはよう", RewriteTone::REWRITE_TONE_SHORTER);
-    let _: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &taro, &request).await.unwrap();
+    let with_own_key = saved.recipient.into_option().unwrap();
+    assert_eq!(with_own_key, AssistRecipient { own_key: true, ..the_stub() });
+    assert_eq!(ctx.reason("Assist", "RewriteDraft", &taro, &request).await, "AI_RECIPIENT_NOT_AGREED");
+    assert_eq!(stub.count(), 0);
+    let own_request = rewrite_agreed("おはよう", &with_own_key);
+    let _: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &taro, &own_request).await.unwrap();
     assert_eq!(stub.last().headers["x-api-key"], own_key);
     let _: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &hanako, &request).await.unwrap();
     assert_eq!(stub.last().headers["x-api-key"], API_KEY);
@@ -848,6 +924,9 @@ async fn own_api_keys_are_used_for_their_owner_only_and_never_shown_again() {
         .await
         .unwrap();
     assert!(removed.settings.into_option().unwrap().own_keys.is_empty());
+    let before = stub.count();
+    assert_eq!(ctx.reason("Assist", "RewriteDraft", &taro, &own_request).await, "AI_RECIPIENT_NOT_AGREED");
+    assert_eq!(stub.count(), before);
     let _: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &taro, &request).await.unwrap();
     assert_eq!(stub.last().headers["x-api-key"], API_KEY);
 

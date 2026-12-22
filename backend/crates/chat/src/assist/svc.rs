@@ -21,7 +21,15 @@ impl AssistService for Chat {
         request: ServiceRequest<'_, RewriteDraftRequest>,
     ) -> ServiceResult<RewriteDraftResponse> {
         handle(async {
-            let text = Chat::rewrite_draft(self, ctx.user_id()?, request.text, request.tone.as_known()).await?;
+            let request = request.to_owned_message();
+            let text = Chat::rewrite_draft(
+                self,
+                ctx.user_id()?,
+                &request.text,
+                request.tone.as_known(),
+                &request.agreed_recipient,
+            )
+            .await?;
             ok(RewriteDraftResponse { text, ..Default::default() })
         })
         .await
@@ -33,8 +41,14 @@ impl AssistService for Chat {
         request: ServiceRequest<'_, SuggestRepliesRequest>,
     ) -> ServiceResult<SuggestRepliesResponse> {
         handle(async {
-            let (replies, skipped_messages) =
-                Chat::suggest_replies(self, ctx.user_id()?, parse_id(request.conversation_id)?).await?;
+            let request = request.to_owned_message();
+            let (replies, skipped_messages) = Chat::suggest_replies(
+                self,
+                ctx.user_id()?,
+                parse_id(&request.conversation_id)?,
+                &request.agreed_recipient,
+            )
+            .await?;
             ok(SuggestRepliesResponse { replies, skipped_messages, ..Default::default() })
         })
         .await
@@ -46,9 +60,16 @@ impl AssistService for Chat {
         request: ServiceRequest<'_, TranslateMessageRequest>,
     ) -> ServiceResult<TranslateMessageResponse> {
         handle(async {
-            let (text, source_language, target_language) =
-                Chat::translate_message(self, ctx.user_id()?, parse_id(request.message_id)?, request.target_language)
-                    .await?;
+            let request = request.to_owned_message();
+            let message_id = parse_id(&request.message_id)?;
+            let (text, source_language, target_language) = Chat::translate_message(
+                self,
+                ctx.user_id()?,
+                message_id,
+                &request.target_language,
+                &request.agreed_recipient,
+            )
+            .await?;
             ok(TranslateMessageResponse { text, source_language, target_language, ..Default::default() })
         })
         .await

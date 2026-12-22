@@ -60,9 +60,9 @@ export function AiSettingsScreen() {
       <View className="flex-row items-center gap-2 rounded-2xl border-2 border-ink bg-sky px-4 py-3">
         <Send size={16} color={INK_ON_BRIGHT} />
         <Text testID="ai-recipient" className="flex-1 font-black text-[#17122b]">
-          {data.effectiveProvider === chat.AiProvider.UNSPECIFIED
-            ? t("aiSettings.nowNothing")
-            : t("aiSettings.nowSending", { recipient: data.effectiveRecipient })}
+          {data.recipient
+            ? t("aiSettings.nowSending", { recipient: data.recipient.name })
+            : t("aiSettings.nowNothing")}
         </Text>
       </View>
 

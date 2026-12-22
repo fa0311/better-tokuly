@@ -41,9 +41,9 @@ export function AiSettingsScreen() {
             data-testid="ai-recipient"
           >
             <Send className="size-4 shrink-0" />
-            {data.effectiveProvider === chat.AiProvider.UNSPECIFIED
-              ? t("aiSettings.nowNothing")
-              : t("aiSettings.nowSending", { recipient: data.effectiveRecipient })}
+            {data.recipient
+              ? t("aiSettings.nowSending", { recipient: data.recipient.name })
+              : t("aiSettings.nowNothing")}
           </p>
 
           <section className="rounded-card bg-surface p-2">

@@ -45,6 +45,14 @@ writing assistant and Tokuly Bot.
   - Providers: Anthropic, OpenAI, and an OpenAI-compatible server (LM Studio, Ollama, vLLM). Users pick among the
     enabled ones and may store their own Anthropic or OpenAI key, used only against the operator's base URL and
     model; users never set an address. A user's explicit choice is the only provider their text goes to.
+  - Agreement to the recipient: what the person agrees to is `AssistSettings.recipient`, made by the server from the
+    route their text would take (`Route::recipient`): the provider, the company or host that receives the text, and
+    whether it goes with their own API key. The clients show it, keep it on the device (per account, removed at
+    sign-out) and name it as received in each of the three requests; the server compares it with the route it is
+    about to use and refuses any other, or none, with `AI_RECIPIENT_NOT_AGREED` before anything is sent (a
+    remembered translation included). An `Assistant` cannot be made without that comparison. On the refusal the
+    clients read the settings again and ask (`withAgreement` in `@tokuly/core/chat`); what is sent again without a
+    tap (an edited message under its shown translation) never asks, its place closes instead.
   - Every request goes through `tokuly_core::egress` (public addresses, default ports). The one exception is the
     compatible provider's host when the operator grants `allow_private_host`, recorded in
     `chat.assist.provider_updated`.
@@ -61,6 +69,8 @@ writing assistant and Tokuly Bot.
   minors). In its direct conversation, with the person's leave tool by tool, it reads their own plans through the
   plans domain's read API for assistants (never in a group). It stays silent for bots, an asker who switched it
   off, blocks, suspended bots and read-only conversations, and answers each message once.
+  Its requests name no agreed recipient: a job answers a chat message, and what the person was told
+  (「Tokuly Bot と話す」) is that the text goes to wherever their AI assistant sends.
 
 ## Secret talk
 

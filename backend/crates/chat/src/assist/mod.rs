@@ -9,6 +9,11 @@
 //! text of one message — never names, handles, IDs or attachments. Nothing
 //! is sent unless a user calls one of the three RPCs (or talks to Tokuly Bot).
 //!
+//! Each of the three names the recipient the user agreed to, and an
+//! [`Assistant`] exists only for a route to exactly that one
+//! ([`Assistant::new`]): the route that was compared is the one the text
+//! (retries included) is sent over.
+//!
 //! Other people's messages are only sent when their author allows it
 //! ([`Chat::ai_message_use_allowed`]): suggestions leave the others out,
 //! translation refuses.
@@ -145,8 +150,16 @@ pub(crate) struct Assistant {
 }
 
 impl Assistant {
-    /// Connects a route to its service.
-    fn new(chat: &Chat, route: Route) -> AppResult<Self> {
+    /// Connects a route to its service, for a user who agreed to `agreed`:
+    /// refused when the text would go to any other recipient (or `agreed`
+    /// is empty).
+    fn new(chat: &Chat, route: Route, agreed: &pb::AssistRecipient) -> AppResult<Self> {
+        ensure!(
+            route.recipient() == *agreed,
+            precondition,
+            "AI_RECIPIENT_NOT_AGREED",
+            "the text would go to a recipient you did not agree to; read the settings again and ask"
+        );
         Ok(Self { connected: Connected::new(chat, route) })
     }
 
@@ -316,13 +329,14 @@ fn tidy_suggestions(replies: Vec<String>) -> Vec<String> {
 }
 
 impl Chat {
-    /// The assistant for `user_id`'s requests, or why there is none.
-    async fn assistant_for(&self, user_id: Uuid) -> AppResult<Assistant> {
+    /// The assistant for `user_id`'s requests, who agreed to have their text
+    /// sent to `agreed`, or why there is none.
+    async fn assistant_for(&self, user_id: Uuid, agreed: &pb::AssistRecipient) -> AppResult<Assistant> {
         let instance = self.ai_instance().await?;
         let user = self.ai_user_settings(user_id).await?;
         let own_keys = self.ai_own_keys(user_id).await?;
         let route = settings::route(&instance, &user, &own_keys)?;
-        Assistant::new(self, route)
+        Assistant::new(self, route, agreed)
     }
 
     /// Whether the assistant works for `user_id` (`Capabilities.assist_enabled`).
@@ -349,8 +363,9 @@ impl Chat {
         user_id: Uuid,
         text: &str,
         tone: Option<pb::RewriteTone>,
+        agreed: &pb::AssistRecipient,
     ) -> AppResult<String> {
-        let assistant = self.assistant_for(user_id).await?;
+        let assistant = self.assistant_for(user_id, agreed).await?;
         let text = text.trim();
         ensure!(!text.is_empty(), invalid, "TEXT_EMPTY", "there is nothing to rewrite");
         ensure!(
@@ -379,10 +394,15 @@ impl Chat {
     /// replies and how many messages were left out because their authors do
     /// not allow AI use. Sends the text of the other messages to the AI
     /// service.
-    pub(crate) async fn suggest_replies(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<(Vec<String>, i32)> {
+    pub(crate) async fn suggest_replies(
+        &self,
+        user_id: Uuid,
+        conversation_id: Uuid,
+        agreed: &pb::AssistRecipient,
+    ) -> AppResult<(Vec<String>, i32)> {
         let access = self.access(user_id, conversation_id).await?;
         crate::access::ensure_not_secret(&access.conv)?;
-        let assistant = self.assistant_for(user_id).await?;
+        let assistant = self.assistant_for(user_id, agreed).await?;
         let mut recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {MSG} FROM chat_messages x
              WHERE x.conversation_id = $1 AND x.seq > $2 AND x.deleted_at IS NULL AND x.sender_id IS NOT NULL
@@ -439,10 +459,11 @@ impl Chat {
         user_id: Uuid,
         message_id: Uuid,
         target_language: &str,
+        agreed: &pb::AssistRecipient,
     ) -> AppResult<(String, String, String)> {
         let (access, row) = self.message_access(user_id, message_id).await?;
         crate::access::ensure_not_secret(&access.conv)?;
-        let assistant = self.assistant_for(user_id).await?;
+        let assistant = self.assistant_for(user_id, agreed).await?;
         ensure!(
             !row.is_deleted() && !row.text.trim().is_empty(),
             precondition,

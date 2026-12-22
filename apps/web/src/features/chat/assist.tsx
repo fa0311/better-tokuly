@@ -1,92 +1,70 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import { consentStorageKey, REWRITE_TONES } from "@tokuly/core/chat";
+import { agreementPoints, isNotAgreed, REWRITE_TONES } from "@tokuly/core/chat";
 import { Languages, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { create } from "zustand";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { useAssistSettings } from "./ai-settings";
 import { assistClient } from "./api";
+import { answerQuestion, resendAgreed, sendAgreed, useAssist } from "./assist-agreement";
 import { errorMessage } from "./errors";
 
 /**
  * The AI writing assistant: rewrite the draft in another tone, suggest
  * replies, translate a message. Every use sends text to an outside AI
  * service, so nothing is sent before the person has been told which one and
- * agreed (once per browser and service: choosing another asks again), and
- * never without them asking for it.
+ * agreed (once per account and recipient in this browser;
+ * `./assist-agreement`), and never without them asking for it.
  */
 
-function hasConsent(): boolean {
-  const key = useAssist.getState().consentKey;
-  if (!key) return false;
+/**
+ * A request whose answer has a place of its own on screen (`show`): the
+ * place goes again when nothing was sent for want of an agreement.
+ */
+async function shownWhile<T>(show: (on: boolean) => void, request: () => Promise<T>): Promise<T> {
+  show(true);
   try {
-    return window.localStorage.getItem(key) === "1";
-  } catch {
-    return false;
+    return await request();
+  } catch (error) {
+    if (isNotAgreed(error)) show(false);
+    throw error;
   }
 }
 
-interface AssistStore {
-  /** Where the agreement for the current recipient is remembered (kept here by `<AssistConsent>`). */
-  consentKey: string;
-  /** What the person asked for before agreeing; runs once they do. */
-  waiting: (() => void) | null;
-  /** Messages whose translation is shown. */
-  translated: Record<string, true>;
-  /** Conversations for which reply ideas were asked: conversation → the message count they were asked at. */
-  suggesting: Record<string, string>;
+/** Closes the place of an answer that was not asked for again: its recipient was not agreed to. */
+function useCloseNotAgreed(error: unknown, close: () => void): boolean {
+  const notAgreed = isNotAgreed(error);
+  useEffect(() => {
+    if (notAgreed) close();
+  }, [notAgreed]);
+  return notAgreed;
 }
 
-const useAssist = create<AssistStore>(() => ({
-  consentKey: "",
-  waiting: null,
-  translated: {},
-  suggesting: {},
-}));
-
-/** Runs `action` if the person agreed to the assistant's terms, asking them first otherwise. */
-export function withAssistConsent(action: () => void): void {
-  if (hasConsent()) action();
-  else useAssist.setState({ waiting: action });
-}
-
-/** The one-time explanation of what the assistant sends where. Render once per screen that offers it. */
+/** The question what the assistant sends where. Render once per screen that offers it. */
 export function AssistConsent() {
   const { t } = useTranslation("chat");
-  const waiting = useAssist((state) => state.waiting);
-  // Loaded here so that the question can name who receives the text.
-  const settings = useAssistSettings();
-  const recipient = settings.data?.effectiveRecipient ?? "";
-  const consentKey = consentStorageKey(settings.data);
-  useEffect(() => useAssist.setState({ consentKey }), [consentKey]);
+  const question = useAssist((state) => state.question);
+  // Left without an answer: no. That includes one asked after its own screen had gone.
+  useEffect(() => {
+    answerQuestion(false);
+    return () => answerQuestion(false);
+  }, []);
   return (
     <ConfirmDialog
-      open={waiting !== null && Boolean(consentKey)}
-      onOpenChange={(open) => !open && useAssist.setState({ waiting: null })}
+      open={question !== null}
+      onOpenChange={(open) => !open && answerQuestion(false)}
       title={t("assist.consent.title")}
-      description={t("assist.consent.lead", { recipient })}
+      description={t("assist.consent.lead", { recipient: question?.recipient.name ?? "" })}
       confirmLabel={t("assist.consent.agree")}
-      onConfirm={() => {
-        try {
-          window.localStorage.setItem(consentKey, "1");
-        } catch {
-          // Without storage the question simply comes again next time.
-        }
-        useAssist.setState({ waiting: null });
-        waiting?.();
-      }}
+      onConfirm={() => answerQuestion(true)}
     >
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-ink-soft">
-        <li>{t("assist.consent.rewrite")}</li>
-        <li>{t("assist.consent.suggest")}</li>
-        <li>{t("assist.consent.translate")}</li>
+        {question && agreementPoints(question.recipient).map((key) => <li key={key}>{t(key)}</li>)}
       </ul>
     </ConfirmDialog>
   );
@@ -94,25 +72,59 @@ export function AssistConsent() {
 
 // ───────────────────────────── Translate ─────────────────────────────
 
+function showTranslation(messageId: string, on: boolean): void {
+  useAssist.setState((state) => {
+    const { [messageId]: _hidden, ...translated } = state.translated;
+    return { translated: on ? { ...translated, [messageId]: true } : translated };
+  });
+}
+
+const translationQuery = (message: chat.Message, language: string) => ({
+  queryKey: ["chat", "translation", message.id, language, message.text],
+  staleTime: Number.POSITIVE_INFINITY,
+  retry: false,
+});
+
+const translate =
+  (message: chat.Message, targetLanguage: string) => (agreedRecipient: chat.AssistRecipient) =>
+    assistClient().translateMessage({ messageId: message.id, targetLanguage, agreedRecipient });
+
 /** Shows (or hides again) the translation of a message. */
-export function toggleTranslation(messageId: string): void {
-  if (useAssist.getState().translated[messageId]) {
-    useAssist.setState((state) => {
-      const { [messageId]: _hidden, ...translated } = state.translated;
-      return { translated };
+export function useToggleTranslation(): (message: chat.Message) => void {
+  const queryClient = useQueryClient();
+  const { i18n } = useTranslation("chat");
+  const isShown = (id: string) => Boolean(useAssist.getState().translated[id]);
+  return (message) => {
+    if (isShown(message.id)) {
+      showTranslation(message.id, false);
+      return;
+    }
+    sendAgreed(queryClient, (agreed) =>
+      shownWhile(
+        (on) => showTranslation(message.id, on),
+        () =>
+          queryClient.fetchQuery({
+            ...translationQuery(message, i18n.language),
+            queryFn: () => translate(message, i18n.language)(agreed),
+          }),
+      ),
+    ).catch((error) => {
+      // A translation on screen says itself what went wrong with it.
+      if (!isShown(message.id)) toast.error(errorMessage(error));
     });
-  } else {
-    withAssistConsent(() =>
-      useAssist.setState((state) => ({ translated: { ...state.translated, [messageId]: true } })),
-    );
-  }
+  };
 }
 
 export function useIsTranslated(messageId: string): boolean {
   return useAssist((state) => Boolean(state.translated[messageId]));
 }
 
-/** The translation of a message, under its bubble, once the person asked for it. */
+/**
+ * The translation of a message, under its bubble, once the person asked for
+ * it. The message goes out again by itself when it was edited, or comes back
+ * on screen after a while: only to a recipient the person agreed to, else
+ * the translation goes and the next tap asks.
+ */
 export function TranslationBlock({
   message,
   tone,
@@ -121,16 +133,16 @@ export function TranslationBlock({
   tone: "own" | "other";
 }) {
   const { t, i18n } = useTranslation("chat");
+  const queryClient = useQueryClient();
   const shown = useIsTranslated(message.id);
   const translation = useQuery({
-    queryKey: ["chat", "translation", message.id, i18n.language, message.text],
-    queryFn: () =>
-      assistClient().translateMessage({ messageId: message.id, targetLanguage: i18n.language }),
+    ...translationQuery(message, i18n.language),
+    queryFn: () => resendAgreed(queryClient, translate(message, i18n.language)),
     enabled: shown,
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
   });
-  if (!shown) return null;
+  const hide = () => showTranslation(message.id, false);
+  const notAgreed = useCloseNotAgreed(translation.error, hide);
+  if (!shown || notAgreed) return null;
   return (
     <div
       className={cn(
@@ -150,7 +162,7 @@ export function TranslationBlock({
         <button
           type="button"
           aria-label={t("assist.hideTranslation")}
-          onClick={() => toggleTranslation(message.id)}
+          onClick={hide}
           className="ml-auto grid size-5 place-items-center rounded-full text-ink-faint hover:bg-surface-2"
         >
           <X className="size-3.5" />
@@ -177,6 +189,25 @@ function languageName(tag: string, displayIn: string): string {
 
 // ───────────────────────────── Rewrite and suggest ─────────────────────────────
 
+/** Opens the reply ideas asked for at `askedAt`; undefined closes them. */
+function showSuggestions(conversationId: string, askedAt: string | undefined): void {
+  useAssist.setState((state) => {
+    const { [conversationId]: _closed, ...suggesting } = state.suggesting;
+    return {
+      suggesting: askedAt === undefined ? suggesting : { ...suggesting, [conversationId]: askedAt },
+    };
+  });
+}
+
+const suggestionsQuery = (conversationId: string, askedAt: string | undefined) => ({
+  queryKey: ["chat", "suggestions", conversationId, askedAt],
+  staleTime: Number.POSITIVE_INFINITY,
+  retry: false,
+});
+
+const suggestReplies = (conversationId: string) => (agreedRecipient: chat.AssistRecipient) =>
+  assistClient().suggestReplies({ conversationId, agreedRecipient });
+
 /**
  * The ✨ button of the composer: rewrites what is typed in a chosen tone
  * (handing the result to `onRewritten`, which can be undone), or asks for
@@ -194,24 +225,36 @@ export function AssistButton({
   onRewritten(text: string, original: string): void;
 }) {
   const { t } = useTranslation("chat");
+  const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const text = draft.trim();
 
-  const rewrite = (tone: chat.RewriteTone) =>
-    withAssistConsent(() => {
-      setBusy(true);
-      assistClient()
-        .rewriteDraft({ text, tone })
-        .then((response) => onRewritten(response.text, draft))
-        .catch((error) => toast.error(errorMessage(error)))
-        .finally(() => setBusy(false));
+  const rewrite = (tone: chat.RewriteTone) => {
+    setBusy(true);
+    sendAgreed(queryClient, (agreedRecipient) =>
+      assistClient().rewriteDraft({ text, tone, agreedRecipient }),
+    )
+      .then((response) => response && onRewritten(response.text, draft))
+      .catch((error) => toast.error(errorMessage(error)))
+      .finally(() => setBusy(false));
+  };
+  const suggest = () => {
+    const askedAt = String(lastSeq);
+    sendAgreed(queryClient, (agreed) =>
+      shownWhile(
+        (on) => showSuggestions(conversationId, on ? askedAt : undefined),
+        () =>
+          queryClient.fetchQuery({
+            ...suggestionsQuery(conversationId, askedAt),
+            queryFn: () => suggestReplies(conversationId)(agreed),
+          }),
+      ),
+    ).catch((error) => {
+      // The ideas' own line says what went wrong with them.
+      if (useAssist.getState().suggesting[conversationId] === undefined)
+        toast.error(errorMessage(error));
     });
-  const suggest = () =>
-    withAssistConsent(() =>
-      useAssist.setState((state) => ({
-        suggesting: { ...state.suggesting, [conversationId]: String(lastSeq) },
-      })),
-    );
+  };
 
   const actions: MenuAction[] = text
     ? REWRITE_TONES.map(({ tone, key }) => ({
@@ -249,19 +292,16 @@ export function SuggestedReplies({
 }) {
   const { t } = useTranslation("chat");
   const askedAt = useAssist((state) => state.suggesting[conversationId]);
-  const close = () =>
-    useAssist.setState((state) => {
-      const { [conversationId]: _closed, ...suggesting } = state.suggesting;
-      return { suggesting };
-    });
+  const queryClient = useQueryClient();
+  const close = () => showSuggestions(conversationId, undefined);
   const replies = useQuery({
-    queryKey: ["chat", "suggestions", conversationId, askedAt],
-    queryFn: () => assistClient().suggestReplies({ conversationId }),
+    ...suggestionsQuery(conversationId, askedAt),
+    // Asked again by itself when the conversation is opened after a while.
+    queryFn: () => resendAgreed(queryClient, suggestReplies(conversationId)),
     enabled: askedAt !== undefined,
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
   });
-  if (askedAt === undefined) return null;
+  const notAgreed = useCloseNotAgreed(replies.error, close);
+  if (askedAt === undefined || notAgreed) return null;
   return (
     <div className="flex items-center gap-2 px-3 pb-2" data-testid="suggested-replies">
       <Sparkles className="size-4 shrink-0 text-brand" />
