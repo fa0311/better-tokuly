@@ -143,7 +143,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   /** Uploads ready-made files one after another and adds what made it to the pack. */
   const addFiles = async (files: File[]) => {
     if (!summary || files.length === 0) return;
-    const { room } = packState(pack!, profile.data);
+    const { room } = packState(pack!, profile.data, kept);
     const accepted = files.slice(0, room);
     if (accepted.length < files.length) toast(t("studio.pack.tooMany", { count: room }));
     if (accepted.length === 0) return;
@@ -201,7 +201,11 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     );
   }
 
-  const { inReview, live, canAdd, max, room, coverId, allPending } = packState(pack, profile.data);
+  const { inReview, live, fixed, editable, canAdd, max, room, coverId, allPending } = packState(
+    pack,
+    profile.data,
+    kept,
+  );
   const full = room === 0;
   const editing = pack.stamps.find((item) => item.stampRef?.id === editingStamp);
 
@@ -291,7 +295,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
               size="sm"
               className="self-start"
               icon={<Pencil className="size-4" />}
-              disabled={inReview}
+              disabled={!editable}
               onClick={() => setEditingListing(true)}
             >
               {t("studio.pack.editListing")}
@@ -336,11 +340,13 @@ export function StudioPackScreen({ packId }: { packId: string }) {
             <p className="mb-2 px-1 text-xs leading-relaxed text-ink-faint">
               {inReview
                 ? t("studio.pack.lockedInReview")
-                : live && !canAdd
-                  ? t("studio.pack.lockedLive")
-                  : pack.stamps.length > 1
-                    ? t("studio.pack.stampsHint")
-                    : t("studio.pack.filesHint")}
+                : fixed
+                  ? t("studio.pack.lockedKept")
+                  : live && !canAdd
+                    ? t("studio.pack.lockedLive")
+                    : pack.stamps.length > 1
+                      ? t("studio.pack.stampsHint")
+                      : t("studio.pack.filesHint")}
             </p>
 
             {pack.stamps.length === 0 ? (
@@ -355,7 +361,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
                 getKey={(item) => item.stampRef?.id ?? ""}
                 onReorder={(ordered) => reorder.mutate(ordered)}
                 grab="press"
-                disabled={inReview}
+                disabled={!editable}
                 className="sticker grid grid-cols-4 gap-1 rounded-card bg-surface p-2 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8"
               >
                 {(item, { grip, dragging }) => (
@@ -420,6 +426,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
           key={editingStamp}
           item={editing}
           locked={inReview}
+          fixed={fixed}
           isCover={editing.stampRef?.id === coverId}
           allPending={allPending}
           packId={summary.id}
@@ -482,7 +489,7 @@ function StatusPanel({
   const { t, i18n } = useTranslation("stamps");
   const summary = pack.summary!;
   const review = pack.review;
-  const { status, declined, submittable, pendingStamps } = packState(pack, undefined);
+  const { status, declined, submittable, pendingStamps } = packState(pack, undefined, kept);
   const submitted = toDate(review?.submittedAt);
   // On coloured panels the secondary text takes the panel's ink instead of the theme's soft ink.
   const coloured = status === stamp.PackStatus.IN_REVIEW || status === stamp.PackStatus.PUBLISHED;
@@ -592,6 +599,7 @@ function StatusPanel({
 function StampEditor({
   item,
   locked,
+  fixed,
   isCover,
   allPending,
   packId,
@@ -603,6 +611,8 @@ function StampEditor({
   allPending: boolean;
   /** The pack is in review: nothing can be changed. */
   locked: boolean;
+  /** Published by someone the store takes nothing from: the stamp can only be taken out. */
+  fixed: boolean;
   isCover: boolean;
   packId: string;
   onClose(): void;
@@ -671,9 +681,9 @@ function StampEditor({
                 {t("studio.pack.stampPending")}
               </p>
             )}
-            {locked ? (
+            {locked || fixed ? (
               <p className="text-center text-sm font-bold text-ink-soft">
-                {t("studio.pack.lockedInReview")}
+                {t(locked ? "studio.pack.lockedInReview" : "studio.pack.lockedKept")}
               </p>
             ) : (
               <StampMetaFields form={form} />
@@ -681,16 +691,18 @@ function StampEditor({
             {!locked && (
               <div className="flex flex-wrap justify-between gap-2">
                 <div className="flex gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<Crown className="size-4" />}
-                    disabled={isCover}
-                    loading={cover.isPending}
-                    onClick={() => cover.mutate()}
-                  >
-                    {isCover ? t("studio.pack.isCover") : t("studio.pack.setCover")}
-                  </Button>
+                  {!fixed && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Crown className="size-4" />}
+                      disabled={isCover}
+                      loading={cover.isPending}
+                      onClick={() => cover.mutate()}
+                    >
+                      {isCover ? t("studio.pack.isCover") : t("studio.pack.setCover")}
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -701,7 +713,7 @@ function StampEditor({
                     {t("studio.pack.removeStamp")}
                   </Button>
                 </div>
-                <form.SubmitButton>{t("common:actions.save")}</form.SubmitButton>
+                {!fixed && <form.SubmitButton>{t("common:actions.save")}</form.SubmitButton>}
               </div>
             )}
           </form.Form>

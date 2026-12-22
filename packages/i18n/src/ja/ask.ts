@@ -205,6 +205,7 @@ export default {
       friendsHint: "ともだちだけに見えるよ",
       private: "ひみつ",
       privateHint: "質問した人だけに届くよ",
+      limited: "16歳になるまでと、誕生日を入れていないあいだは「みんな」をえらべないよ",
     },
     edited: "編集済み",
     badge: { friends: "ともだち限定", private: "ひみつの回答" },

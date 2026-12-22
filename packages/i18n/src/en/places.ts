@@ -123,6 +123,7 @@ export default {
     radiusHint: "Staying inside this circle for a while counts as a visit",
     visibility: "Who can see it",
     visibilityFixed: "Home, school and work are always “only me”. Friends only see a badge",
+    visibilityLimited: "“Everyone” opens up at 18, once your birthday is set",
     category: "Category",
     photo: "Photo",
     photoAdd: "Choose a photo",

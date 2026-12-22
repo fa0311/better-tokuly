@@ -1,6 +1,6 @@
 import { common, geo } from "@tokuly/api";
 import { distanceMeters } from "../format";
-import { LABELS, type LatLng, labelMeta, toLatLng } from "./model";
+import { LABELS, type LatLng, labelMeta, placeVisibilities, toLatLng } from "./model";
 
 /**
  * Making and changing a place, as every app's editor holds it: the form,
@@ -98,6 +98,18 @@ export function withLabel(form: PlaceForm, label: geo.PlaceLabel): PlaceForm {
 export const fixedPrivate = (form: PlaceForm): boolean => form.label !== geo.PlaceLabel.CUSTOM;
 
 export const placeFormValid = (form: PlaceForm): boolean => form.name.trim() !== "";
+
+/**
+ * The audience the form shows: a place kept public from before counts as shared with friends for
+ * someone under 18, which is what it reaches and what a save stores.
+ */
+export const shownVisibility = (
+  form: PlaceForm,
+  me: { minor: boolean } | null | undefined,
+): common.Visibility =>
+  placeVisibilities(me).some(({ value }) => value === form.visibility)
+    ? form.visibility
+    : common.Visibility.FRIENDS;
 
 /** What the form sends, to create a place or (with `placeId`) to change one. */
 export function placeRequest(form: PlaceForm) {

@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { submissionClient, useEmojiDetail } from "./api";
 import { syncCatalog } from "./catalog";
 import { draftReady, EMPTY_DRAFT, type EmojiDraft, EmojiForm } from "./emoji-form";
@@ -21,8 +22,25 @@ export function useSubmitterProfile() {
   });
 }
 
+/** Under 16 the catalogue takes no emoji (`PUBLISHING_NOT_ALLOWED`): said instead of a form that would be refused. */
+function KeptFromCatalog({ title, back }: { title: string; back: string }) {
+  const { t } = useTranslation("emoji");
+  return (
+    <Page title={title} back={back}>
+      <EmptyState emoji="🎂" title={t("submit.keptTitle")} body={t("submit.keptBody")} />
+    </Page>
+  );
+}
+
 /** "Make an emoji": upload a picture, name it, describe it, send it to the moderators. */
 export function SubmitScreen() {
+  const { t } = useTranslation("emoji");
+  if (useMe()?.publicPostingLimited)
+    return <KeptFromCatalog title={t("submit.title")} back="/emoji" />;
+  return <SubmitForm />;
+}
+
+function SubmitForm() {
   const { t } = useTranslation("emoji");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -124,6 +142,7 @@ export function EditSubmissionScreen({ emojiId }: { emojiId: string }) {
   const { t } = useTranslation("emoji");
   const detail = useEmojiDetail(emojiId);
   const data = detail.data;
+  const limited = useMe()?.publicPostingLimited;
   if (detail.isPending) {
     return (
       <Page title={t("submissions.editTitle")} back="/emoji/submissions">
@@ -142,6 +161,9 @@ export function EditSubmissionScreen({ emojiId }: { emojiId: string }) {
       </Page>
     );
   }
+  // Saving a declined one submits it again.
+  if (limited && data.state === emojiApi.EmojiState.REJECTED)
+    return <KeptFromCatalog title={t("submissions.editTitle")} back="/emoji/submissions" />;
   return <EditForm detail={data} />;
 }
 

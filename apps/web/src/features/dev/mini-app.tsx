@@ -13,6 +13,7 @@ import { ShareToChat } from "#/features/chat";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { dev, localized, miniAppClient } from "./api";
 import { ImageField } from "./image-field";
 import { Fact, Notice, Section, When } from "./parts";
@@ -124,6 +125,8 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
     onError,
   });
 
+  // Under 16 the store takes no mini app: it says so instead of offering what would be refused.
+  const limited = useMe()?.publicPostingLimited ?? false;
   const state = review?.state ?? dev.MiniAppReviewState.DRAFT;
   const live = review?.live;
   const liveOrigin = live ? new URL(live.launchUrl).origin : "";
@@ -239,12 +242,14 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
             </label>
           ))}
         </fieldset>
-        <p className="px-1 text-xs leading-relaxed text-ink-faint">{t("miniApp.reviewHint")}</p>
+        <p className="px-1 text-xs leading-relaxed text-ink-faint">
+          {t(limited ? "miniApp.keptFromStore" : "miniApp.reviewHint")}
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" loading={save.isPending} disabled={!ready}>
             {t("miniApp.save")}
           </Button>
-          {review && state === dev.MiniAppReviewState.DRAFT && (
+          {review && !limited && state === dev.MiniAppReviewState.DRAFT && (
             <Button
               type="button"
               variant="secondary"

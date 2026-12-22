@@ -142,6 +142,9 @@ export default {
     rules: "Only pictures you made yourself, or ones you know you may use.",
     sent: "Submitted! Hang tight for the review",
     added: "{{code}} is live!",
+    keptTitle: "Making emoji starts at 16!",
+    keptBody:
+      "Emoji everyone uses show who made them, so you can't submit any until you turn 16, or while no birthday is set.",
     fullTitle: "Your review queue is full!",
     fullBody: "Up to {{max}} emoji can wait at once. Wait for a review, or withdraw one.",
   },

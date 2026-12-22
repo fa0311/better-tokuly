@@ -9,6 +9,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { Sheet } from "#/components/sheet";
+import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
 import { Thumbnail } from "../video-card";
@@ -37,7 +38,10 @@ export function StartPartySheet({
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [allowGuests, setAllowGuests] = useState(true);
+  // Under 16 a host lets no guests in, so there is nothing to choose.
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const [guests, setGuests] = useState(true);
+  const allowGuests = guests && !limited;
   const [starting, setStarting] = useState(false);
 
   const start = async () => {
@@ -78,16 +82,22 @@ export function StartPartySheet({
             {summary.title}
           </Text>
         </View>
-        <View className="overflow-hidden rounded-card bg-surface-2">
-          <SwitchRow
-            testID="party-start-guests"
-            label={t("party.allowGuests")}
-            hint={t("party.allowGuestsHint")}
-            value={allowGuests}
-            disabled={starting}
-            onChange={setAllowGuests}
-          />
-        </View>
+        {limited ? (
+          <Text testID="party-start-limited" className="text-xs text-ink-soft">
+            {t("party.guestsLimited")}
+          </Text>
+        ) : (
+          <View className="overflow-hidden rounded-card bg-surface-2">
+            <SwitchRow
+              testID="party-start-guests"
+              label={t("party.allowGuests")}
+              hint={t("party.allowGuestsHint")}
+              value={allowGuests}
+              disabled={starting}
+              onChange={setGuests}
+            />
+          </View>
+        )}
         <View className="flex-row justify-end gap-2">
           <Button testID="party-start-cancel" variant="ghost" disabled={starting} onPress={onClose}>
             {t("actions.cancel")}

@@ -11,6 +11,7 @@ import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import { syncCatalog } from "./catalog";
@@ -43,8 +44,22 @@ function useDraft(initial: EmojiDraft) {
   };
 }
 
+/** Under 16 the catalogue takes no emoji (`PUBLISHING_NOT_ALLOWED`): said instead of a form that would be refused. */
+function KeptFromCatalog() {
+  const { t } = useTranslation(NS);
+  return (
+    <Page testID="emoji-kept">
+      <EmptyState emoji="🎂" title={t("submit.keptTitle")} body={t("submit.keptBody")} />
+    </Page>
+  );
+}
+
 /** `/emoji/new-emoji`: a picture, its name and words, sent to the moderators. */
 export function SubmitScreen() {
+  return useMe()?.publicPostingLimited ? <KeptFromCatalog /> : <SubmitForm />;
+}
+
+function SubmitForm() {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const profile = useSubmitterProfile();
@@ -136,6 +151,7 @@ export function SubmitScreen() {
 export function EditSubmissionScreen({ emojiId }: { emojiId: string }) {
   const { t } = useTranslation(NS);
   const detail = useEmojiDetail(emojiId);
+  const limited = useMe()?.publicPostingLimited;
   if (detail.isPending) return <Spinner />;
   if (detail.isLoadingError && !notThere(detail.error))
     return <LoadFailed error={detail.error} namespace={NS} retry={() => void detail.refetch()} />;
@@ -149,6 +165,8 @@ export function EditSubmissionScreen({ emojiId }: { emojiId: string }) {
         />
       </Page>
     );
+  // Saving a declined one submits it again.
+  if (limited && detail.data.state === emoji.EmojiState.REJECTED) return <KeptFromCatalog />;
   return <EditForm detail={detail.data} current={detail.data.emoji} />;
 }
 

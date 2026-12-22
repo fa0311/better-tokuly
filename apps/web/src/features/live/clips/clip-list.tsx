@@ -75,9 +75,11 @@ export function ClipCard({ clip, className }: { clip: live.Clip; className?: str
         <span className="line-clamp-2 text-sm leading-snug font-black group-hover:text-brand-strong">
           <EmojiText text={clip.title} />
         </span>
-        <span className="block truncate text-xs font-bold text-ink-faint">
-          {t("clip.by", { name: nameOf({ user: clip.creator }) })}
-        </span>
+        {clip.creator && (
+          <span className="block truncate text-xs font-bold text-ink-faint">
+            {t("clip.by", { name: nameOf({ user: clip.creator }) })}
+          </span>
+        )}
       </span>
     </Link>
   );

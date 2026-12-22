@@ -36,6 +36,7 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { CaptionLayer, CaptionsButton, useCaptions } from "../captions";
@@ -103,6 +104,7 @@ export function PartyRoomView({
       alertError(error);
     }
   };
+  const limited = useMe()?.publicPostingLimited ?? false;
   const setGuests = async (allowGuests: boolean) => {
     try {
       await room.client.updateParty({ partyId: party.id, allowGuests });
@@ -119,7 +121,8 @@ export function PartyRoomView({
     );
 
   const actions: SheetAction[] = [
-    ...(isHost
+    // Under 16 a host can only turn guests off.
+    ...(isHost && (party.allowGuests || !limited)
       ? [
           {
             key: "guests",

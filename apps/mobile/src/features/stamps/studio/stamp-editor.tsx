@@ -27,6 +27,7 @@ export function StampEditor({
   packId,
   openAs,
   locked,
+  fixed,
   isCover,
   allPending,
   onClose,
@@ -37,6 +38,8 @@ export function StampEditor({
   openAs: string;
   /** The pack is in review: nothing can be changed. */
   locked: boolean;
+  /** Published by someone the store takes nothing from: the stamp can only be taken out. */
+  fixed: boolean;
   isCover: boolean;
   /** Every stamp of the pack awaits review, so saying it of this one tells nothing. */
   allPending: boolean;
@@ -151,11 +154,12 @@ export function StampEditor({
             {t("studio.pack.stampPending")}
           </Text>
         )}
-        {locked ? (
+        {(locked || fixed) && (
           <Text className="pb-4 text-center text-sm font-bold text-ink-soft">
-            {t("studio.pack.lockedInReview")}
+            {t(locked ? "studio.pack.lockedInReview" : "studio.pack.lockedKept")}
           </Text>
-        ) : (
+        )}
+        {!locked && !fixed && (
           <>
             <TextField {...field("name")} placeholder={t("meta.namePlaceholder")} />
             <TextField {...field("emoji")} placeholder="😆" maxLength={16} />
@@ -166,7 +170,11 @@ export function StampEditor({
               autoCapitalize="none"
               hint={t("meta.hint")}
             />
-            <View className="flex-row flex-wrap justify-center gap-2">
+          </>
+        )}
+        {!locked && (
+          <View className="flex-row flex-wrap justify-center gap-2">
+            {!fixed && (
               <Button
                 testID="stamp-cover"
                 size="sm"
@@ -178,29 +186,31 @@ export function StampEditor({
               >
                 {t(isCover ? "studio.pack.isCover" : "studio.pack.setCover")}
               </Button>
-              <Button
-                testID="stamp-remove"
-                size="sm"
-                variant="ghost"
-                tint="danger"
-                icon={<Trash2 size={16} color={colors.danger} />}
-                disabled={busy}
-                loading={remove.isPending}
-                onPress={askRemove}
-              >
-                {t("studio.pack.removeStamp")}
-              </Button>
-            </View>
+            )}
             <Button
-              testID="stamp-save"
-              block
-              disabled={wrong || busy}
-              loading={save.isPending}
-              onPress={() => save.mutate()}
+              testID="stamp-remove"
+              size="sm"
+              variant="ghost"
+              tint="danger"
+              icon={<Trash2 size={16} color={colors.danger} />}
+              disabled={busy}
+              loading={remove.isPending}
+              onPress={askRemove}
             >
-              {t("common:actions.save")}
+              {t("studio.pack.removeStamp")}
             </Button>
-          </>
+          </View>
+        )}
+        {!locked && !fixed && (
+          <Button
+            testID="stamp-save"
+            block
+            disabled={wrong || busy}
+            loading={save.isPending}
+            onPress={() => save.mutate()}
+          >
+            {t("common:actions.save")}
+          </Button>
         )}
       </ScrollView>
     </Sheet>

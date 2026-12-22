@@ -12,6 +12,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { emojiClient } from "./api";
 import { type BrowseSearch, SORTS, type Sort, validateBrowseSearch } from "./browse-search";
 import { useCatalog } from "./catalog";
@@ -53,6 +54,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
     return () => clearTimeout(timer);
   }, [typed, query, navigate]);
 
+  const limited = useMe()?.publicPostingLimited;
   const inCategory = (entry: CatalogEmoji) => category === undefined || entry.category === category;
   const uncategorized = catalog.emojis.some((entry) => !entry.category);
 
@@ -69,13 +71,15 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
           <HeaderLink to="/emoji/submissions" label={t("submissions.title")}>
             <ClipboardList className="size-5" />
           </HeaderLink>
-          <Link
-            to="/emoji/new-emoji"
-            className="pressable sticker inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
-          >
-            <Plus className="size-4" />
-            {t("submit.action")}
-          </Link>
+          {!limited && (
+            <Link
+              to="/emoji/new-emoji"
+              className="pressable sticker inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
+            >
+              <Plus className="size-4" />
+              {t("submit.action")}
+            </Link>
+          )}
         </>
       }
     >
@@ -209,6 +213,7 @@ function CatalogResults({
   categories: string[];
 }) {
   const { t } = useTranslation("emoji");
+  const limited = useMe()?.publicPostingLimited;
   if (emojis.length === 0) {
     return (
       <EmptyState
@@ -216,12 +221,14 @@ function CatalogResults({
         title={t("browse.empty")}
         body={t("browse.emptyBody")}
         action={
-          <Link
-            to="/emoji/new-emoji"
-            className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-          >
-            {t("submit.action")}
-          </Link>
+          !limited && (
+            <Link
+              to="/emoji/new-emoji"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("submit.action")}
+            </Link>
+          )
         }
       />
     );

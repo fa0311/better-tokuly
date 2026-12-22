@@ -34,17 +34,31 @@ describe("what a creator keeps of a sale", () => {
 describe("what a pack allows", () => {
   it("adds to a published pack only without review", () => {
     const profile = { trusted: false, maxStampsPerPack: 40 };
-    expect(packState(pack(PackStatus.DRAFT), profile).canAdd).toBe(true);
-    expect(packState(pack(PackStatus.PUBLISHED), profile).canAdd).toBe(false);
-    expect(packState(pack(PackStatus.PUBLISHED, { official: true }), profile).canAdd).toBe(true);
-    expect(packState(pack(PackStatus.PUBLISHED), { ...profile, trusted: true }).canAdd).toBe(true);
-    expect(packState(pack(PackStatus.IN_REVIEW), { ...profile, trusted: true }).canAdd).toBe(false);
-    expect(packState(pack(PackStatus.DRAFT), profile).room).toBe(37);
+    expect(packState(pack(PackStatus.DRAFT), profile, false).canAdd).toBe(true);
+    expect(packState(pack(PackStatus.PUBLISHED), profile, false).canAdd).toBe(false);
+    expect(packState(pack(PackStatus.PUBLISHED, { official: true }), profile, false).canAdd).toBe(
+      true,
+    );
+    expect(packState(pack(PackStatus.PUBLISHED), { ...profile, trusted: true }, false).canAdd).toBe(
+      true,
+    );
+    expect(packState(pack(PackStatus.IN_REVIEW), { ...profile, trusted: true }, false).canAdd).toBe(
+      false,
+    );
+    expect(packState(pack(PackStatus.DRAFT), profile, false).room).toBe(37);
+  });
+
+  it("leaves a published pack as it is while the store takes nothing from its creator", () => {
+    const profile = { trusted: true, maxStampsPerPack: 40 };
+    const published = packState(pack(PackStatus.PUBLISHED), profile, true);
+    expect(published).toMatchObject({ fixed: true, editable: false, canAdd: false });
+    const draft = packState(pack(PackStatus.DRAFT), profile, true);
+    expect(draft).toMatchObject({ fixed: false, editable: true, canAdd: true });
   });
 
   it("submits a draft and one that was declined or taken down", () => {
     const submittable = (status: stamp.PackStatus) =>
-      packState(pack(status), undefined).submittable;
+      packState(pack(status), undefined, false).submittable;
     expect([PackStatus.DRAFT, PackStatus.REJECTED, PackStatus.REMOVED].every(submittable)).toBe(
       true,
     );
@@ -52,9 +66,15 @@ describe("what a pack allows", () => {
   });
 
   it("counts waiting stamps only beside approved ones", () => {
-    expect(packState(pack(PackStatus.PUBLISHED, { pending: 1 }), undefined).pendingStamps).toBe(1);
-    expect(packState(pack(PackStatus.DRAFT, { pending: 3 }), undefined).pendingStamps).toBe(0);
-    expect(packState(pack(PackStatus.IN_REVIEW, { pending: 1 }), undefined).pendingStamps).toBe(0);
+    expect(
+      packState(pack(PackStatus.PUBLISHED, { pending: 1 }), undefined, false).pendingStamps,
+    ).toBe(1);
+    expect(packState(pack(PackStatus.DRAFT, { pending: 3 }), undefined, false).pendingStamps).toBe(
+      0,
+    );
+    expect(
+      packState(pack(PackStatus.IN_REVIEW, { pending: 1 }), undefined, false).pendingStamps,
+    ).toBe(0);
   });
 });
 

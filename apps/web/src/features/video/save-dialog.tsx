@@ -186,6 +186,7 @@ function NewPlaylistForm({ videoId, onDone }: { videoId: string; onDone(): void 
       />
       <SelectField
         label={t("playlist.form.visibility")}
+        hint={limited ? t("playlist.form.limited") : undefined}
         value={String(visibility)}
         onChange={(value) => setVisibility(Number(value) as common.Visibility)}
         options={playlistVisibilities(limited).map((option) => ({

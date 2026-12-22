@@ -73,7 +73,8 @@ function ClipView({ clip }: { clip: live.Clip }) {
   const me = useMe();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const mine = clip.creator?.id === me?.user?.id;
+  // A clip can come without its creator, and a guest has no ID either.
+  const mine = Boolean(clip.creator && clip.creator.id === me?.user?.id);
   const subject = { type: common.SubjectType.CLIP, id: clip.id };
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(clip.title);

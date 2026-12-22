@@ -25,8 +25,9 @@ import {
   placeFormValid,
   placeKeys,
   placeRequest,
+  placeVisibilities,
   RADIUS,
-  VISIBILITIES,
+  shownVisibility,
   visibilityKey,
   withLabel,
   zoomForRadius,
@@ -47,6 +48,7 @@ import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
+import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -115,6 +117,8 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
   const [uploading, setUploading] = useState(false);
   const set = (change: Partial<PlaceForm>) => setForm((current) => ({ ...current, ...change }));
   const isFixedPrivate = fixedPrivate(form);
+  const me = useMe();
+  const visibilities = placeVisibilities(me);
 
   const area = useQuery({
     queryKey: placeKeys.reverse(form.center, i18n.language),
@@ -270,8 +274,9 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
           <SelectField
             testID="place-visibility"
             label={t("editor.visibility")}
-            value={visibilityKey(form.visibility)}
-            options={VISIBILITIES.map((entry) => ({
+            hint={me?.minor ? t("editor.visibilityLimited") : undefined}
+            value={visibilityKey(shownVisibility(form, me))}
+            options={visibilities.map((entry) => ({
               value: entry.key,
               label: t(`visibility.${entry.key}`),
               hint: t(`visibility.${entry.key}Hint`),
@@ -279,7 +284,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
             onChange={(key) =>
               set({
                 visibility:
-                  VISIBILITIES.find((entry) => entry.key === key)?.value ?? form.visibility,
+                  visibilities.find((entry) => entry.key === key)?.value ?? form.visibility,
               })
             }
           />
