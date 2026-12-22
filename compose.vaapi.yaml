@@ -6,7 +6,7 @@
 #   TOKULY_RENDER_GID=<the group of the render node: stat -c %g /dev/dri/renderD128>
 
 services:
-  worker:
+  media:
     devices:
       - /dev/dri:/dev/dri
     # The render node belongs to the host's `render` group; the server's user joins it by number.

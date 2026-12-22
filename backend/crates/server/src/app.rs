@@ -13,7 +13,7 @@ use tokuly_admin::{Admin, AdminConfig};
 use tokuly_ask::{Ask, AskConfig};
 use tokuly_chat::{Chat, ChatConfig};
 use tokuly_community::{Community, CommunityConfig};
-use tokuly_core::{Core, analytics, auth::auth_middleware, events, validation::RequestChecks};
+use tokuly_core::{Core, analytics, auth::auth_middleware, events, settings::Process, validation::RequestChecks};
 use tokuly_dev::{Dev, DevConfig};
 use tokuly_emoji::{Emoji, EmojiConfig};
 use tokuly_engagement::{Engagement, EngagementConfig};
@@ -290,8 +290,21 @@ pub async fn migrate(core: &Core, domains: &Domains) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Starts every background loop of the worker role.
-pub fn spawn_workers(core: &Core, domains: &Domains) {
+/// Starts what `roles` do in the background. Which jobs a role does is said by
+/// the jobs' kinds (`tokuly_core::jobs::JobKind`), nowhere here.
+pub fn spawn_roles(core: &Core, domains: &Domains, roles: &[Process]) {
+    if roles.contains(&Process::Worker) {
+        spawn_workers(core, domains);
+    }
+    if roles.contains(&Process::Media) {
+        domains.media.find_video_encoder();
+    }
+    core.start_jobs(roles);
+}
+
+/// Starts the outbox relay and every event consumer and timer: what the
+/// worker role does besides its jobs.
+fn spawn_workers(core: &Core, domains: &Domains) {
     tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
     tokio::spawn(tokuly_core::backlog::report(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
     let analytics = core.analytics.clone();
@@ -408,17 +421,30 @@ pub fn worker_health_router() -> axum::Router {
     axum::Router::new().route("/healthz", get(worker_healthz))
 }
 
-/// Serves the worker's health endpoint until shutdown.
-pub async fn serve_worker_health(core: Core, worker: WorkerConfig) -> anyhow::Result<()> {
+/// How long a media process may go without taking jobs of all its kinds
+/// before it counts as unhealthy (it says so every ten seconds).
+const JOBS_STALE_AFTER: Duration = Duration::from_secs(45);
+
+/// The media role's health: does this process take the jobs it is for?
+async fn media_healthz(State(core): State<Core>) -> (StatusCode, Json<serde_json::Value>) {
+    let jobs = core.jobs.running(JOBS_STALE_AFTER);
+    let status = if jobs { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
+    (status, Json(serde_json::json!({ "jobs": jobs })))
+}
+
+pub fn media_health_router(core: Core) -> axum::Router {
+    axum::Router::new().route("/healthz", get(media_healthz)).with_state(core)
+}
+
+/// Serves the health endpoint of a process without an API until shutdown.
+pub async fn serve_health(core: Core, worker: WorkerConfig, router: axum::Router) -> anyhow::Result<()> {
     let listen = worker.health_listen;
     let listener = tokio::net::TcpListener::bind(listen)
         .await
         .map_err(|e| anyhow::anyhow!("cannot listen on {listen} (TOKULY_WORKER_HEALTH_LISTEN): {e}"))?;
-    tracing::info!(%listen, "worker health listening");
+    tracing::info!(%listen, "health listening");
     let shutdown = core.shutdown.clone();
-    axum::serve(listener, worker_health_router())
-        .with_graceful_shutdown(async move { shutdown.cancelled().await })
-        .await?;
+    axum::serve(listener, router).with_graceful_shutdown(async move { shutdown.cancelled().await }).await?;
     Ok(())
 }
 
@@ -704,6 +730,26 @@ mod tests {
         let busy = proxied[proxied.find("/media/link-image/").unwrap()..].to_owned();
         assert_eq!(get(busy, peer).await, (503, Some("no-store".to_owned())));
         core.cache.del(&format!("rl:media:link-image-client:{peer}")).await.unwrap();
+    }
+
+    /// What a media process takes: everything that runs ffmpeg or decodes
+    /// media, and nothing a worker process can do.
+    #[tokio::test]
+    async fn the_media_role_does_the_media_jobs_and_the_worker_role_the_others() {
+        let app = TestApp::start(MIGRATIONS, |_, _, router| router).await;
+        let _domains = Domains::new(app.core.clone(), Settings::parse_from(["tokuly"]).domains).expect("domains");
+        let of = |role| {
+            let kinds = app.core.jobs.declared().into_iter().filter(|kind| kind.role() == role);
+            kinds.map(|kind| kind.name()).collect::<std::collections::BTreeSet<_>>()
+        };
+        let media = ["live.archive", "live.clip", "media.process", "media.transcode", "shorts.cover"];
+        assert_eq!(of(Process::Media), media.into());
+        let worker = of(Process::Worker);
+        assert!(worker.contains("notify.push") && worker.contains("chat.notices"), "{worker:?}");
+        assert!(
+            app.core.jobs.declared().iter().all(|kind| tokuly_core::jobs::JOB_ROLES.contains(&kind.role())),
+            "`tokuly all` does every kind"
+        );
     }
 
     /// The server plugs the geo domain's check of claimed positions into the

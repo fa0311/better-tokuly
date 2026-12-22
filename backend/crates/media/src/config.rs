@@ -72,10 +72,10 @@ pub struct MediaConfig {
     pub daily_upload_gb: i64,
 
     // ── processing ──
-    /// Images, animations and voice messages processed in parallel per worker process.
+    /// Images, animations and voice messages processed in parallel per `tokuly media` process.
     #[arg(long, env = "TOKULY_MEDIA_IMAGE_CONCURRENCY", default_value_t = 4)]
     pub image_concurrency: usize,
-    /// Videos transcoded in parallel per worker process.
+    /// Videos transcoded in parallel per `tokuly media` process.
     #[arg(long, env = "TOKULY_MEDIA_VIDEO_CONCURRENCY", default_value_t = 1)]
     pub video_concurrency: usize,
     /// Threads each ffmpeg process may use; 0 lets ffmpeg decide (all cores).
@@ -107,7 +107,7 @@ pub struct MediaConfig {
     #[arg(long, env = "TOKULY_MEDIA_MAX_VIDEO_HOURS", default_value_t = 3)]
     pub max_video_hours: i64,
     /// Videos of one account transcoded at the same time, across all
-    /// workers. Jobs of an account at the limit wait, and the others' go
+    /// processes. Jobs of an account at the limit wait, and the others' go
     /// first (see `lifecycle::claim_next_transcode`).
     #[arg(long, env = "TOKULY_MEDIA_TRANSCODES_PER_ACCOUNT", default_value_t = 2)]
     pub transcodes_per_account: i64,

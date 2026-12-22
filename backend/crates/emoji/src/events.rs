@@ -1,5 +1,6 @@
 //! Event topics and payloads of the emoji domain (see `docs/domains/emoji.md`).
 use serde::{Deserialize, Serialize};
+use tokuly_core::jobs::JobKind;
 use uuid::Uuid;
 
 // ── emitted ──
@@ -130,9 +131,9 @@ pub struct ContentRemoved {
 // ── jobs ──
 
 /// Reads an uploaded pack and starts importing its entries. Payload: [`ImportJob`].
-pub const JOB_IMPORT: &str = "emoji.import";
+pub const JOB_IMPORT: JobKind = JobKind::worker("emoji.import");
 /// Writes the catalogue to a ZIP. Payload: [`ExportJob`].
-pub const JOB_EXPORT: &str = "emoji.export";
+pub const JOB_EXPORT: JobKind = JobKind::worker("emoji.export");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportJob {

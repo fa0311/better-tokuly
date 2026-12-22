@@ -18,7 +18,7 @@
 //! Transitions that other domains care about emit their event in the same
 //! transaction and push the new state to connected clients afterwards.
 use serde::{Deserialize, Serialize};
-use tokuly_core::{events, prelude::*, storage::Bucket};
+use tokuly_core::{events, jobs::JobKind, prelude::*, storage::Bucket};
 use tokuly_proto::{
     common::Image,
     media::{AssetKind, AssetStatus, VideoInfo},
@@ -30,10 +30,10 @@ use crate::{
     store,
 };
 
-/// Light work: images, animations, voice messages, file checks.
-pub const JOB_PROCESS: &str = "media.process";
+/// Images, animations, voice messages (ffmpeg) and file checks.
+pub const JOB_PROCESS: JobKind = JobKind::media("media.process");
 /// Video transcodes; a separate queue so they get their own concurrency limit.
-pub const JOB_TRANSCODE: &str = "media.transcode";
+pub const JOB_TRANSCODE: JobKind = JobKind::media("media.transcode");
 
 /// Processing attempts before an asset is given up as FAILED.
 pub const MAX_ATTEMPTS: i32 = 3;
@@ -43,7 +43,7 @@ pub const UPLOAD_URL_SECONDS: u64 = 3600;
 
 /// A running job refreshes its asset's `heartbeat_at` this often.
 pub const HEARTBEAT_SECONDS: u64 = 20;
-/// A heartbeat older than this means the worker is gone and another may
+/// A heartbeat older than this means the process is gone and another may
 /// take over. Must stay below [`JOB_LEASE_SECONDS`]: when a worker dies its
 /// job is redelivered after the lease, and by then the claim has to be free.
 pub const CLAIM_SECONDS: i64 = 90;
@@ -327,7 +327,7 @@ pub(crate) async fn is_stalled(core: &Core, asset_id: Uuid) -> AppResult<bool> {
 
 /// Records progress (0-99) and pushes it to clients. Returns `false` when
 /// the asset is no longer being processed (deleted, or finished by someone
-/// else): the worker should stop.
+/// else): the job should stop.
 pub(crate) async fn report_progress(core: &Core, asset_id: Uuid, percent: i32) -> AppResult<bool> {
     let row: Option<AssetRow> = sqlx::query_as(returning(
         "UPDATE media_assets SET progress = GREATEST(progress, $2), heartbeat_at = now()

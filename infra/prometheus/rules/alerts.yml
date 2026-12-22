@@ -103,7 +103,14 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "The job {{ $labels.tokuly_job }} failed for good {{ $value | humanize }} times in an hour"
-          description: "Each of these runs used up its retries. The worker's log has the errors."
+          description: "Each of these runs used up its retries. The log of the worker (of `media` for media jobs) has the errors."
+      - alert: JobsUnserved
+        expr: max by (tokuly_job) (tokuly_jobs_unserved) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "No process does the job {{ $labels.tokuly_job }}"
+          description: "Its jobs wait on the queue and nobody takes them: a container of the backend (`worker`, `media`) is missing or does not start. `docker compose ps` shows which; the worker's log names the role."
       - alert: TranscodesFailing
         expr: |
           sum(increase(tokuly_jobs_runs_total{tokuly_job="media.transcode",outcome!="ok"}[30m])) >= 3
@@ -112,7 +119,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "More than half of the video transcodes fail"
-          description: "Uploaded videos stay in processing. The worker's log has FFmpeg's error; on a GPU server, check the Infrastructure dashboard's GPU row."
+          description: "Uploaded videos stay in processing. The log of `media` has FFmpeg's error; on a GPU server, check the Infrastructure dashboard's GPU row."
 
   - name: databases
     rules:

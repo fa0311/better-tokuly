@@ -31,6 +31,11 @@ waits for its images, so the time until the images are in the registry is what c
   publishes under `rehearsal` instead of a version.
 - Give the owner one clock time for the images, tell them when they are there, and with it what changes for
   the deploy: new settings, migrations, Compose defaults, work done at the first start.
+- The images and the Compose files belong together: a deploy takes both from the release. The backend is four
+  services of one image, `api`, `realtime`, `worker` and `media`; `docker compose up -d` starts them all. With a
+  `compose.yaml` that has no `media` service nothing transcodes: uploaded videos, images and voice messages, live
+  clips and archives stay in processing until `media` runs (the worker's log and the alert `JobsUnserved` say so),
+  and are then worked off.
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
   job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 

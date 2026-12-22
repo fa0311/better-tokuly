@@ -195,7 +195,7 @@ person under 16 gets instead.
 | Activity log, friends feed | `outbound::activity(&mut *tx, &ActivityEntry::new(…))` |
 | Make something searchable | `outbound::index(&mut *tx, SearchDoc { … })` / `outbound::unindex` |
 | Push to connected clients | `core.rt` ([below](#realtime-pushes)) |
-| Background work | `core.jobs.enqueue("media.transcode", &payload)`, handled by `core.jobs.run(…)` in `spawn_workers` |
+| Background work | `core.jobs.enqueue(TRANSCODE_JOB, &payload)`, handled by the handler the domain declared with `core.jobs.handle(…)` ([below](#jobs)) |
 | Fetch a URL that comes from outside (previews, feeds, webhooks, push endpoints) | `tokuly_core::egress`: `check_url`, `client_builder(Some(policy), timeout)` (guarded resolver, no redirects, no proxy), `check_peer`, `read_capped` |
 | Product analytics | `core.analytics.track(AnalyticsEvent::new("video.view").user(…).subject("video", id))` |
 | Comments, likes, reports on your content | a `SubjectResolver` for your `SubjectType` in `core.subjects` |
@@ -218,6 +218,22 @@ are JSON.
   bounded by `events::MAX_VISIBLE_TO` (`events::bounded_audience`).
 - Return an error from a handler only for something a retry can fix. An event that can never be handled
   (the row is gone, the payload makes no sense) is logged and answered `Ok(())`.
+
+## Jobs
+
+A kind of job is a constant that says which process does it, `JobKind::worker("geo.import")` or
+`JobKind::media("media.transcode")`: the media role does what runs FFmpeg or decodes media, and may run out of
+memory without stopping events; the worker does everything else.
+
+- The domain declares its handlers while it is constructed (`core.jobs.handle(kind, options, handler)`), so every
+  process knows every kind. The server starts those of its roles after the consumers (`Core::start_jobs`);
+  `tokuly all` starts all of them. Which kinds a role does is written nowhere else.
+- A new role is a variant of `Process`, listed in `JOB_ROLES`, with a constructor on `JobKind`, a command of the
+  binary and a Compose service.
+- Every process that does jobs announces which kinds it takes, and checks once a minute that each declared kind and
+  each kind with jobs on the queue is taken by someone (`tokuly_core::job_coverage`). A kind nobody takes is an error
+  in the log that names it and the role to start, and `tokuly.jobs.unserved`.
+- The media role is healthy while it takes its jobs (`/healthz`, on the same `TOKULY_WORKER_HEALTH_LISTEN`).
 
 ## Dead letters
 

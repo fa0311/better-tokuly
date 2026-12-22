@@ -25,6 +25,40 @@ const EXPIRY_BATCH: i64 = 500;
 const REMOTE_PURGE_INTERVAL: Duration = Duration::from_secs(3600);
 
 impl Notes {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let notes = self.clone();
+        self.core.jobs.handle(
+            JOB_LINK_PREVIEW,
+            // A page that does not answer is not worth many attempts.
+            JobOptions { concurrency: 4, lease: Duration::from_secs(60), max_deliver: 3 },
+            move |job: LinkPreviewJob| {
+                let notes = notes.clone();
+                async move { notes.resolve_link_preview(job.note_id).await }
+            },
+        );
+
+        let notes = self.clone();
+        self.core.jobs.handle(
+            JOB_POST_NOTIFY,
+            JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 },
+            move |job: PostNotifyJob| {
+                let notes = notes.clone();
+                async move { notes.notify_post(job.note_id).await.map(|_| ()) }
+            },
+        );
+
+        let notes = self.clone();
+        self.core.jobs.handle(
+            JOB_ANTENNA_MATCH,
+            JobOptions { concurrency: 4, lease: Duration::from_secs(60), max_deliver: 5 },
+            move |job: AntennaMatchJob| {
+                let notes = notes.clone();
+                async move { notes.match_antennas(job.note_id).await.map(|_| ()) }
+            },
+        );
+    }
+
     /// Starts the notes workers (worker processes only):
     /// - the consumer of `identity.user.deleted`, `social.user.blocked`,
     ///   `media.asset.deleted` and `admin.content.removed`;
@@ -49,61 +83,6 @@ impl Notes {
                 },
             )
             .await;
-        });
-
-        let notes = self.clone();
-        tokio::spawn(async move {
-            let handler = notes.clone();
-            notes
-                .core
-                .jobs
-                .run(
-                    JOB_LINK_PREVIEW,
-                    // A page that does not answer is not worth many attempts.
-                    JobOptions { concurrency: 4, lease: Duration::from_secs(60), max_deliver: 3 },
-                    notes.core.shutdown.clone(),
-                    move |job: LinkPreviewJob| {
-                        let notes = handler.clone();
-                        async move { notes.resolve_link_preview(job.note_id).await }
-                    },
-                )
-                .await;
-        });
-
-        let notes = self.clone();
-        tokio::spawn(async move {
-            let handler = notes.clone();
-            notes
-                .core
-                .jobs
-                .run(
-                    JOB_POST_NOTIFY,
-                    JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 },
-                    notes.core.shutdown.clone(),
-                    move |job: PostNotifyJob| {
-                        let notes = handler.clone();
-                        async move { notes.notify_post(job.note_id).await.map(|_| ()) }
-                    },
-                )
-                .await;
-        });
-
-        let notes = self.clone();
-        tokio::spawn(async move {
-            let handler = notes.clone();
-            notes
-                .core
-                .jobs
-                .run(
-                    JOB_ANTENNA_MATCH,
-                    JobOptions { concurrency: 4, lease: Duration::from_secs(60), max_deliver: 5 },
-                    notes.core.shutdown.clone(),
-                    move |job: AntennaMatchJob| {
-                        let notes = handler.clone();
-                        async move { notes.match_antennas(job.note_id).await.map(|_| ()) }
-                    },
-                )
-                .await;
         });
 
         self.spawn_periodic(

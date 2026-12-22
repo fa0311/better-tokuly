@@ -18,192 +18,192 @@
 [core]
 
 # Public origin of the web app (scheme + host [+ port], no trailing slash).
-# (TOKULY_PUBLIC_URL; restart: api, realtime, worker)
+# (TOKULY_PUBLIC_URL; restart: api, realtime, worker, media)
 # public_url = "http://localhost:8080"
 
 # Path prefix under which the edge proxy exposes the API to browsers (it strips the prefix before
 # forwarding). Cookies scoped to RPC paths must include it. Empty when the API is served at the
 # origin root.
-# (TOKULY_API_PATH_PREFIX; empty is a value; restart: api, realtime, worker)
+# (TOKULY_API_PATH_PREFIX; empty is a value; restart: api, realtime, worker, media)
 # api_path_prefix = "/api"
 
 # Master secret (>= 32 chars). Signing keys, token peppers and cursor MACs are derived from it, so
 # every service must share the same value.
-# (TOKULY_SECRET; secret; restart: api, realtime, worker)
+# (TOKULY_SECRET; secret; restart: api, realtime, worker, media)
 # secret = ""  # not set by default
 
 # The master secret being replaced (docs/operate/configuration.md): what was signed or sealed under
 # it is still accepted, nothing new is made with it. Empty when no replacement is under way.
-# (TOKULY_SECRET_PREVIOUS; secret; restart: api, realtime, worker)
+# (TOKULY_SECRET_PREVIOUS; secret; restart: api, realtime, worker, media)
 # secret_previous = ""
 
 # Deployment environment name: "development" | "production".
-# (TOKULY_ENV; restart: api, realtime, worker)
+# (TOKULY_ENV; restart: api, realtime, worker, media)
 # env = "development"
 
 # Enforce the per-user and per-address request limits that guard against abuse (sign-ups per hour,
 # messages per minute, ...). Turn off only for local development, automated browser tests and load
 # tests, where one address legitimately creates many accounts.
-# (TOKULY_RATE_LIMITS; restart: api, realtime, worker)
+# (TOKULY_RATE_LIMITS; restart: api, realtime, worker, media)
 # rate_limits = true
 
 # RPCs one signed-in account may make per minute, over all its sessions and devices, before the
 # limits of single RPCs apply. The web app makes about 25 when it opens and 50 a minute when someone
 # moves from screen to screen without pause. 0 = no limit.
-# (TOKULY_RATE_LIMIT_ACCOUNT_PER_MINUTE; restart: api, realtime, worker)
+# (TOKULY_RATE_LIMIT_ACCOUNT_PER_MINUTE; restart: api, realtime, worker, media)
 # rate_limit_account_per_minute = 900
 
 # RPCs one client address may make per minute without signing in (IPv6 counts per /64). Everyone
 # behind one shared address (a school, a carrier's NAT) shares it, and every app that opens
 # refreshes its session without signing in: the default lets a school of a thousand open the app in
 # the minute after the bell. 0 = no limit.
-# (TOKULY_RATE_LIMIT_ADDRESS_PER_MINUTE; restart: api, realtime, worker)
+# (TOKULY_RATE_LIMIT_ADDRESS_PER_MINUTE; restart: api, realtime, worker, media)
 # rate_limit_address_per_minute = 1800
 
 # RPCs all callers without an account from one IPv6 /48 may make per minute together, over all of
 # its /64s: holding a /48 does not give 65536 counts of the address limit. A carrier may hand the
 # /64s of one /48 to many phones, so it is ten addresses' worth. 0 = no limit.
-# (TOKULY_RATE_LIMIT_NETWORK_PER_MINUTE; restart: api, realtime, worker)
+# (TOKULY_RATE_LIMIT_NETWORK_PER_MINUTE; restart: api, realtime, worker, media)
 # rate_limit_network_per_minute = 18000
 
 # Proxies in front of the API whose `X-Forwarded-For` header names the real client (addresses or
 # CIDR ranges, comma separated). From any other peer the header is ignored. The default covers an
 # edge proxy on the same host or container network; add the ranges of a CDN in front of it, or set
 # it empty if the API is exposed directly.
-# (TOKULY_TRUSTED_PROXIES; empty is a value; restart: api, realtime, worker)
+# (TOKULY_TRUSTED_PROXIES; empty is a value; restart: api, realtime, worker, media)
 # trusted_proxies = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]
 
 # PostgreSQL connection URL (with the password).
-# (TOKULY_DATABASE_URL; secret; restart: api, realtime, worker)
+# (TOKULY_DATABASE_URL; secret; restart: api, realtime, worker, media)
 # database_url = "postgres://tokuly:tokuly@localhost:5432/tokuly"
 
 # Connections each process keeps in its PostgreSQL pool.
-# (TOKULY_DATABASE_MAX_CONNECTIONS; restart: api, realtime, worker)
+# (TOKULY_DATABASE_MAX_CONNECTIONS; restart: api, realtime, worker, media)
 # database_max_connections = 20
 
 # Valkey (Redis protocol) URL: caches, rate limits, short-lived tokens.
-# (TOKULY_VALKEY_URL; secret; restart: api, realtime, worker)
+# (TOKULY_VALKEY_URL; secret; restart: api, realtime, worker, media)
 # valkey_url = "redis://localhost:6379"
 
 # NATS URL: events, jobs and realtime fan-out.
-# (TOKULY_NATS_URL; secret; restart: api, realtime, worker)
+# (TOKULY_NATS_URL; secret; restart: api, realtime, worker, media)
 # nats_url = "nats://localhost:4222"
 
 # Namespace for NATS subjects and streams, so several deployments can share one NATS server.
 # Letters, digits and underscores only.
-# (TOKULY_NATS_PREFIX; restart: api, realtime, worker)
+# (TOKULY_NATS_PREFIX; restart: api, realtime, worker, media)
 # nats_prefix = ""
 
 # Days an event or job its handler gave up on is kept, payload included, for `tokuly dead-letters
 # redrive` (1 to 30). Letters about an erased account go when the account does.
-# (TOKULY_DEAD_LETTER_RETENTION_DAYS; restart: api, realtime, worker)
+# (TOKULY_DEAD_LETTER_RETENTION_DAYS; restart: api, realtime, worker, media)
 # dead_letter_retention_days = 7
 
 # Endpoint the backend uses to reach the object store.
-# (TOKULY_S3_ENDPOINT; restart: api, realtime, worker)
+# (TOKULY_S3_ENDPOINT; restart: api, realtime, worker, media)
 # s3_endpoint = "http://localhost:9000"
 
 # Endpoint browsers and apps use for presigned uploads/downloads. Defaults to `TOKULY_S3_ENDPOINT`.
-# (TOKULY_S3_PUBLIC_ENDPOINT; restart: api, realtime, worker)
+# (TOKULY_S3_PUBLIC_ENDPOINT; restart: api, realtime, worker, media)
 # s3_public_endpoint = ""  # not set by default
 
 # Region the object store signs requests for.
-# (TOKULY_S3_REGION; restart: api, realtime, worker)
+# (TOKULY_S3_REGION; restart: api, realtime, worker, media)
 # s3_region = "us-east-1"
 
 # Access key of the object store.
-# (TOKULY_S3_ACCESS_KEY; secret; restart: api, realtime, worker)
+# (TOKULY_S3_ACCESS_KEY; secret; restart: api, realtime, worker, media)
 # s3_access_key = "tokuly"
 
 # Secret key of the object store.
-# (TOKULY_S3_SECRET_KEY; secret; restart: api, realtime, worker)
+# (TOKULY_S3_SECRET_KEY; secret; restart: api, realtime, worker, media)
 # s3_secret_key = "tokuly-secret"
 
 # Bucket for processed, publicly served media.
-# (TOKULY_S3_MEDIA_BUCKET; restart: api, realtime, worker)
+# (TOKULY_S3_MEDIA_BUCKET; restart: api, realtime, worker, media)
 # s3_media_bucket = "tokuly-media"
 
 # Bucket for original uploads and private files (presigned access only).
-# (TOKULY_S3_PRIVATE_BUCKET; restart: api, realtime, worker)
+# (TOKULY_S3_PRIVATE_BUCKET; restart: api, realtime, worker, media)
 # s3_private_bucket = "tokuly-private"
 
 # Base URL under which the media bucket is served to clients. Defaults to `{public_url}/media`.
-# (TOKULY_MEDIA_URL; restart: api, realtime, worker)
+# (TOKULY_MEDIA_URL; restart: api, realtime, worker, media)
 # media_url = ""  # not set by default
 
 # ClickHouse HTTP URL (product analytics).
-# (TOKULY_CLICKHOUSE_URL; restart: api, realtime, worker)
+# (TOKULY_CLICKHOUSE_URL; restart: api, realtime, worker, media)
 # clickhouse_url = "http://localhost:8123"
 
 # ClickHouse user.
-# (TOKULY_CLICKHOUSE_USER; restart: api, realtime, worker)
+# (TOKULY_CLICKHOUSE_USER; restart: api, realtime, worker, media)
 # clickhouse_user = "tokuly"
 
 # ClickHouse password. Empty: none (a local server's `default` user).
-# (TOKULY_CLICKHOUSE_PASSWORD; secret; empty is a value; restart: api, realtime, worker)
+# (TOKULY_CLICKHOUSE_PASSWORD; secret; empty is a value; restart: api, realtime, worker, media)
 # clickhouse_password = "tokuly"
 
 # ClickHouse database holding the analytics tables.
-# (TOKULY_CLICKHOUSE_DATABASE; restart: api, realtime, worker)
+# (TOKULY_CLICKHOUSE_DATABASE; restart: api, realtime, worker, media)
 # clickhouse_database = "tokuly"
 
 # Meilisearch URL (search).
-# (TOKULY_MEILI_URL; restart: api, realtime, worker)
+# (TOKULY_MEILI_URL; restart: api, realtime, worker, media)
 # meili_url = "http://localhost:7700"
 
 # Meilisearch master key.
-# (TOKULY_MEILI_KEY; secret; restart: api, realtime, worker)
+# (TOKULY_MEILI_KEY; secret; restart: api, realtime, worker, media)
 # meili_key = "tokuly-meili-key"
 
 # SMTP URL, e.g. `smtp://mailpit:1025` or `smtps://user:pass@smtp.example.com`. Empty disables
 # outgoing mail (messages are logged instead).
-# (TOKULY_SMTP_URL; secret; restart: api, realtime, worker)
+# (TOKULY_SMTP_URL; secret; restart: api, realtime, worker, media)
 # smtp_url = ""
 
 # Sender of outgoing mail (`Name <address>`).
-# (TOKULY_MAIL_FROM; console; restart: api, realtime, worker)
+# (TOKULY_MAIL_FROM; console; restart: api, realtime, worker, media)
 # mail_from = "Tokuly <no-reply@tokuly.localhost>"
 
 # LiveKit server API (Twirp) endpoint, e.g. `http://livekit:7880`. Voice and video are off unless
 # this, the public URL, the key and the secret are all set (see `tokuly_core::livekit`).
-# (TOKULY_LIVEKIT_URL; restart: api, realtime, worker)
+# (TOKULY_LIVEKIT_URL; restart: api, realtime, worker, media)
 # livekit_url = ""
 
 # LiveKit URL clients connect to (`ws://` / `wss://`).
-# (TOKULY_LIVEKIT_PUBLIC_URL; restart: api, realtime, worker)
+# (TOKULY_LIVEKIT_PUBLIC_URL; restart: api, realtime, worker, media)
 # livekit_public_url = ""
 
 # LiveKit API key.
-# (TOKULY_LIVEKIT_API_KEY; secret; restart: api, realtime, worker)
+# (TOKULY_LIVEKIT_API_KEY; secret; restart: api, realtime, worker, media)
 # livekit_api_key = ""
 
 # LiveKit API secret.
-# (TOKULY_LIVEKIT_API_SECRET; secret; restart: api, realtime, worker)
+# (TOKULY_LIVEKIT_API_SECRET; secret; restart: api, realtime, worker, media)
 # livekit_api_secret = ""
 
 # Seconds a model (the cut-out, the news ranker) stays loaded after its last use; then its memory,
 # on the GPU above all, goes back to video encoding and everything else. The next use loads it
 # again, which takes a few seconds.
-# (TOKULY_MODEL_IDLE_SECONDS; console; restart: api, realtime, worker)
+# (TOKULY_MODEL_IDLE_SECONDS; console; restart: api, realtime, worker, media)
 # model_idle_seconds = 300
 
 # Keep every model loaded from its first use on, never releasing it: for a server whose GPU does
 # nothing else.
-# (TOKULY_MODEL_KEEP_LOADED; console; restart: api, realtime, worker)
+# (TOKULY_MODEL_KEEP_LOADED; console; restart: api, realtime, worker, media)
 # model_keep_loaded = false
 
 # OTLP gRPC endpoint (e.g. `http://otel:4317`). Empty disables export.
-# (TOKULY_OTLP_ENDPOINT; restart: api, realtime, worker)
+# (TOKULY_OTLP_ENDPOINT; restart: api, realtime, worker, media)
 # otlp_endpoint = ""
 
 # OTLP/HTTP endpoint for metrics only, the whole URL (e.g. Prometheus 3:
 # `http://prometheus:9090/api/v1/otlp/v1/metrics`). Takes metrics away from `otlp_endpoint`; empty
 # sends them there.
-# (TOKULY_OTLP_METRICS_ENDPOINT; restart: api, realtime, worker)
+# (TOKULY_OTLP_METRICS_ENDPOINT; restart: api, realtime, worker, media)
 # otlp_metrics_endpoint = ""
 
 # "pretty" | "json".
-# (TOKULY_LOG_FORMAT; restart: api, realtime, worker)
+# (TOKULY_LOG_FORMAT; restart: api, realtime, worker, media)
 # log_format = "pretty"
 
 [api]
@@ -225,9 +225,10 @@
 
 [worker]
 
-# Address of the worker's health endpoint (`/healthz`: the outbox relay is running), for the
-# container health check.
-# (TOKULY_WORKER_HEALTH_LISTEN; restart: worker)
+# Address of the health endpoint of `tokuly worker` (`/healthz`: the outbox relay is running) and of
+# `tokuly media` (it takes its jobs), for the container health check. Two of them on one machine
+# outside containers need an address each.
+# (TOKULY_WORKER_HEALTH_LISTEN; restart: worker, media)
 # health_listen = "0.0.0.0:8083"
 
 [realtime]
@@ -509,21 +510,21 @@
 # max_location_import_mb = 512
 
 # Files up to this size are uploaded with one PUT; larger ones in parts.
-# (TOKULY_MEDIA_MULTIPART_THRESHOLD_MB; console; restart: api, worker)
+# (TOKULY_MEDIA_MULTIPART_THRESHOLD_MB; console; restart: api, worker, media)
 # multipart_threshold_mb = 16
 
 # Preferred part size of multipart uploads (grows for very large files so the part count stays
 # within the store's limit).
-# (TOKULY_MEDIA_PART_SIZE_MB; console; restart: api, worker)
+# (TOKULY_MEDIA_PART_SIZE_MB; console; restart: api, worker, media)
 # part_size_mb = 16
 
 # Hours an unfinished upload is kept before the janitor discards it.
-# (TOKULY_MEDIA_UPLOAD_TTL_HOURS; console; restart: api, worker)
+# (TOKULY_MEDIA_UPLOAD_TTL_HOURS; console; restart: api, worker, media)
 # upload_ttl_hours = 24
 
 # Hours a finished upload may stay unused (no holder) before the janitor deletes it. 0 keeps unused
 # uploads forever.
-# (TOKULY_MEDIA_UNATTACHED_TTL_HOURS; console; restart: api, worker)
+# (TOKULY_MEDIA_UNATTACHED_TTL_HOURS; console; restart: api, worker, media)
 # unattached_ttl_hours = 48
 
 # Gigabytes one account may have in uploads that nothing uses yet (unfinished, processing, or
@@ -537,40 +538,40 @@
 # (TOKULY_MEDIA_DAILY_UPLOAD_GB; console; applies at once)
 # daily_upload_gb = 50
 
-# Images, animations and voice messages processed in parallel per worker process.
-# (TOKULY_MEDIA_IMAGE_CONCURRENCY; console; restart: api, worker)
+# Images, animations and voice messages processed in parallel per `tokuly media` process.
+# (TOKULY_MEDIA_IMAGE_CONCURRENCY; console; restart: api, worker, media)
 # image_concurrency = 4
 
-# Videos transcoded in parallel per worker process.
-# (TOKULY_MEDIA_VIDEO_CONCURRENCY; console; restart: api, worker)
+# Videos transcoded in parallel per `tokuly media` process.
+# (TOKULY_MEDIA_VIDEO_CONCURRENCY; console; restart: api, worker, media)
 # video_concurrency = 1
 
 # Threads each ffmpeg process may use; 0 lets ffmpeg decide (all cores).
-# (TOKULY_MEDIA_FFMPEG_THREADS; console; restart: api, worker)
+# (TOKULY_MEDIA_FFMPEG_THREADS; console; restart: api, worker, media)
 # ffmpeg_threads = 0
 
 # What encodes video: `auto` uses the GPU when a hardware encoder is listed by ffmpeg and a trial
 # encode proves it usable (NVENC first, then Quick Sync, then VAAPI) and libx264 otherwise; `cpu`
 # forces libx264 (and libsvtav1 for AV1).
-# (TOKULY_MEDIA_VIDEO_ENCODER; restart: api, worker; one of: auto, cpu)
+# (TOKULY_MEDIA_VIDEO_ENCODER; restart: api, worker, media; one of: auto, cpu)
 # video_encoder = "auto"
 
 # Encode sessions open on the GPU at a time, each rung of a ladder being one: further encodes wait
 # their turn. Consumer NVIDIA drivers refuse more than 8 in all (5 before 2024, 3 before 2023);
 # lower it when other programs encode on the same card.
-# (TOKULY_MEDIA_GPU_ENCODE_SESSIONS; restart: api, worker)
+# (TOKULY_MEDIA_GPU_ENCODE_SESSIONS; restart: api, worker, media)
 # gpu_encode_sessions = 8
 
 # The render node VAAPI encodes on (Intel and AMD).
-# (TOKULY_MEDIA_VAAPI_DEVICE; restart: api, worker)
+# (TOKULY_MEDIA_VAAPI_DEVICE; restart: api, worker, media)
 # vaapi_device = "/dev/dri/renderD128"
 
 # x264 speed/quality preset for the HLS ladder, when the CPU encodes.
-# (TOKULY_MEDIA_X264_PRESET; console; restart: api, worker)
+# (TOKULY_MEDIA_X264_PRESET; console; restart: api, worker, media)
 # x264_preset = "veryfast"
 
 # Adds an AV1 rendition of the top rung (smaller files, slower encode).
-# (TOKULY_MEDIA_AV1; console; restart: api, worker)
+# (TOKULY_MEDIA_AV1; console; restart: api, worker, media)
 # av1 = false
 
 # Longest long-form video (`ASSET_PURPOSE_VIDEO`) accepted, in hours. The other purposes have fixed
@@ -578,7 +579,7 @@
 # (TOKULY_MEDIA_MAX_VIDEO_HOURS; console; applies at once)
 # max_video_hours = 3
 
-# Videos of one account transcoded at the same time, across all workers. Jobs of an account at the
+# Videos of one account transcoded at the same time, across all processes. Jobs of an account at the
 # limit wait, and the others' go first (see `lifecycle::claim_next_transcode`).
 # (TOKULY_MEDIA_TRANSCODES_PER_ACCOUNT; console; applies at once)
 # transcodes_per_account = 2
@@ -589,35 +590,35 @@
 # daily_transcode_minutes = 720
 
 # The ffmpeg executable.
-# (TOKULY_MEDIA_FFMPEG_PATH; restart: api, worker)
+# (TOKULY_MEDIA_FFMPEG_PATH; restart: api, worker, media)
 # ffmpeg_path = "ffmpeg"
 
 # The ffprobe executable.
-# (TOKULY_MEDIA_FFPROBE_PATH; restart: api, worker)
+# (TOKULY_MEDIA_FFPROBE_PATH; restart: api, worker, media)
 # ffprobe_path = "ffprobe"
 
 # Scratch directory for transcodes; needs room for the largest upload plus its renditions. Defaults
 # to the system temp directory.
-# (TOKULY_MEDIA_WORK_DIR; restart: api, worker)
+# (TOKULY_MEDIA_WORK_DIR; restart: api, worker, media)
 # work_dir = ""  # not set by default
 
 # Where the segmentation model runs: `gpu` through CUDA, `cpu` (slow: tens of seconds and several GB
 # a photo), or `off`. Where it cannot run, the editors cut by colour instead.
-# (TOKULY_MEDIA_CUTOUT_DEVICE; restart: api, worker; one of: gpu, cpu, off)
+# (TOKULY_MEDIA_CUTOUT_DEVICE; restart: api, worker, media; one of: gpu, cpu, off)
 # cutout_device = "gpu"
 
 # The ONNX Runtime library the cut-out loads (its GPU build has the CUDA provider).
-# (TOKULY_MEDIA_CUTOUT_ONNXRUNTIME; restart: api, worker)
+# (TOKULY_MEDIA_CUTOUT_ONNXRUNTIME; restart: api, worker, media)
 # cutout_onnxruntime = "libonnxruntime.so"
 
 # Where the cut-out's model weights are kept once fetched.
-# (TOKULY_MEDIA_CUTOUT_MODELS; restart: api, worker)
+# (TOKULY_MEDIA_CUTOUT_MODELS; restart: api, worker, media)
 # cutout_models = "models/cutout"
 
 # The most GPU memory the cut-out's model takes, in MiB, beside the 250 MB of the CUDA context: it
 # takes all of it during a cut-out and keeps 530 MB between two. The model does not run in less than
 # 3488; 0 sets no limit, and a cut-out then takes up to 4.1 GB.
-# (TOKULY_MEDIA_CUTOUT_GPU_MEMORY_MIB; restart: api, worker)
+# (TOKULY_MEDIA_CUTOUT_GPU_MEMORY_MIB; restart: api, worker, media)
 # cutout_gpu_memory_mib = 3584
 
 [social]
@@ -1558,162 +1559,162 @@
 
 # Control API of the media server as the worker reaches it, e.g. `http://mediamtx:9997`. Empty: live
 # streaming is not available.
-# (TOKULY_MEDIAMTX_API_URL; restart: api, worker)
+# (TOKULY_MEDIAMTX_API_URL; restart: api, worker, media)
 # mediamtx_api_url = ""
 
 # Secret the media server presents with every question to `/hooks/live/auth` (in the `Authorization`
 # header). Required when the media server is configured.
-# (TOKULY_LIVE_HOOK_SECRET; secret; restart: api, worker)
+# (TOKULY_LIVE_HOOK_SECRET; secret; restart: api, worker, media)
 # hook_secret = ""
 
 # Password the worker presents to the media server's control API (which has the hook confirm it).
 # Not the hook secret: one must not open the other. Required when the media server is configured.
-# (TOKULY_MEDIAMTX_API_SECRET; secret; restart: api, worker)
+# (TOKULY_MEDIAMTX_API_SECRET; secret; restart: api, worker, media)
 # mediamtx_api_secret = ""
 
 # Where encoders publish over RTMP, as they reach it.
-# (TOKULY_LIVE_RTMP_URL; restart: api, worker)
+# (TOKULY_LIVE_RTMP_URL; restart: api, worker, media)
 # rtmp_url = "rtmp://localhost:1935"
 
 # Where encoders publish over SRT.
-# (TOKULY_LIVE_SRT_URL; restart: api, worker)
+# (TOKULY_LIVE_SRT_URL; restart: api, worker, media)
 # srt_url = "srt://localhost:8890"
 
 # Where browsers publish over WebRTC (WHIP).
-# (TOKULY_LIVE_WHIP_URL; restart: api, worker)
+# (TOKULY_LIVE_WHIP_URL; restart: api, worker, media)
 # whip_url = "http://localhost:8889"
 
 # Where players read over WebRTC (WHEP).
-# (TOKULY_LIVE_WHEP_URL; restart: api, worker)
+# (TOKULY_LIVE_WHEP_URL; restart: api, worker, media)
 # whep_url = "http://localhost:8889"
 
 # Where players read Low-Latency HLS.
-# (TOKULY_LIVE_HLS_URL; restart: api, worker)
+# (TOKULY_LIVE_HLS_URL; restart: api, worker, media)
 # hls_url = "http://localhost:8888"
 
 # The media server's playback server (rewinding a stream on air).
-# (TOKULY_LIVE_PLAYBACK_URL; restart: api, worker)
+# (TOKULY_LIVE_PLAYBACK_URL; restart: api, worker, media)
 # playback_url = "http://localhost:9996"
 
 # Directory the media server records into, as this process sees it. The media server's `recordPath`
 # must be `<this>/%path/%s-%f`.
-# (TOKULY_LIVE_RECORDINGS_DIR; restart: api, worker)
+# (TOKULY_LIVE_RECORDINGS_DIR; restart: api, worker, media)
 # recordings_dir = "/recordings"
 
 # Seconds between two looks at the media server (who is on air, who watches).
-# (TOKULY_LIVE_RECONCILE_INTERVAL_SECONDS; console; restart: api, worker)
+# (TOKULY_LIVE_RECONCILE_INTERVAL_SECONDS; console; restart: api, worker, media)
 # reconcile_interval_seconds = 3
 
 # Seconds an encoder may stay away before its stream ends.
-# (TOKULY_LIVE_RECONNECT_GRACE_SECONDS; console; restart: api, worker)
+# (TOKULY_LIVE_RECONNECT_GRACE_SECONDS; console; restart: api, worker, media)
 # reconnect_grace_seconds = 60
 
 # Longest a stream may stay on air, in hours.
-# (TOKULY_LIVE_MAX_HOURS; console; restart: api, worker)
+# (TOKULY_LIVE_MAX_HOURS; console; restart: api, worker, media)
 # max_hours = 24
 
 # How far back viewers may rewind a stream with DVR, in seconds.
-# (TOKULY_LIVE_DVR_WINDOW_SECONDS; console; restart: api, worker)
+# (TOKULY_LIVE_DVR_WINDOW_SECONDS; console; restart: api, worker, media)
 # dvr_window_seconds = 3600
 
 # Hours after which a recording nobody claimed is deleted.
-# (TOKULY_LIVE_RECORDINGS_MAX_AGE_HOURS; console; restart: api, worker)
+# (TOKULY_LIVE_RECORDINGS_MAX_AGE_HOURS; console; restart: api, worker, media)
 # recordings_max_age_hours = 48
 
 # Days a deleted stream and its chat are kept before they are erased, counted from the deletion:
 # what was said can still be reported.
-# (TOKULY_LIVE_DELETED_RETENTION_DAYS; console; restart: api, worker)
+# (TOKULY_LIVE_DELETED_RETENTION_DAYS; console; restart: api, worker, media)
 # deleted_retention_days = 30
 
 # Streams a channel may have that are not over yet.
-# (TOKULY_LIVE_MAX_OPEN_STREAMS; console; restart: api, worker)
+# (TOKULY_LIVE_MAX_OPEN_STREAMS; console; restart: api, worker, media)
 # max_open_streams = 20
 
 # Raids a channel takes in an hour at most; more are refused (`RAID_LIMIT_REACHED`), whoever sends
 # them.
-# (TOKULY_LIVE_RAIDS_RECEIVED_PER_HOUR; console; restart: api, worker)
+# (TOKULY_LIVE_RAIDS_RECEIVED_PER_HOUR; console; restart: api, worker, media)
 # raids_received_per_hour = 3
 
 # How often players report that they are watching, in seconds.
-# (TOKULY_LIVE_REPORT_INTERVAL_SECONDS; console; restart: api, worker)
+# (TOKULY_LIVE_REPORT_INTERVAL_SECONDS; console; restart: api, worker, media)
 # report_interval_seconds = 15
 
 # Recipients per `live.announce` job.
-# (TOKULY_LIVE_ANNOUNCE_BATCH_SIZE; console; restart: api, worker)
+# (TOKULY_LIVE_ANNOUNCE_BATCH_SIZE; console; restart: api, worker, media)
 # announce_batch_size = 500
 
 [shorts]
 
 # Longest short, in seconds. An upload that turns out longer fails.
-# (TOKULY_SHORTS_MAX_DURATION_SECONDS; console; restart: api, worker)
+# (TOKULY_SHORTS_MAX_DURATION_SECONDS; console; restart: api, worker, media)
 # max_duration_seconds = 180
 
 # Widest video accepted, as width divided by height. Portrait and square videos are below 1; the
 # default admits landscape up to 16:9, which players centre-crop.
-# (TOKULY_SHORTS_MAX_ASPECT_RATIO; console; restart: api, worker)
+# (TOKULY_SHORTS_MAX_ASPECT_RATIO; console; restart: api, worker, media)
 # max_aspect_ratio = 1.78
 
 # Milliseconds of playback after which a stay on a short counts as a view (the whole short when it
 # is shorter than this).
-# (TOKULY_SHORTS_MIN_VIEW_MS; console; restart: api, worker)
+# (TOKULY_SHORTS_MIN_VIEW_MS; console; restart: api, worker, media)
 # min_view_ms = 1000
 
 # Seconds during which further views of a short by the same viewer (account, or network address when
 # anonymous) are not counted again.
-# (TOKULY_SHORTS_VIEW_DEDUPE_SECONDS; console; restart: api, worker)
+# (TOKULY_SHORTS_VIEW_DEDUPE_SECONDS; console; restart: api, worker, media)
 # view_dedupe_seconds = 21600
 
 # Shorts remembered as seen per viewer; older ones may come round again.
-# (TOKULY_SHORTS_SEEN_CAP; console; restart: api, worker)
+# (TOKULY_SHORTS_SEEN_CAP; console; restart: api, worker, media)
 # seen_cap = 2000
 
 # Days without any playback after which a viewer's seen list is dropped.
-# (TOKULY_SHORTS_SEEN_TTL_DAYS; console; restart: api, worker)
+# (TOKULY_SHORTS_SEEN_TTL_DAYS; console; restart: api, worker, media)
 # seen_ttl_days = 30
 
 # Seconds between flushes of the buffered playback counters to PostgreSQL.
-# (TOKULY_SHORTS_FLUSH_INTERVAL_SECONDS; console; restart: api, worker)
+# (TOKULY_SHORTS_FLUSH_INTERVAL_SECONDS; console; restart: api, worker, media)
 # flush_interval_seconds = 5
 
 # Seconds between runs of the ranking worker (scores, trending hashtags).
-# (TOKULY_SHORTS_RANKING_INTERVAL_SECONDS; console; restart: api, worker)
+# (TOKULY_SHORTS_RANKING_INTERVAL_SECONDS; console; restart: api, worker, media)
 # ranking_interval_seconds = 60
 
 # Hours after which an engagement signal has lost half its weight in the ranking; a short's
 # freshness halves every three times this.
-# (TOKULY_SHORTS_RANKING_HALF_LIFE_HOURS; console; restart: api, worker)
+# (TOKULY_SHORTS_RANKING_HALF_LIFE_HOURS; console; restart: api, worker, media)
 # ranking_half_life_hours = 24
 
 # Shorts ranked and kept per for-you batch.
-# (TOKULY_SHORTS_FEED_BATCH_SIZE; console; restart: api, worker)
+# (TOKULY_SHORTS_FEED_BATCH_SIZE; console; restart: api, worker, media)
 # feed_batch_size = 200
 
 # Seconds a for-you batch stays readable through its cursor.
-# (TOKULY_SHORTS_FEED_BATCH_TTL_SECONDS; console; restart: api, worker)
+# (TOKULY_SHORTS_FEED_BATCH_TTL_SECONDS; console; restart: api, worker, media)
 # feed_batch_ttl_seconds = 1800
 
 # Subscribers notified per `shorts.announce` job when a channel posts.
-# (TOKULY_SHORTS_ANNOUNCE_BATCH_SIZE; console; restart: api, worker)
+# (TOKULY_SHORTS_ANNOUNCE_BATCH_SIZE; console; restart: api, worker, media)
 # announce_batch_size = 500
 
 # Shorts of one channel whose publication is announced to its subscribers per 24 hours. Further
 # shorts are published all the same; subscribers find them in their following feed.
-# (TOKULY_SHORTS_ANNOUNCEMENTS_PER_DAY; console; restart: api, worker)
+# (TOKULY_SHORTS_ANNOUNCEMENTS_PER_DAY; console; restart: api, worker, media)
 # announcements_per_day = 3
 
 # Days a short that had been reported stays reviewable by moderators after its owner deleted it,
 # counted from the deletion.
-# (TOKULY_SHORTS_REPORTED_RETENTION_DAYS; console; restart: api, worker)
+# (TOKULY_SHORTS_REPORTED_RETENTION_DAYS; console; restart: api, worker, media)
 # reported_retention_days = 30
 
 # Hours an account must have existed before what it does (views, watch-through, likes, comments,
 # saves, shares) moves a short's ranking. Younger accounts, like visitors, only add to the view
 # count.
-# (TOKULY_SHORTS_SIGNAL_MIN_ACCOUNT_AGE_HOURS; console; restart: api, worker)
+# (TOKULY_SHORTS_SIGNAL_MIN_ACCOUNT_AGE_HOURS; console; restart: api, worker, media)
 # signal_min_account_age_hours = 24
 
 # Shorts one account may keep saved.
-# (TOKULY_SHORTS_MAX_SAVES; console; restart: api, worker)
+# (TOKULY_SHORTS_MAX_SAVES; console; restart: api, worker, media)
 # max_saves = 5000
 
 [spaces]

@@ -122,7 +122,7 @@ impl Live {
                 "no media server configured (TOKULY_MEDIAMTX_API_URL): streams can be managed but not go on air"
             );
         }
-        Ok(Self(Arc::new(LiveInner {
+        let live = Self(Arc::new(LiveInner {
             core,
             identity,
             cfg,
@@ -130,7 +130,9 @@ impl Live {
             ffmpeg,
             overlay_topics: Default::default(),
             reconcile_runs: Default::default(),
-        })))
+        }));
+        live.register_jobs();
+        Ok(live)
     }
 
     /// Registers the live services on the Connect router.

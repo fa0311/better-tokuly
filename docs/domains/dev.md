@@ -201,7 +201,7 @@ System notices (no actor, inbox + push):
 
 ## Background work
 
-`Dev::spawn_workers`: the two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
+Two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
 delivery, claimed in the database first so it is idempotent); a retry sweep every 15 s that queues deliveries whose next
 attempt is due; hourly housekeeping (delivery log past its retention, OAuth token pairs that are used up, the
 ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners). Attempts at one webhook are settled one at a time (row lock), so

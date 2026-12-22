@@ -139,14 +139,16 @@ impl Shorts {
     ) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core);
-        Ok(Self(Arc::new(ShortsInner {
+        let shorts = Self(Arc::new(ShortsInner {
             core,
             identity,
             cfg,
             signal_buffer_prefix: prefix.into(),
             ffmpeg,
             clips: RwLock::new(None),
-        })))
+        }));
+        shorts.register_jobs();
+        Ok(shorts)
     }
 
     /// Registers the four shorts services on the Connect router.

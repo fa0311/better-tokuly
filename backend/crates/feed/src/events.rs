@@ -9,6 +9,7 @@
 //! requests of `tokuly_core::outbound` (`notify.requested` for the recap
 //! notice, `search.changed` for news articles).
 use serde::{Deserialize, Serialize};
+use tokuly_core::jobs::JobKind;
 use uuid::Uuid;
 
 pub use tokuly_core::outbound::ACTIVITY_TOPIC;
@@ -61,6 +62,6 @@ pub struct FetchSourceJob {
 }
 
 /// Name of the job that fetches one news source.
-pub const FETCH_JOB: &str = "feed.news.fetch";
+pub const FETCH_JOB: JobKind = JobKind::worker("feed.news.fetch");
 /// Kind of the "your recap is ready" notification.
 pub const RECAP_READY_KIND: &str = "feed.recap_ready";

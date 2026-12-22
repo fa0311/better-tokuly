@@ -16,7 +16,7 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokuly_core::{outbound::Localized, prelude::*};
+use tokuly_core::{jobs::JobKind, outbound::Localized, prelude::*};
 use tokuly_proto::chat as pb;
 
 use crate::{
@@ -29,7 +29,7 @@ use crate::{
 pub const NOTICES_PER_CONVERSATION_PER_DAY: u32 = 5;
 
 /// The job that posts one batch of a notice ([`NoticeBatch`]).
-pub const JOB_NOTICES: &str = "chat.notices";
+pub const JOB_NOTICES: JobKind = JobKind::worker("chat.notices");
 
 /// Conversations per job of [`JOB_NOTICES`].
 pub const NOTICE_BATCH: usize = 50;

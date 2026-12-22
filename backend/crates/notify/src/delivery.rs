@@ -16,7 +16,7 @@ use std::{collections::HashSet, time::Duration};
 use redis::AsyncCommands as _;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    jobs::JobOptions,
+    jobs::{JobKind, JobOptions},
     outbound::{CallSignal, Localized},
     prelude::*,
 };
@@ -31,7 +31,7 @@ use crate::{
     withdraw,
 };
 
-pub const PUSH_JOB: &str = "notify.push";
+pub const PUSH_JOB: JobKind = JobKind::worker("notify.push");
 /// Attempts per job, the first one included.
 pub const MAX_ATTEMPTS: i64 = 5;
 /// How long the "already delivered" set of a job is kept: comfortably longer

@@ -175,7 +175,22 @@ tests:
         values: "0 0 1 2 3 4x86"
       - series: 'tokuly_jobs_runs_total{tokuly_job="notify.push",outcome="buried"}'
         values: "0 0 1 2 3 4x86"
+      # `media` is missing for a while; every process that takes jobs reports the same.
+      - series: 'tokuly_jobs_unserved{tokuly_job="media.transcode",job="tokuly-worker"}'
+        values: "0 1x20 0x70"
+      - series: 'tokuly_jobs_unserved{tokuly_job="notify.push",job="tokuly-worker"}'
+        values: "0x90"
     alert_rule_test:
+      - eval_time: 10m
+        alertname: JobsUnserved
+        exp_alerts:
+          - exp_labels: { severity: critical, tokuly_job: media.transcode }
+            exp_annotations:
+              summary: "No process does the job media.transcode"
+              description: "Its jobs wait on the queue and nobody takes them: a container of the backend (`worker`, `media`) is missing or does not start. `docker compose ps` shows which; the worker's log names the role."
+      - eval_time: 40m
+        alertname: JobsUnserved
+        exp_alerts: []
       - eval_time: 8m
         alertname: OutboxStuck
         exp_alerts:
@@ -203,14 +218,14 @@ tests:
           - exp_labels: { severity: warning }
             exp_annotations:
               summary: "More than half of the video transcodes fail"
-              description: "Uploaded videos stay in processing. The worker's log has FFmpeg's error; on a GPU server, check the Infrastructure dashboard's GPU row."
+              description: "Uploaded videos stay in processing. The log of `media` has FFmpeg's error; on a GPU server, check the Infrastructure dashboard's GPU row."
       - eval_time: 20m
         alertname: JobsFailing
         exp_alerts:
           - exp_labels: { severity: warning, tokuly_job: notify.push }
             exp_annotations:
               summary: "The job notify.push failed for good 4 times in an hour"
-              description: "Each of these runs used up its retries. The worker's log has the errors."
+              description: "Each of these runs used up its retries. The log of the worker (of `media` for media jobs) has the errors."
 
   # Databases.
   - interval: 1m

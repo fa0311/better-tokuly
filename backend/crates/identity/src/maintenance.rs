@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     dead_letters,
     events::{self, ConsumeOptions, Event},
-    jobs::JobOptions,
+    jobs::{JobKind, JobOptions},
     prelude::*,
     storage::Bucket,
 };
@@ -71,6 +71,9 @@ pub struct UserRef {
 /// lifetime, and how long `ListDataExports` hands out new ones.
 pub(crate) const EXPORT_LINK_LIFETIME: Duration = Duration::from_secs(7 * 24 * 3600);
 
+/// Collects an account's data into the archive it can download ([`ExportJob`]).
+pub(crate) const EXPORT_JOB: JobKind = JobKind::worker("identity.export");
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExportJob {
     pub export_id: Uuid,
@@ -103,6 +106,29 @@ impl Identity {
             }
             _ => Ok(()),
         }
+    }
+
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let identity = self.clone();
+        self.core.jobs.handle(
+            EXPORT_JOB,
+            JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 3 },
+            move |job: ExportJob| {
+                let identity = identity.clone();
+                async move { identity.run_export(job).await }
+            },
+        );
+
+        let identity = self.clone();
+        self.core.jobs.handle(
+            crate::extras::LINK_CHECK_JOB,
+            JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 3 },
+            move |job: crate::link_check::LinkCheckJob| {
+                let identity = identity.clone();
+                async move { identity.check_profile_links(job.user_id).await.map(|_| ()) }
+            },
+        );
     }
 
     /// Starts the identity workers: the data-export job, the consumer that
@@ -142,42 +168,6 @@ impl Identity {
                 }
             })
             .await;
-        });
-
-        let identity = self.clone();
-        tokio::spawn(async move {
-            let handler_identity = identity.clone();
-            identity
-                .core
-                .jobs
-                .run(
-                    "identity.export",
-                    JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 3 },
-                    identity.core.shutdown.clone(),
-                    move |job: ExportJob| {
-                        let identity = handler_identity.clone();
-                        async move { identity.run_export(job).await }
-                    },
-                )
-                .await;
-        });
-
-        let identity = self.clone();
-        tokio::spawn(async move {
-            let handler_identity = identity.clone();
-            identity
-                .core
-                .jobs
-                .run(
-                    crate::extras::LINK_CHECK_JOB,
-                    JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 3 },
-                    identity.core.shutdown.clone(),
-                    move |job: crate::link_check::LinkCheckJob| {
-                        let identity = handler_identity.clone();
-                        async move { identity.check_profile_links(job.user_id).await.map(|_| ()) }
-                    },
-                )
-                .await;
         });
 
         let identity = self.clone();

@@ -16,6 +16,7 @@ pub enum Process {
     Api,
     Realtime,
     Worker,
+    Media,
 }
 
 impl Process {
@@ -24,6 +25,7 @@ impl Process {
             Self::Api => "api",
             Self::Realtime => "realtime",
             Self::Worker => "worker",
+            Self::Media => "media",
         }
     }
 }

@@ -19,6 +19,7 @@ use crate::{
     events,
     export::Exporters,
     flags::Flags,
+    job_coverage,
     jobs::Jobs,
     keys::Keys,
     livekit::LiveKit,
@@ -292,6 +293,15 @@ impl Core {
             tracing::warn!(error = %e, "settings change broadcast failed");
         }
         Ok(())
+    }
+
+    /// Does the background jobs of `roles` in this process ([`crate::jobs`])
+    /// until it is asked to stop, says so to the other processes and watches
+    /// that every kind is done by somebody ([`crate::job_coverage`]). Call
+    /// once, after the domains are constructed.
+    pub fn start_jobs(&self, roles: &[settings::Process]) {
+        let started = self.jobs.start(roles, &self.shutdown);
+        tokio::spawn(job_coverage::watch(self.clone(), started));
     }
 
     /// Emits a domain event outside of a transaction. Prefer

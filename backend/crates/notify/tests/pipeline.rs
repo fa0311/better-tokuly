@@ -35,6 +35,7 @@ async fn a_notification_requested_by_another_domain_reaches_the_inbox_and_the_br
 
     // What a worker process runs.
     ctx.notify.spawn_workers();
+    core.start_jobs(tokuly_core::jobs::JOB_ROLES);
     tokio::spawn(tokuly_core::events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
 
     // Another domain, inside its own transaction.

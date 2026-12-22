@@ -73,10 +73,10 @@ for _ in $(seq 1 60); do
   asset="$(rpc tokuly.media.v1.MediaService/GetAsset "{\"assetId\":\"$asset_id\"}" "$token")"
   status="$(jq -r .asset.status <<<"$asset")"
   [ "$status" = ASSET_STATUS_READY ] && break
-  [ "$status" = ASSET_STATUS_FAILED ] && fail "the worker could not process the upload"
+  [ "$status" = ASSET_STATUS_FAILED ] && fail "the media role could not process the upload"
   sleep 2
 done
-[ "$status" = ASSET_STATUS_READY ] || fail "the upload was not processed within two minutes (status $status): is the worker running?"
+[ "$status" = ASSET_STATUS_READY ] || fail "the upload was not processed within two minutes (status $status): is the media container running?"
 image_url="$(jq -r '.asset.image.url // .asset.url' <<<"$asset")"
 case "$image_url" in "$ORIGIN"/media/*) ;; *) fail "the processed image is not served under $ORIGIN/media: $image_url" ;; esac
 curl -fsS -o "$WORK/processed" "$image_url" || fail "the processed image could not be fetched: $image_url"
@@ -135,6 +135,10 @@ fi
 if docker compose ps --status running worker 2>/dev/null | grep -q worker; then
   # The worker deletes what the media server records, so both must own the volume.
   docker compose exec -T worker sh -c 'touch /recordings/.smoke && rm /recordings/.smoke' || fail "the worker cannot write to the recordings volume"
+  # `media` cuts clips and archives from them, and works on videos in the scratch space.
+  if docker compose ps --status running media 2>/dev/null | grep -q media; then
+    docker compose exec -T media sh -c 'touch /recordings/.smoke /scratch/.smoke && rm /recordings/.smoke /scratch/.smoke' || fail "the media container cannot write to the recordings or the scratch volume"
+  fi
   # The worker reads the control API every few seconds. Each call is let in by the hook, so a
   # quiet log means both secrets are in place: the media server's for the hook, the worker's for the API.
   sleep 10

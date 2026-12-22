@@ -49,25 +49,22 @@ fn lane_of(user_id: Uuid, lanes: usize) -> usize {
 }
 
 impl Geo {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let geo = self.clone();
+        // Reading an export is memory and CPU work: few at a time per worker process.
+        let options =
+            JobOptions { concurrency: geo.cfg.import_concurrency, lease: Duration::from_secs(120), max_deliver: 3 };
+        self.core.jobs.handle(imports::JOB_IMPORT, options, move |job: imports::ImportJob| {
+            let geo = geo.clone();
+            async move { geo.run_import(job.import_id).await }
+        });
+    }
+
     /// Starts the background work of the geo domain (worker processes only).
     pub fn spawn_workers(&self) {
         let geo = self.clone();
         tokio::spawn(async move { geo.run_location_consumer().await });
-
-        let geo = self.clone();
-        tokio::spawn(async move {
-            let handler = geo.clone();
-            // Reading an export is memory and CPU work: few at a time per worker process.
-            let options =
-                JobOptions { concurrency: geo.cfg.import_concurrency, lease: Duration::from_secs(120), max_deliver: 3 };
-            geo.core
-                .jobs
-                .run(imports::JOB_IMPORT, options, geo.core.shutdown.clone(), move |job: imports::ImportJob| {
-                    let geo = handler.clone();
-                    async move { geo.run_import(job.import_id).await }
-                })
-                .await;
-        });
 
         let geo = self.clone();
         tokio::spawn(async move {

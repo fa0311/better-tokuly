@@ -51,6 +51,7 @@ fn process_pb(process: Process) -> ServerProcess {
         Process::Api => ServerProcess::SERVER_PROCESS_API,
         Process::Realtime => ServerProcess::SERVER_PROCESS_REALTIME,
         Process::Worker => ServerProcess::SERVER_PROCESS_WORKER,
+        Process::Media => ServerProcess::SERVER_PROCESS_MEDIA,
     }
 }
 

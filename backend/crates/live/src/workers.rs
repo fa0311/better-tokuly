@@ -47,6 +47,31 @@ const RECONCILE_LOCK: &str = "live:reconcile";
 const RECONCILE_LOCK_TTL: Duration = Duration::from_secs(60);
 
 impl Live {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let live = self.clone();
+        let options = JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 };
+        self.core.jobs.handle(JOB_ANNOUNCE, options, move |job: AnnounceJob| {
+            let live = live.clone();
+            async move { live.announce(job).await.map(|_| ()) }
+        });
+
+        let live = self.clone();
+        // Joining hours of video takes a while; the lease is renewed while it runs.
+        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 4 };
+        self.core.jobs.handle(JOB_ARCHIVE, options, move |job: ArchiveJob| {
+            let live = live.clone();
+            async move { live.archive(job).await }
+        });
+
+        let live = self.clone();
+        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 3 };
+        self.core.jobs.handle(JOB_CLIP, options, move |job: ClipJob| {
+            let live = live.clone();
+            async move { live.cut_clip(job).await }
+        });
+    }
+
     /// Starts the workers listed in the module documentation. Call once, in
     /// worker processes.
     pub fn spawn_workers(&self) {
@@ -87,46 +112,6 @@ impl Live {
                 },
             )
             .await;
-        });
-
-        let live = self.clone();
-        tokio::spawn(async move {
-            let handler = live.clone();
-            let options = JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 };
-            live.core
-                .jobs
-                .run(JOB_ANNOUNCE, options, live.core.shutdown.clone(), move |job: AnnounceJob| {
-                    let live = handler.clone();
-                    async move { live.announce(job).await.map(|_| ()) }
-                })
-                .await;
-        });
-
-        let live = self.clone();
-        tokio::spawn(async move {
-            let handler = live.clone();
-            // Joining hours of video takes a while; the lease is renewed while it runs.
-            let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 4 };
-            live.core
-                .jobs
-                .run(JOB_ARCHIVE, options, live.core.shutdown.clone(), move |job: ArchiveJob| {
-                    let live = handler.clone();
-                    async move { live.archive(job).await }
-                })
-                .await;
-        });
-
-        let live = self.clone();
-        tokio::spawn(async move {
-            let handler = live.clone();
-            let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 3 };
-            live.core
-                .jobs
-                .run(JOB_CLIP, options, live.core.shutdown.clone(), move |job: ClipJob| {
-                    let live = handler.clone();
-                    async move { live.cut_clip(job).await }
-                })
-                .await;
         });
 
         let live = self.clone();

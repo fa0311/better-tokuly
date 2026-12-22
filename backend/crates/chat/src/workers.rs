@@ -40,6 +40,41 @@ const LINK_SWEEP_INTERVAL: Duration = Duration::from_secs(300);
 const REMOVED_TEXT_PURGE_INTERVAL: Duration = Duration::from_secs(3600);
 
 impl Chat {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let chat = self.clone();
+        self.core.jobs.handle(
+            JOB_LINK_PREVIEW,
+            JobOptions { concurrency: 8, lease: Duration::from_secs(60), max_deliver: 3 },
+            move |job: LinkPreviewJob| {
+                let chat = chat.clone();
+                async move { chat.resolve_link_preview(job.message_id).await }
+            },
+        );
+
+        let chat = self.clone();
+        self.core.jobs.handle(
+            JOB_BOT_REPLY,
+            // A retry does nothing once the message is claimed: only
+            // a failure before that is tried again.
+            JobOptions { concurrency: 8, lease: Duration::from_secs(120), max_deliver: 3 },
+            move |job: BotReplyJob| {
+                let chat = chat.clone();
+                async move { chat.answer_as_bot(job.message_id).await }
+            },
+        );
+
+        let chat = self.clone();
+        self.core.jobs.handle(
+            JOB_NOTICES,
+            JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 },
+            move |batch: NoticeBatch| {
+                let chat = chat.clone();
+                async move { chat.post_notice_batch(batch).await }
+            },
+        );
+    }
+
     /// Starts the chat workers. Call once, in worker processes.
     pub fn spawn_workers(&self) {
         let chat = self.clone();
@@ -75,59 +110,6 @@ impl Chat {
         tokio::spawn(async move { chat.run_typing_fanout().await });
         let chat = self.clone();
         tokio::spawn(async move { chat.run_presence_fanout().await });
-
-        let chat = self.clone();
-        tokio::spawn(async move {
-            let handler = chat.clone();
-            chat.core
-                .jobs
-                .run(
-                    JOB_LINK_PREVIEW,
-                    JobOptions { concurrency: 8, lease: Duration::from_secs(60), max_deliver: 3 },
-                    chat.core.shutdown.clone(),
-                    move |job: LinkPreviewJob| {
-                        let chat = handler.clone();
-                        async move { chat.resolve_link_preview(job.message_id).await }
-                    },
-                )
-                .await;
-        });
-
-        let chat = self.clone();
-        tokio::spawn(async move {
-            let handler = chat.clone();
-            chat.core
-                .jobs
-                .run(
-                    JOB_BOT_REPLY,
-                    // A retry does nothing once the message is claimed: only
-                    // a failure before that is tried again.
-                    JobOptions { concurrency: 8, lease: Duration::from_secs(120), max_deliver: 3 },
-                    chat.core.shutdown.clone(),
-                    move |job: BotReplyJob| {
-                        let chat = handler.clone();
-                        async move { chat.answer_as_bot(job.message_id).await }
-                    },
-                )
-                .await;
-        });
-
-        let chat = self.clone();
-        tokio::spawn(async move {
-            let handler = chat.clone();
-            chat.core
-                .jobs
-                .run(
-                    JOB_NOTICES,
-                    JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 },
-                    chat.core.shutdown.clone(),
-                    move |batch: NoticeBatch| {
-                        let chat = handler.clone();
-                        async move { chat.post_notice_batch(batch).await }
-                    },
-                )
-                .await;
-        });
 
         let chat = self.clone();
         tokio::spawn(async move {

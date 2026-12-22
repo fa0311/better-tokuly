@@ -9,9 +9,9 @@ A domain is one crate under `backend/crates/<domain>`, one proto package and one
 ```rust
 pub struct Chat(Arc<ChatInner>);            // cheap Clone, Deref to inner
 impl Chat {
-    pub fn new(core: Core, identity: Identity, cfg: ChatConfig) -> anyhow::Result<Self>;
+    pub fn new(core: Core, identity: Identity, cfg: ChatConfig) -> anyhow::Result<Self>;   // declares its jobs, resolvers, exporters
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router;   // add every service
-    pub fn spawn_workers(&self);            // event consumers, jobs, timers (worker processes only)
+    pub fn spawn_workers(&self);            // event consumers, timers (worker processes only)
 }
 ```
 

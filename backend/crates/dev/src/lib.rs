@@ -142,6 +142,7 @@ impl Dev {
             .subjects
             .register(tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP, Arc::new(cleanup::AppSubjects(dev.clone())));
         dev.core.exporters.register(Arc::new(cleanup::DevExporter(dev.clone())));
+        dev.register_jobs();
         Ok(dev)
     }
 

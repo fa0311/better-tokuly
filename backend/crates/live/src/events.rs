@@ -11,7 +11,7 @@
 //! | `live.clip.ready` | [`ClipEvent`] | a clip finished processing |
 //! | `live.clip.deleted` | [`ClipEvent`] | a clip is gone |
 use serde::{Deserialize, Serialize};
-use tokuly_core::prelude::Time;
+use tokuly_core::{jobs::JobKind, prelude::Time};
 use uuid::Uuid;
 
 pub const STREAM_STARTED: &str = "live.stream.started";
@@ -175,11 +175,11 @@ pub struct UserRef {
 // ───────────────────────────── jobs ─────────────────────────────
 
 /// Tells the next batch of people that a stream went on air.
-pub const JOB_ANNOUNCE: &str = "live.announce";
+pub const JOB_ANNOUNCE: JobKind = JobKind::worker("live.announce");
 /// Turns the recording of an ended stream into a video.
-pub const JOB_ARCHIVE: &str = "live.archive";
+pub const JOB_ARCHIVE: JobKind = JobKind::media("live.archive");
 /// Cuts a clip.
-pub const JOB_CLIP: &str = "live.clip";
+pub const JOB_CLIP: JobKind = JobKind::media("live.clip");
 
 /// Whom a `live.announce` job is telling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

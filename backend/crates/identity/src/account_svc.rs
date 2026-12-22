@@ -11,7 +11,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use crate::{
     Identity,
     mailer::SecurityNotice,
-    maintenance::{EXPORT_LINK_LIFETIME, ExportJob, UserRef},
+    maintenance::{EXPORT_JOB, EXPORT_LINK_LIFETIME, ExportJob, UserRef},
     moderation::{self, BirthdateFrom},
     settings, totp,
     users::{self, UserRow},
@@ -706,7 +706,7 @@ impl AccountService for Identity {
                 .map_err(AppError::from)?;
             self.core
                 .jobs
-                .enqueue_unique("identity.export", &export_id.to_string(), &ExportJob { export_id, user_id })
+                .enqueue_unique(EXPORT_JOB, &export_id.to_string(), &ExportJob { export_id, user_id })
                 .await?;
             ok(RequestDataExportResponse { export_id: export_id.to_string(), ..Default::default() })
         })

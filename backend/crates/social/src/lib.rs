@@ -106,6 +106,7 @@ impl Social {
         }));
         identity.add_profile_extension(Arc::new(social.clone()));
         core.exporters.register(Arc::new(maintenance::SocialExporter::new(core.clone())));
+        social.register_jobs();
         Ok(social)
     }
 
@@ -129,6 +130,19 @@ impl Social {
         self.follow_signals.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let social = self.clone();
+        self.core.jobs.handle(
+            events::JOB_APPROVE_WAITING,
+            JobOptions::default(),
+            move |job: events::ApproveWaitingJob| {
+                let social = social.clone();
+                async move { social.approve_waiting(job.user_id).await.map(drop) }
+            },
+        );
+    }
+
     /// Starts the background work: presence fan-out to friends, the
     /// best-friend ranking, the event consumer (sign-ups through invites,
     /// account deletions, privacy changes), the approvals after an unlock and periodic pruning.
@@ -138,24 +152,6 @@ impl Social {
 
         let social = self.clone();
         tokio::spawn(async move { social.run_event_consumer().await });
-
-        let social = self.clone();
-        tokio::spawn(async move {
-            let handler = social.clone();
-            social
-                .core
-                .jobs
-                .run(
-                    events::JOB_APPROVE_WAITING,
-                    JobOptions::default(),
-                    social.core.shutdown.clone(),
-                    move |job: events::ApproveWaitingJob| {
-                        let social = handler.clone();
-                        async move { social.approve_waiting(job.user_id).await.map(drop) }
-                    },
-                )
-                .await
-        });
 
         let social = self.clone();
         let every = Duration::from_secs(self.cfg.ranking_interval_seconds);

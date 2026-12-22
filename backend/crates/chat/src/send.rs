@@ -23,7 +23,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{analytics::AnalyticsEvent, outbound, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, jobs::JobKind, outbound, prelude::*};
 use tokuly_media::assets::{self, AssetRow};
 use tokuly_proto::{chat as pb, common::UserSummary};
 use tokuly_social::{InteractionKind, graph};
@@ -37,7 +37,7 @@ use crate::{
 };
 
 /// Name of the job that fetches the preview of a message's first link.
-pub const JOB_LINK_PREVIEW: &str = "chat.link_preview";
+pub const JOB_LINK_PREVIEW: JobKind = JobKind::worker("chat.link_preview");
 
 /// Payload of [`JOB_LINK_PREVIEW`].
 #[derive(Debug, Clone, Serialize, Deserialize)]

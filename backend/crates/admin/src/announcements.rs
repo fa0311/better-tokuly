@@ -7,6 +7,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
+    jobs::JobKind,
     outbound::{self, Localized},
     prelude::*,
 };
@@ -25,7 +26,7 @@ const EXCERPT_CHARS: usize = 140;
 const IMAGE_URL_MAX_LEN: usize = 2048;
 
 /// Background job that notifies every active user about one announcement.
-pub const BROADCAST_JOB: &str = "admin.announcement.broadcast";
+pub const BROADCAST_JOB: JobKind = JobKind::worker("admin.announcement.broadcast");
 
 /// A broadcast that has not finished after this long is queued again (its
 /// job was lost or failed permanently); it resumes where it stopped.

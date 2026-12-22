@@ -14,7 +14,7 @@
 //! | `video.video.viewed` | [`VideoViewed`] | a signed-in non-owner viewer's view counted |
 //! | `video.playlist.deleted` | [`PlaylistEvent`] | a playlist is gone |
 use serde::{Deserialize, Serialize};
-use tokuly_core::prelude::*;
+use tokuly_core::{jobs::JobKind, prelude::*};
 
 pub const CHANNEL_CREATED: &str = "video.channel.created";
 pub const CHANNEL_UPDATED: &str = "video.channel.updated";
@@ -147,7 +147,7 @@ pub struct AnnounceJob {
     pub after: Option<Uuid>,
 }
 
-pub const JOB_ANNOUNCE: &str = "video.announce";
+pub const JOB_ANNOUNCE: JobKind = JobKind::worker("video.announce");
 
 /// Payload of `video.playlists.stale`, emitted in the transaction of the
 /// change: the public playlists listing `video_id`, or the `playlist_ids`
@@ -174,4 +174,4 @@ pub struct PlaylistSearchJob {
     pub after: Option<Uuid>,
 }
 
-pub const JOB_PLAYLIST_SEARCH: &str = "video.playlists.search";
+pub const JOB_PLAYLIST_SEARCH: JobKind = JobKind::worker("video.playlists.search");

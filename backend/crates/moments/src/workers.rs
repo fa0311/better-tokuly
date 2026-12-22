@@ -27,6 +27,17 @@ use crate::{
 const PURGE_INTERVAL: Duration = Duration::from_secs(3600);
 
 impl Moments {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let moments = self.clone();
+        // Telling a large region takes a while; the lease is renewed while it runs.
+        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 20 };
+        self.core.jobs.handle(JOB_PROMPT, options, move |job: PromptJob| {
+            let moments = moments.clone();
+            async move { moments.send_prompt(job.day_id).await.map(|_| ()) }
+        });
+    }
+
     /// Starts the workers. Call once, in worker processes.
     pub fn spawn_workers(&self) {
         let moments = self.clone();
@@ -44,21 +55,6 @@ impl Moments {
                 },
             )
             .await;
-        });
-
-        let moments = self.clone();
-        tokio::spawn(async move {
-            let handler = moments.clone();
-            // Telling a large region takes a while; the lease is renewed while it runs.
-            let options = JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 20 };
-            moments
-                .core
-                .jobs
-                .run(JOB_PROMPT, options, moments.core.shutdown.clone(), move |job: PromptJob| {
-                    let moments = handler.clone();
-                    async move { moments.send_prompt(job.day_id).await.map(|_| ()) }
-                })
-                .await;
         });
 
         let every = Duration::from_secs(self.cfg.worker_interval_seconds);

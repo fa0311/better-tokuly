@@ -14,7 +14,7 @@ Settings live in three places. The higher one wins; a setting none of them sets 
 - A value set by the environment or `tokuly.toml` is locked in the console. The console's 「設定を書き出す」
   downloads the settings in force, secrets excluded, as a `tokuly.toml`.
 - Settings read per request (rate limits, media limits) apply at once; for the others the console names the processes
-  to restart (`docker compose restart api worker`).
+  to restart (`docker compose restart api worker media`).
 - An empty `TOKULY_X=` means "not set", except for settings where the example file says `empty is a value`
   (`TOKULY_TRUSTED_PROXIES=`).
 - `docker compose run --rm api config show` prints what is set and where it comes from.
@@ -39,7 +39,7 @@ Do it on a schedule, or when the secret may have leaked. Nobody is signed out an
 4. After about two weeks, remove `TOKULY_SECRET_PREVIOUS` and restart.
 
 **If the secret leaked**, do not wait: while the old key is accepted, a thief can mint anyone's access token.
-`docker compose stop api realtime worker`, do steps 1 and 3, drop `TOKULY_SECRET_PREVIOUS`, and run
+`docker compose stop api realtime worker media`, do steps 1 and 3, drop `TOKULY_SECRET_PREVIOUS`, and run
 `docker compose run --rm api sessions revoke-all` before `docker compose up -d`. It revokes every session and every
 API and OAuth token (everyone signs in again, developers recreate tokens, apps ask for consent again); it also works
 on a running stack, and every server rejects the old tokens at once.

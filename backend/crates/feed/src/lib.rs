@@ -105,7 +105,9 @@ impl Feed {
             SubjectType::SUBJECT_TYPE_NEWS_ARTICLE,
             Arc::new(news::articles::NewsSubjects { core: core.clone() }),
         );
-        Ok(Self(Arc::new(FeedInner { core, cfg, news_policy, news_http, dictionary, news_ranker })))
+        let feed = Self(Arc::new(FeedInner { core, cfg, news_policy, news_http, dictionary, news_ranker }));
+        feed.register_jobs();
+        Ok(feed)
     }
 
     /// Registers this domain's RPC services on the Connect router.

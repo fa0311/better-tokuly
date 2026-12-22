@@ -5,7 +5,7 @@
 //! `<TOKULY_LIVE_RECORDINGS_DIR>/live/<short_id>/<unix seconds>-<microseconds>.mp4`
 //! (`recordPath: …/%path/%s-%f`): one folder per stream, one file per
 //! segment, named after the moment the segment starts. The directory is
-//! shared with the worker, which
+//! shared with the worker and media roles, which
 //!
 //! - **archives**: when a stream ends with `auto_archive`, the
 //!   `live.archive` job joins the segments from the moment the stream went

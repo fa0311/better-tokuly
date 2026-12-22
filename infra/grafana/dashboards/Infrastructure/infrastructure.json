@@ -1599,7 +1599,7 @@
       "id": 43,
       "type": "timeseries",
       "title": "Tokuly's work on the GPU",
-      "description": "Model loads and releases per hour, encoder sessions open on the card, and video transcodes the worker runs per minute (on the CPU until the GPU encoder is used).",
+      "description": "Model loads and releases per hour, encoder sessions open on the card, and video transcodes the media role runs per minute (on the CPU until the GPU encoder is used).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

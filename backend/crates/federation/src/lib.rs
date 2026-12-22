@@ -144,6 +144,7 @@ impl Federation {
         }));
         federation.core.exporters.register(Arc::new(cleanup::FederationExporter(federation.clone())));
         reports::register(&federation);
+        federation.register_jobs();
         Ok(federation)
     }
 

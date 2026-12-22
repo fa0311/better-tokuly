@@ -14,7 +14,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions},
-    jobs::JobOptions,
+    jobs::{JobKind, JobOptions},
     outbound,
     prelude::*,
 };
@@ -27,8 +27,8 @@ use crate::{
     notices, threads,
 };
 
-pub const JOB_ANNOUNCE: &str = "community.announce";
-pub const JOB_SWEEP: &str = "community.sweep";
+pub const JOB_ANNOUNCE: JobKind = JobKind::worker("community.announce");
+pub const JOB_SWEEP: JobKind = JobKind::worker("community.sweep");
 
 /// Members notified per transaction while an announcement goes out.
 const ANNOUNCE_CHUNK: i64 = 500;
@@ -61,6 +61,23 @@ pub struct SweepJob {
 }
 
 impl Community {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let community = self.clone();
+        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 5 };
+        self.core.jobs.handle(JOB_ANNOUNCE, options, move |job: AnnounceJob| {
+            let community = community.clone();
+            async move { community.run_announcement(job.thread_id).await }
+        });
+
+        let community = self.clone();
+        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 5 };
+        self.core.jobs.handle(JOB_SWEEP, options, move |job: SweepJob| {
+            let community = community.clone();
+            async move { community.run_sweep(job).await }
+        });
+    }
+
     /// Starts the background work. Call once, in worker processes.
     pub fn spawn_workers(&self) {
         let community = self.clone();
@@ -79,34 +96,6 @@ impl Community {
                 },
             )
             .await;
-        });
-
-        let community = self.clone();
-        tokio::spawn(async move {
-            let handler = community.clone();
-            let options = JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 5 };
-            community
-                .core
-                .jobs
-                .run(JOB_ANNOUNCE, options, community.core.shutdown.clone(), move |job: AnnounceJob| {
-                    let community = handler.clone();
-                    async move { community.run_announcement(job.thread_id).await }
-                })
-                .await;
-        });
-
-        let community = self.clone();
-        tokio::spawn(async move {
-            let handler = community.clone();
-            let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 5 };
-            community
-                .core
-                .jobs
-                .run(JOB_SWEEP, options, community.core.shutdown.clone(), move |job: SweepJob| {
-                    let community = handler.clone();
-                    async move { community.run_sweep(job).await }
-                })
-                .await;
         });
 
         self.spawn_timer(

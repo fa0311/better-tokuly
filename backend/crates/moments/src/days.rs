@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 use chrono::{Days, Duration as Span, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgExecutor};
-use tokuly_core::{events, outbound, prelude::*};
+use tokuly_core::{events, jobs::JobKind, outbound, prelude::*};
 use tokuly_proto::moments::{MomentDay, moments_event::Event as Push};
 
 use crate::{
@@ -41,7 +41,7 @@ use crate::{
 };
 
 /// The job that sends a region's prompt.
-pub const JOB_PROMPT: &str = "moments.prompt";
+pub const JOB_PROMPT: JobKind = JobKind::worker("moments.prompt");
 /// Accounts told per transaction.
 const TELL_BATCH: i64 = 500;
 /// A prompt that could not go out within this long after its time is skipped.

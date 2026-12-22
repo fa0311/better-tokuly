@@ -10,7 +10,7 @@
 //!
 //! # Which encoder
 //!
-//! Once per process ([`Ffmpeg::video_encoders`], at the worker's start) the
+//! Once per process ([`Ffmpeg::video_encoders`], at the media role's start) the
 //! hardware encoders this ffmpeg lists are tried in order — NVENC, Quick
 //! Sync, VAAPI — with a trial encode of a few frames through the same
 //! arguments real encodes use: a listed encoder without a usable device
@@ -577,7 +577,7 @@ fn pass_stage<'a>(stage: Option<Stage<'a>>, index: usize, passes: usize) -> Opti
 
 impl Ffmpeg {
     /// What encodes video in this process: found by trial encodes on the
-    /// first call (the worker makes it at its start) and logged then.
+    /// first call (the media role makes it at its start) and logged then.
     pub async fn video_encoders(&self) -> &VideoEncoders {
         self.encoding.detected.get_or_init(|| self.detect()).await
     }

@@ -113,7 +113,9 @@ impl Notify {
         let channels = channels.into_iter().map(|channel| (channel.kind() as i32, channel)).collect();
 
         core.exporters.register(Arc::new(maintenance::NotifyExporter { core: core.clone() }));
-        Ok(Self(Arc::new(NotifyInner { core, cfg, vapid, endpoint_policy, channels })))
+        let notify = Self(Arc::new(NotifyInner { core, cfg, vapid, endpoint_policy, channels }));
+        notify.register_jobs();
+        Ok(notify)
     }
 
     /// Registers this domain's RPC services on the Connect router.
