@@ -1,9 +1,9 @@
-import { common, create, identity } from "@tokuly/api";
-import type { ClientSource } from "../query";
+import { common, create, type identity } from "@tokuly/api";
 
 /**
- * The プロフ帳 (`ProfileExtras`): who sees each part of it, what a save sends, and what a visitor
- * reads first. The rules of its texts are in `./rules`.
+ * The プロフ帳 (`ProfileExtras`): who sees each part of it, its question cards while they are
+ * edited, and what a visitor reads first. Saving is in `./save-extras`, the rules of its texts in
+ * `./rules`.
  */
 
 export type AudienceName = "PUBLIC" | "FOLLOWERS" | "FRIENDS" | "CLOSE_FRIENDS" | "PRIVATE";
@@ -52,17 +52,6 @@ export function audiencesOf(extras: identity.ProfileExtras | undefined): ExtrasA
   ) as ExtrasAudiences;
 }
 
-/** The audiences of `draft` that differ from the ones it started from. */
-export function changedAudiences(
-  extras: identity.ProfileExtras | undefined,
-  draft: Partial<ExtrasAudiences>,
-): Partial<ExtrasAudiences> {
-  const before = audiencesOf(extras);
-  return Object.fromEntries(
-    Object.entries(draft).filter(([field, value]) => value !== before[field as ExtrasField]),
-  );
-}
-
 /**
  * The audiences someone may choose. Under 16 (`Me.publicPostingLimited`) what is stored as "everyone"
  * reaches only followers and friends, so it is not offered; one already chosen stays.
@@ -72,29 +61,6 @@ export function offeredAudiences(
   current: AudienceName | string,
 ): readonly AudienceName[] {
   return AUDIENCES.filter((name) => !publicPostingLimited || name !== "PUBLIC" || name === current);
-}
-
-/**
- * Saves parts of the プロフ帳, with only the audiences that were chosen (`changedAudiences`): the
- * server keeps the others, so what a form still remembers never opens a part to more people again.
- */
-export function saveProfileExtras(
-  client: ClientSource<typeof identity.AccountService>,
-  patch: Omit<
-    Partial<identity.UpdateProfileExtrasRequest>,
-    "visibility" | "$typeName" | "$unknown"
-  >,
-  audiences: Partial<ExtrasAudiences> = {},
-): Promise<identity.UpdateProfileExtrasResponse> {
-  return client().updateProfileExtras(
-    create(identity.UpdateProfileExtrasRequestSchema, {
-      ...patch,
-      visibility:
-        Object.keys(audiences).length === 0
-          ? undefined
-          : create(identity.ProfileFieldVisibilitySchema, audiences),
-    }),
-  );
 }
 
 /** A question card's audience as one value of a select: an audience name, or `circle:<id>`. */
@@ -151,20 +117,18 @@ export function newCardDraft(promptId: string, publicPostingLimited: boolean): C
 }
 
 /**
- * The cards as they are saved. The list is saved whole, so who sees a card is sent only where it was
- * changed: a card made private on another device since stays private.
+ * The cards as they are saved: who sees a card is sent only where it was changed, so a card made
+ * private on another device since stays private.
  */
-export function cardList(cards: readonly CardDraft[]): identity.ProfileQaCardList {
-  return create(identity.ProfileQaCardListSchema, {
-    items: cards.map(({ id, promptId, question, answer, audience, hidden, before }) => ({
-      id,
-      promptId,
-      question,
-      answer,
-      hidden: hidden === before?.hidden ? undefined : hidden,
-      audience: audience === before?.audience ? undefined : cardAudienceRef(audience),
-    })),
-  });
+export function cardList(cards: readonly CardDraft[]) {
+  return cards.map(({ id, promptId, question, answer, audience, hidden, before }) => ({
+    id,
+    promptId,
+    question: question.trim(),
+    answer: answer.trim(),
+    hidden: hidden === before?.hidden ? undefined : hidden,
+    audience: audience === before?.audience ? undefined : cardAudienceRef(audience),
+  }));
 }
 
 /** Whether a visitor would find anything in the プロフ帳: what the server sent is already cut to them. */

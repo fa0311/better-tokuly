@@ -76,6 +76,11 @@ export default {
     data: { title: "Your data", hint: "Download, delete your account" },
     about: { title: "About this app", hint: "Install, developers, licences" },
   },
+  unsaved: {
+    title: "You have unsaved changes",
+    leave: "Leave",
+    keep: "Keep editing",
+  },
   actions: {
     createMedia: "Post or go live",
     ok: "OK",

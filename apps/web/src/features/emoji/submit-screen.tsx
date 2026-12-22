@@ -5,6 +5,7 @@ import { emojiKeys, emojiPageParam, shortcode } from "@tokuly/core/emoji";
 import { BadgeCheck, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -47,6 +48,7 @@ function SubmitForm() {
   const profile = useSubmitterProfile();
   const [draft, setDraft] = useState<EmojiDraft>(EMPTY_DRAFT);
   const [uploading, setUploading] = useState(false);
+  const guard = useLeaveGuard(draft !== EMPTY_DRAFT || uploading);
   const limits = profile.data;
   const full = limits ? !limits.trusted && limits.pendingCount >= limits.maxPending : false;
 
@@ -67,10 +69,11 @@ function SubmitForm() {
         // A trusted submitter's emoji is in the catalogue already: bring this browser's copy along.
         await syncCatalog();
         toast.success(t("submit.added", { code: shortcode(emoji.emoji.name) }));
-        await navigate({ to: "/emoji/$name", params: { name: emojiPageParam(emoji.emoji.name) } });
+        const params = { name: emojiPageParam(emoji.emoji.name) };
+        await guard.leave(() => navigate({ to: "/emoji/$name", params }));
       } else {
         toast.success(t("submit.sent"));
-        await navigate({ to: "/emoji/submissions" });
+        await guard.leave(() => navigate({ to: "/emoji/submissions" }));
       }
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "emoji" })),
@@ -78,6 +81,7 @@ function SubmitForm() {
 
   return (
     <Page title={t("submit.title")} back="/emoji">
+      {guard.question}
       {limits?.trusted ? (
         <p className="mb-4 flex items-center gap-2 rounded-2xl bg-lime px-4 py-3 text-sm font-bold text-[#17122b]">
           <BadgeCheck className="size-5 shrink-0" />

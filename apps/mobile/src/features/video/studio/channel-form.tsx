@@ -209,8 +209,9 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
     (dirty || uploading) && !done,
     (leave) =>
       void confirm({
-        title: t("studio.editor.unsaved"),
-        confirmLabel: t("studio.upload.leave"),
+        title: t("common:unsaved.title"),
+        confirmLabel: t("common:unsaved.leave"),
+        cancelLabel: t("common:unsaved.keep"),
         danger: true,
         onConfirm: leave,
       }),

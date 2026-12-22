@@ -15,6 +15,7 @@ import {
 } from "@tokuly/core/community";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
@@ -56,18 +57,24 @@ export function SettingsSection({ community: c }: { community: community.Communi
         toast.success(t("saved"));
         // A new handle is a new address.
         if (next.handle !== c.handle)
-          void navigate({
-            to: "/g/$handle/manage/$section",
-            params: { handle: next.handle, section: "settings" },
-            replace: true,
-          });
+          void guard.leave(() =>
+            navigate({
+              to: "/g/$handle/manage/$section",
+              params: { handle: next.handle, section: "settings" },
+              replace: true,
+            }),
+          );
       } catch (error) {
         const text = refuseFields(formApi, error, FIELD_OF_REASON, NS);
         if (text) toast.error(text);
       }
     },
   });
-  const visibility = useStore(form.store, (state) => state.values.visibility);
+  const [visibility, changed] = useStore(form.store, (state) => [
+    state.values.visibility,
+    Object.values(draftChanges(before, state.values)).some((value) => value !== undefined),
+  ]);
+  const guard = useLeaveGuard(changed);
 
   const close = useMutation({
     mutationFn: () => communityClient().deleteCommunity({ communityId: c.id }),
@@ -75,13 +82,14 @@ export function SettingsSection({ community: c }: { community: community.Communi
       queryClient.removeQueries({ queryKey: communityKeys.community(c.handle) });
       dropClosedCommunity(queryClient, c.id);
       toast(t("manage.settings.closed"));
-      void navigate({ to: "/communities" });
+      void guard.leave(() => navigate({ to: "/communities" }));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 
   return (
     <div>
+      {guard.question}
       {visibility !== before.visibility && (
         <Notice tone="warn" className="mb-4">
           {t("manage.settings.visibilityChange")}

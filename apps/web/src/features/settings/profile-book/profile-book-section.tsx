@@ -1,4 +1,4 @@
-import { type AnyFieldLikeMetaBase, useStore } from "@tanstack/react-form";
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { common, create, identity, maxItems, media, social } from "@tokuly/api";
 import {
@@ -8,6 +8,7 @@ import {
   cardDraftOf,
   cardList,
   type ExtrasAudiences,
+  type ExtrasPatch,
   newCardDraft,
   offeredAudiences,
   saveProfileExtras,
@@ -48,6 +49,8 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
+import { LoadFailed } from "#/components/ui/load-failed";
+import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
@@ -55,11 +58,11 @@ import { accountClient, api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 
 const OSHI_IMAGE: MediaRules = { kinds: ["image"], max: 1, aspect: 1 };
 
-import { useMe } from "#/stores/session";
-import { adoptMe } from "../data";
+import { adoptMe, refreshMe } from "../data";
 import { Group } from "../shell/settings-page";
 
 // How many of each the API takes (the requests' rules).
@@ -86,39 +89,44 @@ type Category = (typeof CATEGORIES)[number];
 const NS = "profileBook";
 
 /**
- * Saves one or more parts of the プロフ帳 and puts the result into the
- * session. `audiences` are only the ones chosen in the form (its field is dirty): the
- * others keep what the server has, whatever the form still remembers. A
+ * What a part's form was made from (`base`), and its save, which sends only what differs from it.
+ * The account may be read again while the form is open; `base` stays until the part was saved. A
  * refusal is thrown, for the part's form to place (`refused`).
  */
-function useSave() {
+function usePart(extras: identity.ProfileExtras) {
   const { t } = useTranslation(NS);
+  const [base, setBase] = useState(extras);
   const me = useMe();
-  return async (
-    patch: Parameters<typeof saveProfileExtras>[1],
-    audiences: Partial<ExtrasAudiences> = {},
-  ) => {
-    const response = await saveProfileExtras(accountClient, patch, audiences);
-    if (me) adoptMe({ ...me, extras: response.extras });
+  const save = async (patch: ExtrasPatch, audiences: Partial<ExtrasAudiences> = {}) => {
+    const response = await saveProfileExtras(accountClient, base, patch, audiences);
+    const stored = response.extras ?? create(identity.ProfileExtrasSchema);
+    if (me) adoptMe({ ...me, extras: stored });
+    setBase(stored);
     toast.success(t("saved"));
-    return response;
+    return stored;
   };
+  return { base, save };
 }
 
-/**
- * After a save, an audience that was sent counts as chosen no longer: the form stays open, and a
- * later save must not send it over what another device chose since. One changed meanwhile stays.
- */
-function settleAudience<Name extends string>(
-  form: {
-    getFieldValue(name: Name): unknown;
-    setFieldMeta(name: Name, update: (meta: AnyFieldLikeMetaBase) => AnyFieldLikeMetaBase): void;
-  },
-  name: Name,
-  sent: unknown,
-) {
-  if (form.getFieldValue(name) === sent)
-    form.setFieldMeta(name, (meta) => ({ ...meta, isDirty: false }));
+/** A part and its form. While it is being saved nothing in it changes: the form then starts from what was stored. */
+function Part({
+  title,
+  lead,
+  saving,
+  children,
+}: {
+  title: string;
+  lead: string;
+  saving: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Group title={title} lead={lead}>
+      <fieldset disabled={saving} className="contents">
+        {children}
+      </fieldset>
+    </Group>
+  );
 }
 
 /** A refusal of a save: under the field it is about, or as a toast (a row of a list). */
@@ -168,6 +176,16 @@ export function ProfileBookGroups() {
   const { t } = useTranslation(NS);
   const me = useMe();
   const extras = me?.extras ?? create(identity.ProfileExtrasSchema);
+  // What is edited is what the server has, not what this browser remembers.
+  const fresh = useQuery({
+    queryKey: ["identity", "profile-book"],
+    queryFn: async () => {
+      await refreshMe();
+      return true;
+    },
+    gcTime: 0,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
   if (!me) return null;
   return (
     <section id="profile-book" aria-labelledby="profile-book-title" className="mt-10 scroll-mt-20">
@@ -178,12 +196,20 @@ export function ProfileBookGroups() {
         {t("lead")}
         {me.publicPostingLimited && ` ${t("limited")}`}
       </p>
-      <AboutGroup key={`about-${extras.mbti}-${extras.pronouns}`} extras={extras} />
-      <CardsGroup extras={extras} />
-      <OshiGroup extras={extras} />
-      <TagsGroup extras={extras} />
-      <LinksGroup extras={extras} />
-      <SongGroup extras={extras} />
+      {fresh.isPending ? (
+        [0, 1, 2].map((i) => <Skeleton key={i} className="mt-7 h-48" />)
+      ) : fresh.isError ? (
+        <LoadFailed error={fresh.error} retry={() => void fresh.refetch()} />
+      ) : (
+        <>
+          <AboutGroup extras={extras} />
+          <CardsGroup extras={extras} />
+          <OshiGroup extras={extras} />
+          <TagsGroup extras={extras} />
+          <LinksGroup extras={extras} />
+          <SongGroup extras={extras} />
+        </>
+      )}
     </section>
   );
 }
@@ -202,22 +228,24 @@ const aboutAudiences = (extras: identity.ProfileExtras) => {
   return { mbti, bloodType, pronouns, zodiac, longBio };
 };
 
+const aboutValues = (extras: identity.ProfileExtras) => ({
+  mbti: extras.mbti,
+  blood: identity.BloodType[extras.bloodType] ?? "UNSPECIFIED",
+  pronouns: extras.pronouns,
+  longBio: extras.longBio,
+  color: extras.theme?.color ?? "",
+  style: identity.ProfileThemeStyle[extras.theme?.style ?? 0] ?? "UNSPECIFIED",
+  visibility: aboutAudiences(extras),
+});
+
 function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t } = useTranslation(NS);
-  const save = useSave();
+  const { base, save } = usePart(extras);
   const form = useAppForm({
-    defaultValues: {
-      mbti: extras.mbti,
-      blood: identity.BloodType[extras.bloodType] ?? "UNSPECIFIED",
-      pronouns: extras.pronouns,
-      longBio: extras.longBio,
-      color: extras.theme?.color ?? "",
-      style: identity.ProfileThemeStyle[extras.theme?.style ?? 0] ?? "UNSPECIFIED",
-      visibility: aboutAudiences(extras),
-    },
+    defaultValues: aboutValues(base),
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save(
+        const stored = await save(
           {
             mbti: value.mbti.trim().toUpperCase(),
             bloodType: identity.BloodType[value.blood as keyof typeof identity.BloodType],
@@ -229,21 +257,15 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
                 identity.ProfileThemeStyle[value.style as keyof typeof identity.ProfileThemeStyle],
             }),
           },
-          Object.fromEntries(
-            Object.entries(value.visibility).filter(
-              ([field]) =>
-                formApi.getFieldMeta(`visibility.${field as keyof typeof value.visibility}`)
-                  ?.isDirty,
-            ),
-          ),
+          value.visibility,
         );
-        for (const [field, sent] of Object.entries(value.visibility))
-          settleAudience(formApi, `visibility.${field as keyof typeof value.visibility}`, sent);
+        formApi.reset(aboutValues(stored));
       } catch (error) {
         refused(formApi, error, ABOUT_FIELD_OF_REASON);
       }
     },
   });
+  const saving = useStore(form.store, (state) => state.isSubmitting);
   const row = (field: keyof ReturnType<typeof aboutAudiences>, control: ReactNode) => (
     <div className="grid gap-2 sm:grid-cols-[1fr_11rem] sm:items-end">
       {control}
@@ -259,7 +281,7 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
     </div>
   );
   return (
-    <Group title={t("about.title")} lead={t("about.lead")}>
+    <Part saving={saving} title={t("about.title")} lead={t("about.lead")}>
       <form.AppForm>
         <form.Form>
           <div className="flex flex-col gap-4">
@@ -370,16 +392,20 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
           </div>
         </form.Form>
       </form.AppForm>
-    </Group>
+    </Part>
   );
 }
 
 // ───────────────────────────── Question cards ─────────────────────────────
 
+const cardValues = (extras: identity.ProfileExtras) => ({
+  cards: extras.qaCards.map(cardDraftOf),
+});
+
 function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t, i18n } = useTranslation(NS);
   const limited = useMe()?.publicPostingLimited ?? false;
-  const save = useSave();
+  const { base, save } = usePart(extras);
   const { data: prompts } = useQuery({
     queryKey: ["identity", "profile-prompts"],
     queryFn: () => profileClient().listProfilePrompts({}),
@@ -393,18 +419,17 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   /** The prompt chosen for the next card ("" for a question of one's own); not part of what is saved. */
   const [picking, setPicking] = useState("");
   const form = useAppForm({
-    defaultValues: { cards: extras.qaCards.map(cardDraftOf) },
+    defaultValues: cardValues(base),
     onSubmit: async ({ value, formApi }) => {
       try {
-        const response = await save({
-          qaCards: cardList(value.cards),
-        });
-        formApi.reset({ cards: (response.extras?.qaCards ?? []).map(cardDraftOf) });
+        const stored = await save({ qaCards: cardList(value.cards) });
+        formApi.reset(cardValues(stored));
       } catch (error) {
         refused(formApi, error);
       }
     },
   });
+  const saving = useStore(form.store, (state) => state.isSubmitting);
   const cards = useStore(form.store, (state) => state.values.cards);
   const promptText = (id: string) => {
     const prompt = prompts?.prompts.find((p) => p.id === id);
@@ -427,7 +452,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   ];
 
   return (
-    <Group title={t("cards.title")} lead={t("cards.lead")}>
+    <Part saving={saving} title={t("cards.title")} lead={t("cards.lead")}>
       <form.AppForm>
         <form.Form>
           <form.AppField name="cards" mode="array">
@@ -563,7 +588,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
           </div>
         </form.Form>
       </form.AppForm>
-    </Group>
+    </Part>
   );
 }
 
@@ -579,48 +604,47 @@ interface OshiDraft {
   imageAssetId?: string;
 }
 
+const oshiValues = (extras: identity.ProfileExtras) => ({
+  audience: audiencesOf(extras).oshi,
+  oshi: extras.oshi.map(
+    ({ id, name, url, emoji, image }): OshiDraft => ({
+      id,
+      name,
+      url,
+      emoji,
+      imageUrl: image?.url,
+    }),
+  ),
+});
+
 function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t } = useTranslation(NS);
-  const save = useSave();
+  const { base, save } = usePart(extras);
   /** The row whose picture is being uploaded. */
   const [uploading, setUploading] = useState<number | null>(null);
   const form = useAppForm({
-    defaultValues: {
-      audience: audiencesOf(extras).oshi,
-      oshi: extras.oshi.map(
-        (o): OshiDraft => ({
-          id: o.id,
-          name: o.name,
-          url: o.url,
-          emoji: o.emoji,
-          imageUrl: o.image?.url,
-        }),
-      ),
-    },
+    defaultValues: oshiValues(base),
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save(
+        const stored = await save(
           {
-            oshi: create(identity.OshiListSchema, {
-              items: value.oshi.map((o) =>
-                create(identity.OshiInputSchema, {
-                  id: o.id,
-                  name: o.name.trim(),
-                  url: o.url.trim(),
-                  emoji: o.emoji.trim(),
-                  imageAssetId: o.imageAssetId,
-                }),
-              ),
-            }),
+            oshi: value.oshi.map(({ id, name, url, emoji, imageAssetId }) => ({
+              id,
+              name: name.trim(),
+              url: url.trim(),
+              emoji: emoji.trim(),
+              imageAssetId,
+            })),
           },
-          formApi.getFieldMeta("audience")?.isDirty ? { oshi: value.audience } : {},
+          { oshi: value.audience },
         );
-        settleAudience(formApi, "audience", value.audience);
+        formApi.reset(oshiValues(stored));
       } catch (error) {
         refused(formApi, error);
       }
     },
   });
+  const saving = useStore(form.store, (state) => state.isSubmitting);
   const oshi = useStore(form.store, (state) => state.values.oshi);
   const pick = async (index: number, file: File | undefined) => {
     if (!file) return;
@@ -636,7 +660,7 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
     }
   };
   return (
-    <Group title={t("oshi.title")} lead={t("oshi.lead")}>
+    <Part saving={saving} title={t("oshi.title")} lead={t("oshi.lead")}>
       <form.AppForm>
         <form.Form>
           <form.AppField name="oshi" mode="array">
@@ -734,7 +758,7 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
           </div>
         </form.Form>
       </form.AppForm>
-    </Group>
+    </Part>
   );
 }
 
@@ -752,30 +776,26 @@ function AudienceControl({
 
 // ───────────────────────────── Favourite things ─────────────────────────────
 
+const tagValues = (extras: identity.ProfileExtras) => ({
+  audience: audiencesOf(extras).tags,
+  tags: extras.tags.map(({ category, name }) => ({ category, name })),
+});
+
 function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t } = useTranslation(NS);
-  const save = useSave();
+  const { base, save } = usePart(extras);
   const form = useAppForm({
-    defaultValues: {
-      audience: audiencesOf(extras).tags,
-      tags: extras.tags.map((tag) => ({ category: tag.category, name: tag.name })),
-    },
+    defaultValues: tagValues(base),
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save(
-          {
-            tags: create(identity.ProfileTagListSchema, {
-              items: value.tags.map((tag) => create(identity.ProfileTagSchema, tag)),
-            }),
-          },
-          formApi.getFieldMeta("audience")?.isDirty ? { tags: value.audience } : {},
-        );
-        settleAudience(formApi, "audience", value.audience);
+        const stored = await save({ tags: value.tags }, { tags: value.audience });
+        formApi.reset(tagValues(stored));
       } catch (error) {
         refused(formApi, error);
       }
     },
   });
+  const saving = useStore(form.store, (state) => state.isSubmitting);
   const tags = useStore(form.store, (state) => state.values.tags);
 
   // Adding one is a form of its own: a category and a name, by the rule of a name.
@@ -805,7 +825,7 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
   }
 
   return (
-    <Group title={t("tags.title")} lead={t("tags.lead")}>
+    <Part saving={saving} title={t("tags.title")} lead={t("tags.lead")}>
       <ul className="flex flex-wrap gap-2" aria-label={t("tags.title")}>
         {tags.map((tag, index) => (
           <li key={`${tag.category}-${tag.name}`}>
@@ -891,15 +911,20 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
           <form.SubmitButton>{t("save")}</form.SubmitButton>
         </form.Form>
       </form.AppForm>
-    </Group>
+    </Part>
   );
 }
 
 // ───────────────────────────── Links ─────────────────────────────
 
+const linkValues = (extras: identity.ProfileExtras) => ({
+  audience: audiencesOf(extras).links,
+  links: extras.links.map(({ title, url }) => ({ title, url })),
+});
+
 function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t } = useTranslation(NS);
-  const save = useSave();
+  const { base, save } = usePart(extras);
   const me = useMe();
   const recheck = useMutation({
     mutationFn: () => accountClient().recheckProfileLinks({}),
@@ -907,39 +932,30 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const form = useAppForm({
-    defaultValues: {
-      audience: audiencesOf(extras).links,
-      links: extras.links.map((l) => ({ title: l.title, url: l.url })),
-    },
+    defaultValues: linkValues(base),
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save(
+        const stored = await save(
           {
-            links: create(identity.ProfileLinkListSchema, {
+            links: value.links
+              .map(({ title, url }) => ({ title: title.trim(), url: url.trim() }))
               // A row left empty is dropped.
-              items: value.links
-                .filter((l) => l.url.trim() || l.title.trim())
-                .map((l) =>
-                  create(identity.ProfileLinkInputSchema, {
-                    title: l.title.trim(),
-                    url: l.url.trim(),
-                  }),
-                ),
-            }),
+              .filter(({ title, url }) => title || url),
           },
-          formApi.getFieldMeta("audience")?.isDirty ? { links: value.audience } : {},
+          { links: value.audience },
         );
-        settleAudience(formApi, "audience", value.audience);
+        formApi.reset(linkValues(stored));
       } catch (error) {
         refused(formApi, error);
       }
     },
   });
+  const saving = useStore(form.store, (state) => state.isSubmitting);
   const links = useStore(form.store, (state) => state.values.links);
   const verified = (url: string) => extras.links.find((l) => l.url === url)?.verified ?? false;
   const profileUrl = `${window.location.origin}/u/${me?.user?.handle ?? ""}`;
   return (
-    <Group title={t("links.title")} lead={t("links.lead", { url: profileUrl })}>
+    <Part saving={saving} title={t("links.title")} lead={t("links.lead", { url: profileUrl })}>
       <form.AppForm>
         <form.Form>
           <form.AppField name="links" mode="array">
@@ -1038,7 +1054,7 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
           </div>
         </form.Form>
       </form.AppForm>
-    </Group>
+    </Part>
   );
 }
 

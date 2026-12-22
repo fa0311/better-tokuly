@@ -12,6 +12,7 @@ import {
 import { BarChart3, Music2, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { SoundLink } from "#/components/named-links";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -89,6 +90,7 @@ function EditForm({ short }: { short: shorts.Short }) {
         : { kind: "poster" };
 
   const dirty = cover !== undefined || Object.keys(changes).length > 0;
+  const guard = useLeaveGuard(dirty);
 
   const save = useMutation({
     mutationFn: async (_sent: { form: ShortForm; cover: CoverChoice | undefined }) => {
@@ -127,13 +129,14 @@ function EditForm({ short }: { short: shorts.Short }) {
     onSuccess: () => {
       removeShortEverywhere(queryClient, short.id);
       toast.success(t("studio.deleted"));
-      void navigate({ to: "/shorts/studio" });
+      void guard.leave(() => navigate({ to: "/shorts/studio" }));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "shorts" })),
   });
 
   return (
     <div className="flex flex-col gap-4">
+      {guard.question}
       <section className="sticker flex items-center gap-4 rounded-card bg-surface p-4">
         <span
           className="relative block aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-ink bg-surface-3"

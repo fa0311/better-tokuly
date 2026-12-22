@@ -36,8 +36,8 @@ import { onDemand } from "#/components/on-demand";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
-import { formatDistance } from "#/lib/format";
 import { browserFamily } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -837,6 +837,7 @@ function MapButtons() {
 
 /** On phones, with no sheet open: the row of friends to fly to — or the invitation to add some. */
 function BottomChrome() {
+  const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
   const wide = useIsWide();
   const sheetOpen = useMapUi((state) => state.stack.length > 0);

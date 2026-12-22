@@ -22,6 +22,7 @@ import {
   useState,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { useVibrate } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -112,6 +113,7 @@ export function Sortable<T>({
     if (over) move(keys.indexOf(String(active.id)), keys.indexOf(String(over.id)));
   };
   const position = (id: string | number) => keys.indexOf(String(id)) + 1;
+  const vibrate = useVibrate();
   const announcements: Announcements = {
     onDragStart: ({ active }) => t("reorder.picked", { position: position(active.id) }),
     onDragOver: ({ over }) =>
@@ -125,7 +127,7 @@ export function Sortable<T>({
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
-      onDragStart={() => navigator.vibrate?.(8)}
+      onDragStart={() => vibrate(8)}
       onDragEnd={onDragEnd}
       accessibility={{ announcements, screenReaderInstructions: { draggable: t("reorder.hint") } }}
     >

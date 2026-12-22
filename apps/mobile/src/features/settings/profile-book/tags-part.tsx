@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { create, identity, maxItems } from "@tokuly/api";
+import { identity, maxItems } from "@tokuly/api";
 import { audiencesOf } from "@tokuly/core/profile";
 import { TAG_NAME_MAX, tagNameRule } from "@tokuly/core/profile/rules";
 import { X } from "lucide-react-native";
@@ -148,7 +148,7 @@ export function TagsPart({ extras }: PartProps) {
         saving={save.isPending}
         onPress={() =>
           save.mutate({
-            patch: { tags: create(identity.ProfileTagListSchema, { items: draft.tags }) },
+            patch: { tags: draft.tags },
             audiences: { tags: draft.audience },
           })
         }

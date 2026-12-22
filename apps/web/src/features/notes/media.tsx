@@ -2,6 +2,7 @@ import { type common, media, type notes } from "@tokuly/api";
 import { ChevronLeft, ChevronRight, Play, Volume2, VolumeX, X } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
+import { useAutoplay } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { loadHls } from "#/lib/hls";
 import { useTranslation } from "#/lib/use-translation";
@@ -332,7 +333,7 @@ export function useVideoSource(
 
 /**
  * The video of a note: it plays muted by itself while it is on screen
- * (unless motion is off), with a button for the sound and the browser's
+ * (unless motion or autoplay is off), with a button for the sound and the browser's
  * controls once the person takes over.
  */
 export function NoteVideo({
@@ -353,14 +354,15 @@ export function NoteVideo({
   const [muted, setMuted] = useState(true);
   const [takenOver, setTakenOver] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const autoplay = useAutoplay();
   useVideoSource(element, video, seen);
 
   useEffect(() => {
     const target = element.current;
     if (!target || !seen) return;
-    if (onScreen && !takenOver && !motionOff()) void target.play().catch(() => {});
+    if (onScreen && autoplay && !takenOver && !motionOff()) void target.play().catch(() => {});
     else if (!onScreen) target.pause();
-  }, [onScreen, seen, takenOver]);
+  }, [onScreen, seen, takenOver, autoplay]);
 
   const ratio =
     video?.width && video.height

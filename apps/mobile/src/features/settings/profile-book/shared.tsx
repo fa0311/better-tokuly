@@ -3,8 +3,8 @@ import { common, create, errorReason, identity } from "@tokuly/api";
 import {
   type AudienceName,
   audienceName,
-  changedAudiences,
   type ExtrasAudiences,
+  type ExtrasPatch,
   offeredAudiences,
   profileKeys,
   saveProfileExtras,
@@ -30,7 +30,7 @@ export interface PartProps {
 }
 
 interface Save {
-  patch: Parameters<typeof saveProfileExtras>[1];
+  patch: ExtrasPatch;
   audiences?: Partial<ExtrasAudiences>;
 }
 
@@ -46,8 +46,8 @@ export function useSavePart(
 ) {
   const { t } = useTranslation(NS);
   const query = useQueryClient();
-  // What the draft was made from. The account may be read again while a draft is open: an audience
-  // left alone in it must not count as chosen because the server's is another one by now.
+  // What the draft was made from. The account may be read again while a draft is open: what was
+  // left alone in it must not count as changed because the server has something else by now.
   const base = useRef(extras);
   return useMutation({
     mutationFn: ({ patch, audiences = {} }: Save) =>
@@ -56,8 +56,9 @@ export function useSavePart(
           (
             await saveProfileExtras(
               () => account.api.service(identity.AccountService),
+              base.current,
               patch,
-              changedAudiences(base.current, audiences),
+              audiences,
             )
           ).extras ?? create(identity.ProfileExtrasSchema);
         const { state } = useSessionStore.getState();

@@ -729,6 +729,39 @@ test("a streamer under 18 is told that gifts come from 18 on", async ({ page, re
 
 // ───────────────────────────── Overlays ─────────────────────────────
 
+test("a widget with unsaved changes asks before another one opens in its place", async ({
+  page,
+  request,
+  me,
+}) => {
+  const channelId = await createChannel(request, me);
+  for (const name of ["ひとつめ", "ふたつめ"])
+    await rpc(
+      request,
+      `${OVERLAYS}/CreateOverlay`,
+      { channelId, kind: "OVERLAY_KIND_CHAT_BOX", name },
+      me,
+    );
+  await page.goto("/studio/live/overlays");
+  const configure = page.getByRole("button", { name: "設定する" });
+  await expect(configure).toHaveCount(2);
+  await configure.first().click();
+  const name = page.getByTestId("overlay-editor").getByLabel("なまえ");
+  await name.fill("かえた");
+  const question = page.getByRole("dialog", { name: "保存していない変更があるよ" });
+
+  await configure.click();
+  await question.getByRole("button", { name: "つづける" }).click();
+  await expect(name).toHaveValue("かえた");
+
+  await configure.click();
+  await question.getByRole("button", { name: "やめる" }).click();
+  await expect(name).toHaveValue(/ひとつめ|ふたつめ/);
+  // Nothing is unsaved any more: it closes without a question.
+  await page.getByRole("button", { name: "とじる" }).click();
+  await expect(name).toBeHidden();
+});
+
 test("a widget deleted while it was being read again stays gone", async ({ page, request, me }) => {
   const channelId = await createChannel(request, me);
   const { overlay } = await rpc<{ overlay: { id: string; token: string } }>(

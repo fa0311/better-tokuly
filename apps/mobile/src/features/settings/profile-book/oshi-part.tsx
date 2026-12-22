@@ -1,4 +1,4 @@
-import { create, identity, maxItems, media } from "@tokuly/api";
+import { identity, maxItems, media } from "@tokuly/api";
 import { audiencesOf } from "@tokuly/core/profile";
 import {
   OSHI_NAME_MAX,
@@ -88,15 +88,13 @@ export function OshiPart({ extras }: PartProps) {
     if (!valid) return;
     save.mutate({
       patch: {
-        oshi: create(identity.OshiListSchema, {
-          items: draft.oshi.map(({ id, name, url, emoji, imageAssetId }) => ({
-            id,
-            name: name.trim(),
-            url: url.trim(),
-            emoji: emoji.trim(),
-            imageAssetId,
-          })),
-        }),
+        oshi: draft.oshi.map(({ id, name, url, emoji, imageAssetId }) => ({
+          id,
+          name: name.trim(),
+          url: url.trim(),
+          emoji: emoji.trim(),
+          imageAssetId,
+        })),
       },
       audiences: { oshi: draft.audience },
     });

@@ -65,8 +65,13 @@ export function kmh(speedMps: number): number {
   return Math.round(speedMps * 3.6);
 }
 
-/** A distance for humans: "850 m", "8.5 km", "8,546 km". */
-export function formatDistance(meters: number, unit: "km" | "mi" = "km"): string {
+export type DistanceUnit = "km" | "mi";
+
+/**
+ * A distance for humans: "850 m", "8.5 km", "8,546 km". The unit is the account's
+ * (`distanceUnitOf` of `@tokuly/core/settings`), so it is always named.
+ */
+export function formatDistance(meters: number, unit: DistanceUnit): string {
   if (unit === "mi") {
     const miles = meters / 1609.344;
     return miles < 0.1

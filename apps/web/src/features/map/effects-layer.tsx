@@ -3,6 +3,7 @@ import { type common, social } from "@tokuly/api";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { useVibrate } from "#/features/settings/preferences";
 import { dopamineFactor } from "#/lib/appearance";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -61,6 +62,7 @@ interface Banner {
  * replayed as a recap.
  */
 export function EffectsLayer() {
+  const vibrate = useVibrate();
   const { t } = useTranslation("map");
   const map = useMap();
   const me = useMe();
@@ -265,7 +267,7 @@ export function EffectsLayer() {
             });
             break;
           case "buzz":
-            navigator.vibrate?.([120, 60, 120, 60, 240]);
+            vibrate([120, 60, 120, 60, 240]);
             shake(10, 12);
             say(
               {
@@ -280,7 +282,7 @@ export function EffectsLayer() {
             // The one who shook second hears of the bump twice: from the call and from the push.
             if (played.current.has(effect.id)) return;
             played.current.add(effect.id);
-            navigator.vibrate?.(200);
+            vibrate(200);
             confetti(screenPoint(me?.user?.id) ?? visibleCentre());
             say(
               {

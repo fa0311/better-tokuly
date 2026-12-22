@@ -21,9 +21,10 @@ import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { GazetteerCredit, toLatLng } from "#/features/places";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { compactDuration, formatDistance, kmh } from "#/lib/format";
+import { compactDuration, kmh } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient } from "./api";
 import { DayMap, type DayStop } from "./day-map";
@@ -33,6 +34,7 @@ import { VisitCard } from "./visit-card";
 
 /** `/history/<YYYY-MM-DD>`: one day as a diary — where I was, how I got around, and what I want to remember. */
 export function DayScreen({ date }: { date: string }) {
+  const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("history");
   const navigate = useNavigate();
   const timeZone = useAccountTimeZone();

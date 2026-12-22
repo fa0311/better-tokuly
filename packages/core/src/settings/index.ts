@@ -1,6 +1,14 @@
 import { equals } from "@bufbuild/protobuf";
 import { Code, ConnectError, identity, type MessageInitShape } from "@tokuly/api";
 
+export {
+  autoplays,
+  distanceUnitOf,
+  MAP_STYLES,
+  mapStyleOf,
+  vibrates,
+} from "./preferences";
+
 /**
  * Changing the account's settings: a save names the settings the person
  * changed and no other, and the server leaves the rest as it is stored.

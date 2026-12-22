@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { CoinIcon } from "#/components/ui/coins";
+import { useVibrate } from "#/features/settings/preferences";
 import { dopamineFactor } from "#/lib/appearance";
 
 interface Particle {
@@ -65,13 +66,14 @@ function makeBurst(id: number, factor: number): Burst {
 export function useCoinBurst(): { fire(): void; burst: Burst | null } {
   const [burst, setBurst] = useState<Burst | null>(null);
   const count = useRef(0);
+  const vibrate = useVibrate();
   const fire = () => {
     const factor = motionFactor();
     if (factor <= 0) return;
     count.current += 1;
     setBurst(makeBurst(count.current, factor));
     // A little thump on phones that can.
-    if (factor >= 1) navigator.vibrate?.(factor > 1 ? [18, 40, 28] : 18);
+    if (factor >= 1) vibrate(factor > 1 ? [18, 40, 28] : 18);
   };
   useEffect(() => {
     if (!burst) return;

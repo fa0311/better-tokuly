@@ -12,6 +12,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { accountClient, api, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { useGuest } from "#/stores/session";
 
 export const friendClient = () => api().service(social.FriendService);
 
@@ -79,9 +80,11 @@ export function useGuestViewing(): boolean | undefined {
   return isError ? false : data?.capabilities?.guestViewing;
 }
 
-/** The account's privacy and appearance settings. */
+/** The account's privacy and appearance settings; someone without an account has none. */
 export function useSettings() {
+  const guest = useGuest();
   return useQuery({
+    enabled: !guest,
     queryKey: keys.settings,
     queryFn: async () =>
       (await accountClient().getSettings({})).settings ?? create(identity.SettingsSchema),

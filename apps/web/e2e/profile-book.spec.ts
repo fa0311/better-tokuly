@@ -92,6 +92,34 @@ test("the プロフ帳 says what is wrong before saving: an MBTI that is none, a
   await expect(page.getByText("MBTIは ENFP や INFJ-T のように入れてね")).toBeHidden();
 });
 
+test("a list saved here keeps what another device added to it meanwhile", async ({
+  page,
+  me,
+  request,
+}) => {
+  const music = "PROFILE_TAG_CATEGORY_MUSIC";
+  const store = (names: string[]) =>
+    rpc(
+      request,
+      `${ACCOUNT}/UpdateProfileExtras`,
+      { tags: { items: names.map((name) => ({ category: music, name })) } },
+      me,
+    );
+  await store(["ヨルシカ", "ずとまよ"]);
+  await page.goto("/settings/profile-book");
+  const tags = page.getByRole("list", { name: "好きなもの" });
+  await expect(tags.getByRole("listitem")).toHaveCount(2);
+
+  // Elsewhere one goes and another comes; here a third is added.
+  await store(["ヨルシカ", "YOASOBI"]);
+  await page.getByLabel("なにが好き？").fill("Ado");
+  await page.getByRole("button", { name: "追加", exact: true }).click();
+  const saved = page.waitForResponse(/\/UpdateProfileExtras$/);
+  await page.locator("#profile-book").getByRole("button", { name: "保存する" }).nth(3).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(tags.getByRole("listitem")).toHaveText([/ヨルシカ/, /YOASOBI/, /Ado/]);
+});
+
 test("hidden cards and only-me answers stay off other people's view", async ({
   page,
   me,

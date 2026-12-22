@@ -9,6 +9,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { followClient } from "./data";
 
@@ -16,6 +17,8 @@ import { followClient } from "./data";
 export function FollowSettingsScreen() {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
+  // Under 18 a request the age policy would not let through today stays for its owner to decide.
+  const minor = useMe()?.minor ?? false;
   const settings = useQuery({
     queryKey: followKeys.settings,
     queryFn: () => followClient().getFollowSettings({}),
@@ -59,7 +62,7 @@ export function FollowSettingsScreen() {
           ? t("settings.lockedToast")
           : pending > 0
             ? // The server lets them in one after the other and tells as it goes (`FOLLOW_PUSHES`).
-              t("settings.approvingToast")
+              t(minor ? "settings.approvingToastMinor" : "settings.approvingToast")
             : t("settings.unlockedToast"),
       );
       await refreshFollows(queryClient);
@@ -95,7 +98,9 @@ export function FollowSettingsScreen() {
         open={asking}
         onOpenChange={setAsking}
         title={t("settings.unlockTitle")}
-        description={t("settings.unlockBody", { count: pending })}
+        description={t(minor ? "settings.unlockBodyMinor" : "settings.unlockBody", {
+          count: pending,
+        })}
         confirmLabel={t("settings.unlockConfirm")}
         loading={saving}
         onConfirm={() => void update(false)}

@@ -1,4 +1,11 @@
-import type { SettingsChange } from "@tokuly/core/settings";
+import type { DistanceUnit } from "@tokuly/core/format";
+import {
+  distanceUnitOf,
+  MAP_STYLES,
+  mapStyleOf,
+  type SettingsChange,
+  vibrates,
+} from "@tokuly/core/settings";
 import {
   ACCENTS,
   type AccountColors,
@@ -20,17 +27,15 @@ import { LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
 import { webScreenHref } from "#/features/web/web-href";
 import { sticker, useTheme } from "#/lib/theme";
 import { useChangeSettings, useSettings } from "./data";
-import { MAP_STYLES, mapStyleOf } from "./preferences";
 
 const THEMES = ["system", "light", "dark"] as const;
 type ThemeSetting = (typeof THEMES)[number];
-type DistanceUnit = "km" | "mi";
 
 /**
  * How Tokuly looks and feels, as on the web (`settings/appearance`): what is chosen here is the
- * account's, on every phone it is signed in on. The web's ドパガキ度, sound effects and video
- * autoplay are not offered: nothing in the app bounces, sounds or plays by itself, and a switch
- * that does nothing is worse than none.
+ * account's, on every phone it is signed in on. The web's ドパガキ度 and video autoplay are not
+ * offered: nothing in the app bounces, and its shorts do not wait for a tap, so the switches would
+ * do nothing.
  */
 export function AppearanceScreen() {
   const { t } = useTranslation("settings");
@@ -96,7 +101,7 @@ export function AppearanceScreen() {
         <SelectField
           testID="appearance-map-style"
           label={t("appearance.map.style")}
-          value={mapStyleOf(appearance.mapStyle)}
+          value={mapStyleOf(settings.data)}
           onChange={(mapStyle) => save({ mapStyle })}
           options={MAP_STYLES.map((style) => ({
             value: style,
@@ -107,7 +112,7 @@ export function AppearanceScreen() {
         <SelectField<DistanceUnit>
           testID="appearance-distance-unit"
           label={t("appearance.map.unit")}
-          value={appearance.distanceUnit === "mi" ? "mi" : "km"}
+          value={distanceUnitOf(settings.data)}
           onChange={(distanceUnit) => save({ distanceUnit })}
           options={[
             { value: "km", label: t("appearance.map.units.km") },
@@ -121,7 +126,7 @@ export function AppearanceScreen() {
           testID="appearance-haptics"
           label={t("appearance.feel.haptics.label")}
           hint={tm("appearance.hapticsHint")}
-          value={appearance.haptics}
+          value={vibrates(settings.data)}
           onChange={(haptics) => save({ haptics })}
         />
       </Section>

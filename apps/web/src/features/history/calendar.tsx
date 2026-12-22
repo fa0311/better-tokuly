@@ -13,14 +13,15 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { GazetteerCredit } from "#/features/places";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { formatDistance } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient } from "./api";
 
 /** The month at a glance: active days stand out, and each leads to its diary page. */
 export function HistoryCalendar() {
+  const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("history");
   // The account's calendar: its "today" and its months, wherever the device is.
   const timeZone = useAccountTimeZone();
@@ -215,6 +216,7 @@ function MapLink({ label }: { label: string }) {
 }
 
 function MonthTotals({ days }: { days: geo.DaySummary[] }) {
+  const formatDistance = useFormatDistance();
   const { t } = useTranslation("history");
   const distance = days.reduce((sum, day) => sum + day.distanceMeters, 0);
   const visits = days.reduce((sum, day) => sum + day.visitCount, 0);
@@ -228,6 +230,7 @@ function MonthTotals({ days }: { days: geo.DaySummary[] }) {
 }
 
 function DayRow({ day }: { day: geo.DaySummary }) {
+  const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("history");
   const date = parseDay(day.date);
   return (

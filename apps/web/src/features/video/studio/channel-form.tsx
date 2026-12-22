@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type * as v from "valibot";
 import { type HandleCheck, HandleField, useHandleValidators } from "#/components/handle-field";
+import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
@@ -204,21 +205,24 @@ function ChannelForm({
           }
         }
         void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
-        void navigate(afterChannelCreation(continuation ?? {}));
+        void guard.leave(() => navigate(afterChannelCreation(continuation ?? {})));
       } catch (error) {
         const text = refuseFields(formApi, error, FIELD_OF_REASON, "video");
         if (text) toast.error(text);
       }
     },
   });
-  const [links, uploading, trailer] = useStore(form.store, (state) => [
+  const [links, uploading, trailer, changed] = useStore(form.store, (state) => [
     state.values.links,
     state.values.icon.uploading || state.values.banner.uploading,
     state.values.trailer,
+    !state.isDefaultValue,
   ]);
+  const guard = useLeaveGuard(changed);
 
   return (
     <form.AppForm>
+      {guard.question}
       <form.Form className="flex flex-col gap-5">
         {!channel && (
           <p className="px-1 text-sm leading-relaxed text-ink-soft">
@@ -431,6 +435,7 @@ function ChannelForm({
               channelId={summary.id}
               handle={summary.handle}
               name={summary.name}
+              leave={guard.leave}
             />
           </section>
         )}
@@ -530,12 +535,15 @@ function DeleteChannelDialog({
   channelId,
   handle,
   name,
+  leave,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   channelId: string;
   handle: string;
   name: string;
+  /** Goes away from the form of the deleted channel. */
+  leave: LeaveGuard["leave"];
 }) {
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
@@ -547,7 +555,7 @@ function DeleteChannelDialog({
       void queryClient.invalidateQueries({ queryKey: videoKeys.all });
       toast.success(t("studio.channel.deleted"));
       onOpenChange(false);
-      void navigate({ to: "/studio" });
+      void leave(() => navigate({ to: "/studio" }));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });

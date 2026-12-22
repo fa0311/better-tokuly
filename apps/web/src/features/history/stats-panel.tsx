@@ -6,8 +6,9 @@ import { useState } from "react";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { PlaceRow, placeClient } from "#/features/places";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { shiftDate, useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
-import { compactDuration, formatDistance, kmh } from "#/lib/format";
+import { compactDuration, kmh } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient } from "./api";
 
@@ -23,6 +24,7 @@ const flag = (code: string) =>
 
 /** The numbers of a stretch of time: how far, how many places, how I got around, and where I keep going. */
 export function StatsPanel() {
+  const formatDistance = useFormatDistance();
   const { t } = useTranslation("history");
   const [period, setPeriod] = useState<Period>("month");
   // Days begin at the account's midnight.

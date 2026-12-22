@@ -13,6 +13,7 @@ import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react";
 import pRetry from "p-retry";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -120,6 +121,7 @@ function Editor({
   const [saved, setSaved] = useState<DetailsDraft>(() => draftFrom(item));
   const [days, setDays] = useState<RangeDays>(28);
   const dirty = draftSignature(draft) !== draftSignature(saved);
+  const guard = useLeaveGuard(dirty);
   const problem = draftProblem(draft, summary.durationSeconds);
 
   const store = (updated: video.Video | undefined) => {
@@ -152,6 +154,7 @@ function Editor({
 
   return (
     <Page title={summary.title || t("studio.editor.pageTitle")} back="/studio/videos" wide>
+      {guard.question}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <aside className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1">
           <StatusCard
@@ -162,6 +165,7 @@ function Editor({
             problem={problem}
             saveDraft={() => save.mutateAsync(draft)}
             onStored={storePublished}
+            leave={guard.leave}
           />
           {item.playback ? (
             <VideoPlayer
@@ -326,6 +330,7 @@ function StatusCard({
   problem,
   saveDraft,
   onStored,
+  leave,
 }: {
   item: video.Video;
   videoKey: string;
@@ -334,6 +339,8 @@ function StatusCard({
   problem: string | null;
   saveDraft(): Promise<unknown>;
   onStored(updated: video.Video | undefined): void;
+  /** Goes away from the details of the deleted video. */
+  leave: LeaveGuard["leave"];
 }) {
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
@@ -366,7 +373,7 @@ function StatusCard({
       queryClient.removeQueries({ queryKey: videoKeys.video(videoKey) });
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
       toast.success(t("studio.toast.deleted"));
-      void navigate({ to: "/studio/videos" });
+      void leave(() => navigate({ to: "/studio/videos" }));
     },
     onError: (error) => {
       setDeleting(false);

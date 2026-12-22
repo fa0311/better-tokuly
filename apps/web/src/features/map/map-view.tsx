@@ -2,6 +2,7 @@ import type { common } from "@tokuly/api";
 import type { GeoJSONSource, LayerSpecification } from "maplibre-gl";
 import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
 import { nameOf } from "#/components/identity";
+import { usePreferredMapStyle } from "#/features/settings/preferences";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { decodePolyline } from "@tokuly/core/map";
 // The map parses tiles in a module worker. Let the bundler emit that worker
@@ -12,7 +13,7 @@ import { createPortal } from "react-dom";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { buildMapStyle, type MapStyleId } from "./tiles";
+import { buildMapStyle } from "./tiles";
 
 setWorkerUrl(mapWorkerUrl);
 
@@ -68,8 +69,6 @@ export interface MapRoute {
 }
 
 export interface MapViewProps {
-  /** Map colours. Default `"tokuly"`; all of them follow the app's light / dark theme. */
-  styleId?: MapStyleId;
   /** Where the map opens: `[lng, lat]`. Default: Tokyo. */
   initialCenter?: [number, number];
   /** Default 11 (a city). */
@@ -97,7 +96,6 @@ export interface MapViewProps {
  * Plain uses need no children: pass `markers`, `route` and `fitTo`.
  */
 export function MapView({
-  styleId = "tokuly",
   initialCenter = DEFAULT_CENTER,
   initialZoom = 11,
   markers,
@@ -107,6 +105,8 @@ export function MapView({
   className,
   children,
 }: MapViewProps) {
+  // The account's map style, on every map; each follows the app's light / dark theme.
+  const styleId = usePreferredMapStyle();
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const { i18n } = useTranslation();

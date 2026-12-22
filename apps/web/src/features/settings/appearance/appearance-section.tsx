@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import type { SettingsChange } from "@tokuly/core/settings";
+import type { DistanceUnit } from "@tokuly/core/format";
+import {
+  autoplays,
+  distanceUnitOf,
+  MAP_STYLES,
+  mapStyleOf,
+  type SettingsChange,
+  vibrates,
+} from "@tokuly/core/settings";
 import {
   ACCENTS,
   accentTokens,
@@ -19,26 +27,24 @@ import type { ThemeSetting } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useChangeSettings, useSettings } from "../data";
+import { canVibrate } from "../preferences";
 import { Group, SettingsPage } from "../shell/settings-page";
 import { MAX_LEVEL, setAppearance, useAppearance } from "./appearance-store";
 import { DopaminePreview } from "./dopamine-preview";
 import { ThemePicker } from "./theme-picker";
 
-/** Map styles the map can draw (`MapStyleId` of the map feature). */
-const MAP_STYLES = ["tokuly", "light", "dark", "mono"] as const;
-type MapStyle = (typeof MAP_STYLES)[number];
-
-type DistanceUnit = "km" | "mi";
-
 /**
  * How Tokuly looks and feels. Theme and ドパガキ度 take effect in this browser
  * the moment they change (and are remembered by it); everything here is also
- * saved to the account, so a new device starts out the same.
+ * saved to the account, so a new device starts out the same. Only what this
+ * browser really does is offered: vibration where the device has it, and no
+ * sound effects, since nothing here plays any.
  */
 export function AppearanceSection() {
   const { t } = useTranslation("settings");
   const { theme, level } = useAppearance();
-  const settings = useSettings().data?.appearance;
+  const stored = useSettings().data;
+  const settings = stored?.appearance;
   const change = useChangeSettings();
   const save = (fields: SettingsChange<"appearance">) => change("appearance", fields);
 
@@ -103,14 +109,10 @@ export function AppearanceSection() {
           </Group>
 
           <Group title={t("appearance.map.title")} flush>
-            <SelectField<MapStyle>
+            <SelectField
               className="px-3 py-3"
               label={t("appearance.map.style")}
-              value={
-                (MAP_STYLES as readonly string[]).includes(settings.mapStyle)
-                  ? (settings.mapStyle as MapStyle)
-                  : "tokuly"
-              }
+              value={mapStyleOf(stored)}
               onChange={(mapStyle) => save({ mapStyle })}
               options={MAP_STYLES.map((style) => ({
                 value: style,
@@ -121,7 +123,7 @@ export function AppearanceSection() {
             <SelectField<DistanceUnit>
               className="px-3 py-3"
               label={t("appearance.map.unit")}
-              value={settings.distanceUnit === "mi" ? "mi" : "km"}
+              value={distanceUnitOf(stored)}
               onChange={(distanceUnit) => save({ distanceUnit })}
               options={[
                 { value: "km", label: t("appearance.map.units.km") },
@@ -131,22 +133,18 @@ export function AppearanceSection() {
           </Group>
 
           <Group title={t("appearance.feel.title")} flush>
-            <SwitchRow
-              label={t("appearance.feel.sounds.label")}
-              hint={t("appearance.feel.sounds.hint")}
-              checked={settings.sounds}
-              onChange={(sounds) => save({ sounds })}
-            />
-            <SwitchRow
-              label={t("appearance.feel.haptics.label")}
-              hint={t("appearance.feel.haptics.hint")}
-              checked={settings.haptics}
-              onChange={(haptics) => save({ haptics })}
-            />
+            {canVibrate() && (
+              <SwitchRow
+                label={t("appearance.feel.haptics.label")}
+                hint={t("appearance.feel.haptics.hint")}
+                checked={vibrates(stored)}
+                onChange={(haptics) => save({ haptics })}
+              />
+            )}
             <SwitchRow
               label={t("appearance.feel.autoplay.label")}
               hint={t("appearance.feel.autoplay.hint")}
-              checked={settings.autoplay}
+              checked={autoplays(stored)}
               onChange={(autoplay) => save({ autoplay })}
             />
           </Group>

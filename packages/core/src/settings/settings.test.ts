@@ -1,7 +1,16 @@
 import { Code, create, identity } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { BRAND_TOKENS } from "../theme/account";
-import { type SettingsChange, savedSettings, settingsRequest, withSettingsChange } from ".";
+import {
+  autoplays,
+  distanceUnitOf,
+  mapStyleOf,
+  type SettingsChange,
+  savedSettings,
+  settingsRequest,
+  vibrates,
+  withSettingsChange,
+} from ".";
 
 describe("a settings save", () => {
   it("names what was changed, a switch turned off included, and nothing else", () => {
@@ -100,5 +109,27 @@ describe("the answer to a save", () => {
       savedSettings(answer(stored), "appearance", { dropCustomColors: [...BRAND_TOKENS] }),
     );
     refused(() => savedSettings(answer(), "privacy", { shareBattery: false }));
+  });
+});
+
+describe("what a preference means", () => {
+  it("is as on a new account until the settings are read", () => {
+    expect(mapStyleOf(undefined)).toBe("tokuly");
+    expect(distanceUnitOf(undefined)).toBe("km");
+    expect(vibrates(undefined)).toBe(true);
+    expect(autoplays(undefined)).toBe(true);
+  });
+
+  it("follows the account, and a map style unknown here is the usual one", () => {
+    const settings = create(identity.SettingsSchema, {
+      appearance: { mapStyle: "mono", distanceUnit: "mi", haptics: false, autoplay: false },
+    });
+    expect(mapStyleOf(settings)).toBe("mono");
+    expect(distanceUnitOf(settings)).toBe("mi");
+    expect(vibrates(settings)).toBe(false);
+    expect(autoplays(settings)).toBe(false);
+    expect(
+      mapStyleOf(create(identity.SettingsSchema, { appearance: { mapStyle: "satellite" } })),
+    ).toBe("tokuly");
   });
 });

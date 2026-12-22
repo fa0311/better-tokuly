@@ -258,6 +258,13 @@ export default {
         DELETION_REQUESTED: "アカウントの削除を予約したよ",
         DELETION_CANCELLED: "アカウントの削除をキャンセルしたよ",
         REFRESH_TOKEN_REUSE: "あやしいアクセスを見つけてログアウトさせたよ",
+        APP_AUTHORIZED: "アプリと連携したよ",
+        APP_ACCESS_REVOKED: "アプリとの連携を解除したよ",
+        APP_SECRET_ROTATED: "アプリのシークレットをつくり直したよ",
+        API_TOKEN_CREATED: "アクセストークンをつくったよ",
+        API_TOKEN_REVOKED: "アクセストークンを無効にしたよ",
+        BOT_TOKEN_CREATED: "Botのトークンをつくったよ",
+        BOT_TRANSFER_ACCEPTED: "Botを引き継いだよ",
       },
     },
     device: {
@@ -512,9 +519,11 @@ export default {
       units: { km: "キロメートル（km）", mi: "マイル（mi）" },
     },
     feel: {
-      title: "音とさわりごこち",
-      sounds: { label: "効果音", hint: "スタンプや通知で音を鳴らすよ" },
-      haptics: { label: "バイブレーション", hint: "タップしたときにブルッとふるえるよ" },
+      title: "うごきとさわりごこち",
+      haptics: {
+        label: "バイブレーション",
+        hint: "ならべかえたり、ともだちがブザーを鳴らしたりすると、ブルッとふるえるよ",
+      },
       autoplay: { label: "動画の自動再生", hint: "フィードの動画を自動で再生するよ" },
     },
   },

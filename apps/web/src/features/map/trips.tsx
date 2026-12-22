@@ -15,9 +15,9 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { formatDistance } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -112,6 +112,7 @@ export function StartTripDialog({
   destination?: TripDestination;
   initialMode?: geo.TravelMode;
 }) {
+  const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const own = useLocations((state) => state.own);
@@ -387,6 +388,7 @@ export function TripChips() {
 
 /** The list of trips: mine with its controls, friends' with their ETA. */
 export function TripsPanel() {
+  const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
   const map = useMap();
   const queryClient = useQueryClient();

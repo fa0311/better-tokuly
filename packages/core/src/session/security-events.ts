@@ -1,4 +1,5 @@
-const EVENT_EMOJI: Record<string, string> = {
+/** Every kind the server writes; `security-events.test.ts` keeps the list and the words complete. */
+export const EVENT_EMOJI: Record<string, string> = {
   SIGN_UP: "🎉",
   SIGN_IN: "🚪",
   ACCOUNT_SWITCHED: "🚪",
@@ -21,6 +22,13 @@ const EVENT_EMOJI: Record<string, string> = {
   DELETION_REQUESTED: "🗑️",
   DELETION_CANCELLED: "↩️",
   REFRESH_TOKEN_REUSE: "🚨",
+  APP_AUTHORIZED: "🔗",
+  APP_ACCESS_REVOKED: "✂️",
+  APP_SECRET_ROTATED: "🔄",
+  API_TOKEN_CREATED: "🎫",
+  API_TOKEN_REVOKED: "🎫",
+  BOT_TOKEN_CREATED: "🤖",
+  BOT_TRANSFER_ACCEPTED: "🤖",
 };
 
 const SUSPICIOUS = new Set(["SIGN_IN_FAILED", "REFRESH_TOKEN_REUSE"]);

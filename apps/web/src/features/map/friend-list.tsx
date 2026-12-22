@@ -7,7 +7,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { TextField } from "#/components/ui/field";
 import { Tabs } from "#/components/ui/tabs";
 import { FreeFriendsStrip } from "#/features/plans";
-import { formatDistance } from "#/lib/format";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
@@ -34,6 +34,7 @@ function FriendRow({
   now: number;
   onSelect(): void;
 }) {
+  const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
   const online = useLocations((state) => state.online[entry.user.id]);
   const caption = usePinCaption(entry.location, now);

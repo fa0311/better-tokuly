@@ -16,6 +16,9 @@ browser_addresses() {
     # The shared API links media on its public URL, the shared web's origin (which answers with
     # CORS headers: infra.sh); a pair's API (`api-here`) links them on the page's own origin.
     export TOKULY_MEDIA_URL=http://localhost:53000/media
+    # A store started by an older infra.sh sends none: Lottie stamps then stay empty here.
+    curl -sI -H 'Origin: http://localhost' "$MEDIA_URL/" | grep -qi '^access-control-allow-origin' ||
+      echo "the object store answers without CORS headers: restart it with this checkout's tools/dev/infra.sh" >&2
   else
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$(($1 + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://localhost:$(($1 + 1))/rt/ws"
     [ -z "${TOKULY_LIVE_WHIP_URL:-}" ] || pair_media_urls "$1"

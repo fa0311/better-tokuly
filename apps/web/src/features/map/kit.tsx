@@ -33,7 +33,7 @@ export function MapFrame({
 }) {
   return (
     <div className={cn("relative isolate overflow-hidden bg-surface-2", className)}>
-      <MapView styleId="tokuly" initialCenter={[center.lng, center.lat]} initialZoom={zoom}>
+      <MapView initialCenter={[center.lng, center.lat]} initialZoom={zoom}>
         {children}
       </MapView>
     </div>

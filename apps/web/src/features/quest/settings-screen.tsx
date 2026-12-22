@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MessageInitShape, quest } from "@tokuly/api";
+import type { quest } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { questKeys } from "@tokuly/core/quest";
 import { toast } from "sonner";
@@ -10,7 +10,9 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { questClient } from "./api";
 
-type Change = MessageInitShape<typeof quest.UpdatePreferencesRequestSchema>;
+type Change = Partial<
+  Pick<quest.Preferences, "showOnLeaderboards" | "showOnProfile" | "streakReminders">
+>;
 
 /**
  * `/quest/settings`: who sees the player's progress (rankings, the profile)
@@ -24,17 +26,25 @@ export function QuestSettingsScreen() {
     queryFn: async () => (await questClient().getPreferences({})).preferences,
   });
 
+  /** Lays only the switches of `change` over what is known: another one may be on its way. */
+  const show = (change: Change) =>
+    queryClient.setQueryData<quest.Preferences>(
+      questKeys.preferences,
+      (now) => now && { ...now, ...change },
+    );
   const update = useMutation({
     mutationFn: (change: Change) => questClient().updatePreferences(change),
-    // The switch moves at once; the server's answer (or the old value, on failure) settles it.
+    // The switch moves at once; the server's answer (or the old value, on failure) settles it, and
+    // no other one: their answers may come in any order.
     onMutate: (change) => {
+      // A read that began before the change would put the old value back.
+      void queryClient.cancelQueries({ queryKey: questKeys.preferences });
       const before = queryClient.getQueryData<quest.Preferences>(questKeys.preferences);
-      if (before)
-        queryClient.setQueryData(questKeys.preferences, { ...before, ...definedOnly(change) });
-      return before;
+      show(change);
+      return before && picked(before, change);
     },
-    onSuccess: (response) => {
-      queryClient.setQueryData(questKeys.preferences, response.preferences);
+    onSuccess: ({ preferences }, change) => {
+      if (preferences) show(picked(preferences, change));
       // What others see of the player changed: rankings and profile cards are read again.
       void queryClient.invalidateQueries({ queryKey: questKeys.leaderboards });
       void queryClient.invalidateQueries({ queryKey: questKeys.season });
@@ -42,7 +52,7 @@ export function QuestSettingsScreen() {
       void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
     },
     onError: (error, _, before) => {
-      if (before) queryClient.setQueryData(questKeys.preferences, before);
+      if (before) show(before);
       toast.error(errorMessage(error, { namespace: "quest" }));
     },
   });
@@ -79,6 +89,9 @@ export function QuestSettingsScreen() {
   );
 }
 
-function definedOnly(change: Change): Partial<quest.Preferences> {
-  return Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined));
+/** The switches of `change` as `from` has them. */
+function picked(from: quest.Preferences, change: Change): Change {
+  return Object.fromEntries(
+    (Object.keys(change) as (keyof Change)[]).map((key) => [key, from[key]]),
+  );
 }
