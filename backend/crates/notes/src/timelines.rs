@@ -135,6 +135,20 @@ impl Notes {
         Ok((self.hydrate_entries(viewer, rows).await?, info))
     }
 
+    /// [`Self::page_of`] for a list that shows everyone's notes to everyone
+    /// ([`Viewer::keep_for_everyone`]).
+    async fn page_for_everyone(
+        &self,
+        viewer: &Viewer,
+        page: &Page,
+        mut rows: Vec<EntryRow>,
+    ) -> AppResult<(Vec<TimelineEntry>, PageInfo)> {
+        let info = page.finish(&mut rows, |row| row.entry_id);
+        viewer.keep_for_everyone(&self.core, &mut rows, |row| &row.note).await?;
+        let (entries, _) = self.page_of(viewer, page, rows).await?;
+        Ok((entries, info))
+    }
+
     /// Notes, quotes and renotes by the viewer and their friends, plus the
     /// replies those people wrote to each other.
     pub(crate) async fn home_timeline(
@@ -266,7 +280,7 @@ impl Notes {
             outside = channels::outside_unfollowed_channels("n"),
         );
         let rows: Vec<EntryRow> = viewer.query_as(sql).bind(cursor).bind(page.fetch()).fetch_all(&self.core.db).await?;
-        self.page_of(viewer, page, rows).await
+        self.page_for_everyone(viewer, page, rows).await
     }
 
     /// One user's notes as the viewer may see them, and — on the first page
@@ -356,7 +370,8 @@ impl Notes {
             columns = plain(),
             visible = sees_note("n"),
         );
-        let (entries, info) = self.entries(viewer, page, sql, hashtag.id).await?;
+        let rows = self.fetch_entries(viewer, page, sql, hashtag.id).await?;
+        let (entries, info) = self.page_for_everyone(viewer, page, rows).await?;
         Ok((hashtag.to_proto(), entries, info))
     }
 

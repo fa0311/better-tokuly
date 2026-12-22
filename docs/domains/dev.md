@@ -94,7 +94,12 @@ or declines (`CancelBotTransfer`, which also withdraws an offer).
 - An offer lasts 7 days; a new offer of the same bot replaces the open one. `RECIPIENT_NOT_FOUND` towards the owner,
   a bot, a suspended account and anyone in a block with the owner; accepting asks again (`TRANSFER_NOT_FOUND`).
 - Acceptance happens exactly once in one transaction: the bot must still be the offerer's and not suspended, the
-  receiver must have room (`TOO_MANY_BOTS`). It writes the new owner onto the bot's account; a deletion by the previous
+  receiver must have room (`TOO_MANY_BOTS`). A bot with a published stamp pack or an approved emoji is not taken over by
+  someone under 16 or without a birthdate (`PUBLISHING_NOT_ALLOWED`; the server answers for both catalogues through
+  `PublicWorks`, `Dev::set_public_works`), asked in the transaction after the account has its new owner; submitting
+  and approving read the age under a lock on the account (`age::require_everyone_in`), so a bot that publishes at
+  the same moment is refused on one side or the other. The offer is not refused, since that would tell the owner the receiver's
+  age. It writes the new owner onto the bot's account; a deletion by the previous
   owner at the same moment either goes first (the offer is then `TRANSFER_NOT_FOUND`) or finds the bot no longer theirs.
 - From the commit on, the bot carries the new owner's blocks instead of the previous owner's (the social graph's
   caches are told through `SocialGraph::bot_owner_changed`; so are they when a bot is made).

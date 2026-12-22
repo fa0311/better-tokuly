@@ -163,7 +163,14 @@ impl Video {
                     _ = tick.tick() => {
                         match party::sweep(&video.core, video.cfg.party_member_timeout_seconds, video.cfg.party_max_hours).await {
                             Ok(sweep) if sweep == party::Sweep::default() => {}
-                            Ok(sweep) => tracing::debug!(?sweep, "watch party sweep"),
+                            Ok(sweep) => {
+                                tracing::debug!(?sweep, "watch party sweep");
+                                for party_id in sweep.closed_to_guests {
+                                    if let Err(error) = video.push_party_updated(party_id).await {
+                                        tracing::warn!(%party_id, %error, "could not tell a watch party that guests cannot join");
+                                    }
+                                }
+                            }
                             Err(error) => tracing::error!(%error, "watch party sweep failed"),
                         }
                     }
@@ -302,6 +309,9 @@ impl Video {
             tx.commit().await?;
             party::announce_departure(core, &departure, tokuly_proto::video::PartyLeaveReason::PARTY_LEAVE_REASON_LEFT)
                 .await;
+            if departure.closed_to_guests {
+                self.push_party_updated(party_id).await?;
+            }
         }
 
         let mut tx = core.db.begin().await?;

@@ -680,7 +680,9 @@ service StampStudioService {
   // every status but IN_REVIEW. People who installed the pack while it was
   // free keep it when a price is set.
   // Errors: PACK_NOT_FOUND, PACK_LOCKED, PACK_NAME_INVALID,
-  // PACK_DESCRIPTION_INVALID, TAGS_INVALID, PRICE_INVALID, COVER_INVALID.
+  // PACK_DESCRIPTION_INVALID, TAGS_INVALID, PRICE_INVALID, COVER_INVALID,
+  // PUBLISHING_NOT_ALLOWED (a published pack, while its creator is under 16 or
+  // has given no birthdate).
   rpc UpdatePack(UpdatePackRequest) returns (UpdatePackResponse);
   // Deletes a pack and its stamps for everyone.
   // Errors: PACK_NOT_FOUND, PACK_HAS_BUYERS.
@@ -689,18 +691,20 @@ service StampStudioService {
   // Adds stamps from uploads (`ASSET_PURPOSE_STAMP`) to the end of the pack.
   // Errors: PACK_NOT_FOUND, PACK_LOCKED, PACK_FULL, the ASSET_*
   // reasons, STAMP_ASSET_INVALID, STAMP_NAME_INVALID, STAMP_EMOJI_INVALID,
-  // KEYWORDS_INVALID, RATE_LIMITED.
+  // KEYWORDS_INVALID, RATE_LIMITED, PUBLISHING_NOT_ALLOWED (as `UpdatePack`).
   rpc AddStamps(AddStampsRequest) returns (AddStampsResponse);
   // Changes a pack stamp's name, emoji or keywords (never its picture).
   // Errors: STAMP_NOT_FOUND, PACK_LOCKED, STAMP_NAME_INVALID,
-  // STAMP_EMOJI_INVALID, KEYWORDS_INVALID.
+  // STAMP_EMOJI_INVALID, KEYWORDS_INVALID, PUBLISHING_NOT_ALLOWED (as
+  // `UpdatePack`).
   rpc UpdateStamp(UpdateStampRequest) returns (UpdateStampResponse);
   // Deletes a stamp from its pack, everywhere. Errors: STAMP_NOT_FOUND,
   // PACK_LOCKED, PACK_HAS_BUYERS, PACK_EMPTY (the last stamp of a
   // published pack: unpublish or delete the pack instead).
   rpc RemoveStamp(RemoveStampRequest) returns (RemoveStampResponse);
   // Sets the order of all stamps in the pack. Errors: PACK_NOT_FOUND,
-  // PACK_LOCKED, ORDER_MISMATCH (the list is not exactly the pack's stamps).
+  // PACK_LOCKED, ORDER_MISMATCH (the list is not exactly the pack's stamps),
+  // PUBLISHING_NOT_ALLOWED (as `UpdatePack`).
   rpc ReorderStamps(ReorderStampsRequest) returns (ReorderStampsResponse);
 
   // Sends a DRAFT, REJECTED or REMOVED pack to review, or publishes it right

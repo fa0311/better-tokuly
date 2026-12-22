@@ -163,7 +163,6 @@ impl EmojiSubmissionService for Emoji {
     ) -> ServiceResult<SubmitEmojiResponse> {
         handle(async {
             let submitter = Submitter::of(&ctx)?;
-            tokuly_identity::age::require_everyone(&self.core, submitter.user_id).await?;
             let request = request.to_owned_message();
             let name = self.submitted_name(&request.name, &submitter)?;
             let aliases = validate::aliases(&request.aliases)?;
@@ -174,6 +173,7 @@ impl EmojiSubmissionService for Emoji {
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
             emojis::serialize_submissions(&mut tx, submitter.user_id).await?;
+            tokuly_identity::age::require_everyone_in(&mut tx, submitter.user_id).await?;
             let category = categories::resolve(&mut tx, &request.category).await?;
             let admission = if self.skips_review(&mut tx, &submitter).await? {
                 Admission::Catalog(AddedVia::Trusted)
@@ -229,9 +229,6 @@ impl EmojiSubmissionService for Emoji {
             if let Some(asset_id) = &request.asset_id {
                 edit.picture = Some(self.picture(asset_id, submitter.user_id).await?);
             }
-            // Asked before the transaction (it reads through the pool); it counts only
-            // when the emoji turns out to be submitted again.
-            let may_submit = tokuly_identity::age::require_everyone(&self.core, submitter.user_id).await;
 
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
@@ -248,7 +245,7 @@ impl EmojiSubmissionService for Emoji {
             let (mut emoji, _) = emojis::edit(&mut tx, &mut fx, &current, edit).await?;
             // Changing a rejected emoji is how its author submits it again.
             if emoji.state == state::REJECTED {
-                may_submit?;
+                tokuly_identity::age::require_everyone_in(&mut tx, submitter.user_id).await?;
                 let trusted = self.skips_review(&mut tx, &submitter).await?;
                 if !trusted {
                     self.ensure_room_in_queue(&mut tx, submitter.user_id).await?;

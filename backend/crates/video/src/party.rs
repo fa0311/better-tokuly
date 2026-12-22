@@ -508,6 +508,9 @@ pub struct Departure {
     pub audience: Audience,
     /// The member who took over as host, when the host left.
     pub new_host: Option<MemberRow>,
+    /// Guests can no longer join: the new host may not let them in
+    /// ([`close_to_guests_in`]). The callers tell the party.
+    pub closed_to_guests: bool,
     /// The party ended because no signed-in member remained.
     pub ended: bool,
     pub member_count: i32,
@@ -521,6 +524,7 @@ pub(crate) async fn remove_member_in(tx: &mut Tx<'_>, party: &PartyRow, member: 
     sqlx::query("DELETE FROM watch_party_members WHERE id = $1").bind(member.id).execute(&mut **tx).await?;
     let mut new_host = None;
     let mut ended = false;
+    let mut closed_to_guests = false;
     if member.is_host() {
         let successor: Option<MemberRow> = sqlx::query_as(concat!(
             "SELECT ",
@@ -538,6 +542,7 @@ pub(crate) async fn remove_member_in(tx: &mut Tx<'_>, party: &PartyRow, member: 
                     .execute(&mut **tx)
                     .await?;
                 successor.role = ROLE_HOST;
+                closed_to_guests = close_to_guests_in(tx, party.id, &successor).await?;
                 new_host = Some(successor);
             }
             None => {
@@ -550,7 +555,31 @@ pub(crate) async fn remove_member_in(tx: &mut Tx<'_>, party: &PartyRow, member: 
         .bind(party.id)
         .fetch_one(&mut **tx)
         .await?;
-    Ok(Departure { left: member.clone(), audience, new_host, ended, member_count: member_count as i32 })
+    Ok(Departure {
+        left: member.clone(),
+        audience,
+        new_host,
+        closed_to_guests,
+        ended,
+        member_count: member_count as i32,
+    })
+}
+
+/// Guests are anyone with the link: a party that passes to a host who may not
+/// open anything to everyone (under 16, or no birthdate) lets no more of them
+/// in, as if that host had started it. Those already in it stay, as when a
+/// host turns guests off. Returns whether that changed the party.
+pub(crate) async fn close_to_guests_in(tx: &mut Tx<'_>, party_id: Uuid, host: &MemberRow) -> AppResult<bool> {
+    if let Some(user_id) = host.user_id
+        && tokuly_social::reach::everyone_in(tx, user_id).await?.is_some()
+    {
+        return Ok(false);
+    }
+    let closed = sqlx::query("UPDATE watch_parties SET allow_guests = false WHERE id = $1 AND allow_guests")
+        .bind(party_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(closed.rows_affected() == 1)
 }
 
 /// Tells the party about a departure (after the transaction committed).
@@ -616,6 +645,9 @@ pub struct Sweep {
     pub timed_out: u64,
     pub expired: u64,
     pub purged: u64,
+    /// Parties that passed to a host who may not let guests in: the caller
+    /// tells everyone in them.
+    pub closed_to_guests: Vec<Uuid>,
 }
 
 /// Housekeeping, run every few seconds by the worker: drops members whose
@@ -649,6 +681,9 @@ pub async fn sweep(core: &Core, member_timeout_seconds: u64, max_hours: i64) -> 
         tx.commit().await?;
         announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_TIMED_OUT).await;
         sweep.timed_out += 1;
+        if departure.closed_to_guests {
+            sweep.closed_to_guests.push(party_id);
+        }
     }
 
     let expired: Vec<Uuid> =

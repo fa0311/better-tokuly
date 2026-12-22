@@ -94,6 +94,7 @@ impl Notes {
         let computed_at = rows.first().map(|row| row.computed_at);
         let mut entries: Vec<EntryRow> = rows.into_iter().map(|row| row.entry).collect();
         viewer.drop_newly_locked(&self.core, &mut entries, |row| &row.note).await?;
+        viewer.keep_for_everyone(&self.core, &mut entries, |row| &row.note).await?;
         TimelineFilter::load(&self.core, viewer).await?.apply(&mut entries);
         let notes: Vec<NoteRow> = entries.into_iter().map(|entry| entry.note).collect();
         Ok((self.hydrate(viewer, &notes).await?, computed_at))

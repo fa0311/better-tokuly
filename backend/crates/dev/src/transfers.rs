@@ -20,6 +20,12 @@
 //! owner, and limited per owner. A block made after the offer ends it: the
 //! accept asks again and answers `TRANSFER_NOT_FOUND`.
 //!
+//! What a bot published under its name (stamp packs in the store, emoji in
+//! the catalogue) is its owner's to answer for, so a receiver who may not
+//! publish to everyone (under 16, or no birthdate) cannot take over a bot that
+//! has any: the accept answers `PUBLISHING_NOT_ALLOWED`. The offer does not,
+//! which would tell the offerer how old the other person is.
+//!
 //! The new owner gets what the bot received: its direct messages, inbox,
 //! notes shared with it, readable with tokens they make. The offer and the
 //! accept screens say so. (The bot's conversations are not told: the chat
@@ -214,6 +220,12 @@ impl Dev {
         ensure!(count < self.cfg.max_bots, precondition, "TOO_MANY_BOTS", "at most {} bots", self.cfg.max_bots);
         // The owner is the account's, which every domain reads; the accepted offer is the record of the one before.
         tokuly_identity::bots::set_bot_owner(&mut tx, bot_id, user_id).await?;
+        // With the account held by that update: nothing is published under its name meanwhile.
+        if tokuly_identity::age::everyone_in(&mut tx, user_id).await?.is_none()
+            && self.has_published(&mut tx, bot_id).await?
+        {
+            return Err(tokuly_identity::age::publishing_not_allowed());
+        }
         sqlx::query("DELETE FROM dev_webhooks WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
         let event = BotTransferEvent { bot_id, from_id, to_id: user_id };
         events::emit(&mut *tx, "dev.bot.transferred", Some(user_id), &event).await?;
@@ -224,6 +236,15 @@ impl Dev {
         // Refused already (their creator is not the owner); revoked for the record and the caches.
         self.revoke_tokens_of(bot_id, "bot_transferred", None).await?;
         Ok(bot_id)
+    }
+
+    /// Whether the bot has something in public in another domain.
+    async fn has_published(&self, conn: &mut sqlx::PgConnection, bot_id: Uuid) -> AppResult<bool> {
+        let works = self.public_works.read().clone();
+        match works {
+            Some(works) => works.has_published(conn, bot_id).await,
+            None => Ok(true),
+        }
     }
 
     /// Declines (the receiver) or withdraws (the offerer) an open offer.

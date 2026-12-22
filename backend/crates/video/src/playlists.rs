@@ -60,6 +60,16 @@ macro_rules! playlist_columns {
 }
 pub(crate) use playlist_columns;
 
+/// SQL predicate: playlist `p` is listed on its channel's page. `$tied` is
+/// bound to whether the viewer is the owner, a follower or a friend, who also
+/// see the ones for followers.
+macro_rules! listed_playlist {
+    ($tied:literal) => {
+        concat!("p.visibility IN (1, 6) AND (p.visibility = 1 OR ", $tied, ")")
+    };
+}
+pub(crate) use listed_playlist;
+
 impl PlaylistRow {
     pub fn is_builtin(&self) -> bool {
         self.kind != KIND_CUSTOM
@@ -82,13 +92,15 @@ impl PlaylistRow {
     }
 
     /// Whether `viewer` may open the playlist: the owner always; everyone
-    /// else when it is public or unlisted, its owner is not hidden from them
-    /// and, for a locked owner, they are a follower or friend.
+    /// else when its owner is not hidden from them and they are in its
+    /// audience, as for a video ([`Viewer::reaches`]): everyone for a public
+    /// or unlisted one (a locked owner's: followers and friends), followers
+    /// and friends for one for followers.
     pub fn visible_to(&self, viewer: &Viewer) -> bool {
         viewer.is(self.owner_id)
-            || (self.is_open()
+            || (!self.is_builtin()
                 && viewer.may_see_owner(self.owner_id, self.suspended)
-                && (!self.owner_locked || viewer.is_tied_to(self.owner_id)))
+                && viewer.reaches(self.owner_id, self.visibility, None, self.owner_locked, self.is_open()))
     }
 
     /// [`Self::visible_to`], with the owner's lock as the social domain knows it now.
@@ -553,6 +565,13 @@ mod tests {
         }
         assert!(playlist(owner, KIND_CUSTOM, access::PUBLIC).is_public());
         assert!(!playlist(owner, KIND_CUSTOM, access::UNLISTED).is_public());
+        // For followers: they and friends, nobody else, and listed for nobody else.
+        let followers = playlist(owner, KIND_CUSTOM, access::FOLLOWERS);
+        let follower = Viewer { user_id: Some(Uuid::now_v7()), following: vec![owner], ..Default::default() };
+        let friend = Viewer { user_id: Some(Uuid::now_v7()), friends: vec![owner], ..Default::default() };
+        assert!(followers.visible_to(&me) && followers.visible_to(&follower) && followers.visible_to(&friend));
+        assert!(!followers.visible_to(&stranger) && !followers.visible_to(&Viewer::anonymous()));
+        assert!(!followers.visible_to(&blocked) && !followers.is_public());
         // Built-in lists are the owner's alone.
         let liked = playlist(owner, KIND_LIKED, BUILTIN_VISIBILITY);
         assert!(liked.is_builtin() && liked.visible_to(&me) && !liked.visible_to(&stranger));
@@ -561,7 +580,6 @@ mod tests {
         assert!(!suspended.visible_to(&stranger) && suspended.visible_to(&me) && !suspended.is_public());
         let mut locked = playlist(owner, KIND_CUSTOM, access::UNLISTED);
         locked.owner_locked = true;
-        let follower = Viewer { user_id: Some(Uuid::now_v7()), following: vec![owner], ..Default::default() };
         assert!(
             locked.visible_to(&follower) && !locked.visible_to(&stranger) && !locked.visible_to(&Viewer::anonymous())
         );

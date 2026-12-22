@@ -19,6 +19,9 @@ use crate::{
 /// Videos and playlists per section of the channel home tab.
 const SECTION_SIZE: i64 = 12;
 
+/// Channels read per recommended channel asked for.
+const RECOMMENDED_SPARE: i64 = 3;
+
 const SORT_NEWEST: i32 = ChannelVideoSort::CHANNEL_VIDEO_SORT_NEWEST as i32;
 const SORT_POPULAR: i32 = ChannelVideoSort::CHANNEL_VIDEO_SORT_POPULAR as i32;
 const SORT_OLDEST: i32 = ChannelVideoSort::CHANNEL_VIDEO_SORT_OLDEST as i32;
@@ -342,11 +345,14 @@ impl ChannelService for Video {
             let listed: Vec<PlaylistRow> = sqlx::query_as(concat!(
                 "SELECT ",
                 playlist_columns!(),
-                " FROM playlists p WHERE p.channel_id = $1 AND p.kind = 1 AND p.visibility = 1 AND p.item_count > 0
+                " FROM playlists p WHERE p.channel_id = $1 AND p.kind = 1 AND ",
+                playlists::listed_playlist!("$3"),
+                " AND p.item_count > 0
                   ORDER BY p.updated_at DESC, p.id DESC LIMIT $2"
             ))
             .bind(channel.id)
             .bind(SECTION_SIZE)
+            .bind(viewer.is(channel.owner_id) || viewer.is_tied_to(channel.owner_id))
             .fetch_all(&core.db)
             .await?;
             if !listed.is_empty() {
@@ -542,8 +548,10 @@ impl ChannelService for Video {
             let viewer = Viewer::load(&self.core, ctx.maybe_user_id()?).await?;
             let limit = if request.limit <= 0 { 12 } else { request.limit.min(50) } as i64;
             // Popular channels with something to watch, minus the viewer's own,
-            // the ones they follow already and the ones they asked not to see.
-            let rows: Vec<ChannelRow> = sqlx::query_as(concat!(
+            // the ones they follow already and the ones they asked not to see. Read
+            // with some to spare: channels whose owner may not post publicly are
+            // recommended to nobody.
+            let mut rows: Vec<ChannelRow> = sqlx::query_as(concat!(
                 "SELECT ",
                 channel_columns!(),
                 " FROM channels c
@@ -556,9 +564,11 @@ impl ChannelService for Video {
             ))
             .bind(viewer.user_id)
             .bind(&viewer.blocked)
-            .bind(limit)
+            .bind(limit * RECOMMENDED_SPARE)
             .fetch_all(&self.core.db)
             .await?;
+            viewer.keep_for_everyone(&self.core, &mut rows, |channel| (channel.owner_id, true, false)).await?;
+            rows.truncate(limit as usize);
             ok(ListRecommendedChannelsResponse {
                 channels: rows.iter().map(ChannelRow::summary).collect(),
                 ..Default::default()

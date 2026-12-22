@@ -128,6 +128,8 @@ pub struct StoryExpired {
 
 pub const USER_DELETED: &str = "identity.user.deleted";
 pub const USER_BLOCKED: &str = "social.user.blocked";
+/// An account got a birthdate, or another one: what it may post publicly may have changed.
+pub const BIRTHDATE_GIVEN: &str = "identity.user.birthdate_given";
 pub const FOLLOW_SETTINGS_CHANGED: &str = "social.follow.settings_changed";
 pub const ASSET_DELETED: &str = "media.asset.deleted";
 pub const CONTENT_REMOVED: &str = "admin.content.removed";

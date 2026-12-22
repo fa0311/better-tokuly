@@ -428,7 +428,7 @@ impl ShortService for Shorts {
                 .fetch_all(&core.db)
                 .await?;
             let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
-            viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
+            viewer.keep_for_everyone(core, &mut rows, ShortRow::lock_facts).await?;
             ok(ListRemixesResponse {
                 shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),

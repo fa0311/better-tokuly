@@ -30,7 +30,11 @@ Posts and stories:
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
 - Under 16 (and without a birthdate) a note reaches followers at most: a public one is posted for followers
   (`tokuly_social::reach::may_post_publicly`, by the age today; `Me.public_posting_limited` tells the composers,
-  which offer no public audience). Notes posted publicly before keep their audience. The same rule for what else
+  which offer no public audience). Notes posted publicly before keep their audience, but the global and hashtag
+  timelines and trending notes show them to the author, followers and friends only, asked once per page after it
+  is cut (`Viewer::keep_for_everyone`), so a page can be short while more follows; hashtag counts still include them. A
+  scheduled draft is settled when it is posted, not when it was saved. A limited author's unlock lists none of their
+  public notes again; giving a birthdate, or asking for public again from 16, does. The same rule for what else
   the domain can open to everyone: a list or a clip asked to be public is stored for its owner alone, on creation
   and on every change, and there is no channel to open or to open again (`CHANNEL_NOT_ALLOWED`: a channel is found
   in search, read by guests and posted into by anyone, with its owner named). They take the owner's
@@ -156,7 +160,9 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
 - `media.asset.deleted` — safety net for forced deletions: the upload leaves every note and story showing it; a note
   left with nothing and a story left without items are deleted (`media_deleted`).
 - `social.follow.settings_changed` — re-reads whether the account is locked and re-lists its public notes (search,
-  hashtag counts, global timeline), one `visibility_changed` per note that changed.
+  hashtag counts, global timeline), one `visibility_changed` per note that changed. An author who may not post publicly
+  has none re-listed.
+- `identity.user.birthdate_given` — the same reading again, now that the age is known.
 - `social.user.blocked` — removes the one standing grant between the two (the chosen friends of a close-friends story);
   every read already asks social who is blocked.
 

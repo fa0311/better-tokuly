@@ -38,6 +38,12 @@ becomes a video.
   READY, for `CreateShort` (which checks through the clip), and empty for everyone else. A clip the owner cut from
   their own channel is the channel's: `Clip.creator` is empty for everyone else and search leaves the hit's owner out
   (`extra.channel_clip`). A source that becomes restricted hides the clip.
+- `Clip.creator` is empty as well while the creator is under 16 or without a birthdate, for everyone but the creator,
+  their friends and the owner of the channel (`clips::unnamed`), and `ListClips` by that creator then lists nothing.
+- The audience of a stream is settled when it is made, when it is edited and again when it goes on air (`go_live`), by
+  the rule of videos ([video.md](video.md#audiences)); a change at that moment is announced like any other
+  (`live.stream.visibility_changed`). The live and upcoming directories leave out streams of an owner who may not
+  post publicly.
 - A clip plays for whoever may play its source: a clip of an age-restricted video has no `Clip.playback` for a guest or
   an account under 18 (`Clip.playback_block`, the reason `tokuly_video::access::age_block` gives for the video), its
   creator included, in `GetClip`, `ListClips` and every card; the video's owner always plays it. Such a video cannot

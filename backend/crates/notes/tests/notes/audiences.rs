@@ -507,3 +507,41 @@ async fn under_sixteen_a_public_note_is_posted_for_followers() {
     let note = ctx.post_visible_to(&teen, "はじめまして！", Visibility::VISIBILITY_PUBLIC).await;
     assert_eq!(note.visibility, Visibility::VISIBILITY_PUBLIC);
 }
+
+/// Unlocking lists an author's public notes again only as far as they may
+/// post publicly at that moment.
+#[tokio::test]
+async fn under_sixteen_an_unlock_lists_nothing_again() {
+    let ctx = start().await;
+    let (author, follower, stranger) =
+        (ctx.member("author").await, ctx.member("follower").await, ctx.member("stranger").await);
+    ctx.follow(&follower, &author).await;
+    let note = ctx.post_visible_to(&author, "みんなへ", Visibility::VISIBILITY_PUBLIC).await;
+    let aged = async |years: i32| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(author.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    ctx.set_locked(&author, true).await;
+    ctx.deliver_lock_change(&author).await;
+    aged(15).await;
+    ctx.set_locked(&author, false).await;
+    ctx.deliver_lock_change(&author).await;
+    assert!(!ctx.is_indexed("note", id(&note.id)).await);
+    assert_eq!(ctx.get_note(Some(&stranger), &note.id).await.unwrap_err().reason, "NOTE_NOT_FOUND");
+    assert!(ctx.get_note(Some(&follower), &note.id).await.is_ok(), "followers still see it");
+
+    // From sixteen, asking for public again lists it.
+    aged(16).await;
+    let request = SetNoteVisibilityRequest {
+        note_id: note.id.clone(),
+        visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        ..Default::default()
+    };
+    let _: SetNoteVisibilityResponse = ctx.note("SetNoteVisibility", Some(&author), &request).await.unwrap();
+    assert!(ctx.get_note(Some(&stranger), &note.id).await.is_ok());
+    assert!(ctx.is_indexed("note", id(&note.id)).await);
+}

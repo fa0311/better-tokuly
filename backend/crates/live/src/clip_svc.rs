@@ -179,10 +179,16 @@ impl ClipService for Live {
                     "say which clips to list: of a stream, a video, a channel or a creator"
                 ),
             };
+            let by_person = matches!(filter, Filter::Creator { .. });
             let page = Page::from_request(req.page.as_option(), 100);
             let before: Option<Uuid> = page.decode()?;
             let mut rows = clips::list(core, filter, before, page.fetch()).await?;
             let info = page.finish(&mut rows, |row| row.id);
+            if by_person {
+                // Listing a clip by person names them as much as the clip would.
+                let unnamed = clips::unnamed(core, &viewer, &rows).await?;
+                rows.retain(|row| !unnamed.contains(&row.id));
+            }
             // What the caller may not see (or what is not ready yet) is
             // dropped after paging, so a page can come back short.
             ok(ListClipsResponse {

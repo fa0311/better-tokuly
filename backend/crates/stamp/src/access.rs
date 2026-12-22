@@ -2,6 +2,7 @@
 //! pure function, so handlers only load the facts and ask.
 use connectrpc::RequestContext;
 use tokuly_core::prelude::*;
+use tokuly_identity::age::{self, Everyone};
 
 use crate::model::status;
 
@@ -134,6 +135,20 @@ pub fn ensure_editable(pack_status: i32) -> AppResult<()> {
         "the pack is in review; withdraw it to make changes"
     );
     Ok(())
+}
+
+/// What people get of a published pack changes with every edit, so an edit
+/// takes the creator's `proof` that they may publish to everyone, as
+/// submitting the pack does (`PUBLISHING_NOT_ALLOWED` under 16). Official
+/// packs name nobody and need none. Taking something back (removing a stamp,
+/// unpublishing, deleting) does not ask.
+pub fn ensure_may_edit_published(pack: &PackFacts, proof: Option<Everyone>) -> AppResult<()> {
+    match pack.creator_id {
+        Some(creator_id) if pack.status == status::PUBLISHED && proof.map(|p| p.user()) != Some(creator_id) => {
+            Err(age::publishing_not_allowed())
+        }
+        _ => Ok(()),
+    }
 }
 
 /// New stamps must be reviewed before other people see them. A published

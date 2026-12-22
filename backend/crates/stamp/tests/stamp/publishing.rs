@@ -388,3 +388,67 @@ async fn an_official_pack_does_not_ask_the_age_of_the_admin() {
         .unwrap();
     assert_eq!(ctx.submit(&admin, &id).await.summary.status, PackStatus::PACK_STATUS_PUBLISHED);
 }
+
+/// A published pack changes for everyone with each edit, so an edit asks what
+/// submitting it does; taking something back does not.
+#[tokio::test]
+async fn under_sixteen_a_published_pack_is_not_edited() {
+    let ctx = start().await;
+    let (creator, moderator) = (ctx.app.user("young").await, ctx.moderator().await);
+    let trust = SetCreatorTrustedRequest { user_id: creator.id.to_string(), trusted: true, ..Default::default() };
+    let _: SetCreatorTrustedResponse = ctx.call("Review", "SetCreatorTrusted", Some(&moderator), &trust).await.unwrap();
+    let id = id_of(&ctx.draft(&creator, "こうかいちゅう", 0, &[]).await);
+    let stamps: Vec<String> =
+        ctx.add_stamps(&creator, &id, "s", 2).await.stamps.iter().map(|s| s.stamp_ref.id.clone()).collect();
+    ctx.submit(&creator, &id).await;
+    aged(&ctx, &creator, 15).await;
+
+    let refused = "PUBLISHING_NOT_ALLOWED";
+    let rename = UpdatePackRequest { pack_id: id.clone(), name: Some("x".into()), ..Default::default() };
+    assert_eq!(ctx.reason("Studio", "UpdatePack", Some(&creator), &rename).await, refused);
+    let more = AddStampsRequest {
+        pack_id: id.clone(),
+        stamps: vec![ctx.new_stamp(&creator, "x").await],
+        ..Default::default()
+    };
+    assert_eq!(ctx.reason("Studio", "AddStamps", Some(&creator), &more).await, refused);
+    let text = UpdateStampRequest { stamp_id: stamps[0].clone(), name: Some("x".into()), ..Default::default() };
+    assert_eq!(ctx.reason("Studio", "UpdateStamp", Some(&creator), &text).await, refused);
+    let order = ReorderStampsRequest {
+        pack_id: id.clone(),
+        stamp_ids: stamps.iter().rev().cloned().collect(),
+        ..Default::default()
+    };
+    assert_eq!(ctx.reason("Studio", "ReorderStamps", Some(&creator), &order).await, refused);
+
+    let remove = RemoveStampRequest { stamp_id: stamps[1].clone(), ..Default::default() };
+    let _: RemoveStampResponse = ctx.call("Studio", "RemoveStamp", Some(&creator), &remove).await.unwrap();
+    let unpublish = UnpublishPackRequest { pack_id: id.clone(), ..Default::default() };
+    let _: UnpublishPackResponse = ctx.call("Studio", "UnpublishPack", Some(&creator), &unpublish).await.unwrap();
+    // A draft is nobody's business but theirs.
+    let _: UpdatePackResponse = ctx.call("Studio", "UpdatePack", Some(&creator), &rename).await.unwrap();
+}
+
+/// The age is asked under a lock on the account: a hand-over of the bot that
+/// is on its way while the pack is submitted is waited for.
+#[tokio::test]
+async fn a_pack_submitted_while_its_bot_goes_to_someone_under_sixteen_is_refused() {
+    let ctx = start().await;
+    let (bot, young) = (ctx.app.user("bot").await, ctx.app.user("young").await);
+    aged(&ctx, &young, 15).await;
+    let id = id_of(&ctx.draft(&bot, "ボット", 0, &[]).await);
+    ctx.add_stamps(&bot, &id, "s", 1).await;
+    let mut hand_over = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("UPDATE users SET bot = true, bot_owner_id = $2 WHERE id = $1")
+        .bind(bot.id)
+        .bind(young.id)
+        .execute(&mut *hand_over)
+        .await
+        .unwrap();
+    let submit = SubmitPackRequest { pack_id: id, ..Default::default() };
+    let (reason, ()) = tokio::join!(ctx.reason("Studio", "SubmitPack", Some(&bot), &submit), async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        hand_over.commit().await.unwrap();
+    });
+    assert_eq!(reason, "PUBLISHING_NOT_ALLOWED");
+}

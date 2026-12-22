@@ -526,11 +526,39 @@ pub async fn public_posters_among(core: &Core, authors: &[Uuid]) -> AppResult<Ha
     Ok(bands.into_iter().filter(|(_, band)| may_post_publicly_as(*band)).map(|(id, _)| id).collect())
 }
 
+/// Leaves out of a listing for everyone what is there because it is open to
+/// everyone, of owners who may not open anything today
+/// ([`public_posters_among`], asked once for all rows): what an account
+/// under 16 opened before the rule keeps its audience and is not listed.
+/// `owner` answers `None` for a row the viewer gets for another reason
+/// (their own, a friend's). Cut the page before calling this: a dropped row
+/// must not read as the end of the listing.
+pub async fn retain_public_posters<R>(
+    core: &Core,
+    rows: &mut Vec<R>,
+    owner: impl Fn(&R) -> Option<Uuid>,
+) -> AppResult<()> {
+    let mut owners: Vec<Uuid> = rows.iter().filter_map(&owner).collect();
+    owners.sort_unstable();
+    owners.dedup();
+    if owners.is_empty() {
+        return Ok(());
+    }
+    let posters = public_posters_among(core, &owners).await?;
+    rows.retain(|row| owner(row).is_none_or(|owner| posters.contains(&owner)));
+    Ok(())
+}
+
 /// The proof that `author` may open something to everyone today
 /// ([`may_post_publicly_as`]): what a domain needs to store anything as
 /// public, listed or readable by guests (`tokuly_identity::age::Everyone`).
 pub async fn everyone(core: &Core, author: Uuid) -> AppResult<Option<age::Everyone>> {
     age::everyone(core, author).await
+}
+
+/// [`everyone`] on the caller's transaction.
+pub async fn everyone_in(conn: &mut sqlx::PgConnection, author: Uuid) -> AppResult<Option<age::Everyone>> {
+    age::everyone_in(conn, author).await
 }
 
 /// For SQL that lists people to strangers in bulk (a ranking of everyone's

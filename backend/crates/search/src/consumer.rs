@@ -23,9 +23,9 @@ use tokuly_core::{
 use crate::{
     Search,
     events::{
-        CONTENT_REMOVED_TOPIC, ContentRemoved, FOLLOW_SETTINGS_CHANGED_TOPIC, USER_BANNED_TOPIC,
-        USER_BIRTHDATE_GIVEN_TOPIC, USER_CREATED_TOPIC, USER_DELETED_TOPIC, USER_PRIVACY_CHANGED_TOPIC,
-        USER_UNBANNED_TOPIC, USER_UPDATED_TOPIC, UserRef,
+        BOT_TRANSFERRED_TOPIC, BotTransferred, CONTENT_REMOVED_TOPIC, ContentRemoved, FOLLOW_SETTINGS_CHANGED_TOPIC,
+        USER_BANNED_TOPIC, USER_BIRTHDATE_GIVEN_TOPIC, USER_CREATED_TOPIC, USER_DELETED_TOPIC,
+        USER_PRIVACY_CHANGED_TOPIC, USER_UNBANNED_TOPIC, USER_UPDATED_TOPIC, UserRef,
     },
     kinds,
 };
@@ -41,6 +41,7 @@ pub const TOPICS: &[&str] = &[
     USER_BANNED_TOPIC,
     USER_UNBANNED_TOPIC,
     USER_BIRTHDATE_GIVEN_TOPIC,
+    BOT_TRANSFERRED_TOPIC,
     USER_DELETED_TOPIC,
     CONTENT_REMOVED_TOPIC,
     FOLLOW_SETTINGS_CHANGED_TOPIC,
@@ -84,6 +85,12 @@ impl Search {
             USER_BIRTHDATE_GIVEN_TOPIC => {
                 if let Some(user) = payload::<UserRef>(&event) {
                     self.requeue_owner_and_bots(user.user_id).await?;
+                }
+            }
+            BOT_TRANSFERRED_TOPIC => {
+                if let Some(BotTransferred { bot_id }) = payload(&event) {
+                    self.index_user(event.id, bot_id).await?;
+                    self.requeue_owner(bot_id).await?;
                 }
             }
             USER_DELETED_TOPIC => {

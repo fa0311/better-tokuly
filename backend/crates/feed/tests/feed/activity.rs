@@ -723,9 +723,13 @@ async fn the_location_of_a_public_entry_is_shown_only_while_its_author_is_eighte
 
     for years in [Some(17), None] {
         born(&author, years).await;
-        for viewer in [None, Some(&stranger), Some(&friend)] {
-            assert!(!located(&ctx.profile(viewer, author.id).await.unwrap()), "{years:?}: withheld from others");
+        for viewer in [None, Some(&stranger)] {
+            let seen = ctx.profile(viewer, author.id).await.unwrap();
+            // Without a birthdate they read nothing of the log at all.
+            assert_eq!(seen.is_empty(), years.is_none());
+            assert!(seen.is_empty() || !located(&seen), "{years:?}: withheld from others");
         }
+        assert!(!located(&ctx.profile(Some(&friend), author.id).await.unwrap()), "{years:?}: and from friends");
         assert!(!in_feed().await, "{years:?}: withheld in the friends' feed");
         assert_eq!((story_items().await, mark_seen().await), (0, 0), "{years:?}: no map story");
         assert!(located(&ctx.my_log(&author).await), "{years:?}: the author still sees it");
@@ -753,4 +757,26 @@ async fn the_location_of_a_public_entry_is_shown_only_while_its_author_is_eighte
     assert!(!located(&ctx.profile(None, author.id).await.unwrap()));
     born(&stranger, Some(18)).await;
     assert!(located(&ctx.profile(None, author.id).await.unwrap()));
+}
+
+#[tokio::test]
+async fn under_sixteen_the_public_log_is_for_friends() {
+    let ctx = start().await;
+    let (author, friend, stranger) =
+        (ctx.app.user("author").await, ctx.app.user("friend").await, ctx.app.user("stranger").await);
+    ctx.befriend(&author, &friend).await;
+    let public = ctx.record(entry(&author, "note.posted", ActivityAudience::Public), 20).await;
+    let listed = async |viewer: Option<&TestUser>| ids(&ctx.profile(viewer, author.id).await.unwrap());
+    assert_eq!(listed(None).await, vec![public.to_string()]);
+    for years in [Some(15), None] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(author.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert!(listed(None).await.is_empty() && listed(Some(&stranger)).await.is_empty(), "{years:?}");
+        assert_eq!(listed(Some(&friend)).await, vec![public.to_string()]);
+        assert_eq!(listed(Some(&author)).await, vec![public.to_string()]);
+    }
 }

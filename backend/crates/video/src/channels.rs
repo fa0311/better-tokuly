@@ -283,12 +283,23 @@ struct SubscriptionState {
 /// their followers or friends it looks like a channel without videos: no
 /// video count and no trailer. Its view count is the real one (a channel
 /// that shows 0 whatever happened would stand out as a locked account's).
+///
+/// The description and links are free text about a person: of an owner who may
+/// not post publicly (under 16, or no birthdate) they are read as shared with
+/// followers and friends, as their profile's are, and everyone else gets the
+/// channel without them.
 pub async fn to_proto(core: &Core, viewer: &Viewer, channel: &ChannelRow) -> AppResult<Channel> {
+    let mut page = page(core, viewer, channel).await?;
     if shut_for(core, viewer, channel.owner_id).await? {
-        let page = page(core, viewer, channel).await?;
-        return Ok(Channel { video_count: 0, trailer_video_id: String::new(), ..page });
+        page.video_count = 0;
+        page.trailer_video_id = String::new();
     }
-    page(core, viewer, channel).await
+    let tied = viewer.is(channel.owner_id) || viewer.is_tied_to(channel.owner_id);
+    if !tied && !tokuly_social::reach::may_post_publicly(core, channel.owner_id).await? {
+        page.description = String::new();
+        page.links = Vec::new();
+    }
+    Ok(page)
 }
 
 /// Whether the channels of `owner_id` show `viewer` nothing of what is on

@@ -38,6 +38,7 @@ use tokuly_core::{
     prelude::*,
 };
 use tokuly_proto::live::{EndReason, live_event::Event};
+use tokuly_social::graph::ContentAudience;
 use tokuly_video::channels;
 
 use crate::{
@@ -140,22 +141,40 @@ pub(crate) struct Finished {
 impl Live {
     /// Puts an UPCOMING stream on air. Returns the stream when this call
     /// did it, `None` when it was not upcoming (any more).
+    ///
+    /// Its audience is settled now, not when it was scheduled: a stream open
+    /// to everyone of an owner who may not post publicly goes on air for
+    /// their followers.
     pub async fn go_live(&self, stream_id: Uuid) -> AppResult<Option<StreamRow>> {
         let core = &self.core;
         // Read before the transaction: while it holds the stream's row,
         // nothing asks the pool for a second connection.
         let Some(known) = streams::find_by_id(core, stream_id).await? else { return Ok(None) };
         let channel = channels::find_by_id(core, known.channel_id).await?;
+        let proof = tokuly_video::access::publishing_proof(core, known.owner_id).await?;
+        let followers = match proof {
+            Some(_) => None,
+            None => streams::audience_members(core, known.owner_id, ContentAudience::Followers).await?,
+        };
         let mut tx = core.db.begin().await?;
-        let Some(stream) = streams::lock(&mut tx, stream_id).await? else { return Ok(None) };
-        if !stream.is_upcoming() {
+        let Some(scheduled) = streams::lock(&mut tx, stream_id).await? else { return Ok(None) };
+        if !scheduled.is_upcoming() {
             return Ok(None);
         }
-        sqlx::query("UPDATE live_streams SET status = 2, started_at = now(), encoder_lost_at = NULL WHERE id = $1")
-            .bind(stream.id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(concat!(
+            "UPDATE live_streams SET status = 2, started_at = now(), encoder_lost_at = NULL, visibility = ",
+            tokuly_video::visibility_at_publishing!("$2"),
+            " WHERE id = $1"
+        ))
+        .bind(scheduled.id)
+        .bind(proof.map(|proof| proof.user()))
+        .execute(&mut *tx)
+        .await?;
         let stream = streams::lock(&mut tx, stream_id).await?.ok_or_else(streams::not_found)?;
+        if stream.visibility != scheduled.visibility {
+            let visible_to = core_events::bounded_audience(followers.unwrap_or_default(), None);
+            streams::emit_visibility_changed_in(&mut tx, &stream, Some(visible_to)).await?;
+        }
         core_events::emit(&mut *tx, STREAM_STARTED, Some(stream.owner_id), &stream.event()).await?;
         if matches!(stream.visibility, PUBLIC | FRIENDS | access::FOLLOWERS | access::CLOSE_FRIENDS | access::CIRCLE)
             && !stream.suspended
@@ -202,7 +221,34 @@ impl Live {
             tracing::warn!(stream_id = %stream.id, %error, "could not record the game of a stream");
         }
         self.push_stream_updated(&stream).await;
+        self.after_audience_change(&scheduled, &stream).await?;
         Ok(Some(stream))
+    }
+
+    /// What follows a committed change of a stream's audience, from `before`
+    /// to `after`: its clips are searchable only while it is public, and
+    /// whoever the new audience leaves out stops following and watching it.
+    pub(crate) async fn after_audience_change(&self, before: &StreamRow, after: &StreamRow) -> AppResult<()> {
+        let (was, now) = (before.audience(before.owner_locked), after.audience(after.owner_locked));
+        if was == now {
+            return Ok(());
+        }
+        self.reindex_clips_of_stream(after.id).await?;
+        if access::narrower(was, now) {
+            // (Widening, or moving between the ones open to everyone, leaves nobody out.)
+            self.core.rt.recheck_topic(&after.topic()).await;
+        }
+        // Whoever may no longer watch is cut off now, not when their token runs out.
+        if after.is_live() || after.encoder_connected {
+            let cut = async {
+                self.access_changed(&[after.owner_id]).await?;
+                self.enforce_access(after, true).await
+            };
+            if let Err(error) = cut.await {
+                tracing::warn!(stream_id = %after.id, %error, "could not cut viewers after a visibility change");
+            }
+        }
+        Ok(())
     }
 
     /// Ends a stream (or cancels one that never went on air). Returns the

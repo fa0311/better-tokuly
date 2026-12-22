@@ -376,3 +376,107 @@ async fn under_sixteen_a_public_video_is_posted_for_followers() {
         ctx.call(VIDEOS, "UpdateVideo", Some(&young), &change(Visibility::VISIBILITY_PUBLIC)).await.unwrap();
     assert_eq!(changed(back), followers);
 }
+
+/// The audience is settled when a video goes out, not when it was scheduled,
+/// for the scheduler, "publish now" and an upload that finishes processing.
+#[tokio::test]
+async fn under_sixteen_what_was_scheduled_for_everyone_goes_out_for_followers() {
+    let ctx = start().await;
+    let (young, follower, stranger) =
+        (ctx.app.user("young").await, ctx.app.user("follower").await, ctx.app.user("stranger").await);
+    ctx.follow(&follower, &young).await;
+    let channel = ctx.channel(&young, "中学生").await;
+    let waiting = async |title: &str, visibility: Visibility| {
+        let video = ctx
+            .draft_with(&young, &channel, title, |r| {
+                r.visibility = visibility.into();
+                r.allow_link = true;
+            })
+            .await;
+        card(&video).id.clone()
+    };
+    let scheduled = waiting("予約", Visibility::VISIBILITY_PUBLIC).await;
+    let linked = waiting("リンク", Visibility::VISIBILITY_FRIENDS).await;
+    let now = waiting("いま", Visibility::VISIBILITY_UNLISTED).await;
+    for video_id in [&scheduled, &linked] {
+        sqlx::query("UPDATE videos SET status = 2, scheduled_at = now() - interval '1 second' WHERE id = $1")
+            .bind(id(video_id))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    aged(&ctx, &young, 14).await;
+    tokuly_video::videos::publish_due(&ctx.app.core).await.unwrap();
+    ctx.publish(&young, &now).await;
+
+    for video_id in [&scheduled, &now] {
+        let seen = ctx.get_video(Some(&follower), video_id).await.expect("followers watch it");
+        assert_eq!(card(&seen).visibility, buffa::EnumValue::from(Visibility::VISIBILITY_FOLLOWERS));
+        assert_eq!(ctx.get_video(Some(&stranger), video_id).await.unwrap_err().reason, "VIDEO_NOT_FOUND");
+    }
+    let friends = ctx.get_video(Some(&young), &linked).await.unwrap();
+    assert_eq!(card(&friends).visibility, buffa::EnumValue::from(Visibility::VISIBILITY_FRIENDS));
+    assert!(!friends.allow_link && ctx.get_video(None, &linked).await.is_err());
+    assert!(search_docs(&ctx, &scheduled).await.iter().all(Option::is_none), "never in search");
+}
+
+/// What a channel's owner wrote about themselves is read as shared with
+/// followers while they may not post publicly.
+#[tokio::test]
+async fn under_sixteen_a_channels_description_and_links_are_for_followers() {
+    let ctx = start().await;
+    let (young, follower, friend, stranger) = (
+        ctx.app.user("young").await,
+        ctx.app.user("follower").await,
+        ctx.app.user("friend").await,
+        ctx.app.user("stranger").await,
+    );
+    ctx.follow(&follower, &young).await;
+    ctx.befriend(&young, &friend).await;
+    let request = CreateChannelRequest {
+        handle: unique("ch"),
+        name: "中学生".into(),
+        description: "○○中の2年だよ".into(),
+        links: vec![ChannelLink { title: "ほか".into(), url: "https://example.com/me".into(), ..Default::default() }],
+        ..Default::default()
+    };
+    let channel = ctx.create_channel(&young, &request).await.unwrap();
+    let told = async |viewer: Option<&TestUser>| {
+        let seen = ctx.get_channel(viewer, &channel.summary.id).await.unwrap();
+        assert_eq!(seen.description.is_empty(), seen.links.is_empty());
+        !seen.description.is_empty()
+    };
+    assert!(told(None).await && told(Some(&stranger)).await, "from sixteen everyone reads it");
+    aged(&ctx, &young, 15).await;
+    assert!(!told(None).await && !told(Some(&stranger)).await);
+    assert!(told(Some(&young)).await && told(Some(&follower)).await && told(Some(&friend)).await);
+    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert!(!told(Some(&stranger)).await, "no birthdate counts as under");
+}
+
+/// Subscribing is not following: a video for followers reaches the
+/// subscriptions feed of a subscriber who follows, and of no other.
+#[tokio::test]
+async fn a_followers_video_is_not_in_the_feed_of_someone_who_only_subscribed() {
+    let ctx = start().await;
+    let (young, subscriber, follower) =
+        (ctx.app.user("young").await, ctx.app.user("subscriber").await, ctx.app.user("follower").await);
+    let channel = ctx.channel(&young, "中学生").await;
+    ctx.follow(&follower, &young).await;
+    aged(&ctx, &young, 14).await;
+    for user in [&subscriber, &follower] {
+        ctx.subscribe(user, &channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+    }
+    let video = ctx.public_video(&young, &channel, "はじめまして").await;
+    for (viewer, shown) in [(&subscriber, false), (&follower, true)] {
+        let feed: GetSubscriptionsFeedResponse = ctx
+            .call(FEEDS, "GetSubscriptionsFeed", Some(viewer), &GetSubscriptionsFeedRequest::default())
+            .await
+            .unwrap();
+        assert_eq!(feed.videos.iter().any(|entry| entry.id == card(&video).id), shown, "{}", viewer.handle);
+    }
+}

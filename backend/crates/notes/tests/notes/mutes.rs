@@ -202,16 +202,19 @@ async fn trends_resist_fresh_accounts_and_split_by_language() {
         ctx.like(person, &ctx.post(&b, &format!("新人が推すノート {stem}")).await).await;
     }
     ctx.notes.refresh_trends().await.unwrap();
-    let trending: ListTrendingNotesResponse = ctx
-        .note(
-            "ListTrendingNotes",
-            None,
-            &ListTrendingNotesRequest { limit: 50, language: "ja".into(), ..Default::default() },
-        )
+    let trending = async || {
+        let request = ListTrendingNotesRequest { limit: 50, language: "ja".into(), ..Default::default() };
+        let listed: ListTrendingNotesResponse = ctx.note("ListTrendingNotes", None, &request).await.unwrap();
+        listed.notes.into_iter().map(|n| n.text).filter(|t| t.contains(&stem)).collect::<Vec<_>>()
+    };
+    assert_eq!(trending().await, vec![hot.text.clone()]);
+    // An author under 16 is not shown to everyone, whatever the ranking still holds.
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(a.id)
+        .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    let mine: Vec<&str> = trending.notes.iter().map(|n| n.text.as_str()).filter(|t| t.contains(&stem)).collect();
-    assert_eq!(mine, vec![hot.text.as_str()]);
+    assert!(trending().await.is_empty());
 }
 
 #[tokio::test]

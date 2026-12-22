@@ -591,7 +591,9 @@ service BotService {
   // read from then on. Who owned it before stays on record for moderation.
   // Errors: TRANSFER_NOT_FOUND (also when it ran out, was withdrawn, the
   // offerer no longer owns the bot, or the two are in a block relation),
-  // BOT_SUSPENDED, TOO_MANY_BOTS.
+  // BOT_SUSPENDED, TOO_MANY_BOTS, PUBLISHING_NOT_ALLOWED (the bot has a stamp
+  // pack in the store or an emoji in the catalogue, and the caller is under 16
+  // or has given no birthdate).
   rpc AcceptBotTransfer(AcceptBotTransferRequest) returns (AcceptBotTransferResponse);
   // Declines an offer made to the caller, or withdraws one the caller made.
   // Errors: TRANSFER_NOT_FOUND.

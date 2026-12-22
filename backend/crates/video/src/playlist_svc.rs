@@ -30,17 +30,6 @@ fn read_only() -> AppError {
     AppError::precondition("PLAYLIST_READ_ONLY", "liked videos change by liking and unliking videos")
 }
 
-/// The visibility a playlist is stored with. Under 16 (the reach policy,
-/// `tokuly_social::reach::may_post_publicly`) nothing an account posts is
-/// listed: a public playlist is stored unlisted (playlists have no followers
-/// audience, and an unlisted one is listed nowhere), silently, as notes are.
-async fn settled_playlist_visibility(core: &Core, owner_id: Uuid, visibility: i32) -> AppResult<i32> {
-    if visibility == access::PUBLIC && !tokuly_social::reach::may_post_publicly(core, owner_id).await? {
-        return Ok(access::UNLISTED);
-    }
-    Ok(visibility)
-}
-
 impl Video {
     async fn playlist_response(&self, viewer: &Viewer, playlist_id: Uuid) -> AppResult<Playlist> {
         let playlist = playlists::find_by_id(&self.core, playlist_id)
@@ -71,7 +60,7 @@ impl PlaylistService for Video {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let title = validate::playlist_title(request.title)?;
             let description = validate::playlist_description(request.description)?;
-            let visibility = settled_playlist_visibility(core, user_id, validate::playlist_visibility(request.visibility)?).await?;
+            let visibility = access::settled_visibility(core, user_id, validate::playlist_visibility(request.visibility)?).await?;
             let channel_id = self.playlist_channel(user_id, request.channel_id).await?;
             let first_video = match request.video_id.trim() {
                 "" => None,
@@ -142,11 +131,14 @@ impl PlaylistService for Video {
             let visibility = match req.visibility {
                 // Naming no visibility in an update is not "private".
                 Some(value) if value.as_known() == Some(tokuly_proto::common::Visibility::VISIBILITY_UNSPECIFIED) => {
-                    bail!(invalid, "VISIBILITY_INVALID", "playlists are public, unlisted or private")
+                    return Err(validate::playlist_visibility_invalid());
                 }
-                Some(value) => {
-                    Some(settled_playlist_visibility(core, user_id, validate::playlist_visibility(value)?).await?)
-                }
+                // As with videos: a playlist keeps the audience it has (edits
+                // resend it); only a change is settled for the owner's age.
+                Some(value) => match validate::playlist_visibility(value)? {
+                    same if same == playlist.visibility => Some(same),
+                    asked => Some(access::settled_visibility(core, user_id, asked).await?),
+                },
                 None => None,
             };
             // `Some(None)`: make it a personal playlist.
@@ -273,8 +265,9 @@ impl PlaylistService for Video {
                 "SELECT ",
                 playlist_columns!(),
                 " FROM playlists p
-                  WHERE p.channel_id = $1 AND p.kind = 1 AND p.visibility = 1
-                    AND ($2::timestamptz IS NULL OR (p.updated_at, p.id) < ($2, $3))
+                  WHERE p.channel_id = $1 AND p.kind = 1 AND ",
+                playlists::listed_playlist!("$5"),
+                " AND ($2::timestamptz IS NULL OR (p.updated_at, p.id) < ($2, $3))
                   ORDER BY p.updated_at DESC, p.id DESC
                   LIMIT $4"
             ))
@@ -282,6 +275,7 @@ impl PlaylistService for Video {
             .bind(before.map(|(at, _)| at))
             .bind(before.map(|(_, id)| id))
             .bind(page.fetch())
+            .bind(viewer.is(channel.owner_id) || viewer.is_tied_to(channel.owner_id))
             .fetch_all(&core.db)
             .await?;
             let info = page.finish(&mut rows, |row| (row.updated_at, row.id));

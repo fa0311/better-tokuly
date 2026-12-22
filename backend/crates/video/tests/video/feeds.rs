@@ -517,3 +517,73 @@ async fn related_videos_share_the_channel_tags_game_or_category() {
     let own: ListRelatedVideosResponse = ctx.call(FEEDS, "ListRelatedVideos", Some(&alice), &hidden).await.unwrap();
     assert!(only(&own.videos, &mine).contains(&"source"), "the owner gets suggestions for their private video");
 }
+
+/// A public video from before the rule stays public, but no listing for
+/// everyone shows it or its channel; a dropped row does not end the listing.
+#[tokio::test]
+async fn under_sixteen_nothing_trends_or_is_recommended() {
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let (young, teen, viewer) = (ctx.app.user("young").await, ctx.app.user("teen").await, ctx.app.user("viewer").await);
+    let subscriber = ctx.app.user("subscriber").await;
+    let (young_channel, teen_channel) = (ctx.channel(&young, "中学生").await, ctx.channel(&teen, "高校生").await);
+    ctx.subscribe(&subscriber, &young_channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_UNSPECIFIED).await;
+    let game = unique("game");
+    let playing = |r: &mut CreateVideoRequest| r.game = game.clone();
+    let public = Visibility::VISIBILITY_PUBLIC;
+    let before = ctx.published_with(&young, &young_channel, "young", public, playing).await;
+    let other = ctx.published_with(&teen, &teen_channel, "teen", public, playing).await;
+    let watched = ctx.published_with(&teen, &teen_channel, "watched", public, playing).await;
+    let mine = [&before, &other];
+    // Above everything other tests made, the young one's first.
+    for (video, score) in [(&before, 9e8), (&other, 8e8)] {
+        sqlx::query("UPDATE videos SET trending_score = $2 WHERE id = $1")
+            .bind(id(&card(video).id))
+            .bind(score)
+            .execute(db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE channels SET subscriber_count = 1000000000 WHERE id = $1")
+            .bind(id(&card(video).channel.id))
+            .execute(db)
+            .await
+            .unwrap();
+    }
+    let related = async || {
+        let request = ListRelatedVideosRequest { video_id: card(&watched).id.clone(), limit: 5, ..Default::default() };
+        let response: ListRelatedVideosResponse =
+            ctx.call(FEEDS, "ListRelatedVideos", Some(&viewer), &request).await.unwrap();
+        only(&response.videos, &mine).into_iter().map(str::to_owned).collect::<Vec<_>>()
+    };
+    let recommended = async || {
+        let request = ListRecommendedChannelsRequest { limit: 50, ..Default::default() };
+        let response: ListRecommendedChannelsResponse =
+            ctx.call(CHANNELS, "ListRecommendedChannels", Some(&viewer), &request).await.unwrap();
+        response.channels.iter().any(|channel| channel.id == young_channel.summary.id)
+    };
+    let everything = VideoCategory::VIDEO_CATEGORY_UNSPECIFIED;
+    for (age, listed) in [(16, true), (15, false)] {
+        for (user, years) in [(&young, age), (&teen, 16)] {
+            sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+                .bind(user.id)
+                .bind(years)
+                .execute(db)
+                .await
+                .unwrap();
+        }
+        let expected = if listed { vec!["young", "teen"] } else { vec!["teen"] };
+        assert_eq!(only(&trending(&ctx, None, everything).await, &mine), expected);
+        assert_eq!(only(&home(&ctx, Some(&viewer)).await, &mine).contains(&"young"), listed);
+        assert_eq!(related().await.contains(&"young".to_owned()), listed);
+        assert_eq!(recommended().await, listed);
+    }
+    // Their own subscribers still get it at home, and the video keeps its audience.
+    assert!(only(&home(&ctx, Some(&subscriber)).await, &mine).contains(&"young"));
+    assert_eq!(card(&ctx.get_video(None, &card(&before).id).await.unwrap()).visibility, public);
+    // A page whose only row was dropped still says that more follows.
+    let request = ListTrendingRequest { page: page(1, ""), ..Default::default() };
+    let first: ListTrendingResponse = ctx.call(FEEDS, "ListTrending", None, &request).await.unwrap();
+    if !first.videos.iter().any(|video| video.id == card(&other).id) {
+        assert!(first.page.has_more);
+    }
+}

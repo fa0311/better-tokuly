@@ -13,8 +13,8 @@ use tokuly_social::events::BlockChanged;
 use crate::{
     Notes,
     events::{
-        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, STORY_EXPIRED, StoryExpired,
-        USER_BLOCKED, USER_DELETED,
+        ASSET_DELETED, AssetDeleted, BIRTHDATE_GIVEN, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, STORY_EXPIRED,
+        StoryExpired, USER_BLOCKED, USER_DELETED,
     },
     posting::{AntennaMatchJob, JOB_ANTENNA_MATCH, JOB_LINK_PREVIEW, JOB_POST_NOTIFY, LinkPreviewJob, PostNotifyJob},
 };
@@ -73,7 +73,7 @@ impl Notes {
             events::consume(
                 notes.core.bus.clone(),
                 "notes",
-                &[USER_DELETED, USER_BLOCKED, FOLLOW_SETTINGS_CHANGED, ASSET_DELETED, CONTENT_REMOVED],
+                &[USER_DELETED, USER_BLOCKED, FOLLOW_SETTINGS_CHANGED, BIRTHDATE_GIVEN, ASSET_DELETED, CONTENT_REMOVED],
                 // Erasing a prolific account takes a while.
                 ConsumeOptions { ack_wait: Duration::from_secs(300), ..Default::default() },
                 notes.core.shutdown.clone(),
@@ -156,7 +156,10 @@ impl Notes {
             }
             // Which way the setting went is read again from the social
             // domain: events may arrive late or twice.
-            FOLLOW_SETTINGS_CHANGED => self.sync_author(event.data::<UserRef>()?.user_id).await.map(|_| ()),
+            // A birthdate given lists again what an unlock left unlisted.
+            FOLLOW_SETTINGS_CHANGED | BIRTHDATE_GIVEN => {
+                self.sync_author(event.data::<UserRef>()?.user_id).await.map(|_| ())
+            }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             _ => Ok(()),

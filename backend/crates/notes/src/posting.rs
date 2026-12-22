@@ -421,14 +421,14 @@ impl Notes {
         // `direct_messages_from`). Those a reply inherits are answering
         // the author's own conversation and stay.
         if let Some(author) = viewer.id {
-            for person in named.iter().filter(|id| !viewer.is(**id)) {
-                ensure!(
-                    reach::may(&self.core, Some(author), *person, reach::Action::DirectMessage).await?,
-                    denied,
-                    "DIRECT_NOT_ALLOWED",
-                    "someone you named does not accept messages from you"
-                );
-            }
+            let people: Vec<Uuid> = named.iter().copied().filter(|id| !viewer.is(*id)).collect();
+            let reached = reach::may_many(&self.core, Some(author), &people, reach::Action::DirectMessage).await?;
+            ensure!(
+                people.iter().all(|person| reached.contains(person)),
+                denied,
+                "DIRECT_NOT_ALLOWED",
+                "someone you named does not accept messages from you"
+            );
         }
         let mut people = Vec::with_capacity(wanted.len());
         for id in wanted.into_iter().filter(usable) {
@@ -1017,13 +1017,17 @@ impl Notes {
             .fetch_optional(&mut *tx)
             .await?
             .or_not_found("NOTE_NOT_FOUND", "note not found")?;
-        if Audience::of_note(&note) == applied {
+        let locked = authors::copy_says_locked(&mut tx, user_id).await?.unwrap_or(false);
+        // Nothing to do only when the mark is right too: a public note stays
+        // unlisted when its author was unlocked before they were 16
+        // (`sync_author`), and asking for public again now lists it.
+        let listed = applied.visibility == visibility::PUBLIC && !locked;
+        if Audience::of_note(&note) == applied && note.listed == listed {
             return Ok(note);
         }
         // Taken with the lock held, so consumers can order racing changes
         // (the event's own time is when the transaction began).
         let changed_at: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()").fetch_one(&mut *tx).await?;
-        let locked = authors::copy_says_locked(&mut tx, user_id).await?.unwrap_or(false);
         let sql = format!(
             "UPDATE notes AS n SET visibility = $2, circle_id = $3, direct_user_ids = $4, listed = n.listed AND $2 = {public}
              WHERE n.id = $1 RETURNING {NOTE_COLUMNS}",
@@ -1040,7 +1044,6 @@ impl Notes {
         // a public note may carry the mark, so the update dropped it from a
         // note that left PUBLIC; `relist` puts what followed from it right.)
         let updated = NoteRow { listed: note.listed, ..updated };
-        let listed = updated.is_public() && !locked;
         let updated = authors::relist(&mut tx, updated, listed, &actor).await?;
         events::emit(
             &mut *tx,

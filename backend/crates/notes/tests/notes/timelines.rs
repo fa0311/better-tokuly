@@ -582,3 +582,28 @@ async fn hashtags_trend_when_several_people_use_them_and_complete_while_typing()
     assert!(search(format!("{stem}%")).await.is_empty(), "wildcards in what was typed are not wildcards");
     assert!(search("not a tag!".to_owned()).await.is_empty());
 }
+
+/// A public note from before the rule stays public, but the timelines for
+/// everyone show it to its author's followers and friends only.
+#[tokio::test]
+async fn under_sixteen_a_public_note_from_before_leaves_the_timelines_of_strangers() {
+    let ctx = start().await;
+    let (young, teen, follower) = (ctx.member("young").await, ctx.member("teen").await, ctx.member("follower").await);
+    ctx.follow(&follower, &young).await;
+    let tag = unique("before");
+    for (author, text) in [(&teen, "t1"), (&young, "y1"), (&young, "y2"), (&teen, "t2")] {
+        ctx.post(author, &format!("{text} #{tag}")).await;
+    }
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let all: Vec<String> = ["t2", "y2", "y1", "t1"].iter().map(|text| format!("{text} #{tag}")).collect();
+    let teens = vec![all[0].clone(), all[3].clone()];
+    // Read in pages of two: the page the dropped notes were on does not end the list.
+    for (viewer, expected) in [(None, &teens), (Some(&teen), &teens), (Some(&follower), &all), (Some(&young), &all)] {
+        assert_eq!(&global(&ctx, viewer, &[&young, &teen]).await, expected);
+        assert_eq!(&hashtag_timeline(&ctx, viewer, &tag).await, expected);
+    }
+}

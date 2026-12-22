@@ -116,9 +116,8 @@ impl VideoFeedService for Video {
                 "INVALID_CURSOR",
                 "invalid page cursor"
             );
-            let mut rows = feeds::trending_page(&self.core, &viewer, category, offset, page.fetch()).await?;
-            let has_more = rows.len() as i64 > page.limit && offset + page.limit <= feeds::TRENDING_MAX_OFFSET;
-            rows.truncate(page.limit as usize);
+            let (rows, more) = feeds::trending_page(&self.core, &viewer, category, offset, page.limit).await?;
+            let has_more = more && offset + page.limit <= feeds::TRENDING_MAX_OFFSET;
             let next_cursor =
                 if has_more { tokuly_core::page::encode_cursor(&(offset + page.limit)) } else { String::new() };
             let info = PageInfo { next_cursor, has_more, ..Default::default() };
