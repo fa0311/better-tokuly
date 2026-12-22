@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { common, identity } from "@tokuly/api";
 import { Ban, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -52,18 +53,20 @@ const HISTORY_DAYS = [0, 7, 30, 90, 365];
  */
 export function PrivacySection() {
   const { t } = useTranslation("settings");
-  const { data } = useSettings();
+  const settings = useSettings();
   const change = useChangeSettings();
   const minor = useMe()?.minor ?? false;
-  const privacy = data?.privacy;
+  const privacy = settings.data?.privacy;
   const [errorReports, setErrorReports] = useState(clientErrorsEnabled);
 
   if (!privacy) {
     return (
       <SettingsPage title={t("sections.privacy.title")}>
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="mt-7 h-48 first:mt-0" />
-        ))}
+        {settings.isError ? (
+          <LoadFailed error={settings.error} retry={() => void settings.refetch()} />
+        ) : (
+          [0, 1, 2].map((i) => <Skeleton key={i} className="mt-7 h-48 first:mt-0" />)
+        )}
       </SettingsPage>
     );
   }

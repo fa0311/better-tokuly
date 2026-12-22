@@ -1,6 +1,6 @@
 import type { DescService } from "@bufbuild/protobuf";
 import type { Client } from "@connectrpc/connect";
-import { Code, ConnectError, isRateLimited, retryAfterMs } from "@tokuly/api";
+import { Code, ConnectError, errorReason, isRateLimited, retryAfterMs } from "@tokuly/api";
 
 /** Errors that will not get better by asking again. */
 const FINAL_CODES = new Set([
@@ -28,6 +28,22 @@ export function shouldRetry(failures: number, error: unknown): boolean {
     return failures < 1 && wait !== undefined && wait <= RATE_LIMIT_WAIT_MS;
   }
   return failures < 2 && !(error instanceof ConnectError && FINAL_CODES.has(error.code));
+}
+
+/**
+ * Refusals the server gives before it does anything: a staff session it could not check against
+ * revocations for a moment (`SESSION_UNVERIFIABLE`, an outage of the shared cache or a slow answer
+ * from it). The server asks the app to keep the session and try again.
+ */
+const REFUSED_BEFORE_ANYTHING = new Set(["SESSION_UNVERIFIABLE"]);
+
+/**
+ * The mutation retry rule of every app: a change is never sent twice, except when the server
+ * refused it before doing anything (`REFUSED_BEFORE_ANYTHING`), where twice more is safe for any
+ * change, idempotent or not. Waits as queries do (`retryDelay`).
+ */
+export function shouldRetryMutation(failures: number, error: unknown): boolean {
+  return failures < 2 && REFUSED_BEFORE_ANYTHING.has(errorReason(error) ?? "");
 }
 
 /** How long a query waits before it is asked again: what the server named, or TanStack Query's own backoff. */

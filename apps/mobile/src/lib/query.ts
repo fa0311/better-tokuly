@@ -1,5 +1,5 @@
 import { focusManager, onlineManager, QueryCache, QueryClient } from "@tanstack/react-query";
-import { retryDelay, shouldRetry } from "@tokuly/core/query";
+import { retryDelay, shouldRetry, shouldRetryMutation } from "@tokuly/core/query";
 import { addNetworkStateListener } from "expo-network";
 import { AppState } from "react-native";
 import { toast } from "#/components/toast";
@@ -28,7 +28,8 @@ export function createQueryClient(): QueryClient {
         // "offlineFirst" otherwise, and it would fail offline instead of waiting like the rest.
         networkMode: "online",
       },
-      mutations: { retry: false },
+      // A change is sent once, unless the server refused it before doing anything.
+      mutations: { retry: shouldRetryMutation, retryDelay },
     },
   });
 }

@@ -114,11 +114,13 @@ export function VoiceRecorderControl({
   // watched on the window, because the button itself is replaced by the recording bar meanwhile.
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (recording || event.button !== 0) return;
-    const press = { at: performance.now(), x: event.clientX, y: event.clientY };
+    // Timed by the events themselves: on a busy page a handler runs late, and a hold timed from
+    // the handlers read as a tap, which left the recording (and the microphone) on.
+    const press = { at: event.timeStamp, x: event.clientX, y: event.clientY };
     const release = (up: globalThis.PointerEvent) => {
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
-      if (performance.now() - press.at < HOLD_MS) return;
+      if (up.timeStamp - press.at < HOLD_MS) return;
       const slidAway =
         up.type === "pointercancel" || Math.hypot(up.clientX - press.x, up.clientY - press.y) > 80;
       void finish(!slidAway);
