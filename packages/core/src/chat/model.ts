@@ -83,6 +83,23 @@ export function canWrite(conversation: chat.Conversation): boolean {
   return !conversation.readOnly && conversation.viewer?.requestState !== chat.RequestState.DECLINED;
 }
 
+/** The page an invite to a group opens (`GroupInvite.url` is this on the server's origin). */
+export const groupInviteHref = (code: string): string =>
+  `/join/group/${encodeURIComponent(code)}`;
+
+/** What a group invite may be limited to when it is made: seconds until it expires, and uses (0 = no limit). */
+export const GROUP_INVITE_EXPIRIES = [0, 3600, 86_400, 7 * 86_400, 30 * 86_400] as const;
+export const GROUP_INVITE_USES = [0, 1, 10, 50, 100] as const;
+
+/** The key under `chat:invite.*` that names one of [`GROUP_INVITE_EXPIRIES`]. */
+export function groupInviteExpiryKey(seconds: number) {
+  if (seconds === 0) return "invite.noExpiry" as const;
+  if (seconds <= 3600) return "invite.expiryHour" as const;
+  if (seconds <= 86_400) return "invite.expiryDay" as const;
+  if (seconds <= 7 * 86_400) return "invite.expiryWeek" as const;
+  return "invite.expiryMonth" as const;
+}
+
 /** Owner or admin of a group. */
 export function manages(role: chat.MemberRole | undefined): boolean {
   return role === chat.MemberRole.OWNER || role === chat.MemberRole.ADMIN;

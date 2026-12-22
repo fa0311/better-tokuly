@@ -135,7 +135,8 @@ service ConversationService {
   // reach policy: an adult and a minor who are neither friends nor friends of
   // friends do not meet through an invite), REMOVED_FROM_GROUP (a manager
   // removed the caller; only being added by a member brings them back),
-  // TOO_MANY_MEMBERS, RATE_LIMITED.
+  // TOO_MANY_MEMBERS, JOIN_REQUESTS_FULL (a hundred people wait already),
+  // GROUP_BUSY (the membership kept changing; try again), RATE_LIMITED.
   rpc JoinGroupByInvite(JoinGroupByInviteRequest) returns (JoinGroupByInviteResponse);
   // Withdraws the caller's waiting request to join. Nothing happens when
   // there is none.
@@ -149,7 +150,7 @@ service ConversationService {
   // for a week. Owner and admins only.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED,
   // JOIN_REQUEST_NOT_FOUND, GROUP_NOT_OPEN_TO_YOU (the reach policy no longer
-  // lets this person in), TOO_MANY_MEMBERS.
+  // lets this person in), TOO_MANY_MEMBERS, GROUP_BUSY, RATE_LIMITED.
   rpc RespondToGroupJoinRequest(RespondToGroupJoinRequestRequest) returns (RespondToGroupJoinRequestResponse);
 
   // Changes the caller's private preferences for a conversation: pin to the

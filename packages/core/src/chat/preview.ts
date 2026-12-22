@@ -53,6 +53,8 @@ export function chatSentences(i18n: I18n) {
         return t("system.groupCreated", { actor, name: event.text });
       case chat.SystemEventType.MEMBERS_ADDED:
         return t("system.membersAdded", { actor, targets });
+      case chat.SystemEventType.MEMBER_JOINED:
+        return t("system.memberJoined", { actor });
       case chat.SystemEventType.MEMBER_LEFT:
         return t("system.memberLeft", { actor });
       case chat.SystemEventType.MEMBER_REMOVED:

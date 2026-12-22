@@ -8,6 +8,7 @@ import {
   Crown,
   EyeOff,
   Images,
+  Link2,
   LogOut,
   MoreHorizontal,
   Pencil,
@@ -37,6 +38,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { chatKeys, conversationClient } from "./api";
 import { InviteBotButton } from "./bot";
+import { GroupInvitesDialog, JoinRequests } from "./invites";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
@@ -281,6 +283,7 @@ function Members() {
   const { conversation, me, capabilities } = useConversationContext();
   const members = useMembers(conversation.id);
   const [adding, setAdding] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [pending, setPending] = useState<MemberAction>(null);
   const [busy, setBusy] = useState(false);
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
@@ -358,6 +361,21 @@ function Members() {
 
   return (
     <section>
+      {manages(myRole) && (
+        <>
+          <JoinRequests />
+          <Button
+            block
+            variant="secondary"
+            className="mb-3"
+            icon={<Link2 className="size-4" />}
+            onClick={() => setInviting(true)}
+          >
+            {t("invite.action")}
+          </Button>
+          <GroupInvitesDialog open={inviting} onOpenChange={setInviting} />
+        </>
+      )}
       <div className="flex items-center">
         <SectionTitle className="flex-1 px-0">
           {t("members.title", { count: conversation.memberCount })}

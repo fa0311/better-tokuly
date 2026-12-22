@@ -240,6 +240,12 @@ export default {
   NOT_ALLOWED: "この操作はできないよ",
   NOT_A_DIRECT_CONVERSATION: "1対1のトークでしかできません",
   NOT_A_GROUP: "グループでしかできない操作です",
+  GROUP_NOT_OPEN_TO_YOU:
+    "このグループには招待リンクから参加できないよ。メンバーのともだちに追加してもらってね",
+  REMOVED_FROM_GROUP: "このグループには招待リンクから戻れないよ。メンバーに追加してもらってね",
+  JOIN_REQUEST_NOT_FOUND: "この参加リクエストはもうないみたい",
+  JOIN_REQUESTS_FULL: "参加待ちの人がいっぱいだよ。少し待ってからためしてね",
+  GROUP_BUSY: "いまメンバーが入れ替わり中みたい。もう一度ためしてね",
   NOT_FRIENDS: "ともだちとしかできないよ",
   NO_ATTACHMENTS: "写真か動画をえらんでね",
   NO_MEMBERS: "メンバーを1人以上えらんでね",

@@ -240,6 +240,12 @@ export default {
   NOT_ALLOWED: "You can't do that",
   NOT_A_DIRECT_CONVERSATION: "This only works in one-to-one chats",
   NOT_A_GROUP: "This only works in groups",
+  GROUP_NOT_OPEN_TO_YOU:
+    "You can't join this group by invite link. Ask a friend in it to add you",
+  REMOVED_FROM_GROUP: "You can't come back to this group by invite link. Ask a member to add you",
+  JOIN_REQUEST_NOT_FOUND: "This request to join is gone",
+  JOIN_REQUESTS_FULL: "Too many people are waiting to join. Try again a little later",
+  GROUP_BUSY: "The group's members are changing right now. Try again",
   NOT_FRIENDS: "This only works with friends",
   NO_ATTACHMENTS: "Pick a photo or a video",
   NO_MEMBERS: "Choose at least one member",
