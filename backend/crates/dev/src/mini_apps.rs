@@ -405,6 +405,7 @@ impl MiniAppService for Dev {
             match row.review_state.as_str() {
                 "in_review" => {}
                 "draft" => {
+                    tokuly_identity::age::require_everyone(&self.core, owner).await?;
                     self.core
                         .cache
                         .rate_limit(&format!("dev-mini-app-submit:{}", app.id), 10, Duration::from_secs(86_400))
@@ -759,6 +760,11 @@ impl MiniAppReviewService for Dev {
                 "OWN_APP",
                 "a mini app is reviewed by somebody else than its owner"
             );
+            if request.approve {
+                // Approving is what opens it to everyone: the owner's age counts today, not
+                // on the day they submitted.
+                tokuly_identity::age::require_everyone(&self.core, app.owner_id).await?;
+            }
             self.core.cache.rate_limit(&format!("dev-mini-app-review:{app_id}"), 30, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             // Only the revision the moderator read, and only while it waits.

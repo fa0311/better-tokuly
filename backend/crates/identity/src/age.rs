@@ -133,6 +133,16 @@ pub async fn everyone(core: &Core, user_id: Uuid) -> AppResult<Option<Everyone>>
     Ok(Everyone::granted(user_id, band(core, user_id).await?))
 }
 
+/// The [`Everyone`] of `user_id`, or `PUBLISHING_NOT_ALLOWED`: for what is
+/// offered to everyone by its nature and has no narrower form to fall back
+/// to (a stamp pack in the store, a custom emoji, a mini app), each with
+/// its maker named. Under 16, and without a birthdate, there is none.
+pub async fn require_everyone(core: &Core, user_id: Uuid) -> AppResult<Everyone> {
+    everyone(core, user_id)
+        .await?
+        .ok_or_else(|| AppError::denied("PUBLISHING_NOT_ALLOWED", "this account cannot publish to everyone"))
+}
+
 /// A yes or no "everyone may see this" as it is stored: yes only with the
 /// owner's [`Everyone`]. Domains whose public state is a flag store this
 /// instead of the `bool` a request carried.

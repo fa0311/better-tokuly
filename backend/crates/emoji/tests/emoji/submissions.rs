@@ -599,3 +599,84 @@ async fn a_rejected_emoji_gives_its_name_back_and_can_be_submitted_again() {
     assert!(catalog::exists(&ctx.app.core, &renamed).await.unwrap());
     assert_eq!(ctx.notification_kinds(&author).await, ["emoji.rejected", "emoji.rejected", "emoji.approved"]);
 }
+
+#[tokio::test]
+async fn under_sixteen_nothing_is_submitted_to_the_catalogue() {
+    let ctx = start().await;
+    let author = ctx.app.user("young").await;
+    let request = ctx.submit_request(&author, &unique("wakai")).await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.reason("Submission", "SubmitEmoji", Some(&author), &request).await, "PUBLISHING_NOT_ALLOWED");
+    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.reason("Submission", "SubmitEmoji", Some(&author), &request).await, "PUBLISHING_NOT_ALLOWED");
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let _: SubmitEmojiResponse = ctx.call("Submission", "SubmitEmoji", Some(&author), &request).await.unwrap();
+}
+
+/// Sets `user`'s age in whole years as of today.
+async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
+    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+        .bind(user.id)
+        .bind(years)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn under_sixteen_a_rejected_emoji_is_not_submitted_again() {
+    let ctx = start().await;
+    let (author, moderator) = (ctx.app.user("young").await, ctx.moderator().await);
+    let id = ctx.submit(&author, &unique("mata")).await.emoji.id.clone();
+    ctx.reject(&moderator, &id, "もうすこし").await;
+    aged(&ctx, &author, 15).await;
+    let change =
+        || UpdateSubmissionRequest { emoji_id: id.clone(), license: Some("CC0".to_owned()), ..Default::default() };
+    assert_eq!(update(&ctx, &author, change()).await.unwrap_err(), "PUBLISHING_NOT_ALLOWED");
+    let kept = ctx.get(Some(&author), &id).await.unwrap();
+    assert_eq!(kept.state, EmojiState::EMOJI_STATE_REJECTED);
+    aged(&ctx, &author, 16).await;
+    assert_eq!(update(&ctx, &author, change()).await.unwrap().state, EmojiState::EMOJI_STATE_PENDING);
+}
+
+#[tokio::test]
+async fn under_sixteen_no_moderator_puts_an_emoji_of_theirs_into_the_catalogue() {
+    let ctx = start().await;
+    let (author, moderator) = (ctx.app.user("young").await, ctx.moderator().await);
+    let waiting = ctx.submit(&author, &unique("machi")).await.emoji.id.clone();
+    let disabled = ctx.submit(&author, &unique("tomari")).await.emoji.id.clone();
+    ctx.approve(&moderator, &disabled).await;
+    ctx.disable(&moderator, &disabled, "いったん").await;
+    let plain = ctx.add(&moderator, &unique("plain")).await.emoji.id.clone();
+    aged(&ctx, &author, 15).await;
+
+    let refused = "PUBLISHING_NOT_ALLOWED";
+    let approve = ApproveEmojiRequest { emoji_id: waiting.clone(), ..Default::default() };
+    assert_eq!(ctx.reason("Admin", "ApproveEmoji", Some(&moderator), &approve).await, refused);
+    let enable = EnableEmojiRequest { emoji_id: disabled, ..Default::default() };
+    assert_eq!(ctx.reason("Admin", "EnableEmoji", Some(&moderator), &enable).await, refused);
+    // Nor is one credited to them.
+    let add =
+        AddEmojiRequest { author_id: author.id.to_string(), ..ctx.add_request(&moderator, &unique("credit")).await };
+    assert_eq!(ctx.reason("Admin", "AddEmoji", Some(&moderator), &add).await, refused);
+    let credit = UpdateEmojiRequest { emoji_id: plain, author_id: Some(author.id.to_string()), ..Default::default() };
+    assert_eq!(ctx.reason("Admin", "UpdateEmoji", Some(&moderator), &credit).await, refused);
+
+    // Without the credit nobody is named, and it can go in.
+    let uncredit =
+        UpdateEmojiRequest { emoji_id: waiting.clone(), author_id: Some(String::new()), ..Default::default() };
+    ctx.update(&moderator, uncredit).await;
+    assert_eq!(ctx.approve(&moderator, &waiting).await.state, EmojiState::EMOJI_STATE_APPROVED);
+}

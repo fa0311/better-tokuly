@@ -706,7 +706,8 @@ service StampStudioService {
   // Sends a DRAFT, REJECTED or REMOVED pack to review, or publishes it right
   // away when no review is needed (`Pack.review.needs_review`).
   // Errors: PACK_NOT_FOUND, PACK_NOT_SUBMITTABLE (already in review or
-  // published), PACK_EMPTY, RATE_LIMITED.
+  // published), PACK_EMPTY, RATE_LIMITED, PUBLISHING_NOT_ALLOWED (the
+  // creator is under 16 or has no birthdate).
   rpc SubmitPack(SubmitPackRequest) returns (SubmitPackResponse);
   // Takes a PUBLISHED pack out of the store, or withdraws one that is
   // IN_REVIEW; either way it becomes a DRAFT again. People who installed or
@@ -934,7 +935,8 @@ service StampReviewService {
   // Packs waiting for review, oldest submission first, with their stamps.
   rpc ListReviewQueue(ListReviewQueueRequest) returns (ListReviewQueueResponse);
   // Publishes a pack that is IN_REVIEW and tells its creator.
-  // Errors: PACK_NOT_FOUND, PACK_NOT_IN_REVIEW.
+  // Errors: PACK_NOT_FOUND, PACK_NOT_IN_REVIEW, PUBLISHING_NOT_ALLOWED
+  // (the creator is under 16 or has no birthdate).
   rpc ApprovePack(ApprovePackRequest) returns (ApprovePackResponse);
   // Declines a pack that is IN_REVIEW and tells its creator why.
   // Errors: PACK_NOT_FOUND, PACK_NOT_IN_REVIEW, REASON_REQUIRED.

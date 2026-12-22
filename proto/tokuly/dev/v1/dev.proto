@@ -1152,7 +1152,8 @@ service MiniAppService {
   // Sends the draft to review. Submitting one that is already in review
   // changes nothing. Errors: APP_NOT_FOUND, APP_DISABLED,
   // MINI_APP_NOT_FOUND, MINI_APP_UNCHANGED (approved or rejected as it
-  // is: change it first).
+  // is: change it first), PUBLISHING_NOT_ALLOWED (the owner is under 16 or
+  // has no birthdate).
   rpc SubmitMiniApp(SubmitMiniAppRequest) returns (SubmitMiniAppResponse);
   // Takes the mini app out of Tokuly: the manifest, its approved copy and
   // every person's grant. Errors: APP_NOT_FOUND, MINI_APP_NOT_FOUND,
@@ -1206,7 +1207,9 @@ service MiniAppReviewService {
   // Approving makes it the copy people open. The owner is notified.
   // Errors: MINI_APP_NOT_FOUND, OWN_APP (nobody reviews their own),
   // REVIEW_OUTDATED (changed or withdrawn since, or already decided),
-  // REVIEW_NOTE_REQUIRED (rejecting needs a reason), REVIEW_NOTE_TOO_LONG.
+  // REVIEW_NOTE_REQUIRED (rejecting needs a reason), REVIEW_NOTE_TOO_LONG,
+  // PUBLISHING_NOT_ALLOWED (approving, while the owner is under 16 or has
+  // no birthdate).
   rpc ReviewMiniApp(ReviewMiniAppRequest) returns (ReviewMiniAppResponse);
 }
 

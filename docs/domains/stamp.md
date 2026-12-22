@@ -15,7 +15,9 @@ reactions.
   draft, in review, published or rejected (trusted creators publish without
   review; a taken-down pack is `REMOVED` until its creator fixes and
   resubmits it, always reviewed). Stamps are static (WebP/PNG), animated
-  (animated WebP/APNG) or Lottie (dotLottie).
+  (animated WebP/APNG) or Lottie (dotLottie). Under 16, and without a birthdate, a pack is not submitted
+  (`PUBLISHING_NOT_ALLOWED`, `tokuly_identity::age::require_everyone`): the store names its creator to everyone.
+  A moderator cannot approve one submitted earlier either. Official packs name nobody and are not asked.
 - **Creator studio**: create and edit packs, add stamps from uploaded assets
   (`ASSET_PURPOSE_STAMP`), reorder, rename, submit, unpublish, per-pack
   statistics (installs, sends). The stamp maker removes a photo's background

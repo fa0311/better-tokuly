@@ -386,7 +386,8 @@ service EmojiSubmissionService {
   // ASSET_WRONG_PURPOSE, ASSET_NOT_READY, ASSET_FAILED,
   // ASSET_NOT_IMAGE, IMAGE_TOO_LARGE, IMAGE_TOO_SMALL,
   // CATEGORY_NOT_FOUND, ALIASES_INVALID, LICENSE_TOO_LONG,
-  // TOO_MANY_PENDING, RATE_LIMITED.
+  // TOO_MANY_PENDING, RATE_LIMITED, PUBLISHING_NOT_ALLOWED (under 16, or
+  // no birthdate).
   rpc SubmitEmoji(SubmitEmojiRequest) returns (SubmitEmojiResponse);
   // Changes one of the caller's emoji that is PENDING or REJECTED. A
   // rejected emoji is submitted again by this (it counts towards the limit
@@ -511,7 +512,8 @@ service EmojiAdminService {
   // Puts a PENDING emoji into the catalogue and tells its author. A REJECTED
   // emoji can be approved too (a moderator changed their mind) if its name is
   // still free. Errors: EMOJI_NOT_FOUND, EMOJI_NOT_REVIEWABLE,
-  // NAME_TAKEN, RATE_LIMITED.
+  // NAME_TAKEN, RATE_LIMITED, PUBLISHING_NOT_ALLOWED (the author is under
+  // 16 or has no birthdate; without the credit it can be approved).
   rpc ApproveEmoji(ApproveEmojiRequest) returns (ApproveEmojiResponse);
   // Declines a PENDING emoji and tells its author why.
   // Errors: EMOJI_NOT_FOUND, EMOJI_NOT_REVIEWABLE, REASON_INVALID,
@@ -524,7 +526,8 @@ service EmojiAdminService {
   // Adds an emoji straight to the catalogue, from an upload of the caller.
   // Reserved names are allowed here. Errors: the validation errors of
   // `SubmitEmoji` (without NAME_RESERVED and TOO_MANY_PENDING),
-  // USER_NOT_FOUND (the credited author).
+  // USER_NOT_FOUND and PUBLISHING_NOT_ALLOWED (the credited author; the
+  // latter under 16 or without a birthdate).
   rpc AddEmoji(AddEmojiRequest) returns (AddEmojiResponse);
   // Changes an emoji in any state: name, picture, category, aliases,
   // licence, flags, credited author. Decks and recently used lists follow a
@@ -536,7 +539,8 @@ service EmojiAdminService {
   // REASON_INVALID, RATE_LIMITED.
   rpc DisableEmoji(DisableEmojiRequest) returns (DisableEmojiResponse);
   // Puts a DISABLED emoji back into the catalogue.
-  // Errors: EMOJI_NOT_FOUND, EMOJI_NOT_DISABLED, RATE_LIMITED.
+  // Errors: EMOJI_NOT_FOUND, EMOJI_NOT_DISABLED, RATE_LIMITED,
+  // PUBLISHING_NOT_ALLOWED (as `ApproveEmoji`).
   rpc EnableEmoji(EnableEmojiRequest) returns (EnableEmojiResponse);
   // Deletes an emoji in any state for good; its name becomes free and its
   // upload is released. Errors: EMOJI_NOT_FOUND.
