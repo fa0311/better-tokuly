@@ -4,7 +4,6 @@ export default {
     openOnWeb: "Open on the web",
     archive: "Watch the archive",
     studio: "Control room",
-    moderation: "Chat moderation (web)",
   },
   back: "Back to live",
   viewers: "{{formatted}} watching",

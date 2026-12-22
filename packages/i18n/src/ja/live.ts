@@ -4,7 +4,6 @@ export default {
     openOnWeb: "Webでひらく",
     archive: "アーカイブを見る",
     studio: "コントロールルーム",
-    moderation: "チャットの管理（Web）",
   },
   back: "ライブ一覧へ",
   viewers: "{{formatted}}人が視聴中",

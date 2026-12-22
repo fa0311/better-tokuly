@@ -20,6 +20,7 @@ import { LoadMore } from "#/components/load-more";
 import { LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { type Account, currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
@@ -32,6 +33,35 @@ import { NoChannel } from "./parts";
 const fail = (error: unknown) => {
   toast.error(errorMessage(error, { namespace: "live" }));
 };
+
+/**
+ * One kind of change to a channel's moderation, as the account that tapped. It is sent now or
+ * refused: offline it fails and says so, since a dismissal or a ban lifted that waits for the
+ * network would be sent whenever it is back. Changes of one kind (`scope`) go out one after another,
+ * so two taps never write over each other. `done` is only called for the account still here.
+ */
+function useWrite<Asked, Answer>(
+  scope: string,
+  send: (account: Account, asked: Asked) => Promise<Answer>,
+  done: (answer: Exclude<Answer, undefined>, asked: Asked) => void,
+) {
+  const { mutate, isPending, variables } = useMutation({
+    scope: { id: scope },
+    networkMode: "always",
+    mutationFn: ({ asked, owner }: { asked: Asked; owner: Account | null }) =>
+      asAccount((account) => send(account, asked), owner),
+    onSuccess: (answer, { asked }) => {
+      if (answer !== undefined) done(answer as Exclude<Answer, undefined>, asked);
+    },
+    onError: fail,
+  });
+  return {
+    write: (asked: Asked) => mutate({ asked, owner: currentAccount() }),
+    isPending,
+    /** What is being written now. */
+    asked: isPending ? variables.asked : undefined,
+  };
+}
 
 /** `/studio/live/moderation`: a channel's moderators, timeouts and bans, banned words and whose raids it takes. */
 export function ModerationScreen() {
@@ -165,40 +195,35 @@ function Moderators({ channelId }: { channelId: string }) {
   const query = useModerators(channelId);
   const refresh = () =>
     void queryClient.invalidateQueries({ queryKey: liveKeys.moderators(channelId) });
-  const add = useMutation({
-    mutationFn: () =>
-      asAccount((account) =>
-        appointModerator(
-          () => account.api.service(identity.ProfileService),
-          () => account.api.service(live.LiveChatService),
-          channelId,
-          handle,
-        ),
+  const add = useWrite(
+    `moderators-${channelId}`,
+    (account, wanted: string) =>
+      appointModerator(
+        () => account.api.service(identity.ProfileService),
+        () => account.api.service(live.LiveChatService),
+        channelId,
+        wanted,
       ),
-    onSuccess: (response) => {
-      if (response === undefined) return;
+    (response, wanted) => {
       if (!response) {
         toast.error(t("moderation.noSuchUser"));
         return;
       }
-      setHandle("");
+      // What was typed for the next one meanwhile stays.
+      setHandle((typed) => (typed === wanted ? "" : typed));
       toast.success(t("moderation.added", { name: nameOf({ user: response.moderator?.user }) }));
       refresh();
     },
-    onError: fail,
-  });
-  const remove = useMutation({
-    mutationFn: (userId: string) =>
-      asAccount((account) =>
-        account.api.service(live.LiveChatService).removeModerator({ channelId, userId }),
-      ),
-    onSuccess: (response) => {
-      if (!response) return;
+  );
+  const remove = useWrite(
+    `moderators-${channelId}`,
+    (account, userId: string) =>
+      account.api.service(live.LiveChatService).removeModerator({ channelId, userId }),
+    () => {
       toast.success(t("moderation.removed"));
       refresh();
     },
-    onError: fail,
-  });
+  );
   return (
     <Section title={t("moderation.moderators")} lead={t("moderation.moderatorsLead")}>
       <AddRow
@@ -208,7 +233,7 @@ function Moderators({ channelId }: { channelId: string }) {
         action={t("moderation.add")}
         value={handle}
         onChange={setHandle}
-        onAdd={() => add.mutate()}
+        onAdd={() => add.write(handle)}
         adding={add.isPending}
       />
       {query.data?.length ? (
@@ -216,8 +241,8 @@ function Moderators({ channelId }: { channelId: string }) {
           <UserRow key={moderator.user?.id} user={moderator.user} size="sm">
             <RowButton
               testID={`moderator-remove-${moderator.user?.handle}`}
-              loading={remove.isPending && remove.variables === moderator.user?.id}
-              onPress={() => remove.mutate(moderator.user?.id ?? "")}
+              loading={remove.isPending && remove.asked === moderator.user?.id}
+              onPress={() => remove.write(moderator.user?.id ?? "")}
             >
               {t("moderation.remove")}
             </RowButton>
@@ -251,18 +276,15 @@ function Restrictions({ channelId }: { channelId: string }) {
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const query = useRestrictions(channelId);
-  const lift = useMutation({
-    mutationFn: (userId: string) =>
-      asAccount((account) =>
-        account.api.service(live.LiveChatService).unrestrictChatUser({ channelId, userId }),
-      ),
-    onSuccess: (response) => {
-      if (!response) return;
+  const lift = useWrite(
+    `restrictions-${channelId}`,
+    (account, userId: string) =>
+      account.api.service(live.LiveChatService).unrestrictChatUser({ channelId, userId }),
+    () => {
       toast.success(t("moderation.lifted"));
       void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
     },
-    onError: fail,
-  });
+  );
   const restrictions = query.data?.pages.flatMap((page) => page.restrictions) ?? [];
   return (
     <Section title={t("moderation.restrictions")} lead={t("moderation.restrictionsLead")}>
@@ -285,8 +307,8 @@ function Restrictions({ channelId }: { channelId: string }) {
           >
             <RowButton
               testID={`restriction-lift-${restriction.user?.handle}`}
-              loading={lift.isPending && lift.variables === restriction.user?.id}
-              onPress={() => lift.mutate(restriction.user?.id ?? "")}
+              loading={lift.isPending && lift.asked === restriction.user?.id}
+              onPress={() => lift.write(restriction.user?.id ?? "")}
             >
               {t("moderation.lift")}
             </RowButton>
@@ -308,18 +330,16 @@ function BannedWords({ channelId }: { channelId: string }) {
   const [word, setWord] = useState("");
   const query = useBannedWords(channelId);
   const words = query.data ?? [];
-  const save = useMutation({
-    mutationFn: (change: { add: string } | { remove: string }) =>
-      asAccount((account) =>
-        changeBannedWords(() => account.api.service(live.LiveChatService), channelId, change),
-      ),
-    onSuccess: (stored, change) => {
-      if (!stored) return;
+  const save = useWrite(
+    `banned-words-${channelId}`,
+    (account, change: { add: string } | { remove: string }) =>
+      changeBannedWords(() => account.api.service(live.LiveChatService), channelId, change),
+    (stored, change) => {
       queryClient.setQueryData(liveKeys.bannedWords(channelId), stored);
-      if ("add" in change) setWord("");
+      // What was typed for the next one meanwhile stays.
+      if ("add" in change) setWord((typed) => (typed.trim() === change.add ? "" : typed));
     },
-    onError: fail,
-  });
+  );
   return (
     <Section title={t("moderation.words")} lead={t("moderation.wordsLead")}>
       <AddRow
@@ -329,7 +349,7 @@ function BannedWords({ channelId }: { channelId: string }) {
         value={word}
         maxLength={BANNED_WORD_LENGTH}
         onChange={setWord}
-        onAdd={() => save.mutate({ add: word.trim() })}
+        onAdd={() => save.write({ add: word.trim() })}
         adding={save.isPending}
         disabled={words.length >= BANNED_WORDS_MAX}
       />
@@ -347,7 +367,7 @@ function BannedWords({ channelId }: { channelId: string }) {
                 accessibilityLabel={t("moderation.removeWord", { word: existing })}
                 disabled={save.isPending}
                 hitSlop={6}
-                onPress={() => save.mutate({ remove: existing })}
+                onPress={() => save.write({ remove: existing })}
                 className="size-8 items-center justify-center rounded-full active:bg-surface-3"
               >
                 <X size={14} color={colors["ink-soft"]} />
@@ -367,18 +387,15 @@ function Raids({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const query = useRaidSettings(channelId);
-  const save = useMutation({
-    mutationFn: (acceptFrom: live.RaidPolicy) =>
-      asAccount((account) =>
-        account.api.service(live.LiveStreamService).setRaidSettings({ channelId, acceptFrom }),
-      ),
-    onSuccess: (response) => {
-      if (!response) return;
+  const save = useWrite(
+    `raids-${channelId}`,
+    (account, acceptFrom: live.RaidPolicy) =>
+      account.api.service(live.LiveStreamService).setRaidSettings({ channelId, acceptFrom }),
+    (response) => {
       queryClient.setQueryData(liveKeys.raidSettings(channelId), response.settings ?? null);
       toast.success(t("raid.saved"));
     },
-    onError: fail,
-  });
+  );
   const settings = query.data;
   return (
     <Section
@@ -390,10 +407,10 @@ function Raids({ channelId }: { channelId: string }) {
           testID="raid-policy"
           label={t("raid.settingsLabel")}
           // The choice being saved while it is; afterwards the stored one.
-          value={raidPolicyKey(save.isPending ? save.variables : settings.acceptFrom)}
+          value={raidPolicyKey(save.asked ?? settings.acceptFrom)}
           onChange={(key) => {
             const choice = RAID_POLICIES.find((option) => option.key === key);
-            if (choice) save.mutate(choice.value);
+            if (choice) save.write(choice.value);
           }}
           options={RAID_POLICIES.map((option) => ({
             value: option.key,

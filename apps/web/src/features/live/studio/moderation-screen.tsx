@@ -55,13 +55,14 @@ function Moderators({ channelId }: { channelId: string }) {
   const query = useQuery(liveQueries.moderators(chatClient, channelId));
   const refresh = () => queryClient.invalidateQueries({ queryKey: liveKeys.moderators(channelId) });
   const add = useMutation({
-    mutationFn: () => appointModerator(profileClient, chatClient, channelId, handle),
-    onSuccess: (response) => {
+    mutationFn: (wanted: string) => appointModerator(profileClient, chatClient, channelId, wanted),
+    onSuccess: (response, wanted) => {
       if (!response) {
         toast.error(t("moderation.noSuchUser"));
         return;
       }
-      setHandle("");
+      // What was typed for the next one meanwhile stays.
+      setHandle((typed) => (typed === wanted ? "" : typed));
       toast.success(t("moderation.added", { name: nameOf({ user: response.moderator?.user }) }));
       void refresh();
     },
@@ -81,7 +82,7 @@ function Moderators({ channelId }: { channelId: string }) {
         className="flex items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (handle.trim()) add.mutate();
+          if (handle.trim()) add.mutate(handle);
         }}
       >
         <TextField
@@ -191,7 +192,7 @@ function BannedWords({ channelId }: { channelId: string }) {
       changeBannedWords(chatClient, channelId, change),
     onSuccess: (stored, change) => {
       queryClient.setQueryData(liveKeys.bannedWords(channelId), stored);
-      if ("add" in change) setWord("");
+      if ("add" in change) setWord((typed) => (typed.trim() === change.add ? "" : typed));
     },
     onError: fail,
   });
@@ -286,6 +287,9 @@ function RaidSettings({ channelId }: { channelId: string }) {
           }))}
         />
       )}
+      {query.isLoadingError && (
+        <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />
+      )}
     </Section>
   );
 }
@@ -299,6 +303,8 @@ export function ModerationScreen() {
     <Page title={t("moderation.title")} back="/studio/live">
       {query.isPending ? (
         <PaneSpinner />
+      ) : query.isLoadingError ? (
+        <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />
       ) : !channelId ? (
         <NoChannel />
       ) : (

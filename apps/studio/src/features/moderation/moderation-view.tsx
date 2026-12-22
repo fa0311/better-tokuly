@@ -52,6 +52,28 @@ function Section({ title, lead, children }: { title: string; lead: string; child
   );
 }
 
+/** An empty list says so once it is read, and a failed read offers another go. */
+function Nothing({
+  query,
+  children,
+}: {
+  query: { isPending: boolean; isLoadingError: boolean; error: unknown; refetch(): unknown };
+  children?: string;
+}) {
+  const { t } = useTranslation("common");
+  if (query.isPending) return null;
+  if (query.isLoadingError)
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3">
+        <p className="text-sm font-bold text-ink-soft">{errorMessage(query.error)}</p>
+        <Button variant="ghost" size="sm" onClick={() => void query.refetch()}>
+          {t("actions.retry")}
+        </Button>
+      </div>
+    );
+  return <p className="text-sm font-bold text-ink-faint">{children}</p>;
+}
+
 /** A person in a list: their name, and a second line about them. */
 function Person({ name, detail, action }: { name: string; detail: string; action: ReactNode }) {
   return (
@@ -73,13 +95,14 @@ function Moderators({ channelId }: { channelId: string }) {
   const query = useQuery(liveQueries.moderators(chatClient, channelId));
   const refresh = () => queryClient.invalidateQueries({ queryKey: liveKeys.moderators(channelId) });
   const add = useMutation({
-    mutationFn: () => appointModerator(profileClient, chatClient, channelId, handle),
-    onSuccess: (response) => {
+    mutationFn: (wanted: string) => appointModerator(profileClient, chatClient, channelId, wanted),
+    onSuccess: (response, wanted) => {
       if (!response) {
         toast.error(t("moderation.noSuchUser"));
         return;
       }
-      setHandle("");
+      // What was typed for the next one meanwhile stays.
+      setHandle((typed) => (typed === wanted ? "" : typed));
       toast.success(t("moderation.added", { name: response.moderator?.user?.displayName ?? "" }));
       void refresh();
     },
@@ -100,7 +123,7 @@ function Moderators({ channelId }: { channelId: string }) {
         className="flex items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (handle.trim()) add.mutate();
+          if (handle.trim()) add.mutate(handle);
         }}
       >
         <div className="min-w-0 flex-1">
@@ -139,9 +162,7 @@ function Moderators({ channelId }: { channelId: string }) {
           ))}
         </ul>
       ) : (
-        !query.isPending && (
-          <p className="text-sm font-bold text-ink-faint">{t("moderation.noModerators")}</p>
-        )
+        <Nothing query={query}>{t("moderation.noModerators")}</Nothing>
       )}
     </Section>
   );
@@ -193,9 +214,7 @@ function Restrictions({ channelId }: { channelId: string }) {
           ))}
         </ul>
       ) : (
-        !query.isPending && (
-          <p className="text-sm font-bold text-ink-faint">{t("moderation.noRestrictions")}</p>
-        )
+        <Nothing query={query}>{t("moderation.noRestrictions")}</Nothing>
       )}
       {query.hasNextPage && (
         <Button
@@ -224,7 +243,7 @@ function BannedWords({ channelId }: { channelId: string }) {
       changeBannedWords(chatClient, channelId, change),
     onSuccess: (stored, change) => {
       queryClient.setQueryData(liveKeys.bannedWords(channelId), stored);
-      if ("add" in change) setWord("");
+      if ("add" in change) setWord((typed) => (typed.trim() === change.add ? "" : typed));
     },
     onError: fail,
   });
@@ -235,7 +254,7 @@ function BannedWords({ channelId }: { channelId: string }) {
         onSubmit={(event) => {
           event.preventDefault();
           const next = word.trim();
-          if (next && !words.includes(next)) save.mutate({ add: next });
+          if (next) save.mutate({ add: next });
         }}
       >
         <div className="min-w-0 flex-1">
@@ -276,9 +295,7 @@ function BannedWords({ channelId }: { channelId: string }) {
           ))}
         </ul>
       ) : (
-        !query.isPending && (
-          <p className="text-sm font-bold text-ink-faint">{t("moderation.noWords")}</p>
-        )
+        <Nothing query={query}>{t("moderation.noWords")}</Nothing>
       )}
     </Section>
   );
@@ -304,6 +321,7 @@ function RaidSettings({ channelId }: { channelId: string }) {
       title={t("raid.settingsTitle")}
       lead={t("raid.settingsLead", { max: settings?.maxPerHour ?? 0 })}
     >
+      {query.isLoadingError && <Nothing query={query} />}
       {settings && (
         <SelectInput
           label={t("raid.settingsLabel")}

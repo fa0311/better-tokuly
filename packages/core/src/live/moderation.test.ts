@@ -20,6 +20,15 @@ describe("changeBannedWords", () => {
     ]);
   });
 
+  it("keeps a word once however often it is added", async () => {
+    const client = chat(["spam", "scam"]);
+    await changeBannedWords(() => client as never, "c1", { add: "scam" });
+    expect(client.setBannedWords).toHaveBeenCalledWith({
+      channelId: "c1",
+      words: ["spam", "scam"],
+    });
+  });
+
   it("does not write when the words cannot be read", async () => {
     const client = chat([]);
     client.getBannedWords.mockRejectedValue(new ConnectError("", Code.Unavailable));
