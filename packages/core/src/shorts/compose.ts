@@ -36,6 +36,41 @@ export function circleOf(settings: ShortSettings): string {
   return settings.visibility === common.Visibility.CIRCLE ? settings.circleId : "";
 }
 
+/** What the editor of a short changes, besides its cover. */
+export interface ShortForm extends ShortSettings {
+  caption: string;
+}
+
+/** The editor's form as the server holds it. */
+export function shortForm(short: shorts.Short): ShortForm {
+  return {
+    caption: short.caption,
+    visibility: short.visibility,
+    circleId: short.studio?.circleId ?? "",
+    commentsEnabled: short.commentsEnabled,
+    allowRemix: short.allowRemix,
+    allowDuet: short.allowDuet,
+  };
+}
+
+/**
+ * What a save sends: only what was changed since `before` was read, so an audience narrowed on
+ * another device meanwhile is not opened again by saving a caption here. An audience goes with
+ * its circle. Empty when nothing changed.
+ */
+export function shortFormChanges(before: ShortForm, after: ShortForm): Partial<ShortForm> {
+  const { caption, visibility, commentsEnabled, allowRemix, allowDuet } = after;
+  return {
+    ...(caption.trim() !== before.caption.trim() ? { caption: caption.trim() } : {}),
+    ...(visibility !== before.visibility || circleOf(after) !== circleOf(before)
+      ? { visibility, circleId: circleOf(after) }
+      : {}),
+    ...(commentsEnabled !== before.commentsEnabled ? { commentsEnabled } : {}),
+    ...(allowRemix !== before.allowRemix ? { allowRemix } : {}),
+    ...(allowDuet !== before.allowDuet ? { allowDuet } : {}),
+  };
+}
+
 /**
  * The name of a visibility in the `shorts` strings. An audience this client
  * does not know reads as the narrowest one, never as something wider.

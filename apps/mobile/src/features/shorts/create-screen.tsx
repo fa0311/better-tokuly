@@ -4,19 +4,16 @@ import {
   type CreateSearch,
   circleOf,
   clock,
-  completeToken,
   DEFAULT_SETTINGS,
-  MAX_CAPTION,
   type ShortSettings,
   type SoundChoice,
   soundInput,
-  tokenAtCaret,
 } from "@tokuly/core/shorts";
 import { router } from "expo-router";
 import { Camera, Film, Shuffle } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
@@ -31,7 +28,8 @@ import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
-import { useHashtagSuggestions, useMyChannels, useShort, useSound } from "./data";
+import { CaptionField } from "./caption-field";
+import { useMyChannels, useShort, useSound } from "./data";
 import { SettingsFields } from "./settings-fields";
 import { SoundField } from "./sound-field";
 
@@ -52,14 +50,11 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const [channelId, setChannelId] = useState("");
   const [video, setVideo] = useState<LocalMedia | null>(null);
   const [caption, setCaption] = useState(search.tag ? `#${search.tag} ` : "");
-  const [caret, setCaret] = useState(0);
   const [settings, setSettings] = useState<ShortSettings>(DEFAULT_SETTINGS);
   const [notify, setNotify] = useState(true);
   const [sound, setSound] = useState<SoundChoice>({ kind: "own", title: "" });
   const [busy, setBusy] = useState(false);
   const [posted, setPosted] = useState(false);
-  const token = tokenAtCaret(caption, caret);
-  const suggestions = useHashtagSuggestions(token?.kind === "hashtag" ? token.query : "");
 
   // "Use this sound" and "remix this short": what the link asked for.
   const linkedSound = useSound(search.sound);
@@ -210,41 +205,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             </View>
           </View>
         )}
-        <View className="gap-1">
-          <Text className="px-1 text-xs font-black text-ink-soft">{t("form.caption")}</Text>
-          <TextInput
-            testID="short-caption-input"
-            value={caption}
-            maxLength={MAX_CAPTION}
-            multiline
-            onChangeText={setCaption}
-            onSelectionChange={(event) => setCaret(event.nativeEvent.selection.end)}
-            placeholder={t("form.captionPlaceholder")}
-            placeholderTextColor={colors["ink-faint"]}
-            className="min-h-[96px] rounded-control bg-surface px-4 py-3 text-base text-ink"
-          />
-          <Text className="px-1 text-right text-xs text-ink-faint">
-            {t("form.captionHint", { count: caption.length, max: MAX_CAPTION })}
-          </Text>
-          {token?.kind === "hashtag" && (suggestions.data?.length ?? 0) > 0 && (
-            <View className="flex-row flex-wrap gap-2" accessibilityLabel={t("form.suggestions")}>
-              {suggestions.data!.map((hashtag) => (
-                <Pressable
-                  key={hashtag.tag}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    const done = completeToken(caption, token.start, caret, `#${hashtag.tag}`);
-                    setCaption(done.text);
-                    setCaret(done.caret);
-                  }}
-                  className="rounded-full bg-brand-soft px-3 py-1.5"
-                >
-                  <Text className="font-bold text-brand-strong">#{hashtag.tag}</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </View>
+        <CaptionField value={caption} onChange={setCaption} />
         {myChannels.length > 1 && (
           <Section>
             <SelectField

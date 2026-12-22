@@ -4,6 +4,7 @@ import {
   circleOf,
   DEFAULT_SETTINGS,
   type SoundChoice,
+  shortFormChanges,
   soundInput,
   VISIBILITIES,
   validateCreateSearch,
@@ -44,6 +45,32 @@ describe("audiences", () => {
     const settings = { ...DEFAULT_SETTINGS, circleId: "c1" };
     expect(circleOf(settings)).toBe("");
     expect(circleOf({ ...settings, visibility: common.Visibility.CIRCLE })).toBe("c1");
+  });
+});
+
+describe("shortFormChanges", () => {
+  const before = { ...DEFAULT_SETTINGS, caption: "a" };
+
+  it("sends only what changed", () => {
+    expect(shortFormChanges(before, { ...before, caption: "a " })).toEqual({});
+    expect(shortFormChanges(before, { ...before, caption: " b" })).toEqual({ caption: "b" });
+    expect(shortFormChanges(before, { ...before, allowDuet: false })).toEqual({ allowDuet: false });
+  });
+
+  it("sends an audience with its circle", () => {
+    const circle = { ...before, visibility: common.Visibility.CIRCLE, circleId: "c1" };
+    expect(shortFormChanges(before, circle)).toEqual({
+      visibility: common.Visibility.CIRCLE,
+      circleId: "c1",
+    });
+    expect(shortFormChanges(circle, { ...circle, circleId: "c2" })).toEqual({
+      visibility: common.Visibility.CIRCLE,
+      circleId: "c2",
+    });
+    expect(shortFormChanges(circle, before)).toEqual({
+      visibility: common.Visibility.FRIENDS,
+      circleId: "",
+    });
   });
 });
 

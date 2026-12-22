@@ -165,8 +165,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/shorts/$shortId` | `shorts/watch` | same |
 | `/shorts/new` | `shorts/new` | partial |
 | `/shorts/saved` | `shorts/saved` (保存, いいね) | same |
-| `/shorts/studio` | `shorts/mine` (all but the way to the editor) | partial |
-| `/shorts/studio/$shortId` | — | missing |
+| `/shorts/studio` | `shorts/mine` | same |
+| `/shorts/studio/$shortId` | `shorts/studio/[id]` | same |
 | `/shorts/studio/analytics` | `shorts/studio/analytics` | same |
 | `/shorts/tags` | `shorts/tags`, from the shorts menu (保存・いいね, 人気のタグ) | same |
 | `/shorts/tags/$tag` | `shorts/tag/[tag]` | partial |

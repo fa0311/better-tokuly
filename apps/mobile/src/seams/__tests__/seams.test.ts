@@ -230,6 +230,7 @@ describe("the features on the seams", () => {
       "shorts/saved",
       "shorts/shared/[id]",
       "shorts/sound/[id]",
+      "shorts/studio/[id]",
       "shorts/studio/analytics",
       "shorts/tag/[tag]",
       "shorts/tags",
@@ -308,6 +309,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/shorts/s567?via=notification")).toBe("/shorts/shared/s567?via=notification");
     expect(screenFor("/shorts/new")).toBeNull();
     expect(screenFor("/shorts/studio")).toBe("/shorts/mine");
+    expect(screenFor("/shorts/studio/s1")).toBe("/shorts/studio/s1");
     expect(screenFor("/shorts/studio/analytics?short=s1")).toBe(
       "/shorts/studio/analytics?short=s1",
     );
