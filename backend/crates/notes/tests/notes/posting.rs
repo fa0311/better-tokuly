@@ -889,3 +889,62 @@ async fn under_eighteen_a_note_everyone_sees_carries_no_place() {
         .await;
     assert!(grown.place.as_option().is_some());
 }
+
+#[tokio::test]
+async fn a_place_on_a_public_note_is_shown_only_while_its_author_is_eighteen() {
+    let ctx = start().await;
+    let (author, reader) = (ctx.member("author").await, ctx.member("reader").await);
+    let born = async |years: Option<i32>| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(author.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    let place = || {
+        Some(PlaceTag {
+            name: "渋谷".into(),
+            location: LatLng { lat: 35.6595, lng: 139.7005, ..Default::default() }.into(),
+            ..Default::default()
+        })
+        .into()
+    };
+    // Tagged while the author counted as an adult, as notes posted before
+    // the rule were.
+    born(Some(30)).await;
+    let public = ctx
+        .post_with(&author, "ここにいる", |r| {
+            r.place = place();
+            r.visibility = Visibility::VISIBILITY_PUBLIC.into();
+        })
+        .await;
+    let quote = ctx.quote(&reader, &public, "いいね").await;
+    let shown = async |viewer: Option<&tokuly_testkit::TestUser>| {
+        ctx.get_note(viewer, &public.id).await.unwrap().place.as_option().is_some()
+    };
+    assert!(shown(Some(&reader)).await && shown(None).await);
+
+    for years in [Some(17), None] {
+        born(years).await;
+        assert!(!shown(Some(&reader)).await, "{years:?}: withheld from another member");
+        assert!(!shown(None).await, "{years:?}: withheld from a guest");
+        assert!(shown(Some(&author)).await, "{years:?}: the author still sees it");
+        let quoting = ctx.get_note(Some(&reader), &quote.id).await.unwrap();
+        let quoted = quoting.quote.as_option().unwrap().note.as_option().unwrap();
+        assert!(quoted.place.as_option().is_none(), "{years:?}: withheld inside a quote");
+        let request = GetUserTimelineRequest {
+            user_id: author.id.to_string(),
+            filter: UserTimelineFilter::USER_TIMELINE_FILTER_NOTES.into(),
+            ..Default::default()
+        };
+        let page: GetUserTimelineResponse = ctx.note("GetUserTimeline", Some(&reader), &request).await.unwrap();
+        assert_eq!(texts(&page.entries), vec!["ここにいる"]);
+        assert!(
+            page.entries.iter().all(|entry| entry.note.as_option().is_none_or(|note| note.place.as_option().is_none()))
+        );
+    }
+    // Nothing was removed: at 18 everyone sees it again.
+    born(Some(18)).await;
+    assert!(shown(Some(&reader)).await && shown(None).await);
+}

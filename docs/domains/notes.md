@@ -17,7 +17,10 @@ Posts and stories:
   video, an optional stamp, place tag, poll and content warning. Under 18 (and without a birthdate,
   `reach::may_tag_place_publicly`) a note everyone sees carries no place: CreateNote and SetNoteVisibility refuse
   it with `PLACE_NOT_PUBLIC` instead of dropping the place; under 16 a public note is posted for followers and keeps
-  it. Migration 0708 took the place off public notes of authors under 18 when it ran.
+  it. What is shown follows the author's age on the day it is read (`Context::place` in `hydrate.rs`,
+  `reach::public_place_taggers_among`): a place on a public note of an author who is under 18 today, or has no
+  birthdate, is withheld from every reader but the author, and nothing is removed, so it shows again from 18; the feed
+  withholds the location of the note's activity entry by the same rule ([`feed.md`](feed.md)).
 - Replies (threads), likes, renotes, quote notes, edits within a window with readable history, delete and redraft,
   server drafts and scheduled notes, pinned notes, per-author analytics, a first-use rules agreement (raising
   `RULES_VERSION` in `tokuly_notes::rules` asks everyone to agree again before their next note).

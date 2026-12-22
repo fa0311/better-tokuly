@@ -682,3 +682,75 @@ async fn only_so_many_kinds_can_be_hidden() {
             .unwrap();
     assert_eq!(stored, vec!["custom", "one.more"]);
 }
+
+#[tokio::test]
+async fn the_location_of_a_public_entry_is_shown_only_while_its_author_is_eighteen() {
+    let ctx = start().await;
+    let (author, friend) = (ctx.app.user("author").await, ctx.app.user("friend").await);
+    let stranger = ctx.app.user("stranger").await;
+    ctx.befriend(&author, &friend).await;
+    let born = async |user: &TestUser, years: Option<i32>| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(user.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    let public = ctx.record(entry(&author, "note.posted", ActivityAudience::Public).at(35.6595, 139.7005), 20).await;
+    let located = |activities: &[Activity]| {
+        let shown = activities.iter().find(|activity| activity.id == public.to_string()).expect("the entry is listed");
+        shown.location.as_option().is_some()
+    };
+    let in_feed = async || {
+        let cards = ctx.friends_feed(&friend).await;
+        let heads: Vec<Activity> = cards.iter().filter_map(|card| card.activity.as_option().cloned()).collect();
+        located(&heads)
+    };
+    let story_items = async || {
+        let response: ListMapStoriesResponse = ctx
+            .call(STORIES, "ListMapStories", Some(&friend), &ListMapStoriesRequest::default())
+            .await
+            .expect("map stories");
+        response.reels.iter().map(|reel| reel.items.len()).sum::<usize>()
+    };
+    let mark_seen = async || {
+        let request = MarkMapStorySeenRequest { activity_ids: vec![public.to_string()], ..Default::default() };
+        let response: MarkMapStorySeenResponse =
+            ctx.call(STORIES, "MarkMapStorySeen", Some(&friend), &request).await.expect("mark seen");
+        response.marked_count
+    };
+
+    for years in [Some(17), None] {
+        born(&author, years).await;
+        for viewer in [None, Some(&stranger), Some(&friend)] {
+            assert!(!located(&ctx.profile(viewer, author.id).await.unwrap()), "{years:?}: withheld from others");
+        }
+        assert!(!in_feed().await, "{years:?}: withheld in the friends' feed");
+        assert_eq!((story_items().await, mark_seen().await), (0, 0), "{years:?}: no map story");
+        assert!(located(&ctx.my_log(&author).await), "{years:?}: the author still sees it");
+        assert!(located(&ctx.profile(Some(&author), author.id).await.unwrap()));
+    }
+    // What only friends see keeps its location, as footprints do.
+    let visit = ctx.record(entry(&author, "geo.visit", ActivityAudience::Friends).at(34.7, 135.5), 10).await;
+    let seen = ctx.profile(Some(&friend), author.id).await.unwrap();
+    assert!(seen.iter().find(|activity| activity.id == visit.to_string()).unwrap().location.as_option().is_some());
+    assert_eq!(story_items().await, 1);
+
+    // Nothing was removed: at 18 everyone sees it again.
+    born(&author, Some(18)).await;
+    assert!(located(&ctx.profile(None, author.id).await.unwrap()) && in_feed().await);
+    assert_eq!((story_items().await, mark_seen().await), (2, 1));
+
+    // A bot counts by its owner's birthdate, not by one of its own.
+    sqlx::query("UPDATE users SET bot = true, bot_owner_id = $2 WHERE id = $1")
+        .bind(author.id)
+        .bind(stranger.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    born(&stranger, Some(17)).await;
+    assert!(!located(&ctx.profile(None, author.id).await.unwrap()));
+    born(&stranger, Some(18)).await;
+    assert!(located(&ctx.profile(None, author.id).await.unwrap()));
+}

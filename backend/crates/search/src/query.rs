@@ -353,8 +353,8 @@ impl Search {
         let known = tokuly_identity::summaries(&self.core, &owner_ids).await?;
         let active: HashSet<Uuid> =
             tokuly_identity::users::filter_active(&self.core, &owner_ids).await?.into_iter().collect();
-        let bands = tokuly_identity::age::bands_among(&self.core, &owner_ids).await?;
-        let may_open = |owner_id: &Uuid| bands.get(owner_id).is_some_and(|band| band.may_post_publicly());
+        let openers = tokuly_social::reach::public_posters_among(&self.core, &owner_ids).await?;
+        let may_open = |owner_id: &Uuid| openers.contains(owner_id);
         // An account is found by whom the reach policy lets find it (a
         // minor's by minors, and by adults only as a friend of a friend).
         let people: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kinds::USER).map(|hit| hit.doc.id).collect();
