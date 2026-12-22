@@ -236,6 +236,8 @@ async fn registrations_are_validated() {
     let alice = ctx.app.user("alice").await;
     for request in [
         fcm_token("has spaces in it"),
+        // Only ASCII whitespace may surround a token: `\s` in a proto pattern is ASCII.
+        fcm_token("\u{3000}fcm-token"),
         fcm_token(""),
         fcm_token(&"a".repeat(4097)),
         apns_token("abc", false),
