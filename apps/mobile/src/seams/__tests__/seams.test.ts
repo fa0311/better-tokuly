@@ -64,6 +64,7 @@ describe("the features on the seams", () => {
       ["about", "rules"],
       ["about", "licenses"],
       ["privacy", "notes-mutes"],
+      ["privacy", "comments"],
       ["appearance", "reactions"],
     ]);
     // Every group has a row, natively or on the web.
@@ -207,6 +208,7 @@ describe("the features on the seams", () => {
       "search",
       "settings/account",
       "settings/blocked",
+      "settings/comments",
       "settings/federation",
       "settings/import",
       "settings/index",

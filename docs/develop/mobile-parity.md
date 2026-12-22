@@ -33,7 +33,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/connections/callback/$provider` | — | missing |
 | `/settings/data` | — | missing |
 | `/settings/chat-ai` | — | missing |
-| `/settings/comments` | — | missing |
+| `/settings/comments` | `settings/comments`; a comment opens what it is on, not the thread at that comment (no thread of the app goes to one yet) | partial |
 | `/settings/deck` | — | web only |
 | `/settings/federation` | `settings/federation` | same |
 | `/settings/follows` | — | missing |
