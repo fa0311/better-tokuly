@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -23,7 +24,8 @@ type SettingsChange = MessageInitShape<typeof ask.UpdateSettingsRequestSchema>;
 export function SettingsScreen() {
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
-  const { data: settings, isPending } = useSettings();
+  const settingsQuery = useSettings();
+  const settings = settingsQuery.data;
 
   // Switches flip at once; the server's answer (or a failure) settles what is shown.
   const update = useMutation({
@@ -47,10 +49,18 @@ export function SettingsScreen() {
       update.mutate({ [field]: value });
     };
 
-  if (isPending || !settings) {
+  if (!settings) {
     return (
       <Page title={t("settings.title")} back="/ask">
-        <Skeleton className="h-64" />
+        {settingsQuery.isError ? (
+          <LoadFailed
+            error={settingsQuery.error}
+            retry={() => void settingsQuery.refetch()}
+            namespace="ask"
+          />
+        ) : (
+          <Skeleton className="h-64" />
+        )}
       </Page>
     );
   }

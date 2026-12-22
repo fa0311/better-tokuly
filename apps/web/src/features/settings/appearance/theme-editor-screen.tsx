@@ -20,6 +20,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
@@ -46,11 +47,18 @@ function resolvedTheme(): ThemeName {
  */
 export function ThemeEditorScreen() {
   const { t } = useTranslation("themeEditor");
-  const appearance = useSettings().data?.appearance;
+  const settings = useSettings();
+  const appearance = settings.data?.appearance;
   return (
     <SettingsPage title={t("title")} back="/settings/appearance" wide>
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
-      {appearance ? <Editor appearance={appearance} /> : <Skeleton className="mt-5 h-96" />}
+      {appearance ? (
+        <Editor appearance={appearance} />
+      ) : settings.isError ? (
+        <LoadFailed error={settings.error} retry={() => void settings.refetch()} />
+      ) : (
+        <Skeleton className="mt-5 h-96" />
+      )}
     </SettingsPage>
   );
 }

@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { retryDelay, shouldRetry } from "./index";
+import { retryDelay, shouldRetry, shouldRetryMutation } from "./index";
 
 describe("shouldRetry", () => {
   it("retries twice for errors that may pass", () => {
@@ -29,5 +29,22 @@ describe("shouldRetry", () => {
   it("never retries an answer that will not change", () => {
     expect(shouldRetry(0, new ConnectError("gone", Code.NotFound))).toBe(false);
     expect(shouldRetry(0, new ConnectError("no", Code.PermissionDenied))).toBe(false);
+  });
+});
+
+describe("shouldRetryMutation", () => {
+  const refused = (reason: string, code = Code.Unavailable) =>
+    new ConnectError("refused", code, { "x-tokuly-error": reason });
+
+  it("sends a change again only when the server refused it before doing anything", () => {
+    expect(shouldRetryMutation(0, refused("SESSION_UNVERIFIABLE"))).toBe(true);
+    expect(shouldRetryMutation(1, refused("SESSION_UNVERIFIABLE"))).toBe(true);
+    expect(shouldRetryMutation(2, refused("SESSION_UNVERIFIABLE"))).toBe(false);
+  });
+
+  it("never sends again what may have been done", () => {
+    expect(shouldRetryMutation(0, new ConnectError("down", Code.Unavailable))).toBe(false);
+    expect(shouldRetryMutation(0, new TypeError("fetch failed"))).toBe(false);
+    expect(shouldRetryMutation(0, refused("HANDLE_TAKEN", Code.AlreadyExists))).toBe(false);
   });
 });

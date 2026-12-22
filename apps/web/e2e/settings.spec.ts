@@ -775,6 +775,32 @@ test("a privacy switch saves the moment it is flipped and stays that way", async
   await expect(page.getByRole("switch", { name: /スピードと移動手段/ })).toBeChecked();
 });
 
+test("privacy settings that fail to load say so and load on another try, never a skeleton for good", async ({
+  page,
+  me: _me,
+}) => {
+  let failing = true;
+  await page.route("**/api/tokuly.identity.v1.AccountService/GetSettings", (route) =>
+    failing
+      ? route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "unavailable", message: "e2e: settings unavailable" }),
+        })
+      : route.continue(),
+  );
+  await page.goto("/settings/privacy");
+  const failed = page.getByRole("alert");
+  // After the query's own retries.
+  await expect(failed).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("switch", { name: /バッテリー残量/ })).toHaveCount(0);
+
+  failing = false;
+  await failed.getByRole("button", { name: "もう一度" }).click();
+  await expect(page.getByRole("switch", { name: /バッテリー残量/ })).toBeChecked();
+  await expect(failed).toHaveCount(0);
+});
+
 test("the next person to sign in on the same browser gets their own settings, not the last person's", async ({
   page,
   me,
