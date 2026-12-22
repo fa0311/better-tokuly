@@ -901,3 +901,22 @@ async fn under_sixteen_a_mini_app_is_not_submitted_to_the_store() {
         .unwrap();
     submit(&ctx, &dana, &app.id).await.unwrap();
 }
+
+#[tokio::test]
+async fn under_sixteen_a_waiting_mini_app_is_not_approved() {
+    let ctx = start().await;
+    let (dana, moderator) = (ctx.app.user("young").await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    let app = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
+    let draft = set(&ctx, &dana, &manifest(&app.id, LAUNCH_URL, &["profile"])).await;
+    submit(&ctx, &dana, &app.id).await.unwrap();
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(dana.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let refused = review(&ctx, &moderator, &app.id, draft.revision, true, "").await.unwrap_err();
+    assert_eq!(refused.reason, "PUBLISHING_NOT_ALLOWED");
+    assert_eq!(open(&ctx, &dana, &app.id).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+    // Declining it still works.
+    review(&ctx, &moderator, &app.id, draft.revision, false, "16さいから").await.unwrap();
+}

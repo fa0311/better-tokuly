@@ -229,6 +229,9 @@ impl EmojiSubmissionService for Emoji {
             if let Some(asset_id) = &request.asset_id {
                 edit.picture = Some(self.picture(asset_id, submitter.user_id).await?);
             }
+            // Asked before the transaction (it reads through the pool); it counts only
+            // when the emoji turns out to be submitted again.
+            let may_submit = tokuly_identity::age::require_everyone(&self.core, submitter.user_id).await;
 
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
@@ -245,7 +248,7 @@ impl EmojiSubmissionService for Emoji {
             let (mut emoji, _) = emojis::edit(&mut tx, &mut fx, &current, edit).await?;
             // Changing a rejected emoji is how its author submits it again.
             if emoji.state == state::REJECTED {
-                tokuly_identity::age::require_everyone(&self.core, submitter.user_id).await?;
+                may_submit?;
                 let trusted = self.skips_review(&mut tx, &submitter).await?;
                 if !trusted {
                     self.ensure_room_in_queue(&mut tx, submitter.user_id).await?;

@@ -6,6 +6,7 @@ use crate::common;
 use common::*;
 use tokuly_proto::stamp::*;
 use tokuly_stamp::{SendContext, record_send};
+use tokuly_testkit::TestUser;
 
 #[tokio::test]
 async fn submitting_sends_the_pack_to_review_and_locks_it() {
@@ -345,4 +346,45 @@ async fn under_sixteen_a_pack_is_not_submitted_to_the_store() {
         .await
         .unwrap();
     let _: SubmitPackResponse = ctx.call("Studio", "SubmitPack", Some(&creator), &submit).await.unwrap();
+}
+
+/// Sets `user`'s age in whole years as of today.
+async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
+    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+        .bind(user.id)
+        .bind(years)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn under_sixteen_a_waiting_pack_is_not_approved() {
+    let ctx = start().await;
+    let (creator, moderator) = (ctx.app.user("young").await, ctx.moderator().await);
+    let id = id_of(&ctx.draft(&creator, "まってる", 0, &[]).await);
+    ctx.add_stamps(&creator, &id, "s", 1).await;
+    ctx.submit(&creator, &id).await;
+    aged(&ctx, &creator, 15).await;
+    let approve = ApprovePackRequest { pack_id: id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason("Review", "ApprovePack", Some(&moderator), &approve).await, "PUBLISHING_NOT_ALLOWED");
+    // Declining it still works.
+    let reject = RejectPackRequest { pack_id: id.clone(), reason: "16さいから".into(), ..Default::default() };
+    let _: RejectPackResponse = ctx.call("Review", "RejectPack", Some(&moderator), &reject).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_official_pack_does_not_ask_the_age_of_the_admin() {
+    let ctx = start().await;
+    let admin = ctx.app.user_with_roles("admin", &["admin"]).await;
+    let request = CreatePackRequest { name: "こうしき".into(), official: true, ..Default::default() };
+    let created: CreatePackResponse = ctx.call("Studio", "CreatePack", Some(&admin), &request).await.unwrap();
+    let id = created.pack.summary.id.clone();
+    ctx.add_stamps(&admin, &id, "s", 1).await;
+    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
+        .bind(admin.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.submit(&admin, &id).await.summary.status, PackStatus::PACK_STATUS_PUBLISHED);
 }

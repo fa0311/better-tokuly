@@ -438,6 +438,11 @@ impl StampStudioService for Stamp {
             let (viewer, user_id) = Viewer::signed_in(&ctx)?;
             let pack = self.managed_pack(&viewer, request.pack_id).await?;
             self.core.cache.rate_limit(&format!("stamp-submit:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            // The store names the creator to everyone; an official pack names nobody.
+            // Asked before the transaction: it reads through the pool.
+            if let Some(creator_id) = pack.creator_id {
+                tokuly_identity::age::require_everyone(&self.core, creator_id).await?;
+            }
 
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;
@@ -448,8 +453,6 @@ impl StampStudioService for Stamp {
                 "the pack is already in review or published"
             );
             ensure!(pack.stamp_count >= 1, precondition, "PACK_EMPTY", "add at least one stamp before submitting");
-            // The store names the creator to everyone.
-            tokuly_identity::age::require_everyone(&self.core, pack.creator_id.unwrap_or(user_id)).await?;
             let trusted = match pack.creator_id {
                 Some(creator_id) => creators::is_trusted(&mut *tx, creator_id).await?,
                 None => false,

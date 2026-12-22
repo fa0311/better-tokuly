@@ -96,12 +96,25 @@ struct TrustedRow {
 
 impl Emoji {
     /// The user a moderator wants to credit: must be a live account
-    /// (`USER_NOT_FOUND`). Empty means nobody.
+    /// (`USER_NOT_FOUND`) that may be named to everyone
+    /// (`PUBLISHING_NOT_ALLOWED`). Empty means nobody.
     async fn credited_author(&self, author_id: &str) -> AppResult<Option<Uuid>> {
         let Some(author_id) = parse_opt_id(author_id)? else { return Ok(None) };
         let active = tokuly_identity::users::filter_active(&self.core, &[author_id]).await?;
         ensure!(active.contains(&author_id), not_found, "USER_NOT_FOUND", "user not found");
+        tokuly_identity::age::require_everyone(&self.core, author_id).await?;
         Ok(Some(author_id))
+    }
+
+    /// Refuses to put an emoji into the catalogue whose author may not be
+    /// named to everyone today, whenever it was submitted
+    /// (`PUBLISHING_NOT_ALLOWED`). Without a credit there is nobody to name.
+    /// Reads through the pool: call it before a transaction.
+    async fn ensure_author_may_publish(&self, reference: &str) -> AppResult<()> {
+        if let Some(author_id) = emojis::require(&self.core, reference).await?.author_id {
+            tokuly_identity::age::require_everyone(&self.core, author_id).await?;
+        }
+        Ok(())
     }
 
     /// Runs one moderator decision on one emoji and returns it as the
@@ -173,6 +186,7 @@ impl EmojiAdminService for Emoji {
     ) -> ServiceResult<ApproveEmojiResponse> {
         handle(async {
             let moderator_id = moderator(&ctx)?;
+            self.ensure_author_may_publish(request.emoji_id).await?;
             let emoji = self
                 .decide(moderator_id, request.emoji_id, async |tx, fx, emoji| {
                     emojis::approve(tx, fx, emoji, moderator_id).await
@@ -355,6 +369,7 @@ impl EmojiAdminService for Emoji {
     ) -> ServiceResult<EnableEmojiResponse> {
         handle(async {
             let moderator_id = moderator(&ctx)?;
+            self.ensure_author_may_publish(request.emoji_id).await?;
             let emoji = self
                 .decide(moderator_id, request.emoji_id, async |tx, fx, emoji| {
                     emojis::enable(tx, fx, emoji, moderator_id).await
