@@ -52,6 +52,7 @@ Every feature, in every app and every domain, follows these.
   | Shorts, videos, live streams | for followers at most (public, no-feed and unlisted are posted for followers, so never listed) | may post publicly and be listed |
   | Audio rooms, study rooms, communities, playlists they open | never open to everyone: a public room is opened for friends, a community is hidden (invite only), a public playlist is unlisted; a thread they post in a public community is never listed in search; what they opened before keeps its audience | may open them to everyone |
   | Location | footprints reach friends only, whatever the setting; nearby discovery and the location on a moment are off by default; the live position reaches friends, as for everyone | same |
+  | A place tag on a note everyone sees | a public note is posted for followers, so it keeps its place | refused (`PLACE_NOT_PUBLIC`), on posting and when a note is made public, rather than dropped unseen; notes for followers and friends keep it: a place told to everyone would reach further than footprints do |
   | Money | a monthly payment limit; no paid gifts received on a live stream | same |
   | Other servers and apps | no federation and no posts from other servers; a friend cannot hand them to a mini app | same |
   | Other | by default, push previews name the sender only and AI does not use their messages; the birth year is never shown to everyone | same |

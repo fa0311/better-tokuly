@@ -483,6 +483,7 @@ export default {
   // follows
   CANNOT_FOLLOW_SELF: "You can't follow yourself",
   FOLLOW_LIMIT_REACHED: "You're following as many accounts as you can. Try tidying up!",
+  FOLLOW_NOT_ALLOWED: "You can't follow this person",
   FOLLOW_LIST_PRIVATE: "The lists of a private account are hidden",
   INVALID_MUTE_DURATION: "That mute length doesn't work",
   MISSING_TARGET: "Choose who or what it's for",
@@ -639,6 +640,7 @@ export default {
   NOTE_EMPTY: "Add some text, a photo or a stamp",
   NOTE_NOT_FOUND: "This note can't be found",
   NOTE_NOT_PUBLIC: "Only notes everyone can see can be quoted",
+  PLACE_NOT_PUBLIC: "Until you're 18, a note with a place can't be public",
   NOTE_NOT_RENOTABLE: "This note can't be renoted",
   NOT_NOTE_AUTHOR: "You can only change your own notes",
   PERIOD_REQUIRED: "Pick a month or a year",

@@ -471,6 +471,20 @@ impl Notes {
         Ok(applied)
     }
 
+    /// Under 18 (the reach policy) a note everyone may see carries no place:
+    /// one with a place is refused rather than posted without it, so nothing
+    /// the author chose is dropped unseen. Notes for followers, friends and
+    /// narrower keep it.
+    async fn ensure_place_fits(&self, author: Uuid, audience: &Audience) -> AppResult<()> {
+        ensure!(
+            audience.visibility != visibility::PUBLIC || reach::may_tag_place_publicly(&self.core, author).await?,
+            precondition,
+            "PLACE_NOT_PUBLIC",
+            "under 18 a note everyone may see carries no place"
+        );
+        Ok(())
+    }
+
     /// What stands between a user and the post button: the rules must be
     /// agreed to, and the posting limits apply.
     async fn admit_post(&self, author: Uuid) -> AppResult<()> {
@@ -595,6 +609,9 @@ impl Notes {
         let wanted = if channel_id.is_some() { Some(Audience::of(visibility::PUBLIC)) } else { input.audience };
         // A reply is never shown more widely than the note it answers.
         let shared = self.settle_audience(&viewer, author, wanted, parent.as_ref()).await?;
+        if place.is_some() {
+            self.ensure_place_fits(author, &shared).await?;
+        }
         // Whether the author's account is locked, as the social domain says now.
         let locked_now = self.is_locked_now(author).await?;
 
@@ -984,6 +1001,9 @@ impl Notes {
             None => None,
         };
         let applied = self.settle_audience(&author, user_id, Some(wanted), parent.as_ref()).await?;
+        if note.place_name.is_some() {
+            self.ensure_place_fits(user_id, &applied).await?;
+        }
         let members = self.audience_members(&author, &note, &applied).await?;
         let mut tx = self.core.db.begin().await?;
         authors::lock_author(&mut tx, user_id, false).await?;

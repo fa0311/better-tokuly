@@ -453,10 +453,24 @@ pub async fn possible_actors_at_least(core: &Core, target: Uuid, action: Action,
 /// Whether someone of `band` today may post content for everyone (public,
 /// listed in timelines, search, trends and recommendations). 13–15, and an
 /// account without a birthdate, post for their followers at most; 16 and
-/// over may post publicly (a public note shows no location and opens no
-/// direct message: those follow the table).
+/// over may post publicly (a public note opens no direct message: that
+/// follows the table; for its place tag see [`may_tag_place_publicly_as`]).
 pub const fn may_post_publicly_as(band: AgeBand) -> bool {
     band.may_post_publicly()
+}
+
+/// Whether content of someone in `band` that everyone may see may carry a
+/// place (a note's place tag): only from 18. A minor's footprints reach
+/// friends only ([`Action::SeeFootprints`]), so a place they tag stays with
+/// followers and friends too; an account without a birthdate counts as a
+/// minor.
+pub const fn may_tag_place_publicly_as(band: AgeBand) -> bool {
+    matches!(band, AgeBand::Adult)
+}
+
+/// [`may_tag_place_publicly_as`] for `author` today.
+pub async fn may_tag_place_publicly(core: &Core, author: Uuid) -> AppResult<bool> {
+    Ok(may_tag_place_publicly_as(age::band(core, author).await?))
 }
 
 /// [`may_post_publicly_as`] for `author` today.
@@ -671,6 +685,13 @@ mod tests {
         assert!(!may_post_publicly_as(AgeBand::Child13To15));
         assert!(!may_post_publicly_as(AgeBand::Unknown));
         assert!(may_post_publicly_as(AgeBand::Teen16To17) && may_post_publicly_as(AgeBand::Adult));
+    }
+
+    #[test]
+    fn only_an_adult_tags_a_place_for_everyone() {
+        for band in AgeBand::ALL {
+            assert_eq!(may_tag_place_publicly_as(band), band == AgeBand::Adult, "{band:?}");
+        }
     }
 
     #[test]

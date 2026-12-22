@@ -41,6 +41,18 @@ export function audienceOptionsFor(publicPostingLimited: boolean): readonly Audi
     : AUDIENCE_OPTIONS;
 }
 
+/**
+ * Whether a note may carry a place tag: under 18 (`Me.minor`) a note everyone sees carries none
+ * (the server refuses it). Under 16 a public note is posted for followers, so it keeps the place.
+ * `me` unknown yet counts as a minor.
+ */
+export function placeOffered(
+  me: { minor: boolean; publicPostingLimited: boolean } | null | undefined,
+  publicNote: boolean,
+): boolean {
+  return !publicNote || (me ? !me.minor || me.publicPostingLimited : false);
+}
+
 function option(key: AudienceKey): AudienceOption {
   return AUDIENCE_OPTIONS.find((candidate) => candidate.key === key)!;
 }
