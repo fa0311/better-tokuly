@@ -222,10 +222,13 @@ export function useMuteThread(): (note: notes.Note, muted: boolean) => Promise<v
 
 /** Keeps someone's renotes out of the viewer's timelines (their own notes still show). */
 export function useHideRenotes(): (userId: string) => Promise<void> {
+  const queryClient = useQueryClient();
   return async (userId) => {
     const client = muteClient();
     try {
       await client.hideRenotesFrom({ userId });
+      void queryClient.invalidateQueries({ queryKey: notesKeys.mutes });
+      void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
       toast(i18n.t("notes:mutes.renotesHidden"));
     } catch (error) {
       fail(error);

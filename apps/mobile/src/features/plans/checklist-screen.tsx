@@ -264,16 +264,18 @@ function Checklist({ plan }: { plan: plans.Plan }) {
               onSubmitEditing={() => text.trim() && add.mutate()}
             />
           </View>
-          <Button
-            testID="checklist-add"
-            accessibilityLabel={t("plans:checklist.add")}
-            loading={add.isPending}
-            disabled={!text.trim()}
-            icon={<Plus size={18} color={colors["on-brand"]} />}
-            onPress={() => add.mutate()}
-          >
-            {t("plans:checklist.add")}
-          </Button>
+          <View>
+            <Button
+              testID="checklist-add"
+              accessibilityLabel={t("plans:checklist.add")}
+              loading={add.isPending}
+              disabled={!text.trim()}
+              icon={<Plus size={18} color={colors["on-brand"]} />}
+              onPress={() => add.mutate()}
+            >
+              {t("plans:checklist.add")}
+            </Button>
+          </View>
         </View>
       ) : (
         plan.status === plans.PlanStatus.ACTIVE && (

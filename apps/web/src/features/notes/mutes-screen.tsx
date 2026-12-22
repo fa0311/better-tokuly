@@ -23,6 +23,7 @@ export function MutesScreen() {
   const [word, setWord] = useState("");
   const [regex, setRegex] = useState(false);
   const words = settings.data?.words ?? [];
+  const hidden = settings.data?.renotesHiddenFrom ?? [];
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: notesKeys.mutes });
     void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
@@ -92,21 +93,23 @@ export function MutesScreen() {
           ))}
         </ul>
       </section>
-      <section className="mt-4 rounded-card bg-surface p-4">
-        <h2 className="font-black">{t("mutes.renotes")}</h2>
-        <p className="text-sm text-ink-soft">{t("mutes.renotesHint")}</p>
-        <ul className="mt-3 flex flex-col gap-2">
-          {(settings.data?.renotesHiddenFrom ?? []).map((user) => (
-            <li key={user.id}>
-              <UserRow user={user} size="sm" nameClassName="font-bold">
-                <Button variant="ghost" size="sm" onClick={() => show.mutate(user.id)}>
-                  {t("mutes.showRenotes")}
-                </Button>
-              </UserRow>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {hidden.length > 0 && (
+        <section className="mt-4 rounded-card bg-surface p-4">
+          <h2 className="font-black">{t("mutes.renotes")}</h2>
+          <p className="text-sm text-ink-soft">{t("mutes.renotesHint")}</p>
+          <ul className="mt-3 flex flex-col gap-2">
+            {hidden.map((user) => (
+              <li key={user.id}>
+                <UserRow user={user} size="sm" nameClassName="font-bold">
+                  <Button variant="ghost" size="sm" onClick={() => show.mutate(user.id)}>
+                    {t("mutes.showRenotes")}
+                  </Button>
+                </UserRow>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Page>
   );
 }
