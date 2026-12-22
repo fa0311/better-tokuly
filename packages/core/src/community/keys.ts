@@ -54,6 +54,7 @@ export const communityKeys = {
   bans: (communityId: string) => ["community", "in", communityId, "bans"] as const,
   safety: (communityId: string) => ["community", "in", communityId, "safety"] as const,
   queue: (communityId: string) => ["community", "in", communityId, "queue"] as const,
+  logs: (communityId: string) => ["community", "in", communityId, "log"] as const,
   log: (communityId: string, action: community.ModerationAction) =>
     ["community", "in", communityId, "log", action] as const,
 

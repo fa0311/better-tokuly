@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, errorReason } from "@tokuly/api";
-import { can, communityKeys, reviewedPost } from "@tokuly/core/community";
+import { can, communityKeys, dropFromList, reviewedPost } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { Eye, History } from "lucide-react-native";
 import { useState } from "react";
@@ -65,7 +65,11 @@ function QueueItem({
         .reviewPost({ post: { post: ref }, ...asked }),
     (_, { decision }) => {
       setOpen(undefined);
-      void queryClient.invalidateQueries({ queryKey: communityKeys.queue(c.id) });
+      dropFromList<community.ReviewItem>(
+        queryClient,
+        communityKeys.queue(c.id),
+        (each) => reviewedPost(each).value === ref.value,
+      );
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
       toast(t(decision === RESTORE ? "manage.queue.restored" : "manage.queue.removed"));

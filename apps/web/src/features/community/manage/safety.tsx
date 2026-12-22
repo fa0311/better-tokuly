@@ -60,7 +60,8 @@ export function SafetySection({ community: c }: { community: community.Community
   const words = safety.data?.mutedWords ?? [];
   const add = () => {
     const next = word.trim();
-    if (!next || words.includes(next)) return;
+    // Also a word this list shows: another moderator may have removed it since.
+    if (!next || update.isPending) return;
     // Kept until it is stored: a word refused can be mended, one typed meanwhile stays.
     update.mutate(
       { add: next },

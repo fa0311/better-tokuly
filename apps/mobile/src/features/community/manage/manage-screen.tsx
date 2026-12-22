@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
-import { can, communityKeys } from "@tokuly/core/community";
+import { can, canRead, communityKeys } from "@tokuly/core/community";
 import { router, Stack } from "expo-router";
 import {
   Ban,
@@ -16,6 +16,7 @@ import {
 import type { ComponentType, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { EmptyState, Page, Row, Section } from "#/components/page";
+import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { NS, useCommunity } from "../data";
 import { CommunityMissing } from "../parts";
@@ -74,7 +75,7 @@ function Managed({
 }) {
   const query = useCommunity(handle);
   const c = query.data;
-  useCommunityTopic(c, Boolean(c));
+  useCommunityTopic(c, canRead(c ?? undefined, useMe()?.roles));
   return c ? children(c) : <CommunityMissing query={query} />;
 }
 
@@ -144,7 +145,7 @@ export function ManageSectionScreen({ handle, section }: { handle: string; secti
                       })
               }
             >
-              <page.Component community={c} />
+              <page.Component key={c.id} community={c} />
             </Page>
           </>
         ) : (

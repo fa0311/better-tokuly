@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRef } from "react";
+import { type ConfirmOptions, confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { type Account, currentAccount } from "./account";
@@ -39,6 +40,8 @@ export function useWrite<Asked, Answer>({
 }: WriteOptions<Asked, Answer>) {
   // Not `isPending`: that is only known after the next redraw, and a second tap can come before it.
   const sending = useRef(false);
+  // One question at a time: two taps before its sheet is up would ask, and then send, twice.
+  const asking = useRef(false);
   const { mutate, isPending, variables, error, reset } = useMutation({
     scope: { id: scope },
     networkMode: "always",
@@ -53,11 +56,22 @@ export function useWrite<Asked, Answer>({
       sending.current = false;
     },
   });
+  const write = (asked: Asked, owner = currentAccount()) => {
+    if (once && sending.current) return;
+    sending.current = true;
+    mutate({ asked, owner });
+  };
   return {
-    write: (asked: Asked) => {
-      if (once && sending.current) return;
-      sending.current = true;
-      mutate({ asked, owner: currentAccount() });
+    write: (asked: Asked) => write(asked),
+    /** Writes once the person said yes, as the account that was asked, whoever answers. */
+    ask: (question: Omit<ConfirmOptions, "onConfirm" | "onCancel">, asked: Asked) => {
+      if (asking.current || (once && sending.current)) return;
+      asking.current = true;
+      const owner = currentAccount();
+      void confirm(question).then((yes) => {
+        asking.current = false;
+        if (yes) write(asked, owner);
+      });
     },
     isPending,
     /** What is being written now. */

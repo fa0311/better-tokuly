@@ -3,6 +3,7 @@ import { community } from "@tokuly/api";
 import {
   CHANNEL_DESCRIPTION_LENGTH,
   CHANNEL_NAME_LENGTH,
+  channelChanges,
   communityKeys,
 } from "@tokuly/core/community";
 import { Pencil, Plus, Trash2 } from "lucide-react-native";
@@ -11,7 +12,6 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
-import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { LoadFailed, Skeleton } from "#/components/page";
@@ -62,6 +62,7 @@ export function ChannelsSection({ community: c }: { community: community.Communi
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       toast(t("manage.channels.deleted"));
     },
+    { once: true },
   );
 
   if (channels.isPending) return <Skeleton className="h-40 w-full" />;
@@ -124,13 +125,15 @@ export function ChannelsSection({ community: c }: { community: community.Communi
               // A community keeps at least one.
               disabled={list.length <= 1 || remove.isPending}
               onPress={() =>
-                void confirm({
-                  title: t("manage.channels.deleteTitle", { name: channel.name }),
-                  description: t("manage.channels.deleteBody"),
-                  confirmLabel: t("delete"),
-                  danger: true,
-                  onConfirm: () => remove.write(channel.id),
-                })
+                remove.ask(
+                  {
+                    title: t("manage.channels.deleteTitle", { name: channel.name }),
+                    description: t("manage.channels.deleteBody"),
+                    confirmLabel: t("delete"),
+                    danger: true,
+                  },
+                  channel.id,
+                )
               }
             />
           </View>
@@ -173,11 +176,7 @@ function ChannelSheet({
     async (account, fields: ReturnType<typeof asked>): Promise<true> => {
       const boards = account.api.service(community.CommunityBoardService);
       if (channel)
-        await boards.updateChannel({
-          channelId: channel.id,
-          ...fields,
-          anonymous: modeLocked ? undefined : fields.anonymous,
-        });
+        await boards.updateChannel({ channelId: channel.id, ...channelChanges(channel, fields) });
       else await boards.createChannel({ communityId, ...fields });
       return true;
     },

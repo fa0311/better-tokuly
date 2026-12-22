@@ -49,7 +49,8 @@ export function durationParts(seconds: number): { key: string; count: number } {
 /**
  * Adds or removes one muted word and returns the settings as stored. The server replaces the whole
  * list, so it is read right before: a list that was never read, or that another member of the staff
- * has changed since, must not take the other words with it.
+ * has changed since, must not take the other words with it. Nothing is written when the list is
+ * already as asked.
  */
 export async function changeMutedWords(
   moderation: ClientSource<typeof community.CommunityModerationService>,
@@ -59,10 +60,10 @@ export async function changeMutedWords(
   const client = moderation();
   const { settings } = await client.getSafetySettings({ communityId });
   const words = settings?.mutedWords ?? [];
+  if ("add" in change ? words.includes(change.add) : !words.includes(change.remove))
+    return settings;
   const values =
-    "add" in change
-      ? [...words.filter((word) => word !== change.add), change.add]
-      : words.filter((word) => word !== change.remove);
+    "add" in change ? [...words, change.add] : words.filter((word) => word !== change.remove);
   return (await client.updateSafetySettings({ communityId, mutedWords: { values } })).settings;
 }
 
@@ -95,6 +96,40 @@ export function draftChanges(before: CommunityDraft, after: CommunityDraft) {
     joinQuestions: questions && { values: questions },
     iconAssetId: after.icon === undefined ? undefined : (after.icon?.assetId ?? ""),
     bannerAssetId: after.banner === undefined ? undefined : (after.banner?.assetId ?? ""),
+  };
+}
+
+/**
+ * The settings form after a save: the community as stored (`saved`), with whatever was changed
+ * since the save was sent (`sent`) left as it is typed now.
+ */
+export function keepTyped(
+  sent: CommunityDraft,
+  now: CommunityDraft,
+  saved: CommunityDraft,
+): CommunityDraft {
+  const typed = Object.entries(now).filter(
+    ([field, value]) =>
+      JSON.stringify(value) !== JSON.stringify(sent[field as keyof CommunityDraft]),
+  );
+  return { ...saved, ...Object.fromEntries(typed) };
+}
+
+type ChannelFields = Pick<
+  community.Channel,
+  "name" | "description" | "emoji" | "posting" | "anonymous"
+>;
+
+/** What a save of a channel sends: only what differs from the channel the form was filled with. */
+export function channelChanges(before: ChannelFields, after: ChannelFields) {
+  const changed = <K extends keyof ChannelFields>(field: K): ChannelFields[K] | undefined =>
+    after[field] === before[field] ? undefined : after[field];
+  return {
+    name: changed("name"),
+    description: changed("description"),
+    emoji: changed("emoji"),
+    posting: changed("posting"),
+    anonymous: changed("anonymous"),
   };
 }
 

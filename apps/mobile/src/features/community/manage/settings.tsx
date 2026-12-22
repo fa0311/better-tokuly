@@ -36,13 +36,13 @@ export function SettingsSection({ community: c }: { community: community.Communi
 
   const save = useStaffWrite(
     `settings-${c.id}`,
-    (account, asked: typeof changes) =>
+    (account, sent: typeof draft) =>
       account.api
         .service(community.CommunityService)
-        .updateCommunity({ communityId: c.id, ...asked }),
-    ({ community: next }) => {
+        .updateCommunity({ communityId: c.id, ...draftChanges(before, sent) }),
+    ({ community: next }, sent) => {
       if (!next) return;
-      form.fill(next);
+      form.fill(next, sent);
       storeCommunity(queryClient, next);
       void queryClient.invalidateQueries({ queryKey: communityKeys.my });
       toast.success(t("saved"));
@@ -93,7 +93,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
         loading={save.isPending}
         disabled={!dirty || !form.ready}
         onPress={() => {
-          if (form.complete()) save.write(changes);
+          if (form.complete()) save.write(draft);
         }}
       >
         {t("save")}

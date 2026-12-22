@@ -4,9 +4,11 @@ import { draftOf } from "./draft";
 import {
   AUTO_HIDE_REPORTS,
   changeMutedWords,
+  channelChanges,
   draftChanges,
   draftRowProblems,
   draftSavable,
+  keepTyped,
   loggedContent,
   offeredWith,
 } from "./manage";
@@ -54,6 +56,27 @@ describe("a save of a community's settings", () => {
   });
 });
 
+it("keeps what was typed after a save was sent, and takes the rest as stored", () => {
+  const was = draftOf(neko);
+  const asked = { ...was, name: "いぬ部", icon: { assetId: "a", preview: "" } };
+  const stored = { ...was, name: "いぬ部", tags: "#elsewhere" };
+  expect(keepTyped(asked, asked, stored)).toEqual(stored);
+  expect(keepTyped(asked, { ...asked, description: "わん", rules: [] }, stored)).toEqual({
+    ...stored,
+    description: "わん",
+    rules: [],
+  });
+});
+
+it("sends only what was changed of a channel", () => {
+  const channel = create(community.ChannelSchema, { name: "A", emoji: "💬", anonymous: true });
+  expect(sent(channelChanges(channel, channel))).toEqual({});
+  expect(sent(channelChanges(channel, { ...channel, emoji: "", anonymous: false }))).toEqual({
+    emoji: "",
+    anonymous: false,
+  });
+});
+
 it("changes one muted word of what the server has now", async () => {
   let stored = ["ばか", "elsewhere"];
   const client = {
@@ -68,6 +91,14 @@ it("changes one muted word of what the server has now", async () => {
   await change({ add: "あほ" });
   expect(stored).toEqual(["ばか", "elsewhere", "あほ"]);
   expect((await change({ remove: "ばか" }))?.mutedWords).toEqual(["elsewhere", "あほ"]);
+  // Already so on the server: nothing to write, and no line in the log.
+  const { updateSafetySettings } = client;
+  client.updateSafetySettings = async () => {
+    throw new Error("written");
+  };
+  expect((await change({ add: "あほ" }))?.mutedWords).toEqual(stored);
+  expect((await change({ remove: "ばか" }))?.mutedWords).toEqual(stored);
+  client.updateSafetySettings = updateSafetySettings;
   client.getSafetySettings = async () => {
     throw new Error("offline");
   };

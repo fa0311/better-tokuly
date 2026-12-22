@@ -156,6 +156,29 @@ export function dropClosedCommunity(queryClient: QueryClient, communityId: strin
   refreshMembership(queryClient, communityId);
 }
 
+/**
+ * Takes a line that was just dealt with (a request answered, a ban lifted) out of its list and
+ * reads the list again: until that answer is in it would stand there to be dealt with twice.
+ */
+export function dropFromList<T>(
+  queryClient: QueryClient,
+  key: QueryKey,
+  gone: (item: T) => boolean,
+): void {
+  queryClient.setQueryData<InfiniteData<Paged<T>>>(
+    key,
+    (loaded) =>
+      loaded && {
+        ...loaded,
+        pages: loaded.pages.map((page) => ({
+          ...page,
+          items: page.items.filter((item) => !gone(item)),
+        })),
+      },
+  );
+  void queryClient.invalidateQueries({ queryKey: key });
+}
+
 /** Writes a community the server just returned over every copy loaded under an address. */
 export function storeCommunity(queryClient: QueryClient, next: community.Community): void {
   for (const [key, data] of queryClient.getQueriesData<community.Community | null>({
@@ -252,9 +275,22 @@ export function applyCommunityEvent(
       void queryClient.invalidateQueries({ queryKey: keys.communities });
       if (event.value.deleted) void queryClient.invalidateQueries({ queryKey: keys.my });
       break;
-    case "membershipChanged":
-      refreshMembership(queryClient, event.value.communityId);
+    case "membershipChanged": {
+      const { communityId } = event.value;
+      // What the staff read goes at once: under another role it may not be the caller's any more
+      // (a member who may invite sees only their own invites, under the same key).
+      for (const key of [
+        keys.invites(communityId),
+        keys.requests(communityId),
+        keys.bans(communityId),
+        keys.safety(communityId),
+        keys.queue(communityId),
+        keys.logs(communityId),
+      ])
+        void queryClient.resetQueries({ queryKey: key });
+      refreshMembership(queryClient, communityId);
       break;
+    }
     case "staffQueueChanged": {
       const { communityId } = event.value;
       void queryClient.invalidateQueries({ queryKey: keys.communities });
@@ -266,7 +302,7 @@ export function applyCommunityEvent(
     case "authorRevealed":
       // Names who looked, never the author: the log shows it.
       void queryClient.invalidateQueries({
-        queryKey: [...keys.of(event.value.communityId), "log"],
+        queryKey: keys.logs(event.value.communityId),
       });
       break;
     default:

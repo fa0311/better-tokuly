@@ -37,6 +37,8 @@ export interface ButtonProps {
   loading?: boolean;
   disabled?: boolean;
   block?: boolean;
+  /** Words too long for one line go on a second one instead of being cut. */
+  wrap?: boolean;
   testID?: string;
   /** What a screen reader says; the words on the button when they are text. */
   accessibilityLabel?: string;
@@ -71,13 +73,14 @@ export function Button({
   loading,
   disabled,
   block,
+  wrap,
   testID,
   accessibilityLabel,
 }: ButtonProps) {
   const { colors } = useTheme();
   const [pressed, setPressed] = useState(false);
   const look = VARIANTS[variant];
-  const { fontSize, ...box } = SIZES[size];
+  const { fontSize, height, paddingHorizontal } = SIZES[size];
   const ink = tint
     ? colors[tint]
     : look.ink
@@ -99,8 +102,9 @@ export function Button({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       style={[
-        box,
+        wrap ? { minHeight: height, paddingVertical: 6 } : { height },
         {
+          paddingHorizontal,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
@@ -116,7 +120,13 @@ export function Button({
     >
       {loading ? <ActivityIndicator color={ink} /> : icon}
       {loading ? null : typeof children === "string" || Array.isArray(children) ? (
-        <Text numberOfLines={1} style={{ color: ink, fontSize, fontWeight: "900" }}>
+        <Text
+          numberOfLines={wrap ? undefined : 1}
+          style={[
+            { color: ink, fontSize, fontWeight: "900" },
+            wrap && { flexShrink: 1, textAlign: "center" },
+          ]}
+        >
           {children}
         </Text>
       ) : (

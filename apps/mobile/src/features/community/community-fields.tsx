@@ -10,6 +10,7 @@ import {
   emptyDraft,
   FIELD_OF_REASON,
   imageUrl,
+  keepTyped,
   offeredCommunityVisibilities,
   usesSchool,
   VISIBILITY_KEYS,
@@ -123,10 +124,10 @@ export function useCommunityForm(current?: community.Community) {
       if (field) setRefused({ [field]: reason });
       return Boolean(field);
     },
-    /** Fills the form again, from the community as it was saved. */
-    fill(saved: community.Community) {
+    /** Fills the form again from the community as it was saved; what was typed since `sent` stays. */
+    fill(saved: community.Community, sent: CommunityDraft) {
       setBefore(draftOf(saved));
-      setTyped(draftOf(saved));
+      setTyped((now) => keepTyped(sent, now, draftOf(saved)));
       setArt(artOf(saved));
       setTried(false);
     },

@@ -3,12 +3,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
 import {
+  type CommunityDraft,
   can,
   communityKeys,
   draftChanges,
   draftOf,
   dropClosedCommunity,
   FIELD_OF_REASON,
+  keepTyped,
   storeCommunity,
 } from "@tokuly/core/community";
 import { useState } from "react";
@@ -31,10 +33,11 @@ export function SettingsSection({ community: c }: { community: community.Communi
   const [closing, setClosing] = useState(false);
   const [confirmHandle, setConfirmHandle] = useState("");
 
-  // What the form was filled with: a save sends what differs from it.
+  // What the form was filled with: a save sends what differs from it. The form keeps to it too
+  // when the community is read again, or a field put back would pass for one left alone.
   const [before, setBefore] = useState(() => draftOf(c));
   const form = useAppForm({
-    defaultValues: draftOf(c),
+    defaultValues: before,
     onSubmit: async ({ value, formApi }) => {
       try {
         const { community: next } = await communityClient().updateCommunity({
@@ -44,8 +47,12 @@ export function SettingsSection({ community: c }: { community: community.Communi
         if (!next) return;
         storeCommunity(queryClient, next);
         void queryClient.invalidateQueries({ queryKey: communityKeys.my });
-        setBefore(draftOf(next));
-        formApi.reset(draftOf(next));
+        const saved = draftOf(next);
+        const typed = keepTyped(value, formApi.state.values, saved);
+        setBefore(saved);
+        formApi.reset(saved);
+        for (const field of Object.keys(typed) as (keyof CommunityDraft)[])
+          if (typed[field] !== saved[field]) formApi.setFieldValue(field, typed[field]);
         toast.success(t("saved"));
         // A new handle is a new address.
         if (next.handle !== c.handle)
@@ -75,7 +82,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
 
   return (
     <div>
-      {visibility !== c.visibility && (
+      {visibility !== before.visibility && (
         <Notice tone="warn" className="mb-4">
           {t("manage.settings.visibilityChange")}
         </Notice>

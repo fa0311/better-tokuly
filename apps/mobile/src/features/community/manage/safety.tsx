@@ -74,9 +74,8 @@ export function SafetySection({ community: c }: { community: community.Community
   const threshold = safety.data?.autoHideReports ?? 0;
   const add = () => {
     const next = word.trim();
-    if (!next || update.isPending) return;
-    if (words.includes(next)) setWord("");
-    else update.write({ add: next });
+    // Also a word this list shows: another moderator may have removed it since.
+    if (next && !update.isPending) update.write({ add: next });
   };
   return (
     <>

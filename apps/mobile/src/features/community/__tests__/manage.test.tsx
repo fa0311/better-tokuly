@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { Code, ConnectError, community, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { pendingConfirms } from "#/components/confirm";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
@@ -200,6 +201,52 @@ describe("the staff's pages of a community", () => {
     });
   });
 
+  it("asks once before revoking an invite, and revokes it as the account that was asked", async () => {
+    const revokeInvite = jest.fn(async (_: unknown) => ({}));
+    server({
+      listInvites: async () => ({
+        invites: [create(community.InviteSchema, { id: "i1", code: "Ab12Cd34Ef" })],
+      }),
+      revokeInvite,
+    });
+    await show("invites");
+    const revoke = await screen.findByTestId("invite-revoke");
+    await fireEvent.press(revoke);
+    await fireEvent.press(revoke);
+    expect(pendingConfirms()).toHaveLength(1);
+    // Another account took over while the question stood there.
+    const asked = currentAccount();
+    jest.mocked(isActive).mockImplementation((account) => account !== asked);
+    jest.mocked(currentAccount).mockReturnValue({ api: asked?.api } as never);
+    await answerNextConfirm(true);
+    await act(async () => {});
+    expect(revokeInvite).not.toHaveBeenCalled();
+    await fireEvent.press(revoke);
+    await answerNextConfirm(true);
+    await waitFor(() => expect(revokeInvite).toHaveBeenCalledWith({ inviteId: "i1" }));
+    expect(revokeInvite).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a word its list still shows, since it may have been removed elsewhere", async () => {
+    let stored = ["spam"];
+    const updateSafetySettings = jest.fn(async (request: { mutedWords: { values: string[] } }) => {
+      stored = request.mutedWords.values;
+      return { settings: { mutedWords: stored } };
+    });
+    server({
+      getSafetySettings: async () => ({ settings: { mutedWords: stored } }),
+      listChannels: async () => ({ channels: [] }),
+      updateSafetySettings,
+    });
+    await show("safety");
+    const field = await screen.findByTestId("muted-word");
+    stored = ["other"];
+    await fireEvent.changeText(field, "spam");
+    await fireEvent.press(screen.getByTestId("muted-word-add"));
+    await waitFor(() => expect(stored).toEqual(["other", "spam"]));
+    await waitFor(() => expect(screen.getByTestId("muted-word").props.value).toBe(""));
+  });
+
   it("does not change the anonymity of a channel that has threads, and asks before deleting", async () => {
     const channel = { posting: community.PostingPolicy.EVERYONE, emoji: "💬" };
     const updateChannel = jest.fn(async (_: unknown) => ({}));
@@ -219,11 +266,7 @@ describe("the staff's pages of a community", () => {
     await fireEvent.changeText(screen.getByTestId("channel-form-name"), "AA");
     await fireEvent.press(screen.getByTestId("channel-form-save"));
     await waitFor(() => expect(updateChannel).toHaveBeenCalledTimes(1));
-    expect(updateChannel.mock.lastCall?.[0]).toMatchObject({
-      channelId: "a",
-      name: "AA",
-      anonymous: undefined,
-    });
+    expect(updateChannel).toHaveBeenLastCalledWith({ channelId: "a", name: "AA" });
     await fireEvent.press(await screen.findByTestId("channel-delete-b"));
     await answerNextConfirm(false);
     expect(deleteChannel).not.toHaveBeenCalled();
@@ -256,6 +299,27 @@ describe("the staff's pages of a community", () => {
     await fireEvent.press(screen.getByTestId("community-save"));
     await waitFor(() => expect(router.dismissTo).toHaveBeenLastCalledWith("/g/inu"));
     expect(router.dismissTo).toHaveBeenCalledWith("/g/neko");
+  });
+
+  it("keeps what is typed while a save is on its way", async () => {
+    const service = server();
+    let answer = () => {};
+    const saved = await service.updateCommunity({ name: "いぬ部" });
+    service.updateCommunity.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(saved);
+        }),
+    );
+    await show("settings");
+    await fireEvent.changeText(await screen.findByTestId("community-name"), "いぬ部");
+    await fireEvent.press(screen.getByTestId("community-save"));
+    await fireEvent.changeText(screen.getByTestId("community-description"), "わんわん");
+    await act(async () => answer());
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(screen.getByTestId("community-name").props.value).toBe("いぬ部");
+    expect(screen.getByTestId("community-description").props.value).toBe("わんわん");
+    expect(screen.getByTestId("community-save")).toBeEnabled();
   });
 
   it("closes the community only once its handle was typed", async () => {

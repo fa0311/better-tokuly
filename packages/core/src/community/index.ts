@@ -9,6 +9,7 @@
 export {
   applyCommunityEvent,
   dropClosedCommunity,
+  dropFromList,
   patchReplies,
   patchThread,
   refreshMembership,
@@ -44,6 +45,7 @@ export {
   CHANNEL_DESCRIPTION_LENGTH,
   CHANNEL_NAME_LENGTH,
   changeMutedWords,
+  channelChanges,
   currentText,
   draftChanges,
   draftRowProblems,
@@ -53,6 +55,7 @@ export {
   INVITE_EXPIRY_DEFAULT,
   INVITE_NOTE_LENGTH,
   INVITE_USES,
+  keepTyped,
   LOG_ACTION_KEYS,
   LOG_ACTIONS,
   loggedContent,

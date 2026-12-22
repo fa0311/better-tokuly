@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
 import {
   communityKeys,
+  dropFromList,
   INVITE_EXPIRIES,
   INVITE_EXPIRY_DEFAULT,
   INVITE_NOTE_LENGTH,
@@ -16,7 +17,6 @@ import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
-import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
@@ -64,10 +64,15 @@ export function InvitesSection({ community: c }: { community: community.Communit
     `invites-${c.id}`,
     (account, inviteId: string) =>
       account.api.service(community.CommunityService).revokeInvite({ inviteId }),
-    () => {
-      void queryClient.invalidateQueries({ queryKey: communityKeys.invites(c.id) });
+    (_, inviteId) => {
+      dropFromList<community.Invite>(
+        queryClient,
+        communityKeys.invites(c.id),
+        (invite) => invite.id === inviteId,
+      );
       toast(t("invite.revoked"));
     },
+    { once: true },
   );
   return (
     <>
@@ -120,13 +125,15 @@ export function InvitesSection({ community: c }: { community: community.Communit
                 icon={<Trash2 size={18} color={colors.danger} />}
                 disabled={revoke.isPending}
                 onPress={() =>
-                  void confirm({
-                    title: t("invite.revokeTitle"),
-                    description: t("invite.revokeBody"),
-                    confirmLabel: t("invite.revokeAction"),
-                    danger: true,
-                    onConfirm: () => revoke.write(invite.id),
-                  })
+                  revoke.ask(
+                    {
+                      title: t("invite.revokeTitle"),
+                      description: t("invite.revokeBody"),
+                      confirmLabel: t("invite.revokeAction"),
+                      danger: true,
+                    },
+                    invite.id,
+                  )
                 }
               />
             </View>

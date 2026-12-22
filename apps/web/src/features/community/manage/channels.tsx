@@ -3,6 +3,7 @@ import { community } from "@tokuly/api";
 import {
   CHANNEL_DESCRIPTION_LENGTH,
   CHANNEL_NAME_LENGTH,
+  channelChanges,
   communityKeys,
 } from "@tokuly/core/community";
 import { GripVertical, Lock, Pencil, Plus, Trash2, VenetianMask } from "lucide-react";
@@ -183,14 +184,14 @@ function ChannelDialog({
         description: description.trim(),
         emoji,
         posting: staffOnly ? MODERATORS : community.PostingPolicy.EVERYONE,
+        anonymous,
       };
       return channel
         ? boardClient().updateChannel({
             channelId: channel.id,
-            ...fields,
-            anonymous: modeLocked ? undefined : anonymous,
+            ...channelChanges(channel, fields),
           })
-        : boardClient().createChannel({ communityId, ...fields, anonymous });
+        : boardClient().createChannel({ communityId, ...fields });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: communityKeys.channels(communityId) });

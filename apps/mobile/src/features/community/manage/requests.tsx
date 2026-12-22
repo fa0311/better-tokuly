@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
-import { communityKeys } from "@tokuly/core/community";
+import { communityKeys, dropFromList } from "@tokuly/core/community";
 import { compactAge } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -21,8 +21,12 @@ export function RequestsSection({ community: c }: { community: community.Communi
     `requests-${c.id}`,
     (account, asked: { requestId: string; approve: boolean }) =>
       account.api.service(community.CommunityService).respondJoinRequest(asked),
-    (_, { approve }) => {
-      void queryClient.invalidateQueries({ queryKey: communityKeys.requests(c.id) });
+    (_, { requestId, approve }) => {
+      dropFromList<community.JoinRequest>(
+        queryClient,
+        communityKeys.requests(c.id),
+        (request) => request.id === requestId,
+      );
       void queryClient.invalidateQueries({ queryKey: communityKeys.memberLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
       toast(t(approve ? "manage.requests.approved" : "manage.requests.declined"));

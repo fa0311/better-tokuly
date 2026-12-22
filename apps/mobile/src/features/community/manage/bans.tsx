@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
-import { communityKeys } from "@tokuly/core/community";
+import { communityKeys, dropFromList } from "@tokuly/core/community";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -23,8 +23,12 @@ export function BansSection({ community: c }: { community: community.Community }
       account.api
         .service(community.CommunityModerationService)
         .unbanMember({ communityId: c.id, userId }),
-    () => {
-      void queryClient.invalidateQueries({ queryKey: communityKeys.bans(c.id) });
+    (_, userId) => {
+      dropFromList<community.Ban>(
+        queryClient,
+        communityKeys.bans(c.id),
+        (ban) => ban.user?.id === userId,
+      );
       toast(t("manage.bans.lifted"));
     },
     { once: true },
