@@ -150,7 +150,7 @@ as another, shows in its place that it waits, and can be taken back there.
 
 | what | where | after a restart |
 |---|---|---|
-| a chat message | `src/features/chat/outbox.ts` | text, a stamp or a place goes on; one with files is gone |
+| a chat message | `src/features/chat/outbox.ts` | text, a stamp or a place goes on, also when its account is switched back to; one with files is gone |
 | a story, a short or a video with its files | `src/features/media/posts.ts`, started again by `src/features/media/background.tsx` | goes on |
 
 A location is never kept to be sent later: the next one takes its place. What an account *owes* the server is not
