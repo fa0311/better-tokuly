@@ -88,6 +88,9 @@ are handled while the server's switch is off too, publications are not):
   now, its key, publications and deliveries once nothing is left to deliver.
 - `identity.user.banned` — the same farewell; the account stays off after the
   suspension is lifted until its owner turns it on.
+- `identity.user.birthdate_given` — by a minor's birthdate (an adult's account a
+  moderator corrected), the same farewell for the account and the bots it owns;
+  they stay off, also when the date is corrected back, until turned on again.
 - `admin.content.removed` — `SUBJECT_TYPE_REMOTE_ACCOUNT` only: the account
   elsewhere is suspended here (follows both ways and its posts go; it is no
   longer heard, looked up or followed).

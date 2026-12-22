@@ -485,6 +485,12 @@ async fn an_older_account_giving_a_minors_birthdate_is_locked_then() {
     let (teen, adult, chose) = (ctx.app.user("teen").await, ctx.app.user("adult").await, ctx.app.user("chose").await);
     let given = |user: &TestUser, minor: bool| serde_json::json!({ "user_id": user.id, "minor": minor });
     deliver(&ctx, &teen, "identity.user.birthdate_given", given(&teen, true)).await;
+    deliver(&ctx, &teen, "identity.user.birthdate_given", given(&teen, true)).await;
+    // What lists the account's posts is told, once.
+    let told = ctx.app.events("social.follow.settings_changed").await;
+    let told: Vec<_> = told.iter().filter(|e| e.data["user_id"] == teen.id.to_string()).collect();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].data["locked"], true);
     deliver(&ctx, &adult, "identity.user.birthdate_given", given(&adult, false)).await;
     assert!(locked(&ctx, &teen).await);
     assert!(!locked(&ctx, &adult).await);

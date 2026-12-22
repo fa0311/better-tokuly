@@ -15,6 +15,7 @@ use crate::{
     ctx::{FrozenPin, GhostRule, OwnerCtx},
     footprints::FootprintSnapshot,
     state::Pin,
+    visibility::{self, Sight},
 };
 
 const PRECISE: i32 = GhostMode::GHOST_MODE_PRECISE as i32;
@@ -98,6 +99,81 @@ impl Geo {
             self.sight_changed(owner).await?;
             self.refresh_friends(owner).await?;
         }
+        Ok(())
+    }
+
+    /// A moderator corrected the birthdate of `owner` at `at`; `before` is
+    /// the band they were in until then. An adult found to be a minor never
+    /// chose to be seen where they only had an adult's default: from now on
+    /// friends see nothing until they turn sharing on. To an adult's age, or
+    /// among minors, what is stored stays: a correction shows nobody more.
+    /// Idempotent.
+    pub(crate) async fn apply_corrected_age(
+        &self,
+        owner: Uuid,
+        before: age::AgeBand,
+        minor: bool,
+        at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        if !minor {
+            // The cached context was made with the other age.
+            self.invalidate_ctx(&[owner]).await;
+            return Ok(());
+        }
+        if before.is_minor() {
+            return self.settle_age_default_of(owner).await;
+        }
+        let lock = self.lock_user(owner).await?;
+        let hidden = self.hide_by_default(owner, at).await;
+        self.invalidate_ctx(&[owner]).await;
+        self.unlock_user(lock).await;
+        hidden?;
+        // Friends who are under that default now lose the pin they have.
+        self.sight_changed(owner).await?;
+        let ctx = self.ctx_of(owner).await?;
+        let now = Utc::now();
+        let mut friends = graph::friend_ids(&self.core, owner).await?;
+        friends.retain(|friend| matches!(visibility::sight(&ctx, *friend, now), Sight::Frozen(None)));
+        self.push_removed(&friends, owner).await;
+        Ok(())
+    }
+
+    /// Stores the default a minor starts with for someone who was an adult
+    /// until `at`, unless they chose a default themselves. The caller holds
+    /// the owner's lock.
+    async fn hide_by_default(&self, owner: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        let now = Utc::now();
+        let mut tx = self.core.db.begin().await?;
+        // A timed rule they chose runs on and ends as a minor's does.
+        sqlx::query(
+            "UPDATE geo_ghost_rules SET by_default = true WHERE owner_id = $1 AND viewer_id = $2 AND until > $3",
+        )
+        .bind(owner)
+        .bind(Uuid::nil())
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        let footprint = self.footprint_snapshot(&mut tx, owner, None).await?;
+        // A PRECISE from after the correction is what a sample stored that
+        // came before this event did (`settle_age_default` takes a live state
+        // without a default for sharing from before the rule), no choice.
+        sqlx::query(
+            "INSERT INTO geo_ghost_rules AS r (owner_id, viewer_id, mode, since, hidden_since, footprint, by_default)
+             SELECT id, $2, $3, $4, $4, $5, true FROM users WHERE id = $1 AND deleted_at IS NULL
+             ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = NULL,
+                 frozen = NULL, hidden_since = EXCLUDED.hidden_since, footprint = EXCLUDED.footprint, by_default = true
+             WHERE NOT r.by_default AND (r.until <= $4 OR (r.until IS NULL AND r.mode = $6 AND r.since >= $7))",
+        )
+        .bind(owner)
+        .bind(Uuid::nil())
+        .bind(FROZEN as i16)
+        .bind(now)
+        .bind(sqlx::types::Json(footprint))
+        .bind(PRECISE as i16)
+        .bind(at)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
         Ok(())
     }
 
