@@ -80,6 +80,9 @@ services:
     image: getmeili/meilisearch:v1.60.1
     environment:
       MEILI_ENV: development
+      # An image bump finds the index of the version before it; Meilisearch refuses to start on
+      # that unless told to carry the database over. The index is rebuilt from the database anyway.
+      MEILI_UPGRADE_DB: "true"
       MEILI_MASTER_KEY: tokuly-meili-key
       MEILI_NO_ANALYTICS: "true"
     ports: ["7700:7700"]
