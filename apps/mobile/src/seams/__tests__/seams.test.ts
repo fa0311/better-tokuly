@@ -133,6 +133,7 @@ describe("the features on the seams", () => {
       "invite/[code]",
       "licenses",
       "live/[id]",
+      "live/clips/new",
       "live/gifts",
       "live/index",
       "live/studio/[id]",
@@ -335,7 +336,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/live")).toBe("/live");
     expect(screenFor("/live/abc123")).toBe("/live/abc123");
     expect(screenFor("/live/gifts")).toBe("/live/gifts");
-    expect(screenFor("/live/clips/new")).toBe(`/web?path=${encodeURIComponent("/live/clips/new")}`);
+    expect(screenFor("/live/clips/new?stream=s1&at=90")).toBe("/live/clips/new?stream=s1&at=90");
     expect(screenFor("/plans")).toBe("/plans");
     expect(screenFor("/plans/p1")).toBe("/plans/p1");
     expect(screenFor("/plans/free")).toBe("/plans/free");
@@ -384,12 +385,12 @@ describe("the features on the seams", () => {
     expect(screenFor("/notes/antennas?tab=mine#top")).toBe(
       `/web?path=${encodeURIComponent("/notes/antennas?tab=mine#top")}`,
     );
-    expect(screenFor("/live/clips/new?stream=s1")).toBe(
-      `/web?path=${encodeURIComponent("/live/clips/new?stream=s1")}`,
+    expect(screenFor("/stamps/studio?tab=official")).toBe(
+      `/web?path=${encodeURIComponent("/stamps/studio?tab=official")}`,
     );
     // The page the web view opens is the link's, never one its query names.
-    expect(screenFor("/live/clips/new?path=/settings")).toBe(
-      `/web?path=${encodeURIComponent("/live/clips/new?path=/settings")}`,
+    expect(screenFor("/stamps/studio?path=/settings")).toBe(
+      `/web?path=${encodeURIComponent("/stamps/studio?path=/settings")}`,
     );
     expect(screenFor("/live/abc123?t=90")).toBe("/live/abc123?t=90");
     expect(screenFor("/login?next=/map")).toBeNull();

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { isNotFound, type live, toMillis } from "@tokuly/api";
+import { CLIP_MAX_SECONDS, clampClipRange } from "@tokuly/core/live";
 import { Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +15,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { clipClient, liveKeys, useStream } from "../api";
 import { useArchiveVideo } from "../archive";
-import { CLIP_MAX_SECONDS, clampClipRange } from "../model";
 import { clock } from "../player/live-player";
 
 /** How far back from "now" the timeline of a stream that is on air reaches. */

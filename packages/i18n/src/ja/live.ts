@@ -3,9 +3,8 @@ export default {
   app: {
     openOnWeb: "Webでひらく",
     archive: "アーカイブを見る",
-    studio: "コントロールルーム（Web）",
+    studio: "コントロールルーム",
     moderation: "チャットの管理（Web）",
-    clip: "クリップを作る（Web）",
   },
   back: "ライブ一覧へ",
   viewers: "{{formatted}}人が視聴中",
