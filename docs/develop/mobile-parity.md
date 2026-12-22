@@ -32,7 +32,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/connections` | `settings/connections` | same |
 | `/settings/connections/callback/$provider` | `settings/connection-callback` | same |
 | `/settings/data` | `settings/data` | same |
-| `/settings/chat-ai` | — | missing |
+| `/settings/chat-ai` | `settings/chat-ai` | same |
 | `/settings/comments` | `settings/comments`; a comment opens what it is on, not the thread at that comment (no thread of the app goes to one yet) | partial |
 | `/settings/deck` | — | web only |
 | `/settings/federation` | `settings/federation` | same |
@@ -56,8 +56,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]` | partial |
 | a conversation's info panel (search, pins, media; pin, mute, archive; a group's name, icon and members; hide, leave) | `chat/[id]/info`, from the header, with `chat/[id]/search`, `chat/[id]/pins` and `chat/[id]/media`; the header's menu and a row's long press share the web's entries | same |
 | the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ with photos and videos, up to ten, ファイル, 位置情報) and ミニアプリ; pasting or dropping a picture is the web's alone (the phone's text field hands none over) | same |
-| a message's sheet (reply, react, copy, pin, edit, delete, 転送, 通報する, 既読メンバー, リアクションした人) | the message sheet; 転送, 通報する, 既読メンバー and リアクションした人 are not there (#1755) | partial |
-| the composer (voice messages, @mention picker in groups, emoji suggestions after `:`, what is left of the text and of a message request, drafts kept per conversation, POV request, AI reply suggestions and rewriting) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); POVをリクエスト in the add sheet and the header's menu, with the request card, the banner, the camera answer and saving; a voice message by a tap or by holding the microphone in the send button's place; no AI suggestions or rewriting | partial |
+| a message's sheet (reply, react, copy, pin, edit, delete, 転送, 通報する, 既読メンバー, リアクションした人, 翻訳する) | the message sheet, with the translation under the bubble | same |
+| the composer (voice messages, @mention picker in groups, emoji suggestions after `:`, what is left of the text and of a message request, drafts kept per conversation, POV request, AI reply suggestions and rewriting) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); POVをリクエスト in the add sheet and the header's menu, with the request card, the banner, the camera answer and saving; a voice message by a tap or by holding the microphone in the send button's place; AI reply suggestions while the field is empty and rewriting once something is typed, in the add sheet | same |
 | new chat, new group | `new-chat` | unchecked |
 | `/chat/calls` | `chat/calls` (すべて, 不在着信, the empty state) | partial |
 | `/friends` (friends, requests) | `friends` | partial |
@@ -77,7 +77,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/$noteId` | `notes/[id]` | partial |
 | note menu | note actions sheet: every entry of the web's menu, each a sheet of the app (the link, who liked and renoted it, its history, muting, clips, edit, redraft, pin, who sees it, its numbers, delete, report) | same |
 | a note's reactions (the full picker, custom emoji, My deck) | the reaction row (the deck in one tap) and the whole picker (`features/emoji/quick-reactions.tsx`, `picker.tsx`), the reaction chips under a note and who reacted; not yet the web's bursts on a tap and pop-ups of others' reactions | partial |
-| compose | `notes/compose`: photos or one video with their descriptions and sensitivity, poll, stamp, tag and @mention and emoji suggestions, scheduled posting, drafts on the server and what was left unsent on the device; no place tag or AI rewriting (#1765) | partial |
+| compose | `notes/compose`: photos or one video with their descriptions and sensitivity, poll, stamp, tag and @mention and emoji suggestions, scheduled posting, drafts on the server and what was left unsent on the device; no place tag (#1765) | partial |
 | `/notes/drafts` | `notes/drafts` | partial |
 | `/notes/lists` | `notes/lists/index` | same |
 | `/notes/lists/$listId` | `notes/lists/[id]` | same |

@@ -34,6 +34,8 @@ import { keepOnly, readKept, removeKept, writeKept } from "#/platform/kept";
  *   server never got, `#/features/chat/outbox`), sent when the app runs again;
  * - each account's chat drafts (`<server>.<session>.drafts`: what was typed in a conversation
  *   and not sent, `#/features/chat/drafts`), back in the field when the conversation opens;
+ * - each account's agreements to send text to an AI service (`<server>.<session>.agreed`: which
+ *   services, `#/features/chat/assist-consent`), so that it is asked once;
  * - whom each account showed its last ひま to (`<server>.<session>.free`,
  *   `#/features/plans/free/data`), where the next one starts.
  *
@@ -48,9 +50,10 @@ const activeName = () => `${scope()}.active`;
 const cacheName = (sessionId: string) => `${scope()}.${sessionId}.cache`;
 const outboxName = (sessionId: string) => `${scope()}.${sessionId}.outbox`;
 const draftsName = (sessionId: string) => `${scope()}.${sessionId}.drafts`;
+const agreedName = (sessionId: string) => `${scope()}.${sessionId}.agreed`;
 const freeName = (sessionId: string) => `${scope()}.${sessionId}.free`;
 /** The endings of an account's own files. */
-const ACCOUNT_FILES = [".cache", ".outbox", ".drafts", ".free"];
+const ACCOUNT_FILES = [".cache", ".outbox", ".drafts", ".free", ".agreed"];
 
 /** The cache is written at most this often, and when the app leaves the screen. */
 const WRITE_EVERY_MS = 3_000;
@@ -92,6 +95,7 @@ export function forgetKept(sessionId: string): void {
   removeKept(cacheName(sessionId));
   removeKept(outboxName(sessionId));
   removeKept(draftsName(sessionId));
+  removeKept(agreedName(sessionId));
   removeKept(freeName(sessionId));
 }
 
@@ -117,6 +121,16 @@ export function writeKeptDrafts(sessionId: string, text: string | null): void {
   if (active !== sessionId) return;
   if (text === null) removeKept(draftsName(sessionId));
   else writeKept(draftsName(sessionId), text);
+}
+
+/** The AI services the account agreed to send text to, as `writeKeptAgreements` last wrote them. */
+export function readKeptAgreements(sessionId: string): Promise<string | null> {
+  return readKept(agreedName(sessionId));
+}
+
+/** Writes the AI services the account agreed to. Only while it is signed in. */
+export function writeKeptAgreements(sessionId: string, text: string): void {
+  if (active === sessionId) writeKept(agreedName(sessionId), text);
 }
 
 /** Whom the account showed its last ひま to (`writeKeptFreeAudience`), if kept. */

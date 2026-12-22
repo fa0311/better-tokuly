@@ -2,8 +2,10 @@ import { common, identity } from "@tokuly/api";
 import { router } from "expo-router";
 import { Ban } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
+import { View } from "react-native";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
+import { AiMessageConsentSwitch } from "#/features/chat/ai-consent-switch";
 import { agreeToContacts, useContactsAgreed, withdrawContacts } from "#/features/friends/contacts";
 import { SharingCard } from "#/features/map/sharing-card";
 import { useMe } from "#/features/session/store";
@@ -137,10 +139,13 @@ export function PrivacyScreen() {
       <Section title={t("privacy.groups.talk.title")}>
         {audience("directMessagesFrom")}
         {audience("callsFrom")}
+        <AiMessageConsentSwitch />
       </Section>
 
       <Section title={t("sharing.title")}>
-        <SharingCard />
+        <View className="p-4">
+          <SharingCard />
+        </View>
       </Section>
 
       <Section title={t("privacy.groups.map.title")} lead={t("privacy.groups.map.lead")}>

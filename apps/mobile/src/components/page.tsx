@@ -32,6 +32,11 @@ export function Page({
   return (
     <SafeAreaView edges={underHeader ? ["bottom"] : ["top", "bottom"]} className="flex-1 bg-bg">
       <KeyboardAwareScrollView
+        // Android puts the scrolling view inside the refresh control, so a page that gains one
+        // (its first load is over) has a new native view, and the keyboard library follows the
+        // one it was mounted with: it would take the page for unscrolled, and jump to its top
+        // when a field further down is focused.
+        key={refresh ? "refreshes" : "plain"}
         testID={testID}
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
         refreshControl={refresh ? <PullRefreshControl refresh={refresh} /> : undefined}

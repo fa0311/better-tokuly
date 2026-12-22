@@ -16,7 +16,7 @@ import { errorMessage } from "./errors";
 export const assistAdminClient = () => api().service(chat.AssistAdminService);
 
 export const aiKeys = {
-  settings: ["chat", "assist-settings"] as const,
+  settings: chatKeys.assistSettings,
   instance: ["chat", "assist-instance"] as const,
 };
 

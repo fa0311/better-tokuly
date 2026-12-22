@@ -1,6 +1,6 @@
 import { chat } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { consentStorageKey } from "./assist-consent";
+import { consentStorageKey } from "./assist";
 
 describe("consentStorageKey", () => {
   const key = (effectiveProvider: chat.AiProvider, effectiveRecipient: string) =>
