@@ -69,7 +69,8 @@ service NoteService {
   // RECIPIENT_NOT_FOUND, DIRECT_NOT_ALLOWED (someone named does not accept
   // messages from the caller: their `direct_messages_from` setting),
   // REQUEST_IN_PROGRESS, NOTE_NOT_FOUND (the note replied to or quoted),
-  // NOTE_NOT_PUBLIC (only notes everyone may see can be quoted).
+  // NOTE_NOT_PUBLIC (only notes everyone may see can be quoted),
+  // PLACE_NOT_PUBLIC (under 18 a public note carries no place tag).
   rpc CreateNote(CreateNoteRequest) returns (CreateNoteResponse);
   // Deletes one of the caller's notes. Replies to it stay (they show the
   // note they answered as unavailable); renotes of it disappear.
@@ -80,7 +81,8 @@ service NoteService {
   // answers; the audience actually applied is in the returned note.
   // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR, INVALID_VISIBILITY,
   // CIRCLE_NOT_FOUND, TOO_MANY_RECIPIENTS, RECIPIENT_NOT_FOUND, RATE_LIMITED
-  // (visibility changes have a limit of their own).
+  // (visibility changes have a limit of their own), PLACE_NOT_PUBLIC (under
+  // 18 a note with a place tag is not made public).
   rpc SetNoteVisibility(SetNoteVisibilityRequest) returns (SetNoteVisibilityResponse);
   // Pins one of the caller's notes to the top of their profile (up to five,
   // the latest pinned first). Pinning a pinned note changes nothing.

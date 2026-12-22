@@ -828,3 +828,64 @@ async fn visibility_changes_are_rate_limited_and_carry_when_they_were_made() {
         events.iter().map(|event| serde_json::from_value(event.data["changed_at"].clone()).unwrap()).collect();
     assert!(times[0] >= before && times.windows(2).all(|pair| pair[0] < pair[1]), "in the order they were made");
 }
+
+#[tokio::test]
+async fn under_eighteen_a_note_everyone_sees_carries_no_place() {
+    let ctx = start().await;
+    let (teen, adult) = (ctx.member("teen").await, ctx.member("grown").await);
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '17 years' WHERE id = $1")
+        .bind(teen.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let place = || {
+        Some(PlaceTag {
+            name: "渋谷".into(),
+            location: LatLng { lat: 35.6595, lng: 139.7005, ..Default::default() }.into(),
+            ..Default::default()
+        })
+        .into()
+    };
+
+    // Public with a place is refused, not posted without it.
+    assert_eq!(
+        ctx.post_reason(&teen, "ここにいる", |r| {
+            r.place = place();
+            r.visibility = Visibility::VISIBILITY_PUBLIC.into();
+        })
+        .await,
+        "PLACE_NOT_PUBLIC"
+    );
+    // For followers and friends it keeps the place.
+    for visibility in [Visibility::VISIBILITY_FOLLOWERS, Visibility::VISIBILITY_FRIENDS] {
+        let note = ctx
+            .post_with(&teen, "ここにいる", |r| {
+                r.place = place();
+                r.visibility = visibility.into();
+            })
+            .await;
+        assert!(note.place.as_option().is_some(), "{visibility:?}");
+    }
+    // Nor does a change of audience make a note with a place public.
+    let tagged = ctx
+        .post_with(&teen, "ここにいる", |r| {
+            r.place = place();
+            r.visibility = Visibility::VISIBILITY_FOLLOWERS.into();
+        })
+        .await;
+    let widen = SetNoteVisibilityRequest {
+        note_id: tagged.id.clone(),
+        visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        ..Default::default()
+    };
+    assert_eq!(ctx.note_reason("SetNoteVisibility", Some(&teen), &widen).await, "PLACE_NOT_PUBLIC");
+    // A public note without a place, and an adult's with one, are posted.
+    ctx.post_with(&teen, "こんにちは", |r| r.visibility = Visibility::VISIBILITY_PUBLIC.into()).await;
+    let grown = ctx
+        .post_with(&adult, "ここにいる", |r| {
+            r.place = place();
+            r.visibility = Visibility::VISIBILITY_PUBLIC.into();
+        })
+        .await;
+    assert!(grown.place.as_option().is_some());
+}

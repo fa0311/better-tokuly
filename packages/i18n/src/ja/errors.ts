@@ -483,6 +483,7 @@ export default {
   // follows
   CANNOT_FOLLOW_SELF: "自分はフォローできないよ",
   FOLLOW_LIMIT_REACHED: "フォローできる人数の上限だよ！フォローを整理してみてね",
+  FOLLOW_NOT_ALLOWED: "この人はフォローできないよ",
   FOLLOW_LIST_PRIVATE: "鍵アカウントのリストは見られないよ",
   INVALID_MUTE_DURATION: "ミュートの期間がおかしいみたい",
   MISSING_TARGET: "相手をえらんでね",
@@ -639,6 +640,7 @@ export default {
   NOTE_EMPTY: "文字か写真かスタンプ、どれかを入れてね",
   NOTE_NOT_FOUND: "このノートは見つからないよ",
   NOTE_NOT_PUBLIC: "みんなに公開されたノートだけ引用できるよ",
+  PLACE_NOT_PUBLIC: "18歳になるまで、場所つきのノートはみんなに公開できないよ",
   NOTE_NOT_RENOTABLE: "このノートはリノートできないよ",
   NOT_NOTE_AUTHOR: "じぶんのノートだけ変更できるよ",
   PERIOD_REQUIRED: "月か年をえらんでね",

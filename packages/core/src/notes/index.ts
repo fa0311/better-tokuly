@@ -16,6 +16,7 @@ export {
   audienceOption,
   audienceOptionsFor,
   noteAudience,
+  placeOffered,
   replyAudience,
   sameAudience,
   visibilityOption,

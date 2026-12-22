@@ -4,6 +4,7 @@ import {
   audienceFields,
   audienceOption,
   noteAudience,
+  placeOffered,
   replyAudience,
   sameAudience,
 } from "./audience";
@@ -64,5 +65,17 @@ describe("audiences as the API takes them", () => {
         { visibility: Visibility.PRIVATE, directUserIds: ["b", "a"] },
       ),
     ).toBe(true);
+  });
+
+  it("offers a place on a note everyone sees only from 18", () => {
+    const adult = { minor: false, publicPostingLimited: false };
+    const teen = { minor: true, publicPostingLimited: false };
+    const child = { minor: true, publicPostingLimited: true };
+    expect(placeOffered(adult, true)).toBe(true);
+    expect(placeOffered(teen, true)).toBe(false);
+    expect(placeOffered(teen, false)).toBe(true);
+    // Under 16 a public note is posted for followers, so it keeps the place.
+    expect(placeOffered(child, true)).toBe(true);
+    expect(placeOffered(undefined, true)).toBe(false);
   });
 });

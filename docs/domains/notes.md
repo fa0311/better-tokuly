@@ -14,7 +14,10 @@ Posts and stories:
 - Notes grow to a few thousand characters with server-parsed markup (`tokuly_notes::markup`, pure: bold, italic,
   strike, code, quotes, links, mentions, hashtags, custom emoji, a safe subset of animated effects). The server
   returns the parsed tree as `Note.body`; clients render it and never parse text. Images with alt text, or one
-  video, an optional stamp, place tag, poll and content warning.
+  video, an optional stamp, place tag, poll and content warning. Under 18 (and without a birthdate,
+  `reach::may_tag_place_publicly`) a note everyone sees carries no place: CreateNote and SetNoteVisibility refuse
+  it with `PLACE_NOT_PUBLIC` instead of dropping the place; under 16 a public note is posted for followers and keeps
+  it. Migration 0708 took the place off public notes of authors under 18 when it ran.
 - Replies (threads), likes, renotes, quote notes, edits within a window with readable history, delete and redraft,
   server drafts and scheduled notes, pinned notes, per-author analytics, a first-use rules agreement (raising
   `RULES_VERSION` in `tokuly_notes::rules` asks everyone to agree again before their next note).
