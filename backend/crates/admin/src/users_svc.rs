@@ -187,7 +187,8 @@ impl UserAdminService for Admin {
     ) -> ServiceResult<SetUserBirthdateResponse> {
         handle(async {
             let staff = Staff::moderator(&ctx)?;
-            let reason = reason_text(request.reason, true)?;
+            let note = note_text(request.note)?;
+            ensure!(!note.is_empty(), invalid, "NOTE_INVALID", "say what the birthdate is known from");
             let target = self.target(parse_id(request.user_id)?).await?;
             // The age decides what an account may do and who reaches it: a
             // moderator does not set their own or a colleague's.
@@ -200,21 +201,25 @@ impl UserAdminService for Admin {
             // Any age: a date under the minimum age is how an account found
             // to be too young is held until that birthday.
             let birthdate = tokuly_identity::users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
-            let previous = self.identity.correct_birthdate(target.id, birthdate).await?;
-            if previous != Some(birthdate) {
-                let mut tx = self.core.db.begin().await?;
-                // Both dates, so that a wrong correction can be put back. The
-                // entry stops naming the person when the account is erased.
+            // Such a date shuts the account out as a suspension does: it
+            // counts against the same limit.
+            self.limit_sanctions(&staff).await?;
+            let mut tx = self.core.db.begin().await?;
+            let stored = tokuly_identity::moderation::correct_birthdate_on(&mut tx, target.id, birthdate).await?;
+            if stored.previous != Some(birthdate) {
+                // Both dates, so that a wrong correction can be put back; they
+                // go when the account is erased (`Admin::forget_user`).
                 Audit::by(&staff, "user.birthdate_changed")
                     .user(target.id)
-                    .reason(reason)
-                    .before(serde_json::json!({ "birthdate": previous.map(|d| d.to_string()) }))
+                    .reason(note)
+                    .before(serde_json::json!({ "birthdate": stored.previous.map(|d| d.to_string()) }))
                     .after(serde_json::json!({ "birthdate": birthdate.to_string() }))
                     .record(&mut *tx)
                     .await?;
                 outbound::notify(&mut *tx, &notices::birthdate_corrected(target.id)).await?;
-                tx.commit().await?;
             }
+            tx.commit().await?;
+            self.identity.after_birthdate(target.id, birthdate, &stored.time_zone).await;
             ok(SetUserBirthdateResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
         })
         .await

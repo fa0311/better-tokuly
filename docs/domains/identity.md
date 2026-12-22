@@ -46,10 +46,11 @@ beside rotating refresh tokens.
   defaults keep the friends-of-friends audiences they have stored until they
   change them. *Limits* follow the age today. An account without a birthdate is asked on its
   next sign-in and counts as a minor until it answers. The answer is given once; a moderator corrects it
-  (`UserAdminService.SetUserBirthdate`, `Identity::correct_birthdate`), and the account is from then on what it
-  would be had it answered so that day: the limits of the new age at once, a minor's defaults where the person
-  did not choose more narrowly (a correction to an adult's age changes no setting), too young under the minimum
-  age. What it already posted for everyone stays where it is: the indexer and the audiences read at the time of
+  (`UserAdminService.SetUserBirthdate`, `moderation::correct_birthdate_on`): the limits of the new age at once, a
+  minor's defaults as if it had answered so that day, too young under the minimum age. A correction to an adult's
+  age changes no setting, in no domain: unlike the person's own answer it opens nothing (sharing the position, the
+  place on a moment). From too young to old enough the account is let in when its token renews, up to half an hour
+  after it was held. What it already posted for everyone stays where it is: the indexer and the audiences read at the time of
   reading follow the new age, the rest is the moderator's to remove. A birthdate under the
   minimum age (`TOKULY_MIN_AGE`, 13) makes the account **too young**: it signs
   in only to read why and to delete itself until its 13th birthday (midnight in
@@ -195,9 +196,9 @@ Emitted:
   as 13–15). Carries `handle` and `invite_code`.
 - `identity.user.birthdate_given` — an account without a birthdate gave one
   (`SetBirthdate`), a moderator corrected the one stored
-  (`Identity::correct_birthdate`, any age to any age), or, once, an account under 18 gave it before the minors'
+  (`moderation::correct_birthdate_on`, any age to any age; `replaces` is the band until then), or, once, an account under 18 gave it before the minors'
   defaults existed. Apply what you would have at sign-up, by `minor` and `band`, unless the
-  person chose otherwise. Emitted with `identity.user.privacy_changed`.
+  person chose otherwise; with `replaces`, open nothing for an adult. Emitted with `identity.user.privacy_changed`.
 - `identity.user.updated` — the account's public face changed (profile fields,
   verified badge, プロフ帳); search rebuilds its document.
 - `identity.profile.updated` — the プロフ帳 changed; `changed` names the groups

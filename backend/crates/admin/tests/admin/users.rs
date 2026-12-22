@@ -561,19 +561,19 @@ async fn verified_badge_is_granted_and_removed() {
 
 #[tokio::test]
 async fn a_moderator_corrects_a_birthdate_and_the_account_is_of_that_age_from_then_on() {
-    let (app, _admin) = start().await;
+    let (app, admin) = start().await;
     let moderator = app.user_with_roles("mod", &["moderator"]).await;
     let colleague = app.user_with_roles("colleague", &["moderator"]).await;
     let boss = app.user_with_roles("boss", &["admin"]).await;
     let user = app.user("user").await;
     let today = chrono::Utc::now().date_naive();
     let born = |years: u32| today.checked_sub_months(chrono::Months::new(12 * years + 1)).unwrap().to_string();
-    let set = |target: &TestUser, birthdate: String, reason: &str| {
+    let set = |target: &TestUser, birthdate: String, note: &str| {
         let (app, moderator) = (&app, &moderator);
         let request = SetUserBirthdateRequest {
             user_id: target.id.to_string(),
             birthdate,
-            reason: reason.into(),
+            note: note.into(),
             ..Default::default()
         };
         async move {
@@ -595,7 +595,7 @@ async fn a_moderator_corrects_a_birthdate_and_the_account_is_of_that_age_from_th
     assert_eq!(set(&user, fourteen.clone(), "学生証で確認").await.unwrap().user.birthdate, fourteen);
     let told = given().await;
     assert_eq!(told.len(), 1);
-    assert_eq!(told[0].data["minor"], true);
+    assert_eq!((&told[0].data["minor"], &told[0].data["replaces"]), (&true.into(), &"adult".into()));
     let privacy = tokuly_identity::settings::privacy_of(&app.core, user.id).await.unwrap();
     assert!(!privacy.nearby_discoverable);
     assert_eq!(
@@ -637,9 +637,24 @@ async fn a_moderator_corrects_a_birthdate_and_the_account_is_of_that_age_from_th
 
     // Why is asked for; a date that is none is refused; a moderator does
     // not set a colleague's age.
-    assert_eq!(set(&user, twenty.clone(), " ").await.unwrap_err().reason, "REASON_REQUIRED");
+    assert_eq!(set(&user, twenty.clone(), " ").await.unwrap_err().reason, "NOTE_INVALID");
     assert_eq!(set(&user, "2999-01-01".into(), "x").await.unwrap_err().reason, "BIRTHDATE_INVALID");
     assert_eq!(set(&colleague, twenty, "x").await.unwrap_err().reason, "TARGET_IS_STAFF");
+
+    // The log keeps what staff did, not the birthdates of an erased account.
+    admin
+        .handle_event(tokuly_core::events::Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.deleted".into(),
+            actor_id: Some(user.id),
+            occurred_at: chrono::Utc::now(),
+            data: serde_json::json!({ "user_id": user.id }),
+        })
+        .await
+        .unwrap();
+    let audit = audit_by(&app, &boss, moderator.id).await;
+    assert_eq!(audit.len(), 3);
+    assert!(audit.iter().all(|entry| entry.before_json.is_empty() && entry.after_json.is_empty()));
 }
 
 #[tokio::test]

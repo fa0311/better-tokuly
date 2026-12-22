@@ -12,6 +12,7 @@ use crate::{
     Identity,
     mailer::SecurityNotice,
     maintenance::{EXPORT_LINK_LIFETIME, ExportJob, UserRef},
+    moderation::{self, BirthdateFrom},
     settings, totp,
     users::{self, UserRow},
 };
@@ -323,7 +324,10 @@ impl AccountService for Identity {
             // An answer under the minimum age is stored as well: the account
             // is then too young, and cannot answer again.
             let birthdate = users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
-            self.store_birthdate(user_id, birthdate, crate::moderation::BirthdateFrom::Owner).await?;
+            let mut tx = core.db.begin().await?;
+            let stored = moderation::store_birthdate_on(&mut tx, user_id, birthdate, BirthdateFrom::Owner).await?;
+            tx.commit().await?;
+            self.after_birthdate(user_id, birthdate, &stored.time_zone).await;
             let user = users::get(core, user_id).await?;
             let me = self.me(&user).await?;
             ok(SetBirthdateResponse {

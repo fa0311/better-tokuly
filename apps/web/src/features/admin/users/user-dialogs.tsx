@@ -12,7 +12,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
 import { roleKey } from "../labels";
 import { STAFF_ROLES } from "../roles";
-import { ActionDialog, NOTE_MAX, REASON_MAX } from "../ui/action-dialog";
+import { ActionDialog, NOTE_MAX } from "../ui/action-dialog";
 import { DurationSelect } from "../ui/duration";
 
 /** The actions the account page offers; one dialog is open at a time. */
@@ -201,15 +201,15 @@ const isoDate = (date: Date) =>
 
 /** Corrects the account's date of birth; says what the new age changes before it is saved. */
 export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogProps) {
-  const { t } = useTranslation(["admin", "common", "errors"]);
+  const { t } = useTranslation(["admin", "common"]);
   const [birthdate, setBirthdate] = useState(account.birthdate);
-  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
   const [missing, setMissing] = useState(false);
   // Every opening starts from the date the account has now.
   useEffect(() => {
     if (!open) return;
     setBirthdate(account.birthdate);
-    setReason("");
+    setNote("");
     setMissing(false);
   }, [open, account.birthdate]);
 
@@ -218,7 +218,7 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
       userAdminClient().setUserBirthdate({
         userId: account.user?.id,
         birthdate,
-        reason: reason.trim(),
+        note: note.trim(),
       }),
     onSuccess: (response) => {
       toast.success(t("admin:users.toast.birthdateChanged"));
@@ -229,9 +229,11 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
   });
   const today = new Date();
   const age = ageOn(birthdate, today);
-  const changed = birthdate !== "" && birthdate !== account.birthdate;
+  // A year still being typed, or a day to come, is no age.
+  const known = age !== undefined && age >= 0 && age < 130;
+  const changed = known && birthdate !== account.birthdate;
   const effect =
-    age === undefined || !changed
+    !known || !changed
       ? undefined
       : age < 13
         ? "tooYoung"
@@ -241,7 +243,7 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
             ? "under18"
             : "adult";
   const confirm = () => {
-    if (!reason.trim()) {
+    if (!note.trim()) {
       setMissing(true);
       return;
     }
@@ -290,13 +292,13 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
           </p>
         )}
         <TextArea
-          label={t("admin:users.birthdate.reason")}
-          hint={t("admin:users.birthdate.reasonHint")}
-          error={missing ? t("errors:REASON_REQUIRED") : undefined}
-          value={reason}
-          maxLength={REASON_MAX}
+          label={t("admin:users.birthdate.note")}
+          hint={t("admin:users.birthdate.noteHint")}
+          error={missing ? t("admin:users.birthdate.noteMissing") : undefined}
+          value={note}
+          maxLength={NOTE_MAX}
           onChange={(event) => {
-            setReason(event.target.value);
+            setNote(event.target.value);
             setMissing(false);
           }}
         />

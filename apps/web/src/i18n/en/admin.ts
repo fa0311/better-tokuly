@@ -449,15 +449,16 @@ export default {
       description:
         "From the moment it is saved the account is treated as that age. The person is told that it was corrected (the notification does not show the date).",
       confirm: "Correct",
-      reason: "Grounds",
-      reasonHint: "What the date is known from. Kept in the audit log; not shown to the person.",
+      note: "Grounds",
+      noteHint: "What the date is known from. Kept in the audit log; not shown to the person.",
+      noteMissing: "Say what the date is known from",
       effects: {
         tooYoung:
           "They will be {{age}}. Until their 13th birthday the account can only read why and delete itself.",
         under16:
-          "They will be {{age}}. The limits for 13–15 apply, and the defaults for minors (posts for followers at most, a locked account and so on) are put in place where they did not choose more narrowly.",
+          "They will be {{age}}, with the limits for 13–15. Their settings go to the defaults for minors (posts for followers at most, a locked account, location sharing off and so on); what they chose themselves may stay.",
         under18:
-          "They will be {{age}}. The limits for 16–17 apply, and the defaults for minors are put in place where they did not choose more narrowly.",
+          "They will be {{age}}, with the limits for 16–17. Their settings go to the defaults for minors (location sharing off and so on); what they chose themselves may stay.",
         adult:
           "They will be {{age}}. The limits for minors no longer apply; their settings stay as they are.",
       },

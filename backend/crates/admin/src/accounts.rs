@@ -295,6 +295,7 @@ mod tests {
             deletion_scheduled_at: None,
             deleted_at: None,
             created_at: Utc::now(),
+            birthdate: None,
             last_active_at: None,
             active_session_count: 0,
             suspension_id: None,
