@@ -382,10 +382,15 @@ impl Notes {
                 .await?;
         let by_handle: HashMap<String, Uuid> =
             found.into_iter().map(|(id, handle)| (handle.to_ascii_lowercase(), id)).collect();
+        // The reach policy decides who may be named (an unknown adult does
+        // not reach a minor this way); the others stay plain text. A reply
+        // is no exception: taking part in a conversation is no tie.
+        let ids: Vec<Uuid> = by_handle.values().copied().collect();
+        let reachable = reach::may_many(&self.core, viewer.id, &ids, reach::Action::Mention).await?;
         Ok(handles
             .iter()
             .filter_map(|handle| by_handle.get(handle).map(|id| (*id, handle.clone())))
-            .filter(|(id, _)| !viewer.hides(*id))
+            .filter(|(id, _)| !viewer.hides(*id) && (viewer.is(*id) || reachable.contains(id)))
             .collect())
     }
 

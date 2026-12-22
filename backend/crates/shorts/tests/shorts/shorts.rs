@@ -575,6 +575,28 @@ async fn mentions_are_told_once_they_can_see_the_short() {
 }
 
 #[tokio::test]
+async fn an_unknown_adult_s_caption_names_no_minor() {
+    let ctx = start().await;
+    let adult = ctx.app.user("adult").await;
+    let minor = ctx.app.user("minor").await;
+    let classmate = ctx.app.user("classmate").await;
+    for user in [&minor, &classmate] {
+        sqlx::query("UPDATE users SET birthdate = current_date - interval '17 years' WHERE id = $1")
+            .bind(user.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    let channel = ctx.channel(&adult, "ch").await;
+    let short = ctx.short_with(&adult, &channel, &format!("@{} みて", minor.handle), |_| {}).await;
+    assert!(short.mentions.is_empty(), "the handle stays text");
+    assert!(ctx.notified(minor.id).await.is_empty());
+    let channel = ctx.channel(&classmate, "ch2").await;
+    let short = ctx.short_with(&classmate, &channel, &format!("@{} みて", minor.handle), |_| {}).await;
+    assert_eq!(short.mentions.len(), 1, "a minor names a minor");
+}
+
+#[tokio::test]
 async fn covers_are_the_poster_an_uploaded_image_or_a_frame() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;

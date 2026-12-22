@@ -25,7 +25,8 @@ Vertical videos on the channels of [video](video.md).
   candidates and in search, and only they count (`use_count`, `remix_count`).
   A lock applies at the next read. The channel of a locked account looks like
   one without shorts to everyone but the owner's followers and friends.
-  Mentioned accounts are told only while they are in the short's audience.
+  Mentioned accounts are told only while they are in the short's audience; whom the owner may name at all is the
+  reach policy's (`reach::Action::Mention`: an unknown adult's `@handle` of a minor stays plain text).
 - A clip cut from someone else's stream or video is offered as a short source
   only while everyone may watch that source, so a friends-only clip cannot
   leave its audience; the owner of the source channel is not held to that.

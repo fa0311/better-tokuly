@@ -58,10 +58,13 @@ pub enum Action {
     /// Putting a question, anonymous or signed, into someone's question box.
     /// The box's own audience (everyone, friends) is the ask domain's.
     AskQuestion,
+    /// Naming someone with an `@handle` in a note, a short or a comment, which
+    /// links them and notifies them. Where denied the handle stays text.
+    Mention,
 }
 
 impl Action {
-    pub const ALL: [Action; 10] = [
+    pub const ALL: [Action; 11] = [
         Self::Find,
         Self::Suggest,
         Self::MatchContacts,
@@ -72,6 +75,7 @@ impl Action {
         Self::Call,
         Self::SeeFootprints,
         Self::AskQuestion,
+        Self::Mention,
     ];
 
     pub fn name(self) -> &'static str {
@@ -86,6 +90,7 @@ impl Action {
             Self::Call => "Call",
             Self::SeeFootprints => "See footprints",
             Self::AskQuestion => "Question box",
+            Self::Mention => "Mention",
         }
     }
 }
@@ -253,6 +258,17 @@ pub const fn verdict(action: Action, rel: Relationship, actor: AgeBand, target: 
         // anonymous question is a message all the same.
         (AskQuestion, Friend | FriendOfFriend) => Allow,
         (AskQuestion, MetInPerson | Follower | Stranger) => {
+            if adult_toward_minor {
+                Deny
+            } else {
+                Allow
+            }
+        }
+
+        // A mention notifies: an unknown adult naming a minor is a message
+        // to them, whatever the conversation it is in.
+        (Mention, Friend | FriendOfFriend) => Allow,
+        (Mention, MetInPerson | Follower | Stranger) => {
             if adult_toward_minor {
                 Deny
             } else {
@@ -571,9 +587,14 @@ mod tests {
     fn minors_find_and_ask_minors_and_adults_go_through_friends_of_friends() {
         for actor in MINORS {
             for target in MINORS {
-                for action in
-                    [Action::Find, Action::Suggest, Action::FriendRequest, Action::DirectMessage, Action::AskQuestion]
-                {
+                for action in [
+                    Action::Find,
+                    Action::Suggest,
+                    Action::FriendRequest,
+                    Action::DirectMessage,
+                    Action::AskQuestion,
+                    Action::Mention,
+                ] {
                     assert!(allowed(action, Relationship::Stranger, actor, target), "{action:?}");
                 }
             }
@@ -582,6 +603,7 @@ mod tests {
             assert!(allowed(Action::FriendRequest, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(allowed(Action::Find, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(allowed(Action::AskQuestion, Relationship::FriendOfFriend, AgeBand::Adult, target));
+            assert!(allowed(Action::Mention, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(!allowed(Action::MatchContacts, Relationship::FriendOfFriend, AgeBand::Adult, target));
         }
     }

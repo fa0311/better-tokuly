@@ -420,11 +420,16 @@ async fn resolve_mentions(core: &Core, owner: &Viewer, handles: &[String]) -> Ap
     .bind(handles)
     .fetch_all(&core.db)
     .await?;
+    // Who may be named is the reach policy's: the others stay plain text.
+    let ids: Vec<Uuid> = found.iter().map(|(id, _)| *id).collect();
+    let reachable =
+        tokuly_social::reach::may_many(core, owner.user_id, &ids, tokuly_social::reach::Action::Mention).await?;
     Ok(handles
         .iter()
         .filter_map(|handle| {
             let (user_id, _) = found.iter().find(|(_, stored)| stored.eq_ignore_ascii_case(handle))?;
-            (!owner.hides(*user_id)).then(|| StoredMention { user_id: *user_id, handle: handle.clone() })
+            (!owner.hides(*user_id) && (owner.is(*user_id) || reachable.contains(user_id)))
+                .then(|| StoredMention { user_id: *user_id, handle: handle.clone() })
         })
         .collect())
 }

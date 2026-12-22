@@ -44,6 +44,7 @@ Every feature, in every app and every domain, follows these.
   | Added by QR code, invite link, bump, nearby (in person) | always (strangers nearby or bumping: minors meet minors only) | same |
   | Found by search and friend suggestions; friend requests, direct messages, direct notes, calls | from any minor, within their own settings; from adults only as friends of friends | same |
   | Address-book matching, follow suggestions | minors only | same |
+  | Mentions in notes, shorts and comments | from any minor; from adults only as friends or friends of friends (otherwise the `@handle` stays plain text and nobody is told, a reply in the minor's own thread included) | same |
   | Question box open to everyone | any minor; adults only as friends or friends of friends (to other adults it reads as closed): an anonymous question is a message all the same | same |
   | Locked account | by default (can turn off) | not by default |
   | Notes | for followers at most (a public note is posted for followers, so never listed in timelines, search, trends or recommendations) | for followers by default; may post publicly and be listed |
@@ -53,7 +54,7 @@ Every feature, in every app and every domain, follows these.
   | Other servers and apps | no federation and no posts from other servers; a friend cannot hand them to a mini app | same |
   | Other | by default, push previews name the sender only and AI does not use their messages; the birth year is never shown to everyone | same |
 
-  The bands decide nothing else: following, mentions, comments, audio rooms, study rooms and
+  The bands decide nothing else: following, comments, audio rooms, study rooms and
   communities follow their own audiences, the locked account and blocks, the same for every age.
 
   Defaults are decided from the age on the day the birthdate is given and stored, never recomputed: turning 16 or 18

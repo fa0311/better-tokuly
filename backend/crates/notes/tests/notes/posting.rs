@@ -530,6 +530,44 @@ async fn mentions_are_resolved_stored_and_notified_to_people_who_may_see_the_not
 }
 
 #[tokio::test]
+async fn an_unknown_adult_s_mention_of_a_minor_stays_plain_text() {
+    let ctx = start().await;
+    let (minor, classmate, adult, bridge, fof) = (
+        ctx.member("minor").await,
+        ctx.member("classmate").await,
+        ctx.member("adult").await,
+        ctx.member("bridge").await,
+        ctx.member("fof").await,
+    );
+    for user in [&minor, &classmate] {
+        sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
+            .bind(user.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    ctx.befriend(&minor, &bridge).await;
+    ctx.befriend(&bridge, &fof).await;
+    let handles = |note: &Note| note.mentions.iter().map(|m| m.user_id.clone()).collect::<Vec<_>>();
+
+    // An adult stranger: no mention, nobody told.
+    let note = ctx.post(&adult, &format!("@{} こんにちは", minor.handle)).await;
+    assert!(handles(&note).is_empty());
+    // A reply in the minor's own conversation is no exception.
+    let own = ctx.post(&minor, "みんな見て！").await;
+    let reply = ctx.reply(&adult, &own, &format!("@{} いいね", minor.handle)).await;
+    assert!(handles(&reply).is_empty());
+    assert!(ctx.notifications_for(minor.id, "notes.mention").await.is_empty());
+
+    // Another minor, and an adult who is a friend of a friend, may name them.
+    let note = ctx.post(&classmate, &format!("@{} 明日ね", minor.handle)).await;
+    assert_eq!(handles(&note), vec![minor.id.to_string()]);
+    let note = ctx.post(&fof, &format!("@{} はじめまして", minor.handle)).await;
+    assert_eq!(handles(&note), vec![minor.id.to_string()]);
+    assert_eq!(ctx.notifications_for(minor.id, "notes.mention").await.len(), 2);
+}
+
+#[tokio::test]
 async fn retried_posts_with_the_same_key_create_one_note() {
     let ctx = start().await;
     let alice = ctx.member("alice").await;

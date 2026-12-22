@@ -221,7 +221,11 @@ async fn an_unknown_adult_finds_a_minor_s_open_box_closed() {
     assert!(seen.open && seen.can_ask && seen.anonymous_available);
 
     // An account without a birthdate is protected the same way.
-    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1").bind(minor.id).execute(&ctx.app.core.db).await.unwrap();
+    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
+        .bind(minor.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     assert!(!get_box(&ctx, Some(&adult), &minor.handle).await.unwrap().open);
 }
 
