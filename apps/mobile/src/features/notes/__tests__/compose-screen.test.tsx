@@ -12,7 +12,7 @@ import { ComposeScreen } from "../compose-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 const mockNavigation = { setOptions: jest.fn(), dispatch: jest.fn() };
-let mockLeaveGuard: ((options: { data: { action: unknown } }) => void) | undefined;
+let mockLeaveGuard: ((options: { repeat(): void }) => void) | undefined;
 jest.mock("expo-router", () => ({
   router: { back: jest.fn(), push: jest.fn() },
   useNavigation: () => mockNavigation,
@@ -391,7 +391,7 @@ describe("ComposeScreen", () => {
     await open(<ComposeScreen />);
     await fireEvent.changeText(await screen.findByTestId("note-text"), "あとで書く");
     expect(mockLeaveGuard).toBeDefined();
-    await act(async () => mockLeaveGuard?.({ data: { action: { type: "GO_BACK" } } }));
+    await act(async () => mockLeaveGuard?.({ repeat: jest.fn() }));
     await fireEvent.press(await screen.findByTestId("sheet-draft"));
     await waitFor(() =>
       expect(alice.calls).toContainEqual({
@@ -403,6 +403,18 @@ describe("ComposeScreen", () => {
       }),
     );
     expect(router.back).toHaveBeenCalledTimes(1);
+    expect(mockLeaveGuard).toBeUndefined();
+  });
+
+  it("leaves when what was written is thrown away", async () => {
+    jest.mocked(api).mockReturnValue(account().object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "やっぱりやめる");
+    const repeat = jest.fn();
+    await act(async () => mockLeaveGuard?.({ repeat }));
+    expect(repeat).not.toHaveBeenCalled();
+    await fireEvent.press(await screen.findByTestId("sheet-discard"));
+    expect(repeat).toHaveBeenCalledTimes(1);
     expect(mockLeaveGuard).toBeUndefined();
   });
 
