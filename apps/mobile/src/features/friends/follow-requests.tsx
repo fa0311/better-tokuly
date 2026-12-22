@@ -18,7 +18,6 @@ import { LoadMore } from "#/components/load-more";
 import { LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { followClient } from "./data";
@@ -213,7 +212,7 @@ export function FollowRequestsScreen() {
               testID="follow-settings"
               label={t("settings.title")}
               icon={<Settings size={22} color={colors.ink} />}
-              onPress={() => router.push(webScreenHref("/settings/follows"))}
+              onPress={() => router.push("/settings/follows")}
             />
           ),
         }}

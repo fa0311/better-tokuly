@@ -435,6 +435,7 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w) => ({ key: w.questBadge }),
     }),
     "(app)/quest/ranking.tsx": member("_app/quest.ranking.tsx"),
+    "(app)/quest/settings.tsx": owner("_app/quest.settings.tsx"),
     "(app)/quest/showcase.tsx": owner("_app/quest.showcase.tsx"),
     "(app)/quest/xp.tsx": owner("_app/quest.xp.tsx"),
     "(app)/quest/u/[handle].tsx": member("_app/quest.u.$handle.tsx", {
@@ -534,6 +535,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/settings/totp.tsx": owner(undefined, { secure: true }),
     "(app)/settings/privacy.tsx": owner("_app/settings.privacy.index.tsx"),
     "(app)/settings/blocked.tsx": owner("_app/settings.privacy.blocked.tsx"),
+    "(app)/settings/follows.tsx": owner("_app/settings.follows.tsx"),
     "(app)/settings/chat-ai.tsx": owner("_app/settings.chat-ai.tsx"),
     "(app)/settings/comments.tsx": owner("_app/settings.comments.tsx"),
     "(app)/settings/appearance.tsx": owner("_app/settings.appearance.index.tsx"),

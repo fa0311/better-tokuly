@@ -419,7 +419,6 @@ export default {
   },
   quest: {
     coins: "もってるコイン",
-    onWeb: "Webでひらく",
     badgesHint: "{{count}}こゲット！",
   },
   stamps: {
