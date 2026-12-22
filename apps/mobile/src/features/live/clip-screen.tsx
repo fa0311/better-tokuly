@@ -25,6 +25,7 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
+import { type Account, currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
@@ -141,10 +142,13 @@ function ClipView({ clip }: { clip: live.Clip }) {
   const [busy, setBusy] = useState(false);
 
   /** A write as the account that pressed; `undefined` when another account is in use by then. */
-  const write = async <T,>(send: () => Promise<T>): Promise<T | undefined> => {
+  const write = async <T,>(
+    send: () => Promise<T>,
+    owner: Account | null = currentAccount(),
+  ): Promise<T | undefined> => {
     setBusy(true);
     try {
-      return await asAccount(send);
+      return await asAccount(send, owner);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "live" }));
       return undefined;
@@ -164,6 +168,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
     toast.success(t("clip.renamed"));
   };
   const remove = async () => {
+    const owner = currentAccount();
     const yes = await confirm({
       title: t("clip.deleteTitle"),
       description: t("clip.deleteBody"),
@@ -171,7 +176,8 @@ function ClipView({ clip }: { clip: live.Clip }) {
       danger: true,
     });
     if (!yes) return;
-    if ((await write(() => clipClient().deleteClip({ clipId: clip.id }))) === undefined) return;
+    const done = await write(() => clipClient().deleteClip({ clipId: clip.id }), owner);
+    if (!done) return;
     void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
     toast.success(t("clip.deleted"));
     router.back();

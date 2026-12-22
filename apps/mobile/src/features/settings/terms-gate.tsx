@@ -36,11 +36,12 @@ function TermsPrompt() {
   const [error, setError] = useState<string | null>(null);
 
   async function agree() {
+    const account = api();
     setBusy(true);
     setError(null);
     try {
-      const response = await api().service(identity.AccountService).agreeToTerms({});
-      if (response.me) api().session.updateMe(response.me);
+      const response = await account.service(identity.AccountService).agreeToTerms({});
+      if (response.me) account.session.updateMe(response.me);
     } catch (e) {
       setError(errorMessage(e, { namespace: "settings" }));
       setBusy(false);

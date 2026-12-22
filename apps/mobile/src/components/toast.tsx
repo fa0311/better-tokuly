@@ -1,4 +1,6 @@
-import { Toaster as SonnerToaster, toast } from "sonner-native";
+import { Platform } from "react-native";
+import { Toaster as SonnerToaster, toast as sonner } from "sonner-native";
+import { sayInSheet } from "#/components/sheet-error";
 import { sticker, useTheme } from "#/lib/theme";
 
 /**
@@ -6,8 +8,19 @@ import { sticker, useTheme } from "#/lib/theme";
  * `sonner`, through `sonner-native`, under the same calls). `toast(message)` informs,
  * `toast.success` confirms what the person did, `toast.error` says what went wrong
  * (`errorMessage(error)`). A toast never asks anything: a question is a `confirm()`.
+ *
+ * Android draws an open sheet over the toasts, so there an error is said in the sheet as well.
  */
-export { toast };
+export const toast: typeof sonner = Platform.OS === "android" ? withSheets(sonner) : sonner;
+
+function withSheets(plain: typeof sonner): typeof sonner {
+  const error: typeof sonner.error = (title, options) => {
+    if (typeof title === "string") sayInSheet(title);
+    return plain.error(title, options);
+  };
+  const said = ((...args: Parameters<typeof sonner>) => plain(...args)) as typeof sonner;
+  return Object.assign(said, plain, { error });
+}
 
 /**
  * Where toasts are drawn: once, in the root layout. On top of the screen, clear of the status

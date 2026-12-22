@@ -1,8 +1,8 @@
 import { onlineManager } from "@tanstack/react-query";
-import { Code, ConnectError, media } from "@tokuly/api";
+import { Code, ConnectError, common, create, media } from "@tokuly/api";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { testQueryClient } from "#/testing/query";
-import { clearOutbox, resendWaiting, send, useOutbox } from "../outbox";
+import { clearOutbox, discard, previewMessage, resendWaiting, send, useOutbox } from "../outbox";
 
 const mockSend = jest.fn(async (_request: Record<string, unknown>) => ({}));
 const mockOtherSend = jest.fn(async (_request: Record<string, unknown>) => ({}));
@@ -148,6 +148,39 @@ describe("a message that got no answer", () => {
       text: "トンネルの中！",
     });
     expect(useOutbox.getState().items.c1?.[0]).toMatchObject({ status: "sending", waiting: false });
+  });
+
+  it("shows as waiting, and is not sent any more once it is taken back", async () => {
+    const queryClient = testQueryClient();
+    onlineManager.setOnline(false);
+    mockSend.mockRejectedValueOnce(new TypeError("Network request failed"));
+    send(queryClient, "c1", { text: "やっぱりなし" });
+    await settled();
+    const [item] = useOutbox.getState().items.c1 ?? [];
+    if (!item) throw new Error("not in the outbox");
+    expect(previewMessage(item, create(common.UserSummarySchema, {})).state).toEqual({
+      status: "waiting",
+    });
+    discard(item);
+    onlineManager.setOnline(true);
+    resendWaiting(queryClient);
+    await settled();
+    expect(mockSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not sent once another account is in use, not even through its own session", async () => {
+    const queryClient = testQueryClient();
+    onlineManager.setOnline(false);
+    mockSend.mockRejectedValueOnce(new TypeError("Network request failed"));
+    send(queryClient, "c1", { text: "ないしょ" });
+    await settled();
+    mockActive = false;
+    onlineManager.setOnline(true);
+    resendWaiting(queryClient);
+    await settled();
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(mockOtherSend).not.toHaveBeenCalled();
+    expect(useOutbox.getState().items.c1).toEqual([]);
   });
 
   it("waits for the person when the server refused it", async () => {

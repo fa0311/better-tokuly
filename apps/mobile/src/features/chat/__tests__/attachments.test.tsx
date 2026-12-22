@@ -64,7 +64,7 @@ async function show(message: Record<string, unknown>) {
           group={false}
           onLongPress={() => {}}
           onReact={() => {}}
-          onRetry={() => {}}
+          onUnsent={() => {}}
         />
       </QueryClientProvider>
     </SafeAreaProvider>,

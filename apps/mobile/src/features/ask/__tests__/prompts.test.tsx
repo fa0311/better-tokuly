@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
+import { leavesAfterSending } from "#/testing/session";
 import { NewPromptScreen } from "../new-prompt-screen";
 import { PromptScreen } from "../prompt-screen";
 import { PromptsScreen } from "../prompts-screen";
@@ -81,12 +82,10 @@ function promptsOf() {
 
 /** Signed in as one account; `switchAfter` makes another take over once a write was sent. */
 function signedIn({ switchAfter = false } = {}) {
-  let switched = false;
-  jest.mocked(currentAccount).mockImplementation(() => {
-    if (switchAfter) switched = true;
-    return { sessionId: "s", userId: "me", api: jest.mocked(api)() } as never;
-  });
-  jest.mocked(isActive).mockImplementation(() => !switched);
+  jest
+    .mocked(currentAccount)
+    .mockImplementation(() => ({ sessionId: "s", userId: "me", api: jest.mocked(api)() }) as never);
+  jest.mocked(isActive).mockImplementation(switchAfter ? leavesAfterSending() : () => true);
 }
 
 function show(children: ReactNode, queryClient = testQueryClient()) {

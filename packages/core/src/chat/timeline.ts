@@ -163,7 +163,8 @@ export function withReaction(
 
 /** Local sending state of a message that is not on the server yet. */
 export interface PendingState {
-  status: "sending" | "failed";
+  /** `waiting`: it got no answer, and goes out by itself when it can. */
+  status: "sending" | "waiting" | "failed";
   /** 0..1 while attachments upload. */
   progress?: number;
   /** Why it failed, ready to show. */

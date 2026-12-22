@@ -4,6 +4,7 @@ import { create, identity, social } from "@tokuly/api";
 import { contactsKey } from "@tokuly/core/friends";
 import { Share } from "react-native";
 import { answerConfirm, pendingConfirms, resetConfirms } from "#/components/confirm";
+import { currentAccount } from "#/features/session/account";
 import { testQueryClient } from "#/testing/query";
 import {
   forgetContactsOwed,
@@ -210,7 +211,7 @@ describe("an account that takes over while the address book is read", () => {
       mockActive = "other";
       return mockEmails;
     });
-    await expect(searchContacts()).resolves.toBeUndefined();
+    await expect(searchContacts(currentAccount())).resolves.toBeUndefined();
     expect(mockSent).toEqual([]);
   });
 
@@ -219,7 +220,7 @@ describe("an account that takes over while the address book is read", () => {
     mockBeforeAnswer = () => {
       mockActive = "other";
     };
-    await expect(searchContacts()).resolves.toBeUndefined();
+    await expect(searchContacts(currentAccount())).resolves.toBeUndefined();
     expect(mockSent.map((sent) => sent.as)).toEqual(["me"]);
   });
 });

@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { retryDelay, shouldRetry } from "@tokuly/core/query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { pageOwner, retryDelay, shouldRetry, WriteClient } from "@tokuly/core/query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
@@ -14,7 +14,13 @@ style.textContent = themeCss();
 document.head.append(style);
 followSystemTheme(document.documentElement);
 
-const queryClient = new QueryClient({
+/** Whose the window is. A session the server ended can be followed by another account's without a reload. */
+function accountNow(): string | null | undefined {
+  const { state } = api.session;
+  if (state.status === "signedIn") return state.me.user?.id;
+  return state.status === "signedOut" ? null : undefined;
+}
+const queryClient = new WriteClient(() => pageOwner(accountNow), {
   defaultOptions: { queries: { retry: shouldRetry, retryDelay, refetchOnWindowFocus: false } },
 });
 

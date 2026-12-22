@@ -169,6 +169,7 @@ export async function refreshAccess(): Promise<void> {
 export async function turnOn(): Promise<void> {
   const { userId } = useSharing.getState();
   if (!userId) return;
+  const account = api();
   // The sharing card that called this is our explanation: the system's prompt comes from its tap.
   await requestPermission("location");
   const access = await readLocationAccess();
@@ -179,9 +180,11 @@ export async function turnOn(): Promise<void> {
   // Sharing again: a stop the server never heard of is void, and one on its way is not told again.
   await setStopOwed(userId, null);
   await setChoice(userId, "on");
-  // The yes is the consent a minor's account waits for: friends see them from now on.
+  // The yes is the consent a minor's account waits for: friends see them from now on. It is said
+  // as the account that was asked, never as one that took over while the prompt was open.
+  if (api() !== account) return;
   try {
-    await liftSharingDefault(api().service(geo.LocationService));
+    await liftSharingDefault(account.service(geo.LocationService));
   } catch (error) {
     toast.error(errorMessage(error, { namespace: "map" }));
   }
@@ -431,19 +434,20 @@ export function useOwnLocationSharing(): void {
     };
   }, [myId]);
 
+  // Only once this account's own choice was read: right after a switch the store still holds
+  // the previous account's yes for a render, and nothing may start, or be told, on it for the new one.
+  const decided = useSharing((state) => (state.loaded ? state.userId : null)) === myId;
+
   // The permission taken away while sharing is a stop: the server is told.
   const granted = access !== null && access.foreground === "granted" && access.servicesEnabled;
   const revoked = access !== null && !granted;
   useEffect(() => {
-    if (!myId || choice !== "on" || !revoked) return;
+    if (!myId || !decided || choice !== "on" || !revoked) return;
     useLocations.getState().setOwn(null);
     void stopBackground();
     void tellServerStopped(myId, api());
-  }, [myId, choice, revoked]);
+  }, [myId, decided, choice, revoked]);
 
-  // Only once this account's own choice was read: right after a switch the store still holds
-  // the previous account's yes for a render, and nothing may start on it for the new one.
-  const decided = useSharing((state) => (state.loaded ? state.userId : null)) === myId;
   const leaving = useSharing((state) => state.leaving);
   const active = decided && Boolean(myId) && choice === "on" && granted && !leaving;
   // Sharing again (the account left while sharing and is back, the permission returned): a stop

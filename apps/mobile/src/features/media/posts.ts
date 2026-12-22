@@ -451,8 +451,11 @@ export function resumeInterrupted(): void {
  * deletes their unused uploads by itself.
  */
 export async function resumePosts(onDevice: ReadonlySet<string>): Promise<void> {
-  if (usePosts.getState().posts.length === 0)
-    usePosts.setState({ posts: await readQueue(StoredPost) });
+  if (usePosts.getState().posts.length === 0) {
+    const stored = await readQueue(StoredPost);
+    // Unless one was started, or the queue was picked up, while the file was read.
+    usePosts.setState((state) => (state.posts.length === 0 ? { posts: stored } : state));
+  }
   const { posts } = usePosts.getState();
   const kept = posts.filter((post) => onDevice.has(post.sessionId) && post.status !== "done");
   if (kept.length !== posts.length) {

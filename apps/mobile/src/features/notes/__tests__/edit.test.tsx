@@ -6,14 +6,15 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { leavesAfterSending } from "#/testing/session";
 import { EditNoteSheet, HistorySheet } from "../edit-sheet";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
-let mockActive = true;
+let mockActive = () => true;
 jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({ userId: "me" }),
-  isActive: () => mockActive,
+  isActive: () => mockActive(),
 }));
 
 const note = create(notes.NoteSchema, {
@@ -54,7 +55,7 @@ function show(children: ReactNode) {
   );
 }
 afterEach(() => {
-  mockActive = true;
+  mockActive = () => true;
   jest.clearAllMocks();
   jest.restoreAllMocks();
 });
@@ -81,7 +82,7 @@ describe("editing a note", () => {
     const onClose = jest.fn();
     await show(<EditNoteSheet note={note} onClose={onClose} />);
     await fireEvent.changeText(screen.getByTestId("note-edit-text"), "おはよう！");
-    mockActive = false;
+    mockActive = leavesAfterSending();
     await fireEvent.press(screen.getByTestId("note-edit-save"));
     await waitFor(() => expect(sent).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));

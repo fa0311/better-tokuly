@@ -47,12 +47,11 @@ function VerifyEmail({ me }: { me: identity.Me }) {
 
   // A refresh brings the account as the server sees it now: the gate lets it in by itself.
   async function check() {
+    const { session } = api();
     setChecking(true);
-    await api()
-      .session.refresh()
-      .catch(() => false);
+    await session.refresh().catch(() => false);
     setChecking(false);
-    const now = api().session.state;
+    const now = session.state;
     if (now.status === "signedIn" && now.me.emailVerificationRequired)
       toast(t("verifyEmail.notYet"));
   }

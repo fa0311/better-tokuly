@@ -202,6 +202,13 @@ an icon, a description or a third choice.
   says so under the rows with another try (the app's `LoadMore`, given the query); a re-read that failed leaves
   the rows and says so once, quietly (the app: one toast from the query cache, `lib/query.ts`).
 
+- **A write made without a network fails at once and says "You're offline"** (`errorMessage` knows), where its
+  other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
+  taken back (`apps/mobile/README.md`, "What waits for the network").
+- Android draws an open sheet over the toasts: there `toast.error` is said in the sheet too (the app's
+  `components/sheet-error.tsx`), so a screen need not know. A form in a sheet still puts what it can answer
+  above its button.
+
 Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app
 never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 

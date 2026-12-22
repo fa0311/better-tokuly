@@ -1,6 +1,7 @@
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, community, create } from "@tokuly/api";
+import type { Ownership } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pendingConfirms } from "#/components/confirm";
@@ -64,7 +65,7 @@ function server(methods: Record<string, unknown> = {}, permissions = EVERYTHING)
   return service;
 }
 
-const show = (section?: string) =>
+const show = (section?: string, owner?: () => Ownership) =>
   render(
     <SafeAreaProvider
       initialMetrics={{
@@ -73,7 +74,7 @@ const show = (section?: string) =>
       }}
     >
       <QueryClientProvider
-        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } }, owner)}
       >
         {section ? (
           <ManageSectionScreen handle="neko" section={section} />
@@ -209,18 +210,19 @@ describe("the staff's pages of a community", () => {
       }),
       revokeInvite,
     });
-    await show("invites");
+    // The page's client is this account's alone, as in the app: whose the page is stays so.
+    let here = true;
+    await show("invites", () => ({ maySend: () => here, mayHear: () => here }));
     const revoke = await screen.findByTestId("invite-revoke");
     await fireEvent.press(revoke);
     await fireEvent.press(revoke);
     expect(pendingConfirms()).toHaveLength(1);
     // Another account took over while the question stood there.
-    const asked = currentAccount();
-    jest.mocked(isActive).mockImplementation((account) => account !== asked);
-    jest.mocked(currentAccount).mockReturnValue({ api: asked?.api } as never);
+    here = false;
     await answerNextConfirm(true);
     await act(async () => {});
     expect(revokeInvite).not.toHaveBeenCalled();
+    here = true;
     await fireEvent.press(revoke);
     await answerNextConfirm(true);
     await waitFor(() => expect(revokeInvite).toHaveBeenCalledWith({ inviteId: "i1" }));

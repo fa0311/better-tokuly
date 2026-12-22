@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { leavesAfterSending } from "#/testing/session";
 import { useLive } from "../live";
 import { send } from "../outbox";
 import {
@@ -22,7 +23,7 @@ const mockPov = {
   cancelPov: jest.fn(),
   savePov: jest.fn(),
 };
-let mockActive = true;
+let mockActive = () => true;
 let mockAdded: ((media: unknown[]) => void) | undefined;
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -33,7 +34,7 @@ jest.mock("../data", () => ({
 }));
 jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({ sessionId: "main", userId: "me" }),
-  isActive: () => mockActive,
+  isActive: () => mockActive(),
 }));
 // The camera and the library are the shared add-media's: here they hand over what the test says.
 jest.mock("#/features/media/add-media", () => ({
@@ -86,7 +87,7 @@ function show(children: ReactNode, writable = true, group = false) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockActive = true;
+  mockActive = () => true;
   useLive.getState().reset();
 });
 
@@ -137,7 +138,7 @@ describe("asking for a POV", () => {
         onSent={jest.fn()}
       />,
     );
-    mockActive = false;
+    mockActive = leavesAfterSending();
     await fireEvent.press(screen.getByTestId("pov-request-send"));
     await waitFor(() => expect(mockPov.requestPov).toHaveBeenCalled());
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));

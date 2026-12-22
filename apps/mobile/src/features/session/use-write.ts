@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { type ConfirmOptions, confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { type Account, currentAccount } from "./account";
+import type { Account } from "./account";
 import { asAccount } from "./as-account";
 
 export interface WriteOptions<Asked, Answer> {
@@ -23,9 +23,9 @@ export interface WriteOptions<Asked, Answer> {
 }
 
 /**
- * One kind of change, as the account that tapped. It is sent now or refused: offline it fails and
- * says so, since a dismissal or a ban lifted that waits for the network would be sent whenever it
- * is back.
+ * One kind of change: a write like every other (sent now or refused, as the account that tapped:
+ * `WriteClient`, README "Writes"), with what screens of many writes share: one after another, one
+ * at a time, a question first, a refusal said in a toast.
  */
 export function useWrite<Asked, Answer>({
   scope,
@@ -44,38 +44,35 @@ export function useWrite<Asked, Answer>({
   const asking = useRef(false);
   const { mutate, isPending, variables, error, reset } = useMutation({
     scope: { id: scope },
-    networkMode: "always",
     gcTime: forget ? 0 : undefined,
-    mutationFn: ({ asked, owner }: { asked: Asked; owner: Account | null }) =>
-      asAccount((account) => send(account, asked), owner),
-    onSuccess: (answer, { asked }) => {
+    mutationFn: (asked: Asked) => asAccount((account) => send(account, asked)),
+    onSuccess: (answer, asked) => {
       if (answer !== undefined) done(answer as Exclude<Answer, undefined>, asked);
     },
-    onError: (refused, { asked }) => failed(refused, asked),
+    onError: (refused, asked) => failed(refused, asked),
     onSettled: () => {
       sending.current = false;
     },
   });
-  const write = (asked: Asked, owner = currentAccount()) => {
+  const write = (asked: Asked) => {
     if (once && sending.current) return;
     sending.current = true;
-    mutate({ asked, owner });
+    mutate(asked);
   };
   return {
-    write: (asked: Asked) => write(asked),
-    /** Writes once the person said yes, as the account that was asked, whoever answers. */
+    write,
+    /** Writes once the person said yes, as the account that was asked: nothing once it has left. */
     ask: (question: Omit<ConfirmOptions, "onConfirm" | "onCancel">, asked: Asked) => {
       if (asking.current || (once && sending.current)) return;
       asking.current = true;
-      const owner = currentAccount();
       void confirm(question).then((yes) => {
         asking.current = false;
-        if (yes) write(asked, owner);
+        if (yes) write(asked);
       });
     },
     isPending,
     /** What is being written now. */
-    asked: isPending ? variables.asked : undefined,
+    asked: isPending ? variables : undefined,
     error,
     /** Forgets the last failure (a form opened again). */
     reset,

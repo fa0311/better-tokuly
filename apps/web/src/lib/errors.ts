@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import * as errors from "@tokuly/core/errors";
 import i18n from "#/lib/i18n";
 import { noticeRefusal } from "#/stores/guest-prompt";
@@ -12,7 +13,7 @@ export type { ErrorMessageOptions } from "@tokuly/core/errors";
  */
 export function errorMessage(error: unknown, options: errors.ErrorMessageOptions = {}): string {
   noticeRefusal(error);
-  return errors.errorMessage(i18n, error, options);
+  return errors.errorMessage(i18n, error, { offline: !onlineManager.isOnline(), ...options });
 }
 
 /** The text for a reason that came without an error (`@tokuly/core/errors`); undefined if unknown. */

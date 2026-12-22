@@ -18,9 +18,10 @@ is its own duty:
   make every request of that piece of work with it, and ask `isActive(account)` or
   `ensureActive(account)` after each await. State in secure storage is kept per user or session
   ID, never "the current one".
-- **Writes go through `asAccount`** (`features/session/as-account.ts`): the answer, or the
-  refusal, of a write belongs to the account that sent it, and once another has taken over it is
-  dropped instead of applied to the next account. Every mutation has a test that switches
+- **A write belongs to the account that tapped**, by default: the query client binds every mutation to it
+  ([`apps/mobile/README.md`](../../apps/mobile/README.md#writes)), and `asAccount`
+  (`features/session/as-account.ts`) does for a write without one. Once another account has taken over it is not
+  sent, and its answer or refusal is dropped instead of applied to the next account. Every mutation has a test that switches
   accounts mid-request.
 - **Leave in `lifecycle.ts`.** `beforeLeave(account)` runs while the leaving account's session
   still works: stop sending, wait for what is in flight, tell the server. A hook has three

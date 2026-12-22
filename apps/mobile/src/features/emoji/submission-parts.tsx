@@ -9,6 +9,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
+import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -64,6 +65,7 @@ export function OwnerActions({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const withdraw = async () => {
+    const owner = currentAccount();
     const yes = await confirm({
       title: t("submissions.withdrawTitle", { code: shortcode(name) }),
       description: t("submissions.withdrawBody"),
@@ -73,8 +75,10 @@ export function OwnerActions({
     if (!yes) return;
     setBusy(true);
     try {
-      const done = await asAccount((account) =>
-        account.api.service(emoji.EmojiSubmissionService).withdrawSubmission({ emojiId }),
+      const done = await asAccount(
+        (account) =>
+          account.api.service(emoji.EmojiSubmissionService).withdrawSubmission({ emojiId }),
+        owner,
       );
       if (!done) return;
       toast(t("submissions.withdrawn"));

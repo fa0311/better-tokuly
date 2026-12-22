@@ -46,7 +46,7 @@ async function show(text = "") {
           group={false}
           onLongPress={() => {}}
           onReact={() => {}}
-          onRetry={() => {}}
+          onUnsent={() => {}}
         />
       </QueryClientProvider>
     </SafeAreaProvider>,

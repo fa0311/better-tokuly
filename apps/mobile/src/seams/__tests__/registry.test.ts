@@ -25,6 +25,7 @@ describe("the seam registries", () => {
       "media",
       "notifications",
       "school",
+      "session",
       "share",
       "spaces",
       "video",

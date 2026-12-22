@@ -1,4 +1,5 @@
 import { media } from "@tokuly/api";
+import { NetworkError, TransferError } from "@tokuly/core/errors";
 import * as uploads from "@tokuly/core/media";
 import { api } from "./api";
 import { SERVER_URL } from "./config";
@@ -23,8 +24,8 @@ function put(
     request.onload = () =>
       request.status >= 200 && request.status < 300
         ? resolve()
-        : reject(new Error(`upload failed (${request.status})`));
-    request.onerror = () => reject(new Error("upload failed (network)"));
+        : reject(new TransferError(request.status));
+    request.onerror = () => reject(new NetworkError("upload failed (network)"));
     request.send(body);
   });
 }

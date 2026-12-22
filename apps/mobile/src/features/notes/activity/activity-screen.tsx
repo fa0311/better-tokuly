@@ -28,6 +28,7 @@ import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { ReportsList } from "#/features/engagement/reports-list";
 import { openPath } from "#/features/history/open";
+import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -150,6 +151,7 @@ function MyLog() {
   const kinds = filterKinds(useActivityPreferences().data);
 
   const remove = async (activity: feed.Activity) => {
+    const owner = currentAccount();
     const yes = await confirm({
       title: t("activity.deleteTitle"),
       description: `${t("activity.deleteBody")}\n\n${activity.summary}`,
@@ -158,8 +160,9 @@ function MyLog() {
     });
     if (!yes) return;
     try {
-      const done = await asAccount(() =>
-        activityClient().deleteActivity({ activityId: activity.id }),
+      const done = await asAccount(
+        () => activityClient().deleteActivity({ activityId: activity.id }),
+        owner,
       );
       if (!done) return;
       await Promise.all([

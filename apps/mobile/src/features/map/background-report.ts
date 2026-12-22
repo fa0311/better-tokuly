@@ -1,3 +1,4 @@
+import { geo } from "@tokuly/api";
 import {
   type LastReport,
   locationSample,
@@ -12,7 +13,6 @@ import {
   stopBackgroundUpdates,
 } from "#/platform/location";
 import { readSecure } from "#/platform/secure-storage";
-import { locationClient } from "./data";
 import { loadSequence, takeSequence } from "./sequence";
 import { BACKGROUND_OWNER_KEY, choiceKey, stoppedHere } from "./sharing";
 
@@ -33,7 +33,8 @@ async function reportInBackground(positions: OwnPosition[]): Promise<void> {
     await stopBackgroundUpdates();
     return;
   }
-  const session = api().session;
+  const account = api();
+  const { session } = account;
   // One refresh, not a restore: that would wait out a rate limit, longer than the OS lets this run.
   if (session.state.status !== "signedIn") await session.refresh();
   const state = session.state;
@@ -48,15 +49,16 @@ async function reportInBackground(positions: OwnPosition[]): Promise<void> {
   last = { at: Date.now(), position: newest };
   const battery = await readBattery();
   await loadSequence(owner);
-  // Back on screen, or stopped there meanwhile: the foreground decides now.
-  if (AppState.currentState === "active" || stoppedHere(owner)) return;
+  // Back on screen, or stopped there meanwhile: the foreground decides now. Nor is anything sent for
+  // an account that left while the battery was read: the server was told that it stopped.
+  if (AppState.currentState === "active" || stoppedHere(owner) || api() !== account) return;
   const sample = locationSample(newest, {
     ...battery,
     foreground: false,
     sequence: takeSequence(owner),
   });
   try {
-    await locationClient().reportLocations({ samples: [sample] });
+    await account.service(geo.LocationService).reportLocations({ samples: [sample] });
   } catch {
     // The next fix supersedes this one.
   }

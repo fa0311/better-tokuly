@@ -11,15 +11,8 @@ import { nameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { type Account, currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
-
-interface Asked {
-  durationSeconds: number;
-  reason: string;
-  deleteMessages: boolean;
-}
 
 /**
  * Times a person out of a channel's chats, or bans them for good. For the streamer and the
@@ -40,20 +33,14 @@ export function RestrictSheet({
   const [reason, setReason] = useState("");
   const [deleteMessages, setDeleteMessages] = useState(false);
   const ban = seconds === 0;
-  const mutationKey = [...liveKeys.restrictions(channelId), user.id];
   const restrict = useMutation({
-    mutationKey,
-    // Offline it fails at once and says so: a ban never waits for the network to be sent later.
-    networkMode: "always",
-    mutationFn: ({ asked, owner }: { asked: Asked; owner: Account | null }) =>
-      asAccount(
-        (account) =>
-          account.api
-            .service(live.LiveChatService)
-            .restrictChatUser({ channelId, userId: user.id, ...asked }),
-        owner,
+    mutationFn: (asked: { durationSeconds: number; reason: string; deleteMessages: boolean }) =>
+      asAccount((account) =>
+        account.api
+          .service(live.LiveChatService)
+          .restrictChatUser({ channelId, userId: user.id, ...asked }),
       ),
-    onSuccess: (answer, { asked }) => {
+    onSuccess: (answer, asked) => {
       onClose();
       if (!answer) return;
       toast.success(
@@ -64,14 +51,8 @@ export function RestrictSheet({
       void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
     },
   });
-  const send = () => {
-    // A second tap before the button shows it is busy.
-    if (queryClient.isMutating({ mutationKey }) > 0) return;
-    restrict.mutate({
-      asked: { durationSeconds: seconds, reason: reason.trim(), deleteMessages },
-      owner: currentAccount(),
-    });
-  };
+  const send = () =>
+    restrict.mutate({ durationSeconds: seconds, reason: reason.trim(), deleteMessages });
   return (
     <Sheet visible onClose={onClose} dismissible={!restrict.isPending} testID="restrict-sheet">
       <ScrollView

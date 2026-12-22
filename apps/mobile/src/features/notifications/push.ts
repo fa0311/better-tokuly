@@ -97,6 +97,8 @@ function register(userId: string): Promise<void> {
 }
 
 async function sendRegistration(userId: string): Promise<void> {
+  // This account's own client, taken before the first wait, as everywhere here.
+  const client = pushClient();
   try {
     const { platform: kind, token } = await devicePushToken();
     if (!stillFor(userId)) return;
@@ -109,7 +111,7 @@ async function sendRegistration(userId: string): Promise<void> {
         maxLength(notify.RegisterDeviceRequestSchema, "deviceName"),
       ),
     };
-    await pushClient().registerDevice({
+    await client.registerDevice({
       ...registration,
       token:
         kind === "ios"
@@ -119,7 +121,7 @@ async function sendRegistration(userId: string): Promise<void> {
     if (kind === "ios" && usePush.getState().voipAvailable) {
       const voipToken = await voipDeviceToken();
       if (voipToken && stillFor(userId)) {
-        await pushClient().registerDevice({
+        await client.registerDevice({
           ...registration,
           token: { case: "apnsVoip", value: { token: voipToken, sandbox: APNS_SANDBOX } },
         });
@@ -188,19 +190,19 @@ export async function enablePush(): Promise<void> {
 export async function disablePush(): Promise<void> {
   const { userId } = usePush.getState();
   if (!userId) return;
+  const client = pushClient();
   await setChoice(userId, "off");
-  await unregister();
+  await unregister(client);
 }
 
 /**
  * Takes this session's registrations off the server. Resolves to false when
  * the server could not be told: the token itself is thrown away then
  * (Android hands out a new one; iOS may keep the same, so the removal is
- * also owed, see `UNREGISTER_OWED_KEY`).
+ * also owed, see `UNREGISTER_OWED_KEY`). `client` is the session's own, taken
+ * before the caller's first wait: after one another account may be the active one.
  */
-async function unregister(): Promise<boolean> {
-  // The session's own client, taken now: after a wait another account may be the active one.
-  const client = pushClient();
+async function unregister(client: ReturnType<typeof pushClient>): Promise<boolean> {
   await registering;
   try {
     await client.unregisterDevice({ deviceId: "" });
@@ -230,9 +232,10 @@ async function setOwed(sessionId: string, isOwed: boolean): Promise<void> {
 
 /** Removes the registrations still owed: as the active session, or as a parked one. */
 async function settleOwed(activeSessionId: string): Promise<void> {
+  const client = pushClient();
   for (const sessionId of await owed()) {
     try {
-      if (sessionId === activeSessionId) await pushClient().unregisterDevice({ deviceId: "" });
+      if (sessionId === activeSessionId) await client.unregisterDevice({ deviceId: "" });
       // `null`: the device holds that account no more (signed out), and nothing can be done as it.
       else
         await asParked(sessionId, (account) =>
@@ -258,7 +261,7 @@ export async function leavePush(sessionId: string): Promise<void> {
   // removal always goes out, and the server takes it as done when there is none.
   // Owed until done: the leave hook may give up waiting (a registration hanging on the OS
   // for its token) while this goes on, and the account must not be left registered then.
-  const removal = unregister();
+  const removal = unregister(pushClient());
   await setOwed(sessionId, true);
   if (await removal) await setOwed(sessionId, false);
   await clearPresented().catch(() => {});

@@ -104,11 +104,12 @@ async function ringingState(
 ): Promise<{ rings: boolean; until: number }> {
   const byPush = { rings: true, until: untilByPush };
   try {
-    const session = api().session;
+    const account = api();
+    const { session } = account;
     if (session.state.status !== "signedIn") await session.refresh();
     const state = session.state;
     if (state.status !== "signedIn") return byPush;
-    const { call } = await callClient().getCall({ callId });
+    const { call } = await account.service(chat.CallService).getCall({ callId });
     if (!call) return { rings: false, until: 0 };
     const myId = state.me.user?.id ?? "";
     const rings =
@@ -149,11 +150,13 @@ export async function joinAnsweredCall(queryClient: QueryClient, callId: string)
  * (a restore would wait out a rate limit, longer than Android lets this run).
  */
 export async function declineOnCallScreen(callId: string): Promise<void> {
-  const session = api().session;
+  const account = api();
+  const { session } = account;
   if (session.state.status !== "signedIn") await session.refresh().catch(() => {});
   if (session.state.status !== "signedIn") return;
   // Ended or answered elsewhere in the meantime: nothing left to decline.
-  await callClient()
+  await account
+    .service(chat.CallService)
     .declineCall({ callId })
     .catch(() => {});
 }

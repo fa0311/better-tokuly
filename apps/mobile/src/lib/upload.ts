@@ -1,4 +1,5 @@
 import { type Api, media } from "@tokuly/api";
+import { LocalFileError, NetworkError, TransferError } from "@tokuly/core/errors";
 import * as uploads from "@tokuly/core/media";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
@@ -39,8 +40,8 @@ function put(
     request.onload = () =>
       request.status >= 200 && request.status < 300
         ? resolve()
-        : reject(new Error(`upload failed (${request.status})`));
-    request.onerror = () => reject(new Error("upload failed (network)"));
+        : reject(new TransferError(request.status));
+    request.onerror = () => reject(new NetworkError("upload failed (network)"));
     request.send(body);
   });
 }
@@ -52,7 +53,12 @@ function put(
  * half-finished upload is aborted.
  */
 export async function uploadFile(file: LocalFile, options: UploadOptions): Promise<media.Asset> {
-  const blob = await (await fetch(file.uri)).blob();
+  // A file that is gone fails as a request without an answer does, and would read as "offline".
+  const blob = await fetch(file.uri)
+    .then((read) => read.blob())
+    .catch((cause: unknown) => {
+      throw new LocalFileError(`cannot read ${file.name}`, { cause });
+    });
   return uploads.uploadBytes(
     mediaClient(options),
     {

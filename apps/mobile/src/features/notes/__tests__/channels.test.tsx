@@ -10,6 +10,7 @@ import "#/lib/i18n";
 
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { leavesAfterSending } from "#/testing/session";
 import { ChannelScreen, ChannelsScreen, NewChannelScreen } from "../channels-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -17,10 +18,10 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
-let mockActive = true;
+let mockActive = () => true;
 jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({ userId: "me" }),
-  isActive: () => mockActive,
+  isActive: () => mockActive(),
 }));
 
 const games = create(notes.NoteChannelSchema, {
@@ -68,7 +69,7 @@ function show(children: ReactNode) {
   );
 }
 afterEach(() => {
-  mockActive = true;
+  mockActive = () => true;
   jest.clearAllMocks();
   jest.restoreAllMocks();
 });
@@ -115,7 +116,7 @@ describe("note channels", () => {
     const written = channelsOf();
     await show(<NewChannelScreen />);
     await fireEvent.changeText(screen.getByTestId("channel-name"), "写真部");
-    mockActive = false;
+    mockActive = leavesAfterSending();
     await fireEvent.press(screen.getByTestId("channel-create"));
     await waitFor(() => expect(written).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));

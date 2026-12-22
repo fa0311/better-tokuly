@@ -143,7 +143,9 @@ type. Two features can be built side by side without touching the same file.
 - Typed clients come from `api().service(<Service>)` (`#/lib/api`); the generated messages are
   under the domain namespaces of `@tokuly/api` (`social.FriendService`).
 - Reads go through TanStack Query; query keys start with the domain (`["social", "friends"]`);
-  mutations invalidate or update those keys. Infinite lists: `useInfiniteQuery` with
+  mutations invalidate or update those keys. A mutation is sent at the press or fails (never later, when the
+  network is back), once, and only as the account that pressed: the query client's default (`lib/query.ts`,
+  `WriteClient` of `@tokuly/core/query`). Infinite lists: `useInfiniteQuery` with
   `<LoadMore query={query} />` after the last row.
 - Live updates come from the single realtime connection (`realtime()`, `#/lib/realtime`): listen
   with `onFrame`, subscribe with `subscribe(topic)` and release on unmount; push into the query

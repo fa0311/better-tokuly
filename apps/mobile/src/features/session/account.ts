@@ -1,5 +1,6 @@
 import type { Api } from "@tokuly/api";
 import { api } from "#/lib/api";
+import { withParkedTokens } from "./parked";
 import { useSessionStore } from "./store";
 import { parkedTokens } from "./vault";
 
@@ -45,11 +46,15 @@ export function ensureActive(account: Account): void {
 
 /**
  * The sessions this device holds: the one in use and the parked ones. What a
- * feature keeps here for a session that is not among them can go.
+ * feature keeps here for a session that is not among them can go. Asked
+ * between switches: during one, the account coming in is neither parked nor
+ * in use yet, and what is kept for it would go.
  */
-export async function accountsOnDevice(): Promise<Set<string>> {
-  const { state } = useSessionStore.getState();
-  const ids = new Set(Object.keys(await parkedTokens()));
-  if (state.status === "signedIn") ids.add(state.sessionId);
-  return ids;
+export function accountsOnDevice(): Promise<Set<string>> {
+  return withParkedTokens(async () => {
+    const ids = new Set(Object.keys(await parkedTokens()));
+    const { state } = useSessionStore.getState();
+    if (state.status === "signedIn") ids.add(state.sessionId);
+    return ids;
+  });
 }

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import { Text } from "react-native";
+import lifecycle from "#/features/session/lifecycle";
 import { said } from "#/testing/overlays";
 import { ConfirmDialog, ConfirmHost, confirm, pendingConfirms } from "../confirm";
 import { toast } from "../toast";
@@ -47,6 +48,23 @@ describe("confirm()", () => {
     expect(await screen.findByText("ふたつめ")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("sheet-outside"));
     expect(answers).toEqual([false, false]);
+  });
+
+  it("is answered no when the account it was asked of leaves", async () => {
+    await render(<ConfirmHost />);
+    const onConfirm = jest.fn();
+    const answers: boolean[] = [];
+    await act(async () => {
+      void confirm({ title: "ブロックする？", confirmLabel: "OK", onConfirm }).then((yes) =>
+        answers.push(yes),
+      );
+      void confirm({ title: "ふたつめ", confirmLabel: "OK" }).then((yes) => answers.push(yes));
+    });
+    await act(async () => lifecycle.forget());
+    expect(answers).toEqual([false, false]);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.queryByText("ブロックする？")).toBeNull();
+    expect(pendingConfirms()).toEqual([]);
   });
 
   it("is drawn by the innermost host only", async () => {

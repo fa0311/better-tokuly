@@ -1,7 +1,16 @@
-import { focusManager, onlineManager, QueryObserver } from "@tanstack/react-query";
+import {
+  focusManager,
+  MutationObserver,
+  type MutationObserverOptions,
+  onlineManager,
+  type QueryClient,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { journal } from "@tokuly/core/query";
 import { addNetworkStateListener } from "expo-network";
 import { AppState, type AppStateStatus } from "react-native";
+import { useSessionStore } from "#/features/session/store";
+import { resetApi } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { createQueryClient } from "../query";
 
@@ -111,5 +120,84 @@ describe("the query cache follows the phone", () => {
     offEmpty();
     queryClient.unmount();
     queryClient.clear();
+  });
+});
+
+/** Another account becomes the one in use (or nobody), as the session store tells it. */
+function use(userId: string | null): void {
+  resetApi();
+  useSessionStore.setState(({ generation }) => ({
+    state: (userId
+      ? { status: "signedIn", sessionId: `s-${userId}`, me: { user: { id: userId } } }
+      : { status: "signedOut" }) as never,
+    generation: generation + 1,
+  }));
+}
+
+describe("what a write is by default", () => {
+  const tap = (client: QueryClient, options: MutationObserverOptions<unknown, Error, void>) =>
+    new MutationObserver(client, options).mutate().catch((error: unknown) => error);
+
+  beforeEach(() => use("ana"));
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    useSessionStore.setState({ state: { status: "unknown" } });
+  });
+
+  it("fails at once without a network, and is not sent when it is back", async () => {
+    const client = createQueryClient();
+    client.mount();
+    onlineManager.setOnline(false);
+    const send = jest.fn(async () => {
+      throw new TypeError("Network request failed");
+    });
+    const onError = jest.fn();
+    expect(await tap(client, { mutationFn: send, onError })).toBeInstanceOf(TypeError);
+    expect(onError).toHaveBeenCalledTimes(1);
+    onlineManager.setOnline(true);
+    await client.resumePausedMutations();
+    expect(send).toHaveBeenCalledTimes(1);
+    client.unmount();
+    client.clear();
+  });
+
+  it("belongs to the account that tapped: waiting its turn, it is not sent as the next one", async () => {
+    const client = createQueryClient();
+    let answer = () => {};
+    const first = tap(client, {
+      scope: { id: "rules" },
+      mutationFn: () =>
+        new Promise<void>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const send = jest.fn(async () => {});
+    const second = tap(client, { scope: { id: "rules" }, mutationFn: send });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    use("ben");
+    answer();
+    await Promise.all([first, second]);
+    expect(send).not.toHaveBeenCalled();
+    client.clear();
+  });
+
+  it("is nobody's when it is asked of a screen of an account that left", async () => {
+    const client = createQueryClient();
+    use("ben");
+    const send = jest.fn(async () => {});
+    // A question answered after the switch.
+    await tap(client, { mutationFn: send });
+    expect(send).not.toHaveBeenCalled();
+    client.clear();
+  });
+
+  it("can be made while nobody is signed in: going on with an account of this phone", async () => {
+    use(null);
+    const client = createQueryClient();
+    const onSuccess = jest.fn();
+    const goOn = async () => use("ana");
+    await tap(client, { mutationFn: goOn, onSuccess });
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    client.clear();
   });
 });

@@ -82,13 +82,14 @@ function Deletion({ me }: { me: identity.Me }) {
   const [error, setError] = useState<string | null>(null);
 
   async function request() {
+    const account = api();
     setBusy(true);
     setError(null);
     try {
-      const response = await api()
+      const response = await account
         .service(identity.AccountService)
         .requestAccountDeletion({ currentPassword: password });
-      api().session.updateMe({ ...me, deletionScheduledAt: response.deletionScheduledAt });
+      account.session.updateMe({ ...me, deletionScheduledAt: response.deletionScheduledAt });
     } catch (e) {
       setError(
         errorReason(e) === "INVALID_CREDENTIALS"

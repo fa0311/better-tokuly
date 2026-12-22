@@ -1,13 +1,30 @@
-import { focusManager, onlineManager, QueryCache, QueryClient } from "@tanstack/react-query";
-import { retryDelay, shouldRetry, shouldRetryMutation } from "@tokuly/core/query";
+import {
+  focusManager,
+  onlineManager,
+  QueryCache,
+  type QueryClient,
+  type QueryClientConfig,
+} from "@tanstack/react-query";
+import { retryDelay, shouldRetry, shouldRetryMutation, WriteClient } from "@tokuly/core/query";
 import { addNetworkStateListener } from "expo-network";
 import { AppState } from "react-native";
 import { toast } from "#/components/toast";
+import { ownerOf } from "#/features/session/as-account";
+import { useSessionStore } from "#/features/session/store";
 import i18n from "#/lib/i18n";
+
+/**
+ * A client for whoever is signed in now, and nobody after: its writes are sent at the tap or
+ * fail, once, and only as that account (`WriteClient`).
+ */
+export function accountQueryClient(config?: QueryClientConfig): QueryClient {
+  const { generation } = useSessionStore.getState();
+  return new WriteClient(() => ownerOf(generation), config);
+}
 
 /** One per signed-in account: switching accounts starts with an empty cache. */
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  return accountQueryClient({
     // A read that fails with nothing to show is the screen's to say (`LoadFailed`). One that
     // fails over what is already on screen leaves it there, and says so here, quietly and once
     // (one toast, however many lists were read again). A next page that failed is `LoadMore`'s.

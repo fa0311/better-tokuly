@@ -173,7 +173,7 @@ export function MessageBubble({
   onLongPress,
   onReact,
   onShowReactions,
-  onRetry,
+  onUnsent,
   below,
 }: {
   message: chat.Message;
@@ -190,7 +190,8 @@ export function MessageBubble({
   onReact(emoji: string): void;
   /** A long press on a reaction: who reacted. */
   onShowReactions?(): void;
-  onRetry(): void;
+  /** A tap on what stands under a message that failed or waits: what can be done with it. */
+  onUnsent(): void;
   /** Between the bubble and its reactions: the message's translation. */
   below?: ReactNode;
 }) {
@@ -255,7 +256,7 @@ export function MessageBubble({
           onLongPress={pending ? undefined : onLongPress}
           delayLongPress={300}
           className={`gap-1.5 rounded-3xl ${stamp || photosAlone ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
-            pending?.status === "sending" ? "opacity-60" : ""
+            pending && pending.status !== "failed" ? "opacity-60" : ""
           }`}
         >
           {message.forwarded && !message.deleted && (
@@ -357,9 +358,15 @@ export function MessageBubble({
           </View>
         )}
         {pending?.status === "failed" ? (
-          <Pressable accessibilityRole="button" onPress={onRetry} testID="message-retry">
+          <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-retry">
             <Text className="px-1 text-xs font-black text-danger">
               {t("message.failed")} · {t("message.retry")}
+            </Text>
+          </Pressable>
+        ) : pending?.status === "waiting" ? (
+          <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-waiting">
+            <Text className="px-1 text-xs font-black text-ink-soft">
+              {tm("chat.waiting")} · {t("message.discard")}
             </Text>
           </Pressable>
         ) : pending ? (

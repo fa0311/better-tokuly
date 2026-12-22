@@ -7,6 +7,7 @@ import { api } from "#/lib/api";
 import { copyText } from "#/lib/clipboard";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { leavesAfterSending } from "#/testing/session";
 import { PeopleSheet, StatsSheet, VisibilitySheet } from "../menu-sheets";
 import { MoreSheet } from "../note-actions";
 
@@ -17,10 +18,10 @@ jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ user: { id: "me" } }),
 }));
-let mockActive = true;
+let mockActive = () => true;
 jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({ userId: "me" }),
-  isActive: () => mockActive,
+  isActive: () => mockActive(),
 }));
 
 const note = (fields: Partial<notes.Note> | Record<string, unknown> = {}) =>
@@ -64,7 +65,7 @@ const menu = (of: notes.Note, onOpen = jest.fn()) =>
   show(<MoreSheet note={of} onOpen={onOpen} onClose={jest.fn()} />);
 
 afterEach(() => {
-  mockActive = true;
+  mockActive = () => true;
   jest.clearAllMocks();
 });
 
@@ -117,7 +118,7 @@ describe("a note's menu", () => {
   it("copies nothing under an account that took over meanwhile", async () => {
     const sent = serverOf({ recordShare: { url: "https://tokuly.example/notes/n1" } });
     await menu(note());
-    mockActive = false;
+    mockActive = leavesAfterSending();
     await fireEvent.press(screen.getByTestId("sheet-copy-link"));
     await waitFor(() => expect(sent).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -167,7 +168,7 @@ describe("changing who sees a note", () => {
     const onClose = jest.fn();
     await show(<VisibilitySheet note={note()} onClose={onClose} />);
     await fireEvent.press(screen.getByTestId("audience-friends"));
-    mockActive = false;
+    mockActive = leavesAfterSending();
     await fireEvent.press(screen.getByTestId("note-visibility-save"));
     await waitFor(() => expect(sent.some(([name]) => name === "setNoteVisibility")).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 0));

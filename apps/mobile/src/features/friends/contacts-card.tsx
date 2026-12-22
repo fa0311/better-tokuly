@@ -6,6 +6,7 @@ import { Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { toast } from "#/components/toast";
+import { currentAccount } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -25,8 +26,9 @@ export function ContactsCard() {
   const invite = useMyInvite().data?.invite?.url;
   const search = useMutation({
     mutationFn: async () => {
+      const owner = currentAccount();
       if (!userId || !(await agreeToContacts(userId))) return null;
-      return (await searchContacts()) ?? null;
+      return (await searchContacts(owner)) ?? null;
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "friends" })),
   });

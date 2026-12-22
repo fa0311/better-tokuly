@@ -10,6 +10,7 @@ import "#/lib/i18n";
 
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { leavesAfterSending } from "#/testing/session";
 import { ListScreen } from "../lists/list-screen";
 import { ListsScreen } from "../lists/lists-screen";
 import { AddToListSheet } from "../lists/profile-lists";
@@ -23,10 +24,10 @@ jest.mock("#/lib/realtime", () => ({
   realtime: () => ({ subscribe: () => ({ release: () => {} }), start: () => {} }),
 }));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
-let mockActive = true;
+let mockActive = () => true;
 jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({ userId: "me" }),
-  isActive: () => mockActive,
+  isActive: () => mockActive(),
 }));
 
 const owner = { id: "me", handle: "me", displayName: "わたし" };
@@ -97,7 +98,7 @@ function show(children: ReactNode) {
   );
 }
 afterEach(() => {
-  mockActive = true;
+  mockActive = () => true;
   jest.clearAllMocks();
   jest.restoreAllMocks();
 });
@@ -132,7 +133,7 @@ describe("note lists", () => {
     await show(<ListsScreen />);
     await fireEvent.press(await screen.findByTestId("lists-create"));
     await fireEvent.changeText(await screen.findByTestId("list-name"), "新しい");
-    mockActive = false;
+    mockActive = leavesAfterSending();
     await fireEvent.press(screen.getByTestId("list-save"));
     await waitFor(() => expect(written).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));

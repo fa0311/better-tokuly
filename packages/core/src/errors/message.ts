@@ -10,6 +10,8 @@ export interface ErrorMessageOptions {
    * (an upload that failed, a name too long) reads right on each of their screens.
    */
   namespace?: string;
+  /** The device has no network now: a request that got no answer says that, not "check your connection". */
+  offline?: boolean;
 }
 
 /**
@@ -33,7 +35,8 @@ export function reasonText(
 /**
  * A message fit to show the user for any thrown value: the localized text
  * for the API's error reason when there is one, a network hint only when the
- * request never got an answer, what went wrong with an upload or a file on
+ * request never got an answer ("you're offline" when the device knows that it
+ * is), what went wrong with an upload or a file on
  * the device, and a generic apology otherwise. That last one is a bug or a
  * reason without a text, so it is logged.
  */
@@ -48,7 +51,10 @@ export function errorMessage(
   if (known) return known;
   if (reason === "RATE_LIMITED" || (isApiError(error) && error.code === Code.ResourceExhausted))
     return i18n.t("RATE_LIMITED", { ns: "errors" });
-  if (isNetworkFailure(error)) return i18n.t("network", { ns: "errors" });
+  if (isNetworkFailure(error))
+    return options.offline
+      ? i18n.t("state.offline", { ns: "common" })
+      : i18n.t("network", { ns: "errors" });
   if (error instanceof TransferError)
     return i18n.t(error.status === 413 ? "uploadTooLarge" : "uploadRefused", { ns: "errors" });
   if (error instanceof LocalFileError) return i18n.t("fileUnreadable", { ns: "errors" });

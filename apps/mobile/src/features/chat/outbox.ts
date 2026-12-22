@@ -28,7 +28,7 @@ import { readKeptOutbox, writeKeptOutbox } from "#/features/session/kept";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { type LocalFile, uploadAndProcess, uploadFile } from "#/lib/upload";
-import { chatSync, fetchConversation, messageClient, povClient } from "./data";
+import { chatSync, fetchConversation } from "./data";
 
 /** A picture, a video, a voice message or a file waiting to go out with a message. */
 export interface OutgoingFile extends LocalFile {
@@ -53,8 +53,8 @@ export interface OutgoingFile extends LocalFile {
 export interface Outgoing extends OutgoingMessage {
   files: OutgoingFile[];
   /** Who wrote it: its files and the message itself go to that account's server, or nowhere. */
-  account: Account | null;
-  /** It got no answer and waits to be sent again by itself (`resendWaiting`); drawn as sending. */
+  account: Account;
+  /** It got no answer and waits to be sent again by itself (`resendWaiting`); until then it can be discarded. */
   waiting?: boolean;
   /** How often it was sent again by itself while the network was there. */
   tries?: number;
@@ -122,7 +122,8 @@ export function previewMessage(
   item: Outgoing,
   me: common.UserSummary,
 ): { message: chat.Message; state: PendingState } {
-  return preview(item, item.files.map(localAttachment), me);
+  const drawn = preview(item, item.files.map(localAttachment), me);
+  return item.waiting ? { ...drawn, state: { status: "waiting" } } : drawn;
 }
 
 const queue = new SendQueue();
@@ -137,7 +138,7 @@ async function upload(item: Outgoing): Promise<string[]> {
     item.files.map(async (file, index) => {
       if (file.assetId) return file.assetId;
       const options = {
-        api: item.account?.api,
+        api: item.account.api,
         purpose: ATTACHMENT_PURPOSE[file.kind],
         onProgress: (fraction: number) => {
           loaded[index] = fraction;
@@ -169,21 +170,23 @@ function deliver(
   return queue.run(conversationId, async () => {
     const item = find(conversationId, clientId);
     if (!item) return; // Discarded while it waited.
+    // The queue is emptied when its account leaves; whatever outlived that is nobody's to send.
+    if (!isActive(item.account)) return settle(conversationId, clientId);
     try {
       const assetIds = await upload(item);
       if (!find(conversationId, clientId)) return; // Discarded while its files went up.
       // Another account took over while the files went up: nothing is sent in its name.
-      if (item.account && !isActive(item.account)) return settle(conversationId, clientId);
-      const client = item.account ? item.account.api.service(chat.MessageService) : messageClient();
+      if (!isActive(item.account)) return settle(conversationId, clientId);
+      const { api } = item.account;
       // The answer to a POV request goes through its own service: it closes the request.
       const { message } = item.povRequestId
-        ? await (item.account ? item.account.api.service(chat.PovService) : povClient()).answerPov({
+        ? await api.service(chat.PovService).answerPov({
             requestId: item.povRequestId,
             attachmentAssetIds: assetIds,
             clientId,
             text: item.text,
           })
-        : await client.sendMessage({
+        : await api.service(chat.MessageService).sendMessage({
             conversationId,
             clientId,
             text: item.text,
@@ -236,6 +239,8 @@ export function send(
     povRequestId?: string;
   },
 ): void {
+  const account = currentAccount();
+  if (!account) return;
   const item: Outgoing = {
     clientId: randomUUID(),
     conversationId,
@@ -246,7 +251,7 @@ export function send(
     location: draft.location,
     replyTo: draft.replyTo,
     povRequestId: draft.povRequestId,
-    account: currentAccount(),
+    account,
     status: "sending",
     progress: 0,
   };
@@ -299,7 +304,7 @@ let keptFor: string | null = null;
 function keptText(sessionId: string): string | null {
   const items = Object.values(useOutbox.getState().items)
     .flat()
-    .filter((item) => item.account?.sessionId === sessionId && item.files.length === 0)
+    .filter((item) => item.account.sessionId === sessionId && item.files.length === 0)
     .map(
       ({ account: _account, waiting: _waiting, tries: _tries, progress: _progress, ...item }) =>
         item,
