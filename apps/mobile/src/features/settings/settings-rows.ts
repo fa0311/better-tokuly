@@ -3,6 +3,7 @@ import * as WebBrowser from "expo-web-browser";
 import {
   AtSign,
   BookOpen,
+  Database,
   FileText,
   Link2,
   LockKeyhole,
@@ -51,6 +52,15 @@ export default [
     label: () => i18n.t("settings:sections.security.title"),
     hint: () => i18n.t("settings:sections.security.hint"),
     onPress: () => router.push("/settings/security"),
+  },
+  {
+    id: "data",
+    group: "data",
+    order: 10,
+    icon: Database,
+    label: () => i18n.t("settings:sections.data.title"),
+    hint: () => i18n.t("settings:sections.data.hint"),
+    onPress: () => router.push("/settings/data"),
   },
   // The operator's documents, as the web's settings end with them: their pages open in the in-app browser.
   {

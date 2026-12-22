@@ -217,6 +217,21 @@ export async function signOut(allSessions = false): Promise<{ everywherePending:
   return { everywherePending: Boolean(allSessions && pending) };
 }
 
+/**
+ * Signs every account of this device out of it, the parked ones first and the one in use last
+ * (a phone that is lent, sold or shared); other devices stay as they are. Like `signOut` it
+ * works offline: what the server was not told waits for the next start.
+ */
+export async function signOutDevice(): Promise<void> {
+  await withParkedTokens(async () => {
+    for (const sessionId of Object.keys(await parkedTokens())) await departParked(sessionId, false);
+    // Whoever is in use now: a switch that was on its way has gone through or failed by here.
+    const current = activeSessionId();
+    if (current) await signOutActive(current, false);
+  });
+  await settleDeparted();
+}
+
 /** The account in use leaves and the app starts over signed out. Runs in the queue of the device's tokens. */
 async function signOutActive(sessionId: string, allSessions: boolean): Promise<void> {
   await leave();
