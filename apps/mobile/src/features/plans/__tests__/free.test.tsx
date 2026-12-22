@@ -1,17 +1,39 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { create, fromDate, plans } from "@tokuly/api";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { create, fromDate, plans, toMillis } from "@tokuly/api";
+import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { rememberSession } from "#/features/session/kept";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { positionSoon } from "#/platform/location";
+import { permissionState } from "#/platform/permissions";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { FreeStrip } from "../free";
+import { takePlanDraft } from "../draft";
+import { FreeScreen } from "../free/free-screen";
+import { FreeStrip } from "../free/strip";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("#/platform/location", () => ({ positionSoon: jest.fn() }));
+jest.mock("#/platform/permissions", () => ({
+  permissionState: jest.fn(async () => "granted"),
+  requestPermission: jest.fn(),
+  openPermissionSettings: jest.fn(),
+}));
+const mockKept = new Map<string, string>();
+jest.mock("#/platform/kept", () => ({
+  readKept: async (name: string) => mockKept.get(name) ?? null,
+  writeKept: (name: string, text: string) => void mockKept.set(name, text),
+  removeKept: (name: string) => void mockKept.delete(name),
+  keepOnly: jest.fn(),
+}));
 
 const user = (id: string) => ({ id, handle: id, displayName: id.toUpperCase() });
 const hour = 3_600_000;
+
+const sets: plans.SetFreeStatusRequest[] = [];
 
 /** A friend free for the next two hours, as the server lists her. */
 const aoi = () =>
@@ -22,25 +44,47 @@ const aoi = () =>
     note: "カラオケ行きたい〜",
   });
 
-function server(start?: plans.FreeStatus) {
+function server(start?: plans.FreeStatus, { fails = false } = {}) {
   const calls: string[] = [];
+  sets.length = 0;
+  let told = [user("aoi")];
   let mine: plans.FreeStatus | undefined = start;
   const service = {
-    listFreeFriends: async () => ({ statuses: [aoi()], mine, page: { nextCursor: "" } }),
-    answerFreeStatus: async (request: { userId: string }) => {
-      calls.push(`answer:${request.userId}`);
-      return { status: { ...aoi(), answeredByMe: true } };
+    listFreeFriends: async () => {
+      if (fails) throw new Error("the connection dropped");
+      return { statuses: [aoi()], mine, page: { nextCursor: "" } };
     },
-    setFreeStatus: async (request: {
-      window: plans.FreeWindow;
-      audience: plans.FreeAudience;
-      chosenUserIds: string[];
-    }) => {
+    listFriends: async () => ({ friends: [{ user: user("aoi") }] }),
+    listFreeAnswers: async () => ({
+      answers: [{ user: user("ren"), message: "行こう！", createdAt: fromDate(new Date()) }],
+      page: { nextCursor: "" },
+    }),
+    listFreeAlerts: async () => ({ users: told }),
+    setFreeAlert: async (request: { userId: string; enabled: boolean }) => {
+      calls.push(`alert:${request.userId}:${request.enabled}`);
+      if (!request.enabled) told = told.filter((other) => other.id !== request.userId);
+      return {};
+    },
+    clearFreeStatus: async () => {
+      calls.push("clear");
+      mine = undefined;
+      return {};
+    },
+    answerFreeStatus: async (request: { userId: string; message: string }) => {
+      calls.push(`answer:${request.userId}${request.message && `:${request.message}`}`);
+      return {
+        status: { ...aoi(), answeredByMe: true },
+        planDraft: { title: "カラオケ", inviteeIds: ["aoi"] },
+      };
+    },
+    setFreeStatus: async (request: plans.SetFreeStatusRequest) => {
+      sets.push(request);
       calls.push(`set:${request.window}:${request.audience}:${request.chosenUserIds.join(",")}`);
       mine = create(plans.FreeStatusSchema, {
         user: user("me"),
         startsAt: fromDate(new Date()),
         endsAt: fromDate(new Date(Date.now() + 3 * hour)),
+        area: request.area,
       });
       return { status: mine };
     },
@@ -49,7 +93,7 @@ function server(start?: plans.FreeStatus) {
   return calls;
 }
 
-async function strip() {
+async function strip(children = <FreeStrip />) {
   useSessionStore.setState({
     state: { status: "signedIn", sessionId: "s", me: { user: user("me"), timeZone: "Asia/Tokyo" } },
   } as never);
@@ -60,14 +104,23 @@ async function strip() {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
-        <FreeStrip />
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        {children}
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
 }
 
 describe("ひま", () => {
+  beforeEach(() => {
+    mockKept.clear();
+    takePlanDraft();
+    jest.mocked(router.push).mockClear();
+    rememberSession({ status: "signedIn", sessionId: "s", me: {} } as never);
+  });
+
   it("shows a free friend, and answers あそぼ！ once", async () => {
     const calls = server();
     await strip();
@@ -76,15 +129,20 @@ describe("ひま", () => {
 
     await act(() => fireEvent.press(screen.getByTestId("free-asobo-aoi")));
     expect(calls).toEqual(["answer:aoi"]);
-    expect(await screen.findByTestId("free-answered")).toBeOnTheScreen();
+    expect(await screen.findByTestId("free-friend-sheet")).toBeOnTheScreen();
     expect(screen.getByText("送った")).toBeOnTheScreen();
+
+    // The plan the server prepared goes along to the new-plan screen.
+    await act(() => fireEvent.press(screen.getByTestId("free-make-plan")));
+    expect(router.push).toHaveBeenCalledWith("/plans/new?invite=aoi&handle=aoi");
+    expect(takePlanDraft()?.title).toBe("カラオケ");
   });
 
   it("says ひま with a tap on when, to the friends by default", async () => {
     const calls = server();
     await strip();
     await act(() => fireEvent.press(screen.getByTestId("free-set")));
-    await act(() => fireEvent.press(screen.getByTestId("free-window-tonight")));
+    await act(async () => fireEvent.press(await screen.findByTestId("free-window-tonight")));
     expect(calls).toEqual([`set:${plans.FreeWindow.TONIGHT}:${plans.FreeAudience.FRIENDS}:`]);
     expect(await screen.findByTestId("free-mine")).toBeOnTheScreen();
   });
@@ -99,10 +157,116 @@ describe("ひま", () => {
         chosen: [user("aoi")],
       }),
     );
-    await strip();
-    await act(async () => fireEvent.press(await screen.findByTestId("free-mine")));
-    expect(screen.getByText("えらんだ1人")).toBeOnTheScreen();
+    await strip(<FreeScreen />);
+    const edit = await screen.findByTestId("free-edit");
+    await act(() => fireEvent.press(edit));
+    expect(await screen.findByTestId("free-choose")).toBeOnTheScreen();
     await act(() => fireEvent.press(screen.getByTestId("free-window-today")));
     expect(calls).toEqual([`set:${plans.FreeWindow.TODAY}:${plans.FreeAudience.CHOSEN}:aoi`]);
+  });
+  it("starts from the audience of last time, and never opens on a wider one", async () => {
+    server();
+    await strip();
+    await act(() => fireEvent.press(screen.getByTestId("free-set")));
+    const best = await screen.findByTestId(`free-audience-${plans.FreeAudience.BEST_FRIENDS}`);
+    await act(() => fireEvent.press(best));
+    await act(() => fireEvent.press(screen.getByTestId("free-window-now")));
+    expect([...mockKept.values()].at(-1)).toContain(String(plans.FreeAudience.BEST_FRIENDS));
+    await screen.unmount();
+
+    const calls = server();
+    await strip();
+    await act(() => fireEvent.press(screen.getByTestId("free-set")));
+    const now = await screen.findByTestId("free-window-now");
+    await act(() => fireEvent.press(now));
+    expect(calls).toEqual([`set:${plans.FreeWindow.NOW}:${plans.FreeAudience.BEST_FRIENDS}:`]);
+  });
+
+  it("sends the place and the rough area only when switched on", async () => {
+    server();
+    jest.mocked(positionSoon).mockResolvedValue({ lat: 35.6, lng: 139.7 } as never);
+    await strip();
+    await act(() => fireEvent.press(screen.getByTestId("free-set")));
+    const place = await screen.findByTestId("free-place");
+    await act(() => fireEvent.press(place));
+    await act(() => fireEvent.changeText(screen.getByTestId("free-area-name"), " 渋谷 "));
+    await act(() => fireEvent.press(screen.getByTestId("free-window-now")));
+    expect(sets[0]).toMatchObject({ areaName: "渋谷", area: undefined });
+    expect(positionSoon).not.toHaveBeenCalled();
+  });
+
+  it("keeps the area of a status that is changed, unless the permission is gone", async () => {
+    const mine = create(plans.FreeStatusSchema, {
+      user: user("me"),
+      startsAt: fromDate(new Date()),
+      endsAt: fromDate(new Date(Date.now() + hour)),
+      area: { lat: 35.6, lng: 139.7 },
+      areaName: "渋谷",
+    });
+    server(mine);
+    await strip(<FreeScreen />);
+    const edit = await screen.findByTestId("free-edit");
+    await act(() => fireEvent.press(edit));
+    const now = await screen.findByTestId("free-window-now");
+    await act(() => fireEvent.press(now));
+    expect(sets[0]).toMatchObject({ areaName: "渋谷", area: { lat: 35.6, lng: 139.7 } });
+
+    jest.mocked(permissionState).mockResolvedValueOnce("denied");
+    const again = await screen.findByTestId("free-edit");
+    await act(() => fireEvent.press(again));
+    const today = await screen.findByTestId("free-window-today");
+    await act(() => fireEvent.press(today));
+    expect(sets[1]?.area).toBeUndefined();
+    expect(said).toHaveBeenCalledWith("現在地がわからなかったよ");
+  });
+
+  it("publishes a window of one's own", async () => {
+    server();
+    await strip();
+    await act(() => fireEvent.press(screen.getByTestId("free-set")));
+    const custom = await screen.findByTestId("free-custom");
+    await act(() => fireEvent.press(custom));
+    await act(() => fireEvent.press(screen.getByTestId("free-publish-custom")));
+    const [request] = sets;
+    expect(request?.window).toBe(plans.FreeWindow.CUSTOM);
+    expect(toMillis(request?.endsAt) - toMillis(request?.startsAt)).toBe(3 * hour);
+  });
+});
+
+describe("the ひま page", () => {
+  const free = () =>
+    create(plans.FreeStatusSchema, {
+      user: user("me"),
+      startsAt: fromDate(new Date()),
+      endsAt: fromDate(new Date(Date.now() + hour)),
+    });
+
+  it("shows who answered, and ends the status", async () => {
+    const calls = server(free());
+    await strip(<FreeScreen />);
+    expect(await screen.findByTestId("free-answer-ren")).toBeOnTheScreen();
+    expect(screen.getByText("行こう！")).toBeOnTheScreen();
+    await act(() => fireEvent.press(screen.getByTestId("free-end-now")));
+    expect(calls).toEqual(["clear"]);
+    expect(await screen.findByTestId("free-set")).toBeOnTheScreen();
+  });
+
+  it("answers a friend with a few words, and stops an alert", async () => {
+    const calls = server();
+    await strip(<FreeScreen />);
+    const row = await screen.findByTestId("free-row-open-aoi");
+    await act(() => fireEvent.press(row));
+    await act(() => fireEvent.changeText(screen.getByTestId("free-message"), "どこ行く？"));
+    await act(() => fireEvent.press(screen.getByTestId("free-send")));
+    const remove = await screen.findByTestId("free-alert-remove-aoi");
+    await act(() => fireEvent.press(remove));
+    expect(calls).toEqual(["answer:aoi:どこ行く？", "alert:aoi:false"]);
+    await waitFor(() => expect(screen.queryByTestId("free-alert-aoi")).toBeNull());
+  });
+
+  it("offers another try when it cannot be read", async () => {
+    server(undefined, { fails: true });
+    await strip(<FreeScreen />);
+    expect(await screen.findByTestId("free-failed")).toBeOnTheScreen();
   });
 });

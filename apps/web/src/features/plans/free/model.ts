@@ -1,6 +1,6 @@
 import { type common, plans } from "@tokuly/api";
-import { listOf, readStorage } from "@tokuly/core/stored";
-import * as v from "valibot";
+import { RememberedFreeAudience, rememberedFreeAudienceText } from "@tokuly/core/plans";
+import { readStorage } from "@tokuly/core/stored";
 
 /**
  * What only the browser keeps of ひま: the audience chosen last time. When a
@@ -11,20 +11,17 @@ import * as v from "valibot";
 const AUDIENCE_PREFIX = "tokuly.plans.freeAudience.";
 const audienceKey = (userId: string) => `${AUDIENCE_PREFIX}${userId}`;
 
-/** What is remembered: only the audiences that are not the default. */
-const RememberedAudience = v.object({
-  audience: v.picklist([plans.FreeAudience.BEST_FRIENDS, plans.FreeAudience.CHOSEN]),
-  chosenIds: v.fallback(listOf(v.string()), []),
-});
-
 /** The audience this account chose last time, so setting a status again stays two taps. */
 export function rememberedAudience(userId: string): {
   audience: plans.FreeAudience;
   chosenIds: string[];
 } {
-  const stored = readStorage(() => window.localStorage, audienceKey(userId), RememberedAudience);
-  if (stored) return stored;
-  return { audience: plans.FreeAudience.FRIENDS, chosenIds: [] };
+  const stored = readStorage(
+    () => window.localStorage,
+    audienceKey(userId),
+    RememberedFreeAudience,
+  );
+  return stored ?? { audience: plans.FreeAudience.FRIENDS, chosenIds: [] };
 }
 
 export function rememberAudience(
@@ -33,10 +30,9 @@ export function rememberAudience(
   chosen: common.UserSummary[],
 ): void {
   try {
-    window.localStorage.setItem(
-      audienceKey(userId),
-      JSON.stringify({ audience, chosenIds: chosen.map((user) => user.id) }),
-    );
+    const text = rememberedFreeAudienceText(audience, chosen);
+    if (text) window.localStorage.setItem(audienceKey(userId), text);
+    else window.localStorage.removeItem(audienceKey(userId));
   } catch {
     // Not remembered, then.
   }
