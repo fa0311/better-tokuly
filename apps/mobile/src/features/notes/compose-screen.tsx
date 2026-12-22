@@ -18,7 +18,7 @@ import {
   replyAudience,
 } from "@tokuly/core/notes";
 import { randomUUID } from "expo-crypto";
-import { router, useNavigation, usePreventRemove } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import {
   BarChart3,
   CalendarClock,
@@ -35,6 +35,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import {
@@ -449,12 +450,10 @@ function Composer({
   };
 
   // Leaving with words not posted: keep them as a draft, throw them away, or go on writing.
-  const [leaving, setLeaving] = useState<{
-    action: Parameters<typeof navigation.dispatch>[0];
-  } | null>(null);
-  usePreventRemove(unsaved, ({ data }) => {
-    if (done.current) return navigation.dispatch(data.action);
-    setLeaving({ action: data.action });
+  const [leaving, setLeaving] = useState<{ leave(): void } | null>(null);
+  useLeaveGuard(unsaved, (goOn) => {
+    if (done.current) goOn();
+    else setLeaving({ leave: goOn });
   });
 
   const edit = (next: string) => {
@@ -782,7 +781,7 @@ function Composer({
             destructive: true,
             onPress: () => {
               forgetUnsent();
-              if (leaving) navigation.dispatch(leaving.action);
+              leaving?.leave();
             },
           },
           {

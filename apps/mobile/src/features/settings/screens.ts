@@ -32,6 +32,14 @@ export default [
     options: () => ({ title: i18n.t("settings:security.device.title") }),
   },
   {
+    name: "settings/connections",
+    options: () => ({ title: i18n.t("settings:sections.connections.title") }),
+  },
+  {
+    name: "settings/connection-callback",
+    options: () => ({ title: i18n.t("settings:sections.connections.title") }),
+  },
+  {
     name: "settings/totp",
     options: () => ({
       title: i18n.t("settings:security.totp.setupTitle"),

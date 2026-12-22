@@ -12,7 +12,7 @@ import {
   soundInput,
   tokenAtCaret,
 } from "@tokuly/core/shorts";
-import { router, useNavigation, usePreventRemove } from "expo-router";
+import { router } from "expo-router";
 import { Camera, Film, Shuffle } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,12 +21,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
@@ -57,7 +57,6 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const [sound, setSound] = useState<SoundChoice>({ kind: "own", title: "" });
   const [busy, setBusy] = useState(false);
   const [posted, setPosted] = useState(false);
-  const navigation = useNavigation();
   const token = tokenAtCaret(caption, caret);
   const suggestions = useHashtagSuggestions(token?.kind === "hashtag" ? token.query : "");
 
@@ -76,16 +75,16 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   // Leaving gives up the video and what was typed, so it asks first. Once posted it does not:
   // the guard goes off through state, and the form leaves in the effect below, after that
   // render (leaving while the guard is still on would be held back again, without end).
-  usePreventRemove(
+  useLeaveGuard(
     video !== null && !posted,
-    ({ data }) =>
+    (leave) =>
       void confirm({
         title: t("create.leaveTitle"),
         description: t("create.leaveBody"),
         confirmLabel: t("create.leave"),
         cancelLabel: t("create.keepEditing"),
         danger: true,
-        onConfirm: () => navigation.dispatch(data.action),
+        onConfirm: leave,
       }),
   );
   useEffect(() => {
@@ -141,10 +140,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
           title={t("create.needChannel")}
           body={t("create.needChannelBody")}
           action={
-            <Button
-              testID="short-make-channel"
-              onPress={() => router.push(webScreenHref("/studio/channels/new") as never)}
-            >
+            <Button testID="short-make-channel" onPress={() => router.push("/studio/channels/new")}>
               {t("create.makeChannel")}
             </Button>
           }

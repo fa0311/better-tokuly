@@ -10,4 +10,9 @@ export default [
   { path: /^\/settings\/security\/log$/, screen: () => "/settings/security-log" },
   // `/device` is what a device without a browser shows, with its code.
   { path: /^\/(?:settings\/security\/)?device$/, screen: () => "/settings/device-login" },
+  { path: /^\/settings\/connections$/, screen: () => "/settings/connections" },
+  {
+    path: /^\/settings\/connections\/callback\/([^/]+)$/,
+    screen: (match) => `/settings/connection-callback?provider=${match[1]}`,
+  },
 ] satisfies LinkTarget[];

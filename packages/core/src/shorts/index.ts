@@ -7,6 +7,7 @@
  * The player, gestures, studio and feeds' query wiring stay in each app.
  */
 
+export { playbackSourceKey, SHORT_DAILY_METRICS, type ShortDailyMetric } from "./analytics";
 export { forgetShorts, patchShortEverywhere, patchViewer, removeShortEverywhere } from "./cache";
 export {
   type CreateSearch,

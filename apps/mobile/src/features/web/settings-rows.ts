@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Code, Database, ExternalLink, Link2, Paintbrush, Sparkles } from "lucide-react-native";
+import { Code, Database, ExternalLink, Paintbrush, Sparkles } from "lucide-react-native";
 import i18n from "#/lib/i18n";
 import type { SettingsRow } from "#/seams/settings";
 import { webScreenHref } from "./handoff";
@@ -28,15 +28,6 @@ export default [
     label: () => i18n.t("common:settingsGroups.features.title"),
     hint: () => i18n.t("common:settingsGroups.features.hint"),
     onPress: onWeb("/settings/group/features"),
-  },
-  {
-    id: "connections",
-    group: "connections",
-    order: 10,
-    icon: Link2,
-    label: () => i18n.t("settings:sections.connections.title"),
-    hint: () => i18n.t("settings:sections.connections.hint"),
-    onPress: onWeb("/settings/connections"),
   },
   {
     id: "data",

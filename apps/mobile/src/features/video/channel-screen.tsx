@@ -14,7 +14,6 @@ import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/com
 import { Tabs } from "#/components/tabs";
 import { listQuery } from "#/features/shorts/data";
 import { ShortTile, watch } from "#/features/shorts/grid";
-import { webScreenHref } from "#/features/web/handoff";
 import { useTheme } from "#/lib/theme";
 import { useChannelPage, useChannelPlaylists, useChannelVideos } from "./data";
 import { PlaylistRow } from "./playlist-row";
@@ -162,9 +161,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                   <Button
                     testID="channel-edit"
                     block
-                    onPress={() =>
-                      router.push(webScreenHref(`/studio/channels/${summary.id}`) as never)
-                    }
+                    onPress={() => router.push(`/studio/channels/${summary.id}`)}
                   >
                     {t("channel.edit")}
                   </Button>

@@ -183,7 +183,10 @@ describe("the features on the seams", () => {
       "quest/badges/index",
       "quest/index",
       "quest/ranking",
+      "quest/showcase",
       "quest/streaks",
+      "quest/u/[handle]",
+      "quest/xp",
       "recap/index",
       "scan-friend",
       "school/assignments",
@@ -207,6 +210,8 @@ describe("the features on the seams", () => {
       "search",
       "settings/account",
       "settings/blocked",
+      "settings/connection-callback",
+      "settings/connections",
       "settings/device-login",
       "settings/federation",
       "settings/import",
@@ -229,6 +234,7 @@ describe("the features on the seams", () => {
       "shorts/saved",
       "shorts/shared/[id]",
       "shorts/sound/[id]",
+      "shorts/studio/analytics",
       "shorts/tag/[tag]",
       "shorts/tags",
       "shorts/watch",
@@ -245,6 +251,9 @@ describe("the features on the seams", () => {
       "stories/highlights/edit",
       "stories/highlights/index",
       "stories/new",
+      "studio/analytics",
+      "studio/channels/[id]",
+      "studio/channels/new",
       "studio/index",
       "studio/upload",
       "studio/videos/[videoId]",
@@ -304,7 +313,10 @@ describe("the features on the seams", () => {
     expect(screenFor("/notes/tags/ramen")).toBe("/notes/tag/ramen");
     expect(screenFor("/shorts/s567?via=notification")).toBe("/shorts/shared/s567?via=notification");
     expect(screenFor("/shorts/new")).toBeNull();
-    expect(screenFor("/shorts/studio")).toBeNull();
+    expect(screenFor("/shorts/studio")).toBe("/shorts/mine");
+    expect(screenFor("/shorts/studio/analytics?short=s1")).toBe(
+      "/shorts/studio/analytics?short=s1",
+    );
     expect(screenFor("/live")).toBe("/live");
     expect(screenFor("/live/abc123")).toBe("/live/abc123");
     expect(screenFor("/live/gifts")).toBe(`/web?path=${encodeURIComponent("/live/gifts")}`);

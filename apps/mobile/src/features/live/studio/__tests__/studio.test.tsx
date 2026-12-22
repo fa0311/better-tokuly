@@ -6,7 +6,6 @@ import { router, useFocusEffect } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
 import { api } from "#/lib/api";
 import { answerConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -298,7 +297,7 @@ test("opens channel creation and reloads the channels on return", async () => {
   await show(<NewStreamScreen />);
 
   await fireEvent.press(await screen.findByTestId("live-create-channel"));
-  expect(router.push).toHaveBeenCalledWith(webScreenHref("/studio/channels/new"));
+  expect(router.push).toHaveBeenCalledWith("/studio/channels/new");
 
   channels.push({ summary: { id: "c1", name: "ミナ", handle: "mina" } });
   await act(async () => {

@@ -2,6 +2,15 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, media, video } from "@tokuly/api";
+import {
+  CHANNEL_LINKS_MAX,
+  CHANNEL_NAME_MAX,
+  channelDescriptionRule,
+  channelNameRule,
+  LINK_TITLE_MAX,
+  linkTitleRule,
+  linkUrlRule,
+} from "@tokuly/core/video/rules";
 import { ImagePlus, Plus, Star, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -23,15 +32,6 @@ import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, useMyChannels, videoKeys } from "../api";
 import { afterChannelCreation, type NewChannelSearch } from "./channel-create-search";
-import {
-  CHANNEL_LINKS_MAX,
-  CHANNEL_NAME_MAX,
-  channelDescriptionRule,
-  channelNameRule,
-  LINK_TITLE_MAX,
-  linkTitleRule,
-  linkUrlRule,
-} from "./rules";
 import { FormSection } from "./shared";
 import { useSetDefaultChannel } from "./studio-home";
 
