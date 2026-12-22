@@ -1,0 +1,4 @@
+appId: app.tokuly.mobile
+name: "Screens gallery: the app afresh, on the welcome screen"
+---
+- runFlow: ../maestro/subflows/launch.yaml

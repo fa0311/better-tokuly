@@ -16,6 +16,7 @@ who merges: `docs/agents/collaboration.md`; this machine's rules: `docs/agents/e
 | Merge a PR: ready, mergeable, squash at the reviewed head, then delete the branch | `tools/agent/merge-pr.sh <pr> --sha <reviewed head>` (`--merge` for a fix PR into a feature branch) |
 | Android emulator (needs KVM) | `tools/agent/android.sh start\|stop\|status\|env\|locale <ja-JP\|en-US>\|shot <png>`; installs and Maestro runs only through `android.sh use <command…>`, or `small`/`fold <command…>` on other screens |
 | Every screen of the web photographed in a seeded world, as one gallery to review (`$TOKULY_DEV_HOME/screens/<run>/index.html`) | `TOKULY_WEB_URL=<a production build> pnpm --filter @tokuly/web screens [--only <areas>] [--run <name>]` (docs/develop/testing.md#screenshot-gallery) |
+| The app's screens on the emulator, into the same gallery beside the web's | `tools/agent/android.sh use pnpm --filter @tokuly/mobile screens --run <name> [--only <areas>]` (the environment it needs: docs/agents/environments/linux.md#emulator-vm-gpu) |
 | Images in a PR (optional, test data only) | `gh pr create --attach <png>` when opening; later `tools/agent/pr-images.sh <pr> <png>...` |
 
 Rules for every agent (authors of issues, the public repository): `docs/agents/rules.md`. Never edit a script while a run executes it (bash reads scripts as it goes): write a

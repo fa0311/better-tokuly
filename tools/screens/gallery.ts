@@ -5,6 +5,7 @@ import { readJson, type ShotRecord } from "./run-files.ts";
 /**
  * Writes `index.html` of a run from the records under `shots/`: every client's shots (the web's
  * phone and desktop, the app's), one row per screen with its shots side by side, grouped by area.
+ * An app screen is in the row of the web route it names (`pairsWith`), else in a row of its own.
  * A static page with its script inline and the images beside it; it works from the file system.
  * Returns the counts it shows.
  */
@@ -61,7 +62,7 @@ h2 { margin: 28px 0 8px; font-size: 18px; text-transform: capitalize; }
 .shot { min-width: 0; }
 .shot .label { color: var(--faint); font-size: 12px; margin-bottom: 4px; }
 .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; background: var(--bg); }
-.shot .url { font-size: 11px; color: var(--faint); word-break: break-all; }
+.shot .url { font-size: 11px; color: var(--faint); word-break: break-all; margin-bottom: 10px; }
 .shot.none { color: var(--faint); font-size: 12px; }
 .row.one { grid-template-columns: 200px minmax(0, 1fr); }
 .row.one .shot img { width: auto; max-width: 100%; }
@@ -146,16 +147,24 @@ function render() {
     const line = el("div", { style: "--columns: " + columns, class: "row" + (bad ? " bad" : "") + (clientSelect.value ? " one" : "") }, meta);
     for (const client of CLIENTS) {
       if (clientSelect.value && client !== clientSelect.value) continue;
-      const shot = shots.find((candidate) => candidate.client === client);
-      if (!shot) { line.append(el("div", { class: "shot none" }, "no " + LABELS[client] + " shot")); continue; }
-      const index = visible.length;
-      visible.push(shot);
-      const img = el("img", { src: shot.image, loading: "lazy", decoding: "async", alt: shot.screen });
-      img.addEventListener("click", () => open(index));
-      const cell = el("div", { class: "shot" }, el("div", { class: "label" }, LABELS[client] + " · " + Math.round(shot.milliseconds / 100) / 10 + " s"), img, el("div", { class: "url" }, shot.client === "app" ? shot.screen : shot.url));
-      if (shot.problems.length) {
-        const detail = [...shot.pageErrors.map((e) => "page error: " + e), ...shot.consoleErrors.map((e) => "console: " + e), ...shot.failedRequests.map((e) => "request: " + e), "ended at: " + shot.finalUrl].join("\\n");
-        cell.append(el("details", { class: "problems" }, el("summary", {}, "⚠ " + shot.problems.join(" · ")), el("pre", {}, detail)));
+      // The app has several screens for some web routes (a page's panels are screens of their own).
+      const mine = shots.filter((candidate) => candidate.client === client);
+      if (!mine.length) { line.append(el("div", { class: "shot none" }, "no " + LABELS[client] + " shot")); continue; }
+      const cell = el("div", { class: "shot" });
+      for (const shot of mine) {
+        // A screen that forbids screenshots has a record and no picture.
+        let img = el("div", { class: "note" }, "no picture");
+        if (shot.image) {
+          const index = visible.length;
+          visible.push(shot);
+          img = el("img", { src: shot.image, loading: "lazy", decoding: "async", alt: shot.screen });
+          img.addEventListener("click", () => open(index));
+        }
+        cell.append(el("div", { class: "label" }, LABELS[client] + " · " + Math.round(shot.milliseconds / 100) / 10 + " s"), img, el("div", { class: "url" }, shot.client === "app" ? shot.screen : shot.url));
+        if (shot.problems.length) {
+          const detail = [...shot.pageErrors.map((e) => "page error: " + e), ...shot.consoleErrors.map((e) => "console: " + e), ...shot.failedRequests.map((e) => "request: " + e), "ended at: " + shot.finalUrl].join("\\n");
+          cell.append(el("details", { class: "problems" }, el("summary", {}, "⚠ " + shot.problems.join(" · ")), el("pre", {}, detail)));
+        }
       }
       line.append(cell);
     }

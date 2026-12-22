@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import type { Renewal, World } from "./world.ts";
+import type { World } from "../../../tools/screens/world.ts";
+import type { Renewal } from "./world.ts";
 
 /**
  * Every screen of the web, for the screenshot gallery (`pnpm --filter @tokuly/web screens`, see

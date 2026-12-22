@@ -39,6 +39,7 @@ src/platform/        the device: secure storage, install ID, location and the ba
 src/lib/             the API client, realtime, the query client, i18n, theme, config
 src/components/      the web's primitives under the same names (below), identity/ for people
 modules/             local Expo modules, native code of our own (each has a README)
+screens/             the screenshot gallery: every screen with its parameters, and the run that photographs them
 maestro/             end-to-end flows (Maestro), their scripts and fixtures
 ```
 

@@ -245,6 +245,8 @@ export function Skeleton({ className = "h-4 w-full" }: { className?: string }) {
   }, [opacity]);
   return (
     <Animated.View
+      // For tools that wait for a screen to finish loading (`screens/capture.ts`); hidden from people.
+      testID="skeleton"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={{ opacity }}

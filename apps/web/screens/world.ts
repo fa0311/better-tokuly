@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { APIRequestContext, Browser } from "@playwright/test";
+import type { Person, World } from "../../../tools/screens/world";
 import {
   createCommunity,
   createThread,
@@ -23,82 +24,13 @@ import {
   refreshAccount,
   rpc,
 } from "../e2e/support";
-import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "../e2e/videos";
-
-/**
- * The world the screenshot gallery photographs: made fresh for each run through the public API,
- * as the browser tests make their state, never from data that happens to exist. One main person
- * (`me`) with a filled profile, friends, and content in every area; the deployment's admin; and
- * whatever the signed-out pages need (invite codes, share tokens). The app's capture reads the
- * same world from `world.json` beside the gallery.
- */
-export interface World {
-  createdAt: string;
-  /** Everyone signs in with this password. */
-  password: string;
-  me: Person;
-  friend: Person;
-  admin: Person;
-  friendInviteCode: string;
-  liveShareToken: string;
-  historyDate: string;
-  place: string;
-  circle: string;
-  moment: string;
-  announcement: string;
-  moderationCase: string;
-  questBadge: string;
-  chat: { direct: string; group: string };
-  notes: {
-    withPictures: string;
-    list: string;
-    antenna: string;
-    channel: string;
-    clip: string;
-    tag: string;
-  };
-  stories: { friend: string };
-  community: { handle: string; inviteCode: string; thread: string; event: string };
-  plans: { plan: string; poll: string; countdown: string; anniversary: string };
-  video: {
-    channel: string;
-    channelHandle: string;
-    video: string;
-    /** The id in the video's public links (`/embed/watch/<short id>`). */
-    videoShortId: string;
-    playlist: string;
-    partyCode: string;
-  };
-  live: { stream: string; clip: string; overlayToken: string };
-  shorts: { short: string; shortId: string; tag: string; sound: string };
-  spaces: { space: string; hangout: string };
-  school: { exam: string; room: string };
-  wallet: { purchase: string; payout: string };
-  stamps: { pack: string; creator: string; draft: string };
-  emoji: { name: string; submission: string };
-  news: { article: string };
-  ask: { prompt: string; question: string };
-  /** Live links from the mail: opening one shows its page and changes nothing until a press. */
-  mailLinks: { verify: string; reset: string; undo: string };
-  dev: {
-    app: string;
-    clientId: string;
-    redirectUri: string;
-    bot: string;
-    webhook: string;
-    miniApp: string;
-  };
-  /** Steps that failed, with the error: their screens show what is missing. */
-  gaps: { step: string; error: string }[];
-}
-
-export interface Person {
-  userId: string;
-  handle: string;
-  displayName: string;
-  /** For signing the browser in. */
-  accessToken: string;
-}
+import {
+  makeShort,
+  makeTestVideo,
+  makeVideo,
+  makeVideoChannel,
+  uploadVideoFile,
+} from "../e2e/videos";
 
 /** Shibuya crossing, where the browsers' geolocation puts the device. */
 const HOME = { lat: 35.6595, lng: 139.7005 };
@@ -540,7 +472,7 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
   );
 
   // ── Stories and moments ────────────────────────────────────────────────
-  const stories = await step("stories", { friend: "" }, async () => {
+  const stories = await step("stories", { friend: "", mine: "", highlight: "" }, async () => {
     const story = async (as: Account, title: string, captions: string[], first: number) => {
       const items = [];
       for (const [index, caption] of captions.entries())
@@ -560,13 +492,13 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
     const friendStory = await story(aoi, "放課後", ["カフェなう☕", "ラテアート！"], 0);
     await story(ren, "部活", ["練習おわり"], 2);
     const mine = await story(me, "週末", ["海に来た🌊", "夕焼け"], 3);
-    await rpc(
+    const highlight = await rpc<{ highlight?: { id: string } }>(
       request,
       `${NOTES}.StoryService/CreateHighlight`,
       { title: "夏の思い出", storyIds: [mine] },
       me,
-    ).catch(() => {});
-    return { friend: friendStory };
+    ).catch(() => ({ highlight: undefined }));
+    return { friend: friendStory, mine, highlight: highlight.highlight?.id ?? "" };
   });
   const moment = await step("moments", "", async () => {
     promptReached([me, ...friends]);
@@ -858,6 +790,33 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
   });
 
   // ── Spaces, school, quest ──────────────────────────────────────────────
+  const vlog = await step("vlog", "", async () => {
+    // A vlog is two seconds at most.
+    const vlogFile = await makeTestVideo(browser, "screens-vlog", {
+      width: 360,
+      height: 640,
+      seconds: 1.5,
+    });
+    const assetId = await uploadVideoFile(request, me, vlogFile, "ASSET_PURPOSE_VLOG");
+    // A vlog is posted from a processed video.
+    for (let tries = 0; tries < 60; tries++) {
+      const { asset } = await rpc<{ asset: { status: string } }>(
+        request,
+        "tokuly.media.v1.MediaService/GetAsset",
+        { assetId },
+        me,
+      );
+      if (asset.status === "ASSET_STATUS_READY") break;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    const posted = await rpc<{ vlog: { id: string } }>(
+      request,
+      "tokuly.moments.v1.VlogService/PostVlog",
+      { assetId, caption: "今日の帰り道🚃", audience: "VLOG_AUDIENCE_FRIENDS" },
+      me,
+    );
+    return posted.vlog.id;
+  });
   const spaces = await step("spaces", { space: "", hangout: "" }, async () => {
     const { space } = await rpc<{ space: { id: string } }>(
       request,
@@ -890,100 +849,121 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
       ).catch(() => {});
     return { space: space.id, hangout: hangout.id };
   });
-  const school = await step("school", { exam: "", room: "" }, async () => {
-    const subjects: string[] = [];
-    for (const name of ["数学", "英語", "国語", "物理", "日本史", "体育"])
-      subjects.push(await createSubject(request, me, name));
-    const termId = await createTerm(request, me, {
-      name: "2学期",
-      subjectId: subjects[0] ?? "",
-      periods: [1],
-      audience: "TIMETABLE_AUDIENCE_FRIENDS",
-    });
-    await rpc(
-      request,
-      "tokuly.school.v1.TimetableService/PutTimetableEntries",
-      {
-        termId,
-        entries: ALL_WEEKDAYS.flatMap((weekday, day) =>
-          [1, 2, 3, 4, 5, 6].map((period) => ({
-            weekday,
-            period,
-            subjectId: subjects[(day + period) % subjects.length],
-          })),
-        ),
-      },
-      me,
-    );
-    // A friend's timetable to look at.
-    const friendSubject = await createSubject(request, aoi, "化学");
-    await createTerm(request, aoi, {
-      name: "2学期",
-      subjectId: friendSubject,
-      periods: [1, 2, 3],
-      audience: "TIMETABLE_AUDIENCE_FRIENDS",
-    });
-    for (const [title, days] of [
-      ["数学の問題集 p.40-45", 2],
-      ["英語のエッセイ", 5],
-      ["物理のレポート", 9],
-    ] as [string, number][])
+  const school = await step(
+    "school",
+    { exam: "", room: "", subject: "", term: "", assignment: "", examSubject: "" },
+    async () => {
+      const subjects: string[] = [];
+      for (const name of ["数学", "英語", "国語", "物理", "日本史", "体育"])
+        subjects.push(await createSubject(request, me, name));
+      const termId = await createTerm(request, me, {
+        name: "2学期",
+        subjectId: subjects[0] ?? "",
+        periods: [1],
+        audience: "TIMETABLE_AUDIENCE_FRIENDS",
+      });
       await rpc(
         request,
-        "tokuly.school.v1.AssignmentService/CreateAssignment",
-        { title, subjectId: subjects[0], dueAt: iso(Date.now() + days * DAY) },
-        me,
-      );
-    const { exam } = await rpc<{ exam: { id: string } }>(
-      request,
-      "tokuly.school.v1.ExamService/CreateExam",
-      {
-        name: "2学期期末テスト",
-        startDate: tokyoDate(10),
-        endDate: tokyoDate(14),
-        memo: "がんばる",
-      },
-      me,
-    );
-    for (const [index, subjectId] of subjects.slice(0, 3).entries())
-      await rpc(
-        request,
-        "tokuly.school.v1.ExamService/PutExamSubject",
+        "tokuly.school.v1.TimetableService/PutTimetableEntries",
         {
-          examId: exam.id,
-          subjectId,
-          date: tokyoDate(10 + index),
-          period: 1,
-          scope: "教科書 p.40〜p.88",
+          termId,
+          entries: ALL_WEEKDAYS.flatMap((weekday, day) =>
+            [1, 2, 3, 4, 5, 6].map((period) => ({
+              weekday,
+              period,
+              subjectId: subjects[(day + period) % subjects.length],
+            })),
+          ),
         },
         me,
       );
-    // A finished study session, so the study records have something.
-    const { session } = await rpc<{ session: { id: string } }>(
-      request,
-      "tokuly.school.v1.StudyService/StartStudySession",
-      { mode: "STUDY_MODE_STOPWATCH", subjectId: subjects[0] },
-      me,
-    );
-    await rpc(
-      request,
-      "tokuly.school.v1.StudyService/EndStudySession",
-      { sessionId: session.id },
-      me,
-    ).catch(() => {});
-    const { room } = await rpc<{ room: { id: string } }>(
-      request,
-      "tokuly.school.v1.StudyRoomService/CreateStudyRoom",
-      {
-        title: "期末テスト対策部屋",
-        audience: "ROOM_AUDIENCE_FRIENDS",
-        mode: "STUDY_MODE_STOPWATCH",
-        subjectId: subjects[0],
-      },
-      me,
-    );
-    return { exam: exam.id, room: room.id };
-  });
+      // A friend's timetable to look at.
+      const friendSubject = await createSubject(request, aoi, "化学");
+      await createTerm(request, aoi, {
+        name: "2学期",
+        subjectId: friendSubject,
+        periods: [1, 2, 3],
+        audience: "TIMETABLE_AUDIENCE_FRIENDS",
+      });
+      const assignments: string[] = [];
+      for (const [title, days] of [
+        ["数学の問題集 p.40-45", 2],
+        ["英語のエッセイ", 5],
+        ["物理のレポート", 9],
+      ] as [string, number][])
+        assignments.push(
+          (
+            await rpc<{ assignment: { id: string } }>(
+              request,
+              "tokuly.school.v1.AssignmentService/CreateAssignment",
+              { title, subjectId: subjects[0], dueAt: iso(Date.now() + days * DAY) },
+              me,
+            )
+          ).assignment.id,
+        );
+      const { exam } = await rpc<{ exam: { id: string } }>(
+        request,
+        "tokuly.school.v1.ExamService/CreateExam",
+        {
+          name: "2学期期末テスト",
+          startDate: tokyoDate(10),
+          endDate: tokyoDate(14),
+          memo: "がんばる",
+        },
+        me,
+      );
+      const examSubjects: string[] = [];
+      for (const [index, subjectId] of subjects.slice(0, 3).entries())
+        examSubjects.push(
+          (
+            await rpc<{ examSubject?: { id: string } }>(
+              request,
+              "tokuly.school.v1.ExamService/PutExamSubject",
+              {
+                examId: exam.id,
+                subjectId,
+                date: tokyoDate(10 + index),
+                period: 1,
+                scope: "教科書 p.40〜p.88",
+              },
+              me,
+            )
+          ).examSubject?.id ?? "",
+        );
+      // A finished study session, so the study records have something.
+      const { session } = await rpc<{ session: { id: string } }>(
+        request,
+        "tokuly.school.v1.StudyService/StartStudySession",
+        { mode: "STUDY_MODE_STOPWATCH", subjectId: subjects[0] },
+        me,
+      );
+      await rpc(
+        request,
+        "tokuly.school.v1.StudyService/EndStudySession",
+        { sessionId: session.id },
+        me,
+      ).catch(() => {});
+      const { room } = await rpc<{ room: { id: string } }>(
+        request,
+        "tokuly.school.v1.StudyRoomService/CreateStudyRoom",
+        {
+          title: "期末テスト対策部屋",
+          audience: "ROOM_AUDIENCE_FRIENDS",
+          mode: "STUDY_MODE_STOPWATCH",
+          subjectId: subjects[0],
+        },
+        me,
+      );
+      return {
+        exam: exam.id,
+        room: room.id,
+        subject: subjects[0] ?? "",
+        term: termId,
+        assignment: assignments[0] ?? "",
+        examSubject: examSubjects[0] ?? "",
+      };
+    },
+  );
   const questBadge = await step("quest", "", async () => {
     const { families } = await rpc<{ families?: { badges?: { key: string }[] }[] }>(
       request,
@@ -1068,7 +1048,7 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
     return { name, submission: submitted.emoji.id };
   });
   const news = await step("news", { article: "" }, () => seedNews(request, admin, me));
-  const ask = await step("ask", { prompt: "", question: "" }, async () => {
+  const ask = await step("ask", { prompt: "", question: "", unanswered: "" }, async () => {
     const BOX = "tokuly.ask.v1.QuestionBoxService";
     for (const owner of [me, aoi])
       await rpc(
@@ -1126,7 +1106,7 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
           me,
         );
     }
-    return { prompt: prompt.id, question: questions[0] ?? "" };
+    return { prompt: prompt.id, question: questions[0] ?? "", unanswered: questions[1] ?? "" };
   });
 
   // Compliment polls answered by the friends, the main person picked where shown: their flames.
@@ -1328,6 +1308,7 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
     place,
     circle,
     moment,
+    vlog,
     announcement,
     questBadge,
     chat,
