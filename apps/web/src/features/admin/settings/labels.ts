@@ -27,6 +27,7 @@ export function processNames(setting: admin.ServerSetting): string {
     [admin.ServerProcess.REALTIME]: "realtime",
     [admin.ServerProcess.WORKER]: "worker",
     [admin.ServerProcess.MEDIA]: "media",
+    [admin.ServerProcess.MODELS]: "models",
   };
   return setting.processes.map((process) => names[process]).join(" / ");
 }

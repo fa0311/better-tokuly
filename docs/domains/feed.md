@@ -87,8 +87,10 @@ coming back on a redelivery.
   recent clicks when `TOKULY_NEWS_RANKER_MODEL_DIR` holds an artifact from
   `tools/news-recommender` whose `model.onnx` has the pinned
   `TOKULY_NEWS_RANKER_MODEL_SHA256`; anything missing or mismatched keeps the
-  plain ranking. The model is loaded on use and released when idle; a list
-  asked for while it loads is ranked without it. Click history never leaves
+  plain ranking. The model runs in the
+  [models role](../develop/backend/cross-domain.md#models), which is where the
+  directory has to be; it is loaded on use and released when idle, and a list
+  asked for while it loads or is busy is ranked without it. Click history never leaves
   the server.
 - **Pictures** (an article's image, a source's icon) are stored as the feed
   gives them and handed out only as URLs of the image proxy of

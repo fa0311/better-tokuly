@@ -7,6 +7,7 @@
 //! - `tokuly worker`    background work: outbox relay, event consumers, timers, jobs
 //! - `tokuly media`     the jobs that run ffmpeg or decode media: transcodes, live clips and
 //!   archives, cover frames, images and voice messages
+//! - `tokuly models`    runs the models (the cut-out, the news ranker) for the others
 //! - `tokuly migrate`   database migrations and one-time infrastructure setup
 //! - `tokuly all`       everything in one process (development)
 //!
@@ -27,7 +28,6 @@ use clap::{Parser, Subcommand};
 use tokuly_core::{
     Core,
     config::Config,
-    jobs::JOB_ROLES,
     settings::{Process, Settings},
     telemetry,
 };
@@ -47,6 +47,8 @@ struct Cli {
     #[command(flatten)]
     worker: settings::WorkerConfig,
     #[command(flatten)]
+    models: settings::ModelsConfig,
+    #[command(flatten)]
     domains: app::DomainConfigs,
     #[command(subcommand)]
     command: Command,
@@ -63,9 +65,11 @@ enum Command {
     /// Do the media jobs (transcodes, live clips and archives, cover frames, images, voice
     /// messages) and nothing else.
     Media,
+    /// Run the models (the cut-out, the news ranker) and answer the other processes that ask them.
+    Models,
     /// Apply database migrations and prepare buckets, streams and indexes.
     Migrate,
-    /// Run the API, the realtime gateway, the workers and the media jobs in one process (development).
+    /// Run the API, the realtime gateway, the workers, the media jobs and the models in one process (development).
     All,
     /// Give an existing account the `admin` role (the operator's way back in,
     /// e.g. after the bootstrap admin lost access). Prints whether it changed.
@@ -287,6 +291,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Realtime => "tokuly-realtime",
         Command::Worker => "tokuly-worker",
         Command::Media => "tokuly-media",
+        Command::Models => "tokuly-models",
         Command::Migrate => "tokuly-migrate",
         Command::All => "tokuly-all",
         Command::PromoteAdmin { .. }
@@ -386,7 +391,10 @@ async fn main() -> anyhow::Result<()> {
                 set.articles.len()
             );
         }
-        Command::Api => app::serve_api(core, domains, cli.api).await?,
+        Command::Api => {
+            tokio::spawn(tokuly_core::model_calls::watch(core.clone()));
+            app::serve_api(core, domains, cli.api).await?
+        }
         Command::Realtime => domains.gateway.run().await?,
         Command::Worker => {
             app::spawn_roles(&core, &domains, &[Process::Worker]);
@@ -394,11 +402,15 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Media => {
             app::spawn_roles(&core, &domains, &[Process::Media]);
-            app::serve_health(core.clone(), cli.worker, app::media_health_router(core)).await?;
+            app::serve_health(core.clone(), cli.worker, app::jobs_health_router(core)).await?;
+        }
+        Command::Models => {
+            app::spawn_roles(&core, &domains, &[Process::Models]);
+            app::serve_models(core, cli.models).await?;
         }
         Command::All => {
             app::migrate(&core, &domains).await?;
-            app::spawn_roles(&core, &domains, JOB_ROLES);
+            app::spawn_roles(&core, &domains, app::BACKGROUND_ROLES);
             let gateway = domains.gateway.clone();
             let shutdown = core.shutdown.clone();
             tokio::spawn(async move {

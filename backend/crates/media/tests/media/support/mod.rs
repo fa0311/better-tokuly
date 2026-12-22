@@ -30,11 +30,16 @@ pub async fn start() -> Harness {
 }
 
 pub async fn start_with(cfg: MediaConfig) -> Harness {
+    start_configured(cfg, |_| {}).await
+}
+
+/// [`start_with`], with `configure` changing the core settings first.
+pub async fn start_configured(cfg: MediaConfig, configure: impl FnOnce(&mut tokuly_core::config::Config)) -> Harness {
     // Show the cause of internal errors (logged, never sent to clients) in
     // the output of a failing test.
     let _ = tracing_subscriber::fmt().with_max_level(tracing::Level::WARN).with_test_writer().try_init();
     let mut created = None;
-    let app = TestApp::start(MIGRATIONS, |core, _identity, router| {
+    let app = TestApp::start_with(MIGRATIONS, configure, |core, _identity, router| {
         let media = Media::new(core.clone(), cfg).expect("media domain");
         let router = media.register(router);
         created = Some(media);

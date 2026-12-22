@@ -88,6 +88,16 @@ impl Default for WorkerConfig {
     }
 }
 
+/// Settings of the process that runs the models (`tokuly models`).
+#[derive(Args, Clone, Debug)]
+pub struct ModelsConfig {
+    /// Address `tokuly models` answers the other processes on (they find it
+    /// at `TOKULY_MODELS_URL`), with its `/healthz`. For the internal network:
+    /// do not publish the port.
+    #[arg(long = "models-listen", id = "models_listen", env = "TOKULY_MODELS_LISTEN", default_value = "0.0.0.0:8084")]
+    pub listen: std::net::SocketAddr,
+}
+
 impl ApiConfig {
     /// How long calls may run. A client may ask for less, down to a second:
     /// a deadline shorter than that is a way to have a handler dropped
@@ -102,10 +112,16 @@ impl ApiConfig {
     }
 }
 
-const ALL: &[Process] = &[Process::Api, Process::Realtime, Process::Worker, Process::Media];
+const ALL: &[Process] = &[Process::Api, Process::Realtime, Process::Worker, Process::Media, Process::Models];
 
 /// The sections of the domains whose jobs the media role does.
 const WITH_MEDIA: &[Process] = &[Process::Api, Process::Worker, Process::Media];
+
+/// The media domain's, which also owns a model (the cut-out).
+const WITH_MEDIA_AND_MODELS: &[Process] = &[Process::Api, Process::Worker, Process::Media, Process::Models];
+
+/// The sections of the other domains that own a model.
+const WITH_MODELS: &[Process] = &[Process::Api, Process::Worker, Process::Models];
 
 /// The AI provider settings, which the staff console edits on its own
 /// screen (with the environment as initial values).
@@ -159,6 +175,7 @@ pub fn sections() -> Vec<SectionSpec> {
             .check(check!(Config)),
         SectionSpec::new("api", ApiConfig::augment_args).processes(&[Process::Api]),
         SectionSpec::new("worker", WorkerConfig::augment_args).processes(&[Process::Worker, Process::Media]),
+        SectionSpec::new("models", ModelsConfig::augment_args).processes(&[Process::Models]),
         SectionSpec::new("realtime", RealtimeConfig::augment_args)
             .env_prefix("RT")
             .processes(&[Process::Realtime])
@@ -167,7 +184,7 @@ pub fn sections() -> Vec<SectionSpec> {
             .check(check!(RealtimeConfig)),
         SectionSpec::new("identity", IdentityConfig::augment_args).editable(IdentityConfig::CONSOLE_EDITABLE),
         SectionSpec::new("media", MediaConfig::augment_args)
-            .processes(WITH_MEDIA)
+            .processes(WITH_MEDIA_AND_MODELS)
             .editable(MediaConfig::CONSOLE_EDITABLE)
             .live(MEDIA_LIVE)
             .check(check!(MediaConfig)),
@@ -191,6 +208,7 @@ pub fn sections() -> Vec<SectionSpec> {
             .empty_is_value(AdminConfig::EMPTY_IS_A_VALUE)
             .check(check!(AdminConfig)),
         SectionSpec::new("feed", FeedConfig::augment_args)
+            .processes(WITH_MODELS)
             .editable(FeedConfig::CONSOLE_EDITABLE)
             .check(check!(FeedConfig, production)),
         SectionSpec::new("chat", ChatConfig::augment_args)

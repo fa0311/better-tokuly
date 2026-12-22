@@ -24,6 +24,7 @@ use crate::{
     keys::Keys,
     livekit::LiveKit,
     mail::Mailer,
+    model_calls::ModelCalls,
     realtime::{Realtime, TopicGuards},
     settings::{self, Settings},
     storage::Storage,
@@ -49,6 +50,8 @@ pub struct CoreInner {
     pub bus: Bus,
     pub rt: Realtime,
     pub jobs: Jobs,
+    /// The models (ML inference), which the models role runs.
+    pub models: ModelCalls,
     pub storage: Storage,
     pub tokens: Tokens,
     /// Where the domain that issues API tokens registers their verifier.
@@ -125,9 +128,11 @@ impl Core {
             .build()
             .map_err(|e| anyhow::anyhow!("http client: {e}"))?;
         let livekit = LiveKit::from_config(&cfg)?;
+        let models = ModelCalls::new(&cfg.models_url, keys.clone())?;
         let core = Self(Arc::new(CoreInner {
             rt: Realtime::new(bus.clone()),
             jobs: Jobs::new(bus.clone()),
+            models,
             flags: Flags::new(db.clone()),
             view_events: ViewEvents::default(),
             exporters: Exporters::default(),

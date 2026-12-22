@@ -9,7 +9,7 @@
 #     checkout's image: a migration that fails on existing rows fails here;
 #
 # then the previous release's processes take over (the worker did the media jobs in a release
-# without `tokuly media`) and
+# without `tokuly media`, the API ran the models in one without `tokuly models`) and
 # tools/ci/smoke.sh runs. The previous release is the highest stable tag not on
 # this commit; without one there is nothing to check and it says so.
 #
@@ -32,11 +32,12 @@ WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
 roles=(api realtime worker)
 if docker run --rm --entrypoint tokuly "$IMAGES/backend:previous" media --help >/dev/null 2>&1; then roles+=(media); fi
+if docker run --rm --entrypoint tokuly "$IMAGES/backend:previous" models --help >/dev/null 2>&1; then roles+=(models); fi
 
 # This checkout's migration has run; the previous release's backend replaces this one's.
 previous_backend_smoke() {
   echo "== $release's ${roles[*]}"
-  docker compose stop media
+  docker compose stop media models
   TOKULY_VERSION=previous docker compose up -d --no-deps --wait --wait-timeout 300 "${roles[@]}"
   tools/ci/smoke.sh "$ORIGIN"
 }

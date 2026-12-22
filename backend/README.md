@@ -3,7 +3,8 @@
 Rust workspace. One binary (`tokuly`, crate `crates/server`) runs every role: `tokuly api`,
 `tokuly realtime` (the WebSocket/WebTransport gateway), `tokuly worker` (events, timers and jobs), `tokuly media`
 (the jobs that run FFmpeg or decode media, apart so that running out of memory stops nothing else;
-[jobs](../docs/develop/backend/cross-domain.md#jobs)), `tokuly migrate`, and `tokuly all` for all of them in one
+[jobs](../docs/develop/backend/cross-domain.md#jobs)), `tokuly models` (loads the ML models and answers the API,
+for the same reason; [models](../docs/develop/backend/cross-domain.md#models)), `tokuly migrate`, and `tokuly all` for all of them in one
 process. The operator commands (`dead-letters`, `rekey`, `config`, `promote-admin`, …)
 are listed by `tokuly --help`. `tokuly demo` is a client of the API, not a role: the demo simulator
 (`crates/demo`).
@@ -14,7 +15,7 @@ are listed by `tokuly --help`. `tokuly demo` is a client of the API, not a role:
 proto/tokuly/<domain>/v1/<domain>.proto   API contract (repo root), one package per domain
 backend/migrations/NNNN_<domain>.sql      schema, one numbered range per domain
 backend/crates/proto                      generated messages + Connect service traits, one Cargo feature per package
-backend/crates/core                       shared foundation: database, cache, bus, events, jobs, realtime, egress, settings
+backend/crates/core                       shared foundation: database, cache, bus, events, jobs, model calls, realtime, egress, settings
 backend/crates/testkit                    integration test harness
 backend/crates/<domain>                   one crate per domain
 backend/crates/server                     the binary; wires domains together

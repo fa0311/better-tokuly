@@ -77,7 +77,7 @@ git pull                 # compose file and scripts (use the release kit's compo
 tools/init-env.sh        # adds secrets the new version needs; changes nothing else
 docker compose pull      # new images
 docker compose up -d     # swap them; tokuly migrate runs first
-docker compose ps        # api, realtime, worker and media are healthy
+docker compose ps        # api, realtime, worker, media and models are healthy
 ```
 
 - `docker compose up -d` alone keeps the images you have; `pull` is what updates them.
@@ -85,6 +85,8 @@ docker compose ps        # api, realtime, worker and media are healthy
   release's kit, and set `TOKULY_VERSION` in `.env`.
 - `media` must be among the services: without it uploads stay in processing. FFmpeg's memory limit is `MEDIA_MEM_LIMIT`
   (`WORKER_MEM_LIMIT` is that of events and light jobs); a value raised for transcodes belongs there.
+- `models` must be among them too: without it 「背景を消す」 cuts by colour and news is ranked without its model. The models'
+  memory limit is `MODELS_MEM_LIMIT`, not `API_MEM_LIMIT`.
 - With the `monitoring` profile, `docker compose restart prometheus` makes it read changed rules and targets.
 - When building from the checkout, use `docker compose up -d --build` instead of `pull`.
 - A database that has had a migration applied cannot go back to an older image (the old `tokuly migrate` refuses

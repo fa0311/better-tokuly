@@ -28,7 +28,7 @@ every one of its features. Alpha: it changes daily. Who it is for and the rules 
 
 | Part | Where | What it is |
 |---|---|---|
-| Backend | `backend/` | Rust workspace, one crate per domain, one binary (`api`, `realtime`, `worker`, `media`, `migrate`) |
+| Backend | `backend/` | Rust workspace, one crate per domain, one binary (`api`, `realtime`, `worker`, `media`, `models`, `migrate`) |
 | API contract | `proto/` | Protobuf, served as Connect RPC / gRPC; the source of truth for every client |
 | Web app | `apps/web` | TanStack Start PWA: every feature, the deck, admin and developer pages |
 | Mobile app | `apps/mobile` | Expo, iOS and Android: the web's features made native; a few screens are the web inside the app |
@@ -71,7 +71,7 @@ Develop (infrastructure natively or in Docker, server and web on the host):
 ```sh
 tools/dev/infra.sh install && tools/dev/infra.sh up    # or: docker compose -f compose.dev.yaml up -d --wait
 eval "$(tools/dev/infra.sh env)"
-(cd backend && cargo run -p tokuly-server -- all)      # api + realtime + worker + media
+(cd backend && cargo run -p tokuly-server -- all)      # api + realtime + worker + media + models
 pnpm install && pnpm proto:gen && pnpm dev:web         # http://localhost:3000
 ```
 

@@ -274,7 +274,7 @@ jobs:
         if: failure()
         run: |
           docker compose ps -a
-          docker compose logs --tail 200 migrate api realtime worker media web edge
+          docker compose logs --tail 200 migrate api realtime worker media models web edge
 
   playwright-report:
     name: Playwright report
@@ -477,7 +477,7 @@ jobs:
         run: |
           free -m
           docker compose ps -a
-          docker compose logs --tail 200 migrate api worker media realtime edge
+          docker compose logs --tail 200 migrate api worker media models realtime edge
 
   maestro-report:
     name: Maestro report

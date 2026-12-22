@@ -15,12 +15,16 @@ use std::{collections::HashMap, time::Duration};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
-use tokuly_core::{analytics::AnalyticsEvent, prelude::*};
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    model_calls::{BUSY, Json},
+    prelude::*,
+};
 use tokuly_proto::feed::*;
 
 use super::{
     articles::{ArticleRow, article_columns, visible_articles},
-    model::ArticleFeatures,
+    model::{ArticleFeatures, LOADING, MAX_HISTORY, RankRequest},
     ranking::{self, AFFINITY_EPSILON, CLICK_WEIGHT, Candidate, FEEDBACK_WEIGHT, MAX_AFFINITY, Ranked},
     sources::{SourceRow, source_columns, validate_language},
     tagging::normalize_tag,
@@ -31,7 +35,7 @@ const MAX_PAGE_SIZE: i64 = 50;
 const DEFAULT_PAGE_SIZE: i64 = 20;
 /// Recent articles a recommended order is built from.
 const POOL_SIZE: i64 = 500;
-/// Candidate slots the optional CPU model may rerank in one bounded batch.
+/// Candidate slots the optional model may rerank in one bounded batch.
 const MODEL_RERANK_WINDOW: usize = 64;
 /// How long a recommended order is kept for paging.
 const SNAPSHOT_TTL: Duration = Duration::from_secs(30 * 60);
@@ -185,9 +189,7 @@ impl Feed {
     /// ranker remains the fallback and keeps its exploration positions.
     async fn rerank_with_model(&self, user_id: Uuid, rows: &[CandidateRow], order: &mut [Ranked], now: Time) {
         let Some(model) = self.news_ranker.as_ref() else { return };
-        // Not loaded (after its idle time): this list is ranked without it while it loads.
-        let Some(session) = model.session() else { return };
-        let history = match self.model_history(user_id, model.max_history()).await {
+        let history = match self.model_history(user_id, MAX_HISTORY).await {
             Ok(history) if !history.is_empty() => history,
             Ok(_) => return,
             Err(error) => {
@@ -214,20 +216,19 @@ impl Feed {
             return;
         }
 
-        let model = model.clone();
-        let result = tokio::task::spawn_blocking(move || model.score(&session, &history, &features, now)).await;
-        let scores = match result {
-            Ok(Ok(scores)) if scores.len() == positions.len() => scores,
-            Ok(Ok(_)) => {
+        let scores = match model.call(Json(RankRequest { history, candidates: features, now })).await {
+            Ok(Json(scores)) if scores.len() == positions.len() => scores,
+            Ok(_) => {
                 tracing::warn!("news model returned an unexpected number of scores; using non-ML ranking");
                 return;
             }
-            Ok(Err(error)) => {
-                tracing::warn!(error = %error, "news model inference failed; using non-ML ranking");
+            // Expected now and then: it was released after its idle time, or ranks someone else's list.
+            Err(error) if matches!(error.reason.as_ref(), LOADING | BUSY) => {
+                tracing::debug!(reason = %error.reason, "news model not free; using non-ML ranking");
                 return;
             }
             Err(error) => {
-                tracing::warn!(error = %error, "news model task failed; using non-ML ranking");
+                tracing::warn!(%error, "news model gave no scores; using non-ML ranking");
                 return;
             }
         };

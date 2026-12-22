@@ -42,7 +42,8 @@ Weights never go into the repository or an image:
 
 The output holds `model.onnx`, `tokenizer.json` and `manifest.json` (feature schema and checksums). The
 server ranks with it only when both `TOKULY_NEWS_RANKER_MODEL_DIR` and `TOKULY_NEWS_RANKER_MODEL_SHA256`
-(`model_sha256` from the manifest) are set, so a swapped file is refused. ONNX Runtime is loaded from
+(`model_sha256` from the manifest) are set, so a swapped file is refused; the
+directory is read by `tokuly models` alone (the `models` container). ONNX Runtime is loaded from
 `TOKULY_NEWS_RANKER_ONNXRUNTIME`; it runs on the GPU when that build has CUDA, otherwise on the CPU, and
 the log says which. To check an artifact:
 

@@ -35,6 +35,7 @@
 mod buckets;
 mod clickhouse;
 mod env;
+mod models_process;
 mod nats;
 mod postgres;
 mod run;
@@ -48,6 +49,7 @@ use buffa::Message as _;
 use bytes::{Buf as _, BufMut as _, Bytes, BytesMut};
 use futures::StreamExt as _;
 use http_body_util::BodyExt as _;
+pub use models_process::ModelsProcess;
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_core::{Core, auth::ClientMeta, events::Event, validation::RequestChecks};
 use tokuly_identity::{Identity, IdentityConfig, UserRow};

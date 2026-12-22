@@ -55,8 +55,18 @@ pub async fn start() -> Ctx {
 }
 
 pub async fn start_with(cfg: FeedConfig) -> Ctx {
+    start_with_models_at(cfg, None).await
+}
+
+/// [`start_with`], asking the models process at `models_url`.
+pub async fn start_with_models_at(cfg: FeedConfig, models_url: Option<String>) -> Ctx {
     let mut feed = None;
-    let app = TestApp::start(MIGRATIONS, |core, identity, router| {
+    let configure = |core: &mut tokuly_core::config::Config| {
+        if let Some(url) = models_url {
+            core.models_url = url;
+        }
+    };
+    let app = TestApp::start_with(MIGRATIONS, configure, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social config");
         let domain = Feed::new(core.clone(), identity.clone(), cfg).expect("feed config");
         let router = domain.register(social.register(router));

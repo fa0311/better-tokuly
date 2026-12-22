@@ -179,6 +179,11 @@ pub struct Config {
     pub livekit_api_secret: String,
 
     // ── Models (ML inference) ──
+    /// Where the other processes reach `tokuly models`, which runs the models
+    /// (the cut-out, the news ranker). An address of the internal network:
+    /// never one the internet reaches. `tokuly all` runs them itself.
+    #[arg(long, env = "TOKULY_MODELS_URL", default_value = "http://127.0.0.1:8084")]
+    pub models_url: String,
     /// Seconds a model (the cut-out, the news ranker) stays loaded after its
     /// last use; then its memory, on the GPU above all, goes back to video
     /// encoding and everything else. The next use loads it again, which
@@ -350,6 +355,9 @@ impl Config {
         // saved, and a value the server cannot start with must be refused.
         crate::mail::Mailer::new(&self.smtp_url, &self.mail_from)?;
         crate::livekit::LiveKit::from_config(self)?;
+        let models_url = url::Url::parse(&self.models_url)
+            .map_err(|e| anyhow::anyhow!("TOKULY_MODELS_URL is not a valid URL: {e}"))?;
+        anyhow::ensure!(matches!(models_url.scheme(), "http" | "https"), "TOKULY_MODELS_URL must be an http(s) URL");
         anyhow::ensure!(self.model_idle_seconds >= 10, "TOKULY_MODEL_IDLE_SECONDS must be at least 10");
         Ok(())
     }

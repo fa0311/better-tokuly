@@ -139,6 +139,11 @@ if docker compose ps --status running worker 2>/dev/null | grep -q worker; then
   if docker compose ps --status running media 2>/dev/null | grep -q media; then
     docker compose exec -T media sh -c 'touch /recordings/.smoke /scratch/.smoke && rm /recordings/.smoke /scratch/.smoke' || fail "the media container cannot write to the recordings or the scratch volume"
   fi
+  # The API asks `models` for cut-outs and rankings, and `models` keeps its weights in a volume.
+  if docker compose ps --status running models 2>/dev/null | grep -q models; then
+    docker compose exec -T api tokuly healthcheck http://models:8084/healthz || fail "the API does not reach the models container"
+    docker compose exec -T models sh -c 'touch /var/lib/tokuly/models/.smoke && rm /var/lib/tokuly/models/.smoke' || fail "the models container cannot write to its volume"
+  fi
   # The worker reads the control API every few seconds. Each call is let in by the hook, so a
   # quiet log means both secrets are in place: the media server's for the hook, the worker's for the API.
   sleep 10

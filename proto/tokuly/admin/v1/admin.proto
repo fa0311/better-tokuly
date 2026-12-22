@@ -1398,6 +1398,8 @@ enum ServerProcess {
   SERVER_PROCESS_WORKER = 3;
   // Does the media jobs (transcodes, live clips and archives, images).
   SERVER_PROCESS_MEDIA = 4;
+  // Runs the models (the cut-out, the news ranker) for the others.
+  SERVER_PROCESS_MODELS = 5;
 }
 
 message ServerSetting {

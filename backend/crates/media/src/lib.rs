@@ -27,10 +27,12 @@
 use std::{ops::Deref, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
+use connectrpc::ErrorCode;
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions},
     export::DataExporter,
     jobs::JobOptions,
+    model_calls::ModelHandle,
     prelude::*,
 };
 
@@ -81,8 +83,8 @@ pub struct MediaInner {
     /// Animations are decoded into memory frame by frame; processing one at
     /// a time keeps a burst of large GIFs from exhausting the process.
     pub(crate) animation_slot: tokio::sync::Semaphore,
-    /// "背景を消す": the segmentation model, loaded on use and released when idle.
-    pub cutout: cutout::Cutout,
+    /// "背景を消す": the segmentation model, which the models role runs; `None` when it is off.
+    pub(crate) cutout: Option<ModelHandle<cutout::Cutout>>,
 }
 
 /// The media domain. Cheap to clone.
@@ -111,7 +113,7 @@ impl Media {
         ));
         core.exporters.register(Arc::new(MediaExport { core: core.clone() }));
         let originals = store::OriginalStore::new(&core.cfg);
-        let cutout = cutout::Cutout::new(&cfg, core.cfg.model_policy());
+        let cutout = cutout::Cutout::new(&cfg, core.cfg.model_policy()).map(|cutout| core.models.register(cutout));
         let media = Self(Arc::new(MediaInner {
             core,
             cfg,
@@ -137,7 +139,15 @@ impl Media {
     /// minute, which is what an editor needs, whichever service asks.
     pub async fn cut_out(&self, user_id: Uuid, picture: Vec<u8>) -> AppResult<Vec<u8>> {
         self.core.cache.rate_limit(&format!("media:cutout:{user_id}"), 20, Duration::from_secs(60)).await?;
-        self.cutout.cut_out(picture).await
+        // What is no picture is said here, whether or not the model can be asked.
+        cutout::check(&picture)?;
+        let cutout = self.cutout.as_ref().ok_or_else(cutout::unavailable)?;
+        cutout.call(picture).await.map_err(|error| match error.code {
+            // The picture's fault (it cannot be read).
+            ErrorCode::InvalidArgument => error,
+            // Busy, slow, gone or failed (logged where it happened): the editors cut by colour.
+            _ => cutout::unavailable(),
+        })
     }
 
     /// The settings in force now. The upload and transcoding limits are
@@ -151,9 +161,6 @@ impl Media {
     /// Registers this domain's RPC service on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::media::MediaServiceExt;
-        // The cut-out's weights are large: fetched while the server starts, not on the first request.
-        let cutout = self.cutout.clone();
-        tokio::spawn(async move { cutout.warm_up().await });
         MediaServiceExt::register(Arc::new(self.clone()), router)
     }
 
