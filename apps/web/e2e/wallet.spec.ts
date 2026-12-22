@@ -457,6 +457,44 @@ test.describe("earnings", () => {
     expect(keys[2]).not.toBe(keys[0]);
   });
 
+  test("a payout whose answer was lost shows as in progress, and what is typed meanwhile waits", async ({
+    page,
+    request,
+    me,
+  }) => {
+    await grantEarnings(request, me, 2500);
+    let lose = () => {};
+    const lost = new Promise<void>((resolve) => {
+      lose = resolve;
+    });
+    let sent = 0;
+    await page.route("**/RequestPayout", async (route) => {
+      sent++;
+      await route.fetch();
+      await lost;
+      await route.abort();
+    });
+    await page.goto("/wallet/earnings");
+    await page.getByRole("button", { name: "出金を申請する" }).click();
+    const form = page.getByRole("dialog", { name: "出金を申請する" });
+    const destination = form.getByLabel("受け取り先");
+    await destination.fill("Test Bank 001");
+    try {
+      await form.getByRole("button", { name: "申請する" }).dblclick();
+      await expect.poll(async () => (await payoutsOf(request, me)).length).toBe(1);
+      await expect(destination).not.toBeEditable();
+      lose();
+      await expect(form.getByText(/進行中の申請があるよ/)).toBeVisible();
+      await expect(form.getByText(/コインまでだよ/)).toHaveCount(0);
+      await expect(destination).toHaveValue("Test Bank 001");
+      await expect(form.getByRole("button", { name: "申請する" })).toBeDisabled();
+      expect(sent).toBe(1);
+      expect(await payoutsOf(request, me)).toHaveLength(1);
+    } finally {
+      for (const payout of await payoutsOf(request, me)) await withdraw(request, me, payout.id);
+    }
+  });
+
   test("earnings below the minimum explain what is missing", async ({ page, request, me }) => {
     await grantEarnings(request, me, 400);
     await page.goto("/wallet/earnings");

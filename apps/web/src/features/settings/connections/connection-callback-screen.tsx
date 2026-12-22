@@ -4,6 +4,7 @@ import { deviceAccountsQuery } from "@tokuly/core/session";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { accountClient, authClient } from "#/lib/api";
@@ -14,7 +15,7 @@ import { useSwitchAccount } from "../accounts/use-switch-account";
 import { keys } from "../data";
 import { SettingsPage } from "../shell/settings-page";
 import { PROVIDERS, type Provider } from "./connections-section";
-import { connectionOwner } from "./pending-connection";
+import { connectionOwner, forgetConnection } from "./pending-connection";
 
 /**
  * `/settings/connections/callback/:provider`: where a provider (Spotify)
@@ -57,6 +58,7 @@ export function ConnectionCallbackScreen({
   const connected = finish.data?.connection;
   useEffect(() => {
     if (!connected) return;
+    if (state) forgetConnection(state);
     const t = i18n.getFixedT(null, "settings");
     toast.success(
       t("connections.connectedToast", {
@@ -65,7 +67,7 @@ export function ConnectionCallbackScreen({
     );
     void queryClient.invalidateQueries({ queryKey: keys.connections });
     void navigate({ to: "/settings/connections", replace: true });
-  }, [connected, provider, navigate, queryClient, i18n]);
+  }, [connected, state, provider, navigate, queryClient, i18n]);
 
   const back = (
     <Link
@@ -112,11 +114,15 @@ export function ConnectionCallbackScreen({
  */
 function OthersConnection({ ownerId }: { ownerId: string }) {
   const { t } = useTranslation("settings");
-  const here = useLocation({ select: (location) => location.href });
+  // Without a `#` the provider may have added: with one, going to the same address loads nothing.
+  const here = useLocation({ select: ({ pathname, searchStr }) => pathname + searchStr });
   const { switchTo, isSwitching, question } = useSwitchAccount(here);
   const accounts = useQuery(deviceAccountsQuery(authClient));
   if (accounts.isPending) return <Skeleton className="h-72" />;
-  const account = accounts.data?.accounts.find(({ user }) => user?.id === ownerId);
+  // Not known is not "not signed in here".
+  if (!accounts.data)
+    return <LoadFailed error={accounts.error} retry={() => void accounts.refetch()} />;
+  const account = accounts.data.accounts.find(({ user }) => user?.id === ownerId);
   const handle = account?.user?.handle ?? "";
   return (
     <>

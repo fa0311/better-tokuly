@@ -35,7 +35,7 @@ export const KEPT_STORAGE: Readonly<Record<string, string>> = {
   "tokuly.dopa": "the look of this browser",
   "tokuly.signedIn": "the session's own hint, removed by stores/session.ts",
   "tokuly.accountChanged": "tabs telling each other of a switch",
-  "tokuly.connections.pending": "which account began a connection, for ten minutes",
+  "tokuly.connections.pending": "which account began a connection, until it is finished",
   "tokuly.push.registration": "the push subscription, taken back before the sign-out",
   "tokuly.nudge.": "this browser's answers to the offers of push and the app",
   "tokuly.map.sessionEnding": "owed: a stop of sharing not yet sent",

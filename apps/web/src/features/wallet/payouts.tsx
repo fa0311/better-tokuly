@@ -84,8 +84,9 @@ export function PayoutRequestDialog({
   const amountRule = payoutAmountRule(available, terms.minCoins);
   /** The wallet's own words for what is wrong with an amount, with the numbers in them. */
   const amountProblem = (text: string) => {
-    // Once a request holds the coins, what is left says nothing about this amount.
-    if (requested) return undefined;
+    // Once a request holds the coins (the push may come before the answer), what is left says
+    // nothing about this amount.
+    if (requested || send.isPending) return undefined;
     const reason = reasonOf(amountRule, text);
     if (reason === "PAYOUT_BELOW_MINIMUM")
       return t("payout.form.belowMinimum", { coins: formatCoins(terms.minCoins) });
@@ -146,6 +147,7 @@ export function PayoutRequestDialog({
           </>
         }
       >
+        {/* What is typed while a request is on its way would go with the form: the fields wait. */}
         <form.Form id="wallet-payout-form" className="flex flex-col gap-4">
           {/* The amount is wrong the moment it is typed; do not wait for a submit to say so. */}
           <form.AppField
@@ -155,6 +157,7 @@ export function PayoutRequestDialog({
             {(field) => (
               <field.TextField
                 live
+                readOnly={sending}
                 label={t("payout.form.amount")}
                 inputMode="numeric"
                 autoComplete="off"
@@ -166,6 +169,7 @@ export function PayoutRequestDialog({
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={sending}
                     onClick={() => field.handleChange(available.toString())}
                   >
                     {t("payout.form.all")}
@@ -192,6 +196,7 @@ export function PayoutRequestDialog({
                     label={t("payout.form.method")}
                     value={value}
                     onChange={change}
+                    disabled={sending}
                     options={PAYOUT_METHOD_NAMES.map((key) => ({
                       value: key,
                       label: t(`payout.method.${key}`),
@@ -205,6 +210,7 @@ export function PayoutRequestDialog({
             {(field) => (
               <field.TextArea
                 namespace="wallet"
+                readOnly={sending}
                 label={t("payout.form.destination")}
                 maxLength={PAYOUT_TEXT_MAX}
                 placeholder={t(`payout.form.destinationPlaceholder.${method}`)}
@@ -216,6 +222,7 @@ export function PayoutRequestDialog({
             {(field) => (
               <field.TextArea
                 namespace="wallet"
+                readOnly={sending}
                 label={t("payout.form.note")}
                 maxLength={PAYOUT_TEXT_MAX}
                 placeholder={t("payout.form.notePlaceholder")}

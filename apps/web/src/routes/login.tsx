@@ -111,7 +111,7 @@ function Login() {
       }
     >
       {!addAccount && !needsTotp && <SharedThing path={redirect} />}
-      {!addAccount && !needsTotp && <DeviceAccountsOnLogin />}
+      {!addAccount && !needsTotp && <DeviceAccountsOnLogin to={redirect} />}
       <form.AppForm>
         <form.Form className="flex flex-col gap-4">
           {needsTotp ? (

@@ -11,9 +11,9 @@ import { enterAccount } from "./enter-account";
 
 /**
  * On the sign-in screen: the accounts still signed in on this browser after
- * one of them signed out. One tap continues as one of them.
+ * one of them signed out. One tap continues as one of them, at `to` (a path of this app).
  */
-export function DeviceAccountsOnLogin() {
+export function DeviceAccountsOnLogin({ to }: { to?: string }) {
   const { t } = useTranslation("accounts");
   const { data } = useQuery({ ...deviceAccountsQuery(authClient), retry: false });
   const [asking, setAsking] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function DeviceAccountsOnLogin() {
       authClient().switchAccount({ sessionId, totpCode: asking === sessionId ? code : "" }),
     onSuccess: (response, sessionId) => {
       if (response.mfaRequired) setAsking(sessionId);
-      else enterAccount();
+      else enterAccount(to);
     },
     onError: (e) => setError(errorMessage(e, { namespace: "accounts" })),
   });
