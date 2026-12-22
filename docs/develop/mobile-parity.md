@@ -153,7 +153,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/stamps/$packId` | `stamps/[packId]` (with a published pack's comments) | partial |
 | `/stamps/library` | `stamps/library` | partial |
 | `/stamps/creator/$userId` | `stamps/creator/[id]` | same |
-| `/stamps/studio`, `stamps/studio/$packId` | web screen | missing |
+| `/stamps/studio`, `stamps/studio/$packId` | `stamps/studio/index`, `stamps/studio/[packId]`: the creator's figures, packs by state, a pack's listing and price, its way through review, its stamps (added from photos and files, edited, ordered, cover) and its numbers. Cutting a picture out of its background is the web's editor, opened from the pack | partial |
 | `/emoji`, `emoji/$name` | `emoji/index`, `emoji/[name]` | partial |
 | `/emoji/my-deck` | the マイデッキ tab of `emoji/index` (pinned emoji, remove, the suggested deck) | partial |
 | `/emoji/new-emoji`, `emoji/submissions`, `emoji/submissions/$emojiId` | `emoji/new-emoji`, `emoji/submissions/index`, `emoji/submissions/[emojiId]` | same |

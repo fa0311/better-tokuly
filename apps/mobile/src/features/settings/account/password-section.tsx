@@ -9,9 +9,9 @@ import { Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { refusal, ruleProblem } from "#/lib/field-error";
 import { refreshMe } from "../data";
 import { securityKeys } from "../security-keys";
-import { refusal, ruleProblem } from "./field-error";
 
 /** Which field a refusal of the server belongs under. */
 const FIELD_OF_REASON = {

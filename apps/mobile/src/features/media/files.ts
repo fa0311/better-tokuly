@@ -10,20 +10,31 @@ export interface PickedFile {
 }
 
 /**
- * One file that is not a picture or a video (an export to import, a theme), from the system's
- * file chooser, copied where the app may read it: the app's counterpart of the web's
- * `useFilePicker`. Photos and videos come through `useAddMedia` instead. `null` when nothing
- * was chosen; rejects with `LocalFileError` when the chooser failed.
+ * Files that are not photos or videos of the library (an export to import, a theme, finished
+ * stamps), from the system's file chooser, copied where the app may read them: the app's
+ * counterpart of the web's `useFilePicker`. Photos and videos come through `useAddMedia` instead.
+ * Empty when nothing was chosen; rejects with `LocalFileError` when the chooser failed.
  */
-export async function pickFile(options: { types?: string[] } = {}): Promise<PickedFile | null> {
+export async function pickFiles(
+  options: { types?: string[]; multiple?: boolean } = {},
+): Promise<PickedFile[]> {
   const picked = await fromPicker(() =>
     DocumentPicker.getDocumentAsync({
       type: options.types ?? "*/*",
       copyToCacheDirectory: true,
-      multiple: false,
+      multiple: options.multiple ?? false,
     }),
   );
-  const file = picked.canceled ? undefined : picked.assets[0];
-  if (!file) return null;
-  return { uri: file.uri, name: file.name, contentType: file.mimeType, size: file.size };
+  if (picked.canceled) return [];
+  return picked.assets.map((file) => ({
+    uri: file.uri,
+    name: file.name,
+    contentType: file.mimeType,
+    size: file.size,
+  }));
+}
+
+/** One file, as `pickFiles`; `null` when nothing was chosen. */
+export async function pickFile(options: { types?: string[] } = {}): Promise<PickedFile | null> {
+  return (await pickFiles(options))[0] ?? null;
 }

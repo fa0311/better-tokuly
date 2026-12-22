@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { media } from "@tokuly/api";
-import { refreshHoldings } from "@tokuly/core/stamps";
+import { nameFromFile, refreshHoldings, STAMP_META_FIELDS } from "@tokuly/core/stamps";
 import { parseStampWords } from "@tokuly/core/stamps/rules";
 import { ImagePlus } from "lucide-react";
 import { type DragEvent, useEffect, useState } from "react";
@@ -13,7 +13,7 @@ import { cn } from "#/lib/cn";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient } from "../api";
-import { EMPTY_META, nameFromFile, STAMP_META_FIELDS, StampMetaFields } from "../stamp-meta";
+import { EMPTY_META, StampMetaFields } from "../stamp-meta";
 
 /** A finished cut-out, uploaded and ready to become a stamp. */
 export interface MadeStamp {

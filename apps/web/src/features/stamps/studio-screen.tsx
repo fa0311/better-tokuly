@@ -1,7 +1,13 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { stamp } from "@tokuly/api";
-import { stampKeys } from "@tokuly/core/stamps";
+import {
+  keptFromStore,
+  PACK_FILTERS,
+  type PackFilter,
+  type PackListing,
+  stampKeys,
+} from "@tokuly/core/stamps";
 import { BadgeCheck, ChevronRight, Plus, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -14,18 +20,10 @@ import { StudioPage } from "#/features/creator-studio/studio-page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { formatCount, studioClient } from "./api";
-import { PackFormDialog, type PackListing } from "./pack-form";
+import { PackFormDialog } from "./pack-form";
 import { PackCover, StatusChip } from "./parts";
 
-const FILTERS = ["all", "draft", "inReview", "published", "rejected"] as const;
-type Filter = (typeof FILTERS)[number];
-const FILTER_STATUS: Record<Filter, stamp.PackStatus> = {
-  all: stamp.PackStatus.UNSPECIFIED,
-  draft: stamp.PackStatus.DRAFT,
-  inReview: stamp.PackStatus.IN_REVIEW,
-  published: stamp.PackStatus.PUBLISHED,
-  rejected: stamp.PackStatus.REJECTED,
-};
+const FILTERS = Object.keys(PACK_FILTERS) as PackFilter[];
 
 type Scope = "mine" | "official";
 
@@ -36,7 +34,7 @@ export function StudioScreen() {
   const queryClient = useQueryClient();
   const admin = useMe()?.roles.includes("admin") ?? false;
   const [scope, setScope] = useState<Scope>("mine");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<PackFilter>("all");
   const [creating, setCreating] = useState(false);
   const official = admin && scope === "official";
 
@@ -48,7 +46,7 @@ export function StudioScreen() {
     queryKey: [...stampKeys.myPacks(official), filter],
     queryFn: ({ pageParam }) =>
       studioClient().listMyPacks({
-        status: FILTER_STATUS[filter],
+        status: PACK_FILTERS[filter],
         official,
         page: { limit: 30, cursor: pageParam },
       }),
@@ -97,7 +95,7 @@ export function StudioScreen() {
                 ]}
               />
             )}
-            <Tabs<Filter>
+            <Tabs<PackFilter>
               value={filter}
               onChange={setFilter}
               items={FILTERS.map((value) => ({ value, label: t(`studio.filters.${value}`) }))}
@@ -157,6 +155,7 @@ function CreatorCard({
   loading: boolean;
 }) {
   const { t } = useTranslation("stamps");
+  const kept = keptFromStore(useMe());
   if (loading || !profile) {
     // The card of someone who has made nothing yet, so what is under it stays where it is.
     return (
@@ -207,7 +206,11 @@ function CreatorCard({
             {profile.trusted ? t("studio.trusted") : t("studio.reviewed")}
           </p>
           <p className="text-sm leading-snug text-ink-soft">
-            {profile.trusted ? t("studio.trustedHint") : t("studio.reviewedHint")}
+            {kept
+              ? t("studio.keptFromStore")
+              : profile.trusted
+                ? t("studio.trustedHint")
+                : t("studio.reviewedHint")}
           </p>
         </div>
       </div>

@@ -209,6 +209,8 @@ export default {
     trustedHint: "審査なしで、すぐに公開できるよ！",
     reviewed: "公開には審査があるよ",
     reviewedHint: "パックを出すと運営がチェックするよ。結果はお知らせで届くよ",
+    keptFromStore:
+      "16歳になるまでと、誕生日を入れていないあいだは、ストアに出せないよ。下書きのままでも、じぶんで送って使えるよ",
     figures: { packs: "パック", published: "公開中 {{count}}", fee: "販売手数料 {{fee}}%" },
     toEarnings: "収益を見る",
     packs: "じぶんのパック",

@@ -1,5 +1,5 @@
 import { api } from "#/lib/api";
-import type { Account } from "../account";
+import { type Account, currentAccount } from "../account";
 import { asAccount } from "../as-account";
 import { useSessionStore } from "../store";
 
@@ -45,6 +45,14 @@ describe("asAccount", () => {
       throw new Error("refused");
     });
     await expect(answer).resolves.toBeUndefined();
+  });
+
+  it("does not send what an account that has left since was to send", async () => {
+    const owner = currentAccount();
+    signedIn("alt");
+    const send = jest.fn(async () => "ok");
+    await expect(asAccount(send, owner)).resolves.toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("throws a refusal while the account is still the one in use", async () => {

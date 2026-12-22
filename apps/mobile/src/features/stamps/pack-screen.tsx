@@ -10,7 +10,6 @@ import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { NS, setInstalled, useCreatorPreview, usePack } from "./data";
 import { askFavorite } from "./favorite";
@@ -149,7 +148,7 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
         testID="pack-studio"
         variant="ghost"
         block
-        onPress={() => router.push(webScreenHref(`/stamps/studio/${pack.id}`))}
+        onPress={() => router.push(`/stamps/studio/${pack.shortId || pack.id}` as never)}
       >
         {t("pack.editInStudio")}
       </Button>

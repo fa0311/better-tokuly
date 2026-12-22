@@ -1,9 +1,4 @@
-import {
-  STAMP_NAME_MAX,
-  stampEmojiRule,
-  stampKeywordsRule,
-  stampNameRule,
-} from "@tokuly/core/stamps/rules";
+import { stampEmojiRule, stampKeywordsRule, stampNameRule } from "@tokuly/core/stamps/rules";
 import { withForm } from "#/components/ui/form";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -16,22 +11,6 @@ export interface StampMeta {
 }
 
 export const EMPTY_META: StampMeta = { name: "", emoji: "", keywords: "" };
-
-/** The server's refusals of a stamp's text, by the field they are about (`refuseFields`). */
-export const STAMP_META_FIELDS = {
-  STAMP_NAME_INVALID: "name",
-  STAMP_EMOJI_INVALID: "emoji",
-  KEYWORDS_INVALID: "keywords",
-} as const;
-
-/** A file name turned into a starting name for a stamp: no extension, no separators. */
-export function nameFromFile(fileName: string): string {
-  const base = fileName
-    .replace(/\.[^.]+$/, "")
-    .replace(/[_-]+/g, " ")
-    .trim();
-  return Array.from(base).slice(0, STAMP_NAME_MAX).join("");
-}
 
 /** The name, emoji and search-word fields of a stamp, with stamp's rules. */
 export const StampMetaFields = withForm({

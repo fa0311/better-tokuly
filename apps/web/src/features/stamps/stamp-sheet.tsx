@@ -2,7 +2,13 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { isNotFound, stamp } from "@tokuly/api";
-import { patchStamp, refreshHoldings, stampKeys, stampQueries } from "@tokuly/core/stamps";
+import {
+  patchStamp,
+  refreshHoldings,
+  STAMP_META_FIELDS,
+  stampKeys,
+  stampQueries,
+} from "@tokuly/core/stamps";
 import { parseStampWords } from "@tokuly/core/stamps/rules";
 import { ChevronRight, Download, Heart, Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -21,7 +27,7 @@ import { libraryClient, storeClient, useToggleFavorite } from "./api";
 import { PackCover, PackMaker, PriceTag } from "./parts";
 import { PurchaseDialog } from "./purchase";
 import { StampImage } from "./stamp-image";
-import { STAMP_META_FIELDS, type StampMeta, StampMetaFields } from "./stamp-meta";
+import { type StampMeta, StampMetaFields } from "./stamp-meta";
 
 export interface StampSheetProps {
   /** The stamp to show. The sheet is open while this is set. */
