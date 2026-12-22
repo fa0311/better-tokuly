@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import type { stamp } from "@tokuly/api";
+import { axisTop, valueScale } from "@tokuly/core/chart";
 import { contextKey, stampKeys } from "@tokuly/core/stamps";
 import { type ReactNode, useState } from "react";
 import { Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
 import { ReadoutSlider } from "#/components/ui/readout-slider";
 import { Tabs } from "#/components/ui/tabs";
-import { axisTop, valueScale } from "#/lib/chart";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount, studioClient } from "./api";

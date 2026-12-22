@@ -1,10 +1,10 @@
 import { toDate, type wallet } from "@tokuly/api";
+import { axisTop, valueScale } from "@tokuly/core/chart";
 import { formatCoins } from "@tokuly/core/wallet";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
 import { Card } from "#/components/ui/card";
 import { ReadoutSlider } from "#/components/ui/readout-slider";
-import { axisTop, valueScale } from "#/lib/chart";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 

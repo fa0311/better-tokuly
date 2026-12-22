@@ -320,6 +320,7 @@ export const APP_SCREENS: Record<string, Entry> = {
 
   ...area("studio", {
     "(app)/studio/index.tsx": owner("_app/studio.index.tsx"),
+    "(app)/studio/analytics.tsx": owner("_app/studio.analytics.tsx"),
     "(app)/studio/upload.tsx": owner("_app/studio.upload.tsx"),
     "(app)/studio/videos/[videoId].tsx": owner("_app/studio.videos.$videoId.tsx", {
       params: (w) => ({ videoId: w.video.video }),
@@ -351,6 +352,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/shorts/new.tsx": member("_app/shorts.new.tsx"),
     "(app)/shorts/saved.tsx": owner("_app/shorts.saved.tsx"),
     "(app)/shorts/mine.tsx": owner("_app/shorts.studio.index.tsx"),
+    "(app)/shorts/studio/analytics.tsx": owner("_app/shorts.studio.analytics.tsx"),
     "(app)/shorts/tags.tsx": member("_app/shorts.tags.index.tsx"),
     "(app)/shorts/tag/[tag].tsx": member("_app/shorts.tags.$tag.tsx", {
       params: (w) => ({ tag: w.shorts.tag }),

@@ -15,6 +15,7 @@
     "./engagement": "./src/engagement/index.ts",
     "./query": "./src/query/index.ts",
     "./ask": "./src/ask/index.ts",
+    "./chart": "./src/chart/index.ts",
     "./chat": "./src/chat/index.ts",
     "./community": "./src/community/index.ts",
     "./community/categories": "./src/community/categories.ts",
@@ -88,6 +89,8 @@
     "@turf/circle": "7.5.1",
     "@turf/distance": "7.5.1",
     "culori": "^4.0.2",
+    "d3-scale": "4.0.3",
+    "d3-shape": "3.2.1",
     "date-fns": "4.4.0",
     "h3-js": "catalog:",
     "i18next": "catalog:",
@@ -101,6 +104,8 @@
     "webvtt-parser": "2.2.0"
   },
   "devDependencies": {
+    "@types/d3-scale": "4.0.9",
+    "@types/d3-shape": "3.2.0",
     "@types/culori": "^4.0.1",
     "@types/node": "catalog:",
     "emojibase": "18.0.0",
