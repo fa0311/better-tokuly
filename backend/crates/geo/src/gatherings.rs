@@ -25,13 +25,13 @@ use tokuly_core::{
     prelude::*,
 };
 use tokuly_proto::geo::{Gathering, GatheringMember, geo_event::Event};
-use tokuly_social::{InteractionKind, graph};
+use tokuly_social::{InteractionKind, graph, reach};
 
 use crate::{
     Geo,
     ctx::OwnerCtx,
     math::{self, Point},
-    places::{FRIENDS, LABEL_CUSTOM, PLACE_COLUMNS, PUBLIC, PlaceRow},
+    places::{LABEL_CUSTOM, PLACE_COLUMNS, PUBLIC, StoredPlace, known_to_sql},
     visibility,
 };
 
@@ -546,12 +546,14 @@ impl Geo {
             "SELECT p.id, p.name FROM geo_places p
              WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, 1030)
                AND ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) <= p.radius_m + {PLACE_ALLOWANCE_M}
-               AND p.label = {LABEL_CUSTOM} AND (p.visibility = {PUBLIC} OR (p.visibility = {FRIENDS} AND p.owner_id = ANY($3)))
-             ORDER BY ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) / p.radius_m LIMIT 1"
+               AND p.label = {LABEL_CUSTOM} AND {}
+             ORDER BY ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) / p.radius_m LIMIT 1",
+            known_to_sql("$3", "$4")
         )))
         .bind(row.lat)
         .bind(row.lng)
         .bind(&ids)
+        .bind(reach::public_places_of_born_by())
         .fetch_optional(&self.core.db)
         .await?;
         (row.place_id, row.place_name) = match place {
@@ -586,18 +588,22 @@ impl Geo {
             });
         }
         // Every named place around: a view picks its own by where its members are.
-        let around: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let around: Vec<StoredPlace> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {PLACE_COLUMNS} FROM geo_places p
              WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, 1500)
-               AND p.label = {LABEL_CUSTOM} AND (p.visibility = {PUBLIC} OR (p.visibility = {FRIENDS} AND p.owner_id = ANY($3)))
-             ORDER BY p.id LIMIT 50"
+               AND p.label = {LABEL_CUSTOM} AND {}
+             ORDER BY p.id LIMIT 50",
+            known_to_sql("$3", "$4")
         )))
         .bind(row.lat)
         .bind(row.lng)
         .bind(&ids)
+        .bind(reach::public_places_of_born_by())
         .fetch_all(&self.core.db)
         .await?;
-        let places = around
+        let places = self
+            .shown_places(around)
+            .await?
             .into_iter()
             .map(|place| ScenePlace {
                 name: place.name.clone(),

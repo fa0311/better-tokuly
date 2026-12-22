@@ -12,6 +12,7 @@ mod history;
 mod hooks;
 mod imports;
 mod locations;
+mod place_audience;
 mod places;
 mod revocation;
 mod safety;

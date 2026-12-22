@@ -77,7 +77,7 @@ impl Federation {
         .fetch_optional(&self.core.db)
         .await?;
         let Some(user) = user else { return Ok(None) };
-        if tokuly_identity::age::is_minor(&self.core, user_id).await? {
+        if self.is_minors_account(user_id).await? {
             return Ok(None);
         }
         let summary = tokuly_identity::summary(&self.core, user_id).await?;
@@ -168,11 +168,17 @@ impl Federation {
         self.instance_key().await?.public_key_pem().map_err(AppError::internal)
     }
 
+    /// A minor's own account does not federate (a bot goes by its owner): the
+    /// one place this domain reads the age.
+    pub(crate) async fn is_minors_account(&self, user_id: Uuid) -> AppResult<bool> {
+        tokuly_identity::age::is_minor(&self.core, user_id).await
+    }
+
     /// Why the account cannot federate, if it cannot.
     async fn unavailable(&self, user_id: Uuid) -> AppResult<FederationUnavailableReason> {
         Ok(if !self.cfg.enabled {
             FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_SERVER
-        } else if tokuly_identity::age::is_minor(&self.core, user_id).await? {
+        } else if self.is_minors_account(user_id).await? {
             FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_MINOR
         } else {
             FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_UNSPECIFIED

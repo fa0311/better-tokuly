@@ -488,8 +488,8 @@ pub const fn may_post_publicly_as(band: AgeBand) -> bool {
     band.may_post_publicly()
 }
 
-/// Whether content of someone in `band` that everyone may see may carry a
-/// place (a note's place tag): only from 18. A minor's footprints reach
+/// Whether something of someone in `band` that everyone may see may tell a
+/// place (a note's place tag, a place of their own on the map): only from 18. A minor's footprints reach
 /// friends only ([`Action::SeeFootprints`]), so a place they tag stays with
 /// followers and friends too; an account without a birthdate counts as a
 /// minor.
@@ -506,7 +506,8 @@ pub async fn may_tag_place_publicly(core: &Core, author: Uuid) -> AppResult<bool
 /// ([`may_tag_place_publicly_as`]). What is shown follows the author's age
 /// on the day it is read: a place tagged on a public note before the rule,
 /// or by someone whose birthdate changed since, stays stored and is
-/// withheld from everyone but the author until they are 18.
+/// withheld from everyone but the author until they are 18. A public place of
+/// their own on the map is read as one for friends the same way.
 pub async fn public_place_taggers_among(core: &Core, authors: &[Uuid]) -> AppResult<HashSet<Uuid>> {
     let bands = age::bands_among(core, authors).await?;
     Ok(bands.into_iter().filter(|(_, band)| may_tag_place_publicly_as(*band)).map(|(id, _)| id).collect())
@@ -538,6 +539,15 @@ pub async fn everyone(core: &Core, author: Uuid) -> AppResult<Option<age::Everyo
 /// row for strangers. Use as `u.birthdate <= $n` (no birthdate is never
 /// listed).
 pub fn strangers_see_footprints_of_born_by() -> chrono::NaiveDate {
+    age::adult_if_born_by(chrono::Utc::now().date_naive())
+}
+
+/// [`public_place_taggers_among`] for SQL that picks places page by page or
+/// takes the nearest, where filtering afterwards would give short pages or
+/// the wrong one: everyone sees the public places of accounts born on this day
+/// or before. Use as `birthdate <= $n`, with a bot's owner's birthdate for a
+/// bot (no birthdate is never shown to everyone).
+pub fn public_places_of_born_by() -> chrono::NaiveDate {
     age::adult_if_born_by(chrono::Utc::now().date_naive())
 }
 
@@ -746,6 +756,11 @@ mod tests {
     fn only_an_adult_tags_a_place_for_everyone() {
         for band in AgeBand::ALL {
             assert_eq!(may_tag_place_publicly_as(band), band == AgeBand::Adult, "{band:?}");
+        }
+        // The form for SQL says the same, to the day.
+        let (today, limit) = (chrono::Utc::now().date_naive(), public_places_of_born_by());
+        for born in [limit, limit.succ_opt().unwrap(), limit.pred_opt().unwrap()] {
+            assert_eq!(born <= limit, may_tag_place_publicly_as(AgeBand::on(Some(born), today)), "{born}");
         }
     }
 

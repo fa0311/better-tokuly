@@ -33,15 +33,13 @@ use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use h3o::Resolution;
 use tokuly_core::prelude::*;
-use tokuly_proto::{
-    common::Visibility,
-    geo::{Activity, FriendLocation, GhostMode, PlaceLabel},
-};
+use tokuly_proto::geo::{Activity, FriendLocation, GhostMode, PlaceLabel};
 
 use crate::{
     ctx::{FrozenPin, OwnerCtx},
     detect::{SleepInput, sleeping_since},
     math::{self, Point},
+    places::{FRIENDS, PUBLIC, PublicOwners},
     state::{Area, Pin, StayPlace},
 };
 
@@ -79,6 +77,9 @@ pub struct ViewEnv<'a> {
     pub now: DateTime<Utc>,
     pub mac: Mac<'a>,
     pub area_at: AreaLookup<'a>,
+    /// Of the owners of the places in the pins shown, those whose public
+    /// places everyone may see today.
+    pub public_owners: &'a PublicOwners,
 }
 
 /// The person being looked at.
@@ -189,10 +190,12 @@ pub struct ShownPlace {
 /// - any other place is named when the viewer could look it up themselves:
 ///   a public place, the owner's own place shared with friends, or a place
 ///   the viewer owns. `friend` is false for viewers who are not friends
-///   (public share links): they only get public places.
+///   (public share links): they only get public places. A public place is one
+///   for friends while its owner is not among `public_owners` (a minor).
 pub fn shown_place(
     owner: Uuid,
     place: &StayPlace,
+    public_owners: &PublicOwners,
     share_labels: bool,
     viewer: Option<Uuid>,
     friend: bool,
@@ -202,11 +205,10 @@ pub fn shown_place(
         let label = buffa::EnumValue::<PlaceLabel>::from(place.label).as_known()?;
         return (friend && share_labels).then(|| ShownPlace { label, name: String::new(), emoji: String::new() });
     }
+    let visibility = public_owners.shown_visibility(place.owner_id, place.visibility as i16);
     let named = viewer == Some(owner)
-        || place.visibility == Visibility::VISIBILITY_PUBLIC as i32
-        || (friend
-            && place.visibility == Visibility::VISIBILITY_FRIENDS as i32
-            && (own || viewer == Some(place.owner_id)));
+        || visibility == PUBLIC
+        || (friend && visibility == FRIENDS && (own || viewer == Some(place.owner_id)));
     named.then(|| ShownPlace {
         label: PlaceLabel::PLACE_LABEL_CUSTOM,
         name: place.name.clone(),
@@ -262,9 +264,8 @@ fn precise_view(env: &ViewEnv<'_>, subject: &Subject<'_>, pin: &Pin, detail: Det
     }
     if let Some(place) = &pin.place {
         let share_labels = detail.everything || privacy.share_place_labels;
-        if let Some(shown) =
-            shown_place(subject.id, place, share_labels, detail.viewer.map(|viewer| viewer.id), detail.social)
-        {
+        let viewer = detail.viewer.map(|viewer| viewer.id);
+        if let Some(shown) = shown_place(subject.id, place, env.public_owners, share_labels, viewer, detail.social) {
             view.place_label = shown.label.into();
             view.place_name = shown.name;
             view.place_emoji = shown.emoji;
@@ -488,6 +489,7 @@ impl Audience {
 #[cfg(test)]
 pub(crate) mod tests {
     use chrono::{Duration, TimeZone as _};
+    use tokuly_proto::common::Visibility;
 
     use super::*;
     use crate::{
@@ -529,7 +531,8 @@ pub(crate) mod tests {
     }
 
     fn env(now: DateTime<Utc>) -> ViewEnv<'static> {
-        ViewEnv { now, mac: &test_mac, area_at: &test_area }
+        static NOBODY: std::sync::LazyLock<PublicOwners> = std::sync::LazyLock::new(PublicOwners::default);
+        ViewEnv { now, mac: &test_mac, area_at: &test_area, public_owners: &NOBODY }
     }
 
     fn pin_at(position: Point, recorded: DateTime<Utc>) -> Pin {
@@ -703,9 +706,21 @@ pub(crate) mod tests {
         assert_eq!(view.place_label, PlaceLabel::PLACE_LABEL_CUSTOM);
         world.pin.place = place(world.owner, Visibility::VISIBILITY_PRIVATE);
         assert!(world.seen().unwrap().place_name.is_empty());
-        // Anyone's public place is named.
+        // Anyone's public place is named, unless its owner may not show it to
+        // everyone: then it is a place for their friends.
+        let everyone = PublicOwners::of(&[stranger, world.owner]);
+        let seen = |world: &World, public_owners: &PublicOwners| {
+            let env = ViewEnv { public_owners, ..env(noon()) };
+            let friend = friend_view(&env, &world.subject(), world.viewer).unwrap().place_name;
+            (friend, share_view(&env, &world.subject(), true).unwrap().place_name)
+        };
+        let (named, unnamed) = ("カフェ モカ".to_owned(), String::new());
         world.pin.place = place(stranger, Visibility::VISIBILITY_PUBLIC);
-        assert_eq!(world.seen().unwrap().place_name, "カフェ モカ");
+        assert_eq!(seen(&world, &everyone), (named.clone(), named.clone()));
+        assert_eq!(seen(&world, &PublicOwners::default()), (unnamed.clone(), unnamed.clone()));
+        world.pin.place = place(world.owner, Visibility::VISIBILITY_PUBLIC);
+        assert_eq!(seen(&world, &everyone), (named.clone(), named.clone()));
+        assert_eq!(seen(&world, &PublicOwners::default()), (named, unnamed), "their own friends, not the share link");
         // A third person's friends-only place is named only to that person.
         world.pin.place = place(stranger, Visibility::VISIBILITY_FRIENDS);
         assert!(world.seen().unwrap().place_name.is_empty());

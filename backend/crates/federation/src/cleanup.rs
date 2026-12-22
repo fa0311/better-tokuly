@@ -31,7 +31,7 @@ impl Federation {
         let Ok(AccountEvent { user_id, minor }) = event.data::<AccountEvent>() else { return Ok(()) };
         if event.topic == BIRTHDATE_GIVEN {
             // As it is now: corrected back meanwhile, it stays.
-            if minor && tokuly_identity::age::is_minor(&self.core, user_id).await? {
+            if minor && self.is_minors_account(user_id).await? {
                 self.withdraw_with_bots(user_id).await?;
             }
             return Ok(());
