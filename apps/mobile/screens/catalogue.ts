@@ -336,6 +336,9 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w) => ({ id: w.live.stream }),
       moving: true,
     }),
+    "(app)/studio/live/[id]/edit.tsx": owner("_app/studio.live.$streamId.edit.tsx", {
+      params: (w) => ({ id: w.live.stream }),
+    }),
     "(app)/studio/live/[id]/analytics.tsx": owner("_app/studio.live.$streamId.analytics.tsx", {
       params: (w) => ({ id: w.live.stream }),
     }),

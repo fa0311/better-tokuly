@@ -1,47 +1,45 @@
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, live, type video } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import {
-  DELIVERY_DEFAULTS,
-  parseStreamTags,
+  defaultChatSettings,
   STREAM_CATEGORIES,
   STREAM_VISIBILITIES,
+  type StreamForm,
   storeStream,
+  streamChanges,
+  streamForm,
+  streamToCreate,
 } from "@tokuly/core/live";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { offeredVisibilities } from "@tokuly/core/video";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { SelectField, type SelectOption, SwitchRow } from "#/components/form-rows";
-import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
+import { useLeaveGuard } from "#/components/leave-guard";
+import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { CircleField, LockedNote } from "#/features/video/audience";
 import { useMyChannels } from "#/features/video/studio/data";
 import { errorMessage } from "#/lib/errors";
+import { ChatSettingsFields } from "../chat-settings";
+import { useStream } from "../data";
+import { thumbnailOf } from "../parts";
 import { NoChannel } from "./parts";
+import { StreamThumbnail } from "./stream-thumbnail";
 
-const { Visibility } = common;
+const { StreamStatus } = live;
 
-/** A new stream starts at the next full hour, half an hour out at the soonest. */
-function suggestedStart(now = Date.now()): Date {
-  return new Date(Math.ceil((now + 30 * 60_000) / 3_600_000) * 3_600_000);
-}
-
-/**
- * `/studio/live/new`: what a stream is called and about, who may watch,
- * when it starts and how it is delivered; then its control room. The web's
- * stream form, less what needs its own screens (the thumbnail, the chat
- * settings, a circle as the audience).
- */
+/** `/studio/live/new`: set up a stream to start now or at a planned time; then its control room. */
 export function NewStreamScreen() {
-  const { t } = useTranslation(["live", "common"]);
   const channels = useMyChannels();
   const { refetch } = channels;
   useFocusEffect(
@@ -50,14 +48,10 @@ export function NewStreamScreen() {
     }, [refetch]),
   );
   if (channels.isPending) return <Spinner />;
-  if (channels.isError && !channels.data)
+  if (channels.isLoadingError)
     return (
       <Page>
-        <EmptyState
-          emoji="😵"
-          title={errorMessage(channels.error)}
-          action={<Button onPress={() => void refetch()}>{t("common:actions.retry")}</Button>}
-        />
+        <LoadFailed error={channels.error} namespace="live" retry={() => void refetch()} />
       </Page>
     );
   if (!channels.data?.channels.length)
@@ -66,92 +60,126 @@ export function NewStreamScreen() {
         <NoChannel />
       </Page>
     );
-  return <StreamForm channels={channels.data.channels} />;
+  return <StreamFormScreen channels={channels.data.channels} />;
 }
 
-function StreamForm({ channels }: { channels: video.Channel[] }) {
+/** `/studio/live/<id>/edit`: change a stream of the person. */
+export function EditStreamScreen({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
+  const query = useStream(streamId);
+  if (query.isPending) return <Spinner />;
+  if (query.isLoadingError)
+    return (
+      <Page>
+        <LoadFailed
+          testID="stream-edit-error"
+          error={query.error}
+          namespace="live"
+          retry={() => void query.refetch()}
+        />
+      </Page>
+    );
+  if (!query.data?.viewer?.isOwner)
+    return (
+      <Page>
+        <EmptyState emoji="🎛️" title={t("studio.notYours")} />
+      </Page>
+    );
+  return <StreamFormScreen key={query.data.summary?.id} stream={query.data} />;
+}
+
+/**
+ * Everything a stream is set up with: what it is called and about, who may watch, when it starts,
+ * how it is delivered and, for a new one, how its chat behaves.
+ */
+function StreamFormScreen({
+  stream,
+  channels = [],
+}: {
+  stream?: live.Stream;
+  /** For a new stream: the channels it can be made on, the account's default one first. */
+  channels?: video.Channel[];
+}) {
+  const { t } = useTranslation(["live", "shorts", "video"]);
   const queryClient = useQueryClient();
   const me = useMe();
   const zone = me?.timeZone || DEFAULT_TIME_ZONE;
   // Under 16 a stream is for followers at most: nothing open to everyone is offered.
   const limited = me?.publicPostingLimited ?? false;
-  // A stream is made on one of the channels; the first is the account's default one.
+  // The form as it was opened: saving a stream sends what was changed since.
+  const [before] = useState(() => streamForm(stream, zone, { limited }));
+  const [form, setForm] = useState(before);
+  const set = (patch: Partial<StreamForm>) => setForm((now) => ({ ...now, ...patch }));
   const [channelId, setChannelId] = useState(channels[0]?.summary?.id ?? "");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [tags, setTags] = useState("");
-  const [category, setCategory] = useState(0);
-  const [game, setGame] = useState("");
-  const [visibility, setVisibility] = useState<common.Visibility>(
-    limited ? Visibility.FOLLOWERS : Visibility.PUBLIC,
-  );
-  const [scheduled, setScheduled] = useState(false);
-  const [start, setStart] = useState(suggestedStart);
+  const [picture, setPicture] = useState(() => stream?.summary && thumbnailOf(stream.summary, 640));
+  const [chat, setChat] = useState(defaultChatSettings);
+  const [chatChanged, setChatChanged] = useState(false);
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
-  const [lowLatency, setLowLatency] = useState<boolean>(DELIVERY_DEFAULTS.lowLatency);
-  const [dvrEnabled, setDvr] = useState<boolean>(DELIVERY_DEFAULTS.dvrEnabled);
-  const [autoArchive, setAutoArchive] = useState<boolean>(DELIVERY_DEFAULTS.autoArchive);
-  const [autoStart, setAutoStart] = useState<boolean>(DELIVERY_DEFAULTS.autoStart);
-  const [giftsEnabled, setGifts] = useState<boolean>(DELIVERY_DEFAULTS.giftsEnabled);
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** The stream as it was saved: the page is left. */
+  const [saved, setSaved] = useState<live.StreamSummary>();
 
-  const visibilities: SelectOption<string>[] = offeredVisibilities(
-    STREAM_VISIBILITIES,
-    (entry) => entry.value,
-    limited,
-  )
-    .filter(
-      // A circle needs its own picker; until the screen has one, streams go to the other audiences.
-      (entry) => entry.value !== Visibility.CIRCLE,
-    )
-    .map((entry) => ({
-      value: String(entry.value),
-      label: t(`visibility.${entry.key}`),
-      hint: t(`visibility.${entry.key}Hint`),
-    }));
-  const categories: SelectOption<string>[] = [
-    { value: "0", label: t("form.noCategory") },
-    ...STREAM_CATEGORIES.map((entry) => ({
-      value: String(entry.value),
-      label: `${entry.emoji} ${t(`category.${entry.key}`)}`,
-    })),
-  ];
+  const editing = stream !== undefined;
+  const status = stream?.summary?.status ?? StreamStatus.UPCOMING;
+  const started = status !== StreamStatus.UPCOMING;
+  const ended = status === StreamStatus.ENDED;
+  // Gifts are for streamers of 18 and over: a younger one sees why viewers cannot send any.
+  const giftsAgeRestricted = stream
+    ? Boolean(stream.studio?.giftsAgeRestricted)
+    : Boolean(me?.minor);
+  const changes = streamChanges(before, form, status, zone);
+  const dirty = Object.keys(changes).length > 0 || chatChanged;
 
-  const day = ymd(start, zone);
-  const time = timeOf(start, zone);
-  const canCreate = title.trim() !== "" && !busy;
+  useLeaveGuard(
+    (dirty || uploading) && !saved,
+    (leave) =>
+      void confirm({
+        title: t("video:studio.editor.unsaved"),
+        confirmLabel: t("shorts:create.leave"),
+        cancelLabel: t("shorts:create.keepEditing"),
+        danger: true,
+        onConfirm: leave,
+      }),
+  );
+  // Left in an effect: the guard above has to be off by then.
+  useEffect(() => {
+    if (!saved) return;
+    if (editing && router.canGoBack()) router.back();
+    else router.replace(`/studio/live/${saved.shortId}` as never);
+  }, [saved, editing]);
 
-  const create = async () => {
+  const save = async () => {
     setBusy(true);
     try {
-      const made = await asAccount((account) =>
-        account.api.service(live.LiveStreamService).createStream({
-          channelId,
-          title: title.trim(),
-          description: description.trim(),
-          tags: parseStreamTags(tags),
-          category: category as video.VideoCategory,
-          game: game.trim(),
-          visibility,
-          scheduledAt: scheduled ? timestampFromMs(start.getTime()) : undefined,
-          lowLatency,
-          dvrEnabled,
-          autoArchive,
-          autoStart,
-          giftsEnabled,
-        }),
-      );
-      if (!made?.stream?.summary) return;
-      storeStream(queryClient, made.stream);
-      toast.success(t("form.created"));
-      router.replace(`/studio/live/${made.stream.summary.shortId}` as never);
+      const answer = await asAccount((account): Promise<{ stream?: live.Stream }> => {
+        const client = account.api.service(live.LiveStreamService);
+        return editing
+          ? client.updateStream({ ...changes, streamId: stream.summary?.id ?? "" })
+          : client.createStream({ ...streamToCreate(form, zone), channelId, chat });
+      });
+      if (!answer?.stream?.summary) return;
+      storeStream(queryClient, answer.stream);
+      toast.success(t(editing ? "form.saved" : "form.created"));
+      setSaved(answer.stream.summary);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "live" }));
     } finally {
       setBusy(false);
     }
   };
+
+  const visibilities: SelectOption<string>[] = offeredVisibilities(
+    STREAM_VISIBILITIES,
+    (entry) => entry.value,
+    limited,
+    form.visibility,
+  ).map((entry) => ({
+    value: String(entry.value),
+    label: t(`visibility.${entry.key}`),
+    hint: t(`visibility.${entry.key}Hint`),
+  }));
+  const start = combine(form.date, form.time, zone) ?? new Date();
 
   return (
     <Page testID="stream-form">
@@ -175,121 +203,164 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
           <TextField
             testID="form-title"
             label={t("form.title")}
-            value={title}
+            value={form.title}
             maxLength={100}
             placeholder={t("form.titlePlaceholder")}
-            onChangeText={setTitle}
+            onChangeText={(title) => set({ title })}
           />
           <TextField
             testID="form-description"
             label={t("form.description")}
-            value={description}
+            value={form.description}
             maxLength={5000}
             multiline
-            onChangeText={setDescription}
+            onChangeText={(description) => set({ description })}
           />
-          <TextField
-            testID="form-tags"
-            label={t("form.tags")}
-            hint={t("form.tagsHint")}
-            value={tags}
-            autoCapitalize="none"
-            onChangeText={setTags}
-          />
-          <TextField
-            testID="form-game"
-            label={t("form.game")}
-            value={game}
-            maxLength={100}
-            placeholder={t("form.gamePlaceholder")}
-            onChangeText={setGame}
-          />
+          {!ended && (
+            <>
+              <TextField
+                testID="form-tags"
+                label={t("form.tags")}
+                hint={t("form.tagsHint")}
+                value={form.tags}
+                autoCapitalize="none"
+                onChangeText={(tags) => set({ tags })}
+              />
+              <TextField
+                testID="form-game"
+                label={t("form.game")}
+                value={form.game}
+                maxLength={100}
+                placeholder={t("form.gamePlaceholder")}
+                onChangeText={(game) => set({ game })}
+              />
+              <StreamThumbnail
+                picture={picture}
+                onBusy={setUploading}
+                onChange={(thumbnailAssetId, chosen) => {
+                  set({ thumbnailAssetId });
+                  setPicture(chosen);
+                }}
+              />
+            </>
+          )}
         </View>
-        <SelectField
-          testID="form-category"
-          label={t("form.category")}
-          value={String(category)}
-          options={categories}
-          onChange={(value) => setCategory(Number(value))}
-        />
+        {!ended && (
+          <SelectField
+            testID="form-category"
+            label={t("form.category")}
+            value={String(form.category)}
+            options={[
+              { value: "0", label: t("form.noCategory") },
+              ...STREAM_CATEGORIES.map((entry) => ({
+                value: String(entry.value),
+                label: `${entry.emoji} ${t(`category.${entry.key}`)}`,
+              })),
+            ]}
+            onChange={(value) => set({ category: Number(value) as video.VideoCategory })}
+          />
+        )}
       </Section>
       <Section title={t("form.audience")} lead={t("form.audienceLead")}>
         <SelectField
           testID="form-visibility"
           label={t("form.visibility")}
-          value={String(visibility)}
+          value={String(form.visibility)}
           options={visibilities}
-          onChange={(value) => setVisibility(Number(value) as common.Visibility)}
+          onChange={(value) => set({ visibility: Number(value) as common.Visibility })}
         />
-      </Section>
-      <Section title={t("form.schedule")} lead={t("form.scheduleLead")}>
-        <SwitchRow
-          testID="form-scheduled"
-          label={t("form.scheduled")}
-          hint={t("form.scheduledHint")}
-          value={scheduled}
-          onChange={setScheduled}
-        />
-        {scheduled && (
-          <>
-            <Row
-              testID="form-date"
-              label={t("form.date")}
-              hint={day}
-              onPress={() => setPicking("date")}
-            />
-            <Row
-              testID="form-time"
-              label={t("form.time")}
-              hint={time}
-              onPress={() => setPicking("time")}
-            />
-            <Text className="px-4 py-2 text-xs text-ink-soft">
-              {t("form.timeZoneHint", { zone })}
-            </Text>
-          </>
+        {form.visibility === common.Visibility.CIRCLE && (
+          <CircleField value={form.circleId} onChange={(circleId) => set({ circleId })} />
         )}
-        <SwitchRow
-          testID="form-auto-start"
-          label={t("form.autoStart")}
-          hint={t("form.autoStartHint")}
-          value={autoStart}
-          onChange={setAutoStart}
-        />
+        <LockedNote text={t("visibility.lockedNote")} />
       </Section>
-      <Section title={t("form.delivery")}>
-        <SwitchRow
-          label={t("form.lowLatency")}
-          hint={t("form.lowLatencyHint")}
-          value={lowLatency}
-          onChange={setLowLatency}
-        />
-        <SwitchRow
-          label={t("form.dvr")}
-          hint={t("form.dvrHint")}
-          value={dvrEnabled}
-          onChange={setDvr}
-        />
-        <SwitchRow
-          label={t("form.autoArchive")}
-          hint={t("form.autoArchiveHint")}
-          value={autoArchive}
-          onChange={setAutoArchive}
-        />
-        <SwitchRow
-          label={t("form.gifts")}
-          hint={t("form.giftsHint")}
-          value={giftsEnabled}
-          onChange={setGifts}
-        />
-      </Section>
+      {!started && (
+        <Section title={t("form.schedule")} lead={t("form.scheduleLead")}>
+          <SwitchRow
+            testID="form-scheduled"
+            label={t("form.scheduled")}
+            hint={t("form.scheduledHint")}
+            value={form.scheduled}
+            onChange={(scheduled) => set({ scheduled })}
+          />
+          {form.scheduled && (
+            <>
+              <Row
+                testID="form-date"
+                label={t("form.date")}
+                hint={form.date}
+                onPress={() => setPicking("date")}
+              />
+              <Row
+                testID="form-time"
+                label={t("form.time")}
+                hint={form.time}
+                onPress={() => setPicking("time")}
+              />
+              <Text className="px-4 py-2 text-xs text-ink-soft">
+                {t("form.timeZoneHint", { zone })}
+              </Text>
+            </>
+          )}
+          <SwitchRow
+            testID="form-auto-start"
+            label={t("form.autoStart")}
+            hint={t("form.autoStartHint")}
+            value={form.autoStart}
+            onChange={(autoStart) => set({ autoStart })}
+          />
+        </Section>
+      )}
+      {!ended && (
+        <Section title={t("form.delivery")}>
+          <SwitchRow
+            testID="form-low-latency"
+            label={t("form.lowLatency")}
+            hint={t("form.lowLatencyHint")}
+            value={form.lowLatency}
+            onChange={(lowLatency) => set({ lowLatency })}
+          />
+          <SwitchRow
+            testID="form-dvr"
+            label={t("form.dvr")}
+            hint={t("form.dvrHint")}
+            value={form.dvrEnabled}
+            onChange={(dvrEnabled) => set({ dvrEnabled })}
+          />
+          <SwitchRow
+            testID="form-archive"
+            label={t("form.autoArchive")}
+            hint={t("form.autoArchiveHint")}
+            value={form.autoArchive}
+            onChange={(autoArchive) => set({ autoArchive })}
+          />
+          <SwitchRow
+            testID="form-gifts"
+            label={t("form.gifts")}
+            hint={t(giftsAgeRestricted ? "gift.ageRestricted" : "form.giftsHint")}
+            value={form.giftsEnabled}
+            onChange={(giftsEnabled) => set({ giftsEnabled })}
+          />
+        </Section>
+      )}
+      {!editing && (
+        <Section title={t("chatSettings.title")} lead={t("form.chatLead")}>
+          <ChatSettingsFields
+            value={chat}
+            onChange={(next) => {
+              setChat(next);
+              setChatChanged(true);
+            }}
+          />
+        </Section>
+      )}
       <Button
-        testID="form-create"
+        testID={editing ? "form-save" : "form-create"}
         loading={busy}
-        disabled={!canCreate}
-        onPress={() => void create()}
+        disabled={!form.title.trim() || uploading || busy || (editing && !dirty)}
+        onPress={() => void save()}
       >
-        {t(scheduled ? "form.createScheduled" : "form.create")}
+        {t(editing ? "form.save" : form.scheduled ? "form.createScheduled" : "form.create")}
       </Button>
       <PickerSheet
         testID="stream"
@@ -301,13 +372,9 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
         minimumDate={new Date()}
         maximumDate={new Date(Date.now() + 365 * 86_400_000)}
         confirmLabel={t("common:actions.ok")}
-        onSelect={(picked) => {
-          const next =
-            picking === "time"
-              ? combine(day, timeOf(picked, zone), zone)
-              : combine(ymd(picked, zone), time, zone);
-          if (next) setStart(next);
-        }}
+        onSelect={(picked) =>
+          set(picking === "time" ? { time: timeOf(picked, zone) } : { date: ymd(picked, zone) })
+        }
         onClose={() => setPicking(null)}
       />
     </Page>

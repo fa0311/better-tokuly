@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { common, social, type video } from "@tokuly/api";
-import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
+import { common, type video } from "@tokuly/api";
 import {
   CATEGORIES,
   type ChapterDraft,
@@ -16,19 +15,18 @@ import {
   videoKeys,
   withChapterAt,
 } from "@tokuly/core/video";
-import { Clock, Lock, Plus, X } from "lucide-react-native";
+import { Clock, Plus, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChipsField } from "#/components/chips-field";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { Section, Spinner } from "#/components/page";
+import { Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
-import { api } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { CircleField, LockedNote } from "../audience";
 import { videoClient } from "../data";
 
 const NO_CATEGORY = "0";
@@ -170,7 +168,7 @@ export function DetailsForm({
             onChange={(value) => set("allowLink", value)}
           />
         )}
-        <LockedNote />
+        <LockedNote text={t("visibility.lockedNote")} />
       </Section>
 
       <Section title={t("studio.editor.options")}>
@@ -197,57 +195,6 @@ export function DetailsForm({
         />
       </Section>
     </View>
-  );
-}
-
-/** What a locked account's audiences come down to, under an audience choice. */
-export function LockedNote() {
-  const { t } = useTranslation("video");
-  const { colors } = useTheme();
-  return (
-    <View className="flex-row items-start gap-2 px-4 py-3">
-      <Lock size={14} color={colors["ink-faint"]} style={{ marginTop: 2 }} />
-      <Text className="flex-1 text-xs leading-4 text-ink-faint">{t("visibility.lockedNote")}</Text>
-    </View>
-  );
-}
-
-const circleClient = () => api().service(social.CircleService);
-
-/** One of the caller's own circles, for the CIRCLE audience. */
-export function CircleField({ value, onChange }: { value: string; onChange(id: string): void }) {
-  const { t } = useTranslation("video");
-  const circles = useQuery({
-    queryKey: circleKeys.list,
-    queryFn: async () => (await circleClient().listCircles({})).circles,
-  });
-  if (circles.isPending) return <Spinner />;
-  const custom = (circles.data ?? []).filter((circle) => !isCloseFriends(circle));
-  const known = custom.some((circle) => circle.id === value);
-  if (circles.isError || custom.length === 0)
-    return (
-      <Text testID="editor-circle-none" className="px-4 py-3 text-sm text-ink-soft">
-        {circles.isError ? errorMessage(circles.error) : t("visibility.circleNone")}
-      </Text>
-    );
-  return (
-    <>
-      <SelectField
-        testID="editor-circle"
-        label={t("visibility.circlePick")}
-        value={known ? value : ""}
-        onChange={onChange}
-        options={custom.map((circle) => ({
-          value: circle.id,
-          label: `${circle.emoji} ${circle.name}`,
-        }))}
-      />
-      {value && !known && (
-        <Text accessibilityRole="alert" className="px-4 pb-3 text-sm text-danger">
-          {t("visibility.circleMissing")}
-        </Text>
-      )}
-    </>
   );
 }
 

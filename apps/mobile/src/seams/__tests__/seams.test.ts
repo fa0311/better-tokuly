@@ -269,6 +269,7 @@ describe("the features on the seams", () => {
       "studio/channels/new",
       "studio/index",
       "studio/live/[id]/analytics",
+      "studio/live/[id]/edit",
       "studio/live/[id]/index",
       "studio/live/index",
       "studio/live/new",

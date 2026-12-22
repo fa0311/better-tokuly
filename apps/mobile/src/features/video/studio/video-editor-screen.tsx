@@ -37,9 +37,10 @@ import { api } from "#/lib/api";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { CircleField, LockedNote } from "../audience";
 import { useVideo, videoClient } from "../data";
 import { VideoAnalytics } from "./analytics";
-import { CircleField, DetailsForm, LockedNote } from "./details-form";
+import { DetailsForm } from "./details-form";
 import { ReplaceFile } from "./replace-file";
 import { VideoStateChips } from "./state-chips";
 import { SubtitlesTab } from "./subtitles";
@@ -579,7 +580,7 @@ function PublishSheet({
           {chosen === common.Visibility.CIRCLE && (
             <CircleField value={circle} onChange={setCircle} />
           )}
-          <LockedNote />
+          <LockedNote text={t("visibility.lockedNote")} />
         </Section>
         <Tabs<"now" | "later">
           testID="publish-when"
