@@ -415,7 +415,6 @@ export default {
   },
   quest: {
     coins: "Your coins",
-    onWeb: "Open on the web",
     badgesHint: "{{count}} collected!",
   },
   stamps: {

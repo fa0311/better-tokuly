@@ -17,18 +17,12 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
-import { webScreenHref } from "#/features/web/handoff";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaim, useReroll } from "./actions";
 import { useCoins, useLocalized, useMissions, useProgress } from "./data";
 import { MissionCard } from "./mission-card";
 import { ProgressBar, RewardLine, SectionTitle, TitlePill, useRemainingText } from "./parts";
-
-/** The rest of the quest area, on the web for now. */
-const WEB_PAGES = [
-  { key: "settings", label: "settings.title", path: "/quest/settings", Icon: Settings2 },
-] as const;
 
 /**
  * `/quest`: where the player stands (level, XP, title, coins), today's and
@@ -74,17 +68,12 @@ export function QuestScreen() {
           label={t("quest:nav.ranking")}
           onPress={() => router.push("/quest/ranking")}
         />
-      </Section>
-      <Section title={t("mobile:quest.onWeb")}>
-        {WEB_PAGES.map(({ key, label, path, Icon }) => (
-          <Row
-            key={key}
-            testID={`quest-web-${key}`}
-            icon={<Icon size={20} color={colors.ink} />}
-            label={t(`quest:${label}`)}
-            onPress={() => router.push(webScreenHref(path) as never)}
-          />
-        ))}
+        <Row
+          testID="quest-settings"
+          icon={<Settings2 size={20} color={colors.ink} />}
+          label={t("quest:settings.title")}
+          onPress={() => router.push("/quest/settings")}
+        />
       </Section>
     </Page>
   );
