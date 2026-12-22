@@ -14,16 +14,7 @@ export const formatAge = (fromMs: number, nowMs = Date.now()): string =>
   core.formatAge(i18n, fromMs, nowMs);
 
 /** Watch time for analytics: `42秒`, `12分`, `3.4時間`. */
-export function formatWatchTime(seconds: number): string {
-  const span = (unit: string, value: string) => i18n.t(`watchTime.${unit}`, { ns: "video", value });
-  if (seconds < 60) return span("seconds", String(Math.round(seconds)));
-  if (seconds < 3600) return span("minutes", String(Math.round(seconds / 60)));
-  const hours = seconds / 3600;
-  return span(
-    "hours",
-    hours < 100 ? hours.toFixed(1) : Math.round(hours).toLocaleString(i18n.language),
-  );
-}
+export const formatWatchTime = (seconds: number): string => core.formatWatchTime(i18n, seconds);
 
 /** `YYYY-MM-DD` of a local calendar day, as the analytics API takes dates. */
 export function isoDay(date: Date): string {

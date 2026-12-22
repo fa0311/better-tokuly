@@ -8,7 +8,7 @@ import {
   VIDEO_VISIBILITIES,
 } from "@tokuly/core/video";
 import { router } from "expo-router";
-import { Eye, Plus, Upload } from "lucide-react-native";
+import { ChartNoAxesColumn, Eye, Plus, Upload } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -136,6 +136,15 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
         >
           {t("studio.viewChannel")}
         </Button>
+        <Button
+          testID="studio-analytics-link"
+          size="sm"
+          variant="secondary"
+          icon={<ChartNoAxesColumn size={16} color={colors.ink} />}
+          onPress={() => router.push("/studio/analytics")}
+        >
+          {t("studio.analytics.title")}
+        </Button>
       </View>
     </View>
   );
@@ -206,6 +215,15 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       label: t("studio.videos.watch"),
       onPress: () =>
         router.push({ pathname: "/watch/[videoId]", params: { videoId: summary.shortId } }),
+    },
+    {
+      key: "analytics",
+      label: t("studio.editor.tabs.analytics"),
+      onPress: () =>
+        router.push({
+          pathname: "/studio/videos/[videoId]",
+          params: { videoId: summary.shortId, tab: "analytics" },
+        }),
     },
     ...(summary.status !== VideoStatus.DRAFT
       ? [
