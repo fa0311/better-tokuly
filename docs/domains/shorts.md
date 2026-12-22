@@ -36,8 +36,15 @@ Vertical videos on the channels of [video](video.md).
   of them, keeps it without `playback` and `studio.asset_id`. What stays, as for the clip and the video themselves, is
   the card: title, cover and comments through the subject resolver, search and notifications, and a sound's origin.
   Nothing is stored on the short, so lifting the restriction brings it back. `hydrate::shorts` is the one place that
-  asks (`ClipDirectory::withheld`). Once the clip is deleted the short is on its own. An upload that only names a clip
-  as its `source` follows nothing.
+  asks (`ClipDirectory::withheld`). An upload that only names a clip as its `source` is its owner's own footage and
+  follows nothing.
+- A short posted from a clip goes with the clip (`live.clip.deleted`: deleted by its creator or by the owner of the
+  channel it was cut from, or with its video, stream, channel or account): once the clip is gone nothing can say
+  who may watch that footage. As when the owner deletes, a short that was reported or told someone of a mention is
+  withdrawn instead. The clip's media is removed once nothing holds it. The owner of the short is told
+  (`shorts.source_deleted`) unless they deleted the clip themselves, and the web and the app say so before a clip or
+  a video is deleted. Between the clip's deletion and the event, and for a short whose clip went before this rule,
+  the short is withheld from everyone and its owner keeps it without `playback` (a clip that is gone withholds).
 - **Deleting.** `DeleteShort` removes the row, counts, search document, saves,
   statistics and the upload (unless something else holds it; clip media is
   never deleted). A short that has been reported, or that notified someone of
@@ -93,7 +100,7 @@ the caller cut it and it is ready; the server bridges it to the live domain
 `tokuly_live::clips::source_of`). Without a directory (tests, tools) "create a
 short from a clip" accepts only media the caller owns.
 `ClipDirectory::withheld(viewer, [(clip, media)])` answers with the media the viewer may not play today
-(`tokuly_live::clips::withheld_media`, the clip's `Source::playback_block`).
+(`tokuly_live::clips::withheld_media`: the clip's `Source::playback_block`, or the clip is gone).
 
 ## Events
 
@@ -150,6 +157,8 @@ event, or one about a row that is gone):
   time wins); a new like counts towards ranking once per account and week.
 - `engagement.comment.published` — counts towards ranking once per commenter
   and week, never the owner.
+- `live.clip.deleted` — the shorts that play the clip's media go with it (reported or mention-telling ones are
+  withdrawn); the owner is told unless they are the event's actor.
 - `engagement.report.created` — marks the short reported: the owner can no
   longer delete it out of moderators' reach.
 - `search.reindex.requested` — kind `short` or `hashtag` queues `shorts.reindex`.

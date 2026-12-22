@@ -43,10 +43,11 @@ use crate::{
     access::{self, FRIENDS, PUBLIC},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_READY, AnnounceJob, CHANNEL_DELETED, CHANNEL_SUBSCRIBED,
-        CHANNEL_UNSUBSCRIBED, COMMENT_PUBLISHED, CONTENT_REMOVED, ChannelDeleted, ChannelSubscribed, CommentPublished,
-        ContentRemoved, CoverJob, FOLLOW_SETTINGS_CHANGED, JOB_ANNOUNCE, JOB_COVER, JOB_REINDEX, REACTION_CHANGED,
-        REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged, ReindexJob, ReindexRequested, ReportCreated,
-        SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef,
+        CHANNEL_UNSUBSCRIBED, CLIP_DELETED, COMMENT_PUBLISHED, CONTENT_REMOVED, ChannelDeleted, ChannelSubscribed,
+        ClipDeleted, CommentPublished, ContentRemoved, CoverJob, FOLLOW_SETTINGS_CHANGED, JOB_ANNOUNCE, JOB_COVER,
+        JOB_REINDEX, REACTION_CHANGED, REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged, ReindexJob,
+        ReindexRequested, ReportCreated, SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED, USER_DELETED,
+        USER_UNBANNED, UserBlocked, UserRef,
     },
     hashtags, listing, ranking,
     shorts::{self, Removal, ShortRow, short_columns},
@@ -97,6 +98,7 @@ impl Shorts {
                     FOLLOW_SETTINGS_CHANGED,
                     CONTENT_REMOVED,
                     CHANNEL_DELETED,
+                    CLIP_DELETED,
                     CHANNEL_SUBSCRIBED,
                     CHANNEL_UNSUBSCRIBED,
                     REACTION_CHANGED,
@@ -270,6 +272,11 @@ impl Shorts {
             FOLLOW_SETTINGS_CHANGED => self.sync_owner_lock(event.data::<UserRef>()?.user_id).await.map(drop),
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             CHANNEL_DELETED => self.on_channel_deleted(event.data::<ChannelDeleted>()?.channel_id).await,
+            // What was posted from a clip goes with it.
+            CLIP_DELETED => {
+                let clip: ClipDeleted = event.data()?;
+                shorts::delete_of_clip(&self.core, clip.clip_id, clip.owner_id, event.actor_id).await.map(drop)
+            }
             CHANNEL_SUBSCRIBED | CHANNEL_UNSUBSCRIBED => {
                 let change: ChannelSubscribed = event.data()?;
                 self.on_subscription_changed(change.user_id, change.channel_id, event.topic == CHANNEL_SUBSCRIBED).await

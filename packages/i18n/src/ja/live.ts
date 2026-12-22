@@ -400,7 +400,7 @@ export default {
     renamed: "タイトルを変更したよ",
     delete: "クリップを削除",
     deleteTitle: "このクリップを削除する？",
-    deleteBody: "削除すると元に戻せないよ。",
+    deleteBody: "削除すると元に戻せないよ。このクリップから投稿したショートも一緒に消えるよ。",
     deleted: "クリップを削除したよ",
     cutBy: "切り抜いた人",
     cutFrom: "チャンネル",

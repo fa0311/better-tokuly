@@ -401,7 +401,7 @@ export default {
     renamed: "Title changed",
     delete: "Delete clip",
     deleteTitle: "Delete this clip?",
-    deleteBody: "This can't be undone.",
+    deleteBody: "This can't be undone. Shorts posted from this clip are deleted with it.",
     deleted: "Clip deleted",
     cutBy: "Clipped by",
     cutFrom: "Channel",

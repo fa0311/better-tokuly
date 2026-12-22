@@ -137,6 +137,7 @@ impl ClipRow {
             stream_id: self.stream_id,
             video_id: self.video_id,
             asset_id: self.asset_id,
+            owner_id: Some(self.owner_id),
         }
     }
 }
@@ -388,9 +389,11 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
 }
 
 /// Of `played` (a clip and the media something posted from it plays: a
-/// short), the media `viewer` may not play today because the clip's source
-/// is age-restricted ([`Source::playback_block`]). A clip that is gone, or
-/// that plays other media, withholds nothing.
+/// short), the media `viewer` may not play today: the clip's source is
+/// age-restricted ([`Source::playback_block`]), or the clip is gone (what
+/// was posted from it goes with it, `live.clip.deleted`; until that has
+/// happened nobody plays footage whose source can no longer be asked). A
+/// clip that plays other media withholds nothing.
 pub async fn withheld_media(core: &Core, viewer: &Viewer, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
     let clip_ids: Vec<Uuid> = played.iter().map(|(clip_id, _)| *clip_id).collect();
     let rows: Vec<ClipRow> =
@@ -399,10 +402,19 @@ pub async fn withheld_media(core: &Core, viewer: &Viewer, played: &[(Uuid, Uuid)
             .fetch_all(&core.db)
             .await?;
     let mut sources = Sources::default();
-    let mut withheld = HashSet::new();
+    let mut withheld: HashSet<Uuid> = played
+        .iter()
+        .filter(|(clip_id, _)| !rows.iter().any(|row| row.id == *clip_id))
+        .map(|(_, asset_id)| *asset_id)
+        .collect();
     for row in &rows {
         let Some(asset_id) = row.asset_id.filter(|asset_id| played.contains(&(row.id, *asset_id))) else { continue };
-        let Some(source) = sources.of(core, viewer, row).await? else { continue };
+        // A source that is gone says nothing about its restriction either;
+        // its clips are about to go.
+        let Some(source) = sources.of(core, viewer, row).await? else {
+            withheld.insert(asset_id);
+            continue;
+        };
         if sources.playback_block(core, viewer, &source).await?.is_some() {
             withheld.insert(asset_id);
         }

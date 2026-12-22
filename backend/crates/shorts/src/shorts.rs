@@ -1113,6 +1113,8 @@ pub enum Removal {
     Moderation,
     /// The media it played was deleted under it.
     AssetDeleted,
+    /// The clip it was posted from is gone, whose media it played.
+    SourceDeleted,
 }
 
 impl Removal {
@@ -1123,6 +1125,7 @@ impl Removal {
             Self::AccountDeleted => "account_deleted",
             Self::Moderation => "moderation",
             Self::AssetDeleted => "asset_deleted",
+            Self::SourceDeleted => "source_deleted",
         }
     }
 }
@@ -1262,6 +1265,80 @@ pub async fn purge_withdrawn(core: &Core, retention_days: i32) -> AppResult<u64>
     .fetch_all(&core.db)
     .await?;
     delete_each(core, rows, Removal::Owner).await
+}
+
+/// The clip `clip_id` is gone: the shorts posted from it (they play its
+/// media) go with it, since nothing can say any more who may watch that
+/// footage. As when the owner deletes, a short that was reported or that
+/// told someone of a mention is withdrawn instead. `media_owner` is whose
+/// upload the clip's media is: it is removed once nothing holds it.
+/// The owner of a short is told, unless they deleted the clip themselves
+/// (`actor`). Returns how many shorts went.
+pub(crate) async fn delete_of_clip(
+    core: &Core,
+    clip_id: Uuid,
+    media_owner: Option<Uuid>,
+    actor: Option<Uuid>,
+) -> AppResult<u64> {
+    let rows: Vec<ShortRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        short_columns!(),
+        " FROM shorts s WHERE s.source_type = $1 AND s.source_id = $2 AND NOT s.owns_asset AND s.status <> 4 ORDER BY s.id"
+    ))
+    .bind(SubjectType::SUBJECT_TYPE_CLIP as i32)
+    .bind(clip_id)
+    .fetch_all(&core.db)
+    .await?;
+    let mut count = 0;
+    for short in rows {
+        let told = (actor != Some(short.owner_id)).then(|| source_deleted_notice(&short));
+        let removed = if short.reported_at.is_some() || !short.mentions_told.is_empty() {
+            let removed = withdraw(core, &short).await?;
+            if let Some(notice) = told.filter(|_| removed) {
+                outbound::notify(&core.db, &notice).await?;
+            }
+            removed
+        } else {
+            let mut tx = core.db.begin().await?;
+            let mut aftermath = delete_in(&mut tx, &short, None, Removal::SourceDeleted).await?;
+            if let Some(notice) = told.filter(|_| aftermath.removed) {
+                outbound::notify(&mut *tx, &notice).await?;
+            }
+            tx.commit().await?;
+            if let Some(owner) = media_owner.filter(|_| aftermath.removed) {
+                aftermath.delete_if_unused(short.asset_id, owner);
+            }
+            let removed = aftermath.removed;
+            aftermath.run(core).await;
+            removed
+        };
+        count += u64::from(removed);
+    }
+    Ok(count)
+}
+
+/// "Your short went with its clip". No subject: the short is gone, and a
+/// notice about a deleted short is withdrawn.
+fn source_deleted_notice(short: &ShortRow) -> outbound::NotificationRequest {
+    let caption = text::excerpt(&short.caption, 60);
+    let body = if caption.is_empty() {
+        outbound::Localized::new(
+            "もとの切り抜きが削除されたから、そこから投稿したショートも削除されたよ",
+            "The clip it was posted from was deleted, so your short was deleted with it",
+        )
+    } else {
+        outbound::Localized::new(
+            format!("もとの切り抜きが削除されたから、ショート「{caption}」も削除されたよ"),
+            format!("The clip it was posted from was deleted, so your short \"{caption}\" was deleted with it"),
+        )
+    };
+    outbound::NotificationRequest::new(
+        short.owner_id,
+        "shorts.source_deleted",
+        outbound::Localized::new("ショートが削除されたよ", "Your short was deleted"),
+        body,
+        "/notifications",
+    )
 }
 
 /// Deletes every short of a channel, one transaction per short. Returns how

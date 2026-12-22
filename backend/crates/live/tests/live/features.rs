@@ -591,6 +591,12 @@ async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video(
     let seen = got.clip.as_option().unwrap();
     assert!(seen.playback.is_set() && seen.playback_block == PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED);
     assert!(!withheld(Some(&minor), media).await && !withheld(None, media).await);
+
+    // A clip that is gone vouches for nobody: what was posted from it is
+    // about to go with it (`live.clip.deleted`), and plays for no one until then.
+    let anyone = tokuly_video::access::Viewer { user_id: Some(fan.id), ..Default::default() };
+    let gone = clips::withheld_media(&ctx.app.core, &anyone, &[(Uuid::now_v7(), media)]).await.unwrap();
+    assert!(gone.contains(&media));
 }
 
 #[tokio::test]
