@@ -6,6 +6,7 @@ import {
   decodeOverlayDraft,
   encodeOverlayDraft,
   OVERLAY_KINDS,
+  overlayCss,
   overlayKindKey,
   overlaySettings,
 } from "./overlays";
@@ -54,15 +55,41 @@ describe("bounded numbers", () => {
   });
 });
 
+describe("the CSS of a preview", () => {
+  it("is the style and then the streamer's own", () => {
+    const own = ".chat-message-text { color: #fff } @keyframes in { from { opacity: 0 } }";
+    expect(overlayCss(".a {}", own)).toBe(`.a {}\n${own}`);
+  });
+
+  // The same list as the server's test of `validate_css`.
+  it.each([
+    "@import url(https://evil.example/x.css);",
+    "@IMPORT 'https://evil.example/x.css';",
+    ".chat-body { background: url(https://evil.example/pixel.png); }",
+    ".chat-body { background: URL( 'https://evil.example/pixel.png' ); }",
+    ".chat-body { background: image-set('https://evil.example/a.png' 1x); }",
+    ".a { background: \\75rl(https://evil.example/x); }",
+    "@font-face { font-family: x; src: local(x); }",
+    ".a { behavior: expression(alert(1)); }",
+    "x {} </STYLE><script>",
+  ])("leaves out what the server would refuse: %s", (own) => {
+    expect(overlayCss(".a {}", own)).toBe(".a {}");
+  });
+});
+
 describe("the draft handed to the preview page", () => {
   it("arrives as it was sent", () => {
     const settings = overlaySettings(overlay(live.OverlayKind.GOAL));
-    const css = ".a { content: '</style> ' }";
-    expect(decodeOverlayDraft(encodeOverlayDraft({ css, settings }))).toEqual({ css, settings });
+    const draft = {
+      presetCss: ".goal { color: red }",
+      customCss: ".a { content: '</style> \u2028\u2029 \\\" `' }",
+      settings,
+    };
+    expect(decodeOverlayDraft(encodeOverlayDraft(draft))).toEqual(draft);
   });
 
   it("is nothing when there is none to read", () => {
-    for (const given of [undefined, 3, "", "{}", '{"css":"","settings":"nonsense"}'])
+    for (const given of [undefined, 3, "", "{}", '{"customCss":"","settings":"nonsense"}'])
       expect(decodeOverlayDraft(given)).toBeNull();
   });
 });

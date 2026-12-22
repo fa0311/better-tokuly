@@ -912,13 +912,13 @@ test("the chat moderation keeps the banned words another device added, and lets 
 });
 
 test("the widget preview draws what the app hands it and follows it", async ({ page }) => {
-  const hand = (settings: object, css = "") =>
+  const hand = (settings: object, customCss = "") =>
     page.evaluate(
       (draft) => {
         Object.assign(window, { tokulyOverlayDraft: draft });
         window.dispatchEvent(new Event("tokulyOverlayDraft"));
       },
-      JSON.stringify({ css, settings: JSON.stringify(settings) }),
+      JSON.stringify({ presetCss: "", customCss, settings: JSON.stringify(settings) }),
     );
   await page.goto("/overlay/preview");
   await hand({ goal: { kind: "GOAL_KIND_COINS", title: "新しいマイク", target: "4000" } });

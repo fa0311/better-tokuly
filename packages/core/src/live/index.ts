@@ -80,6 +80,7 @@ export {
   OVERLAY_LIMIT,
   type OverlayDraft,
   type OverlayKindKey,
+  overlayCss,
   overlayKindKey,
   overlaySettings,
 } from "./overlays";
