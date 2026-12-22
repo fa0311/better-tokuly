@@ -142,6 +142,7 @@ A write made without a mutation goes out at the tap through `asAccount(send)`. W
 question, a file, a permission), take `const owner = currentAccount()` before it and pass it: `asAccount(send,
 owner)`. `scripts/writes.js` finds what goes around this (another client, a `networkMode`, a listener for the
 network, an account read after an await), and `src/seams/__tests__/writes.test.ts` fails with it.
+A `confirm()` still open when its account leaves is answered no.
 
 ### What waits for the network
 

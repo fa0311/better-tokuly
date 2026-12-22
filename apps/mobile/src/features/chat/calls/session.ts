@@ -12,7 +12,7 @@ import {
 } from "livekit-client";
 import { create } from "zustand";
 import { toast } from "#/components/toast";
-import { type Account, currentAccount } from "#/features/session/account";
+import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { closeRoom, openRoom } from "#/lib/livekit";
@@ -238,7 +238,7 @@ export async function startCall(
         .catch(() => {});
     // Somebody else started one in the meantime: join theirs instead.
     const running = readConversation(queryClient, conversationId)?.activeCallId;
-    if (errorReason(error) === "CALL_IN_PROGRESS" && running)
+    if (errorReason(error) === "CALL_IN_PROGRESS" && running && isActive(account))
       return joinCall(queryClient, { id: running, conversationId, video });
     toast.error(errorMessage(error));
   }

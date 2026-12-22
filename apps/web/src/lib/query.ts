@@ -1,6 +1,6 @@
 import { MutationCache, type QueryClient } from "@tanstack/react-query";
 import {
-  type Ownership,
+  pageOwner,
   retryDelay,
   shouldRetry,
   shouldRetryMutation,
@@ -16,26 +16,9 @@ function accountNow(): string | null | undefined {
   return state.status === "signedOut" ? null : undefined;
 }
 
-/**
- * Whose a write is that starts now. Another account in use loads the page anew, so what is left to
- * refuse is a page that was signed out and signed in to again, and what waited meanwhile.
- */
-function ownerNow(): Ownership {
-  const owner = accountNow();
-  return {
-    // Asked before the session was known: the request itself waits for it.
-    maySend: () => owner === undefined || accountNow() === owner,
-    // Signing in and out are writes too: their own answer finds another account, or none.
-    mayHear: () => {
-      const now = accountNow();
-      return !owner || !now || now === owner;
-    },
-  };
-}
-
 /** The page's client. Its writes are sent at the press or fail, once, and only as that account. */
 export function createQueryClient(): QueryClient {
-  return new WriteClient(ownerNow, {
+  return new WriteClient(() => pageOwner(accountNow), {
     // Someone without an account pressed something that takes one: the one sign-up prompt.
     mutationCache: new MutationCache({ onError: noticeRefusal }),
     defaultOptions: {

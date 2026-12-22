@@ -79,4 +79,4 @@ export {
   toKeptText,
 } from "./persist";
 export { forgetQueries, reread, rereadOnWelcome, type WelcomingConnection } from "./reread";
-export { asOwner, type Ownership, WriteClient } from "./writes";
+export { asOwner, type Ownership, pageOwner, WriteClient } from "./writes";

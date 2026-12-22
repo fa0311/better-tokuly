@@ -128,6 +128,8 @@ export function GiftSheet({
         idempotencyKey: attempt.key,
       });
       await settlePendingGift(account.userId, attempt);
+      // Paid by an account that left meanwhile: nothing of it is said to the next one.
+      if (!isActive(account)) return;
       if (response.message) liveChats.addOwn(queryClient, response.message);
       void queryClient.invalidateQueries({ queryKey: walletKeys.balance });
       void queryClient.invalidateQueries({ queryKey: liveKeys.gifts });
@@ -143,7 +145,7 @@ export function GiftSheet({
       setMessage("");
       onClose();
     } catch (error) {
-      toast.error(errorMessage(error, { namespace: "live" }));
+      if (isActive(account)) toast.error(errorMessage(error, { namespace: "live" }));
       // A refusal settles the attempt (nothing was paid); only a lost answer is retried under the same key.
       if (isApiError(error) && errorReason(error)) {
         await settlePendingGift(account.userId, attempt);

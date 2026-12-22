@@ -155,6 +155,14 @@ function settle(id: number, yes: boolean) {
   entry.resolve(yes);
 }
 
+/**
+ * Answers every open question with "no": the account they were asked of left, and a yes would act
+ * as the next one (`features/session/lifecycle.ts`).
+ */
+export function withdrawConfirms(): void {
+  for (const { id } of pending) settle(id, false);
+}
+
 /** The questions `confirm()` is asking now, oldest first (for tests). */
 export function pendingConfirms(): readonly ConfirmOptions[] {
   return pending;

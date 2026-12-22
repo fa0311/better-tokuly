@@ -1,6 +1,7 @@
 import {
   type MutationFunctionContext,
   type MutationOptions,
+  notifyManager,
   QueryClient,
   type QueryClientConfig,
   replaceEqualDeep,
@@ -32,6 +33,25 @@ export async function asOwner<T>(
   }
 }
 
+/**
+ * Whose a write is on a page that belongs to one account at a time (the web, the studio). Another
+ * account in use loads such a page anew, so what is left to refuse is a page that was signed out
+ * and signed in to again, and what waited meanwhile. `accountNow`: whose the page is now, an
+ * account, nobody (`null`), or not known yet (`undefined`).
+ */
+export function pageOwner(accountNow: () => string | null | undefined): Ownership {
+  const owner = accountNow();
+  return {
+    // Asked before the session was known: the request itself waits for it.
+    maySend: () => owner === undefined || accountNow() === owner,
+    // Signing in and out are writes too: their own answer finds another account, or none.
+    mayHear: () => {
+      const now = accountNow();
+      return !owner || !now || now === owner;
+    },
+  };
+}
+
 /** One tap: whose it is, what it asked for, and what it came to. */
 interface Write {
   owner: Ownership;
@@ -41,6 +61,8 @@ interface Write {
   /** It was not sent, or not sent again: its account had left. */
   dropped: boolean;
   settled: boolean;
+  /** The screen was drawn since, and shows it: the same thing asked again is meant. */
+  shown: boolean;
   /** What `onMutate` handed to the callbacks. */
   result?: unknown;
   outcome: Promise<unknown>;
@@ -82,7 +104,7 @@ export class WriteClient extends QueryClient {
     const asked: AnyMutation = super.defaultMutationOptions<AnyMutation>(options);
     const { mutationFn } = asked;
     const writes = this.#writes;
-    /** The newest write of these options, which are made anew whenever the screen is drawn. */
+    /** The newest write of these options (React Compiler may keep them for many drawings). */
     let newest: Write | undefined;
     const heard = (write: Write | undefined) =>
       write !== undefined && !write.repeats && !write.dropped && write.owner.mayHear();
@@ -93,11 +115,15 @@ export class WriteClient extends QueryClient {
       onMutate: (variables, context) => {
         const write = newWrite(this.#owner(), variables);
         writes.set(context, write);
-        if (newest && !newest.settled && equal(newest.variables, variables)) {
+        if (newest && !newest.settled && !newest.shown && equal(newest.variables, variables)) {
           write.repeats = newest;
           return newest.result;
         }
         newest = write;
+        // Behind the news of this write to the screen, which is drawn before the next task runs.
+        notifyManager.schedule(() => {
+          write.shown = true;
+        });
         write.result = asked.onMutate?.(variables, context);
         return write.result;
       },
@@ -142,7 +168,7 @@ function newWrite(owner: Ownership, variables: unknown): Write {
   });
   // Only a repeated tap listens.
   outcome.catch(() => {});
-  return { owner, variables, dropped: false, settled: false, outcome, succeed, fail };
+  return { owner, variables, dropped: false, settled: false, shown: false, outcome, succeed, fail };
 }
 
 /** Whether two taps asked for the same thing (plain data by value, anything else by identity). */

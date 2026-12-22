@@ -434,19 +434,20 @@ export function useOwnLocationSharing(): void {
     };
   }, [myId]);
 
+  // Only once this account's own choice was read: right after a switch the store still holds
+  // the previous account's yes for a render, and nothing may start, or be told, on it for the new one.
+  const decided = useSharing((state) => (state.loaded ? state.userId : null)) === myId;
+
   // The permission taken away while sharing is a stop: the server is told.
   const granted = access !== null && access.foreground === "granted" && access.servicesEnabled;
   const revoked = access !== null && !granted;
   useEffect(() => {
-    if (!myId || choice !== "on" || !revoked) return;
+    if (!myId || !decided || choice !== "on" || !revoked) return;
     useLocations.getState().setOwn(null);
     void stopBackground();
     void tellServerStopped(myId, api());
-  }, [myId, choice, revoked]);
+  }, [myId, decided, choice, revoked]);
 
-  // Only once this account's own choice was read: right after a switch the store still holds
-  // the previous account's yes for a render, and nothing may start on it for the new one.
-  const decided = useSharing((state) => (state.loaded ? state.userId : null)) === myId;
   const leaving = useSharing((state) => state.leaving);
   const active = decided && Boolean(myId) && choice === "on" && granted && !leaving;
   // Sharing again (the account left while sharing and is back, the permission returned): a stop

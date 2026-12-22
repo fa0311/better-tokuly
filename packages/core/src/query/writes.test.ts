@@ -4,7 +4,7 @@ import {
   onlineManager,
 } from "@tanstack/query-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { type Ownership, WriteClient } from "./writes";
+import { type Ownership, pageOwner, WriteClient } from "./writes";
 
 /** Who is signed in now. */
 let active: string;
@@ -170,6 +170,28 @@ it("sends different things, and the same thing asked of a screen that shows the 
   setting.draw();
   await Promise.all([first, setting.tap(true)]);
   expect(send).toHaveBeenCalledTimes(4);
+});
+
+it("sends the same thing asked again of a screen whose options were kept (React Compiler)", async () => {
+  const { send, answers } = request();
+  const comment = screen({ mutationFn: send });
+  const first = comment.tap("nice");
+  // The screen was told and drawn, without new options.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const second = comment.tap("nice");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  for (const { resolve } of answers) resolve("sent");
+  await Promise.all([first, second]);
+});
+
+it("knows whose a page is", () => {
+  let account: string | null | undefined = "ana";
+  const ofAna = pageOwner(() => account);
+  account = null;
+  expect([ofAna.maySend(), ofAna.mayHear()]).toEqual([false, true]);
+  account = "ben";
+  expect([ofAna.maySend(), ofAna.mayHear()]).toEqual([false, false]);
 });
 
 it("keeps the account and the outcome of a write whose screen was drawn again", async () => {

@@ -194,7 +194,8 @@ export function useModerationRules() {
 /**
  * Changes the rules. They are saved whole, so the changes go out one after another (`scope`),
  * each made from what the one before it left; the screen shows a change at once, and what the
- * server has when it refuses. */
+ * server has when it refuses.
+ */
 export function useChangeRules() {
   const queryClient = useQueryClient();
   const { mutate, isPending } = useMutation({

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { retryDelay, shouldRetry, WriteClient } from "@tokuly/core/query";
+import { pageOwner, retryDelay, shouldRetry, WriteClient } from "@tokuly/core/query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
@@ -14,9 +14,13 @@ style.textContent = themeCss();
 document.head.append(style);
 followSystemTheme(document.documentElement);
 
-// Another account loads the page anew (below), so whatever this client sends is its own account's.
-const own = { maySend: () => true, mayHear: () => true };
-const queryClient = new WriteClient(() => own, {
+/** Whose the window is. A session the server ended can be followed by another account's without a reload. */
+function accountNow(): string | null | undefined {
+  const { state } = api.session;
+  if (state.status === "signedIn") return state.me.user?.id;
+  return state.status === "signedOut" ? null : undefined;
+}
+const queryClient = new WriteClient(() => pageOwner(accountNow), {
   defaultOptions: { queries: { retry: shouldRetry, retryDelay, refetchOnWindowFocus: false } },
 });
 
