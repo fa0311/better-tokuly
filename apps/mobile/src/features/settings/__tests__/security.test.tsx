@@ -47,6 +47,7 @@ function account(answers: Service = {}) {
         { id: "laptop", current: false, client: { deviceName: "MacBook" } },
       ],
     }),
+    listSecurityEvents: async () => ({ events: [] }),
     revokeSession: record("revokeSession"),
     beginTotpSetup: async () => ({ secret: "JBSWY3DP", otpauthUrl: "otpauth://totp/Tokuly" }),
     enableTotp: record("enableTotp", () => ({ recoveryCodes: ["aaaa-bbbb", "cccc-dddd"] })),

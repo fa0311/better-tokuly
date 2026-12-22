@@ -1,6 +1,7 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { common, create, stamp } from "@tokuly/api";
+import { common, create, identity, stamp } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -10,9 +11,11 @@ import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { CreatorScreen } from "../creator-screen";
 import { LibraryScreen } from "../library-screen";
 import { PackScreen } from "../pack-screen";
 import { StampPicker } from "../picker";
+import sections from "../profile";
 import { StoreScreen } from "../store-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -42,6 +45,7 @@ const freePack = (installed: boolean) =>
       price: 0,
       stampCount: 1,
       status: stamp.PackStatus.PUBLISHED,
+      creator: { id: "u2", handle: "hana", displayName: "はな" },
       viewer: { installed, usable: true },
     },
     stamps: [item("s1", "にゃー")],
@@ -74,6 +78,16 @@ function server({ switchOnInstall = false, price = 0, coins = 0n } = {}) {
     service: () => ({
       getPack: async () => ({ pack: price ? paidPack(installed) : freePack(installed) }),
       getBalance: async () => ({ balance: { coins } }),
+      listCreatorPacks: async ({ userId }: { userId: string }) => {
+        if (userId !== "u2") throw new ConnectError("", Code.NotFound);
+        return {
+          creator: { id: "u2", handle: "hana", displayName: "はな" },
+          packs: [
+            freePack(installed).summary!,
+            create(stamp.PackSummarySchema, { id: "p2", name: "いぬスタンプ" }),
+          ],
+        };
+      },
       listFavoriteStamps: async () => ({
         stamps: favorites.map((id) =>
           create(stamp.StampSchema, { stampRef: ref(id, "にゃー"), favorited: true }),
@@ -266,6 +280,56 @@ describe("StampPicker", () => {
   });
 });
 
+describe("a creator's packs", () => {
+  it("are led to from a pack, which shows a few of the others", async () => {
+    server();
+    await show(<PackScreen packId="p1" />);
+    expect(await screen.findByText("いぬスタンプ")).toBeOnTheScreen();
+    expect(screen.queryByTestId("pack-p1")).toBeNull();
+    await fireEvent.press(screen.getByTestId("pack-creator"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/stamps/creator/[id]",
+      params: { id: "u2" },
+    });
+  });
+
+  it("are all on the creator's page, under who they are", async () => {
+    server();
+    await show(<CreatorScreen userId="u2" />);
+    expect(await screen.findByText("ねこスタンプ")).toBeOnTheScreen();
+    expect(screen.getByText("いぬスタンプ")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("stamp-creator-profile"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/u/[handle]",
+      params: { handle: "hana" },
+    });
+  });
+});
+
+describe("the profile's link to a creator's packs", () => {
+  const user = create(common.UserSummarySchema, { id: "u2", handle: "hana" });
+  const [link] = sections;
+  const Link = link!.Component;
+
+  it("is there once a pack is in the store", async () => {
+    server();
+    const profile = create(identity.ProfileSchema, { stats: { stampPackCount: 1 } });
+    await show(<Link profile={profile} user={user} isSelf={false} isFriend={false} />);
+    await fireEvent.press(screen.getByTestId("profile-link-stamps"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/stamps/creator/[id]",
+      params: { id: "u2" },
+    });
+  });
+
+  it("is not there for someone who sells nothing", async () => {
+    server();
+    const profile = create(identity.ProfileSchema, { stats: {} });
+    await show(<Link profile={profile} user={user} isSelf={false} isFriend={false} />);
+    expect(screen.queryByTestId("profile-link-stamps")).toBeNull();
+  });
+});
+
 describe("stamp links", () => {
   const web = (path: string) => `/web?path=${encodeURIComponent(path)}`;
 
@@ -274,11 +338,11 @@ describe("stamp links", () => {
     expect(screenFor("/stamps/browse?q=neko")).toBe("/stamps?q=neko");
     expect(screenFor("/stamps/library")).toBe("/stamps/library");
     expect(screenFor("/stamps/Ab12Cd34Ef0")).toBe("/stamps/Ab12Cd34Ef0");
+    expect(screenFor("/stamps/creator/u1")).toBe("/stamps/creator/u1");
   });
 
-  it("leave the studio and creators' pages on the web", () => {
+  it("leave the studio on the web", () => {
     expect(screenFor("/stamps/studio")).toBe(web("/stamps/studio"));
     expect(screenFor("/stamps/studio/p1")).toBe(web("/stamps/studio/p1"));
-    expect(screenFor("/stamps/creator/u1")).toBe(web("/stamps/creator/u1"));
   });
 });

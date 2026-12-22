@@ -23,6 +23,9 @@ export type CoverChoice =
   /** A picture of the creator's own. */
   | { kind: "image"; file: File; previewUrl: string };
 
+/** The picture of the creator's own a posted short has: shown, never sent again. */
+export type SavedImage = { kind: "saved"; previewUrl: string };
+
 /** How many frames the filmstrip shows. */
 const FRAMES = 8;
 
@@ -45,7 +48,7 @@ export function CoverPicker({
   to: number;
   /** The video is served by another origin than a local file's (frames then need its permission). */
   crossOrigin?: boolean;
-  value: CoverChoice;
+  value: CoverChoice | SavedImage;
   onChange(value: CoverChoice): void;
 }) {
   const { t } = useTranslation("shorts");
@@ -90,7 +93,7 @@ export function CoverPicker({
     <div className="flex flex-col gap-3">
       <ChoiceChips
         label={t("form.cover.label")}
-        value={value.kind}
+        value={value.kind === "saved" ? "image" : value.kind}
         onChange={(kind) => {
           if (kind === "poster") onChange({ kind });
           else if (kind === "frame") onChange({ kind, seconds: from });
@@ -106,7 +109,7 @@ export function CoverPicker({
       {value.kind === "poster" && (
         <p className="text-sm text-ink-soft">{t("form.cover.posterHint")}</p>
       )}
-      {value.kind === "image" && (
+      {(value.kind === "image" || value.kind === "saved") && (
         <div className="flex items-center gap-3">
           <img
             src={value.previewUrl}

@@ -3,17 +3,18 @@ import { common, stamp } from "@tokuly/api";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
-import { NS, setInstalled, usePack } from "./data";
+import { NS, setInstalled, useCreatorPreview, usePack } from "./data";
 import { askFavorite } from "./favorite";
-import { creatorName, PackCover, PriceTag } from "./parts";
+import { openCreator, PackCover, PriceTag, Shelf } from "./parts";
 import { StampGrid } from "./picker";
 import { PurchaseSheet } from "./purchase";
 
@@ -51,9 +52,12 @@ export function PackScreen({ packId }: { packId: string }) {
           summary && <Header pack={summary} description={description} empty={stamps.length === 0} />
         }
         footer={
-          summary?.status === stamp.PackStatus.PUBLISHED && (
-            <View className="pt-4">
-              <CommentThread subject={{ type: common.SubjectType.STAMP_PACK, id: summary.id }} />
+          summary && (
+            <View className="gap-6 pt-4">
+              <MoreByCreator pack={summary} />
+              {summary.status === stamp.PackStatus.PUBLISHED && (
+                <CommentThread subject={{ type: common.SubjectType.STAMP_PACK, id: summary.id }} />
+              )}
             </View>
           )
         }
@@ -78,7 +82,7 @@ function Header({
         <PackCover pack={pack} size={112} />
         <View className="min-w-0 flex-1 justify-center gap-1">
           <Text className="text-xl font-black text-ink">{pack.name}</Text>
-          <Text className="text-sm text-ink-soft">{creatorName(t, pack)}</Text>
+          <Maker pack={pack} />
           <Text className="text-xs text-ink-faint">
             {t("stampCount", { count: pack.stampCount })}
             {pack.animated ? ` · ${t("animated")}` : ""}
@@ -90,6 +94,44 @@ function Header({
       <PackAction pack={pack} />
       {empty && <Text className="py-6 text-center text-ink-soft">{t("pack.noStamps")}</Text>}
     </View>
+  );
+}
+
+/** Who made the pack: a creator leads to everything they sell. */
+function Maker({ pack }: { pack: stamp.PackSummary }) {
+  const { t } = useTranslation(NS);
+  const creator = pack.creator;
+  if (pack.official || !creator || creator.deleted)
+    return (
+      <Text className="text-sm text-ink-soft">
+        {pack.official ? t("official") : t("deletedCreator")}
+      </Text>
+    );
+  return (
+    <Pressable
+      testID="pack-creator"
+      accessibilityRole="link"
+      hitSlop={8}
+      onPress={() => openCreator(creator.id)}
+      className="flex-row items-center gap-1.5 self-start"
+    >
+      <UserFace user={creator} size="xs" link={false} />
+      <UserName user={creator} size="sm" link={false} className="font-bold text-ink-soft" />
+    </Pressable>
+  );
+}
+
+/** A few more packs of the same creator, and the way to all of them. */
+function MoreByCreator({ pack }: { pack: stamp.PackSummary }) {
+  const { t } = useTranslation(NS);
+  const creatorId = pack.official || pack.creator?.deleted ? "" : (pack.creator?.id ?? "");
+  const { data } = useCreatorPreview(creatorId);
+  return (
+    <Shelf
+      title={t("pack.moreByCreator")}
+      packs={data?.packs.filter((other) => other.id !== pack.id).slice(0, 6) ?? []}
+      onMore={() => openCreator(creatorId)}
+    />
   );
 }
 

@@ -321,6 +321,11 @@ export const APP_SCREENS: Record<string, Entry> = {
 
   ...area("studio", {
     "(app)/studio/index.tsx": owner("_app/studio.index.tsx"),
+    "(app)/studio/analytics.tsx": owner("_app/studio.analytics.tsx"),
+    "(app)/studio/channels/new.tsx": owner("_app/studio.channels.new.tsx"),
+    "(app)/studio/channels/[id].tsx": owner("_app/studio.channels.$channelId.tsx", {
+      params: (w) => ({ id: w.video.channel }),
+    }),
     "(app)/studio/upload.tsx": owner("_app/studio.upload.tsx"),
     "(app)/studio/videos/[videoId].tsx": owner("_app/studio.videos.$videoId.tsx", {
       params: (w) => ({ videoId: w.video.video }),
@@ -334,6 +339,7 @@ export const APP_SCREENS: Record<string, Entry> = {
 
   ...area("live", {
     "(app)/live/index.tsx": member("_app/live.index.tsx"),
+    "(app)/live/gifts.tsx": member("_app/live.gifts.tsx"),
     "(app)/live/[id].tsx": member("_app/live.$streamId.tsx", {
       params: (w) => ({ id: w.live.stream }),
     }),
@@ -352,6 +358,10 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/shorts/new.tsx": member("_app/shorts.new.tsx"),
     "(app)/shorts/saved.tsx": owner("_app/shorts.saved.tsx"),
     "(app)/shorts/mine.tsx": owner("_app/shorts.studio.index.tsx"),
+    "(app)/shorts/studio/analytics.tsx": owner("_app/shorts.studio.analytics.tsx"),
+    "(app)/shorts/studio/[id].tsx": owner("_app/shorts.studio.$shortId.tsx", {
+      params: (w) => ({ id: w.shorts.short }),
+    }),
     "(app)/shorts/tags.tsx": member("_app/shorts.tags.index.tsx"),
     "(app)/shorts/tag/[tag].tsx": member("_app/shorts.tags.$tag.tsx", {
       params: (w) => ({ tag: w.shorts.tag }),
@@ -439,6 +449,9 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/stamps/[packId].tsx": member("_app/stamps.$packId.tsx", {
       params: (w) => ({ packId: w.stamps.pack }),
     }),
+    "(app)/stamps/creator/[id].tsx": member("_app/stamps.creator.$userId.tsx", {
+      params: (w) => ({ id: w.stamps.creator }),
+    }),
   }),
 
   ...area("emoji", {
@@ -496,9 +509,18 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/create-account.tsx": owner(),
     "(app)/settings/profile.tsx": owner("_app/settings.profile.tsx"),
     "(app)/settings/security.tsx": owner("_app/settings.security.index.tsx"),
+    "(app)/settings/security-log.tsx": owner("_app/settings.security.log.tsx"),
+    "(app)/settings/device-login.tsx": owner("_app/settings.security.device.tsx"),
+    "(app)/settings/connections.tsx": owner("_app/settings.connections.index.tsx"),
+    "(app)/settings/connection-callback.tsx": owner(
+      "_app/settings.connections.callback.$provider.tsx",
+    ),
     "(app)/settings/totp.tsx": owner(undefined, { secure: true }),
     "(app)/settings/privacy.tsx": owner("_app/settings.privacy.index.tsx"),
     "(app)/settings/blocked.tsx": owner("_app/settings.privacy.blocked.tsx"),
+    "(app)/settings/comments.tsx": owner("_app/settings.comments.tsx"),
+    "(app)/settings/appearance.tsx": owner("_app/settings.appearance.index.tsx"),
+    "(app)/settings/data.tsx": owner("_app/settings.data.tsx"),
     "(app)/settings/notes.tsx": owner("_app/settings.notes.tsx"),
     "(app)/settings/reactions.tsx": owner("_app/settings.reactions.tsx"),
     "(app)/settings/federation.tsx": owner("_app/settings.federation.tsx"),
@@ -508,8 +530,8 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/share.tsx": member("_app/share-in.tsx", {
       note: "opened without anything shared: the chooser the system's share sheet lands on",
     }),
-    "(app)/web.tsx": member("_app/settings.appearance.index.tsx", {
-      search: () => `path=${encodeURIComponent("/settings/appearance")}`,
+    "(app)/web.tsx": member("_app/settings.appearance.theme.tsx", {
+      search: () => `path=${encodeURIComponent("/settings/appearance/theme")}`,
       note: "a page only the web has, in the app's web screen",
     }),
   }),

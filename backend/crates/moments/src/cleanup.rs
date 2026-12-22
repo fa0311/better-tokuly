@@ -30,7 +30,13 @@ impl Moments {
             USER_CREATED | BIRTHDATE_GIVEN => {
                 let known: AgeGroupKnown = event.data()?;
                 // An event without the age group counts as a minor's.
-                self.apply_age_defaults(known.user_id, known.minor.unwrap_or(true)).await
+                let minor = known.minor.unwrap_or(true);
+                if !minor && known.replaces.is_some() {
+                    // A correction to an adult's age turns nothing on that
+                    // the person did not.
+                    return Ok(());
+                }
+                self.apply_age_defaults(known.user_id, minor).await
             }
             USER_DELETED => self.erase_account(event.data::<UserDeleted>()?.user_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,

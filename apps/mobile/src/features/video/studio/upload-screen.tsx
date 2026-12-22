@@ -13,7 +13,6 @@ import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
@@ -77,7 +76,7 @@ export function UploadScreen() {
       <Page testID="upload-needs-channel">
         <Text className="text-xl font-black text-ink">{t("studio.upload.needChannel")}</Text>
         <Text className="text-sm text-ink-soft">{t("studio.upload.needChannelBody")}</Text>
-        <Button onPress={() => router.push(webScreenHref("/studio/channels/new") as never)}>
+        <Button onPress={() => router.push("/studio/channels/new")}>
           {t("studio.welcome.action")}
         </Button>
       </Page>

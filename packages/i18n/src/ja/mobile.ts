@@ -89,6 +89,12 @@ export default {
         "オフにすると、もう連絡先を送らないよ。連絡先で見つかった人も「もしかして、ともだち！？」から消えるよ。",
     },
   },
+  appearance: {
+    hint: "テーマ・カラー・マップ・バイブ",
+    hapticsHint: "ならべかえたりスワイプしたりすると、ブルッとふるえるよ",
+    themeEditor: "テーマエディタ",
+    themeEditorHint: "背景・文字・ボタンの色を自由に変えられるよ。Webでひらくよ",
+  },
   settings: {
     licenses: "オープンソースライセンス",
     terms: "利用規約",
@@ -102,6 +108,9 @@ export default {
     signOutAll: "すべての端末からログアウト",
     signOutAllPending:
       "オフラインだったので、ほかの端末のログアウトはスマホがオンラインに戻ったときにやるよ！",
+    signOutDevice: "この端末のすべてのアカウントからログアウト",
+    signOutDeviceConfirm:
+      "この端末のすべてのアカウントからログアウトする？切り替えで入っているほかのアカウントもログアウトするよ。ほかの端末はそのまま！",
     signOutConfirm: "このアカウントをこの端末からログアウトする？ほかのアカウントはそのままだよ。",
     version: "バージョン {{version}}",
     server: "サーバー {{url}}",

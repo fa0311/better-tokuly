@@ -6,9 +6,11 @@ use crate::common;
 use common::*;
 use tokuly_proto::{
     common::{PageRequest, SubjectType},
+    identity::{GetProfileRequest, GetProfileResponse, get_profile_request::By},
     stamp::*,
 };
 use tokuly_stamp::{SendContext, ensure_usable, record_send, stamp_refs, stats};
+use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
 /// Polls `check` until it holds, for at most 30 seconds.
@@ -568,4 +570,29 @@ async fn pruning_drops_old_usage_rows_and_abandoned_purchase_intents() {
     assert_eq!(stats.send_count, 2);
     // A settled intent no longer protects the pack from deletion.
     ctx.delete_pack(&creator, &id_of(&pack)).await;
+}
+
+#[tokio::test]
+async fn profiles_count_the_packs_in_the_store() {
+    let ctx = start().await;
+    let (creator, visitor) = (ctx.app.user("creator").await, ctx.app.user("visitor").await);
+    let pack_count = |viewer: Option<TestUser>| {
+        let request = GetProfileRequest { by: Some(By::UserId(creator.id.to_string())), ..Default::default() };
+        let ctx = &ctx;
+        async move {
+            let response: GetProfileResponse =
+                ctx.app.call("tokuly.identity.v1.ProfileService/GetProfile", viewer.as_ref(), &request).await.unwrap();
+            response.profile.stats.stamp_pack_count
+        }
+    };
+    ctx.draft(&creator, "したがき", 0, &[]).await;
+    assert_eq!(pack_count(Some(creator.clone())).await, 0, "a draft is not in the store");
+
+    let first = ctx.published(&creator, "ひとつめ", 0, &[], 1).await;
+    ctx.published(&creator, "ふたつめ", 0, &[], 1).await;
+    assert_eq!(pack_count(None).await, 2);
+    assert_eq!(pack_count(Some(visitor.clone())).await, 2);
+
+    ctx.unpublish(&creator, &id_of(&first)).await;
+    assert_eq!(pack_count(Some(visitor.clone())).await, 1);
 }
