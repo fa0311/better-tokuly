@@ -1,6 +1,15 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorReason, type live, toMillis } from "@tokuly/api";
-import { liveKeys, liveQueries, RAID_POLICIES, raidPolicyKey } from "@tokuly/core/live";
+import { type live, toMillis } from "@tokuly/api";
+import {
+  appointModerator,
+  BANNED_WORD_LENGTH,
+  BANNED_WORDS_MAX,
+  changeBannedWords,
+  liveKeys,
+  liveQueries,
+  RAID_POLICIES,
+  raidPolicyKey,
+} from "@tokuly/core/live";
 import { Plus, UserMinus, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -61,19 +70,10 @@ function Moderators({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [handle, setHandle] = useState("");
-  const query = useQuery({
-    queryKey: liveKeys.moderators(channelId),
-    queryFn: async ({ signal }) =>
-      (await chatClient().listModerators({ channelId }, { signal })).moderators,
-  });
+  const query = useQuery(liveQueries.moderators(chatClient, channelId));
   const refresh = () => queryClient.invalidateQueries({ queryKey: liveKeys.moderators(channelId) });
   const add = useMutation({
-    mutationFn: async () => {
-      const wanted = handle.trim().replace(/^@/, "");
-      const userId = await userIdOf(wanted);
-      if (!userId) return null;
-      return chatClient().addModerator({ channelId, userId });
-    },
+    mutationFn: () => appointModerator(profileClient, chatClient, channelId, handle),
     onSuccess: (response) => {
       if (!response) {
         toast.error(t("moderation.noSuchUser"));
@@ -147,31 +147,11 @@ function Moderators({ channelId }: { channelId: string }) {
   );
 }
 
-/** The user behind a handle; `undefined` when there is none. */
-async function userIdOf(handle: string): Promise<string | undefined> {
-  try {
-    const { profile } = await profileClient().getProfile({ by: { case: "handle", value: handle } });
-    return profile?.user?.id;
-  } catch (error) {
-    if (errorReason(error) === "USER_NOT_FOUND") return undefined;
-    throw error;
-  }
-}
-
 /** Who is timed out or banned now, newest first, and letting them back in. */
 function Restrictions({ channelId }: { channelId: string }) {
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
-  const query = useInfiniteQuery({
-    queryKey: liveKeys.restrictions(channelId),
-    queryFn: ({ pageParam, signal }) =>
-      chatClient().listChatRestrictions(
-        { channelId, page: { cursor: pageParam, limit: 30 } },
-        { signal },
-      ),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const query = useInfiniteQuery(liveQueries.restrictions(chatClient, channelId));
   const lift = useMutation({
     mutationFn: (userId: string) => chatClient().unrestrictChatUser({ channelId, userId }),
     onSuccess: () => {
@@ -237,17 +217,14 @@ function BannedWords({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [word, setWord] = useState("");
-  const query = useQuery({
-    queryKey: liveKeys.bannedWords(channelId),
-    queryFn: async ({ signal }) =>
-      (await chatClient().getBannedWords({ channelId }, { signal })).words,
-  });
+  const query = useQuery(liveQueries.bannedWords(chatClient, channelId));
   const words = query.data ?? [];
   const save = useMutation({
-    mutationFn: (next: string[]) => chatClient().setBannedWords({ channelId, words: next }),
-    onSuccess: (response) => {
-      queryClient.setQueryData(liveKeys.bannedWords(channelId), response.words);
-      setWord("");
+    mutationFn: (change: { add: string } | { remove: string }) =>
+      changeBannedWords(chatClient, channelId, change),
+    onSuccess: (stored, change) => {
+      queryClient.setQueryData(liveKeys.bannedWords(channelId), stored);
+      if ("add" in change) setWord("");
     },
     onError: fail,
   });
@@ -258,14 +235,14 @@ function BannedWords({ channelId }: { channelId: string }) {
         onSubmit={(event) => {
           event.preventDefault();
           const next = word.trim();
-          if (next && !words.includes(next)) save.mutate([...words, next]);
+          if (next && !words.includes(next)) save.mutate({ add: next });
         }}
       >
         <div className="min-w-0 flex-1">
           <TextInput
             label={t("moderation.word")}
             value={word}
-            maxLength={30}
+            maxLength={BANNED_WORD_LENGTH}
             onChange={(event) => setWord(event.target.value)}
           />
         </div>
@@ -273,7 +250,7 @@ function BannedWords({ channelId }: { channelId: string }) {
           type="submit"
           icon={<Plus />}
           loading={save.isPending}
-          disabled={!word.trim() || words.length >= 200}
+          disabled={!word.trim() || words.length >= BANNED_WORDS_MAX}
         >
           {t("moderation.addWord")}
         </Button>
@@ -290,7 +267,7 @@ function BannedWords({ channelId }: { channelId: string }) {
                 type="button"
                 aria-label={t("moderation.removeWord", { word: existing })}
                 disabled={save.isPending}
-                onClick={() => save.mutate(words.filter((other) => other !== existing))}
+                onClick={() => save.mutate({ remove: existing })}
                 className="grid size-7 place-items-center rounded-full hover:bg-surface-3"
               >
                 <X className="size-3.5" />

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
-import { liveKeys } from "@tokuly/core/live";
+import { liveKeys, RESTRICT_DURATIONS, RESTRICT_REASON_LENGTH } from "@tokuly/core/live";
 import { Ban, Timer } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,15 +10,6 @@ import { Dialog } from "#/components/dialog";
 import { chatClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-
-/** How long a timeout lasts, in seconds; 0 is a ban for good. `key` is `moderation.duration.<key>`. */
-const DURATIONS = [
-  { seconds: 60, key: "minute" },
-  { seconds: 600, key: "tenMinutes" },
-  { seconds: 3600, key: "hour" },
-  { seconds: 86_400, key: "day" },
-  { seconds: 0, key: "ban" },
-] as const;
 
 /** Times a person out of the channel's chats, or bans them for good. */
 export function RestrictDialog({
@@ -85,7 +76,7 @@ export function RestrictDialog({
         <legend className="mb-2 text-sm font-bold text-ink-soft">
           {t("moderation.durationLabel")}
         </legend>
-        {DURATIONS.map((option) => (
+        {RESTRICT_DURATIONS.map((option) => (
           <button
             key={option.key}
             type="button"
@@ -107,7 +98,7 @@ export function RestrictDialog({
         <input
           className="h-11 rounded-control border-2 border-line bg-surface px-3 font-medium"
           value={reason}
-          maxLength={200}
+          maxLength={RESTRICT_REASON_LENGTH}
           onChange={(event) => setReason(event.target.value)}
         />
         <span className="text-xs font-medium text-ink-faint">{t("moderation.reasonHint")}</span>

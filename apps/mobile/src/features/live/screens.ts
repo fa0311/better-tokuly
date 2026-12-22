@@ -9,6 +9,7 @@ export default [
   { name: "live/clips/new", options: () => ({ title: i18n.t("live:clip.editorTitle") }) },
   { name: "studio/live/index" },
   { name: "studio/live/new", options: () => ({ title: i18n.t("live:form.newTitle") }) },
+  { name: "studio/live/moderation", options: () => ({ title: i18n.t("live:moderation.title") }) },
   // Titled by the screen.
   { name: "clip/[id]", options: () => ({ title: "" }) },
   { name: "studio/live/[id]/index", options: () => ({ title: i18n.t("live:studio.title") }) },

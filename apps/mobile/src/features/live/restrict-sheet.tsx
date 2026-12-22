@@ -1,0 +1,119 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type common, live } from "@tokuly/api";
+import { liveKeys, RESTRICT_DURATIONS, RESTRICT_REASON_LENGTH } from "@tokuly/core/live";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ScrollView, Text, View } from "react-native";
+import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
+import { SwitchRow } from "#/components/form-rows";
+import { nameOf } from "#/components/identity";
+import { Sheet } from "#/components/sheet";
+import { Field, TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
+import { errorMessage } from "#/lib/errors";
+
+/**
+ * Times a person out of a channel's chats, or bans them for good. For the streamer and the
+ * channel's moderators; mounted for one person, it starts fresh for the next.
+ */
+export function RestrictSheet({
+  channelId,
+  user,
+  onClose,
+}: {
+  channelId: string;
+  user: common.UserSummary;
+  onClose(): void;
+}) {
+  const { t } = useTranslation("live");
+  const queryClient = useQueryClient();
+  const [seconds, setSeconds] = useState<number>(600);
+  const [reason, setReason] = useState("");
+  const [deleteMessages, setDeleteMessages] = useState(false);
+  const ban = seconds === 0;
+  const restrict = useMutation({
+    mutationFn: () =>
+      asAccount((account) =>
+        account.api.service(live.LiveChatService).restrictChatUser({
+          channelId,
+          userId: user.id,
+          durationSeconds: seconds,
+          reason: reason.trim(),
+          deleteMessages,
+        }),
+      ),
+    onSuccess: (answer) => {
+      onClose();
+      if (!answer) return;
+      toast.success(
+        t(ban ? "moderation.banned" : "moderation.timedOut", { name: nameOf({ user }) }),
+      );
+      void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
+    },
+  });
+  return (
+    <Sheet visible onClose={onClose} dismissible={!restrict.isPending} testID="restrict-sheet">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+      >
+        <View className="gap-1">
+          <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+            {t("moderation.restrictTitle", { name: nameOf({ user }) })}
+          </Text>
+          <Text className="text-center text-sm text-ink-soft">{t("moderation.restrictLead")}</Text>
+        </View>
+        <Field label={t("moderation.durationLabel")}>
+          <ChoiceChips
+            testID="restrict-for"
+            label={t("moderation.durationLabel")}
+            value={seconds}
+            onChange={setSeconds}
+            options={RESTRICT_DURATIONS.map((option) => ({
+              value: option.seconds,
+              label: t(`moderation.duration.${option.key}`),
+            }))}
+          />
+        </Field>
+        <TextField
+          testID="restrict-reason"
+          label={t("moderation.reason")}
+          hint={t("moderation.reasonHint")}
+          value={reason}
+          maxLength={RESTRICT_REASON_LENGTH}
+          onChangeText={setReason}
+        />
+        <View className="overflow-hidden rounded-card bg-surface-2">
+          <SwitchRow
+            testID="restrict-delete"
+            label={t("moderation.deleteMessages")}
+            hint={t("moderation.deleteMessagesHint")}
+            value={deleteMessages}
+            onChange={setDeleteMessages}
+          />
+        </View>
+        {restrict.isError && (
+          // Above the button, not a toast: one is drawn under an open sheet.
+          <Text
+            testID="restrict-error"
+            accessibilityLiveRegion="polite"
+            className="text-center text-sm font-bold text-danger"
+          >
+            {errorMessage(restrict.error, { namespace: "live" })}
+          </Text>
+        )}
+        <Button
+          testID="restrict-send"
+          block
+          variant="danger"
+          loading={restrict.isPending}
+          onPress={() => restrict.mutate()}
+        >
+          {t(ban ? "moderation.ban" : "moderation.timeout")}
+        </Button>
+      </ScrollView>
+    </Sheet>
+  );
+}

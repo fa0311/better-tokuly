@@ -1,6 +1,14 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorReason, identity, type live, toMillis } from "@tokuly/api";
-import { liveQueries, RAID_POLICIES, raidPolicyKey } from "@tokuly/core/live";
+import { identity, type live, toMillis } from "@tokuly/api";
+import {
+  appointModerator,
+  BANNED_WORD_LENGTH,
+  BANNED_WORDS_MAX,
+  changeBannedWords,
+  liveQueries,
+  RAID_POLICIES,
+  raidPolicyKey,
+} from "@tokuly/core/live";
 import { Plus, UserMinus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +16,7 @@ import { nameOf, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -17,46 +26,46 @@ import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { chatClient, liveKeys, nextCursor, streamClient } from "../api";
+import { chatClient, liveKeys, streamClient } from "../api";
 import { formatMoment } from "../parts";
 import { NoChannel, Section } from "./shared";
 
+const profileClient = () => api().service(identity.ProfileService);
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "live" }));
+
+/** An empty list says so once it is read, and a failed read offers another go. */
+function Nothing({
+  query,
+  children,
+}: {
+  query: { isPending: boolean; isLoadingError: boolean; error: unknown; refetch(): unknown };
+  children: string;
+}) {
+  if (query.isPending) return null;
+  if (query.isLoadingError)
+    return <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />;
+  return <p className="text-sm font-bold text-ink-faint">{children}</p>;
+}
 
 /** The people who help keep the channel's chats in order: appoint by handle, dismiss. */
 function Moderators({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [handle, setHandle] = useState("");
-  const query = useQuery({
-    queryKey: liveKeys.moderators(channelId),
-    queryFn: async () => (await chatClient().listModerators({ channelId })).moderators,
-  });
+  const query = useQuery(liveQueries.moderators(chatClient, channelId));
   const refresh = () => queryClient.invalidateQueries({ queryKey: liveKeys.moderators(channelId) });
   const add = useMutation({
-    mutationFn: async () => {
-      const wanted = handle.trim().replace(/^@/, "");
-      let userId: string | undefined;
-      try {
-        const { profile } = await api()
-          .service(identity.ProfileService)
-          .getProfile({ by: { case: "handle", value: wanted } });
-        userId = profile?.user?.id;
-      } catch (error) {
-        if (errorReason(error) !== "USER_NOT_FOUND") throw error;
+    mutationFn: () => appointModerator(profileClient, chatClient, channelId, handle),
+    onSuccess: (response) => {
+      if (!response) {
+        toast.error(t("moderation.noSuchUser"));
+        return;
       }
-      if (!userId) throw new Error("no-user");
-      return chatClient().addModerator({ channelId, userId });
-    },
-    onSuccess: ({ moderator }) => {
       setHandle("");
-      toast.success(t("moderation.added", { name: nameOf({ user: moderator?.user }) }));
+      toast.success(t("moderation.added", { name: nameOf({ user: response.moderator?.user }) }));
       void refresh();
     },
-    onError: (error) =>
-      error instanceof Error && error.message === "no-user"
-        ? toast.error(t("moderation.noSuchUser"))
-        : fail(error),
+    onError: fail,
   });
   const remove = useMutation({
     mutationFn: (userId: string) => chatClient().removeModerator({ channelId, userId }),
@@ -111,9 +120,7 @@ function Moderators({ channelId }: { channelId: string }) {
           ))}
         </ul>
       ) : (
-        !query.isPending && (
-          <p className="text-sm font-bold text-ink-faint">{t("moderation.noModerators")}</p>
-        )
+        <Nothing query={query}>{t("moderation.noModerators")}</Nothing>
       )}
     </Section>
   );
@@ -123,13 +130,7 @@ function Moderators({ channelId }: { channelId: string }) {
 function Restrictions({ channelId }: { channelId: string }) {
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
-  const query = useInfiniteQuery({
-    queryKey: liveKeys.restrictions(channelId),
-    queryFn: ({ pageParam }) =>
-      chatClient().listChatRestrictions({ channelId, page: { cursor: pageParam, limit: 30 } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-  });
+  const query = useInfiniteQuery(liveQueries.restrictions(chatClient, channelId));
   const lift = useMutation({
     mutationFn: (userId: string) => chatClient().unrestrictChatUser({ channelId, userId }),
     onSuccess: () => {
@@ -142,9 +143,7 @@ function Restrictions({ channelId }: { channelId: string }) {
   return (
     <Section title={t("moderation.restrictions")} lead={t("moderation.restrictionsLead")}>
       {restrictions.length === 0 ? (
-        !query.isPending && (
-          <p className="text-sm font-bold text-ink-faint">{t("moderation.noRestrictions")}</p>
-        )
+        <Nothing query={query}>{t("moderation.noRestrictions")}</Nothing>
       ) : (
         <ul className="flex flex-col" data-testid="restrictions">
           {restrictions.map((restriction) => (
@@ -185,16 +184,14 @@ function BannedWords({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [word, setWord] = useState("");
-  const query = useQuery({
-    queryKey: liveKeys.bannedWords(channelId),
-    queryFn: async () => (await chatClient().getBannedWords({ channelId })).words,
-  });
+  const query = useQuery(liveQueries.bannedWords(chatClient, channelId));
   const words = query.data ?? [];
   const save = useMutation({
-    mutationFn: (next: string[]) => chatClient().setBannedWords({ channelId, words: next }),
-    onSuccess: (response) => {
-      queryClient.setQueryData(liveKeys.bannedWords(channelId), response.words);
-      setWord("");
+    mutationFn: (change: { add: string } | { remove: string }) =>
+      changeBannedWords(chatClient, channelId, change),
+    onSuccess: (stored, change) => {
+      queryClient.setQueryData(liveKeys.bannedWords(channelId), stored);
+      if ("add" in change) setWord("");
     },
     onError: fail,
   });
@@ -205,21 +202,21 @@ function BannedWords({ channelId }: { channelId: string }) {
         onSubmit={(event) => {
           event.preventDefault();
           const next = word.trim();
-          if (next) save.mutate([...words, next]);
+          if (next) save.mutate({ add: next });
         }}
       >
         <TextField
           className="min-w-0 flex-1"
           label={t("moderation.word")}
           value={word}
-          maxLength={30}
+          maxLength={BANNED_WORD_LENGTH}
           onChange={(event) => setWord(event.target.value)}
         />
         <Button
           type="submit"
           className="mb-0.5"
           loading={save.isPending}
-          disabled={!word.trim() || words.length >= 200}
+          disabled={!word.trim() || words.length >= BANNED_WORDS_MAX}
           icon={<Plus className="size-4" />}
         >
           {t("moderation.addWord")}
@@ -236,7 +233,8 @@ function BannedWords({ channelId }: { channelId: string }) {
               <button
                 type="button"
                 aria-label={t("moderation.removeWord", { word: existing })}
-                onClick={() => save.mutate(words.filter((other) => other !== existing))}
+                disabled={save.isPending}
+                onClick={() => save.mutate({ remove: existing })}
                 className="grid size-7 place-items-center rounded-full hover:bg-surface-3"
               >
                 <X className="size-3.5" />
@@ -245,9 +243,7 @@ function BannedWords({ channelId }: { channelId: string }) {
           ))}
         </ul>
       ) : (
-        !query.isPending && (
-          <p className="text-sm font-bold text-ink-faint">{t("moderation.noWords")}</p>
-        )
+        <Nothing query={query}>{t("moderation.noWords")}</Nothing>
       )}
     </Section>
   );

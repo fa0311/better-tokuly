@@ -131,7 +131,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/studio/live/$streamId` | `studio/live/[id]` | partial |
 | `/studio/live/$streamId/edit` | `studio/live/[id]/edit` | same |
 | `/studio/live`, `/studio/live/$streamId/analytics` | `studio/live/index`, `studio/live/[id]/analytics` | same |
-| `/studio/live/moderation`, `/studio/live/overlays` | web screen | missing |
+| `/studio/live/moderation` | `studio/live/moderation` (timing out or banning someone starts at their chat line, as on the web) | same |
+| `/studio/live/overlays` | web screen | missing |
 | `/spaces` | `spaces/index` | partial |
 | `/spaces/$spaceId` | `spaces/[id]` | partial |
 | `/spaces/hangouts/$hangoutId`, `/hangouts/$hangoutId` | `spaces/hangouts/[id]` | partial |

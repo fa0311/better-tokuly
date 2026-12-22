@@ -1,4 +1,4 @@
-import type { live } from "@tokuly/api";
+import type { common, live } from "@tokuly/api";
 import { authorName, chatLineRights, mentionOf } from "@tokuly/core/live";
 import { useTranslation } from "react-i18next";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
@@ -8,8 +8,8 @@ import { chatClient } from "./data";
 
 /**
  * What can be done with one chat line: reply to its author, report it, and
- * — for those who may, by the same rules as the server — pin or delete it.
- * Timeouts and bans are the web's chat moderation.
+ * — for those who may, by the same rules as the server — pin or delete it,
+ * and time its author out or ban them.
  */
 export function MessageActions({
   message,
@@ -18,6 +18,7 @@ export function MessageActions({
   onClose,
   onMention,
   onReport,
+  onRestrict,
 }: {
   /** The line the sheet is open for; `null` closes it. */
   message: live.ChatMessage | null;
@@ -26,6 +27,7 @@ export function MessageActions({
   onClose(): void;
   onMention(message: live.ChatMessage): void;
   onReport(message: live.ChatMessage): void;
+  onRestrict(author: common.UserSummary): void;
 }) {
   const { t } = useTranslation("live");
   const viewer = stream.viewer;
@@ -57,6 +59,13 @@ export function MessageActions({
             () => chatClient().deleteChatMessage({ messageId: message.id }),
             t("chat.deleted"),
           ),
+      });
+    if (rights.restrict && author)
+      actions.push({
+        key: "restrict",
+        label: t("moderation.restrictAction"),
+        destructive: true,
+        onPress: () => onRestrict(author),
       });
     if (!own && !owner)
       actions.push({ key: "report", label: t("chat.report"), onPress: () => onReport(message) });

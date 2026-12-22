@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { errorReason, live, type social } from "@tokuly/api";
-import { type ClientSource, journal, pushTo, pushToAll, reread } from "../query";
+import { type ClientSource, journal, nextCursor, pushTo, pushToAll, reread } from "../query";
 import { liveKeys } from "./keys";
 import { addChatMessages, mergePoll, removeChatMessage, removeChatUser } from "./model";
 
@@ -61,6 +61,32 @@ export const liveQueries = {
     queryKey: liveKeys.polls(streamId),
     queryFn: async ({ signal }: { signal: AbortSignal }) =>
       (await client().listPolls({ streamId, page: { limit: 30 } }, { signal })).polls,
+  }),
+
+  /** Who helps keep a channel's chats in order. */
+  moderators: (client: ClientSource<typeof live.LiveChatService>, channelId: string) => ({
+    queryKey: liveKeys.moderators(channelId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await client().listModerators({ channelId }, { signal })).moderators,
+  }),
+
+  /** Who is timed out of a channel's chats or banned, newest first, page by page. */
+  restrictions: (client: ClientSource<typeof live.LiveChatService>, channelId: string) => ({
+    queryKey: liveKeys.restrictions(channelId),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listChatRestrictions(
+        { channelId, page: { cursor: pageParam, limit: 30 } },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+  }),
+
+  /** The words that may not appear in a channel's chats; changed one at a time (`changeBannedWords`). */
+  bannedWords: (client: ClientSource<typeof live.LiveChatService>, channelId: string) => ({
+    queryKey: liveKeys.bannedWords(channelId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await client().getBannedWords({ channelId }, { signal })).words,
   }),
 
   /** Whose raids a channel of the caller takes, and the server's hourly limit. */

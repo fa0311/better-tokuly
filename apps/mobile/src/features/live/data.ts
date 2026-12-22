@@ -20,6 +20,22 @@ const friendClient = () => api().service(social.FriendService);
 export const analyticsClient = () => api().service(live.LiveAnalyticsService);
 const walletClient = () => api().service(wallet.WalletService);
 
+/** Who helps moderate a channel's chats. */
+export const useModerators = (channelId: string) =>
+  useQuery(liveQueries.moderators(chatClient, channelId));
+
+/** Who is timed out of a channel's chats or banned, newest first. */
+export const useRestrictions = (channelId: string) =>
+  useInfiniteQuery(liveQueries.restrictions(chatClient, channelId));
+
+/** The words that may not appear in a channel's chats. */
+export const useBannedWords = (channelId: string) =>
+  useQuery(liveQueries.bannedWords(chatClient, channelId));
+
+/** Whose raids a channel takes, and the server's hourly limit. */
+export const useRaidSettings = (channelId: string) =>
+  useQuery(liveQueries.raidSettings(streamClient, channelId));
+
 /** A stream page as the viewer sees it; `null` when it is gone or not theirs to see. */
 export function useStream(streamId: string) {
   return useQuery({ ...liveQueries.stream(streamClient, streamId), enabled: streamId !== "" });
