@@ -120,12 +120,42 @@ there). Two features can be built side by side without touching the same file.
 Accounts, tokens, consent, web hand-off and builds: [`docs/develop/mobile.md`](../../docs/develop/mobile.md).
 How screens behave, the same as on the web: [`docs/develop/ui.md`](../../docs/develop/ui.md).
 Several accounts share a phone, so a feature captures the account before it awaits, sends writes
-through `asAccount`, and leaves in `lifecycle.ts`. UI copy is Japanese first
+as that account ("Writes" below), and leaves in `lifecycle.ts`. UI copy is Japanese first
 ([`docs/product.md`](../../docs/product.md#rules)).
 The soft keyboard goes through `#/components/keyboard` (react-native-keyboard-controller, its
 provider in the root layout): `KeyboardAvoidingView` for a bar or composer at the foot of a screen,
 `KeyboardAwareScrollView` for a form (`Page` is one), `useKeyboardVisible`/`useKeyboardHeight` for the
 rest. No screen measures its header for an offset or listens to `Keyboard` itself.
+
+## Writes
+
+What a write is by default is in one place, the query client (`src/lib/query.ts`, made of `WriteClient` in
+`@tokuly/core/query`), and holds for every `useMutation`:
+
+- **It is sent now, or it fails** and the screen says so ("You're offline" without a network). Nothing is sent
+  later, when nobody thinks of it any more. A mutation cannot choose another `networkMode`.
+- **It belongs to the account that tapped.** Waiting its turn (`scope`) or its next try, it is dropped once another
+  account is in use: not sent, `onSuccess` and `onError` not called. `onSettled` always is.
+- **A second tap before the screen was drawn again is the same write.** After that the button shows `isPending`.
+
+A write made without a mutation goes out at the tap through `asAccount(send)`. When anything is awaited first (a
+question, a file, a permission), take `const owner = currentAccount()` before it and pass it: `asAccount(send,
+owner)`. `scripts/writes.js` finds what goes around this (another client, a `networkMode`, a listener for the
+network, an account read after an await), and `src/seams/__tests__/writes.test.ts` fails with it.
+
+### What waits for the network
+
+Only what people expect to go out later by itself. Each of these keeps the account it was made as and is never sent
+as another, shows in its place that it waits, and can be taken back there.
+
+| what | where | after a restart |
+|---|---|---|
+| a chat message | `src/features/chat/outbox.ts` | text, a stamp or a place goes on; one with files is gone |
+| a story, a short or a video with its files | `src/features/media/posts.ts`, started again by `src/features/media/background.tsx` | goes on |
+
+A location is never kept to be sent later: the next one takes its place. What an account *owes* the server is not
+a write that waits but one that must not be lost (sharing stopped, a phone that takes no more pushes, contacts to
+forget): it is written down per account and told as that account (`docs/develop/mobile.md`, "Owed work").
 
 ## What the device keeps
 

@@ -67,7 +67,7 @@ async function show(text: string) {
       group={false}
       onLongPress={() => {}}
       onReact={() => {}}
-      onRetry={() => {}}
+      onUnsent={() => {}}
     />,
   );
 }

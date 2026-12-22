@@ -348,7 +348,7 @@ describe("calls", () => {
           canCall
           onLongPress={() => {}}
           onReact={() => {}}
-          onRetry={() => {}}
+          onUnsent={() => {}}
         />
       </QueryClientProvider>,
     );

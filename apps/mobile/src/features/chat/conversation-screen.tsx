@@ -287,6 +287,7 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
 
 function Open({ conversation, me }: { conversation: chat.Conversation; me: common.UserSummary }) {
   const { t } = useTranslation("chat");
+  const { t: tm } = useTranslation("mobile");
   const queryClient = useQueryClient();
   const active = useAppActive();
   const { editWindowSeconds, callsEnabled, assistEnabled } = useCapabilities();
@@ -305,7 +306,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [replyTo, setReplyTo] = useState<chat.Message | null>(null);
   const [editing, setEditing] = useState<chat.Message | null>(null);
   const [menuFor, setMenuFor] = useState<chat.Message | null>(null);
-  const [failed, setFailed] = useState<Outgoing | null>(null);
+  const [unsent, setUnsent] = useState<Outgoing | null>(null);
   // What the message sheet opens: each is a sheet of its own, about one message.
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
@@ -543,9 +544,9 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                 />
               ) : undefined
             }
-            onRetry={() => {
+            onUnsent={() => {
               if (!item_) return;
-              setFailed(item_);
+              setUnsent(item_);
             }}
           />
         );
@@ -659,22 +660,24 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           )}
         </KeyboardAvoidingView>
         <ActionSheet
-          visible={failed !== null}
-          title={failed?.error ?? t("message.failed")}
+          visible={unsent !== null}
+          title={
+            unsent?.waiting ? tm("chat.waitingOptions") : (unsent?.error ?? t("message.failed"))
+          }
           actions={[
             {
               key: "retry",
               label: t("message.retry"),
-              onPress: () => failed && retry(queryClient, failed),
+              onPress: () => unsent && retry(queryClient, unsent),
             },
             {
               key: "discard",
               label: t("message.discard"),
               destructive: true,
-              onPress: () => failed && discard(failed),
+              onPress: () => unsent && discard(unsent),
             },
           ]}
-          onClose={() => setFailed(null)}
+          onClose={() => setUnsent(null)}
         />
         <ActionSheet visible={menuFor !== null} actions={actions} onClose={() => setMenuFor(null)}>
           {abilities?.react && menuFor && (

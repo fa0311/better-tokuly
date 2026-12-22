@@ -1,4 +1,8 @@
-import { MutationObserver, type MutationObserverOptions, onlineManager } from "@tanstack/query-core";
+import {
+  MutationObserver,
+  type MutationObserverOptions,
+  onlineManager,
+} from "@tanstack/query-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type Ownership, WriteClient } from "./writes";
 

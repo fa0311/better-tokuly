@@ -171,6 +171,8 @@ export default {
     groupName: "グループ名（例: 放課後メンバー）",
     camera: "カメラで撮る",
     sending: "送信中…",
+    waiting: "つながったら送るよ",
+    waitingOptions: "まだ送れていないよ。つながったら自動で送るね",
     uploading: "アップロード中 {{percent}}%",
     photoFromLibrary: "写真はライブラリからえらんでね",
     call: {

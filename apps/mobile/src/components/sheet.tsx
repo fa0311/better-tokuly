@@ -14,7 +14,7 @@ import {
 } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { useKeyboardHeight } from "#/components/keyboard";
-
+import { SheetError } from "#/components/sheet-error";
 import { AccountThemes, StageTheme, useTheme } from "#/lib/theme";
 
 /** Where every `Sheet` is drawn: once, in the root layout, inside the app's providers. */
@@ -164,6 +164,7 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(functi
         style={[theme.variables, { maxHeight: (height - keyboard) * 0.85 }]}
       >
         {children}
+        <SheetError visible={visible} />
       </View>
     </BottomSheet>
   );

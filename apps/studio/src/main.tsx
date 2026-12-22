@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { retryDelay, shouldRetry } from "@tokuly/core/query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { retryDelay, shouldRetry, WriteClient } from "@tokuly/core/query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
@@ -14,7 +14,9 @@ style.textContent = themeCss();
 document.head.append(style);
 followSystemTheme(document.documentElement);
 
-const queryClient = new QueryClient({
+// Another account loads the page anew (below), so whatever this client sends is its own account's.
+const own = { maySend: () => true, mayHear: () => true };
+const queryClient = new WriteClient(() => own, {
   defaultOptions: { queries: { retry: shouldRetry, retryDelay, refetchOnWindowFocus: false } },
 });
 

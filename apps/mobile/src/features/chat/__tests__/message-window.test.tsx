@@ -121,7 +121,7 @@ describe("the message window", () => {
               createdAt: Date.now(),
               text: "on its way",
               files: [],
-              account: null,
+              account: { sessionId: "s", userId: "me", api: {} as never },
               status: "sending",
               progress: 0,
             },
