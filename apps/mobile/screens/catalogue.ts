@@ -340,6 +340,9 @@ export const APP_SCREENS: Record<string, Entry> = {
   ...area("live", {
     "(app)/live/index.tsx": member("_app/live.index.tsx"),
     "(app)/live/gifts.tsx": member("_app/live.gifts.tsx"),
+    "(app)/live/clips/new.tsx": owner("_app/live.clips.new.tsx", {
+      search: (w) => `video=${w.video.video}`,
+    }),
     "(app)/live/[id].tsx": member("_app/live.$streamId.tsx", {
       params: (w) => ({ id: w.live.stream }),
     }),

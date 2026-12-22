@@ -3,9 +3,8 @@ export default {
   app: {
     openOnWeb: "Open on the web",
     archive: "Watch the archive",
-    studio: "Control room (web)",
+    studio: "Control room",
     moderation: "Chat moderation (web)",
-    clip: "Make a clip (web)",
   },
   back: "Back to live",
   viewers: "{{formatted}} watching",
