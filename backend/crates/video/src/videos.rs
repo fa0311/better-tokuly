@@ -595,7 +595,7 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         ),
         None => None,
     };
-    let owner_id = channel.owner_id;
+    let proof = access::publishing_proof(core, channel.owner_id).await?;
     Ok(CheckedVideo {
         new: NewVideo { title, description, tags, game, allow_link, circle_id, ..new },
         channel,
@@ -605,7 +605,7 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         chapters,
         thumbnail,
         owner_locked,
-        proof: access::publishing_proof(core, owner_id).await?,
+        proof,
     })
 }
 
