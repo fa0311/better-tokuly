@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useSessionStore } from "#/stores/session";
 import {
   AssistButton,
   AssistConsent,
@@ -12,6 +13,7 @@ import {
   TranslationBlock,
   useToggleTranslation,
 } from "./assist";
+import { forgetAssist } from "./assist-agreement";
 
 const { ANTHROPIC, OPENAI } = chat.AiProvider;
 type Agreed = { agreedRecipient?: chat.AssistRecipient };
@@ -82,7 +84,11 @@ let root: Root;
 let host: HTMLDivElement;
 let client: QueryClient;
 
+const signIn = (id: string) =>
+  useSessionStore.setState({ state: { status: "signedIn", me: { user: { id } } } as never });
+
 beforeEach(() => {
+  signIn("u1");
   route = { provider: ANTHROPIC, name: "Anthropic" };
   sent = [];
   window.localStorage.clear();
@@ -192,4 +198,45 @@ it("sends an edited message again only to an agreed recipient, and the next tap 
   await press("yes");
   expect(find("translation")?.textContent).toContain("5時に駅で");
   expect(sent.at(-1)).toBe("translate:proxy.example");
+});
+
+it("asks each account of the browser itself", async () => {
+  await show(composer("c3", "5時に"));
+  await press("assist");
+  await press("yes");
+  expect(sent).toHaveLength(1);
+  signIn("u2");
+  await press("assist");
+  expect(find("question")).not.toBeNull();
+  expect(sent).toHaveLength(1);
+  await press("no");
+  signIn("u1");
+  await press("assist");
+  expect(sent).toHaveLength(2);
+});
+
+it("sends and keeps nothing when another account took over before the answer", async () => {
+  await show(composer("c4", "5時に"));
+  await press("assist");
+  signIn("u2");
+  await press("yes");
+  expect(sent).toEqual([]);
+  expect(window.localStorage).toHaveLength(0);
+});
+
+it("leaves no question and no shown translation to the next account after a sign-out", async () => {
+  await show(<Message text="At eight" />);
+  await press("translate");
+  await press("yes");
+  expect(find("translation")).not.toBeNull();
+  await act(async () => forgetAssist());
+  expect(find("translation")).toBeNull();
+  route = { provider: OPENAI, name: "OpenAI" };
+  await show(<Message text="At nine" />);
+  await press("translate");
+  expect(find("question")).not.toBeNull();
+  await act(async () => forgetAssist());
+  await settle();
+  expect(find("question")).toBeNull();
+  expect(sent).toHaveLength(1);
 });

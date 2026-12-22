@@ -47,12 +47,12 @@ writing assistant and Tokuly Bot.
     model; users never set an address. A user's explicit choice is the only provider their text goes to.
   - Agreement to the recipient: what the person agrees to is `AssistSettings.recipient`, made by the server from the
     route their text would take (`Route::recipient`): the provider, the company or host that receives the text, and
-    whether it goes with their own API key. The clients show it, keep it on the device and name it as received in
-    each of the three requests; the server compares it with the route it is about to use and refuses any other, or
-    none, with `AI_RECIPIENT_NOT_AGREED` before anything is sent (a remembered translation included). An
-    `Assistant` cannot be made without that comparison. On the refusal the clients read the settings again and ask
-    (`withAgreement` in `@tokuly/core/chat`); what is sent again without a tap (an edited message under its shown
-    translation) never asks, its place closes instead.
+    whether it goes with their own API key. The clients show it, keep it on the device (per account, removed at
+    sign-out) and name it as received in each of the three requests; the server compares it with the route it is
+    about to use and refuses any other, or none, with `AI_RECIPIENT_NOT_AGREED` before anything is sent (a
+    remembered translation included). An `Assistant` cannot be made without that comparison. On the refusal the
+    clients read the settings again and ask (`withAgreement` in `@tokuly/core/chat`); what is sent again without a
+    tap (an edited message under its shown translation) never asks, its place closes instead.
   - Every request goes through `tokuly_core::egress` (public addresses, default ports). The one exception is the
     compatible provider's host when the operator grants `allow_private_host`, recorded in
     `chat.assist.provider_updated`.

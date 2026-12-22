@@ -1,92 +1,26 @@
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import {
-  type AgreementHost,
-  agreementPoints,
-  isNotAgreed,
-  REWRITE_TONES,
-  repeatAgreed,
-  withAgreement,
-} from "@tokuly/core/chat";
+import { agreementPoints, isNotAgreed, REWRITE_TONES } from "@tokuly/core/chat";
 import { Languages, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { create } from "zustand";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
-import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
-import { assistClient, chatKeys } from "./api";
+import { assistClient } from "./api";
+import { answerQuestion, resendAgreed, sendAgreed, useAssist } from "./assist-agreement";
 import { errorMessage } from "./errors";
 
 /**
  * The AI writing assistant: rewrite the draft in another tone, suggest
  * replies, translate a message. Every use sends text to an outside AI
  * service, so nothing is sent before the person has been told which one and
- * agreed (once per browser and recipient; `withAgreement` of
- * `@tokuly/core/chat`), and never without them asking for it.
+ * agreed (once per account and recipient in this browser;
+ * `./assist-agreement`), and never without them asking for it.
  */
-
-/** The recipients agreed to in this browser. */
-const AGREEMENTS_KEY = "tokuly.chat.assistAgreements";
-
-interface AssistStore {
-  /** Who is being asked about now (`<AssistConsent>`), and what waits for the answer. */
-  question: { recipient: chat.AssistRecipient; answer(yes: boolean): void } | null;
-  /** Messages whose translation is shown. */
-  translated: Record<string, true>;
-  /** Conversations for which reply ideas were asked: conversation → the message count they were asked at. */
-  suggesting: Record<string, string>;
-}
-
-const useAssist = create<AssistStore>(() => ({
-  question: null,
-  translated: {},
-  suggesting: {},
-}));
-
-function answerQuestion(yes: boolean): void {
-  const { question } = useAssist.getState();
-  useAssist.setState({ question: null });
-  question?.answer(yes);
-}
-
-function agreementHost(queryClient: QueryClient): AgreementHost {
-  return {
-    read: async () => {
-      const { settings } = await assistClient().getAssistSettings({});
-      queryClient.setQueryData(chatKeys.assistSettings, settings);
-      return settings?.recipient;
-    },
-    kept: () => {
-      try {
-        return window.localStorage.getItem(AGREEMENTS_KEY);
-      } catch {
-        return null;
-      }
-    },
-    keep: (agreements) => {
-      try {
-        window.localStorage.setItem(AGREEMENTS_KEY, agreements);
-      } catch {
-        // Without storage the question simply comes again next time.
-      }
-    },
-    ask: (recipient) =>
-      new Promise((answer) => {
-        // One question at a time: the newest is what the person just asked for.
-        answerQuestion(false);
-        useAssist.setState({ question: { recipient, answer } });
-      }),
-    nobody: () => {
-      toast.error(i18n.t("chat:aiSettings.nowNothing"));
-      void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
-    },
-  };
-}
 
 /**
  * A request whose answer has a place of its own on screen (`show`): the
@@ -115,8 +49,11 @@ function useCloseNotAgreed(error: unknown, close: () => void): boolean {
 export function AssistConsent() {
   const { t } = useTranslation("chat");
   const question = useAssist((state) => state.question);
-  // Left without an answer: no.
-  useEffect(() => () => answerQuestion(false), []);
+  // Left without an answer: no. That includes one asked after its own screen had gone.
+  useEffect(() => {
+    answerQuestion(false);
+    return () => answerQuestion(false);
+  }, []);
   return (
     <ConfirmDialog
       open={question !== null}
@@ -162,7 +99,7 @@ export function useToggleTranslation(): (message: chat.Message) => void {
       showTranslation(message.id, false);
       return;
     }
-    withAgreement(agreementHost(queryClient), (agreed) =>
+    sendAgreed(queryClient, (agreed) =>
       shownWhile(
         (on) => showTranslation(message.id, on),
         () =>
@@ -200,7 +137,7 @@ export function TranslationBlock({
   const shown = useIsTranslated(message.id);
   const translation = useQuery({
     ...translationQuery(message, i18n.language),
-    queryFn: () => repeatAgreed(agreementHost(queryClient), translate(message, i18n.language)),
+    queryFn: () => resendAgreed(queryClient, translate(message, i18n.language)),
     enabled: shown,
   });
   const hide = () => showTranslation(message.id, false);
@@ -294,7 +231,7 @@ export function AssistButton({
 
   const rewrite = (tone: chat.RewriteTone) => {
     setBusy(true);
-    withAgreement(agreementHost(queryClient), (agreedRecipient) =>
+    sendAgreed(queryClient, (agreedRecipient) =>
       assistClient().rewriteDraft({ text, tone, agreedRecipient }),
     )
       .then((response) => response && onRewritten(response.text, draft))
@@ -303,7 +240,7 @@ export function AssistButton({
   };
   const suggest = () => {
     const askedAt = String(lastSeq);
-    withAgreement(agreementHost(queryClient), (agreed) =>
+    sendAgreed(queryClient, (agreed) =>
       shownWhile(
         (on) => showSuggestions(conversationId, on ? askedAt : undefined),
         () =>
@@ -360,7 +297,7 @@ export function SuggestedReplies({
   const replies = useQuery({
     ...suggestionsQuery(conversationId, askedAt),
     // Asked again by itself when the conversation is opened after a while.
-    queryFn: () => repeatAgreed(agreementHost(queryClient), suggestReplies(conversationId)),
+    queryFn: () => resendAgreed(queryClient, suggestReplies(conversationId)),
     enabled: askedAt !== undefined,
   });
   const notAgreed = useCloseNotAgreed(replies.error, close);
