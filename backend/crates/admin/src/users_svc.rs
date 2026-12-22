@@ -163,18 +163,17 @@ impl UserAdminService for Admin {
                 "TARGET_IS_STAFF",
                 "only admins can change the badge of staff accounts"
             );
-            let was_verified: bool = sqlx::query_scalar("SELECT verified FROM users WHERE id = $1")
-                .bind(target.id)
-                .fetch_one(&self.core.db)
-                .await?;
-            self.identity.set_verified(target.id, request.verified).await?;
+            let mut tx = self.core.db.begin().await?;
+            let was_verified =
+                tokuly_identity::moderation::set_verified_on(&mut tx, target.id, request.verified).await?;
             Audit::by(&staff, "user.verified_changed")
                 .user(target.id)
                 .reason(note)
                 .before(serde_json::json!({ "verified": was_verified }))
                 .after(serde_json::json!({ "verified": request.verified }))
-                .record(&self.core.db)
+                .record(&mut *tx)
                 .await?;
+            tx.commit().await?;
             ok(SetUserVerifiedResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
         })
         .await

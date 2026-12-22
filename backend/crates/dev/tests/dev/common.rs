@@ -64,7 +64,7 @@ pub async fn start_with_secret(secret: &str, previous: &str) -> Ctx {
     .await
 }
 
-async fn start_configured(cfg: DevConfig, configure: impl FnOnce(&mut tokuly_core::config::Config)) -> Ctx {
+pub async fn start_configured(cfg: DevConfig, configure: impl FnOnce(&mut tokuly_core::config::Config)) -> Ctx {
     let mut holder = None;
     let app = TestApp::start_with(MIGRATIONS, configure, |core, identity, router| {
         // The social domain answers identity's "may these two see each other" (blocks).

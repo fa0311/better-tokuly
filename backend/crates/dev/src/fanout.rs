@@ -188,9 +188,11 @@ impl Dev {
             }
             // Suspended and deleted accounts, and bots that are switched off
             // or whose owner is suspended, stay silent; so do accounts under
-            // the minimum age and their bots.
-            let webhooks: Vec<(Uuid, String, Uuid, Option<chrono::NaiveDate>, String)> = sqlx::query_as(
-                "SELECT w.id, w.url, COALESCE(u.bot_owner_id, w.account_id), COALESCE(o.birthdate, u.birthdate), COALESCE(o.time_zone, u.time_zone)
+            // the minimum age or held until they confirm their address, and
+            // their bots.
+            let webhooks: Vec<(Uuid, String, Uuid, Option<chrono::NaiveDate>, String, bool)> = sqlx::query_as(
+                "SELECT w.id, w.url, COALESCE(u.bot_owner_id, w.account_id), COALESCE(o.birthdate, u.birthdate), COALESCE(o.time_zone, u.time_zone),
+                        CASE WHEN o.id IS NULL THEN u.email_verified_at ELSE o.email_verified_at END IS NOT NULL
                  FROM dev_webhooks w
                  JOIN users u ON u.id = w.account_id
                  LEFT JOIN dev_bots b ON b.user_id = w.account_id
@@ -203,8 +205,8 @@ impl Dev {
             .fetch_all(&self.core.db)
             .await?;
             let payload = envelope(event.id, event_type.name, event.occurred_at, data);
-            for (webhook_id, url, owner, birthdate, time_zone) in webhooks {
-                if self.identity.too_young(birthdate, &time_zone) {
+            for (webhook_id, url, owner, birthdate, time_zone, confirmed) in webhooks {
+                if self.identity.too_young(birthdate, &time_zone) || self.identity.held_for_email(confirmed) {
                     continue;
                 }
                 if !self.within_delivery_budget(owner, &url).await? {

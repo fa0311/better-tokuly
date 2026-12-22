@@ -51,10 +51,13 @@ at which rates, is the operator's decision.
 - Impression rows are not a viewing history: each round (on or off) deletes
   settled rows older than the caps' 24-hour window. The settlement rows keep
   the totals of every batch.
-- Creator verification is evaluated at settlement time; a bot is never paid,
-  verified or not. Impressions settled
-  while the creator is unverified are closed without payout and do not become
-  payable if the creator is verified later.
+- Who is paid is asked again at settlement, by the function admission asks
+  (`verified_among`: verified, a person, neither suspended nor deleted).
+  Impressions that come up for settlement while the creator is not, a
+  suspension included, are closed without payout and do not become payable
+  when the creator is verified again or the suspension is lifted. The carry
+  row is kept: fractions of a coin earned before wait for the next batch that
+  pays.
 - RPM fractions are exact. The carry row stores milli-coins:
   `scaled = impressions * rpm_coins + carry_before`,
   `coins = scaled / 1000`, `carry_after = scaled % 1000`. Carry is per creator

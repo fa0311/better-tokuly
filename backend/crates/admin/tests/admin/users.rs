@@ -557,6 +557,29 @@ async fn verified_badge_is_granted_and_removed() {
         .await
         .unwrap_err();
     assert_eq!(missing.reason, "USER_NOT_FOUND");
+
+    // A change that cannot be recorded does not happen: the database takes no NUL in the note.
+    let unrecorded = app
+        .call::<_, SetUserVerifiedResponse>(
+            &format!("{USERS}/SetUserVerified"),
+            Some(&moderator),
+            &SetUserVerifiedRequest {
+                user_id: user.id.to_string(),
+                verified: true,
+                note: "a\0b".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(unrecorded.reason, "INTERNAL");
+    let verified: bool = sqlx::query_scalar("SELECT verified FROM users WHERE id = $1")
+        .bind(user.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert!(!verified);
+    assert_eq!(audit_by(&app, &boss, moderator.id).await.len(), 2);
 }
 
 #[tokio::test]

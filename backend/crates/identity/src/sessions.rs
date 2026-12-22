@@ -69,10 +69,17 @@ impl Identity {
     }
 
     /// Whether `user` is held back until it confirms its address
-    /// ([`Self::requires_verified_email`]). A bot has no address to confirm
-    /// and goes by its owner.
+    /// ([`Self::requires_verified_email`]). A bot has no address to confirm:
+    /// its tokens go by its owner ([`Self::held_for_email`], asked by the
+    /// token verifier of the dev domain).
     pub fn held_unverified(&self, user: &UserRow) -> bool {
-        user.email_verified_at.is_none() && user.bot_owner_id.is_none() && self.requires_verified_email()
+        user.bot_owner_id.is_none() && self.held_for_email(user.email_verified_at.is_some())
+    }
+
+    /// Whether a person's account whose address is `confirmed` or not is held
+    /// back until it is ([`Self::requires_verified_email`]).
+    pub fn held_for_email(&self, confirmed: bool) -> bool {
+        !confirmed && self.requires_verified_email()
     }
 
     /// An access token of `user`'s session. While the account is under the

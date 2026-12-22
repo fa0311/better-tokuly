@@ -902,3 +902,82 @@ async fn one_persons_webhooks_cannot_flood_a_host() {
     );
     assert_eq!(ctx.dev.fan_out(&to_bob).await.unwrap(), 1);
 }
+
+#[tokio::test]
+async fn an_account_held_for_its_address_acts_through_no_token_or_bot() {
+    // Mail is delivered, so a confirmed address is asked for.
+    let ctx = start_configured(config(), |core| core.smtp_url = "smtp://mail.example.com:25".to_owned()).await;
+    let user = ctx.app.user("held").await;
+    let (_, personal) = personal_token(&ctx, &user, &["identity:read"]).await;
+    let request = CreateBotTokenRequest {
+        bot_id: create_bot(&ctx, &user, "Held").await.unwrap(),
+        name: "runner".into(),
+        scopes: vec!["identity:read".into()],
+        ..Default::default()
+    };
+    let bot: CreateBotTokenResponse =
+        ctx.app.call(&format!("{BOT_SERVICE}/CreateBotToken"), Some(&user), &request).await.unwrap();
+    let dana = ctx.app.user("dana").await;
+    let app = create_app(&ctx, &dana, &["identity:read"], CONFIDENTIAL).await;
+    let (granted, _) = obtain_tokens(&ctx, &user, &app, "identity:read").await;
+    let callers = [with_token(&user, &personal), with_token(&user, &bot.secret), with_token(&user, &granted)];
+    // An application of the held account, used by somebody else.
+    let owned = create_app(&ctx, &user, &["identity:read"], CONFIDENTIAL).await;
+    let (theirs, _) = obtain_tokens(&ctx, &dana, &owned, "identity:read").await;
+    let customer = with_token(&dana, &theirs);
+    whoami(&ctx, &customer).await.unwrap();
+    // One webhook of its own and one of its bot's.
+    let receiver = Receiver::start().await;
+    create_webhook(&ctx, &user, &receiver.url, &["friend.request_received"]).await;
+    let for_bot = CreateWebhookRequest {
+        url: receiver.url.clone(),
+        event_types: vec!["friend.request_received".into()],
+        bot_id: request.bot_id.clone(),
+        ..Default::default()
+    };
+    ctx.app
+        .call::<_, CreateWebhookResponse>(&format!("{WEBHOOK_SERVICE}/CreateWebhook"), Some(&user), &for_bot)
+        .await
+        .unwrap();
+    let deliveries = async || {
+        let mut stored = 0;
+        for account in [user.id.to_string(), request.bot_id.clone()] {
+            let requested = event(
+                "social.friend.requested",
+                serde_json::json!({ "request_id": Uuid::now_v7(), "from_user_id": dana.id, "to_user_id": account }),
+            );
+            stored += ctx.dev.fan_out(&requested).await.unwrap();
+        }
+        stored
+    };
+    assert_eq!(deliveries().await, 2);
+    for caller in &callers {
+        whoami(&ctx, caller).await.expect("a confirmed account's token works");
+    }
+
+    let address = async |confirmed: bool| {
+        sqlx::query("UPDATE users SET email_verified_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(user.id)
+            .bind(confirmed)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        // What judges the tokens afresh, whichever way the address went.
+        let verified = event("identity.user.email_verified", serde_json::json!({ "user_id": user.id }));
+        ctx.dev.on_account_event(&verified).await.unwrap();
+    };
+    address(false).await;
+    for caller in &callers {
+        let refused = whoami(&ctx, caller).await.unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "EMAIL_UNVERIFIED"));
+    }
+    // Its application is suspended; why is not its users' business.
+    assert_eq!(whoami(&ctx, &customer).await.unwrap_err().reason, "TOKEN_REVOKED");
+    assert_eq!(deliveries().await, 0);
+    address(true).await;
+    for caller in &callers {
+        whoami(&ctx, caller).await.expect("the token works once the address is confirmed");
+    }
+    whoami(&ctx, &customer).await.unwrap();
+    assert_eq!(deliveries().await, 2);
+}

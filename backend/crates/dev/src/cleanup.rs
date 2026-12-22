@@ -23,6 +23,7 @@ pub const ACCOUNT_TOPICS: &[&str] = &[
     "identity.user.unbanned",
     "identity.user.password_changed",
     "identity.user.birthdate_given",
+    "identity.user.email_verified",
     "identity.user.deleted",
     "admin.content.removed",
     "dev.bot.transferred",
@@ -43,6 +44,8 @@ impl Dev {
             // The answer may be under the minimum age: the account's tokens and
             // its bots' stop at once (`verify`), not when the cached answer expires.
             "identity.user.birthdate_given" => self.judge_afresh(event.data::<UserRef>()?.user_id).await,
+            // Where a confirmed address comes first, the tokens work from now on.
+            "identity.user.email_verified" => self.judge_afresh(event.data::<UserRef>()?.user_id).await,
             "identity.user.deleted" => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
             "admin.content.removed" => {
                 let removed: ContentRemoved = event.data()?;

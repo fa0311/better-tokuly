@@ -39,20 +39,6 @@ impl Identity {
         set_roles_on(&mut *self.core.db.acquire().await?, user_id, roles).await
     }
 
-    /// Grants or removes the verified badge.
-    pub async fn set_verified(&self, user_id: Uuid, verified: bool) -> AppResult<()> {
-        let mut tx = self.core.db.begin().await?;
-        let done = sqlx::query("UPDATE users SET verified = $2 WHERE id = $1 AND deleted_at IS NULL")
-            .bind(user_id)
-            .bind(verified)
-            .execute(&mut *tx)
-            .await?;
-        ensure!(done.rows_affected() == 1, not_found, "USER_NOT_FOUND", "user not found");
-        events::emit(&mut *tx, "identity.user.updated", None, &UserRef { user_id }).await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
     /// What follows a stored birthdate once its transaction has committed:
     /// under the minimum age the account is held as too young at once, not
     /// only from its next token on (the ones that are out, on every device,
@@ -189,4 +175,23 @@ pub async fn set_roles_on(conn: &mut PgConnection, user_id: Uuid, roles: &[Strin
         .await?;
     ensure!(done.rows_affected() == 1, not_found, "USER_NOT_FOUND", "user not found");
     Ok(())
+}
+
+/// Grants or removes the verified badge on the caller's transaction, so that
+/// the caller records it there too. Returns whether the account had the badge
+/// before, read under the row's lock.
+pub async fn set_verified_on(conn: &mut PgConnection, user_id: Uuid, verified: bool) -> AppResult<bool> {
+    let before: Option<bool> =
+        sqlx::query_scalar("SELECT verified FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
+            .bind(user_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let before = before.or_not_found("USER_NOT_FOUND", "user not found")?;
+    sqlx::query("UPDATE users SET verified = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(verified)
+        .execute(&mut *conn)
+        .await?;
+    events::emit(&mut *conn, "identity.user.updated", None, &UserRef { user_id }).await?;
+    Ok(before)
 }

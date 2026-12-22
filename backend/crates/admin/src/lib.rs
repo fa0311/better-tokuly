@@ -11,7 +11,7 @@
 //!   an account, sanctions, roles, the verified badge.
 //! - **Feature flags** (`flags_svc.rs`), **announcements** — the product
 //!   update log (`announcements_svc.rs`, [`announcements`]) — and **system**
-//!   stats plus the audit log (`system_svc.rs`, `stats.rs`, `audit.rs`).
+//!   stats plus the audit log (`system_svc.rs`, `stats.rs`, `releases.rs`, `audit.rs`).
 //! - **Server settings** (`settings_svc.rs`): the console layer of
 //!   `tokuly_core::settings` (「サーバー設定」).
 //! - **Background work** (`workers.rs`) and personal-data handling
@@ -55,6 +55,7 @@ mod intake;
 mod moderation_svc;
 mod notices;
 mod owners;
+pub mod releases;
 pub mod reported;
 mod resolution;
 mod sanctions;

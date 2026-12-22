@@ -73,6 +73,14 @@ export default {
       row: "{{signedUp}}件(確認済み {{confirmed}})",
       detail: "{{signedUp}}件のうち {{confirmed}}件がメールアドレスを確認済み",
     },
+    release: {
+      running: "動いているバージョン: {{version}}",
+      newer: "新しいバージョン {{version}} が出たよ",
+      newerBody: "いまは {{version}}。更新の前にリリースノートを読んでね。",
+      security: "セキュリティの更新 {{version}} が出たよ",
+      securityBody: "いまは {{version}}。安全にかかわる問題が直っているから、早めに更新してね。",
+      notes: "リリースノートを見る",
+    },
     mailCaught: {
       title: "メールが届いていないよ",
       body: "外から届くアドレスで動いているのに、メールは内蔵の受け取り口に送られているよ。確認メールもパスワード再設定のメールも誰にも届かないよ。TOKULY_SMTP_URL に実際のメールサーバーを設定してね。",
