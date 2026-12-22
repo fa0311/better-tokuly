@@ -53,6 +53,17 @@ export function placeOffered(
   return !publicNote || (me ? !me.minor || me.publicPostingLimited : false);
 }
 
+/**
+ * Whether what is written goes into a channel, where every note is public and the audience chosen
+ * does not apply: posted from the channel, or answering a note in one (the server keeps the reply there).
+ */
+export function postsIntoChannel(
+  channelId: string | undefined,
+  replyTo: { channel?: unknown } | undefined,
+): boolean {
+  return Boolean(channelId || replyTo?.channel);
+}
+
 function option(key: AudienceKey): AudienceOption {
   return AUDIENCE_OPTIONS.find((candidate) => candidate.key === key)!;
 }

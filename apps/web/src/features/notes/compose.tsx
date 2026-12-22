@@ -18,6 +18,7 @@ import {
   placeOffered,
   pollInput,
   pollReady,
+  postsIntoChannel,
   replyAudience,
 } from "@tokuly/core/notes";
 import {
@@ -214,11 +215,10 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const ceiling = answered ? audienceOption(answered) : undefined;
   const audience = replyAudience(wanted, answered);
   const AudienceIcon = AUDIENCE_ICONS[audience.key];
+  // Such a note is public whatever the account's audience is: none is offered, said or sent.
+  const inChannel = postsIntoChannel(context.channelId, context.replyTo);
   // Under 18 a note everyone sees carries no place: the place is kept here but not offered or sent.
-  const placeAllowed = placeOffered(
-    useMe(),
-    Boolean(context.channelId) || audience.key === "public",
-  );
+  const placeAllowed = placeOffered(useMe(), inChannel || audience.key === "public");
   const sentPlace = placeAllowed ? place : undefined;
 
   const length = charCount(text.trim());
@@ -268,11 +268,11 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
       ? { name: sentPlace.name, location: { lat: sentPlace.lat, lng: sentPlace.lng } }
       : undefined,
     // A channel note is public: the chosen audience does not apply there.
-    visibility: context.channelId
+    visibility: inChannel
       ? common.Visibility.UNSPECIFIED
       : (chosenAudience?.visibility ?? common.Visibility.UNSPECIFIED),
-    circleId: context.channelId ? "" : (chosenAudience?.circleId ?? ""),
-    directUserIds: context.channelId ? [] : (chosenAudience?.directUserIds ?? []),
+    circleId: inChannel ? "" : (chosenAudience?.circleId ?? ""),
+    directUserIds: inChannel ? [] : (chosenAudience?.directUserIds ?? []),
     channelId: context.channelId ?? "",
     replyToId: context.replyTo?.id ?? "",
     quoteOfId: context.quote?.id ?? "",
@@ -311,11 +311,11 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           ? { name: sentPlace.name, location: { lat: sentPlace.lat, lng: sentPlace.lng } }
           : undefined,
         // A channel note is public: the chosen audience does not apply there.
-        visibility: context.channelId
+        visibility: inChannel
           ? common.Visibility.UNSPECIFIED
           : (chosenAudience?.visibility ?? common.Visibility.UNSPECIFIED),
-        circleId: context.channelId ? "" : (chosenAudience?.circleId ?? ""),
-        directUserIds: context.channelId ? [] : (chosenAudience?.directUserIds ?? []),
+        circleId: inChannel ? "" : (chosenAudience?.circleId ?? ""),
+        directUserIds: inChannel ? [] : (chosenAudience?.directUserIds ?? []),
         channelId: context.channelId ?? "",
         replyToId: context.replyTo?.id ?? "",
         quoteOfId: context.quote?.id ?? "",
@@ -724,16 +724,18 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               </ToolButton>
             )}
             <span className="flex-1" />
-            <button
-              type="button"
-              aria-label={t("visibility.title")}
-              onClick={() => setAudienceOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border-2 border-line px-3 text-sm font-black hover:border-ink-faint"
-            >
-              <AudienceIcon className="size-4" />
-              {t(`visibility.${audience.key}.label`)}
-              <ChevronDown className="size-4 text-ink-faint" />
-            </button>
+            {!inChannel && (
+              <button
+                type="button"
+                aria-label={t("visibility.title")}
+                onClick={() => setAudienceOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border-2 border-line px-3 text-sm font-black hover:border-ink-faint"
+              >
+                <AudienceIcon className="size-4" />
+                {t(`visibility.${audience.key}.label`)}
+                <ChevronDown className="size-4 text-ink-faint" />
+              </button>
+            )}
             {audienceOpen && (
               <Dialog
                 open
@@ -816,6 +818,14 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: PlaceDraft): void; onCa
   const { t } = useTranslation("notes");
   const [name, setName] = useState("");
   const [locating, setLocating] = useState(false);
+  // Cancelled while the device was looking: what it finds tags nothing.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   const save = () => {
     const trimmed = name.trim();
@@ -833,8 +843,10 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: PlaceDraft): void; onCa
       }
       try {
         const position = await currentPosition({ maximumAge: 60_000, timeout: 10_000 });
-        onSave({ name: trimmed, lat: position.coords.latitude, lng: position.coords.longitude });
+        if (open.current)
+          onSave({ name: trimmed, lat: position.coords.latitude, lng: position.coords.longitude });
       } catch {
+        if (!open.current) return;
         setLocating(false);
         toast.error(t("compose.placeNoLocation"));
       }
