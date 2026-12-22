@@ -229,6 +229,7 @@ function EarningsHero({
           onOpenChange={(open) => setDialog((previous) => ({ ...previous, open }))}
           available={summary.available}
           terms={terms}
+          requested={open}
         />
       )}
     </section>

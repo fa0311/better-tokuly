@@ -609,6 +609,7 @@ export default {
   INVALID_LANGUAGE: "That language can't be chosen",
   INVALID_TAG: "That tag cannot be used as a filter",
   NEWS_ARTICLE_NOT_FOUND: "This article is no longer available",
+  NEWS_RANKER_UNAVAILABLE: "News picks can't be made right now. Try again in a moment",
   NEWS_TRAINING_CHOICE_REQUIRED: "Choose on or off",
   NEWS_TRAINING_MINORS: "Helping improve recommendations is for people 18 and over",
   // notelists

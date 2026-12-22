@@ -10,8 +10,10 @@ import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { keys } from "../data";
 import { SettingsPage, StateChip } from "../shell/settings-page";
+import { rememberConnection } from "./pending-connection";
 
 /** Services Tokuly can connect to; names and blurbs are `connections.providers.<id>`. */
 export const PROVIDERS = ["spotify"] as const;
@@ -65,13 +67,17 @@ function ProviderCard({
 }) {
   const { t, i18n } = useTranslation("settings");
   const queryClient = useQueryClient();
+  const me = useMe();
   const [confirming, setConfirming] = useState(false);
 
   const connect = useMutation({
     mutationFn: () =>
       accountClient().beginConnection({ provider, redirectUri: callbackUrl(provider) }),
     // Leaves the app; the provider sends the person back to the callback route.
-    onSuccess: (response) => window.location.assign(response.authorizationUrl),
+    onSuccess: (response) => {
+      if (me?.user) rememberConnection(response.state, me.user.id);
+      window.location.assign(response.authorizationUrl);
+    },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
   const disconnect = useMutation({

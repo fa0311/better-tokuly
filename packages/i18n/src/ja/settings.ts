@@ -556,6 +556,12 @@ export default {
       cancelled: "連携をキャンセルしたよ",
       cancelledBody: "なにも変更されていないよ。気が向いたら、またためしてね。",
       failed: "つなげなかったよ",
+      others: "べつのアカウントで始めた連携だよ",
+      othersBody: "@{{handle}}で始めた連携だよ。切り替えると、このままつながるよ。",
+      othersAwayBody:
+        "この連携を始めたアカウントは、いまこの端末にログインしていないよ。そのアカウントでログインすると、このままつながるよ。",
+      othersSwitch: "@{{handle}}に切り替える",
+      othersSignIn: "ログインする",
       working: "つないでいるよ...",
     },
   },

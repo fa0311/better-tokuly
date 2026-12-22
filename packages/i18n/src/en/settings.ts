@@ -569,6 +569,12 @@ export default {
       cancelled: "Connection cancelled",
       cancelledBody: "Nothing was changed. Try again whenever you like.",
       failed: "Could not connect",
+      others: "This connection was started with another account",
+      othersBody: "You started it as @{{handle}}. Switch to that account to finish connecting.",
+      othersAwayBody:
+        "The account that started it is not signed in on this device. Sign in to it to finish connecting.",
+      othersSwitch: "Switch to @{{handle}}",
+      othersSignIn: "Sign in",
       working: "Connecting...",
     },
   },
