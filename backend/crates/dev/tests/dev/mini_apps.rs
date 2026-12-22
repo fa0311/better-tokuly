@@ -881,3 +881,23 @@ async fn the_device_flow_never_grants_the_sign_in_scope() {
         .await;
     assert_eq!((poll.status, poll.error().as_str()), (400, "authorization_pending"));
 }
+
+#[tokio::test]
+async fn under_sixteen_a_mini_app_is_not_submitted_to_the_store() {
+    let ctx = start().await;
+    let dana = ctx.app.user("young").await;
+    let app = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
+    set(&ctx, &dana, &manifest(&app.id, LAUNCH_URL, &["profile"])).await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(dana.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(submit(&ctx, &dana, &app.id).await.unwrap_err().reason, "PUBLISHING_NOT_ALLOWED");
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
+        .bind(dana.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    submit(&ctx, &dana, &app.id).await.unwrap();
+}

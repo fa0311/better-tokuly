@@ -163,6 +163,7 @@ impl EmojiSubmissionService for Emoji {
     ) -> ServiceResult<SubmitEmojiResponse> {
         handle(async {
             let submitter = Submitter::of(&ctx)?;
+            tokuly_identity::age::require_everyone(&self.core, submitter.user_id).await?;
             let request = request.to_owned_message();
             let name = self.submitted_name(&request.name, &submitter)?;
             let aliases = validate::aliases(&request.aliases)?;
@@ -244,6 +245,7 @@ impl EmojiSubmissionService for Emoji {
             let (mut emoji, _) = emojis::edit(&mut tx, &mut fx, &current, edit).await?;
             // Changing a rejected emoji is how its author submits it again.
             if emoji.state == state::REJECTED {
+                tokuly_identity::age::require_everyone(&self.core, submitter.user_id).await?;
                 let trusted = self.skips_review(&mut tx, &submitter).await?;
                 if !trusted {
                     self.ensure_room_in_queue(&mut tx, submitter.user_id).await?;

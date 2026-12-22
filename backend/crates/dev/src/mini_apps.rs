@@ -405,6 +405,7 @@ impl MiniAppService for Dev {
             match row.review_state.as_str() {
                 "in_review" => {}
                 "draft" => {
+                    tokuly_identity::age::require_everyone(&self.core, owner).await?;
                     self.core
                         .cache
                         .rate_limit(&format!("dev-mini-app-submit:{}", app.id), 10, Duration::from_secs(86_400))

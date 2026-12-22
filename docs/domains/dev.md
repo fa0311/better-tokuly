@@ -210,6 +210,8 @@ a webhook is disabled and its owner told exactly once and an attempt in flight m
 ## Registrations
 
 - Token verifier for `tkl_` secrets (`tokuly_core::api_tokens`); subject resolver for `SUBJECT_TYPE_APP`; data exporter.
+- `SubmitMiniApp` needs an owner who may publish to everyone (`PUBLISHING_NOT_ALLOWED` under 16 and without a
+  birthdate, `tokuly_identity::age::require_everyone`).
 - `MiniAppReviewService` needs the `moderator` role; the mini app rules are in [mini apps](../develop/miniapps.md).
 
 ## Settings

@@ -599,3 +599,28 @@ async fn a_rejected_emoji_gives_its_name_back_and_can_be_submitted_again() {
     assert!(catalog::exists(&ctx.app.core, &renamed).await.unwrap());
     assert_eq!(ctx.notification_kinds(&author).await, ["emoji.rejected", "emoji.rejected", "emoji.approved"]);
 }
+
+#[tokio::test]
+async fn under_sixteen_nothing_is_submitted_to_the_catalogue() {
+    let ctx = start().await;
+    let author = ctx.app.user("young").await;
+    let request = ctx.submit_request(&author, &unique("wakai")).await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.reason("Submission", "SubmitEmoji", Some(&author), &request).await, "PUBLISHING_NOT_ALLOWED");
+    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.reason("Submission", "SubmitEmoji", Some(&author), &request).await, "PUBLISHING_NOT_ALLOWED");
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let _: SubmitEmojiResponse = ctx.call("Submission", "SubmitEmoji", Some(&author), &request).await.unwrap();
+}

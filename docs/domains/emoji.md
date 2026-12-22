@@ -11,7 +11,9 @@ everywhere.
 ## Behaviour
 
 - **States.** A submission is PENDING until a moderator approves it (APPROVED, in the catalogue) or rejects it
-  (REJECTED; the author can change and submit again). Trusted submitters and moderators skip review. A moderator can
+  (REJECTED; the author can change and submit again). Trusted submitters and moderators skip review. Under 16, and
+  without a birthdate, nothing is submitted or submitted again (`PUBLISHING_NOT_ALLOWED`,
+  `tokuly_identity::age::require_everyone`): the catalogue names its author to everyone. A moderator can
   DISABLE an approved emoji and ENABLE it again; a takedown disables it too. A name is held by every emoji that is not
   REJECTED. Everything in `EmojiAdminService` needs the `moderator` role.
 - **Catalogue and versions.** The catalogue is the set of APPROVED emoji plus the category list. Its version grows by

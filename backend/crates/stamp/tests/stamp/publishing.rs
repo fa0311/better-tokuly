@@ -325,3 +325,24 @@ async fn pack_stats_count_sends_installs_and_sales() {
         ctx.call("Studio", "GetCreatorProfile", Some(&fan), &GetCreatorProfileRequest::default()).await.unwrap();
     assert_eq!((newcomer.profile.pack_count, newcomer.profile.earnings), (0, 0));
 }
+
+#[tokio::test]
+async fn under_sixteen_a_pack_is_not_submitted_to_the_store() {
+    let ctx = start().await;
+    let creator = ctx.app.user("young").await;
+    let id = id_of(&ctx.draft(&creator, "わかい", 0, &[]).await);
+    ctx.add_stamps(&creator, &id, "s", 1).await;
+    let submit = SubmitPackRequest { pack_id: id.clone(), ..Default::default() };
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(creator.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.reason("Studio", "SubmitPack", Some(&creator), &submit).await, "PUBLISHING_NOT_ALLOWED");
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
+        .bind(creator.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let _: SubmitPackResponse = ctx.call("Studio", "SubmitPack", Some(&creator), &submit).await.unwrap();
+}

@@ -448,6 +448,8 @@ impl StampStudioService for Stamp {
                 "the pack is already in review or published"
             );
             ensure!(pack.stamp_count >= 1, precondition, "PACK_EMPTY", "add at least one stamp before submitting");
+            // The store names the creator to everyone.
+            tokuly_identity::age::require_everyone(&self.core, pack.creator_id.unwrap_or(user_id)).await?;
             let trusted = match pack.creator_id {
                 Some(creator_id) => creators::is_trusted(&mut *tx, creator_id).await?,
                 None => false,
