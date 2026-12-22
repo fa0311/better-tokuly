@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
-import { webScreenHref } from "#/features/web/handoff";
 import { ChannelAnalytics, RangePicker } from "./analytics";
 import { ChannelPicker } from "./channel-picker";
 import { useStudioChannel } from "./data";
@@ -27,7 +26,7 @@ export function AnalyticsScreen() {
           emoji="📊"
           title={t("studio.analytics.needChannel")}
           action={
-            <Button onPress={() => router.push(webScreenHref("/studio/channels/new") as never)}>
+            <Button onPress={() => router.push("/studio/channels/new")}>
               {t("studio.welcome.action")}
             </Button>
           }

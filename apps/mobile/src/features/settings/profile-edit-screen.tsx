@@ -3,7 +3,7 @@ import { errorReason, identity, media } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import { Image } from "expo-image";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, View } from "react-native";
 import { Button } from "#/components/button";
@@ -21,8 +21,9 @@ import {
   ensureActive,
   isActive,
 } from "#/features/session/account";
+import { useHandleCheck } from "#/features/session/handle-check";
 import { useMe } from "#/features/session/store";
-import { authClient, profileClient } from "#/lib/api";
+import { profileClient } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -197,41 +198,6 @@ export function ProfileImages({ me }: { me: identity.Me }) {
       {addBanner.node}
     </View>
   );
-}
-
-type HandleCheck =
-  { status: "unchanged" | "checking" | "available" } | { status: "unavailable"; reason: string };
-
-/** Asks the server whether a new handle is free, a moment after typing stops. */
-function useHandleCheck(handle: string, current: string): HandleCheck {
-  const [state, setState] = useState<HandleCheck>({ status: "unchanged" });
-  useEffect(() => {
-    if (handle === current) {
-      setState({ status: "unchanged" });
-      return;
-    }
-    setState({ status: "checking" });
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      try {
-        const result = await authClient().checkHandle({ handle });
-        if (!cancelled)
-          setState(
-            result.available
-              ? { status: "available" }
-              : { status: "unavailable", reason: result.reason },
-          );
-      } catch {
-        // Not knowing is not a reason to block: saving checks again.
-        if (!cancelled) setState({ status: "unchanged" });
-      }
-    }, 350);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [handle, current]);
-  return state;
 }
 
 /** Which field an API reason belongs under. */
