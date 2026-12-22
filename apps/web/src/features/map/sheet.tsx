@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import type { MapMouseEvent } from "maplibre-gl";
 import {
   type ReactNode,
+  type RefCallback,
   type RefObject,
   useCallback,
   useEffect,
@@ -16,6 +17,7 @@ import { cn } from "#/lib/cn";
 import { useMediaQuery } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
+import { useMapFrame } from "./frame";
 import { useMap } from "./map-view";
 import { useMapUi } from "./ui-store";
 
@@ -23,50 +25,53 @@ import { useMapUi } from "./ui-store";
 export const useIsWide = () => useMediaQuery("(min-width: 768px)");
 
 /**
- * Tells the map how much of it an element covers on one side, so that
- * "centre on me" means the centre of what is still visible. The size is
- * measured from the map's edge to the element's far edge.
+ * Tells the map how much of it an element covers on one side, so that "centre on me" means the
+ * centre of what is still visible: from the map's edge to the element's far edge, where the element
+ * rests. While it moves (sliding in, dragged, between a sheet's heights) it is not measured; it is
+ * once it stops. Returns the ref for the element.
  */
 export function useCoveredInset<T extends HTMLElement>(
   side: "top" | "bottom" | "left",
   enabled = true,
-) {
-  // The element itself, not a ref to it: what covers the map can arrive late or be replaced by
-  // another (the friends' strip takes the place of the "no friends yet" card), and is measured anew.
+): RefCallback<T> {
+  const frame = useMapFrame();
+  // The element itself, not a ref to it: what covers the map can arrive late (a sheet's portal
+  // mounts after it) or be replaced by another (the friends' strip takes the place of the "no
+  // friends yet" card), and is measured anew.
   const [element, ref] = useState<T | null>(null);
   const id = useId();
   useEffect(() => {
-    const frame = element?.closest<HTMLElement>("[data-map-frame]");
     if (!element || !frame || !enabled) return;
     const measure = () => {
-      // Layout offsets, not the painted box: a sheet sliding in must report where it will rest.
-      let left = 0;
-      let top = 0;
-      for (
-        let node: HTMLElement | null = element;
-        node && node !== frame;
-        node = node.offsetParent as HTMLElement | null
-      ) {
-        left += node.offsetLeft;
-        top += node.offsetTop;
-      }
+      const moving =
+        element.hasAttribute("data-swiping") ||
+        element.hasAttribute("data-starting-style") ||
+        element.getAnimations().some((animation) => animation.playState === "running");
+      if (moving) return;
+      const box = element.getBoundingClientRect();
+      const edges = frame.getBoundingClientRect();
       const size =
         side === "bottom"
-          ? frame.clientHeight - top
+          ? edges.bottom - box.top
           : side === "top"
-            ? top + element.offsetHeight
-            : left + element.offsetWidth;
+            ? box.bottom - edges.top
+            : box.right - edges.left;
       useMapUi.getState().setInset(id, side, Math.max(0, Math.round(size)));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     observer.observe(frame);
+    // Where a slide-in or a move between heights ends.
+    element.addEventListener("transitionend", measure);
+    element.addEventListener("animationend", measure);
     return () => {
       observer.disconnect();
+      element.removeEventListener("transitionend", measure);
+      element.removeEventListener("animationend", measure);
       useMapUi.getState().setInset(id, side, null);
     };
-  }, [id, side, enabled, element]);
+  }, [id, side, enabled, element, frame]);
   return ref;
 }
 
@@ -154,95 +159,49 @@ function MapBottomSheet({
   dismiss,
 }: Shown) {
   const popup = useRef<HTMLDivElement>(null);
-  const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const frame = useMapFrame();
   const [snap, setSnap] = useState<number | string | null>(1);
+  const covers = useCoveredInset<HTMLDivElement>("bottom");
   useTakesFocus(popup, Boolean(onClose));
-  useCoveredHeight(popup, frame);
   return (
-    <>
-      <span
-        hidden
-        ref={(marker) => setFrame(marker?.closest<HTMLElement>("[data-map-frame]") ?? null)}
-      />
-      {frame && (
-        <Sheet
-          open
-          modal={false}
-          // The friend list on wide screens has nothing to close; on phones it is a sheet only once
-          // opened, so there is always `dismiss` here.
-          dismissible={Boolean(dismiss)}
-          onOpenChange={(open, how) => {
-            if (open) return;
-            // Dragged down: the whole stack goes. Back and Escape go one panel back.
-            if (how === "swipe") (onClose ?? dismiss)?.();
-            else dismiss?.();
-          }}
-          snapPoints={SNAP_POINTS}
-          snapPoint={snap}
-          onSnapPointChange={setSnap}
-          container={frame}
-          // Inside the map, under the tab bar, which floats over the sheet's bottom.
-          viewportClassName="absolute z-[29]"
-          popupRef={popup}
-          initialFocus={onClose ? popup : false}
-          finalFocus={false}
-          data-testid={testId ?? "map-sheet"}
-          data-map-sheet=""
-          aria-label={typeof title === "string" ? title : undefined}
-          // As tall as its content, up to about half the screen above the tab bar.
-          className="glass max-h-[calc(52dvh+5.25rem)] rounded-t-[2rem] pb-[5.25rem]"
-        >
-          <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
-          <SheetContent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
-            {children}
-          </SheetContent>
-        </Sheet>
-      )}
-    </>
+    frame && (
+      <Sheet
+        open
+        modal={false}
+        // The friend list on wide screens has nothing to close; on phones it is a sheet only once
+        // opened, so there is always `dismiss` here.
+        dismissible={Boolean(dismiss)}
+        onOpenChange={(open, how) => {
+          if (open) return;
+          // Dragged down: the whole stack goes. Back and Escape go one panel back.
+          if (how === "swipe") (onClose ?? dismiss)?.();
+          else dismiss?.();
+        }}
+        snapPoints={SNAP_POINTS}
+        snapPoint={snap}
+        onSnapPointChange={setSnap}
+        container={frame}
+        // Inside the map, under the tab bar, which floats over the sheet's bottom.
+        viewportClassName="absolute z-[29]"
+        popupRef={(element) => {
+          popup.current = element;
+          covers(element);
+        }}
+        initialFocus={onClose ? popup : false}
+        finalFocus={false}
+        data-testid={testId ?? "map-sheet"}
+        data-map-sheet=""
+        aria-label={typeof title === "string" ? title : undefined}
+        // As tall as its content, up to about half the screen above the tab bar.
+        className="glass max-h-[calc(52dvh+5.25rem)] rounded-t-[2rem] pb-[5.25rem]"
+      >
+        <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
+        <SheetContent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+          {children}
+        </SheetContent>
+      </Sheet>
+    )
   );
-}
-
-/**
- * Tells the map how much of it the sheet covers, where it rests (moving with a drag does not
- * count), so that "centre on me" means the centre of what is still visible.
- */
-function useCoveredHeight(popup: RefObject<HTMLElement | null>, frame: HTMLElement | null) {
-  const id = useId();
-  useEffect(() => {
-    if (!frame) return;
-    // The sheet's element arrives a moment after the frame is known (its portal mounts later).
-    let element: HTMLElement | null = null;
-    let observer: ResizeObserver | undefined;
-    let frameRequest = 0;
-    const measure = () => {
-      if (!element) return;
-      // Where it rests, not where a drag or its slide-in has it (`transitionend` measures again).
-      if (element.hasAttribute("data-swiping") || element.hasAttribute("data-starting-style"))
-        return;
-      if (element.getAnimations().some((animation) => animation.playState === "running")) return;
-      const covered = frame.getBoundingClientRect().bottom - element.getBoundingClientRect().top;
-      useMapUi.getState().setInset(id, "bottom", Math.max(0, Math.round(covered)));
-    };
-    const attach = () => {
-      element = popup.current;
-      if (!element) {
-        frameRequest = requestAnimationFrame(attach);
-        return;
-      }
-      measure();
-      observer = new ResizeObserver(measure);
-      observer.observe(element);
-      observer.observe(frame);
-      element.addEventListener("transitionend", measure);
-    };
-    attach();
-    return () => {
-      cancelAnimationFrame(frameRequest);
-      observer?.disconnect();
-      element?.removeEventListener("transitionend", measure);
-      useMapUi.getState().setInset(id, "bottom", null);
-    };
-  }, [id, popup, frame]);
 }
 
 function MapPanel({ title, subtitle, leading, onBack, onClose, children, testId, dismiss }: Shown) {

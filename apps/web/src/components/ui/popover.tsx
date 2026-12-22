@@ -1,7 +1,7 @@
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { type ReactElement, type ReactNode, type RefObject, useRef } from "react";
 import { cn } from "#/lib/cn";
-import { useWideScreen } from "#/lib/media-query";
+import { useWideWhileOpen } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
 import { Sheet } from "./sheet";
 
@@ -33,7 +33,7 @@ export interface PopoverProps {
 
 /**
  * Something to pick from, opened by a trigger: a panel next to the trigger on wide screens, a
- * `Sheet` on phones. Closes by a tap outside, Escape, back and (as a sheet) dragging down.
+ * `Sheet` on phones, kept in the form it opened in until it closes. Closes by a tap outside, Escape, back and (as a sheet) dragging down.
  */
 export function Popover({
   open,
@@ -50,7 +50,7 @@ export function Popover({
   container,
   "data-testid": testId,
 }: PopoverProps) {
-  const wide = useWideScreen();
+  const wide = useWideWhileOpen(open);
   const popup = useRef<HTMLDivElement>(null);
   if (!wide) {
     return (

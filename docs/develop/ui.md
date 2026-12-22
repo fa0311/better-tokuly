@@ -164,13 +164,17 @@ written in a screen.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
   call.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
+- An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
+  across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
+  chosen in it. The next one opens in the form of the width then.
 
 On the web these are kept by the primitives of `components/ui`: `Dialog`, `ConfirmDialog` and `Modal` (a
 `Sheet` on phones, Base UI's Drawer), `Popover` (a panel by its trigger, a `Sheet` on phones), `Sheet` (also
 full screen, for viewers), `Menu`, `ContextActions` and `SelectField`; the exceptions are their `dismissible`
 prop. Sheets over the map are `MapSheet` (`features/map`): a `Sheet` that leaves the map usable on phones, where
 a tap on the map itself is the tap outside.
-Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls.
+Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an
+open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
 `e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
 fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none`) and on `role="dialog"` outside
 `components/ui`. The ringing call is a banner its buttons answer, not an overlay.
