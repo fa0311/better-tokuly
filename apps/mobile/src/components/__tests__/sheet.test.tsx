@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
-import { useState } from "react";
+import { NavigationContext } from "expo-router/react-navigation";
+import { type ComponentProps, useState } from "react";
 import { Keyboard, Text, TextInput, View } from "react-native";
+import { answerConfirm, pendingConfirms } from "../confirm";
 import { ModalSheetHost, Sheet, SheetHost } from "../sheet";
+import { TextField } from "../text-field";
 
 // The real portal: what this checks is how its host keeps each sheet apart.
 jest.unmock("@rn-primitives/portal");
@@ -85,5 +88,111 @@ describe("Sheet", () => {
     );
     expect(within(screen.getByTestId("modal")).getByText("stamps")).toBeOnTheScreen();
     expect(within(screen.getByTestId("root")).queryByText("stamps")).toBeNull();
+  });
+});
+
+const closed = jest.fn();
+function Form({ passing }: { passing?: boolean }) {
+  const [open, setOpen] = useState(true);
+  const [value, setValue] = useState("as it was");
+  return (
+    <>
+      <Sheet
+        visible={open}
+        onClose={() => {
+          closed();
+          setOpen(false);
+        }}
+      >
+        <TextField label="words" value={value} onChangeText={setValue} passing={passing} />
+        <Text onPress={() => setValue("")}>send</Text>
+      </Sheet>
+      <SheetHost />
+    </>
+  );
+}
+
+describe("a sheet with words typed in it", () => {
+  const outside = () => fireEvent.press(screen.getByTestId("sheet-outside"));
+  beforeEach(() => closed.mockClear());
+
+  it("asks before it closes over them, and comes back with them on a no", async () => {
+    await render(<Form />);
+    await fireEvent.changeText(screen.getByLabelText("words"), "a long letter");
+    await outside();
+    expect(pendingConfirms()).toHaveLength(1);
+    expect(closed).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("words")).toBeNull();
+    await act(async () => answerConfirm(false));
+    expect(screen.getByLabelText("words").props.value).toBe("a long letter");
+
+    await outside();
+    await act(async () => answerConfirm(true));
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("words")).toBeNull();
+  });
+
+  it("closes unasked when nothing was typed, what was typed is sent, or it was a search", async () => {
+    const { unmount } = await render(<Form />);
+    await outside();
+    expect(closed).toHaveBeenCalledTimes(1);
+    await unmount();
+
+    const sent = await render(<Form />);
+    await fireEvent.changeText(screen.getByLabelText("words"), "sent");
+    await fireEvent.press(screen.getByText("send"));
+    await outside();
+    expect(closed).toHaveBeenCalledTimes(2);
+    await sent.unmount();
+
+    await render(<Form passing />);
+    await fireEvent.changeText(screen.getByLabelText("words"), "haru");
+    await outside();
+    expect(closed).toHaveBeenCalledTimes(3);
+    expect(pendingConfirms()).toHaveLength(0);
+  });
+});
+
+describe("a sheet of a screen another one opens over", () => {
+  it("is put away, and is back with that screen; closed meanwhile, it stays away", async () => {
+    let focused = true;
+    const listeners = new Set<() => void>();
+    const navigation = {
+      isFocused: () => focused,
+      addListener: (_event: string, listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    } as unknown as ComponentProps<typeof NavigationContext.Provider>["value"];
+    const focus = (next: boolean) =>
+      act(async () => {
+        focused = next;
+        for (const listener of listeners) listener();
+      });
+    const closed = jest.fn();
+    const dismissed = jest.fn();
+    const app = (visible: boolean) => (
+      <>
+        <NavigationContext.Provider value={navigation}>
+          <Sheet visible={visible} onClose={closed} onDismiss={dismissed}>
+            <Text>a menu</Text>
+          </Sheet>
+        </NavigationContext.Provider>
+        <SheetHost />
+      </>
+    );
+    const { rerender } = await render(app(true));
+    await focus(false);
+    expect(screen.queryByText("a menu")).toBeNull();
+    await focus(true);
+    expect(screen.getByText("a menu")).toBeOnTheScreen();
+    expect(closed).not.toHaveBeenCalled();
+    expect(dismissed).not.toHaveBeenCalled();
+
+    await focus(false);
+    await rerender(app(false));
+    expect(dismissed).toHaveBeenCalledTimes(1);
+    await focus(true);
+    expect(screen.queryByText("a menu")).toBeNull();
   });
 });

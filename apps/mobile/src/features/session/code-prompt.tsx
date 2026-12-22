@@ -34,6 +34,7 @@ export function CodePrompt({
         </Text>
         <Text className="text-sm text-ink-soft">{t("codeLead")}</Text>
         <TextField
+          passing
           testID="switch-code"
           label={t("code")}
           value={code}

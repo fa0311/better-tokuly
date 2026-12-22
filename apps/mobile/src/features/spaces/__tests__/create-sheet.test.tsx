@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, spaces, toMillis } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { CreateSheet } from "../create-sheet";
@@ -36,6 +37,9 @@ it("plans a room for later with its tags and opens it", async () => {
     },
   };
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
+  useSessionStore.setState({
+    state: { status: "signedIn", sessionId: "s1", me: {} } as never,
+  });
   await render(
     <SafeAreaProvider
       initialMetrics={{

@@ -57,8 +57,11 @@ reactions.
   of the archive or `data:` URLs, and fonts only the archive's own or the
   player's, so a viewer's player never fetches from elsewhere. Lottie
   **expressions** are JavaScript: the web player runs them inside its
-  WebAssembly engine under a CSP without `unsafe-eval`; another player (a
-  native one) needs that reviewed first.
+  WebAssembly engine under a CSP without `unsafe-eval`. The app's players
+  (`lottie-react-native`: lottie-android, lottie-ios) have no expression
+  engine: they draw such an animation without its expressions, and take
+  images only from the archive or `data:` URLs. Another player needs that
+  reviewed first.
 
 ## For other domains
 

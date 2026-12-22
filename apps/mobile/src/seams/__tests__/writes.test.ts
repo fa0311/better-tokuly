@@ -1,4 +1,4 @@
-type Problem = "client" | "networkMode" | "network" | "late";
+type Problem = "client" | "networkMode" | "network" | "late" | "unowned";
 const { detours, detoursIn, listedQueues } = require("../../../scripts/writes.js") as {
   detours(): { file: string; line: number; problem: Problem }[];
   detoursIn(source: string, file: string): { line: number; problem: Problem }[];
@@ -35,6 +35,8 @@ const ALLOWED: Record<Problem, string[]> = {
     "features/map/background-report.ts",
     "features/media/posts.ts",
   ],
+  // Its answer would be told to whoever is in use by then.
+  unowned: [],
 };
 
 describe("a write in the app", () => {
@@ -92,6 +94,34 @@ describe("the check", () => {
       ),
     ).toEqual([]);
     expect(late("await confirm(); if (api() !== account) return;")).toEqual([]);
+  });
+
+  it("sees an answer told to whoever is in use by then", () => {
+    const told = (body: string) => problems(`async function f() { ${body} }`);
+    expect(told("await noteClient().post({}); toast(done);")).toEqual(["unowned"]);
+    expect(told("const c = noteClient(); await c.post({}); router.back();")).toEqual(["unowned"]);
+    expect(told("const c = noteClient(); await save(c); toast.success(done);")).toEqual([
+      "unowned",
+    ]);
+    expect(told("try { await noteClient().post({}); } catch (e) { toast.error(e); }")).toEqual([
+      "unowned",
+    ]);
+
+    expect(told("await noteClient().post({});")).toEqual([]);
+    expect(told("if (await asAccount(() => noteClient().post({}))) toast(done);")).toEqual([]);
+    expect(
+      told(
+        "const a = currentAccount(); await a.api.post({}); if (!isActive(a)) return; toast(done);",
+      ),
+    ).toEqual([]);
+    expect(
+      problems(`
+        const write = async (send) => { try { return await asAccount(send); } catch (e) { toast(e); } };
+        const f = async () => { if (await write(() => noteClient().post({}))) toast(done); };`),
+    ).toEqual([]);
+    expect(
+      problems(`useMutation({ mutationFn: async () => { await api().post({}); toast(done); } });`),
+    ).toEqual([]);
   });
 
   it("knows the branches of a choice apart", () => {

@@ -32,6 +32,7 @@ export function AddMembers({ list, onClose }: { list: notes.NoteList; onClose():
           <Text className="text-center text-xs text-ink-soft">{t("add.lead")}</Text>
         </View>
         <TextField
+          passing
           testID="add-members-search"
           label={t("add.search")}
           placeholder={t("add.search")}

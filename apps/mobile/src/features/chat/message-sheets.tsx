@@ -305,6 +305,7 @@ export function ForwardSheet({
         </Text>
         <View className="px-4 pb-2">
           <TextField
+            passing
             testID="forward-search"
             label={t("share.search")}
             value={query}

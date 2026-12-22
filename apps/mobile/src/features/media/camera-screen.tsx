@@ -259,7 +259,8 @@ export function CameraScreen({
           device={device}
           isActive
           outputs={[photoOutput, videoOutput]}
-          torchMode={recording && flash === "on" && device.hasTorch ? "on" : "off"}
+          // Not even "off" is asked of a camera without a light: that is an error to it.
+          torchMode={device.hasTorch ? (recording && flash === "on" ? "on" : "off") : undefined}
           zoom={zoom}
           enableNativeZoomGesture
           enableNativeTapToFocusGesture

@@ -209,10 +209,13 @@ export function useCopyNoteLink(): (note: notes.Note) => Promise<void> {
 export function useMuteThread(): (note: notes.Note, muted: boolean) => Promise<void> {
   const queryClient = useQueryClient();
   return async (note, muted) => {
-    const client = muteClient();
     try {
-      if (muted) await client.muteThread({ noteId: note.id });
-      else await client.unmuteThread({ noteId: note.id });
+      const done = await asAccount<unknown>(() =>
+        muted
+          ? muteClient().muteThread({ noteId: note.id })
+          : muteClient().unmuteThread({ noteId: note.id }),
+      );
+      if (!done) return;
     } catch (error) {
       return fail(error);
     }
@@ -224,9 +227,8 @@ export function useMuteThread(): (note: notes.Note, muted: boolean) => Promise<v
 export function useHideRenotes(): (userId: string) => Promise<void> {
   const queryClient = useQueryClient();
   return async (userId) => {
-    const client = muteClient();
     try {
-      await client.hideRenotesFrom({ userId });
+      if (!(await asAccount(() => muteClient().hideRenotesFrom({ userId })))) return;
       void queryClient.invalidateQueries({ queryKey: notesKeys.mutes });
       void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
       toast(i18n.t("notes:mutes.renotesHidden"));
@@ -240,9 +242,10 @@ export function useHideRenotes(): (userId: string) => Promise<void> {
 export function useVote(): (note: notes.Note, choices: number[]) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (note, choices) => {
-    const client = noteClient();
     try {
-      const { poll } = await client.votePoll({ noteId: note.id, choices });
+      const answer = await asAccount(() => noteClient().votePoll({ noteId: note.id, choices }));
+      if (!answer) return false;
+      const { poll } = answer;
       if (poll) patchNote(queryClient, note.id, (current) => ({ ...current, poll }));
       return true;
     } catch (error) {
@@ -337,14 +340,14 @@ export async function saveDraft(
 export function usePublishDraft(): (draft: notes.Draft) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (draft) => {
-    const client = draftClient();
     const before = countsBefore(queryClient, {
       replyToId: draft.content?.replyToId,
       quoteOfId: draft.content?.quoteOfId,
     });
     try {
-      const { note } = await client.publishDraft({ draftId: draft.id });
-      if (note) addPostedNote(queryClient, note, before);
+      const answer = await asAccount(() => draftClient().publishDraft({ draftId: draft.id }));
+      if (!answer) return false;
+      if (answer.note) addPostedNote(queryClient, answer.note, before);
     } catch (error) {
       fail(error);
       return false;

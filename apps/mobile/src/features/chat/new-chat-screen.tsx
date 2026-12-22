@@ -13,6 +13,7 @@ import { Button } from "#/components/button";
 import { nameOf, UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -53,18 +54,16 @@ export function NewChatScreen() {
   const start = async () => {
     setBusy(true);
     try {
-      if (picked.length === 1) {
-        const { conversation } = await conversationClient().openDirect({
-          userId: picked[0]!.user!.id,
-        });
-        if (conversation) open(queryClient, conversation);
-      } else {
-        const { conversation } = await conversationClient().createGroup({
-          name: name.trim(),
-          memberIds: picked.map((friend) => friend.user!.id),
-        });
-        if (conversation) open(queryClient, conversation);
-      }
+      const answer = await asAccount(
+        (): Promise<{ conversation?: chat.Conversation }> =>
+          picked.length === 1
+            ? conversationClient().openDirect({ userId: picked[0]!.user!.id })
+            : conversationClient().createGroup({
+                name: name.trim(),
+                memberIds: picked.map((friend) => friend.user!.id),
+              }),
+      );
+      if (answer?.conversation) open(queryClient, answer.conversation);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
     } finally {

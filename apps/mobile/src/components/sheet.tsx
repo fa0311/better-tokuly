@@ -1,5 +1,4 @@
 import type { BottomSheetMethods } from "@expo/ui/community/bottom-sheet";
-import BottomSheet from "@expo/ui/community/bottom-sheet";
 import { Portal, PortalHost } from "@rn-primitives/portal";
 import {
   createContext,
@@ -8,13 +7,17 @@ import {
   useContext,
   useEffect,
   useId,
-  useImperativeHandle,
   useRef,
   useState,
 } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { confirm } from "#/components/confirm";
 import { useKeyboardHeight } from "#/components/keyboard";
-import { SheetError } from "#/components/sheet-error";
+import { NativeSheet } from "#/components/native-sheet";
+import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
+import { WindowToaster } from "#/components/toast";
+import i18n from "#/lib/i18n";
+import { useScreenInFront } from "#/lib/screen-in-front";
 import { AccountThemes, StageTheme, useTheme } from "#/lib/theme";
 
 /** Where every `Sheet` is drawn: once, in the root layout, inside the app's providers. */
@@ -73,6 +76,13 @@ export function ModalSheetHost({
  * the rest). `onClose` is called when the person closes it, not when
  * `visible` turns false. `onDismiss` runs after the platform finishes closing.
  *
+ * Closed by the person with words typed in it that were not sent, it asks before they are lost,
+ * and comes back with them on a no (`TextField` and `TextInput` of `./sheet-text` tell it). What
+ * the screen closes itself (a cancel button, a save that went through) closes without a question.
+ *
+ * It is up only while its screen is in front: a link that opens another screen over it puts it
+ * away, and it is back, as it was, when that screen is.
+ *
  * It is drawn at `SheetHost` (in a modal, at its `ModalSheetHost`), not where
  * it is written: a sheet opened from a list row would otherwise sit inside
  * that list's `ScrollView`, which takes the first tap while the keyboard is
@@ -98,74 +108,113 @@ interface SheetProps {
 }
 
 export const Sheet = forwardRef<SheetRef, SheetProps>(function Sheet(props, ref) {
-  const name = useId();
-  const themes = useContext(AccountThemes);
-  const stage = useContext(StageTheme);
-  const host = useContext(ModalHostName);
   const [mounted, setMounted] = useState(props.visible);
   if (props.visible && !mounted) setMounted(true);
   if (!mounted) return null;
-  // The host draws every sheet in one list, and keys none of them: this key keeps each sheet
-  // itself (and what is typed in it) when one before it goes, as a row leaving a list does.
-  return (
-    <Portal name={`sheet${name}`} hostName={host}>
-      <AccountThemes.Provider key={name} value={themes}>
-        <StageTheme.Provider value={stage}>
-          <SheetBody {...props} ref={ref} onClosed={() => setMounted(false)} />
-        </StageTheme.Provider>
-      </AccountThemes.Provider>
-    </Portal>
-  );
+  return <OpenSheet {...props} ref={ref} onClosed={() => setMounted(false)} />;
 });
 
-const SheetBody = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(function SheetBody(
-  { visible, onClose, onDismiss, onClosed, dismissible = true, testID, children },
-  ref,
-) {
-  const theme = useTheme();
-  const { height } = useWindowDimensions();
-  const keyboard = useKeyboardHeight();
-  // The sheet also reports closing when `visible` is taken away.
-  const shown = useRef(visible);
-  const bottomSheet = useRef<BottomSheetMethods>(null);
-  shown.current = visible;
+const OpenSheet = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(
+  function OpenSheet(props, ref) {
+    const name = useId();
+    const themes = useContext(AccountThemes);
+    const stage = useContext(StageTheme);
+    const host = useContext(ModalHostName);
+    const inFront = useScreenInFront();
+    // The host draws every sheet in one list, and keys none of them: this key keeps each sheet
+    // itself (and what is typed in it) when one before it goes, as a row leaving a list does.
+    return (
+      <Portal name={`sheet${name}`} hostName={host}>
+        <AccountThemes.Provider key={name} value={themes}>
+          <StageTheme.Provider value={stage}>
+            <SheetBody {...props} ref={ref} inFront={inFront} />
+          </StageTheme.Provider>
+        </AccountThemes.Provider>
+      </Portal>
+    );
+  },
+);
 
-  useImperativeHandle(ref, () => ({
-    close: () => bottomSheet.current?.close(),
-  }));
+const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed(): void }>(
+  function SheetBody(
+    { visible, inFront, onClose, onDismiss, onClosed, dismissible = true, testID, children },
+    ref,
+  ) {
+    const theme = useTheme();
+    const { height } = useWindowDimensions();
+    const keyboard = useKeyboardHeight();
+    const [typed] = useState<TypedTexts>(() => new Set());
+    /** Closed over words not sent: the question is on screen instead. */
+    const [asking, setAsking] = useState(false);
+    const shown = visible && inFront && !asking;
+    const now = useRef({ visible, shown, onClose, onDismiss, onClosed });
+    now.current = { visible, shown, onClose, onDismiss, onClosed };
+    /** The platform's sheet is away but this one is not closed: it comes back. */
+    const aside = useRef(!shown);
+    const alive = useRef(true);
+    useEffect(() => {
+      alive.current = true;
+      return () => {
+        alive.current = false;
+      };
+    }, []);
 
-  return (
-    <BottomSheet
-      ref={bottomSheet}
-      index={visible ? 0 : -1}
-      enablePanDownToClose={dismissible}
-      onClose={() => {
-        if (shown.current) onClose();
-        // ActionSheet waits for onDismiss before closing its parent, so its native
-        // BottomSheet must stay mounted until that callback has run.
-        if (onDismiss === undefined) onClosed();
-      }}
-      onDismiss={
-        onDismiss === undefined
-          ? undefined
-          : () => {
-              try {
-                onDismiss();
-              } finally {
-                onClosed();
-              }
-            }
+    const finish = () => {
+      aside.current = false;
+      try {
+        now.current.onDismiss?.();
+      } finally {
+        now.current.onClosed();
       }
-      backgroundStyle={{ backgroundColor: theme.colors.surface }}
-    >
-      <View
-        testID={testID}
-        className="bg-surface px-2 pb-3"
-        style={[theme.variables, { maxHeight: (height - keyboard) * 0.85 }]}
+    };
+    const onFinish = useRef(finish);
+    onFinish.current = finish;
+    useEffect(() => {
+      if (shown) aside.current = false;
+      // Closed by its owner while it was away: the platform has nothing more to say.
+      else if (!visible && aside.current) onFinish.current();
+    }, [shown, visible]);
+
+    const ask = async () => {
+      setAsking(true);
+      const discard = await confirm({
+        title: i18n.t("common:unsent.title"),
+        confirmLabel: i18n.t("common:unsent.discard"),
+        cancelLabel: i18n.t("common:unsent.keep"),
+        danger: true,
+      });
+      if (!alive.current) return;
+      setAsking(false);
+      if (discard && now.current.visible) now.current.onClose();
+    };
+
+    return (
+      <NativeSheet
+        ref={ref}
+        shown={shown}
+        dismissible={dismissible}
+        color={theme.colors.surface}
+        onClose={() => {
+          if (!now.current.visible) return;
+          if (!now.current.shown) aside.current = true;
+          else if (typed.size > 0) {
+            aside.current = true;
+            void ask();
+          } else now.current.onClose();
+        }}
+        onDismiss={() => {
+          if (!aside.current) finish();
+        }}
       >
-        {children}
-        <SheetError visible={visible} />
-      </View>
-    </BottomSheet>
-  );
-});
+        <View
+          testID={testID}
+          className="bg-surface px-2 pb-3"
+          style={[theme.variables, { maxHeight: (height - keyboard) * 0.85 }]}
+        >
+          <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
+          <WindowToaster shown={shown} />
+        </View>
+      </NativeSheet>
+    );
+  },
+);

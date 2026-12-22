@@ -11,6 +11,7 @@ import { LoadMore } from "#/components/load-more";
 import { CountBadge, EmptyState, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
@@ -179,11 +180,14 @@ function Hangouts() {
   const respond = async (hangout: spaces.Hangout, accept: boolean) => {
     setAnswering(hangout.id);
     try {
-      await answerHangout(
-        queryClient,
-        hangout.id,
-        hangoutClient().respondToHangoutInvite({ hangoutId: hangout.id, accept }),
+      const answered = await asAccount(() =>
+        answerHangout(
+          queryClient,
+          hangout.id,
+          hangoutClient().respondToHangoutInvite({ hangoutId: hangout.id, accept }),
+        ),
       );
+      if (!answered) return;
       if (accept) {
         toast.success(t("toast.hangoutJoined"));
       } else forgetHangout(queryClient, hangout.id);

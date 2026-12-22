@@ -1,0 +1,83 @@
+import {
+  AnimatedVisibility,
+  EnterTransition,
+  ExitTransition,
+  Host,
+  ModalBottomSheet,
+  type ModalBottomSheetRef,
+  RNHostView,
+} from "@expo/ui/jetpack-compose";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useWindowDimensions, View } from "react-native";
+import type { NativeSheetProps } from "./native-sheet";
+
+// The sheet moves by itself; what holds it only comes and goes.
+const AT_ONCE_IN = EnterTransition.fadeIn({ initialAlpha: 1 });
+const AT_ONCE_OUT = ExitTransition.fadeOut({ targetAlpha: 1 });
+
+/**
+ * Compose's `ModalBottomSheet`, from the parts `@expo/ui` gives. Its own ready-made sheet
+ * (`@expo/ui/community/bottom-sheet`) throws its content away whenever it closes; here Compose
+ * drops the window and React keeps the content, so a sheet put away comes back with what was
+ * typed in it.
+ */
+export function NativeSheet({
+  ref,
+  shown,
+  dismissible,
+  color,
+  onClose,
+  onDismiss,
+  children,
+}: NativeSheetProps) {
+  const { width } = useWindowDimensions();
+  const native = useRef<ModalBottomSheetRef>(null);
+  const [open, setOpen] = useState(shown);
+  const isOpen = useRef(shown);
+  const told = useRef({ onClose, onDismiss });
+  told.current = { onClose, onDismiss };
+
+  const closed = () => {
+    // A drag may end while `close()` is on its way: told once.
+    if (!isOpen.current) return;
+    isOpen.current = false;
+    setOpen(false);
+    told.current.onClose();
+    told.current.onDismiss();
+  };
+  const onClosed = useRef(closed);
+  onClosed.current = closed;
+
+  useEffect(() => {
+    if (shown) {
+      isOpen.current = true;
+      setOpen(true);
+    } else onClosed.current();
+  }, [shown]);
+  useImperativeHandle(ref, () => ({
+    close: () => void native.current?.hide().then(() => onClosed.current()),
+  }));
+
+  return (
+    // Fills its parent, so that a zero-height host is not detached (`removeClippedSubviews`).
+    <Host style={{ position: "absolute", top: 0, bottom: 0, width }} pointerEvents="none">
+      <AnimatedVisibility visible={open} enterTransition={AT_ONCE_IN} exitTransition={AT_ONCE_OUT}>
+        <ModalBottomSheet
+          ref={native}
+          onDismissRequest={closed}
+          skipPartiallyExpanded
+          sheetGesturesEnabled={dismissible}
+          containerColor={color}
+          properties={{
+            shouldDismissOnBackPress: dismissible,
+            shouldDismissOnClickOutside: dismissible,
+          }}
+        >
+          <RNHostView matchContents>
+            <View style={{ width }}>{children}</View>
+          </RNHostView>
+        </ModalBottomSheet>
+      </AnimatedVisibility>
+    </Host>
+  );
+}

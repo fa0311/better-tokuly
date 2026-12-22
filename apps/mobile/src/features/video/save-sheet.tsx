@@ -4,10 +4,11 @@ import { playlistTitle, videoKeys } from "@tokuly/core/video";
 import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { create } from "zustand";
 import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { TextInput } from "#/components/sheet-text";
 import { useTheme } from "#/lib/theme";
 import { useCreatePlaylist, useMyPlaylists, useSaveTo } from "./data";
 

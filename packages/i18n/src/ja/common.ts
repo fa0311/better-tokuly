@@ -104,6 +104,11 @@ export default {
     more: "もっと見る",
     signOut: "ログアウト",
   },
+  unsent: {
+    title: "書きかけのまま閉じる？",
+    discard: "書いたものを消して閉じる",
+    keep: "つづける",
+  },
   state: {
     loading: "読み込み中...",
     empty: "まだ何もないよ",

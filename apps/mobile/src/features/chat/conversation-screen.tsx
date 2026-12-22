@@ -402,6 +402,16 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       showMessage(queryClient, id, messageId).then(() => useJump.getState().ask(id, messageId)),
     );
   const toEnd = () => list.current?.scrollToEnd({ animated: true });
+  // The keyboard takes from the list's height, and the list follows what is added at its end but
+  // not that: at the end before it came up, it is at the end after.
+  const height = useRef(0);
+  const follows = (next: number): boolean => {
+    const shrank = next < height.current;
+    height.current = next;
+    if (!shrank || !atEnd) return false;
+    void list.current?.scrollToEnd({ animated: false });
+    return true;
+  };
 
   const showTranslation = (messageId: string, shown: boolean) =>
     setTranslated((before) => {
@@ -588,8 +598,10 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               onStartReached={window.loadOlder}
               onStartReachedThreshold={0.5}
               onEndReached={window.loadNewer}
+              onLayout={(event) => void follows(event.nativeEvent.layout.height)}
               onScroll={(event) => {
                 const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                if (follows(layoutMeasurement.height)) return;
                 setAtEnd(
                   contentOffset.y + layoutMeasurement.height >= contentSize.height - AT_END_PX,
                 );

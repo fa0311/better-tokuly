@@ -33,6 +33,7 @@ import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { titleOf } from "#/features/chat/text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenOpened } from "#/features/web/open-screens";
 import { SERVER_URL } from "#/lib/config";
@@ -254,10 +255,12 @@ function Host({
   };
 
   const handOver = async (id: string, userIds: string[], single: boolean) => {
-    const client = miniAppClient();
     try {
-      const { people } = await client.getMiniAppPeople({ appId: miniApp.appId, userIds });
-      const persons = people.map(personOf);
+      const answered = await asAccount(() =>
+        miniAppClient().getMiniAppPeople({ appId: miniApp.appId, userIds }),
+      );
+      if (!answered) return;
+      const persons = answered.people.map(personOf);
       send(answer(id, single ? persons[0] : persons));
     } catch (error) {
       toast.error(errorMessage(error));
@@ -335,13 +338,15 @@ function Host({
   const grant = async () => {
     if (waiting?.kind !== "consent") return;
     const { id, call } = waiting;
-    const client = miniAppClient();
     try {
       // Everything the approved manifest asks for, agreed to once.
-      const response = await client.grantMiniApp(
-        { appId: miniApp.appId, scopes: requested },
-        { timeoutMs: HAND_OVER_TIMEOUT_MS },
+      const response = await asAccount(() =>
+        miniAppClient().grantMiniApp(
+          { appId: miniApp.appId, scopes: requested },
+          { timeoutMs: HAND_OVER_TIMEOUT_MS },
+        ),
       );
+      if (!response) return;
       queryClient.setQueryData(miniAppKeys.app(miniApp.appId), {
         miniApp,
         grantedScopes: response.grantedScopes,
@@ -367,13 +372,14 @@ function Host({
   const share = async () => {
     if (waiting?.kind !== "share") return;
     const { id, card, clientId } = waiting;
-    const messages = messageClient();
     try {
-      await messages.sendMessage(
-        { conversationId, clientId, text: cardMessage(card, SERVER_URL, miniApp.appId) },
-        { timeoutMs: HAND_OVER_TIMEOUT_MS },
+      const sent = await asAccount(() =>
+        messageClient().sendMessage(
+          { conversationId, clientId, text: cardMessage(card, SERVER_URL, miniApp.appId) },
+          { timeoutMs: HAND_OVER_TIMEOUT_MS },
+        ),
       );
-      if (pending.current !== id) return;
+      if (!sent || pending.current !== id) return;
       send(answer(id, { shared: true }));
       settle();
     } catch (error) {
@@ -383,7 +389,10 @@ function Host({
 
   const revoke = async () => {
     try {
-      await miniAppClient().revokeMiniAppGrant({ appId: miniApp.appId });
+      const revoked = await asAccount(() =>
+        miniAppClient().revokeMiniAppGrant({ appId: miniApp.appId }),
+      );
+      if (!revoked) return;
       await queryClient.invalidateQueries({ queryKey: miniAppKeys.app(miniApp.appId) });
       toast(t("miniApps.menu.revoked"));
     } catch (error) {

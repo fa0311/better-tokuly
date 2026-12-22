@@ -17,11 +17,12 @@ import {
 import { Check, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { ErrorNote } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { TextInput } from "#/components/sheet-text";
 import { Tabs } from "#/components/tabs";
 import { Field, TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";

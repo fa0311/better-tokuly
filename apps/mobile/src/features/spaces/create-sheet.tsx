@@ -13,6 +13,7 @@ import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -86,12 +87,15 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
     if (!at) return;
     setBusy(true);
     try {
-      const { space } = await spaceClient().createSpace({
-        title: title.trim(),
-        tags: parseTags(tags),
-        audience,
-        scheduledAt: fromDate(at),
-      });
+      const answer = await asAccount(() =>
+        spaceClient().createSpace({
+          title: title.trim(),
+          tags: parseTags(tags),
+          audience,
+          scheduledAt: fromDate(at),
+        }),
+      );
+      const space = answer?.space;
       if (!space) return;
       // A room just made: nothing reads it yet.
       rememberSpace(queryClient, space);

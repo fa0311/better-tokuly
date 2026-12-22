@@ -185,7 +185,10 @@ sheet, which closes by drag, back and a tap outside), `ActionSheet` for a list o
 among several (the choices in a `Sheet`), and `FullScreenModal` for a screen over everything (the camera,
 the trimmer, a photo viewer), whose sheets and questions are drawn inside it. `ActionSheet` is the app's
 `Menu` and `ContextActions`: a row's long press opens it. `dismissible={false}` is only for a sheet whose
-answer is on its way. A system alert is not used: it looks like no other overlay of the app and cannot hold
+answer is on its way. A sheet closed by the person over words typed in it and not sent asks before they are lost,
+and comes back with them on a no: its fields are `TextField` or the `TextInput` of `components/sheet-text.tsx`,
+which tell it (`passing` for a search or a code, closed over unasked). It is up only while its screen is in front:
+a link that opens another screen puts it away, and it is back as it was with that screen. A system alert is not used: it looks like no other overlay of the app and cannot hold
 an icon, a description or a third choice.
 
 ## Messages
@@ -205,9 +208,9 @@ an icon, a description or a third choice.
 - **A write made without a network fails at once and says "You're offline"** (`errorMessage` knows), where its
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").
-- Android draws an open sheet over the toasts: there `toast.error` is said in the sheet too (the app's
-  `components/sheet-error.tsx`), so a screen need not know. A form in a sheet still puts what it can answer
-  above its button.
+- Android draws a sheet and a full-screen modal in windows over the app's own: the toasts are drawn in the window
+  in front (`WindowToaster` in the app's `components/toast.tsx`), so a screen need not know. A form in a sheet still
+  puts what it can answer above its button.
 
 Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app
 never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
