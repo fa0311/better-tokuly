@@ -7,6 +7,9 @@ export default [
   { path: /^\/settings\/account$/, screen: () => "/settings/account" },
   { path: /^\/settings\/privacy$/, screen: () => "/settings/privacy" },
   { path: /^\/settings\/security$/, screen: () => "/settings/security" },
+  { path: /^\/settings\/security\/log$/, screen: () => "/settings/security-log" },
+  // `/device` is what a device without a browser shows, with its code.
+  { path: /^\/(?:settings\/security\/)?device$/, screen: () => "/settings/device-login" },
   { path: /^\/settings\/connections$/, screen: () => "/settings/connections" },
   {
     path: /^\/settings\/connections\/callback\/([^/]+)$/,

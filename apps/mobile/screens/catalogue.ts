@@ -501,6 +501,8 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/create-account.tsx": owner(),
     "(app)/settings/profile.tsx": owner("_app/settings.profile.tsx"),
     "(app)/settings/security.tsx": owner("_app/settings.security.index.tsx"),
+    "(app)/settings/security-log.tsx": owner("_app/settings.security.log.tsx"),
+    "(app)/settings/device-login.tsx": owner("_app/settings.security.device.tsx"),
     "(app)/settings/connections.tsx": owner("_app/settings.connections.index.tsx"),
     "(app)/settings/connection-callback.tsx": owner(
       "_app/settings.connections.callback.$provider.tsx",

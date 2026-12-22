@@ -23,8 +23,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/accounts` | `accounts` | same |
 | `/settings/account` | `settings/account` | same |
 | `/settings/security` | `settings/security`, `settings/totp` | partial |
-| `/settings/security/log` | — | missing |
-| `/settings/security/device` | — | missing |
+| `/settings/security/log` | `settings/security-log` | same |
+| `/settings/security/device` | `settings/device-login` | same |
 | `/settings/privacy` | `settings/privacy` | same |
 | `/settings/privacy/blocked` | `settings/blocked` | same |
 | `/settings/appearance` | — | missing |
