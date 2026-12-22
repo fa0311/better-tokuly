@@ -11,7 +11,7 @@ else is asynchronous, through `tokuly_core`. What each domain offers, emits and 
 - `tokuly_media::assets::{require_ready, require_image_json, find_many}` to attach uploads (checks ownership,
   purpose and processing state); `AssetRow::to_attachment()`.
 - `tokuly_social::graph` for friendship, blocks and audience checks of content.
-- `tokuly_social::reach::{may, may_many}` for every person-to-person decision ([below](#reach-policy)).
+- `tokuly_social::reach::{may, may_many, actors_who_may}` for every person-to-person decision ([below](#reach-policy)).
 
 ## Reach policy
 

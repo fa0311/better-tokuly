@@ -138,9 +138,9 @@ pub(crate) async fn lock_following_of(tx: &mut Transaction<'_, Postgres>, user_i
 
 /// Takes `user_id`'s follow-settings lock for the rest of the transaction:
 /// shared by everything that follows them or asks to (which reads whether
-/// they are locked), exclusive for changing the setting (which approves the
-/// waiting requests when unlocking). A request can therefore never be stored
-/// for an account that is being unlocked and miss the approval. Take it
+/// they are locked), exclusive for changing the setting and for each batch of
+/// waiting requests approved after an unlock. A request can therefore never be
+/// stored for an account that is being unlocked and miss the approval. Take it
 /// last, after the pair and following locks.
 pub(crate) async fn lock_follow_settings(
     tx: &mut Transaction<'_, Postgres>,

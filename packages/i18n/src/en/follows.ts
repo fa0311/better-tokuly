@@ -95,11 +95,11 @@ export default {
     requestsRow: "See follow requests",
     unlockTitle: "Make your account public?",
     unlockBody:
-      "All {{count}} waiting requests will be approved! Requests you deleted are quietly dropped.",
+      "The {{count}} waiting requests will be approved one after another! Requests you deleted are quietly dropped.",
     unlockConfirm: "Make public",
     lockedToast: "Your account is private now 🔒",
     unlockedToast: "Your account is public now!",
-    approvedToast: "Your account is public, and {{count}} requests were approved!",
+    approvingToast: "Your account is public now! Waiting requests are being approved.",
   },
   settingsRow: {
     title: "Follows",

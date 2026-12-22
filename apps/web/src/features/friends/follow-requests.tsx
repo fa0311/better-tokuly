@@ -14,7 +14,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Page } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { followClient, followKeys, refreshFollows } from "./follow-data";
+import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
 import { RowsSkeleton, SectionTitle } from "./parts";
 
 const NS = { namespace: "follows" };
@@ -52,6 +52,7 @@ function dropRequest(
 export function FollowRequests() {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
+  useFollowPushes();
   const incoming = useRequestList(social.FollowRequestDirection.INCOMING);
   const outgoing = useRequestList(social.FollowRequestDirection.OUTGOING);
 

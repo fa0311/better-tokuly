@@ -970,10 +970,13 @@ message UpdateFollowSettingsRequest {
   FollowSettings settings = 1;
 }
 
+// After an unlock the requests still waiting are approved in the background,
+// those the caller may be followed by; `SocialEvent.follow_requests_approved_count`
+// tells the caller as it goes.
 message UpdateFollowSettingsResponse {
+  reserved 2;
+  reserved "approved_request_count";
   FollowSettings settings = 1;
-  // Requests approved because the account was unlocked.
-  int32 approved_request_count = 2;
 }
 
 message FollowSuggestion {
@@ -1258,6 +1261,10 @@ message SocialEvent {
     // theirs): forget what only a block hides. Sent to the blocker alone;
     // to the person blocked a block looks like an unfriend.
     string blocked_user_id = 15;
+    // This many requests to follow the recipient were approved because they
+    // unlocked their account (several in a row for many requests): read the
+    // followers and the waiting requests again.
+    int32 follow_requests_approved_count = 16;
   }
 }
 

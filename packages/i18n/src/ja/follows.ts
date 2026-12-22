@@ -95,11 +95,11 @@ export default {
     requestsRow: "フォローリクエストを見る",
     unlockTitle: "鍵を外す？",
     unlockBody:
-      "待っている{{count}}件のリクエストはぜんぶ承認されるよ！削除したリクエストは、相手に知らせずにそのまま消えるよ。",
+      "待っている{{count}}件のリクエストは順番に承認されるよ！削除したリクエストは、相手に知らせずにそのまま消えるよ。",
     unlockConfirm: "鍵を外す",
     lockedToast: "鍵アカウントにしたよ🔒",
     unlockedToast: "鍵を外したよ！",
-    approvedToast: "鍵を外して、{{count}}件のリクエストを承認したよ！",
+    approvingToast: "鍵を外したよ！待っていたリクエストは順番に承認されるよ",
   },
   settingsRow: {
     title: "フォロー",

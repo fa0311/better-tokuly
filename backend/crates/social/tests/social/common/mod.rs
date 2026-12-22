@@ -164,6 +164,13 @@ impl Ctx {
         self.follows("UpdateFollowSettings", user, &request).await.expect("update follow settings")
     }
 
+    /// Unlocks `user`'s account and runs the job that starts (no worker runs
+    /// here); returns how many waiting requests it approved.
+    pub async fn unlock(&self, user: &TestUser) -> usize {
+        self.set_locked(user, false).await;
+        self.social.approve_waiting(user.id).await.expect("approve waiting requests")
+    }
+
     /// Blocks `target` for `user`.
     pub async fn block(&self, user: &TestUser, target: &TestUser) {
         let _: BlockUserResponse = self

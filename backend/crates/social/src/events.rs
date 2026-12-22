@@ -147,6 +147,16 @@ pub struct FollowPrefsChanged {
     pub notify_level: i32,
 }
 
+/// The job behind an unlock: turns the requests still waiting for `user_id`
+/// into follows, where the reach policy lets each through.
+pub(crate) const JOB_APPROVE_WAITING: &str = "social.approve_waiting";
+
+/// Payload of [`JOB_APPROVE_WAITING`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct ApproveWaitingJob {
+    pub user_id: Uuid,
+}
+
 /// `social.follow.settings_changed`: `user_id` locked or unlocked their account.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FollowSettingsChanged {

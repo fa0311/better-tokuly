@@ -14,9 +14,10 @@ use tokuly_proto::social::social_event::Event as Push;
 use crate::{
     Social, circles,
     events::{
-        BlockChanged, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CircleDeleted, CircleMembersChanged, FOLLOW_CREATED,
-        FOLLOW_REMOVED, FRIEND_ACCEPTED, FRIEND_PREFS_CHANGED, FRIEND_REMOVED, FollowCreated, FollowRemoved,
-        FriendAccepted, FriendPrefsChanged, FriendRemoved, USER_BLOCKED, USER_UNBLOCKED,
+        ApproveWaitingJob, BlockChanged, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CircleDeleted, CircleMembersChanged,
+        FOLLOW_CREATED, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_ACCEPTED, FRIEND_PREFS_CHANGED, FRIEND_REMOVED,
+        FollowCreated, FollowRemoved, FollowSettingsChanged, FriendAccepted, FriendPrefsChanged, FriendRemoved,
+        JOB_APPROVE_WAITING, USER_BLOCKED, USER_UNBLOCKED,
     },
     idcache, map_reactions, nearby, ranking,
 };
@@ -64,6 +65,7 @@ impl Social {
                 USER_UNBLOCKED,
                 FOLLOW_CREATED,
                 FOLLOW_REMOVED,
+                FOLLOW_SETTINGS_CHANGED,
                 CIRCLE_MEMBERS_CHANGED,
                 CIRCLE_DELETED,
             ],
@@ -133,6 +135,14 @@ impl Social {
             FOLLOW_REMOVED => {
                 let removed: FollowRemoved = event.data()?;
                 idcache::follows_changed(&self.core, &[removed.follower_id], &[removed.followee_id]).await;
+                Ok(())
+            }
+            FOLLOW_SETTINGS_CHANGED => {
+                let changed: FollowSettingsChanged = event.data()?;
+                if !changed.locked {
+                    let job = ApproveWaitingJob { user_id: changed.user_id };
+                    self.core.jobs.enqueue_unique(JOB_APPROVE_WAITING, &event.id.to_string(), &job).await?;
+                }
                 Ok(())
             }
             CIRCLE_MEMBERS_CHANGED => {

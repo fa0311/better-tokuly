@@ -185,14 +185,134 @@ async fn an_unknown_adult_neither_follows_a_minor_nor_asks_to() {
         .execute(&core.db)
         .await
         .unwrap();
-    let unlocked = ctx.set_locked(&child, false).await;
-    assert_eq!(unlocked.approved_request_count, 1, "the classmate's");
+    assert_eq!(ctx.unlock(&child).await, 1, "the classmate's");
     assert!(graph::follows(core, classmate.id, child.id).await.unwrap());
     assert!(!graph::follows(core, old_request.id, child.id).await.unwrap());
     let waiting = requests(&ctx, &child, FollowRequestDirection::FOLLOW_REQUEST_DIRECTION_INCOMING).await;
     assert_eq!(waiting.requests.len(), 1);
     respond(&ctx, &child, &waiting.requests[0].id, true).await.unwrap();
     assert!(graph::follows(core, old_request.id, child.id).await.unwrap(), "the minor's own choice");
+}
+
+/// Stores a waiting request of each of `followers` to `followee`, whatever
+/// the policy says (as requests from before it).
+async fn store_requests(ctx: &Ctx, followers: &[Uuid], followee: Uuid) {
+    sqlx::query("INSERT INTO follow_requests (follower_id, followee_id) SELECT f, $2 FROM unnest($1::uuid[]) AS f")
+        .bind(followers)
+        .bind(followee)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_unlock_goes_through_many_waiting_requests_and_keeps_what_the_policy_refuses() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let child = ctx.app.user("child").await;
+    ctx.make_minor(&child).await;
+    ctx.set_locked(&child, true).await;
+    // More than two batches of each: adults the policy refuses (first in
+    // line, so whole batches of them are passed over), then schoolmates.
+    let (adults, minors) = (ctx.crowd(230).await, ctx.crowd(230).await);
+    for (group, years) in [(&adults, 30), (&minors, 15)] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = ANY($1)")
+            .bind(group)
+            .bind(years)
+            .execute(&core.db)
+            .await
+            .unwrap();
+        store_requests(&ctx, group, child.id).await;
+    }
+
+    ctx.set_locked(&child, false).await;
+    assert_eq!(waiting(&ctx, child.id).await, 460, "the request itself approves nothing");
+    assert_eq!(ctx.social.approve_waiting(child.id).await.unwrap(), 230);
+    let mut followers: Vec<Uuid> = sqlx::query_scalar("SELECT follower_id FROM follows WHERE followee_id = $1")
+        .bind(child.id)
+        .fetch_all(&core.db)
+        .await
+        .unwrap();
+    let mut expected = minors.clone();
+    followers.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(followers, expected, "no unknown adult became a follower");
+    assert_eq!(waiting(&ctx, child.id).await, 230, "theirs wait for the minor to decide");
+    // The job delivered twice changes nothing and tells nobody again.
+    assert_eq!(ctx.social.approve_waiting(child.id).await.unwrap(), 0);
+    assert_eq!(ctx.notifications_for(minors[0], "social.follow_approved").await.len(), 1);
+    assert!(ctx.notifications_for(adults[0], "social.follow_approved").await.is_empty());
+}
+
+async fn waiting(ctx: &Ctx, followee: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM follow_requests WHERE followee_id = $1 AND declined_at IS NULL")
+        .bind(followee)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn an_account_locked_again_before_the_job_ran_keeps_its_requests_waiting() {
+    let ctx = start().await;
+    let (lock, fan) = (ctx.app.user("lock").await, ctx.app.user("fan").await);
+    ctx.set_locked(&lock, true).await;
+    ctx.follow(&fan, &lock).await;
+    ctx.set_locked(&lock, false).await;
+    ctx.set_locked(&lock, true).await;
+    assert_eq!(ctx.social.approve_waiting(lock.id).await.unwrap(), 0);
+    assert!(!graph::follows(&ctx.app.core, fan.id, lock.id).await.unwrap());
+    assert_eq!(waiting(&ctx, lock.id).await, 1);
+}
+
+/// `actors_who_may` is `may` for many actors: the same answer for every tie,
+/// age, block and account state.
+#[tokio::test]
+async fn the_policy_answers_for_many_actors_as_for_each() {
+    use tokuly_social::reach::{self, Action};
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let mut people = Vec::new();
+    for name in ["friend", "fof", "follower", "stranger", "minor", "ageless", "blocked", "blocker", "banned"] {
+        people.push(ctx.app.user(name).await);
+    }
+    let [friend, fof, follower, _, minor, ageless, blocked, blocker, banned] = people.as_slice() else {
+        unreachable!()
+    };
+    let (teen, adult, gone) = (ctx.app.user("teen").await, ctx.app.user("adult").await, ctx.app.user("gone").await);
+    for target in [&teen, &adult, &gone] {
+        ctx.befriend(target, friend).await;
+        ctx.follow(follower, target).await;
+        ctx.block(target, blocked).await;
+        ctx.block(blocker, target).await;
+    }
+    ctx.befriend(friend, fof).await;
+    ctx.make_minor(minor).await;
+    ctx.make_minor(&teen).await;
+    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1").bind(ageless.id).execute(&core.db).await.unwrap();
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = ANY($1)")
+        .bind(vec![banned.id, gone.id])
+        .execute(&core.db)
+        .await
+        .unwrap();
+
+    let mut actors: Vec<Uuid> = people.iter().map(|person| person.id).collect();
+    for target in [teen.id, adult.id, gone.id] {
+        actors.push(target);
+        for action in Action::ALL {
+            let mut each = std::collections::HashSet::new();
+            for actor in &actors {
+                if reach::may(core, Some(*actor), target, action).await.unwrap() {
+                    each.insert(*actor);
+                }
+            }
+            assert_eq!(reach::actors_who_may(core, &actors, target, action).await.unwrap(), each, "{action:?}");
+        }
+    }
+    let to_teen = reach::actors_who_may(core, &actors, teen.id, Action::Follow).await.unwrap();
+    assert!(to_teen.contains(&minor.id) && to_teen.contains(&fof.id));
+    assert!([follower, ageless, blocked, blocker].iter().all(|person| !to_teen.contains(&person.id)));
+    assert!(reach::actors_who_may(core, &actors, gone.id, Action::Follow).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -286,8 +406,8 @@ async fn requests_can_be_withdrawn_and_unlocking_approves_the_waiting_ones() {
         .await;
     assert_eq!(again.unwrap_err().reason, "REQUEST_NOT_FOUND");
 
-    let unlocked = ctx.set_locked(&lock, false).await;
-    assert_eq!(unlocked.approved_request_count, 1);
+    assert_eq!(ctx.unlock(&lock).await, 1);
+    assert!(matches!(next_push(&mut lock_devices).await, Some(Push::FollowRequestsApprovedCount(1))));
     assert!(graph::follows(core, waiting.id, lock.id).await.unwrap());
     assert!(!graph::follows(core, declined.id, lock.id).await.unwrap(), "a declined request is not approved");
     // ...but it is dropped: its sender sees an open account they do not follow.
@@ -645,7 +765,7 @@ async fn one_account_following_many_at_once_does_not_starve_the_pool() {
     // Unlocking while requests arrive: none is left waiting on an open account.
     let lock = &stars[0];
     let late = ctx.app.user("late").await;
-    let (_, _) = tokio::join!(ctx.set_locked(lock, false), async {
+    let (_, _) = tokio::join!(ctx.unlock(lock), async {
         ctx.follows::<_, FollowResponse>("Follow", &late, &follow_request(lock.id)).await
     });
     let left = requests(&ctx, lock, FollowRequestDirection::FOLLOW_REQUEST_DIRECTION_INCOMING).await;
@@ -753,7 +873,7 @@ async fn a_block_during_an_unlock_leaves_no_follow_behind() {
         ctx.follow(&fan, &lock).await;
         // The blocker is either side, in turn.
         let (blocker, blocked) = if round % 2 == 0 { (&lock, &fan) } else { (&fan, &lock) };
-        tokio::join!(ctx.set_locked(&lock, false), ctx.block(blocker, blocked));
+        tokio::join!(ctx.unlock(&lock), ctx.block(blocker, blocked));
         assert!(
             !graph::follows(core, fan.id, lock.id).await.unwrap()
                 && !graph::follows(core, lock.id, fan.id).await.unwrap(),

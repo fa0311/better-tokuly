@@ -103,16 +103,24 @@ test("unlocking the account approves the waiting requests", async ({ page, reque
   await expect(toggle).toBeChecked();
   await toggle.click();
   await page.getByRole("dialog").getByRole("button", { name: "鍵を外す" }).click();
-  await expect(page.getByText("鍵を外して、1件のリクエストを承認したよ！")).toBeVisible();
+  await expect(
+    page.getByText("鍵を外したよ！待っていたリクエストは順番に承認されるよ"),
+  ).toBeVisible();
   await expect(toggle).not.toBeChecked();
 
-  const followers = await rpc<{ total?: number }>(
-    request,
-    `${FOLLOW}/ListFollows`,
-    { list: "FOLLOW_LIST_FOLLOWERS" },
-    me,
-  );
-  expect(followers.total ?? 0).toBe(1);
+  // A job approves them; its push takes the number off the row.
+  await expect(page.getByRole("link", { name: "フォローリクエストを見る" })).not.toContainText("1");
+  await expect
+    .poll(async () => {
+      const followers = await rpc<{ total?: number }>(
+        request,
+        `${FOLLOW}/ListFollows`,
+        { list: "FOLLOW_LIST_FOLLOWERS" },
+        me,
+      );
+      return followers.total ?? 0;
+    })
+    .toBe(1);
 });
 
 test("remove a follower from your own followers list", async ({ page, request, me }) => {

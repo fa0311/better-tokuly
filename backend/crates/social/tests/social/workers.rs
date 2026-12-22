@@ -63,5 +63,20 @@ async fn workers_fan_out_presence_and_consume_identity_events() {
     }
     assert_eq!(intro_count, 1, "the event consumer recorded the intro");
 
+    // An unlock: its event starts the job that approves the waiting request.
+    let (lock, fan) = (ctx.app.user("lock").await, ctx.app.user("fan").await);
+    ctx.set_locked(&lock, true).await;
+    ctx.follow(&fan, &lock).await;
+    ctx.set_locked(&lock, false).await;
+    let mut follows = false;
+    for _ in 0..80 {
+        follows = tokuly_social::graph::follows(core, fan.id, lock.id).await.unwrap();
+        if follows {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert!(follows, "the job approved the request that waited");
+
     core.shutdown.cancel();
 }

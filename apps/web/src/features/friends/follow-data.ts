@@ -1,7 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { create, social } from "@tokuly/api";
-import { followKeys } from "@tokuly/core/friends";
+import { followKeys, refreshFollows } from "@tokuly/core/friends";
+import { useEffect } from "react";
 import { api } from "#/lib/api";
+import { realtime } from "#/lib/realtime";
 import { useGuest } from "#/stores/session";
 
 export const followClient = () => api().service(social.FollowService);
@@ -46,8 +48,37 @@ export function circleBg(color: social.CircleColor): string {
   return CIRCLE_COLORS.find((entry) => entry.color === color)?.bg ?? "bg-brand";
 }
 
+/**
+ * The social pushes about follows: a request came or went, one was approved, those waiting at an
+ * unlock were, a new follower.
+ */
+const FOLLOW_EVENTS = new Set([
+  "followRequestReceived",
+  "followRequestCancelledId",
+  "followRequestApproved",
+  "followRequestsApprovedCount",
+  "newFollower",
+]);
+
+/**
+ * Reads counts, requests and relations again when a push says they changed. For every screen that
+ * shows them, whether or not the badge (`badges.ts`) runs.
+ */
+export function useFollowPushes(): void {
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      realtime().onFrame((frame) => {
+        if (frame.body.case === "social" && FOLLOW_EVENTS.has(frame.body.value.event.case ?? ""))
+          void refreshFollows(queryClient);
+      }),
+    [queryClient],
+  );
+}
+
 /** Follow requests waiting for the viewer's answer (one cheap read, kept current by realtime). */
 export function useFollowRequestCount(): number {
+  useFollowPushes();
   const count = useQuery({
     queryKey: followKeys.incomingCount,
     queryFn: () =>
