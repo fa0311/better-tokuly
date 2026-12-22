@@ -29,8 +29,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/privacy/blocked` | `settings/blocked` | same |
 | `/settings/appearance` | — | missing |
 | `/settings/appearance/theme` | — | web only |
-| `/settings/connections` | — | missing |
-| `/settings/connections/callback/$provider` | — | missing |
+| `/settings/connections` | `settings/connections` | same |
+| `/settings/connections/callback/$provider` | `settings/connection-callback` | same |
 | `/settings/data` | — | missing |
 | `/settings/chat-ai` | — | missing |
 | `/settings/comments` | — | missing |

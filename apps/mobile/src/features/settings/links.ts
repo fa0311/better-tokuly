@@ -7,4 +7,9 @@ export default [
   { path: /^\/settings\/account$/, screen: () => "/settings/account" },
   { path: /^\/settings\/privacy$/, screen: () => "/settings/privacy" },
   { path: /^\/settings\/security$/, screen: () => "/settings/security" },
+  { path: /^\/settings\/connections$/, screen: () => "/settings/connections" },
+  {
+    path: /^\/settings\/connections\/callback\/([^/]+)$/,
+    screen: (match) => `/settings/connection-callback?provider=${match[1]}`,
+  },
 ] satisfies LinkTarget[];
