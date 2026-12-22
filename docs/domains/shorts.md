@@ -42,7 +42,7 @@ Vertical videos on the channels of [video](video.md).
 - A short posted from a clip goes with the clip (`live.clip.deleted`: deleted by its creator or by the owner of the
   channel it was cut from, or with its video, stream, channel or account): once the clip is gone nothing can say
   who may watch that footage. As when the owner deletes, a short that was reported or told someone of a mention is
-  withdrawn instead. After a takedown of the clip it is deleted all the same, with the reason `asset_deleted`: the
+  withdrawn instead. After a takedown of the clip, or of the video, stream or channel it was cut from, it is deleted all the same, with the reason `asset_deleted` (so its views not yet settled do not pay): the
   media goes whatever holds it. The clip's media is removed once nothing holds it. The owner of the short is told
   (`shorts.source_deleted`) unless they deleted the clip, or its video, stream or channel, themselves, and the web and the app say so before a clip or
   a video is deleted. Between the clip's deletion and the event, and for a short whose clip went before this rule,

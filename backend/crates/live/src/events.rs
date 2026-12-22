@@ -70,6 +70,10 @@ pub struct StreamEvent {
     /// a cancelled one).
     #[serde(default)]
     pub went_live: bool,
+    /// Only on `live.stream.deleted`: a moderator took the stream (or its
+    /// channel) down.
+    #[serde(default)]
+    pub taken_down: bool,
 }
 
 /// Payload of `social.follow.removed`.

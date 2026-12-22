@@ -55,6 +55,10 @@ pub struct ChannelEvent {
     pub channel_id: Uuid,
     pub owner_id: Uuid,
     pub handle: String,
+    /// Only on `video.channel.deleted`: a moderator took the channel down.
+    /// What was made from its footage goes as taken down too.
+    #[serde(default)]
+    pub taken_down: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -83,6 +87,10 @@ pub struct VideoEvent {
     /// audience (subscribers are told once).
     #[serde(default)]
     pub first_publication: bool,
+    /// Only on `video.video.deleted`: a moderator took the video (or its
+    /// channel) down. What was made from its footage goes as taken down too.
+    #[serde(default)]
+    pub taken_down: bool,
 }
 
 /// Payload of `video.video.viewed`: a signed-in non-owner viewer's view

@@ -121,7 +121,7 @@ impl ChannelRow {
     }
 
     fn event(&self) -> ChannelEvent {
-        ChannelEvent { channel_id: self.id, owner_id: self.owner_id, handle: self.handle.clone() }
+        ChannelEvent { channel_id: self.id, owner_id: self.owner_id, handle: self.handle.clone(), taken_down: false }
     }
 }
 
@@ -605,7 +605,8 @@ pub async fn delete_in(
         .await?;
     }
     outbound::unindex(&mut **tx, "channel", channel.id).await?;
-    core_events::emit(&mut **tx, CHANNEL_DELETED, actor, &channel.event()).await?;
+    let deleted = ChannelEvent { taken_down: force_assets, ..channel.event() };
+    core_events::emit(&mut **tx, CHANNEL_DELETED, actor, &deleted).await?;
     outbound::subject_deleted(&mut **tx, tokuly_proto::common::SubjectType::SUBJECT_TYPE_CHANNEL, channel.id).await?;
     Ok(aftermath)
 }

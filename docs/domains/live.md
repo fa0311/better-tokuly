@@ -195,7 +195,8 @@ Emitted:
   heartbeats have no event, and a failed emit never fails the heartbeat.
 - `live.gift.sent` — a gift settled (once per gift). Actor: the sender.
 - `live.clip.ready` / `live.clip.deleted` (carries `asset_id`, `owner_id`, whose upload it is, and `taken_down` when a
-  moderator removed the clip, media included: the short posted from the clip goes with it and releases the media).
+  moderator removed the clip, or the video, stream or channel it was cut from, media included: the short posted from
+  the clip goes with it and releases the media).
   Actor: who deleted the clip, or its video, stream or channel; none for a takedown or an erased account.
 - `subject.deleted` — shared event ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md)):
   `SUBJECT_TYPE_LIVE_STREAM` when a deleted stream is erased (not at `live.stream.deleted`, since a deleted stream and

@@ -768,10 +768,19 @@ async fn clips_follow_their_source_and_belong_to_their_creator() {
     let removed = created.clip.as_option().unwrap().id.clone();
     let takedown = serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_CLIP as i32, "subject_id": removed });
     ctx.deliver_event("admin.content.removed", None, takedown).await;
+    // A moderator took the video down: its clips show the same footage and go as taken down.
+    let banned = video(&ctx, &alice, &channel, Visibility::VISIBILITY_PUBLIC).await;
+    let created: CreateClipResponse =
+        ctx.call(CLIPS, "CreateClip", Some(&bob), &cut(banned.short_id.clone(), "違反", 0.0, 3.0)).await.unwrap();
+    let with_video = created.clip.as_option().unwrap().id.clone();
+    ctx.deliver_event("video.video.deleted", None, serde_json::json!({ "video_id": banned.id, "short_id": banned.short_id, "channel_id": banned.channel_id, "owner_id": alice.id, "visibility": 1, "origin": 1, "taken_down": true })).await;
     let events = ctx.app.events("live.clip.deleted").await;
-    for (clip_id, actor, taken_down) in
-        [(&clip.id, Some(alice.id), false), (&doomed, Some(alice.id), false), (&removed, None, true)]
-    {
+    for (clip_id, actor, taken_down) in [
+        (&clip.id, Some(alice.id), false),
+        (&doomed, Some(alice.id), false),
+        (&removed, None, true),
+        (&with_video, None, true),
+    ] {
         let event = events.iter().find(|event| event.data["clip_id"] == **clip_id).unwrap();
         assert_eq!((event.actor_id, event.data["taken_down"].as_bool()), (actor, Some(taken_down)));
         assert_eq!(event.data["owner_id"], alice.id.to_string());

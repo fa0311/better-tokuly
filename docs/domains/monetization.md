@@ -82,9 +82,10 @@ Views of content that is taken down before settlement do not pay:
 - A takedown is a moderator's removal (`admin.content.removed` with subject
   type note, video, short or live stream) or an upload deleted by force
   (`notes.note.deleted` with reason `media_deleted`, `shorts.short.deleted`
-  with `asset_deleted`; their `moderation` reason counts too). Video and live
-  deletion events carry no reason, so their takedowns are only the admin
-  event.
+  with `asset_deleted`; their `moderation` reason counts too), or a video or stream that
+  went with a channel a moderator removed (`video.video.deleted` and
+  `live.stream.deleted` with `taken_down`; the admin event names only the
+  channel).
 - It closes the content's pending impressions without payout (`settled_at`
   set, no settlement) and records the content in `monetization_takedowns`,
   so a view event of it that the consumer reads only afterwards is not
