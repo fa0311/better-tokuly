@@ -49,11 +49,11 @@ async fn nobody_is_signed_out_while_the_previous_secret_is_set() {
     let issued = session(&before, &user).await;
 
     let during = app(NEW, OLD).await;
-    assert_eq!(during.core.tokens.verify(&user.token).unwrap().user_id, user.id, "access tokens of the old secret");
+    assert_eq!(during.core.tokens.read(&user.token).unwrap().user_id, user.id, "access tokens of the old secret");
     let refreshed = refresh(&during, &issued).await.expect("a refresh token of the old secret");
 
     let after = app(NEW, "").await;
-    assert!(after.core.tokens.verify(&user.token).is_err(), "the old secret signs nothing any more");
+    assert!(after.core.tokens.read(&user.token).is_err(), "the old secret signs nothing any more");
     refresh(&after, &refreshed).await.expect("what the change issued is under the new secret");
 }
 

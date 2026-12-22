@@ -154,7 +154,7 @@ enum SessionsAction {
 
 /// Signs everyone out ([`SessionsAction::RevokeAll`]).
 async fn revoke_all(core: &Core, domains: &app::Domains) -> anyhow::Result<()> {
-    // Without Valkey the servers would not hear of it until the access tokens expire.
+    // Without Valkey running servers may go by the cut-off before for up to an hour.
     core.cache.ping().await.map_err(|e| anyhow::anyhow!("sessions revoke-all: Valkey does not answer: {e}"))?;
     let failed = |e: tokuly_core::AppError| anyhow::anyhow!("sessions revoke-all: {e}");
     // The database's clock, not this machine's: one behind would let the latest sessions through.

@@ -50,6 +50,7 @@ pub mod rekey;
 pub mod request_limits;
 pub mod rpc;
 pub mod server_locale;
+pub mod session_state;
 pub mod settings;
 pub mod storage;
 pub mod subject;

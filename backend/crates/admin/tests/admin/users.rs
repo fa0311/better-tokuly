@@ -729,24 +729,20 @@ async fn admins_grant_and_remove_roles() {
     let granted = set_roles(user.id, &["staff", "moderator", "staff"]).await.unwrap();
     assert_eq!(granted.user.roles, vec!["moderator", "staff"]);
     assert!(can_call(&app, &user).await);
-    // The new role is in tokens issued from now on.
-    let as_moderator = app.sign_in(user.id).await;
+    // The session it already had has the role at once.
     let _: ListCasesResponse =
-        app.call(&format!("{MODERATION}/ListCases"), Some(&as_moderator), &ListCasesRequest::default()).await.unwrap();
+        app.call(&format!("{MODERATION}/ListCases"), Some(&user), &ListCasesRequest::default()).await.unwrap();
 
-    // Removing a role signs the account out, so the old token's role stops working at once.
+    // And loses it at once, without being signed out.
     let demoted = set_roles(user.id, &["staff"]).await.unwrap();
     assert_eq!(demoted.user.roles, vec!["staff"]);
-    assert_eq!(demoted.user.active_session_count, 0);
+    assert_eq!(demoted.user.active_session_count, 1);
     let stale = app
-        .call::<_, ListCasesResponse>(
-            &format!("{MODERATION}/ListCases"),
-            Some(&as_moderator),
-            &ListCasesRequest::default(),
-        )
+        .call::<_, ListCasesResponse>(&format!("{MODERATION}/ListCases"), Some(&user), &ListCasesRequest::default())
         .await
         .unwrap_err();
-    assert_eq!(stale.code, "unauthenticated");
+    assert_eq!(stale.code, "permission_denied");
+    assert!(can_call(&app, &user).await);
 
     assert_eq!(set_roles(user.id, &["superuser"]).await.unwrap_err().reason, "ROLE_INVALID");
     assert_eq!(set_roles(Uuid::now_v7(), &["staff"]).await.unwrap_err().reason, "USER_NOT_FOUND");

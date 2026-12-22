@@ -486,7 +486,7 @@ export default {
         moderator: "通報の対応とユーザーの管理ができるよ。",
         staff: "スタッフ向けのページを開けるよ。",
       },
-      removalNotice: "ロールを外すと、相手はいったんログアウトされるよ。",
+      removalNotice: "外したロールは、すぐに使えなくなるよ。",
       confirm: "ロールを保存",
     },
     toast: {

@@ -5,40 +5,21 @@
 //!
 //! Other domains read these lists on their hot paths (location fan-out,
 //! feed and search filtering), so they are served from Valkey and only fall
-//! back to PostgreSQL on a miss. The database stays the source of truth:
-//!
-//! - Every list has a generation counter. Writers call
-//!   [`IdList::invalidate`] after committing: it bumps the generation and
-//!   drops the cached list.
-//! - Readers note the generation before they load the list from the
-//!   database, and store what they loaded only if the generation is still
-//!   the same (checked atomically in a script). A reader that raced a writer
-//!   and holds a pre-commit snapshot therefore cannot put it back, however
-//!   slow it is.
-//! - Entries expire on their own, which bounds the damage if an invalidation
-//!   is ever lost (for instance when Valkey is briefly unreachable).
-//!
-//! A Valkey failure never fails the caller: the list is simply read from the
-//! database.
-use std::future::Future;
+//! back to PostgreSQL on a miss, or when Valkey does not answer. Writers call
+//! [`IdList::invalidate`] after committing; how that and the readers keep a
+//! list from before a change out of the cache is [`ReadThrough`]'s part.
+use std::{future::Future, time::Duration};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    cache::{Kept, Loaded, ReadThrough},
+    prelude::*,
+};
 
 /// How long a cached list lives without being invalidated.
-const TTL_SECONDS: u64 = 600;
-/// How long a generation counter outlives its last change. Far longer than
-/// any database read: a reader that started before the change finds the
-/// counter changed (or gone) and does not store.
-const GENERATION_SECONDS: u64 = 3600;
-
-/// Stores `ARGV[1]` under `KEYS[1]` (for `ARGV[2]` seconds) if the generation
-/// `KEYS[2]` is still `ARGV[3]` (empty: no generation yet).
-const STORE_IF_UNCHANGED: &str = r"
-if (redis.call('GET', KEYS[2]) or '') == ARGV[3] then
-    redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
-    return 1
-end
-return 0";
+const TTL: Duration = Duration::from_secs(600);
+/// How long a reader waits for the cached list before it asks the database:
+/// a list can be long, and the database is no faster for it.
+const CACHE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// A fixed-size entry of a cached list.
 pub(crate) trait Record: Sized {
@@ -95,11 +76,27 @@ pub(crate) const CIRCLE_MEMBERS: IdList = IdList { prefix: "social:circle-member
 /// The circles a user is a member of, as (circle, owner) pairs.
 pub(crate) const MEMBER_OF: IdList = IdList { prefix: "social:member-of" };
 
-/// What a cache read found: the encoded list (on a hit) and the generation
-/// it was read at (empty when there is none yet).
-struct Cached {
-    bytes: Option<Vec<u8>>,
-    generation: String,
+/// A list as it is cached: entries back to back in their fixed-size form,
+/// compact and trivially parsed.
+#[derive(Debug, PartialEq)]
+struct Entries<R>(Vec<R>);
+
+impl<R: Record> Kept for Entries<R> {
+    fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.0.len() * R::SIZE);
+        for entry in &self.0 {
+            entry.write(&mut out);
+        }
+        out
+    }
+
+    /// `None` for anything that is not a whole number of entries.
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        if !bytes.len().is_multiple_of(R::SIZE) {
+            return None;
+        }
+        bytes.chunks_exact(R::SIZE).map(R::read).collect::<Option<_>>().map(Self)
+    }
 }
 
 impl IdList {
@@ -107,8 +104,8 @@ impl IdList {
         format!("{}:{}", self.prefix, user_id.simple())
     }
 
-    fn generation_key(&self, user_id: Uuid) -> String {
-        format!("{}:gen:{}", self.prefix, user_id.simple())
+    fn lists(&self, core: &Core) -> ReadThrough {
+        ReadThrough::new(core.cache.clone(), self.prefix, CACHE_TIMEOUT)
     }
 
     /// The cached list, or the result of `load` (which is then cached).
@@ -118,65 +115,18 @@ impl IdList {
         F: FnOnce() -> Fut,
         Fut: Future<Output = AppResult<Vec<R>>>,
     {
-        let generation = match self.read(core, user_id).await {
-            Ok(Cached { bytes: Some(bytes), generation }) => match decode(&bytes) {
-                Some(ids) => return Ok(ids),
-                None => Some(generation),
-            },
-            Ok(Cached { bytes: None, generation }) => Some(generation),
-            Err(e) => {
-                tracing::warn!(list = self.prefix, error = %e, "id list cache read failed; using the database");
-                None
-            }
-        };
-        let ids = load().await?;
-        // Without a generation read before the load there is no telling
-        // whether the list is still current: do not cache it.
-        if let Some(generation) = generation
-            && let Err(e) = self.store(core, user_id, &ids, &generation).await
-        {
-            tracing::warn!(list = self.prefix, error = %e, "id list cache write failed");
-        }
-        Ok(ids)
-    }
-
-    async fn read(&self, core: &Core, user_id: Uuid) -> AppResult<Cached> {
-        let (raw, generation): (Option<Vec<u8>>, Option<String>) = redis::cmd("MGET")
-            .arg(self.key(user_id))
-            .arg(self.generation_key(user_id))
-            .query_async(&mut core.cache.conn())
+        let list = self
+            .lists(core)
+            .get_or_load(&self.key(user_id), || async { AppResult::Ok(Loaded::keep_for(Entries(load().await?), TTL)) })
             .await?;
-        Ok(Cached { bytes: raw, generation: generation.unwrap_or_default() })
-    }
-
-    async fn store<R: Record>(&self, core: &Core, user_id: Uuid, ids: &[R], generation: &str) -> AppResult<()> {
-        redis::Script::new(STORE_IF_UNCHANGED)
-            .key(self.key(user_id))
-            .key(self.generation_key(user_id))
-            .arg(encode(ids))
-            .arg(TTL_SECONDS)
-            .arg(generation)
-            .invoke_async::<i64>(&mut core.cache.conn())
-            .await?;
-        Ok(())
+        Ok(list.0)
     }
 
     /// Drops the cached lists of `user_ids`. Call after the transaction that
-    /// changed them has committed. Never fails the caller: the change is
-    /// already durable, and entries expire by themselves.
+    /// changed them has committed. Never fails the caller.
     pub(crate) async fn invalidate(&self, core: &Core, user_ids: &[Uuid]) {
-        if user_ids.is_empty() {
-            return;
-        }
-        let mut pipe = redis::pipe();
-        for user_id in user_ids {
-            pipe.cmd("INCR").arg(self.generation_key(*user_id)).ignore();
-            pipe.cmd("EXPIRE").arg(self.generation_key(*user_id)).arg(GENERATION_SECONDS).ignore();
-            pipe.cmd("DEL").arg(self.key(*user_id)).ignore();
-        }
-        if let Err(e) = pipe.query_async::<()>(&mut core.cache.conn()).await {
-            tracing::warn!(list = self.prefix, error = %e, "id list cache invalidation failed; entries expire by themselves");
-        }
+        let keys: Vec<String> = user_ids.iter().map(|user_id| self.key(*user_id)).collect();
+        self.lists(core).invalidate(&keys).await;
     }
 }
 
@@ -215,36 +165,19 @@ pub(crate) async fn follows_changed(core: &Core, followers: &[Uuid], followees: 
     FOLLOWERS.invalidate(core, followees).await;
 }
 
-/// Entries back to back in their fixed-size form: compact and trivially parsed.
-fn encode<R: Record>(entries: &[R]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(entries.len() * R::SIZE);
-    for entry in entries {
-        entry.write(&mut out);
-    }
-    out
-}
-
-/// `None` for anything that is not a whole number of entries (treated as a miss).
-fn decode<R: Record>(bytes: &[u8]) -> Option<Vec<R>> {
-    if !bytes.len().is_multiple_of(R::SIZE) {
-        return None;
-    }
-    bytes.chunks_exact(R::SIZE).map(R::read).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn id_lists_roundtrip_through_bytes() {
-        let ids = vec![Uuid::now_v7(), Uuid::now_v7(), Uuid::nil()];
-        assert_eq!(decode(&encode(&ids)), Some(ids));
-        assert_eq!(decode::<Uuid>(&[]), Some(Vec::new()), "an empty list is a hit, not a miss");
-        assert_eq!(decode::<Uuid>(&[1, 2, 3]), None);
-        let pairs = vec![(Uuid::now_v7(), Uuid::now_v7())];
-        assert_eq!(decode(&encode(&pairs)), Some(pairs));
-        assert_eq!(decode::<(Uuid, Uuid)>(&[0; 16]), None, "half a pair is a miss");
+        let ids = Entries(vec![Uuid::now_v7(), Uuid::now_v7(), Uuid::nil()]);
+        assert_eq!(Kept::decode(&ids.encode()), Some(ids));
+        assert_eq!(Entries::<Uuid>::decode(&[]), Some(Entries(Vec::new())), "an empty list is a hit, not a miss");
+        assert_eq!(Entries::<Uuid>::decode(&[1, 2, 3]), None);
+        let pairs = Entries(vec![(Uuid::now_v7(), Uuid::now_v7())]);
+        assert_eq!(Kept::decode(&pairs.encode()), Some(pairs));
+        assert_eq!(Entries::<(Uuid, Uuid)>::decode(&[0; 16]), None, "half a pair is a miss");
     }
 
     /// A reader that loaded the list before a change committed must not put
@@ -253,18 +186,19 @@ mod tests {
     async fn a_slow_reader_cannot_cache_a_list_from_before_a_change() {
         let app = tokuly_testkit::TestApp::start(&["0001", "0100", "0200", "0400"], |_, _, router| router).await;
         let core = &app.core;
-        let user = Uuid::now_v7();
-        let before_the_change = vec![Uuid::now_v7()];
+        let (user, before, after) = (Uuid::now_v7(), vec![Uuid::now_v7()], vec![Uuid::now_v7()]);
         let loaded = FRIENDS
             .get_or_load(core, user, || async {
-                let snapshot = before_the_change.clone(); // read from the database...
-                FRIENDS.invalidate(core, &[user]).await; // ...then a writer commits and invalidates...
-                tokio::time::sleep(std::time::Duration::from_secs(6)).await; // ...while this reader stalls
+                let snapshot = before.clone(); // read from the database...
+                FRIENDS.invalidate(core, &[user]).await; // ...then a writer commits and invalidates.
                 Ok(snapshot)
             })
             .await
             .unwrap();
-        assert_eq!(loaded, before_the_change, "the caller still gets what it read");
-        assert_eq!(FRIENDS.read(core, user).await.unwrap().bytes, None, "but the stale list is not cached");
+        assert_eq!(loaded, before, "the caller still gets what it read");
+        let next = FRIENDS.get_or_load(core, user, || async { Ok(after.clone()) }).await.unwrap();
+        assert_eq!(next, after, "but the stale list is not cached");
+        let kept = FRIENDS.get_or_load::<Uuid, _, _>(core, user, || async { panic!("kept by now") }).await.unwrap();
+        assert_eq!(kept, after);
     }
 }

@@ -145,7 +145,8 @@ impl TokulyStore {
     }
 
     async fn forget(&self, removed: &Removed) -> Result<(), StorageError> {
-        self.dev()?.forget_tokens(&removed.access_tokens).await.map_err(|e| StorageError::new(e.to_string()))
+        self.dev()?.forget_tokens(&removed.access_tokens).await;
+        Ok(())
     }
 }
 
@@ -561,7 +562,8 @@ impl Dev {
             .revoke_client_subject(&app_id.to_string(), &user_id.to_string(), self.revocation_window())
             .await
             .map_err(storage)?;
-        self.forget_removed(&removed).await
+        self.forget_tokens(&removed.access_tokens).await;
+        Ok(())
     }
 
     /// Takes back a sign-in code that was just issued (its grant went meanwhile).
@@ -589,7 +591,7 @@ impl Dev {
                 .fetch_optional(&self.core.db)
                 .await?;
         match session {
-            Some(session_id) => self.core.tokens.is_revoked_shared(session_id).await,
+            Some(session_id) => self.core.tokens.session_revoked(session_id).await,
             None => Ok(false),
         }
     }
@@ -676,11 +678,6 @@ impl Dev {
 
     // ───────────────────────────── withdrawal ─────────────────────────────
 
-    /// Drops the cached verdicts of the access tokens a revocation removed.
-    async fn forget_removed(&self, removed: &Removed) -> AppResult<()> {
-        self.forget_tokens(&removed.access_tokens).await
-    }
-
     /// Withdraws a user's authorization of an application with every
     /// token issued under it. `false` when there was none.
     pub(crate) async fn revoke_authorization(
@@ -693,7 +690,7 @@ impl Dev {
         let Some(consent) = self.remembered_consent(app_id, user_id).await? else { return Ok(false) };
         let removed =
             self.oauth().store.withdraw(&consent.consent_id, self.revocation_window()).await.map_err(storage)?;
-        self.forget_removed(&removed).await?;
+        self.forget_tokens(&removed.access_tokens).await;
         // Of two withdrawals at once, the one that removed the record tells.
         if !removed.existed {
             return Ok(false);
@@ -719,7 +716,8 @@ impl Dev {
             .remove_client(&app_id.to_string(), self.revocation_window())
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-        self.forget_removed(&removed).await
+        self.forget_tokens(&removed.access_tokens).await;
+        Ok(())
     }
 
     /// Erases the OAuth tokens and codes of a deleted account.
@@ -730,7 +728,8 @@ impl Dev {
             .remove_subject(&user_id.to_string())
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-        self.forget_removed(&removed).await
+        self.forget_tokens(&removed.access_tokens).await;
+        Ok(())
     }
 
     /// Revokes every token family whose grant was made by `made_before`
@@ -743,7 +742,7 @@ impl Dev {
             .revoke_granted_before(made_before.into(), self.revocation_window())
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-        self.forget_removed(&removed).await?;
+        self.forget_tokens(&removed.access_tokens).await;
         Ok(removed.records)
     }
 

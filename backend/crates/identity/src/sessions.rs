@@ -11,10 +11,10 @@ use tokuly_core::{auth::ClientMeta, keys::random_token, prelude::*};
 use tokuly_proto::identity::{ClientInfo, Session};
 
 pub use crate::device_accounts::SessionOrigin;
-use crate::{Identity, config::RequireVerifiedEmail, users::UserRow};
+use crate::{Identity, config::RequireVerifiedEmail, session_source::RevokedSessions, users::UserRow};
 
-/// How long an access token lives: a session revoked longer than this
-/// before a ban has no token left that the ban would need to stop.
+/// How long an access token lives: a session revoked longer ago than this
+/// has no token left that is to be refused.
 const ACCESS_TOKEN_WINDOW_SECONDS: f64 = tokuly_core::auth::ACCESS_TOKEN_TTL.as_secs() as f64;
 
 /// Name of the HttpOnly cookie holding the refresh token for web clients.
@@ -59,11 +59,14 @@ fn session_id_of(token: &str) -> Option<Uuid> {
 }
 
 /// [`Identity::revoke_all_sessions`] on the caller's transaction, for a domain
-/// that records the revocation there too (the admin domain). Returns the
-/// sessions it revoked; their access tokens are refused once the caller has
-/// committed and passed them to [`Identity::forget_session_tokens`].
-pub async fn revoke_sessions_on(conn: &mut PgConnection, user_id: Uuid, keep: Option<Uuid>) -> AppResult<Vec<Uuid>> {
-    Ok(sqlx::query_scalar(
+/// that records the revocation there too (the admin domain): once the caller
+/// has committed, it hands the result to [`Identity::sessions_revoked`].
+pub async fn revoke_sessions_on(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    keep: Option<Uuid>,
+) -> AppResult<RevokedSessions> {
+    let ids = sqlx::query_scalar(
         "WITH kept AS (
              SELECT $2::uuid AS id WHERE $2::uuid IS NOT NULL
              UNION SELECT linked_to FROM sessions WHERE id = $2 AND linked_to IS NOT NULL
@@ -77,7 +80,8 @@ pub async fn revoke_sessions_on(conn: &mut PgConnection, user_id: Uuid, keep: Op
     .bind(user_id)
     .bind(keep)
     .fetch_all(conn)
-    .await?)
+    .await?;
+    Ok(RevokedSessions::of(ids))
 }
 
 impl Identity {
@@ -105,20 +109,15 @@ impl Identity {
         !confirmed && self.requires_verified_email()
     }
 
-    /// An access token of `user`'s session. While the account is under the
-    /// minimum age it reaches signing in and the account's deletion only
-    /// ([`Self::too_young`]); from that birthday on, the next token
-    /// is a normal one. Where the server asks for a confirmed address first
-    /// ([`Self::held_unverified`]), the account reaches its confirmation and
-    /// itself only until then.
-    fn access_token(&self, user: &UserRow, session_id: Uuid) -> AppResult<(String, Time)> {
-        if self.too_young(user.birthdate, &user.time_zone) {
-            return self.core.tokens.issue_too_young(user.id, session_id);
-        }
-        if self.held_unverified(user) {
-            return self.core.tokens.issue_unverified(user.id, session_id);
-        }
-        self.core.tokens.issue(user.id, session_id, &user.roles)
+    /// An access token of a session of `user_id`. What it may do is looked up
+    /// with every request ([`tokuly_core::session_state`]). Whoever gets one
+    /// is known to be served anew, so the account's record is read anew too:
+    /// one that missed a change, or was made under another configuration
+    /// (the minimum age, `require_verified_email`), lives no longer than an
+    /// access token.
+    async fn access_token(&self, user_id: Uuid, session_id: Uuid) -> AppResult<(String, Time)> {
+        self.core.tokens.forget_accounts(&[user_id]).await;
+        self.core.tokens.issue(user_id, session_id)
     }
 
     /// Creates a session for `user` and issues its first token pair.
@@ -185,9 +184,9 @@ impl Identity {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        self.forget_session_tokens(&replaced).await?;
+        self.sessions_revoked(RevokedSessions::of(replaced)).await?;
 
-        let (access_token, access_expires_at) = self.access_token(user, session_id)?;
+        let (access_token, access_expires_at) = self.access_token(user.id, session_id).await?;
         Ok(Issued { session_id, access_token, access_expires_at, refresh_token })
     }
 
@@ -230,7 +229,7 @@ impl Identity {
                 .fetch_optional(&core.db)
                 .await?;
                 if let Some(user_id) = owner {
-                    self.forget_session_tokens(&[session_id]).await?;
+                    self.sessions_revoked(RevokedSessions::of(vec![session_id])).await?;
                     self.log_security_event(
                         user_id,
                         "REFRESH_TOKEN_REUSE",
@@ -301,7 +300,7 @@ impl Identity {
                     .bind(row.id)
                     .execute(&core.db)
                     .await?;
-                self.forget_session_tokens(&[row.id]).await?;
+                self.sessions_revoked(RevokedSessions::of(vec![row.id])).await?;
                 self.log_security_event(
                     row.user_id,
                     "REFRESH_TOKEN_REUSE",
@@ -316,7 +315,7 @@ impl Identity {
                 .map_err(|_| invalid())?
         };
 
-        let (access_token, access_expires_at) = self.access_token(&user, row.id)?;
+        let (access_token, access_expires_at) = self.access_token(user.id, row.id).await?;
         Ok((Issued { session_id: row.id, access_token, access_expires_at, refresh_token }, user))
     }
 
@@ -337,7 +336,7 @@ impl Identity {
                 .bind(user_id)
                 .execute(&self.core.db)
                 .await?;
-        self.forget_session_tokens(&[session_id]).await?;
+        self.sessions_revoked(RevokedSessions::of(vec![session_id])).await?;
         Ok(done.rows_affected() > 0)
     }
 
@@ -346,34 +345,10 @@ impl Identity {
     /// either keeps both, so changing the password in the app's web view
     /// does not sign out the app around it.
     pub async fn revoke_all_sessions(&self, user_id: Uuid, keep: Option<Uuid>) -> AppResult<u64> {
-        let ids = revoke_sessions_on(&mut *self.core.db.acquire().await?, user_id, keep).await?;
-        self.forget_session_tokens(&ids).await?;
-        Ok(ids.len() as u64)
-    }
-
-    /// Refuses the access tokens of sessions that were just revoked, on
-    /// every instance at once, and of the web sessions linked to them (the
-    /// database revoked those with them: `sessions_revoke_linked`). Call it
-    /// after the revocation is committed, never while a transaction is open
-    /// (it reads through the pool).
-    pub async fn forget_session_tokens(&self, session_ids: &[Uuid]) -> AppResult<()> {
-        if session_ids.is_empty() {
-            return Ok(());
-        }
-        // A linked session revoked longer ago than an access token lives
-        // has no token left to refuse.
-        let linked: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM sessions
-             WHERE linked_to = ANY($1) AND (revoked_at IS NULL OR revoked_at > now() - make_interval(secs => $2))",
-        )
-        .bind(session_ids)
-        .bind(ACCESS_TOKEN_WINDOW_SECONDS)
-        .fetch_all(&self.core.db)
-        .await?;
-        for id in session_ids.iter().chain(&linked) {
-            self.core.revoke_session(*id).await;
-        }
-        Ok(())
+        let revoked = revoke_sessions_on(&mut *self.core.db.acquire().await?, user_id, keep).await?;
+        let count = revoked.count() as u64;
+        self.sessions_revoked(revoked).await?;
+        Ok(count)
     }
 
     /// Whether an app's session is live and the active account of its
@@ -393,8 +368,8 @@ impl Identity {
     /// banned is signed out, its access tokens refused at once. Whoever bans
     /// signs the account out right after the commit too; this consumer makes
     /// it happen at least once even when that step failed. Repeating it is
-    /// harmless: sessions revoked shortly before the ban are told to the
-    /// token cache again, sessions made after the ban (once it was lifted)
+    /// harmless: the records of sessions revoked shortly before the ban are
+    /// forgotten again, sessions made after the ban (once it was lifted)
     /// are left alone.
     pub async fn sign_out_banned(&self, user_id: Uuid, banned_at: DateTime<Utc>) -> AppResult<usize> {
         let ids: Vec<Uuid> = sqlx::query_scalar(
@@ -408,8 +383,26 @@ impl Identity {
         .bind(ACCESS_TOKEN_WINDOW_SECONDS)
         .fetch_all(&self.core.db)
         .await?;
-        self.forget_session_tokens(&ids).await?;
-        Ok(ids.len())
+        let revoked = RevokedSessions::of(ids);
+        let count = revoked.count();
+        self.sessions_revoked(revoked).await?;
+        Ok(count)
+    }
+
+    /// Revokes every session made at or before `cut_off` in one step, for
+    /// every server from its next request on, and whatever their tokens
+    /// would ask for (a device's sign-in, an API token, an application's
+    /// consent) with them. Sessions made later are left alone. The instant
+    /// never moves back. Fails when the running servers may not hear of it.
+    pub async fn revoke_sessions_made_before(&self, cut_off: DateTime<Utc>) -> AppResult<()> {
+        sqlx::query(
+            "INSERT INTO session_cut_off (made_before) VALUES ($1)
+             ON CONFLICT (singleton) DO UPDATE SET made_before = GREATEST(session_cut_off.made_before, $1)",
+        )
+        .bind(cut_off)
+        .execute(&self.core.db)
+        .await?;
+        self.core.tokens.forget_cut_off().await
     }
 
     /// `tokuly sessions revoke-all`: every session made by `made_before`
@@ -419,11 +412,10 @@ impl Identity {
     /// sessions per statement, so sign-ins and refreshes go on meanwhile.
     /// Returns how many were revoked.
     pub async fn sign_everyone_out(&self, made_before: DateTime<Utc>) -> AppResult<u64> {
-        use futures::StreamExt as _;
         // First, for all of them at once: until the walk below reaches a
         // session, its tokens could still ask for new credentials, made
         // after `made_before` and so kept.
-        self.core.revoke_sessions_made_before(made_before).await?;
+        self.revoke_sessions_made_before(made_before).await?;
         // A session's access tokens are issued when it is made or
         // refreshed, which marks it active, or in the minute after a
         // refresh (a rotation's grace): one idle for longer than that and
@@ -446,25 +438,9 @@ impl Identity {
             .bind(window)
             .fetch_all(&self.core.db)
             .await?;
-            // Again after every batch: a Valkey restarted without its data
-            // meanwhile would let restarted servers take the sessions not
-            // yet walked. It never moves back, so later runs are safe.
-            let kept = self.core.tokens.revoke_sessions_made_before(made_before).await;
-            let Some(last) = batch.iter().max() else { return kept.map(|()| revoked) };
-            if let Err(e) = kept {
-                tracing::warn!(error = %e, "sessions revoke-all: Valkey did not keep the cut-off, again after the next batch");
-            }
+            let Some(last) = batch.iter().max() else { return Ok(revoked) };
             (after, revoked) = (*last, revoked + batch.len() as u64);
-            // The web sessions linked to these were revoked with them.
-            let live: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM sessions
-                 WHERE (id = ANY($1) OR linked_to = ANY($1)) AND last_active_at > now() - make_interval(secs => $2)",
-            )
-            .bind(&batch)
-            .bind(window)
-            .fetch_all(&self.core.db)
-            .await?;
-            futures::stream::iter(live).for_each_concurrent(16, |id| self.core.revoke_session(id)).await;
+            self.sessions_revoked(RevokedSessions::of(batch)).await?;
         }
     }
 

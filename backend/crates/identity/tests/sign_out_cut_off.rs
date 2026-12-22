@@ -1,7 +1,8 @@
 //! Where `tokuly sessions revoke-all` cuts, and that the cut holds while it
-//! walks: the instant comes from the database's clock, and a Valkey that
-//! lost it meanwhile learns it again with the next batch. A test binary of
-//! its own: signing everyone out reaches every account of the database.
+//! walks: the instant comes from the database's clock and is kept in the
+//! database, so a Valkey that loses it meanwhile changes nothing. A test
+//! binary of its own: signing everyone out reaches every account of the
+//! database.
 use std::time::Duration;
 
 use tokuly_core::{SESSIONS_CUT_OFF_MARGIN, auth::AuthState, time::Time};
@@ -15,7 +16,7 @@ async fn app() -> TestApp {
 }
 
 async fn accepted(server: &TestApp, access_token: &str) -> bool {
-    match server.core.tokens.authenticate_shared(access_token).await {
+    match server.core.tokens.authenticate(access_token).await {
         AuthState::Authenticated(_) => true,
         AuthState::Invalid("SESSION_REVOKED") => false,
         state => panic!("{state:?}"),
@@ -53,7 +54,7 @@ async fn walk_waits_after(app: &TestApp, walked: Uuid) {
 }
 
 #[tokio::test]
-async fn the_cut_off_is_the_databases_and_survives_valkey_losing_it_mid_run() {
+async fn the_cut_off_is_the_databases_and_holds_while_valkey_loses_everything() {
     let serving = app().await;
     let alice = serving.user("alice").await;
     // Three statements' worth.
@@ -81,34 +82,33 @@ async fn the_cut_off_is_the_databases_and_survives_valkey_losing_it_mid_run() {
     assert!(ahead > margin - 1.0 && ahead <= margin, "the database's now plus the margin, not {ahead}s ahead");
     assert!(newest <= cut_off, "the session made last is in");
 
-    // The walk is held in the second batch, then in the third.
-    let (second, third) = (walked_at(&serving, 700).await, walked_at(&serving, 1100).await);
-    let (last_of_first, last_of_second) = (walked_at(&serving, 499).await, walked_at(&serving, 999).await);
-    let hold = |id: Uuid| {
-        let db = serving.core.db.clone();
-        async move {
-            let mut held = db.begin().await.unwrap();
-            sqlx::query("SELECT 1 FROM sessions WHERE id = $1 FOR UPDATE").bind(id).execute(&mut *held).await.unwrap();
-            held
-        }
-    };
-    let (in_second, in_third) = (hold(second).await, hold(third).await);
+    // The walk is held in the second batch.
+    let (last_of_first, second) = (walked_at(&serving, 499).await, walked_at(&serving, 700).await);
+    let mut held = serving.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM sessions WHERE id = $1 FOR UPDATE").bind(second).execute(&mut *held).await.unwrap();
 
-    let valkey = &serving.core.cache;
-    let key = serving.core.tokens.cut_off_key().to_owned();
     let restarted_valkey_meanwhile = async {
         walk_waits_after(&serving, last_of_first).await;
-        // Valkey restarts without persistence: the cut-off is gone.
-        valkey.del(&key).await.unwrap();
-        in_second.commit().await.unwrap();
-        walk_waits_after(&serving, last_of_second).await;
-        assert!(valkey.exists(&key).await.unwrap(), "written again after the batch");
-        // A server started now knows only what Valkey has.
-        let restarted = app().await;
-        assert!(!accepted(&restarted, &mallory.token).await, "a session not walked yet is refused");
-        in_third.commit().await.unwrap();
+        assert!(!accepted(&serving, &mallory.token).await, "a session not walked yet is refused");
+        // Valkey restarts without persistence: every record is gone.
+        let keys: Vec<String> =
+            redis::cmd("KEYS").arg("auth:*").query_async(&mut serving.core.cache.conn()).await.unwrap();
+        assert!(!keys.is_empty());
+        for key in keys {
+            serving.core.cache.del(&key).await.unwrap();
+        }
+        assert!(!accepted(&serving, &mallory.token).await, "by the database");
+        assert!(!accepted(&app().await, &mallory.token).await, "and by a server started now");
+        held.commit().await.unwrap();
     };
     let (revoked, ()) = tokio::join!(serving.identity.sign_everyone_out(cut_off), restarted_valkey_meanwhile);
     assert!(revoked.unwrap() >= 1200 + 2);
     assert!(!accepted(&app().await, &mallory.token).await);
+
+    // An earlier instant (a clock set back, a second operator) takes nothing back.
+    serving.identity.revoke_sessions_made_before(cut_off - chrono::Duration::days(1)).await.unwrap();
+    assert!(!accepted(&serving, &mallory.token).await);
+    let kept: Time =
+        sqlx::query_scalar("SELECT made_before FROM session_cut_off").fetch_one(&serving.core.db).await.unwrap();
+    assert_eq!(kept, cut_off);
 }

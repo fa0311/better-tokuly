@@ -19,8 +19,11 @@ use tokuly_core::{
     storage::Bucket,
 };
 
-use crate::Identity;
 pub use crate::totp::RECOVERY_CODES_REVOKED;
+use crate::{
+    Identity,
+    session_source::{AccountChanged, RevokedSessions},
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserCreated {
@@ -266,9 +269,8 @@ impl Identity {
             tx.commit().await?;
             // Devices still open are signed out now, not when their access
             // token runs out: it would keep writing to the erased account.
-            for session_id in sessions {
-                self.core.revoke_session(session_id).await;
-            }
+            self.account_changed(AccountChanged::of(user_id)).await;
+            self.sessions_revoked(RevokedSessions::of(sessions)).await?;
             purged += 1;
         }
         Ok(purged)

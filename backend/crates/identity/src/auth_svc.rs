@@ -11,6 +11,7 @@ use tokuly_proto::identity::*;
 
 use crate::{
     Identity,
+    session_source::AccountChanged,
     sessions::{Issued, REFRESH_COOKIE, cookie_value},
     users::{self, UserRow},
 };
@@ -349,8 +350,9 @@ impl Identity {
 
 /// The account has shown that `email` is its own (a link mailed there was
 /// opened): where that is its address and was not confirmed yet, it is from
-/// now on, and every domain hears of it.
-async fn confirm_address_on(conn: &mut PgConnection, user_id: Uuid, email: &str) -> AppResult<()> {
+/// now on, and every domain hears of it. Once that has committed, hand the
+/// result to [`Identity::account_changed`].
+async fn confirm_address_on(conn: &mut PgConnection, user_id: Uuid, email: &str) -> AppResult<AccountChanged> {
     let done = sqlx::query(
         "UPDATE users SET email_verified_at = now() WHERE id = $1 AND email = $2::citext AND email_verified_at IS NULL",
     )
@@ -367,7 +369,7 @@ async fn confirm_address_on(conn: &mut PgConnection, user_id: Uuid, email: &str)
         )
         .await?;
     }
-    Ok(())
+    Ok(AccountChanged::of(user_id))
 }
 
 #[protovalidate_buffa::connect_impl]
@@ -853,6 +855,7 @@ impl AuthService for Identity {
                 events::emit(&mut *tx, "identity.user.email_verified", Some(user_id), &crate::maintenance::UserRef { user_id }).await?;
             }
             tx.commit().await?;
+            self.account_changed(AccountChanged::of(user_id)).await;
             // Whoever had the account under the other address loses it:
             // pending reset and change links die, and devices sign out.
             self.drop_account_links(user_id).await?;
@@ -873,8 +876,9 @@ impl AuthService for Identity {
             }
         } else {
             let mut tx = self.core.db.begin().await?;
-            confirm_address_on(&mut tx, user_id, &email).await?;
+            let confirmed = confirm_address_on(&mut tx, user_id, &email).await?;
             tx.commit().await?;
+            self.account_changed(confirmed).await;
         }
         ok(VerifyEmailResponse { email_change_reverted: reverted, ..Default::default() })
         })
@@ -949,8 +953,9 @@ impl AuthService for Identity {
                 .execute(&mut *tx)
                 .await?;
             // Receiving the reset mail proves control of the address.
-            confirm_address_on(&mut tx, user_id, &email).await?;
+            let confirmed = confirm_address_on(&mut tx, user_id, &email).await?;
             tx.commit().await?;
+            self.account_changed(confirmed).await;
             self.drop_account_links(user_id).await?;
             self.revoke_all_sessions(user_id, None).await?;
             self.log_security_event(user_id, "PASSWORD_RESET", &ctx.client(), "", serde_json::json!({})).await;
@@ -1032,7 +1037,7 @@ impl AuthService for Identity {
             let user_id = login.user_id.or_not_found("DEVICE_CODE_INVALID", "this code is invalid or has expired")?;
             // Approved by a session signed out since (`tokuly sessions revoke-all` too).
             if let Some(approver) = login.approved_by
-                && self.core.tokens.is_revoked_shared(approver).await?
+                && self.core.tokens.session_revoked(approver).await?
             {
                 return ok(PollDeviceLoginResponse {
                     status: DeviceLoginStatus::DEVICE_LOGIN_STATUS_EXPIRED.into(),

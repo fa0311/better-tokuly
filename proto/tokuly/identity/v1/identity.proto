@@ -28,7 +28,9 @@ import "tokuly/common/v1/options.proto";
 // Sign-up, sign-in and the token lifecycle.
 //
 // Token model: a short-lived access token (JWT, EdDSA) sent as
-// `Authorization: Bearer`, and a rotating opaque refresh token; reusing a
+// `Authorization: Bearer`, which names the account and the session and
+// nothing else (what the session may do is looked up with every request:
+// read roles from `Me`, never from the token), and a rotating opaque refresh token; reusing a
 // rotated refresh token ends the session. Web clients send
 // `x-tokuly-client: web`; the server then stores the refresh token in an
 // HttpOnly cookie and leaves `refresh_token` empty in responses.
@@ -588,9 +590,9 @@ service AccountService {
   // Gives the birthdate of an account that has none (clients ask when
   // `Me.birthdate` is empty). It cannot be changed afterwards. An account
   // under 18 then gets the privacy defaults of minors, as at sign-up. Under
-  // the minimum age the account is too young (`Me.too_young`): the client
-  // refreshes its access token at once, and the new one reaches what a
-  // too-young account may.
+  // the minimum age the account is too young (`Me.too_young`): from
+  // its next request on every session of it reaches what a too-young
+  // account may.
   // Errors: BIRTHDATE_INVALID, BIRTHDATE_ALREADY_SET.
   rpc SetBirthdate(SetBirthdateRequest) returns (SetBirthdateResponse);
 
@@ -725,16 +727,16 @@ message Me {
   // only; everything else answers PERMISSION_DENIED with ACCOUNT_TOO_YOUNG.
   bool too_young = 22;
   // When a too-young account is let in (midnight of that birthday in the
-  // account's time zone): the client refreshes its access token then, and
-  // the new one is a normal one. Unset when the account is not too young.
+  // account's time zone): its sessions reach everything again from then
+  // on, and the client asks for `Me` again. Unset when the account is not too young.
   google.protobuf.Timestamp too_young_until = 23;
   // The server asks for a confirmed address before an account acts, and
   // this one has not confirmed its (`email_verified` false). Its sessions
   // reach the AuthService (RequestEmailVerification and VerifyEmail are
   // there), GetMe, ChangeEmail, RequestAccountDeletion and
   // CancelAccountDeletion only; everything else answers PERMISSION_DENIED
-  // with EMAIL_UNVERIFIED. After the confirmation the client refreshes its
-  // access token: the new one is a normal one.
+  // with EMAIL_UNVERIFIED. From the confirmation on its sessions reach
+  // everything, and the client asks for `Me` again.
   bool email_verification_required = 24;
   // The version of the terms of service and community rules the account
   // last agreed to (at sign-up, or with AgreeToTerms), and when; 0 and unset

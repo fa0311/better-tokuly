@@ -4,6 +4,7 @@ use chrono::{Months, NaiveDate, Utc};
 use tokuly_identity::{
     age::{date_in, start_of_day},
     maintenance::BirthdateGiven,
+    moderation::correct_birthdate_on,
 };
 use tokuly_proto::{common::Visibility, identity::*};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
@@ -338,7 +339,7 @@ async fn an_answer_under_the_minimum_age_makes_the_account_too_young() {
     }
     assert!(privacy(&app, &bystander).await.nearby_discoverable, "nobody else is held");
 
-    // The next token (a refresh, or signing in again) is a too-young one.
+    // So is a session signed in later.
     let child = app.sign_in(child.id).await;
     assert!(me(&app, &child).await.too_young);
     let refused = app
@@ -363,7 +364,7 @@ async fn an_answer_under_the_minimum_age_makes_the_account_too_young() {
     assert!(deletion.deletion_scheduled_at.as_option().is_some());
 }
 
-/// On the 13th birthday the account is let in: the next token is a normal one.
+/// On the 13th birthday the account is let in.
 #[tokio::test]
 async fn a_too_young_account_is_let_in_on_its_birthday() {
     let app = app().await;
@@ -385,10 +386,44 @@ async fn a_too_young_account_is_let_in_on_its_birthday() {
 
     set_born(13).await.unwrap();
     assert!(!me(&app, &young).await.too_young, "by the date, whatever the token");
+    // (The row was changed under the server's hands here: nobody told it.)
     let teen = app.sign_in(child.id).await;
     let let_in = me(&app, &teen).await;
     assert!(!let_in.too_young && let_in.too_young_until.as_option().is_none());
     assert_eq!(privacy(&app, &teen).await.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
+}
+
+/// Staff correct a birthdate in both directions, and the account's own time
+/// zone moves its birthday (#2062): both hold from the next request on, for
+/// a token issued before, on another server.
+#[tokio::test]
+async fn a_corrected_birthdate_holds_the_account_and_lets_it_go_again() {
+    let (app, elsewhere) = (app().await, app().await);
+    let user = sign_up(&app, born(15)).await;
+    let correct = async |birthdate: NaiveDate| {
+        let mut tx = app.core.db.begin().await.unwrap();
+        let stored = correct_birthdate_on(&mut tx, user.id, birthdate).await.unwrap();
+        tx.commit().await.unwrap();
+        app.identity.account_changed(stored.changed).await;
+    };
+    let settings = async || {
+        elsewhere
+            .call::<_, GetSettingsResponse>(
+                "tokuly.identity.v1.AccountService/GetSettings",
+                Some(&user),
+                &GetSettingsRequest::default(),
+            )
+            .await
+            .map(|_| ())
+            .map_err(|refused| refused.reason)
+    };
+    settings().await.unwrap();
+    correct(born(10)).await;
+    assert_eq!(settings().await.unwrap_err(), "ACCOUNT_TOO_YOUNG");
+    assert!(me(&elsewhere, &user).await.too_young);
+    correct(born(20)).await;
+    settings().await.unwrap();
+    assert!(!me(&elsewhere, &user).await.too_young);
 }
 
 /// The birthday begins at midnight where the account is, not in UTC.

@@ -2,7 +2,8 @@
 //!
 //! Key naming: `<domain>:<thing>:<id>`, e.g. `geo:loc:<user_id>`. Domains use
 //! [`Cache::conn`] for arbitrary commands; the helpers here cover the common
-//! cases.
+//! cases, and [`ReadThrough`] the one of keeping what the database says until
+//! it changes.
 use std::{
     sync::{
         Arc,
@@ -15,6 +16,10 @@ use redis::{AsyncCommands as _, aio::ConnectionManager};
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::error::{AppError, AppResult};
+
+mod read_through;
+
+pub use read_through::{Json, Kept, LONGEST_KEEP, Loaded, ReadThrough};
 
 /// Counts a hit in the window of `KEYS[1]` (`ARGV[1]` seconds) and returns
 /// the count. One step on the server: a counter can never be left without

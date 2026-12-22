@@ -314,7 +314,8 @@
 # (TOKULY_RT_AUTH_GRACE; restart: realtime)
 # auth_grace = "60s"
 
-# How often each connection re-checks that its session was not revoked.
+# How often each connection looks up what its session may still do (revoked, or its account held
+# back).
 # (TOKULY_RT_REVOCATION_CHECK; restart: realtime)
 # revocation_check = "10s"
 

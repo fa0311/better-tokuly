@@ -9451,6 +9451,7 @@ dependencies = [
  "tokio-tungstenite 0.30.0",
  "tokio-util",
  "tokuly-core",
+ "tokuly-identity",
  "tokuly-proto",
  "tokuly-testkit",
  "tracing",

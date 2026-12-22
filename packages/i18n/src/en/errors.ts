@@ -688,6 +688,7 @@ export default {
   PUSH_CHANNEL_UNAVAILABLE: "Push notifications aren't available on this server",
   PUSH_PREVIEW_INVALID: "That option isn't available",
   QUIET_HOURS_INVALID: "Check the start and end of your quiet hours",
+  SESSION_UNVERIFIABLE: "We couldn't check your sign-in just now. Try again in a moment",
   SESSION_REVOKED: "Sign in again, then give it another try",
   SUBSCRIPTION_KEYS_INVALID: "Setting up push didn't work. Turn it off, then on again",
   // places

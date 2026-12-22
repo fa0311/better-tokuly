@@ -83,7 +83,7 @@ The limits add up to more than a small machine's RAM: the services never all pea
 adds about 2.2 GB of limits (under 1 GB in use) and `observability` 2 GB; neither is in the budget
 ([`monitoring.md`](monitoring.md)).
 
-- Valkey never evicts (`noeviction`): it also holds revoked sessions, and losing them would let revoked tokens work.
+- Valkey never evicts (`noeviction`): it also holds sign-in challenges, rate limits and locks, which nothing can rebuild.
   At `maxmemory` writes are refused and the server logs it.
 - PostgreSQL connections are 20 each for api, realtime, worker and media (`TOKULY_DATABASE_MAX_CONNECTIONS`) and 4 for models; the rest is for
   `docker compose run` and backups.

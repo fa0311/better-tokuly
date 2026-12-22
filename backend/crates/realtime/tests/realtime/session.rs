@@ -4,7 +4,11 @@ use std::{sync::Arc, time::Duration};
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_tungstenite::tungstenite::Message;
-use tokuly_core::{AppResult, presence, realtime::TopicGuard};
+use tokuly_core::{
+    AppError, AppResult, presence,
+    realtime::TopicGuard,
+    session_state::{AccountRecord, SessionRecord, SessionSource},
+};
 use tokuly_proto::{
     common::LatLng,
     geo::{FriendLocation, GeoEvent, geo_event::Event as GeoEventKind},
@@ -76,27 +80,11 @@ async fn invalid_tokens_are_fatal_and_say_why() {
     let reply = client.request(hello_body(&expired, true, &[])).await;
     assert_eq!(error_of(&reply).message, "TOKEN_EXPIRED");
 
-    harness.app.core.revoke_session(alice.session_id).await;
+    harness.app.identity.revoke_session(alice.id, alice.session_id).await.unwrap();
     let mut client = harness.ws().await;
     let reply = client.request(hello_body(&alice.token, true, &[])).await;
     assert_eq!(error_of(&reply).message, "SESSION_REVOKED");
     assert!(error_of(&reply).fatal);
-}
-
-#[tokio::test]
-async fn a_hello_is_refused_for_a_session_revoked_by_another_process() {
-    let harness = Harness::start().await;
-    let alice = harness.app.user("alice").await;
-    // Another process revokes the session: Valkey knows, this gateway was not told.
-    let elsewhere = tokuly_core::auth::Tokens::new(&harness.app.core.keys)
-        .unwrap()
-        .with_revocations(harness.app.core.cache.clone());
-    elsewhere.revoke(alice.session_id).await;
-    assert!(!harness.app.core.tokens.is_revoked(alice.session_id), "no broadcast reached this process");
-
-    let mut client = harness.ws().await;
-    let reply = client.request(hello_body(&alice.token, true, &[])).await;
-    assert_eq!(error_of(&reply).message, "SESSION_REVOKED");
 }
 
 #[tokio::test]
@@ -238,7 +226,7 @@ async fn revoking_a_session_ends_its_connections() {
     let mut revoked = harness.ws_as(Some(&alice), true).await;
     let mut unaffected = harness.ws_as(Some(&other_session), true).await;
 
-    harness.app.core.revoke_session(alice.session_id).await;
+    harness.app.identity.revoke_session(alice.id, alice.session_id).await.unwrap();
     let frame = revoked.next().await;
     let error = error_of(&frame);
     assert_eq!(
@@ -251,9 +239,17 @@ async fn revoking_a_session_ends_its_connections() {
     assert!(matches!(unaffected.request(ping_body(1)).await.body, Some(Body::Pong(_))));
 }
 
-/// An answer under the minimum age (`Core::hold_too_young`) closes the
-/// connections the account already has, on every device; a too-young token
-/// cannot open one.
+/// Corrects a birthdate as staff do.
+async fn correct_birthdate(harness: &Harness, user: Uuid, birthdate: chrono::NaiveDate) {
+    let mut tx = harness.app.core.db.begin().await.unwrap();
+    let stored = tokuly_identity::moderation::correct_birthdate_on(&mut tx, user, birthdate).await.unwrap();
+    tx.commit().await.unwrap();
+    harness.app.identity.account_changed(stored.changed).await;
+}
+
+/// An account that turns out to be under the minimum age loses the
+/// connections it has, on every device, and opens none until that is put
+/// right (#2062).
 #[tokio::test]
 async fn an_account_that_becomes_too_young_loses_its_connections() {
     let harness = Harness::start().await;
@@ -264,7 +260,8 @@ async fn an_account_that_becomes_too_young_loses_its_connections() {
     let mut tablet = harness.ws_as(Some(&other_device), true).await;
     let mut unaffected = harness.ws_as(Some(&bob), true).await;
 
-    harness.app.core.hold_too_young(alice.id).await;
+    let today = chrono::Utc::now().date_naive();
+    correct_birthdate(&harness, alice.id, today - chrono::Duration::days(3000)).await;
     for client in [&mut phone, &mut tablet] {
         let frame = client.next().await;
         let error = error_of(&frame);
@@ -276,11 +273,53 @@ async fn an_account_that_becomes_too_young_loses_its_connections() {
     }
     assert!(matches!(unaffected.request(ping_body(1)).await.body, Some(Body::Pong(_))));
 
-    let (young, _) = harness.app.core.tokens.issue_too_young(alice.id, alice.session_id).unwrap();
     let mut client = harness.ws().await;
-    let reply = client.request(hello_body(&young, true, &[])).await;
+    let reply = client.request(hello_body(&alice.token, true, &[])).await;
     let error = error_of(&reply);
     assert_eq!((error.message.as_str(), error.fatal), ("ACCOUNT_TOO_YOUNG", true));
+
+    correct_birthdate(&harness, alice.id, today - chrono::Duration::days(9000)).await;
+    harness.ws_as(Some(&alice), true).await;
+}
+
+/// Neither Valkey nor the database says what the session may do: the client
+/// is told to come back, not that it is signed out.
+#[tokio::test]
+async fn a_session_that_cannot_be_checked_is_told_to_come_back() {
+    let harness = Harness::start().await;
+    let alice = harness.app.user("alice").await;
+    let mut connected = harness.ws_as(Some(&alice), true).await;
+    harness.app.core.tokens.register_source(Arc::new(Unreachable));
+    harness.app.core.tokens.forget_accounts(&[alice.id]).await;
+
+    let expected = ("unavailable", "SESSION_UNVERIFIABLE", true);
+    let frame = connected.next().await;
+    let error = error_of(&frame);
+    assert_eq!((error.code.as_str(), error.message.as_str(), error.fatal), expected);
+    connected.closed().await;
+    let mut client = harness.ws().await;
+    let reply = client.request(hello_body(&alice.token, true, &[])).await;
+    let error = error_of(&reply);
+    assert_eq!((error.code.as_str(), error.message.as_str(), error.fatal), expected);
+    // A guest has no session to check.
+    harness.ws_as(None, true).await;
+}
+
+struct Unreachable;
+
+#[async_trait::async_trait]
+impl SessionSource for Unreachable {
+    async fn session(&self, _: Uuid) -> AppResult<Option<SessionRecord>> {
+        Err(AppError::internal(anyhow::anyhow!("the database is down")))
+    }
+
+    async fn account(&self, _: Uuid) -> AppResult<Option<AccountRecord>> {
+        Err(AppError::internal(anyhow::anyhow!("the database is down")))
+    }
+
+    async fn cut_off(&self) -> AppResult<Option<tokuly_core::time::Time>> {
+        Err(AppError::internal(anyhow::anyhow!("the database is down")))
+    }
 }
 
 // ───────────────────────────── Delivery ─────────────────────────────

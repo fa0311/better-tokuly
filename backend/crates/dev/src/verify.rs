@@ -1,18 +1,14 @@
 //! The API token verifier: what core's auth middleware asks on every
 //! request made with a `tkl_…` bearer token.
 //!
-//! The answer comes from Valkey (`dev:tok:<keyed hash>`); the database is
-//! read at most once a minute per token, and never for a string that is not
-//! a well-formed token (the checksum settles that for free). Everything
-//! that ends a token's life — revocation, a ban, a deleted application —
-//! removes the cached answer, so it takes effect at once rather than when
-//! the entry expires.
-//!
-//! Removing the entry is not enough on its own: a request that read the
-//! database a moment before the revocation would write its "valid" back a
-//! moment after. So a change also leaves a marker (`dev:tok-changed:…`)
-//! that outlives any cached answer; while it is there, the cache is not
-//! believed and the token is judged against the database on every use.
+//! The answer is kept in Valkey (`dev:tok:<keyed hash>`) through
+//! [`ReadThrough`]; the database is read at most once a minute per token,
+//! and never for a string that is not a well-formed token (the checksum
+//! settles that for free). Everything that ends a token's life — revocation,
+//! a ban, a deleted application — has the answer forgotten, so it takes
+//! effect with the next request rather than when the entry expires, and a
+//! request that read the database a moment before cannot put its "valid"
+//! back. Without Valkey every token is judged against the database.
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -21,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     analytics::AnalyticsEvent,
     api_tokens::{ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, Scopes, TokenRejection},
+    cache::{Json, Loaded, ReadThrough},
     prelude::*,
 };
 
@@ -39,6 +36,9 @@ const VALID_TTL: Duration = Duration::from_secs(60);
 const INVALID_TTL: Duration = Duration::from_secs(30);
 /// Expired and revoked tokens stay that way.
 const DEAD_TTL: Duration = Duration::from_secs(300);
+
+/// How long a request waits for the kept answer before the database is asked.
+const CACHE_TIMEOUT: Duration = Duration::from_millis(250);
 
 /// Analytics event recorded for every request made with a token.
 pub(crate) const USAGE_EVENT: &str = "dev.api.request";
@@ -95,12 +95,6 @@ fn cache_key(token_hash: &str) -> String {
     format!("dev:tok:{token_hash}")
 }
 
-/// Says that something about the token changed recently: the cached answer
-/// may be older than the change.
-fn changed_key(token_hash: &str) -> String {
-    format!("dev:tok-changed:{token_hash}")
-}
-
 /// A verdict, and whether the token was found under the previous TOKULY_SECRET.
 struct Judged {
     verdict: Verdict,
@@ -112,11 +106,6 @@ impl Judged {
         Self { verdict, renewed: false }
     }
 }
-
-/// How long a changed token is judged against the database on every use.
-/// Longer than any cached answer lives, so one written by a request that
-/// raced the change has expired by the time the cache is believed again.
-const CHANGED_SECONDS: u64 = 120;
 
 #[derive(sqlx::FromRow)]
 struct TokenLookup {
@@ -207,7 +196,7 @@ impl Dev {
             // the new one from now on; but a server not yet given the new
             // secret may have cached one under the old. Forgotten first: once
             // the row is rewritten, no later use comes back here to do it.
-            self.forget_tokens(std::slice::from_ref(&row.token_hash)).await?;
+            self.forget_tokens(std::slice::from_ref(&row.token_hash)).await;
             sqlx::query("UPDATE dev_tokens SET token_hash = $2 WHERE id = $1 AND token_hash = $3")
                 .bind(row.id)
                 .bind(&hashes[0])
@@ -348,42 +337,31 @@ impl Dev {
             _ => token,
         };
         let hashes = self.core.keys.token_hashes(credential);
-        let hash = &hashes[0];
-        let key = cache_key(hash);
-        // One round trip for the cached answer and the "do not trust it" marker.
-        let (cached, changed): (Option<Vec<u8>>, Option<Vec<u8>>) =
-            redis::cmd("MGET").arg(&key).arg(changed_key(hash)).query_async(&mut self.core.cache.conn()).await?;
-        if let (Some(verdict), None) =
-            (cached.and_then(|bytes| serde_json::from_slice::<Verdict>(&bytes).ok()), changed)
-        {
-            return Ok(verdict);
-        }
-        let judged = match kind {
-            SecretKind::Access => self.judge_access_token(credential).await?,
-            _ => self.judge_token(&hashes).await?,
-        };
-        // Revoking forgets the answer by the stored hash: one found under
-        // another is not kept.
-        if !judged.renewed {
-            self.core.cache.set_json(&key, &judged.verdict, Some(judged.verdict.ttl())).await?;
-        }
-        Ok(judged.verdict)
+        let Json(verdict) = self
+            .verdicts()
+            .get_or_load(&cache_key(&hashes[0]), || async {
+                let Judged { verdict, renewed } = match kind {
+                    SecretKind::Access => self.judge_access_token(credential).await?,
+                    _ => self.judge_token(&hashes).await?,
+                };
+                // Revoking forgets the answer by the stored hash: one found
+                // under another is not kept.
+                let keep = (!renewed).then(|| verdict.ttl());
+                AppResult::Ok(Loaded { value: Json(verdict), keep })
+            })
+            .await?;
+        Ok(verdict)
+    }
+
+    fn verdicts(&self) -> ReadThrough {
+        ReadThrough::new(self.core.cache.clone(), "API tokens", CACHE_TIMEOUT)
     }
 
     /// Makes whatever just changed about these tokens apply to their next
-    /// request: drops the cached answers and marks the tokens as changed,
-    /// so that an answer cached by a request that raced the change is not
-    /// believed either.
-    pub(crate) async fn forget_tokens(&self, token_hashes: &[String]) -> AppResult<()> {
-        if token_hashes.is_empty() {
-            return Ok(());
-        }
-        let mut pipe = redis::pipe();
-        for hash in token_hashes {
-            pipe.set_ex(changed_key(hash), "1", CHANGED_SECONDS).ignore().del(cache_key(hash)).ignore();
-        }
-        pipe.query_async::<()>(&mut self.core.cache.conn()).await?;
-        Ok(())
+    /// request. Call it once the change has committed.
+    pub(crate) async fn forget_tokens(&self, token_hashes: &[String]) {
+        let keys: Vec<String> = token_hashes.iter().map(|hash| cache_key(hash)).collect();
+        self.verdicts().invalidate(&keys).await;
     }
 
     /// Drops the cached answers for every live access token of an application.
@@ -393,7 +371,8 @@ impl Dev {
             .access_tokens_of(Some(&app_id.to_string()), None)
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-        self.forget_tokens(&hashes).await
+        self.forget_tokens(&hashes).await;
+        Ok(())
     }
 
     /// Drops the cached answers for every token that acts as, or was created by, `user_id`.
@@ -410,7 +389,8 @@ impl Dev {
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
         hashes.extend(access);
-        self.forget_tokens(&hashes).await
+        self.forget_tokens(&hashes).await;
+        Ok(())
     }
 
     /// Notes that a credential was used: at most one write a minute.

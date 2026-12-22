@@ -119,6 +119,8 @@ topic reaches the connection; clients do not subscribe again by themselves.
 | `resource_exhausted` | `TOO_MANY_TOPICS`, `RATE_LIMITED` | no |
 | `unavailable` | `BUS_UNAVAILABLE` | on `Hello` yes, on `Subscribe` no: retry with backoff |
 | `unavailable` | `TOPIC_CHECK_FAILED` | no: retry |
+| `permission_denied` | `ACCOUNT_TOO_YOUNG`, `EMAIL_UNVERIFIED` | yes, on `Hello` or later: the account is held back ([what a session may do](identity.md#what-a-session-may-do)) |
+| `unavailable` | `SESSION_UNVERIFIABLE` | yes: the session could not be checked now; reconnect with backoff, still signed in |
 | `unavailable` | `SHUTTING_DOWN` | yes: reconnect, another instance takes over |
 
 Frames sent with `id = 0` get no `Ack` or `Error`. Close codes: 4000 closed,

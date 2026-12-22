@@ -92,7 +92,7 @@ async fn an_unconfirmed_account_reaches_its_confirmation_and_itself_until_the_li
         .unwrap();
     assert_eq!(settings(app, &session_of(&elsewhere)).await.unwrap_err().reason, "EMAIL_UNVERIFIED");
 
-    // The link is opened, wherever: the next token is a normal one.
+    // The link is opened, wherever: every session goes on as it is.
     let link = mailed_link(app, &held, "verify", &format!("{tag}@example.com")).await;
     app.call::<_, VerifyEmailResponse>(
         "tokuly.identity.v1.AuthService/VerifyEmail",
@@ -101,6 +101,8 @@ async fn an_unconfirmed_account_reaches_its_confirmation_and_itself_until_the_li
     )
     .await
     .unwrap();
+    settings(app, &held).await.unwrap();
+    settings(app, &session_of(&elsewhere)).await.unwrap();
     let refreshed: AuthResponse = app
         .call(
             "tokuly.identity.v1.AuthService/RefreshToken",

@@ -21,11 +21,15 @@ use tokuly_core::{
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
-const SECRET: &str = "0123456789abcdef0123456789abcdef";
+use crate::support::{Database, SECRET, process};
+
 const GET_NOTE: &str = "/tokuly.notes.v1.NoteService/GetNote";
 
-fn tokens() -> Tokens {
-    Tokens::new(&Keys::new(SECRET)).unwrap()
+/// Tokens of a deployment with a database, and no Valkey for what sessions may do.
+fn tokens(database: &Arc<Database>) -> Tokens {
+    let tokens = Tokens::new(&Keys::new(SECRET)).unwrap();
+    tokens.register_source(database.clone());
+    tokens
 }
 
 async fn valkey() -> Cache {
@@ -102,12 +106,12 @@ fn v6(network: u128, host: u64) -> IpAddr {
 
 #[tokio::test]
 async fn an_account_is_counted_over_all_its_sessions() {
-    let tokens = tokens();
+    let database = Arc::new(Database::default());
+    let tokens = tokens(&database);
     let app = app(tokens.clone(), RequestLimits { per_account: 3, per_address: 0, per_network: 0 }, valkey().await);
-    let user = Uuid::now_v7();
-    let (phone, _) = tokens.issue(user, Uuid::now_v7(), &[]).unwrap();
-    let (laptop, _) = tokens.issue(user, Uuid::now_v7(), &[]).unwrap();
-    let (someone_else, _) = tokens.issue(Uuid::now_v7(), Uuid::now_v7(), &[]).unwrap();
+    let first = database.sign_up(&tokens);
+    let (phone, laptop) = (first.token, database.sign_in(&tokens, first.user).token);
+    let someone_else = database.sign_up(&tokens).token;
 
     for (token, address) in [(&phone, fresh_v4()), (&laptop, fresh_v4()), (&phone, fresh_v4())] {
         assert_eq!(call(&app, GET_NOTE, &Caller::signed_in(address, token)).await.0, 200);
@@ -128,7 +132,8 @@ async fn an_account_is_counted_over_all_its_sessions() {
 
 #[tokio::test]
 async fn callers_without_an_account_are_counted_per_address_and_ipv6_per_64() {
-    let app = app(tokens(), RequestLimits { per_account: 0, per_address: 2, per_network: 0 }, valkey().await);
+    let app =
+        app(tokens(&Arc::default()), RequestLimits { per_account: 0, per_address: 2, per_network: 0 }, valkey().await);
     let network = fresh_v6_network();
     // Hopping between addresses of one /64 does not start a new count.
     for host in [1, 2] {
@@ -158,7 +163,8 @@ async fn callers_without_an_account_are_counted_per_address_and_ipv6_per_64() {
 /// as many counts, the /64s of one /48 also share a count of their own.
 #[tokio::test]
 async fn the_64s_of_one_ipv6_48_share_a_count_too() {
-    let app = app(tokens(), RequestLimits { per_account: 0, per_address: 2, per_network: 3 }, valkey().await);
+    let app =
+        app(tokens(&Arc::default()), RequestLimits { per_account: 0, per_address: 2, per_network: 3 }, valkey().await);
     let site = fresh_v6_site();
     let subnet = |n: u128| v6(site | (n << 64), 1);
     for n in 0..3 {
@@ -179,7 +185,8 @@ async fn the_64s_of_one_ipv6_48_share_a_count_too() {
 /// names, not the one the client claims in the first field.
 #[tokio::test]
 async fn a_forwarded_for_field_of_the_client_does_not_pick_the_address() {
-    let app = app(tokens(), RequestLimits { per_account: 0, per_address: 2, per_network: 0 }, valkey().await);
+    let app =
+        app(tokens(&Arc::default()), RequestLimits { per_account: 0, per_address: 2, per_network: 0 }, valkey().await);
     let client = fresh_v4().to_string();
     let call = |claimed: String| {
         let request = http::Request::post(GET_NOTE)
@@ -205,7 +212,8 @@ async fn a_forwarded_for_field_of_the_client_does_not_pick_the_address() {
 /// of the API, listed or not.
 #[tokio::test]
 async fn every_rpc_callable_without_an_account_is_limited_per_address() {
-    let app = app(tokens(), RequestLimits { per_account: 0, per_address: 1, per_network: 0 }, valkey().await);
+    let app =
+        app(tokens(&Arc::default()), RequestLimits { per_account: 0, per_address: 1, per_network: 0 }, valkey().await);
     let paths: Vec<String> = api_access::classified()
         .map(|(path, _)| path)
         .chain(["/tokuly.unlisted.v1.NewService/NewMethod".to_owned()])
@@ -224,7 +232,8 @@ async fn every_rpc_callable_without_an_account_is_limited_per_address() {
 
 #[tokio::test]
 async fn what_is_not_counted() {
-    let tokens = tokens();
+    let database = Arc::new(Database::default());
+    let tokens = tokens(&database);
     let cache = valkey().await;
     let app = app(tokens.clone(), RequestLimits { per_account: 1, per_address: 1, per_network: 0 }, cache.clone());
     let address = fresh_v4();
@@ -242,7 +251,7 @@ async fn what_is_not_counted() {
     }
     // 0 is no limit.
     let unlimited = self::app(tokens.clone(), RequestLimits::NONE, cache.clone());
-    let (token, _) = tokens.issue(Uuid::now_v7(), Uuid::now_v7(), &[]).unwrap();
+    let token = database.sign_up(&tokens).token;
     for _ in 0..3 {
         assert_eq!(call(&unlimited, GET_NOTE, &Caller::signed_in(address, &token)).await.0, 200);
         assert_eq!(call(&unlimited, GET_NOTE, &Caller::anonymous(address)).await.0, 200);
@@ -253,7 +262,8 @@ async fn what_is_not_counted() {
 async fn a_deployment_without_rate_limits_is_not_counted() {
     // TOKULY_RATE_LIMITS=false (the browser tests, the dev setup); a cache of its own, as the switch is shared by clones.
     let cache = valkey().await.with_rate_limits(false);
-    let app = app(tokens(), RequestLimits { per_account: 1, per_address: 1, per_network: 0 }, cache.clone());
+    let app =
+        app(tokens(&Arc::default()), RequestLimits { per_account: 1, per_address: 1, per_network: 0 }, cache.clone());
     let address = fresh_v4();
     for _ in 0..3 {
         assert_eq!(call(&app, GET_NOTE, &Caller::anonymous(address)).await.0, 200);
@@ -313,27 +323,35 @@ impl SilentValkey {
 }
 
 #[tokio::test]
-async fn while_valkey_does_not_answer_requests_go_through_but_staff_sessions_do_not() {
+async fn while_valkey_does_not_answer_requests_go_through() {
     let valkey = SilentValkey::start().await;
     let cache = valkey.cache().await;
-    let tokens = tokens().with_revocations(cache.clone());
+    let database = Arc::new(Database::default());
+    let tokens = process(&database, cache.clone(), "");
     let app = app(tokens.clone(), RequestLimits { per_account: 1, per_address: 1, per_network: 0 }, cache);
-    let (member, _) = tokens.issue(Uuid::now_v7(), Uuid::now_v7(), &[]).unwrap();
-    let (moderator, _) = tokens.issue(Uuid::now_v7(), Uuid::now_v7(), &["moderator".to_owned()]).unwrap();
+    let (member, moderator) = (database.sign_up(&tokens), database.sign_up(&tokens));
+    database.change(moderator.user, |account| account.roles = vec!["moderator".to_owned()]);
     let address = fresh_v4();
 
     let started = std::time::Instant::now();
-    // The overall limit cannot count: nobody is held up by it.
+    // The overall limit cannot count: nobody is held up by it. What a
+    // session may do is asked of the database, for staff as for everyone.
     for _ in 0..3 {
         assert_eq!(call(&app, GET_NOTE, &Caller::anonymous(address)).await.0, 200);
-        assert_eq!(call(&app, GET_NOTE, &Caller::signed_in(address, &member)).await.0, 200);
+        for caller in [&member, &moderator] {
+            assert_eq!(call(&app, GET_NOTE, &Caller::signed_in(address, &caller.token)).await.0, 200);
+        }
     }
-    // Whether a staff session was revoked cannot be known: its powers wait
-    // until Valkey answers again (unavailable, so the app keeps the session and retries).
-    let (status, reason, _, _) = call(&app, GET_NOTE, &Caller::signed_in(address, &moderator)).await;
-    assert_eq!((status, reason.as_str()), (503, "SESSION_UNVERIFIABLE"));
+    // Without that too, nobody's session can be checked (unavailable, so the
+    // app keeps the session and retries); a guest has none to check.
+    database.down.store(true, Ordering::SeqCst);
+    for caller in [&member, &moderator] {
+        let (status, reason, _, _) = call(&app, GET_NOTE, &Caller::signed_in(address, &caller.token)).await;
+        assert_eq!((status, reason.as_str()), (503, "SESSION_UNVERIFIABLE"));
+    }
+    assert_eq!(call(&app, GET_NOTE, &Caller::anonymous(address)).await.0, 200);
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(3),
+        started.elapsed() < std::time::Duration::from_secs(4),
         "every lookup gives up quickly: {:?}",
         started.elapsed()
     );

@@ -56,7 +56,7 @@ function serverSends(frame: Parameters<typeof create<typeof realtime.ServerFrame
   wire.deliver?.(toBinary(realtime.ServerFrameSchema, create(realtime.ServerFrameSchema, frame)));
 }
 
-function newClient() {
+function newClient(options: { refreshAccessToken?: () => Promise<boolean> } = {}) {
   return new RealtimeClient({
     getEndpoints: async () => ({
       webtransportUrl: "",
@@ -67,6 +67,7 @@ function newClient() {
     platform: common.Platform.WEB,
     appVersion: "test",
     deviceId: "device",
+    ...options,
   });
 }
 
@@ -548,6 +549,54 @@ describe("back in front", () => {
     client.networkRestored();
     await vi.advanceTimersByTimeAsync(0);
     expect(sentFrames().filter((frame) => frame.body.case === "hello")).toHaveLength(1);
+  });
+});
+
+describe("a token the gateway refuses", () => {
+  const hellos = () => sentFrames().filter((frame) => frame.body.case === "hello").length;
+
+  /** What a gateway does with a Hello it refuses: a fatal error, then the end. */
+  async function refuse(message: string): Promise<void> {
+    serverSends({
+      body: { case: "error", value: { code: "unauthenticated", message, fatal: true } },
+    });
+    wire.close?.("refused");
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  beforeEach(() => {
+    wire.sent.length = 0;
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is replaced at once, and with growing waits while the fresh one is refused too", async () => {
+    const refreshAccessToken = vi.fn(async () => true);
+    const client = newClient({ refreshAccessToken });
+    client.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hellos()).toBe(1);
+
+    await refuse("TOKEN_EXPIRED");
+    expect(hellos()).toBe(2);
+    // A gateway of an older release takes no token of the new one.
+    await refuse("TOKEN_INVALID");
+    expect(hellos()).toBe(2);
+    for (let refused = 0; refused < 6; refused++) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await refuse("TOKEN_INVALID");
+    }
+    expect(hellos()).toBe(8);
+    expect(refreshAccessToken).toHaveBeenCalledTimes(8);
+
+    // It was replaced: from here on a refused token is replaced at once again.
+    await vi.advanceTimersByTimeAsync(60_000);
+    welcome(1n);
+    await refuse("TOKEN_EXPIRED");
+    expect(hellos()).toBe(10);
+    client.stop();
   });
 });
 
