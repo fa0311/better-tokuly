@@ -514,7 +514,8 @@ export default {
     edit: "Edit",
     delete: "Delete stream",
     deleteTitle: "Delete this stream?",
-    deleteBody: "Its page and recording are removed. The archive video and its clips stay; without an archive, the clips and the shorts posted from them go too.",
+    deleteBody:
+      "Its page and recording are removed. The archive video and its clips stay; without an archive, the clips and the shorts posted from them go too.",
     deleted: "Stream deleted",
     methodTitle: "How to broadcast",
     methodLead: "Go live straight from this browser, or use OBS or another encoder.",
