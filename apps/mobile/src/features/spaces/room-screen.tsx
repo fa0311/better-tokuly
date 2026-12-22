@@ -23,8 +23,9 @@ import { confirm } from "#/components/confirm";
 import { nameOf, UserName } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { EmptyState, Spinner } from "#/components/page";
+import { EmojiPicker } from "#/features/emoji/picker";
 import { sticker, useTheme } from "#/lib/theme";
-import { BurstLayer, EmojiRow } from "./bursts";
+import { BurstLayer, EmojiRow, ROOM_EMOJI, sendBurst } from "./bursts";
 import { spaceClient, useParticipants, useSpace, useSpacesConfig } from "./data";
 import { LiveMark } from "./parts";
 import { AudienceTile, PersonSheet, StageTile, useRoomAction } from "./people";
@@ -139,7 +140,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   const [entering, setEntering] = useState(false);
   const [person, setPerson] = useState<spaces.SpaceParticipant | null>(null);
   const [sheet, setSheet] = useState<
-    "emoji" | "menu" | "leave" | "invites" | "pin" | "edit" | null
+    "emoji" | "more-emoji" | "menu" | "leave" | "invites" | "pin" | "edit" | null
   >(null);
 
   // The server's word, kept current by its events: a hand-over changes the host but not the stage.
@@ -449,8 +450,19 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         actions={[]}
         onClose={() => setSheet(null)}
       >
-        <EmojiRow spaceId={spaceId} onSent={() => setSheet(null)} />
+        <EmojiRow
+          spaceId={spaceId}
+          onSent={() => setSheet(null)}
+          onMore={() => setSheet("more-emoji")}
+        />
       </ActionSheet>
+      <EmojiPicker
+        visible={sheet === "more-emoji"}
+        once
+        {...ROOM_EMOJI}
+        onPick={(emoji) => sendBurst(spaceId, emoji)}
+        onClose={() => setSheet(null)}
+      />
       <ActionSheet visible={sheet === "menu"} actions={menu} onClose={() => setSheet(null)} />
       <InvitesSheet
         space={space}

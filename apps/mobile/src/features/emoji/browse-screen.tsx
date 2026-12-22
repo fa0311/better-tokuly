@@ -43,7 +43,11 @@ export function BrowseScreen() {
       </View>
       <TabPages values={["all", "deck"] as const} value={tab} onChange={setTab}>
         {(page) =>
-          page === "all" ? <EmojiPanel onPick={(choice) => openEmoji(choice.name)} /> : <Deck />
+          page === "all" ? (
+            <EmojiPanel unicode={false} onPick={(choice) => openEmoji(choice.name)} />
+          ) : (
+            <Deck />
+          )
         }
       </TabPages>
     </SafeAreaView>

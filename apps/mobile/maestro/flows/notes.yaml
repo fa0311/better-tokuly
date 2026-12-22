@@ -23,6 +23,23 @@ env:
 - takeScreenshot: 04-notes
 - tapOn: { id: "note-like" }
 
+# A reaction from the row (the deck), then any other from the whole picker: the chips under
+# the note follow (one reaction per person, so the second replaces the first).
+- tapOn: { id: "note-react" }
+- tapOn: { id: "react-👍" }
+- extendedWaitUntil:
+    visible: { id: "reaction-chip-👍" }
+    timeout: 10000
+- tapOn: { id: "note-react" }
+- tapOn: { id: "react-more" }
+- tapOn: { id: "emoji-search" }
+- inputText: "sushi"
+- tapOn: { id: "emoji-🍣" }
+- extendedWaitUntil:
+    visible: { id: "reaction-chip-🍣" }
+    timeout: 10000
+- takeScreenshot: 04-note-reactions
+
 # Into a new clip from its sheet. The sheet stays above the keyboard with its title
 # in view, and the first tap on "create" counts though the keyboard is open (#975).
 # Close the action sheet immediately, reopen it, and close it again (#953).

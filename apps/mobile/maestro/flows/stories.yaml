@@ -57,7 +57,7 @@ env:
     visible: "maestro day"
     timeout: 5000
 - tapOn:
-    id: "story-react-0"
+    id: "react-👍"
     waitToSettleTimeoutMs: 500
 # Watched: the viewer is gone, and the ring is no longer the unseen one.
 - extendedWaitUntil:

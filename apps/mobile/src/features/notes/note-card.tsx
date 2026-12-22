@@ -10,10 +10,12 @@ import { Pressable, Text, View } from "react-native";
 import { nameOf, UserByline, UserFace, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { TextLinkCard } from "#/features/engagement/link-card";
+import { ReactionChips } from "#/features/engagement/reactions";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { SERVER_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
+import { noteSubject } from "./actions";
 import { useNoteTopic } from "./live";
 import { NoteMedia } from "./media";
 import { NoteActions } from "./note-actions";
@@ -138,6 +140,7 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
           </Text>
         )}
         <NoteBody note={note} />
+        <ReactionChips subject={noteSubject(note.id)} />
         <NoteActions note={note} renoter={renote?.user} />
       </UserByline>
     </Pressable>

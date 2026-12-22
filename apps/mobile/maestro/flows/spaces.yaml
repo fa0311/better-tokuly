@@ -63,7 +63,7 @@ env:
     visible: { id: "space-hand", selected: true }
     timeout: 10000
 - tapOn: { id: "space-react" }
-- tapOn: { id: "spaces-emoji-👏" }
+- tapOn: { id: "react-👍" }
 - takeScreenshot: 24-space-room
 
 # Away from the room the sound goes on; the bar on the list leads back. Then out.

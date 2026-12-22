@@ -25,6 +25,9 @@ import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { recordEmojiUse } from "#/features/emoji/data";
+import { EmojiPicker } from "#/features/emoji/picker";
+import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { useAppInFront } from "#/lib/app-state";
@@ -54,7 +57,8 @@ const SWIPE_CLOSE = 90;
  * would open its sheet and turn the page (or close the viewer) with the same tap.
  */
 const CONTROL = "rounded-full bg-black/35 p-2";
-const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "👏", "🔥"];
+/** A story takes one Unicode emoji as its reaction. */
+const STORY_EMOJI = { custom: false } as const;
 
 interface Reel {
   user?: common.UserSummary;
@@ -200,7 +204,9 @@ function Player({
   const [ready, setReady] = useState(false);
   const [holding, setHolding] = useState(false);
   const [typing, setTyping] = useState(false);
-  const [sheet, setSheet] = useState<"viewers" | "menu" | "highlight" | "report" | null>(null);
+  const [sheet, setSheet] = useState<"viewers" | "menu" | "highlight" | "report" | "emoji" | null>(
+    null,
+  );
   const deleteHighlight = useDeleteHighlight();
   const inFront = useAppInFront();
   const [muted, setMuted] = useState(false);
@@ -490,21 +496,17 @@ function Player({
               </Pressable>
             ) : (
               <>
-                <View className="flex-row justify-around">
-                  {QUICK_REACTIONS.map((emoji, index) => (
-                    <Pressable
-                      key={emoji}
-                      testID={`story-react-${index}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${t("viewer.react")} ${emoji}`}
-                      accessibilityState={{ selected: myReaction === emoji }}
-                      onPress={() => void react(emoji)}
-                      className={`rounded-full p-2 ${myReaction === emoji ? "bg-white/40" : "bg-black/35"}`}
-                    >
-                      <Text className="text-2xl">{emoji}</Text>
-                    </Pressable>
-                  ))}
-                </View>
+                <QuickReactions
+                  tone="dark"
+                  offer={STORY_EMOJI}
+                  selected={myReaction ? [myReaction] : []}
+                  label={(emoji) => `${t("viewer.react")} ${emoji}`}
+                  onPick={(emoji) => {
+                    recordEmojiUse([emoji]);
+                    void react(emoji);
+                  }}
+                  onMore={() => setSheet("emoji")}
+                />
                 <View className="flex-row items-center gap-2">
                   <TextInput
                     testID="story-reply-input"
@@ -548,6 +550,16 @@ function Player({
         <ViewersSheet
           storyId={story.id}
           visible={sheet === "viewers"}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {!mine && (
+        <EmojiPicker
+          visible={sheet === "emoji"}
+          once
+          {...STORY_EMOJI}
+          selected={myReaction ? [myReaction] : undefined}
+          onPick={(emoji) => void react(emoji)}
           onClose={() => setSheet(null)}
         />
       )}

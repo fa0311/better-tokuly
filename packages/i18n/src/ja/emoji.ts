@@ -30,6 +30,8 @@ export default {
     custom: "カスタム絵文字",
     uncategorized: "そのほか",
     hint: "矢印キーで移動、Enterで決定！",
+    holdHint: "長押しで名前が見られるよ",
+    more: "ほかの絵文字",
   },
   browse: {
     search: "なまえ・エイリアスでさがす",

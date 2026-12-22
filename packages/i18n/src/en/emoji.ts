@@ -30,6 +30,8 @@ export default {
     custom: "Custom emoji",
     uncategorized: "Others",
     hint: "Arrow keys to move, Enter to pick!",
+    holdHint: "Hold an emoji to see its name",
+    more: "More emoji",
   },
   browse: {
     search: "Search by name or alias",

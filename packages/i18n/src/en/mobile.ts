@@ -272,7 +272,6 @@ export default {
     sources: "Timelines to read",
     noSources: "No lists or antennas yet. You can make lists from here!",
     clips: "Clips",
-    react: "React",
     defaultAudience: "Your usual audience",
     leaveTitle: "What about this note?",
     keepWriting: "Keep writing",
