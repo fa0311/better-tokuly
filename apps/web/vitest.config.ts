@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "sw/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "sw/**/*.test.ts", "screens/*.test.ts"],
     setupFiles: ["src/test-setup.ts"],
   },
 });

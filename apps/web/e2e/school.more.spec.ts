@@ -1,42 +1,15 @@
-import type { APIRequestContext } from "@playwright/test";
-import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+import { ALL_WEEKDAYS, createSubject, tokyoDate } from "./school";
+import { befriend, createAccount, expect, rpc, test } from "./support";
 
 const TIMETABLE = "tokuly.school.v1.TimetableService";
 const ROOMS = "tokuly.school.v1.StudyRoomService";
 const EXAMS = "tokuly.school.v1.ExamService";
 const SETTINGS = "tokuly.school.v1.SchoolService";
 
-const ALL_WEEKDAYS = [
-  "WEEKDAY_MONDAY",
-  "WEEKDAY_TUESDAY",
-  "WEEKDAY_WEDNESDAY",
-  "WEEKDAY_THURSDAY",
-  "WEEKDAY_FRIDAY",
-  "WEEKDAY_SATURDAY",
-  "WEEKDAY_SUNDAY",
-];
-
-/** The calendar date in Tokyo (the accounts' time zone), `days` from today. */
-function tokyoDate(days = 0): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(
-    new Date(Date.now() + days * 86_400_000),
-  );
-}
-
 function tokyoWeekday(): string {
   return new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", weekday: "long" }).format(
     new Date(),
   );
-}
-
-async function createSubject(
-  request: APIRequestContext,
-  as: Account,
-  name: string,
-): Promise<string> {
-  return (
-    await rpc<{ subject: { id: string } }>(request, `${TIMETABLE}/CreateSubject`, { name }, as)
-  ).subject.id;
 }
 
 test("a slot holds one class for week A and another for week B, with a private memo; a day off empties the day", async ({

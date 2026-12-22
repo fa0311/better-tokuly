@@ -6,9 +6,13 @@
     "sw/*.test.ts",
     "vite.config.ts",
     "vitest.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "screens",
+    "screens.config.ts"
   ],
   "compilerOptions": {
+    // `screens/` runs under Node directly, which needs the extension.
+    "allowImportingTsExtensions": true,
     "types": ["vite/client"],
     "paths": {
       "#/*": ["./src/*"]

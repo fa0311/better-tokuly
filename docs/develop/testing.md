@@ -114,6 +114,43 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   put in its library; the camera screen has a component test), and a flow's script cannot upload
   a video (playback is a component test of the watch screen).
 
+## Screenshot gallery
+
+Every screen with data in it, as one page to scroll through: the way to review the product, or the areas a
+batch of changes touched, without walking to each screen by hand.
+
+```sh
+TOKULY_WEB_URL=http://localhost:<port> pnpm --filter @tokuly/web screens   # every screen, phone and desktop
+pnpm --filter @tokuly/web screens --only notes,chat         # areas, or globs over route files and addresses (one that picks nothing stops the run)
+pnpm --filter @tokuly/web screens --run <name> --only places   # a part again, into the same gallery and world
+pnpm --filter @tokuly/web screens --dark                    # the dark theme
+pnpm --filter @tokuly/web screens --check                   # only the catalogue against the route files
+```
+
+- **The catalogue** (`apps/web/screens/catalogue.ts`) names every route file of `apps/web/src/routes`: a screen
+  (its area, who looks at it: signed out, the main person, the main person on a thing of their own, the admin;
+  where each path parameter comes from in the world; several shots for a route with tabs or sections) or why it
+  is not one (JSON and text routes, redirects, callbacks). Addresses come from the router's own generator and
+  layouts from its route tree, so nothing is listed twice. The web's unit tests (`screens/screens.test.ts`) fail
+  on a route file without an entry and an entry without a file; a new route gets its entry in the same pull
+  request.
+- **The world** (`apps/web/screens/world.ts`) is made fresh for each run through the public API with the browser
+  tests' helpers: a main person with a filled profile, five friends, and content in every area, the deployment's
+  admin, and the codes and tokens of the signed-out pages, the mail's links among them. It needs of the stack
+  what the browser tests need: Mailpit for the mail and the database for moments (`TOKULY_MAILPIT_URL` and
+  `TOKULY_E2E_DATABASE_URL` when they are not where the tests look). A step that fails is written into `world.json` as a
+  gap, and the screens that needed it are marked; the run goes on.
+- **The shots** ride the browser tests' setup (`apps/web/screens.config.ts`: the machine's gate and workers,
+  Chrome's flags, locale, time zone, geolocation, the phone and desktop projects), against a production build
+  as the tests are. Each waits until the screen has settled (session restored, network quiet, no skeleton or
+  spinner in view, fonts and the pictures in view loaded, the map's tiles drawn) and records where the screen
+  ended up, console and page errors, failed requests and how long it took. A screen that ended elsewhere, broke
+  or never settled is photographed and marked, never skipped.
+- **The gallery** is `$TOKULY_DEV_HOME/screens/<run>/index.html` (the run's name is the start time unless
+  `--run` names it), outside the repository with the images beside it: grouped by area, each screen's shots
+  side by side, filters for the area, the client and "has a problem", click to enlarge, left and right to move
+  on. Only test data is in it; nothing of it is committed.
+
 ## CI
 
 All workflows run on GitHub-hosted runners (`ubuntu-latest`, `macos-26` for iOS) from the public
