@@ -125,7 +125,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/live/$streamId` on air | `live/[id]` | partial |
 | `/live/$streamId` upcoming | `live/[id]` | same |
 | `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording) | partial |
-| `/live/gifts` | web screen | missing |
+| `/live/gifts` | `live/gifts` | same |
 | `/live/clips/new` (the clip editor) | web screen | missing |
 | `/studio/live/new` | `live/studio/new` | partial |
 | `/studio/live/$streamId` | `live/studio/[id]` | partial |
@@ -151,7 +151,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/stamps`, `stamps/browse` | `stamps/index` | partial |
 | `/stamps/$packId` | `stamps/[packId]` (with a published pack's comments) | partial |
 | `/stamps/library` | `stamps/library` | partial |
-| `/stamps/creator/$userId` | web screen | missing |
+| `/stamps/creator/$userId` | `stamps/creator/[id]` | same |
 | `/stamps/studio`, `stamps/studio/$packId` | web screen | missing |
 | `/emoji`, `emoji/$name` | `emoji/index`, `emoji/[name]` | partial |
 | `/emoji/my-deck` | the マイデッキ tab of `emoji/index` (pinned emoji, remove, the suggested deck) | partial |

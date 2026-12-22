@@ -338,6 +338,7 @@ export const APP_SCREENS: Record<string, Entry> = {
 
   ...area("live", {
     "(app)/live/index.tsx": member("_app/live.index.tsx"),
+    "(app)/live/gifts.tsx": member("_app/live.gifts.tsx"),
     "(app)/live/[id].tsx": member("_app/live.$streamId.tsx", {
       params: (w) => ({ id: w.live.stream }),
     }),
@@ -443,6 +444,9 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/stamps/library.tsx": owner("_app/stamps.library.tsx"),
     "(app)/stamps/[packId].tsx": member("_app/stamps.$packId.tsx", {
       params: (w) => ({ packId: w.stamps.pack }),
+    }),
+    "(app)/stamps/creator/[id].tsx": member("_app/stamps.creator.$userId.tsx", {
+      params: (w) => ({ id: w.stamps.creator }),
     }),
   }),
 
