@@ -62,9 +62,9 @@ service QuestionBoxService {
   // An image has to be a fresh upload, signed or not: the same upload on
   // two questions would show that one person sent both.
   // Errors: BOX_NOT_FOUND, BOX_CLOSED, CANNOT_ASK_SELF, FRIENDS_ONLY,
-  // SIGNED_NOT_ALLOWED, AUDIENCE_TOO_SMALL (an anonymous question to a
-  // friends-only box whose owner has fewer than three friends; a signed one
-  // is accepted), IMAGES_NOT_ALLOWED, IMAGE_ALREADY_USED, QUESTION_TEXT_INVALID
+  // SIGNED_NOT_ALLOWED, AUDIENCE_TOO_SMALL (an anonymous question to a box
+  // with fewer than three possible askers, as `anonymous_available` says; a
+  // signed one is accepted), IMAGES_NOT_ALLOWED, IMAGE_ALREADY_USED, QUESTION_TEXT_INVALID
   // (empty or over 300 characters), ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE,
   // ASSET_NOT_IMAGE, ASSET_NOT_READY, RATE_LIMITED (the sender asks too
   // much), BOX_BUSY (the box is receiving too many questions).
@@ -195,6 +195,9 @@ message UpdateSettingsResponse {
 // A question box as someone other than its owner sees it.
 message QuestionBox {
   tokuly.common.v1.UserSummary owner = 1;
+  // False also when the reach policy keeps the caller from the owner (an
+  // adult who is no friend or friend of a friend of a minor owner): the box
+  // reads as closed to them.
   bool open = 2;
   string prompt = 3;
   AskerAudience audience = 4;
@@ -208,9 +211,11 @@ message QuestionBox {
   // Answers the caller can see on the Q&A page.
   int32 answer_count = 9;
   // Whether an anonymous question would be accepted from the caller: false
-  // when they cannot ask at all, and when the box is for friends only and
-  // its owner has fewer than three of them (a signed question is still
-  // possible then, if the box allows signatures).
+  // when they cannot ask at all, when the box is for friends only and its
+  // owner has fewer than three of them, and when fewer than three accounts
+  // could ask a box open to everyone (a minor's: friends, friends of friends
+  // and other minors). A signed question is still possible then, if the box
+  // allows signatures.
   bool anonymous_available = 10;
 }
 

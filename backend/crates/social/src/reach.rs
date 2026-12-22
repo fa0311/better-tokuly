@@ -55,10 +55,13 @@ pub enum Action {
     Call,
     /// Seeing someone's footprints (places visited).
     SeeFootprints,
+    /// Putting a question, anonymous or signed, into someone's question box.
+    /// The box's own audience (everyone, friends) is the ask domain's.
+    AskQuestion,
 }
 
 impl Action {
-    pub const ALL: [Action; 9] = [
+    pub const ALL: [Action; 10] = [
         Self::Find,
         Self::Suggest,
         Self::MatchContacts,
@@ -68,6 +71,7 @@ impl Action {
         Self::DirectMessage,
         Self::Call,
         Self::SeeFootprints,
+        Self::AskQuestion,
     ];
 
     pub fn name(self) -> &'static str {
@@ -81,6 +85,7 @@ impl Action {
             Self::DirectMessage => "Direct message, direct note",
             Self::Call => "Call",
             Self::SeeFootprints => "See footprints",
+            Self::AskQuestion => "Question box",
         }
     }
 }
@@ -243,6 +248,18 @@ pub const fn verdict(action: Action, rel: Relationship, actor: AgeBand, target: 
             }
         }
 
+        // A question box open to everyone is open to every minor and, for a
+        // minor's box, to adults through friends of friends only: an
+        // anonymous question is a message all the same.
+        (AskQuestion, Friend | FriendOfFriend) => Allow,
+        (AskQuestion, MetInPerson | Follower | Stranger) => {
+            if adult_toward_minor {
+                Deny
+            } else {
+                Allow
+            }
+        }
+
         // Where a minor has been reaches their friends only.
         (SeeFootprints, Friend) => S(Footprints),
         (SeeFootprints, MetInPerson | FriendOfFriend | Follower | Stranger) => match target {
@@ -362,6 +379,42 @@ pub async fn allowed_among(
             })
         })
         .collect())
+}
+
+/// Whether at least `n` other accounts could do `action` to `target` as
+/// the table has it, for a crowd an anonymous sender hides in. Counted
+/// short: when an adult stranger may, everyone with an account could;
+/// otherwise the target's friends, their friends of friends and, where the
+/// row lets minor strangers in, the accounts that are minors by a
+/// birthdate. The target's own settings are not counted (the caller's
+/// audience narrows further and is the caller's to count).
+pub async fn possible_actors_at_least(core: &Core, target: Uuid, action: Action, n: usize) -> AppResult<bool> {
+    let band = age::band(core, target).await?;
+    let admitted = |actor| !matches!(verdict(action, Relationship::Stranger, actor, band), Verdict::Deny);
+    if admitted(AgeBand::Adult) {
+        return Ok(true);
+    }
+    let minors_too = admitted(AgeBand::Teen16To17) || admitted(AgeBand::Child13To15);
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM (
+             SELECT f.friend_id AS id FROM friendships f WHERE f.user_id = $1
+             UNION
+             SELECT y.user_id FROM friendships x JOIN friendships y ON y.friend_id = x.friend_id
+             WHERE x.user_id = $1 AND y.user_id <> $1
+             UNION
+             (SELECT u.id FROM users u
+              WHERE $2 AND u.id <> $1 AND u.deleted_at IS NULL AND u.birthdate > $3
+              LIMIT $4)
+             LIMIT $4
+         ) possible",
+    )
+    .bind(target)
+    .bind(minors_too)
+    .bind(age::adult_if_born_by(chrono::Utc::now().date_naive()))
+    .bind(n as i64)
+    .fetch_one(&core.db)
+    .await?;
+    Ok(count as usize >= n)
 }
 
 /// Whether someone of `band` today may post content for everyone (public,
@@ -518,7 +571,9 @@ mod tests {
     fn minors_find_and_ask_minors_and_adults_go_through_friends_of_friends() {
         for actor in MINORS {
             for target in MINORS {
-                for action in [Action::Find, Action::Suggest, Action::FriendRequest, Action::DirectMessage] {
+                for action in
+                    [Action::Find, Action::Suggest, Action::FriendRequest, Action::DirectMessage, Action::AskQuestion]
+                {
                     assert!(allowed(action, Relationship::Stranger, actor, target), "{action:?}");
                 }
             }
@@ -526,6 +581,7 @@ mod tests {
         for target in MINORS {
             assert!(allowed(Action::FriendRequest, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(allowed(Action::Find, Relationship::FriendOfFriend, AgeBand::Adult, target));
+            assert!(allowed(Action::AskQuestion, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(!allowed(Action::MatchContacts, Relationship::FriendOfFriend, AgeBand::Adult, target));
         }
     }
