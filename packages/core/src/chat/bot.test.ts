@@ -17,7 +17,7 @@ describe("botHint", () => {
     ...create(chat.AssistSettingsSchema, {
       bot: { id: "bot", handle: "tokuly_bot", displayName: "Tokuly Bot", bot: true },
       botEnabled: true,
-      effectiveProvider: chat.AiProvider.ANTHROPIC,
+      recipient: { provider: chat.AiProvider.ANTHROPIC, name: "Anthropic" },
     }),
     ...change,
   });
@@ -25,9 +25,7 @@ describe("botHint", () => {
   it("says why the bot will not answer a mention, and nothing otherwise", () => {
     expect(botHint(settings({}), "@tokuly_bot やっほー")).toBeNull();
     expect(botHint(settings({ botEnabled: false }), "@tokuly_bot やっほー")).toBe("botOff");
-    expect(
-      botHint(settings({ effectiveProvider: chat.AiProvider.UNSPECIFIED }), "@tokuly_bot やっほー"),
-    ).toBe("assistOff");
+    expect(botHint(settings({ recipient: undefined }), "@tokuly_bot やっほー")).toBe("assistOff");
     expect(botHint(settings({ botEnabled: false }), "やっほー")).toBeNull();
     expect(botHint(settings({ bot: undefined }), "@tokuly_bot やっほー")).toBeNull();
     expect(botHint(undefined, "@tokuly_bot")).toBeNull();

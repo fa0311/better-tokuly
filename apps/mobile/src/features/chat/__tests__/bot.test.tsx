@@ -24,7 +24,9 @@ function server(options: { bot: boolean; enabled: boolean; off?: boolean }) {
     create(chat.AssistSettingsSchema, {
       bot: options.bot ? BOT : undefined,
       botEnabled: enabled,
-      effectiveProvider: options.off ? chat.AiProvider.UNSPECIFIED : chat.AiProvider.ANTHROPIC,
+      recipient: options.off
+        ? undefined
+        : { provider: chat.AiProvider.ANTHROPIC, name: "Anthropic" },
     });
   jest.mocked(api).mockReturnValue({
     service: () => ({

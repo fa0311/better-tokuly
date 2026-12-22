@@ -27,7 +27,7 @@ import { StampImage } from "#/features/stamps";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { TranslationBlock, toggleTranslation, useIsTranslated } from "./assist";
+import { TranslationBlock, useIsTranslated, useToggleTranslation } from "./assist";
 import { useConversationContext } from "./conversation-context";
 import { QUICK_REACTIONS } from "./emoji";
 import { errorMessage } from "./errors";
@@ -111,6 +111,7 @@ function useMessageMenu(
   const context = useConversationContext();
   const actions = useMessageActions();
   const translated = useIsTranslated(message.id);
+  const toggleTranslation = useToggleTranslation();
   if (pending) return [];
   const own = message.sender?.id === context.me.id;
   const entries: MenuAction[] = [];
@@ -161,7 +162,7 @@ function useMessageMenu(
     entries.push({
       label: translated ? t("assist.hideTranslation") : t("assist.translate"),
       icon: <Languages />,
-      onSelect: () => toggleTranslation(message.id),
+      onSelect: () => toggleTranslation(message),
     });
   if (own && isGroup(context.conversation) && !message.deleted)
     entries.push({

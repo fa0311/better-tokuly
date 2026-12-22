@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, create } from "@tokuly/api";
-import { consentStorageKey } from "@tokuly/core/chat";
+import { Code, ConnectError, chat, create } from "@tokuly/api";
+import { withAgreementTo } from "@tokuly/core/chat";
 import { useState } from "react";
 import { Pressable, TextInput } from "react-native";
 import { toast } from "#/components/toast";
@@ -10,7 +10,7 @@ import { api } from "#/lib/api";
 import { files } from "#/testing/files";
 import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { TranslationBlock, useAssistant } from "../assist";
+import { TranslationBlock, useAssistant, useTranslate } from "../assist";
 
 let mockSession = "main";
 let mockActive = true;
@@ -22,7 +22,9 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => mockActive,
 }));
 
+/** What reached the server's provider, and how often the settings were read. */
 let sent: string[];
+let reads: number;
 let recipient: string;
 let provider: chat.AiProvider;
 let suggestions: { replies: string[]; skippedMessages: number };
@@ -31,6 +33,7 @@ let rewritten: () => Promise<{ text: string }>;
 beforeEach(() => {
   files.clear();
   sent = [];
+  reads = 0;
   recipient = "Anthropic";
   provider = chat.AiProvider.ANTHROPIC;
   suggestions = { replies: ["いいね", "あとでね"], skippedMessages: 0 };
@@ -39,21 +42,33 @@ beforeEach(() => {
   mockActive = true;
   jest.mocked(api).mockReturnValue({
     service: () => ({
-      getAssistSettings: async () => ({
-        settings: create(chat.AssistSettingsSchema, {
-          effectiveProvider: provider,
-          effectiveRecipient: recipient,
-        }),
-      }),
-      rewriteDraft: ({ text, tone }: { text: string; tone: chat.RewriteTone }) => {
+      getAssistSettings: async () => {
+        reads++;
+        return {
+          settings: create(chat.AssistSettingsSchema, {
+            recipient: provider ? { provider, name: recipient } : undefined,
+          }),
+        };
+      },
+      rewriteDraft: async ({
+        text,
+        tone,
+        agreedRecipient,
+      }: Agreed & { text: string; tone: chat.RewriteTone }) => {
+        ensureAgreed(agreedRecipient);
         sent.push(`rewrite:${chat.RewriteTone[tone]}:${text}`);
         return rewritten();
       },
-      suggestReplies: async ({ conversationId }: { conversationId: string }) => {
+      suggestReplies: async ({
+        conversationId,
+        agreedRecipient,
+      }: Agreed & { conversationId: string }) => {
+        ensureAgreed(agreedRecipient);
         sent.push(`suggest:${conversationId}`);
         return create(chat.SuggestRepliesResponseSchema, suggestions);
       },
-      translateMessage: async ({ messageId }: { messageId: string }) => {
+      translateMessage: async ({ messageId, agreedRecipient }: Agreed & { messageId: string }) => {
+        ensureAgreed(agreedRecipient);
         sent.push(`translate:${messageId}`);
         return create(chat.TranslateMessageResponseSchema, {
           text: "5時に駅で",
@@ -63,6 +78,16 @@ beforeEach(() => {
     }),
   } as never);
 });
+
+type Agreed = { agreedRecipient?: chat.AssistRecipient };
+
+/** The server's own check: its route is the one that was agreed to. */
+function ensureAgreed(agreed: chat.AssistRecipient | undefined) {
+  if (agreed?.provider !== provider || agreed.name !== recipient)
+    throw new ConnectError("not agreed", Code.FailedPrecondition, {
+      "x-tokuly-error": "AI_RECIPIENT_NOT_AGREED",
+    });
+}
 
 function signIn(sessionId: string) {
   mockSession = sessionId;
@@ -119,6 +144,8 @@ describe("the agreement before anything is sent", () => {
     await press("assist");
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(pendingConfirms()).toHaveLength(0);
+    // Read for the two questions, not for each use.
+    expect(reads).toBe(2);
   });
 
   it("is asked again for another recipient and for another account of the phone", async () => {
@@ -219,6 +246,13 @@ describe("the composer's assistant", () => {
   });
 });
 
+/** The message sheet's 翻訳する. */
+function Tap({ onShow }: { onShow(on: boolean): void }) {
+  const translate = useTranslate((_, on) => onShow(on));
+  const message = create(chat.MessageSchema, { id: "m1", text: "At five" });
+  return <Pressable testID="translate" onPress={() => void translate(message)} />;
+}
+
 describe("a translation", () => {
   const block = (text: string, onHide: () => void) => (
     <TranslationBlock message={create(chat.MessageSchema, { id: "m1", text })} onHide={onHide} />
@@ -226,9 +260,7 @@ describe("a translation", () => {
   const agreeTo = (name: string) =>
     writeKeptAgreements(
       "main",
-      JSON.stringify([
-        consentStorageKey({ effectiveProvider: provider, effectiveRecipient: name }),
-      ]),
+      withAgreementTo(null, create(chat.AssistRecipientSchema, { provider, name })),
     );
 
   it("stands under the bubble, naming a language the app knows", async () => {
@@ -261,5 +293,28 @@ describe("a translation", () => {
     );
     await waitFor(() => expect(onHide).toHaveBeenCalled());
     expect(sent).toEqual(["translate:m1"]);
+  });
+
+  it("asks when the tap finds another recipient, and is sent only after a yes", async () => {
+    agreeTo("Anthropic");
+    recipient = "proxy.example";
+    const shown: boolean[] = [];
+    await render(
+      <QueryClientProvider client={testQueryClient()}>
+        <Tap onShow={(on) => shown.push(on)} />
+      </QueryClientProvider>,
+    );
+    await press("translate");
+    await waitFor(() => expect(pendingConfirms()).toHaveLength(1));
+    expect(pendingConfirms()[0]?.description).toContain("proxy.example");
+    expect(shown.at(-1)).toBe(false);
+    await answerNextConfirm(false);
+    expect(sent).toEqual([]);
+    expect(shown.at(-1)).toBe(false);
+
+    await press("translate");
+    await answerNextConfirm(true);
+    await waitFor(() => expect(sent).toEqual(["translate:m1"]));
+    expect(shown.at(-1)).toBe(true);
   });
 });

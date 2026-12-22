@@ -175,7 +175,7 @@ pub(crate) struct Connected {
 
 impl Connected {
     pub(crate) fn new(chat: &Chat, route: Route) -> Self {
-        let Route { settings, api_key } = route;
+        let Route { settings, api_key, own_key: _ } = route;
         let timeout = Duration::from_secs(chat.cfg.ai_timeout_seconds);
         let refused = Arc::new(AtomicBool::new(false));
         let http = GuardedHttp {

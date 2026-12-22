@@ -197,6 +197,8 @@ export default {
   // chat
   AI_DISABLED: "AI assist isn't available on this server",
   AI_PROVIDER_UNAVAILABLE: "The AI you chose isn't available. Pick another in settings",
+  AI_RECIPIENT_NOT_AGREED:
+    "The AI service that gets your text has changed, so nothing was sent. Try again",
   AI_REFUSED: "The AI couldn't help with this text",
   AI_TURNED_OFF: "AI assist is off. Turn it on in settings",
   BOT_BLOCKED: "You blocked Tokuly Bot. Unblock it to talk to it",

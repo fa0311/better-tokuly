@@ -110,9 +110,19 @@ fn compat(base_url: &str, allow_private_host: bool) -> UpdateAssistProviderReque
     }
 }
 
-fn rewrite() -> RewriteDraftRequest {
+/// Who receives the caller's text now, as the settings say.
+async fn recipient(ctx: &Ctx, user: &TestUser) -> AssistRecipient {
+    let response: GetAssistSettingsResponse =
+        ctx.call("Assist", "GetAssistSettings", user, &GetAssistSettingsRequest::default()).await.unwrap();
+    response.settings.into_option().unwrap().recipient.into_option().unwrap()
+}
+
+fn rewrite(agreed: &AssistRecipient) -> RewriteDraftRequest {
     RewriteDraftRequest {
-        text: "おはよう".into(), tone: RewriteTone::REWRITE_TONE_CASUAL.into(), ..Default::default()
+        text: "おはよう".into(),
+        tone: RewriteTone::REWRITE_TONE_CASUAL.into(),
+        agreed_recipient: agreed.clone().into(),
+        ..Default::default()
     }
 }
 
@@ -296,10 +306,11 @@ async fn a_local_compatible_server_is_reached_through_the_allowance_with_plain_j
     };
     let chosen: ChooseAssistProviderResponse =
         ctx.call("Assist", "ChooseAssistProvider", &taro, &choose).await.unwrap();
-    assert_eq!(chosen.settings.into_option().unwrap().effective_recipient, "127.0.0.1");
+    let local = chosen.settings.into_option().unwrap().recipient.into_option().unwrap();
+    assert_eq!(local.name, "127.0.0.1");
 
     // The server lacks schema support: asked again for plain JSON, read leniently.
-    let rewritten: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &taro, &rewrite()).await.unwrap();
+    let rewritten: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &taro, &rewrite(&local)).await.unwrap();
     assert_eq!(rewritten.text, "ローカルで書き直したよ！");
     let sent = stub.take();
     assert_eq!(sent.len(), 2);
@@ -316,7 +327,7 @@ async fn a_local_compatible_server_is_reached_through_the_allowance_with_plain_j
 
     // With schema support, one request does it.
     stub.supports_schema.store(true, Ordering::SeqCst);
-    let _: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &taro, &rewrite()).await.unwrap();
+    let _: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &taro, &rewrite(&local)).await.unwrap();
     assert_eq!(stub.take().len(), 1);
 
     // The local server counts like any other: no consent, no text.
@@ -327,8 +338,12 @@ async fn a_local_compatible_server_is_reached_through_the_allowance_with_plain_j
         .unwrap();
     let direct = ctx.direct(&taro, &hanako).await;
     let message = ctx.text(&hanako, &direct.id, "ないしょ").await;
-    let translate =
-        TranslateMessageRequest { message_id: message.id.clone(), target_language: "en".into(), ..Default::default() };
+    let translate = TranslateMessageRequest {
+        message_id: message.id.clone(),
+        target_language: "en".into(),
+        agreed_recipient: local.clone().into(),
+        ..Default::default()
+    };
     assert_eq!(ctx.reason("Assist", "TranslateMessage", &taro, &translate).await, "SENDER_DISALLOWS_AI");
     assert_eq!(stub.count(), 0);
 
@@ -336,7 +351,7 @@ async fn a_local_compatible_server_is_reached_through_the_allowance_with_plain_j
     // and the text does not silently go to another company.
     let off = UpdateAssistProviderRequest { enabled: false, ..compat(&base_url, true) };
     let _: UpdateAssistProviderResponse = ctx.call("AssistAdmin", "UpdateAssistProvider", &admin, &off).await.unwrap();
-    assert_eq!(ctx.reason("Assist", "RewriteDraft", &taro, &rewrite()).await, "AI_PROVIDER_UNAVAILABLE");
+    assert_eq!(ctx.reason("Assist", "RewriteDraft", &taro, &rewrite(&local)).await, "AI_PROVIDER_UNAVAILABLE");
     assert_eq!(stub.count(), 0);
 }
 
@@ -355,7 +370,10 @@ async fn the_allowance_covers_the_compatible_host_and_nothing_else() {
         .unwrap();
 
     // Anthropic (the default) is refused by the guard: the allowance is the compatible provider's alone.
-    assert_eq!(ctx.reason("Assist", "RewriteDraft", &taro, &rewrite()).await, "AI_UNAVAILABLE");
+    assert_eq!(
+        ctx.reason("Assist", "RewriteDraft", &taro, &rewrite(&recipient(&ctx, &taro).await)).await,
+        "AI_UNAVAILABLE"
+    );
     assert_eq!(stub.count(), 0, "nothing reached the loopback stub through Anthropic");
 
     // Link-local addresses (cloud metadata) stay refused, allowance or not.
@@ -374,7 +392,10 @@ async fn the_allowance_covers_the_compatible_host_and_nothing_else() {
         ..Default::default()
     };
     let _: ChooseAssistProviderResponse = ctx.call("Assist", "ChooseAssistProvider", &taro, &choose).await.unwrap();
-    assert_eq!(ctx.reason("Assist", "RewriteDraft", &taro, &rewrite()).await, "AI_UNAVAILABLE");
+    assert_eq!(
+        ctx.reason("Assist", "RewriteDraft", &taro, &rewrite(&recipient(&ctx, &taro).await)).await,
+        "AI_UNAVAILABLE"
+    );
     assert_eq!(stub.count(), 0);
 
     // The default can be chosen among enabled providers, and unset again.
@@ -395,4 +416,33 @@ async fn the_allowance_covers_the_compatible_host_and_nothing_else() {
         unset.instance.into_option().unwrap().effective_default.as_known(),
         Some(AiProvider::AI_PROVIDER_ANTHROPIC)
     );
+}
+
+#[tokio::test]
+async fn a_provider_pointed_at_another_host_needs_another_agreement() {
+    let _turn = TURN.lock().await;
+    let (stub, address) = start_stub().await;
+    stub.supports_schema.store(true, Ordering::SeqCst);
+    let ctx = fresh(ChatConfig::default()).await;
+    let admin = ctx.app.user_with_roles("admin", &["admin"]).await;
+    let taro = ctx.app.user("taro").await;
+    let point_at = async |host: &str| {
+        let update = compat(&format!("http://{host}:{}/v1", address.port()), true);
+        let _: UpdateAssistProviderResponse =
+            ctx.call("AssistAdmin", "UpdateAssistProvider", &admin, &update).await.unwrap();
+    };
+
+    point_at("localhost").await;
+    let agreed = recipient(&ctx, &taro).await;
+    assert_eq!(agreed.name, "localhost");
+
+    // The operator moves the same provider to another host before the text is sent.
+    point_at("127.0.0.1").await;
+    assert_eq!(ctx.reason("Assist", "RewriteDraft", &taro, &rewrite(&agreed)).await, "AI_RECIPIENT_NOT_AGREED");
+    assert_eq!(stub.count(), 0, "nothing reached the new host");
+
+    let now = recipient(&ctx, &taro).await;
+    assert_eq!((now.provider, now.name.as_str()), (agreed.provider, "127.0.0.1"));
+    let _: RewriteDraftResponse = ctx.call("Assist", "RewriteDraft", &taro, &rewrite(&now)).await.unwrap();
+    assert_eq!(stub.count(), 1);
 }

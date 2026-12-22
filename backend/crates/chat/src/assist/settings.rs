@@ -243,6 +243,22 @@ pub(crate) struct Route {
     pub settings: ProviderSettings,
     /// The user's own key, or the operator's.
     pub api_key: Option<String>,
+    /// `api_key` is the user's own.
+    pub own_key: bool,
+}
+
+impl Route {
+    /// Who receives what is sent over this route: what the settings show the
+    /// user, and what their requests must name as agreed to
+    /// ([`super::Assistant::new`]).
+    pub fn recipient(&self) -> pb::AssistRecipient {
+        pb::AssistRecipient {
+            provider: self.settings.provider.into(),
+            name: self.settings.recipient(),
+            own_key: self.own_key,
+            ..Default::default()
+        }
+    }
 }
 
 /// Why a user has no provider.
@@ -271,6 +287,7 @@ pub(crate) fn route(instance: &Instance, user: &UserSettings, own_keys: &[OwnKey
         Some(settings) if settings.usable_with(own.is_some()) => Ok(Route {
             settings: settings.clone(),
             api_key: own.map(|own| own.key.clone()).or_else(|| settings.api_key.clone()),
+            own_key: own.is_some(),
         }),
         _ if explicit => Err(NoRoute::ChoiceUnavailable),
         _ => Err(NoRoute::Disabled),
@@ -705,7 +722,7 @@ impl Chat {
                 }
             })
             .collect();
-        let effective = route(&instance, &user, &own_keys).ok();
+        let recipient = route(&instance, &user, &own_keys).ok().map(|route| route.recipient());
         let bot_enabled = match user.bot_enabled {
             Some(enabled) => enabled,
             None => self.bot_enabled_for(user_id).await?,
@@ -719,12 +736,6 @@ impl Chat {
             providers,
             chosen_provider: user.provider.unwrap_or(AiProvider::AI_PROVIDER_UNSPECIFIED).into(),
             off: user.off,
-            effective_provider: effective
-                .as_ref()
-                .map(|route| route.settings.provider)
-                .unwrap_or(AiProvider::AI_PROVIDER_UNSPECIFIED)
-                .into(),
-            effective_recipient: effective.as_ref().map(|route| route.settings.recipient()).unwrap_or_default(),
             own_keys: own_keys
                 .iter()
                 .map(|key| pb::OwnApiKey {
@@ -740,6 +751,7 @@ impl Chat {
             bot_enabled,
             bot_enabled_is_default: !user.bot_chosen,
             bot_tools_allowed: self.bot_tools_allowed(user_id).await?.into_iter().map(Into::into).collect(),
+            recipient: recipient.into(),
             ..Default::default()
         })
     }
@@ -792,9 +804,11 @@ mod tests {
         let own = vec![OwnKey { provider: OPENAI, key: "sk-own-key-1234".into(), created_at: Utc::now() }];
         let routed = route(&instance, &user(None), &own).ok().expect("the user's key makes it usable");
         assert_eq!((routed.settings.provider, routed.api_key.as_deref()), (OPENAI, Some("sk-own-key-1234")));
+        assert!(routed.recipient().own_key);
 
         let routed = route(&instance, &user(Some(ANTHROPIC)), &own).ok().unwrap();
         assert_eq!(routed.api_key.as_deref(), Some("sk-operator-key"), "the own key belongs to OpenAI only");
+        assert!(!routed.recipient().own_key);
         assert!(matches!(route(&instance, &user(Some(COMPAT)), &[]), Err(NoRoute::ChoiceUnavailable)));
         let off = UserSettings { off: true, ..user(Some(ANTHROPIC)) };
         assert!(matches!(route(&instance, &off, &[]), Err(NoRoute::TurnedOff)));

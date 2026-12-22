@@ -1,4 +1,4 @@
-import { chat } from "@tokuly/api";
+import type { chat } from "@tokuly/api";
 
 /** Whether `text` mentions `@handle` as a word (not `@handle2`, not `mail@handle`). */
 export function mentionsBot(text: string, handle: string): boolean {
@@ -18,6 +18,6 @@ export function botHint(
 ): "botOff" | "assistOff" | null {
   if (!settings?.bot || !mentionsBot(text, settings.bot.handle)) return null;
   if (!settings.botEnabled) return "botOff";
-  if (settings.effectiveProvider === chat.AiProvider.UNSPECIFIED) return "assistOff";
+  if (!settings.recipient) return "assistOff";
   return null;
 }
