@@ -89,6 +89,10 @@ pub struct AgeGroupKnown {
     pub user_id: Uuid,
     #[serde(default)]
     pub minor: Option<bool>,
+    /// Set when a moderator corrected the birthdate
+    /// (`tokuly_identity::maintenance::BirthdateGiven::replaces`).
+    #[serde(default)]
+    pub replaces: Option<tokuly_identity::age::AgeBand>,
 }
 
 /// `identity.user.deleted`.

@@ -78,6 +78,33 @@ export function useUpcoming(category: video.VideoCategory) {
   });
 }
 
+/** The gifts the person sent, newest first. */
+export function useSentGifts() {
+  return useInfiniteQuery({
+    queryKey: liveKeys.sentGifts,
+    queryFn: ({ pageParam }) =>
+      giftClient().listSentGifts({ page: { cursor: pageParam, limit: 30 } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+  });
+}
+
+/** The gifts one of the person's channels received, newest first, with their totals. */
+export function useReceivedGifts(channelId: string) {
+  return useInfiniteQuery({
+    queryKey: liveKeys.receivedGifts(channelId, ""),
+    queryFn: ({ pageParam }) =>
+      giftClient().listReceivedGifts({
+        channelId,
+        streamId: "",
+        page: { cursor: pageParam, limit: 30 },
+      }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: channelId !== "",
+  });
+}
+
 /** Who gave the most on a stream. */
 export function useTopSupporters(streamId: string) {
   return useQuery({

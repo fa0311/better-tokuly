@@ -175,6 +175,48 @@ async fn a_suspension_says_goodbye_and_stays_off() {
 }
 
 #[tokio::test]
+async fn an_adult_found_to_be_a_minor_leaves_with_their_bots() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = followed(&ctx, &remote).await;
+    let given = |minor: bool| tokuly_core::events::Event {
+        id: uuid::Uuid::now_v7(),
+        topic: "identity.user.birthdate_given".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: json!({ "user_id": yui.id, "minor": minor, "replaces": "adult" }),
+    };
+    // Still an adult, or an adult again by the time the event comes.
+    ctx.fed.on_account_event(&given(false)).await.unwrap();
+    ctx.fed.on_account_event(&given(true)).await.unwrap();
+    assert_eq!(ctx.follower_count(&yui).await, 1);
+
+    let bot = ctx.federating("bot").await;
+    for (sql, id) in [
+        ("UPDATE users SET birthdate = current_date - interval '14 years' WHERE id = $1", yui.id),
+        ("UPDATE users SET bot = true, birthdate = NULL WHERE id = $1", bot.id),
+    ] {
+        sqlx::query(sql).bind(id).execute(&ctx.app.core.db).await.unwrap();
+    }
+    sqlx::query("UPDATE users SET bot_owner_id = $2 WHERE id = $1")
+        .bind(bot.id)
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.fed.on_account_event(&given(true)).await.unwrap();
+    ctx.fed.on_account_event(&given(true)).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["delete_actor"]);
+    assert_eq!(remote.activities().last().unwrap()["type"], "Delete");
+    let on: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_accounts WHERE enabled AND user_id = ANY($1)")
+        .bind([yui.id, bot.id].as_slice())
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(on, 0);
+}
+
+#[tokio::test]
 async fn withdrawals_still_go_out_once_the_server_stops_federating() {
     let ctx = start().await;
     let remote = Remote::start().await;

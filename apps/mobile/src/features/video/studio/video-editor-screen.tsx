@@ -38,6 +38,7 @@ import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useVideo, videoClient } from "../data";
+import { VideoAnalytics } from "./analytics";
 import { CircleField, DetailsForm, LockedNote } from "./details-form";
 import { ReplaceFile } from "./replace-file";
 import { VideoStateChips } from "./state-chips";
@@ -47,7 +48,8 @@ import { ThumbnailField } from "./thumbnail-field";
 const { VideoStatus, ProcessingState } = video;
 const DEFAULT_TIME_ZONE = "Asia/Tokyo";
 
-export type EditorTab = "details" | "subtitles";
+const EDITOR_TABS = ["details", "subtitles", "analytics"] as const;
+export type EditorTab = (typeof EDITOR_TABS)[number];
 
 const say = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
 
@@ -55,7 +57,7 @@ const say = (error: unknown) => toast.error(errorMessage(error, { namespace: "vi
  * `/studio/videos/<id>`: one video of the creator, as the web's editor. The
  * card at the top always says where the video stands (still processing, a
  * draft, scheduled, published) and offers the next step; the details and
- * the subtitles are tabs under the preview and the thumbnail.
+ * the subtitles and the numbers are tabs under the preview and the thumbnail.
  */
 export function VideoEditorScreen() {
   const { videoId, tab } = useLocalSearchParams<{ videoId: string; tab?: string }>();
@@ -101,7 +103,7 @@ export function VideoEditorScreen() {
       key={item.summary.id}
       item={item}
       videoKey={videoId}
-      initialTab={tab === "subtitles" ? "subtitles" : "details"}
+      initialTab={EDITOR_TABS.find((value) => value === tab) ?? "details"}
     />
   );
 }
@@ -198,18 +200,6 @@ function Editor({
           ) : (
             <ProcessingCard item={item} videoKey={videoKey} />
           )}
-          <Section title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
-            <View className="p-4">
-              <ThumbnailField video={item} videoKey={videoKey} />
-            </View>
-          </Section>
-          {item.studio?.replaceable ? (
-            <Section title={t("studio.replace.title")} lead={t("studio.replace.lead")}>
-              <View className="p-4">
-                <ReplaceFile item={item} onStored={store} />
-              </View>
-            </Section>
-          ) : null}
           <Tabs<EditorTab>
             testID="editor-tab"
             value={tab}
@@ -217,17 +207,34 @@ function Editor({
             items={[
               { value: "details", label: t("studio.editor.tabs.details") },
               { value: "subtitles", label: t("studio.editor.tabs.subtitles") },
+              { value: "analytics", label: t("studio.editor.tabs.analytics") },
             ]}
           />
           {tab === "details" ? (
-            <DetailsForm
-              draft={draft}
-              onChange={setDraft}
-              durationSeconds={summary.durationSeconds}
-              playerTime={item.playback ? () => player.currentTime : undefined}
-            />
-          ) : (
+            <>
+              <Section title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
+                <View className="p-4">
+                  <ThumbnailField video={item} videoKey={videoKey} />
+                </View>
+              </Section>
+              {item.studio?.replaceable ? (
+                <Section title={t("studio.replace.title")} lead={t("studio.replace.lead")}>
+                  <View className="p-4">
+                    <ReplaceFile item={item} onStored={store} />
+                  </View>
+                </Section>
+              ) : null}
+              <DetailsForm
+                draft={draft}
+                onChange={setDraft}
+                durationSeconds={summary.durationSeconds}
+                playerTime={item.playback ? () => player.currentTime : undefined}
+              />
+            </>
+          ) : tab === "subtitles" ? (
             <SubtitlesTab videoId={summary.id} />
+          ) : (
+            <VideoAnalytics videoId={summary.id} durationSeconds={summary.durationSeconds} />
           )}
         </KeyboardAwareScrollView>
         {tab === "details" && dirty && (

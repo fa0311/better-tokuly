@@ -876,6 +876,7 @@ export default {
   SORT_UNKNOWN: "その並び順はえらべないよ",
   // settings
   BIRTHDATE_ALREADY_SET: "生年月日はもう登録されているよ",
+  BOT_HAS_NO_BIRTHDATE: "Botの年齢は持ち主の生年月日で決まるよ",
   BIRTHDAY_YEAR_RESTRICTED: "18歳未満は、生まれた年を「だれでも」には見せられないよ",
   CONNECTION_EXPIRED: "時間切れだよ。もう一度つないでみてね",
   EMAIL_ALREADY_VERIFIED: "メールアドレスはもう確認済みだよ",

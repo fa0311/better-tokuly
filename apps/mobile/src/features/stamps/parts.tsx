@@ -2,7 +2,7 @@ import type { stamp } from "@tokuly/api";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 import { nameOf } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { NS } from "./data";
@@ -63,6 +63,10 @@ export function PackCover({ pack, size }: { pack: stamp.PackSummary; size: numbe
 const openPack = (pack: stamp.PackSummary) =>
   router.push({ pathname: "/stamps/[packId]", params: { packId: pack.shortId || pack.id } });
 
+/** The page of everything a creator sells. */
+export const openCreator = (userId: string) =>
+  router.push({ pathname: "/stamps/creator/[id]", params: { id: userId } });
+
 /** A pack on a store shelf: its cover over its name, who made it and the price. */
 export function PackCard({ pack }: { pack: stamp.PackSummary }) {
   const { t } = useTranslation(NS);
@@ -83,6 +87,40 @@ export function PackCard({ pack }: { pack: stamp.PackSummary }) {
       </Text>
       <PriceTag pack={pack} />
     </Pressable>
+  );
+}
+
+/** Packs side by side under a heading; `onMore` leads to all of them. */
+export function Shelf({
+  title,
+  packs,
+  onMore,
+}: {
+  title: string;
+  packs: stamp.PackSummary[];
+  onMore?: () => void;
+}) {
+  const { t } = useTranslation(NS);
+  if (packs.length === 0) return null;
+  return (
+    <View className="gap-2">
+      <View className="flex-row items-center justify-between gap-3 px-4">
+        <Text className="shrink text-lg font-black text-ink">{title}</Text>
+        {onMore && (
+          <Pressable testID="shelf-more" accessibilityRole="link" hitSlop={12} onPress={onMore}>
+            <Text className="text-sm font-black text-brand">{t("store.more")}</Text>
+          </Pressable>
+        )}
+      </View>
+      <FlatList
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerClassName="gap-3 px-4"
+        data={packs}
+        keyExtractor={(pack) => pack.id}
+        renderItem={({ item }) => <PackCard pack={item} />}
+      />
+    </View>
   );
 }
 

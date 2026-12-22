@@ -1,7 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { isNotFound, media, shorts } from "@tokuly/api";
-import { circleOf, imageUrl, type ShortSettings, soundTitle } from "@tokuly/core/shorts";
+import {
+  carryShortEdits,
+  imageUrl,
+  type ShortForm,
+  shortForm,
+  shortFormChanges,
+  soundTitle,
+} from "@tokuly/core/shorts";
 import { BarChart3, Music2, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -22,7 +29,7 @@ import {
   useShort,
 } from "../api";
 import { CaptionField } from "./caption-field";
-import { type CoverChoice, CoverPicker } from "./cover-picker";
+import { type CoverChoice, CoverPicker, type SavedImage } from "./cover-picker";
 import { FormSection } from "./form-section";
 import { useProcessingWatch } from "./my-shorts-screen";
 import { SettingsFields } from "./settings-fields";
@@ -57,35 +64,34 @@ function EditForm({ short }: { short: shorts.Short }) {
   const { t } = useTranslation("shorts");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [caption, setCaption] = useState(short.caption);
-  const [settings, setSettings] = useState<ShortSettings>({
-    visibility: short.visibility,
-    circleId: short.studio?.circleId ?? "",
-    commentsEnabled: short.commentsEnabled,
-    allowRemix: short.allowRemix,
-    allowDuet: short.allowDuet,
-  });
+  const [form, setForm] = useState(() => shortForm(short));
+  // What the server last said: a save sends only what differs from it. The short read again while
+  // the form is open moves it, and with it what was not touched here.
+  const [saved, setSaved] = useState(form);
+  const [seen, setSeen] = useState(short);
+  if (seen !== short) {
+    setSeen(short);
+    setSaved(shortForm(short));
+    setForm(carryShortEdits(saved, form, shortForm(short)));
+  }
+  const changes = shortFormChanges(saved, form);
   // `undefined` = keep the cover as it is.
   const [cover, setCover] = useState<CoverChoice | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
   const published = short.status === ShortStatus.PUBLISHED;
   const videoUrl = short.playback?.mp4Url ?? "";
-  const current: CoverChoice =
+  const coverUrl = imageUrl(short.cover, 120);
+  const current: CoverChoice | SavedImage =
     short.coverKind === CoverKind.FRAME
       ? { kind: "frame", seconds: (short.studio?.coverOffsetMs ?? 0) / 1000 }
-      : { kind: "poster" };
+      : short.coverKind === CoverKind.IMAGE
+        ? { kind: "saved", previewUrl: coverUrl ?? "" }
+        : { kind: "poster" };
 
-  const dirty =
-    caption !== short.caption ||
-    cover !== undefined ||
-    settings.visibility !== short.visibility ||
-    circleOf(settings) !== (short.studio?.circleId ?? "") ||
-    settings.commentsEnabled !== short.commentsEnabled ||
-    settings.allowRemix !== short.allowRemix ||
-    settings.allowDuet !== short.allowDuet;
+  const dirty = cover !== undefined || Object.keys(changes).length > 0;
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (_sent: { form: ShortForm; cover: CoverChoice | undefined }) => {
       const coverInput =
         cover?.kind === "frame"
           ? { cover: { case: "offsetMs" as const, value: Math.round(cover.seconds * 1000) } }
@@ -101,23 +107,16 @@ function EditForm({ short }: { short: shorts.Short }) {
                   },
                 }
               : undefined;
-      return shortClient().updateShort({
-        shortId: short.id,
-        caption: caption.trim(),
-        visibility: settings.visibility,
-        circleId: circleOf(settings),
-        commentsEnabled: settings.commentsEnabled,
-        allowRemix: settings.allowRemix,
-        allowDuet: settings.allowDuet,
-        cover: coverInput,
-      });
+      return shortClient().updateShort({ shortId: short.id, ...changes, cover: coverInput });
     },
-    onSuccess: ({ short: updated }) => {
+    onSuccess: ({ short: updated }, sent) => {
       if (updated) {
         patchShortEverywhere(queryClient, short.id, () => updated);
-        setCaption(updated.caption);
+        setSaved(shortForm(updated));
+        setForm((now) => carryShortEdits(sent.form, now, shortForm(updated)));
       }
-      setCover(undefined);
+      // Chosen since, it is not the one that was sent.
+      setCover((now) => (now === sent.cover ? undefined : now));
       void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
       toast.success(t("edit.saved"));
     },
@@ -133,7 +132,6 @@ function EditForm({ short }: { short: shorts.Short }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "shorts" })),
   });
 
-  const coverUrl = imageUrl(short.cover, 120);
   return (
     <div className="flex flex-col gap-4">
       <section className="sticker flex items-center gap-4 rounded-card bg-surface p-4">
@@ -185,7 +183,10 @@ function EditForm({ short }: { short: shorts.Short }) {
       </section>
 
       <FormSection title={t("create.details")}>
-        <CaptionField value={caption} onChange={setCaption} />
+        <CaptionField
+          value={form.caption}
+          onChange={(caption) => setForm((current) => ({ ...current, caption }))}
+        />
         {short.sound && (
           <SoundLink
             soundId={short.sound.id}
@@ -213,7 +214,10 @@ function EditForm({ short }: { short: shorts.Short }) {
       )}
 
       <FormSection title={t("form.audience")}>
-        <SettingsFields value={settings} onChange={setSettings} />
+        <SettingsFields
+          value={form}
+          onChange={(settings) => setForm((current) => ({ ...current, ...settings }))}
+        />
       </FormSection>
 
       <div className="flex flex-wrap justify-between gap-2">
@@ -225,7 +229,12 @@ function EditForm({ short }: { short: shorts.Short }) {
         >
           {t("studio.delete")}
         </Button>
-        <Button size="lg" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>
+        <Button
+          size="lg"
+          disabled={!dirty}
+          loading={save.isPending}
+          onClick={() => save.mutate({ form, cover })}
+        >
           {t("edit.save")}
         </Button>
       </div>

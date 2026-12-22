@@ -161,6 +161,14 @@ pub async fn popular_tags(core: &Core, limit: i64) -> AppResult<Vec<pb::TagCount
     Ok(rows.into_iter().map(|(tag, pack_count)| pb::TagCount { tag, pack_count, ..Default::default() }).collect())
 }
 
+/// How many packs of a creator are in the store: what [`by_creator`] pages through.
+pub async fn count_by_creator(core: &Core, creator_id: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar("SELECT count(*) FROM stamp_packs WHERE creator_id = $1 AND status = 3")
+        .bind(creator_id)
+        .fetch_one(&core.db)
+        .await?)
+}
+
 /// One page of a creator's published packs, most recently published first.
 pub async fn by_creator(core: &Core, creator_id: Uuid, page: &Page) -> AppResult<(Vec<PackRow>, PageInfo)> {
     let cursor: Option<(Time, Uuid)> = page.decode()?;

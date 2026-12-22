@@ -254,12 +254,26 @@ impl Social {
             None => minor,
         };
         if youngest {
-            sqlx::query(
+            let mut tx = self.core.db.begin().await?;
+            graph::lock_follow_settings(&mut tx, user_id, true).await?;
+            let stored = sqlx::query(
                 "INSERT INTO follow_settings (user_id, locked) VALUES ($1, true) ON CONFLICT (user_id) DO NOTHING",
             )
             .bind(user_id)
-            .execute(&self.core.db)
+            .execute(&mut *tx)
             .await?;
+            if stored.rows_affected() > 0 {
+                // An account whose birthdate was corrected may have been
+                // posting unlocked: what it has listed is taken off the lists.
+                events::emit(
+                    &mut *tx,
+                    FOLLOW_SETTINGS_CHANGED,
+                    Some(user_id),
+                    &FollowSettingsChanged { user_id, locked: true },
+                )
+                .await?;
+            }
+            tx.commit().await?;
         }
         Ok(())
     }

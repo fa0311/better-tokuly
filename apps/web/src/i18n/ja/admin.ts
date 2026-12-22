@@ -365,6 +365,9 @@ export default {
     facts: {
       title: "アカウント情報",
       locale: "言語",
+      birthdate: "生年月日",
+      birthdateAge: "{{date}}（{{age}}歳）",
+      birthdateMissing: "未登録（13〜15歳として扱うよ）",
       sessionCount: "{{count}}台でログイン中",
       deletionAt: "削除予定日",
       deletedAt: "削除日",
@@ -440,6 +443,25 @@ export default {
       grant: "バッジを付ける",
       remove: "バッジを外す",
     },
+    birthdate: {
+      open: "生年月日を修正する",
+      title: "@{{handle}} さんの生年月日を修正する？",
+      description:
+        "保存したときから、その年齢のアカウントとして扱うよ。本人には修正したことだけを通知するね（日付は通知に出さないよ）。",
+      confirm: "修正する",
+      note: "根拠",
+      noteHint: "何で確認したかを書いてね。監査ログに残るけど、本人には見えないよ。",
+      noteMissing: "根拠を書いてね",
+      effects: {
+        tooYoung:
+          "{{age}}歳になるよ。このアカウントは、13歳の誕生日まで、理由を読むことと自分を削除することしかできなくなるよ。",
+        under16:
+          "{{age}}歳になって、13〜15歳の制限がかかるよ。設定は未成年向けの初期値（投稿はフォロワーまで、鍵アカウント、位置情報の共有オフなど）になるけど、本人が自分で選んでいたものは残ることもあるよ。",
+        under18:
+          "{{age}}歳になって、16〜17歳の制限がかかるよ。設定は未成年向けの初期値（位置情報の共有オフなど）になるけど、本人が自分で選んでいたものは残ることもあるよ。",
+        adult: "{{age}}歳になるよ。未成年の制限は外れるけど、いまの設定は変わらないよ。",
+      },
+    },
     revoke: {
       open: "全端末からログアウトさせる",
       title: "@{{handle}} さんを全端末からログアウトさせる？",
@@ -468,6 +490,7 @@ export default {
       unverified: "認証バッジを外したよ",
       revoked: "{{count}}台をログアウトさせたよ",
       rolesChanged: "ロールを変更したよ",
+      birthdateChanged: "生年月日を修正したよ",
     },
   },
   flags: {
@@ -716,6 +739,7 @@ export default {
         unsuspended: "停止を解除",
         suspension_expired: "停止の期限切れ",
         verified_changed: "認証バッジを変更",
+        birthdate_changed: "生年月日を修正",
         roles_changed: "ロールを変更",
         sessions_revoked: "全端末ログアウト",
       },
