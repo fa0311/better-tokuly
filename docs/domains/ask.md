@@ -25,9 +25,17 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
 - **The sender learns nothing else.** Read, archived, filtered, deleted and dropped all look like "waiting"; an
   unanswered question leaves the sender's list after the retention whatever became of it, so the purge shows
   nothing.
+- **Unknown adults do not reach a minor's box.** Who may put a question into a box is the reach policy's
+  (`tokuly_social::reach`, action `AskQuestion`) before the box's own audience: a box open to everyone takes
+  questions from any minor and from adults who are friends or friends of friends of a minor owner (an account
+  without a birthdate counts as one); to anyone else `GetBox` reports it closed (`open` false, `can_ask` false) and
+  `AskQuestion` answers `BOX_CLOSED`, as for a closed box, so the refusal names no age. Prompts and polls are for
+  friends only and unaffected.
 - **Anonymity needs a crowd.** Where only friends can send (friends-only box, prompt, poll), the recipient needs
   three friends before anything anonymous is accepted (`AUDIENCE_TOO_SMALL`; a signed item is accepted;
-  `anonymous_available` says so beforehand). Polls seat only friends who themselves have three friends.
+  `anonymous_available` says so beforehand). Polls seat only friends who themselves have three friends. A box open
+  to everyone needs three possible askers as the reach policy counts them (`reach::possible_actors_at_least`: an
+  adult's box has everyone; a minor's its friends, friends of friends and the accounts that are minors).
 - **Nothing that arrived disappears** when the recipient blocks a sender (here or in the social graph) or mutes a
   friend. A social block withdraws only *signed* waiting items, in both directions; the box is `BOX_NOT_FOUND` for
   both from then on.

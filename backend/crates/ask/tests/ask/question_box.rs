@@ -172,6 +172,59 @@ async fn a_box_is_public_and_says_whether_the_caller_can_ask() {
     assert_eq!(ctx.try_ask(&stranger, &owner, "まだ聞ける？", false).await.unwrap_err().reason, "BOX_NOT_FOUND");
 }
 
+/// Sets `user`'s birthdate to `years` ago.
+async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
+    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+        .bind(user.id)
+        .bind(years)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_unknown_adult_finds_a_minor_s_open_box_closed() {
+    let ctx = start().await;
+    let minor = ctx.user("Minor").await;
+    let classmates = [ctx.user("ClassmateA").await, ctx.user("ClassmateB").await, ctx.user("ClassmateC").await];
+    let (adult, bridge, fof) = (ctx.user("Adult").await, ctx.user("Bridge").await, ctx.user("Fof").await);
+    aged(&ctx, &minor, 15).await;
+    for classmate in &classmates {
+        aged(&ctx, classmate, 16).await;
+    }
+    ctx.befriend(&minor, &bridge).await;
+    ctx.befriend(&bridge, &fof).await;
+    ctx.open_box(&minor, true).await;
+
+    // An adult stranger: the box reads as closed and a question, signed or
+    // not, is refused as for a closed box, saying nothing of the reason.
+    let seen = get_box(&ctx, Some(&adult), &minor.handle).await.unwrap();
+    assert!(!seen.open && !seen.can_ask && !seen.anonymous_available);
+    for signed in [false, true] {
+        assert_eq!(ctx.try_ask(&adult, &minor, "こんにちは", signed).await.unwrap_err().reason, "BOX_CLOSED");
+    }
+
+    // Another minor, a stranger: within the box's audience, anonymously too
+    // (every minor could have asked).
+    let seen = get_box(&ctx, Some(&classmates[0]), &minor.handle).await.unwrap();
+    assert!(seen.open && seen.can_ask && seen.anonymous_available);
+    assert!(ctx.try_ask(&classmates[0], &minor, "同じクラス？", false).await.unwrap().anonymous);
+
+    // An adult who is a friend of a friend may ask.
+    let seen = get_box(&ctx, Some(&fof), &minor.handle).await.unwrap();
+    assert!(seen.open && seen.can_ask);
+    assert!(!ctx.try_ask(&fof, &minor, "はじめまして", true).await.unwrap().anonymous);
+
+    // An adult's open box stays open to everyone.
+    ctx.open_box(&adult, true).await;
+    let seen = get_box(&ctx, Some(&classmates[1]), &adult.handle).await.unwrap();
+    assert!(seen.open && seen.can_ask && seen.anonymous_available);
+
+    // An account without a birthdate is protected the same way.
+    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1").bind(minor.id).execute(&ctx.app.core.db).await.unwrap();
+    assert!(!get_box(&ctx, Some(&adult), &minor.handle).await.unwrap().open);
+}
+
 #[tokio::test]
 async fn asking_is_refused_with_a_reason() {
     let ctx = start().await;

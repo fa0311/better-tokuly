@@ -131,6 +131,17 @@ test fails when the two differ.
 | follower | deny | deny | `footprints_visible_to` | deny |
 | stranger | deny | deny | `footprints_visible_to` | deny |
 
+**Question box**
+
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
+|---|---|---|---|---|
+| self | allow | allow | allow | allow |
+| friend | allow | allow | allow | allow |
+| met in person | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
+| friend of a friend | allow | allow | allow | allow |
+| follower | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
+| stranger | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
+
 <!-- reach-table:end -->
 
 ## Asynchronous
