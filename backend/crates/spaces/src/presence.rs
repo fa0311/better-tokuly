@@ -351,10 +351,9 @@ impl Spaces {
         .await?;
         let mut changed = 0;
         for space_id in due {
-            // The co-hosts inside who may host a room open to everyone: read
-            // before the transaction, so the minors' rule is asked outside
-            // it. A public room passes to one of them only; a co-host who
-            // joined in between waits for the next sweep.
+            // The co-hosts inside, and which of them may host a room open to
+            // everyone (a public room passes to one of those only): read
+            // before the transaction, so the minors' rule is asked outside it.
             let cohosts: Vec<Uuid> = sqlx::query_scalar(
                 "SELECT user_id FROM space_participants WHERE space_id = $1 AND left_at IS NULL AND role = $2",
             )
@@ -363,7 +362,7 @@ impl Spaces {
             .fetch_all(&self.core.db)
             .await?;
             let mut may_host_publicly = Vec::new();
-            for cohost in cohosts {
+            for &cohost in &cohosts {
                 if self.may_host_publicly(cohost).await? {
                     may_host_publicly.push(cohost);
                 }
@@ -373,22 +372,25 @@ impl Spaces {
             if !space.is_live() {
                 continue;
             }
-            // A co-host who is inside and not running a live room of their own.
-            let successor: Option<Uuid> = sqlx::query_scalar(
+            // The co-hosts who are inside and not running a live room of their own.
+            let candidates: Vec<Uuid> = sqlx::query_scalar(
                 "SELECT p.user_id FROM space_participants p
                  WHERE p.space_id = $1 AND p.left_at IS NULL AND p.role = $2
                    AND NOT EXISTS (SELECT 1 FROM spaces other WHERE other.host_id = p.user_id AND other.state = $3)
-                   AND (NOT $4 OR p.user_id = ANY($5))
-                 ORDER BY p.joined_at, p.user_id
-                 LIMIT 1",
+                 ORDER BY p.joined_at, p.user_id",
             )
             .bind(space_id)
             .bind(role::COHOST)
             .bind(state::LIVE)
-            .bind(space.is_public())
-            .bind(&may_host_publicly)
-            .fetch_optional(&mut *tx)
+            .fetch_all(&mut *tx)
             .await?;
+            let successor =
+                candidates.iter().copied().find(|cohost| !space.is_public() || may_host_publicly.contains(cohost));
+            if successor.is_none() && candidates.iter().any(|cohost| !cohosts.contains(cohost)) {
+                // Someone became a co-host since they were read: the next
+                // sweep asks about them before the room ends for want of one.
+                continue;
+            }
             let now = now();
             let standing = Standing {
                 host_absent_seconds: space.host_absent_since.map(|since| (now - since).num_seconds()),

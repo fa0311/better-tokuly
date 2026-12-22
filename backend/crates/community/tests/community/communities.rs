@@ -634,4 +634,39 @@ async fn a_listed_community_is_not_handed_to_someone_under_sixteen() {
     assert_eq!(inherited.owner.id, young.id.to_string());
     assert_eq!(inherited.visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN);
     assert!(ctx.get(None, &community.id).await.is_err(), "a guest no longer finds it");
+    assert!(ctx.search_changes("community", &community.id).await.last().unwrap()["doc"].is_null());
+}
+
+#[tokio::test]
+async fn a_community_listed_while_it_is_handed_over_is_not_given_to_someone_under_sixteen() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.hidden(&owner).await;
+    let young = ctx.app.user("Young").await;
+    ctx.add(&owner, &community, &young).await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // An edit that makes it public holds the row while the hand-over,
+    // which still read it as hidden, waits for it.
+    let mut edit = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("UPDATE communities SET visibility = $2 WHERE id = $1::uuid")
+        .bind(&community.id)
+        .bind(CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC as i32)
+        .execute(&mut *edit)
+        .await
+        .unwrap();
+    let to = TransferOwnershipRequest {
+        community_id: community.id.clone(),
+        user_id: young.id.to_string(),
+        ..Default::default()
+    };
+    let (reason, ()) = tokio::join!(ctx.reason(SVC, "TransferOwnership", Some(&owner), &to), async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        edit.commit().await.unwrap();
+    });
+    assert_eq!(reason, "NEW_OWNER_NOT_ALLOWED");
+    assert_eq!(ctx.get(None, &community.id).await.unwrap().owner.id, owner.id.to_string());
 }

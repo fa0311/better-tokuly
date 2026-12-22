@@ -283,6 +283,104 @@ async fn a_cohost_takes_over_when_the_host_stays_away() {
     end_request(&ctx, &deputy, &room.id).await;
 }
 
+async fn turns(ctx: &Ctx, user: &TestUser, age: i32) {
+    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+        .bind(user.id)
+        .bind(age)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+const HOST_AWAY: &str = "UPDATE spaces SET host_absent_since = now() - interval '181 seconds' WHERE id = $1::uuid";
+
+#[tokio::test]
+async fn a_public_room_passes_only_to_a_cohost_who_may_host_one() {
+    let _sweeps = SWEEPS.lock().await;
+    let ctx = start().await;
+    let host = ctx.app.user("taro").await;
+    let (young, deputy) = (ctx.app.user("young").await, ctx.app.user("deputy").await);
+    turns(&ctx, &young, 15).await;
+
+    // The co-host inside longest is under 16: the next one takes over.
+    let room = ctx.public_room(&host, "みんなの部屋").await;
+    for cohost in [&young, &deputy] {
+        ctx.join(cohost, &room.id).await;
+        ctx.make_cohost(&host, cohost, &room.id).await;
+    }
+    ctx.leave(&host, &room.id).await;
+    sql(&ctx, HOST_AWAY, &room.id).await;
+    assert_eq!(ctx.spaces.settle_rooms().await.unwrap(), 1);
+    assert_eq!(ctx.get(&young, &room.id).await.host.id, deputy.id.to_string());
+    end_request(&ctx, &deputy, &room.id).await;
+
+    // With nobody else the room ends, as one without a co-host does.
+    let room = ctx.public_room(&host, "ふたりの部屋").await;
+    ctx.join(&young, &room.id).await;
+    ctx.make_cohost(&host, &young, &room.id).await;
+    ctx.leave(&host, &room.id).await;
+    sql(&ctx, HOST_AWAY, &room.id).await;
+    assert_eq!(ctx.spaces.settle_rooms().await.unwrap(), 1);
+    let ended = ctx.get(&young, &room.id).await;
+    assert_eq!(
+        (ended.state, ended.end_reason),
+        (SpaceState::SPACE_STATE_ENDED.into(), SpaceEndReason::SPACE_END_REASON_HOST_LEFT.into())
+    );
+    assert_eq!(ended.host.id, host.id.to_string());
+
+    // A room that is not public passes to them.
+    let (room, _) = ctx.open_room(&host, "招待の部屋", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
+    ctx.join(&young, &room.id).await;
+    ctx.make_cohost(&host, &young, &room.id).await;
+    sqlx::query("UPDATE spaces SET audience = $2 WHERE id = $1::uuid")
+        .bind(&room.id)
+        .bind(SpaceAudience::SPACE_AUDIENCE_INVITED as i16)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.leave(&host, &room.id).await;
+    sql(&ctx, HOST_AWAY, &room.id).await;
+    assert_eq!(ctx.spaces.settle_rooms().await.unwrap(), 1);
+    assert_eq!(ctx.get(&young, &room.id).await.host.id, young.id.to_string());
+    end_request(&ctx, &young, &room.id).await;
+}
+
+#[tokio::test]
+async fn a_cohost_named_during_the_sweep_is_asked_about_before_the_room_ends() {
+    let _sweeps = SWEEPS.lock().await;
+    let ctx = start().await;
+    let (host, deputy) = (ctx.app.user("taro").await, ctx.app.user("deputy").await);
+    let room = ctx.public_room(&host, "まにあった").await;
+    ctx.join(&deputy, &room.id).await;
+    ctx.leave(&host, &room.id).await;
+    sql(&ctx, HOST_AWAY, &room.id).await;
+
+    // The room is locked while the listener is made a co-host: the sweep has
+    // read the co-hosts (none) and waits for the lock.
+    let mut naming = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM spaces WHERE id = $1::uuid FOR UPDATE")
+        .bind(&room.id)
+        .execute(&mut *naming)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE space_participants SET role = $3 WHERE space_id = $1::uuid AND user_id = $2")
+        .bind(&room.id)
+        .bind(deputy.id)
+        .bind(SpaceRole::SPACE_ROLE_COHOST as i16)
+        .execute(&mut *naming)
+        .await
+        .unwrap();
+    let (settled, ()) = tokio::join!(ctx.spaces.settle_rooms(), async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        naming.commit().await.unwrap();
+    });
+    settled.unwrap();
+    assert_eq!(ctx.get(&deputy, &room.id).await.state, SpaceState::SPACE_STATE_LIVE);
+    ctx.spaces.settle_rooms().await.unwrap();
+    assert_eq!(ctx.get(&deputy, &room.id).await.host.id, deputy.id.to_string());
+    end_request(&ctx, &deputy, &room.id).await;
+}
+
 #[tokio::test]
 async fn a_room_without_host_or_cohost_ends() {
     let _sweeps = SWEEPS.lock().await;

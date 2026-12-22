@@ -15,7 +15,7 @@ community's own safety tools. Discovery by category, tag, trend, and from friend
   approval or an invite (link, QR, code). Hidden: exists only for its members; invite only. Under 16 (and without a
   birthdate, `reach::may_post_publicly`) an owner's community is stored hidden, on creation and on every edit; a
   community opened before keeps its visibility until edited. A listed community is not handed to such a member
-  (`NEW_OWNER_NOT_ALLOWED`, `may_own_as_it_is`); when it passes to one because its owner's account is deleted, it
+  (`NEW_OWNER_NOT_ALLOWED`, `may_own_listed`); when it passes to one because its owner's account is deleted, it
   becomes hidden (`set_owner`). A thread posted under 16 carries `listed = false`,
   decided at posting and never recomputed, and stays out of search even in a public community.
 - **Roles.** Owner, admin, moderator, member. Who may do what is one table in `crates/community/src/permissions.rs`;

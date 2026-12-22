@@ -66,8 +66,8 @@ impl Community {
                  ORDER BY m.role DESC, m.joined_at, m.user_id LIMIT 1";
             let expected: Option<Uuid> =
                 sqlx::query_scalar(HEIR).bind(community.id).bind(user_id).fetch_optional(db).await?;
-            let expected_keeps = match expected {
-                Some(heir) => self.may_own_as_it_is(&community, heir).await?,
+            let expected_may = match expected {
+                Some(heir) => self.may_own_listed(heir).await?,
                 None => false,
             };
             let mut tx = db.begin().await?;
@@ -78,8 +78,8 @@ impl Community {
                 .await?;
             match heir {
                 Some(heir) => {
-                    let keeps_audience = expected == Some(heir) && expected_keeps;
-                    let updated = self.set_owner(&mut tx, &community, heir, keeps_audience).await?;
+                    let may_be_listed = expected == Some(heir) && expected_may;
+                    let updated = self.set_owner(&mut tx, &community, heir, may_be_listed).await?;
                     let entry = LogEntry::new(community.id, ModerationAction::MODERATION_ACTION_OWNERSHIP_TRANSFERRED)
                         .target(heir)
                         .detail("cause", "account_deleted");
@@ -88,6 +88,7 @@ impl Community {
                         .await?;
                     tx.commit().await?;
                     self.push_membership(&updated, heir).await;
+                    self.after_visibility_change(&community, &updated).await;
                 }
                 None => {
                     let closed = self.close_community(&mut tx, &community, None).await?;
