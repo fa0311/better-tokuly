@@ -1,13 +1,17 @@
-import { create } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, live, media, toMillis, video } from "@tokuly/api";
-import { minuteClock } from "@tokuly/core/format";
-import { parseStreamTags } from "@tokuly/core/live";
+import { common, errorReason, live, media, type video } from "@tokuly/api";
+import {
+  carryStreamEdits,
+  defaultChatSettings,
+  type StreamForm as StreamFields,
+  streamChanges,
+  streamForm,
+  streamToCreate,
+} from "@tokuly/core/live";
 import { offeredVisibilities } from "@tokuly/core/video";
 import { ImagePlus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -19,13 +23,13 @@ import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { CircleField, LockedNote } from "#/features/video/audience";
-import { useAccountTimeZone, zonedMoment, zonedTime } from "#/lib/account-time";
+import { useAccountTimeZone } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { storeStream, streamClient, useStream } from "../api";
-import { ChatSettingsFields, defaultChatSettings } from "../chat/chat-settings";
+import { refreshStream, storeStream, streamClient, useStream } from "../api";
+import { ChatSettingsFields } from "../chat/chat-settings";
 import { CATEGORIES, VISIBILITIES } from "../labels";
 import { imageUrl } from "../parts";
 import { NoChannel, Section } from "./shared";
@@ -35,83 +39,13 @@ const THUMBNAIL: MediaRules = { kinds: ["image"], max: 1, aspect: 16 / 9 };
 
 const { StreamStatus } = live;
 
-interface Draft {
-  title: string;
-  description: string;
-  tags: string;
-  category: video.VideoCategory;
-  game: string;
-  visibility: common.Visibility;
-  /** For CIRCLE: one of the caller's circles. */
-  circleId: string;
-  scheduled: boolean;
-  /** The planned start on the account's clock: `YYYY-MM-DD` and `HH:MM`. */
-  date: string;
-  time: string;
-  lowLatency: boolean;
-  dvrEnabled: boolean;
-  autoArchive: boolean;
-  autoStart: boolean;
-  giftsEnabled: boolean;
-  /** `undefined` = unchanged, `""` = removed, otherwise the upload to use. */
-  thumbnailAssetId: string | undefined;
+/** The stream's own fields, and what only the page needs next to them. */
+interface Draft extends StreamFields {
+  /** The picture chosen here, shown while the form holds a choice. */
   thumbnailPreview: string | undefined;
+  /** For a new stream: the rules its chat starts with. */
   chat: live.ChatSettings;
 }
-
-function clockParts(ms: number, zone: string): { date: string; time: string } {
-  const at = zonedTime(ms, zone);
-  return { date: at.date, time: minuteClock(at.minute) };
-}
-
-function draftOf(stream: live.Stream | undefined, zone: string, limited: boolean): Draft {
-  const summary = stream?.summary;
-  const scheduledMs = summary?.scheduledAt ? toMillis(summary.scheduledAt) : undefined;
-  // A new schedule starts at the next full hour.
-  const suggestion = Math.ceil((Date.now() + 30 * 60_000) / 3_600_000) * 3_600_000;
-  return {
-    title: summary?.title ?? "",
-    description: stream?.description ?? "",
-    tags: stream?.tags.join(", ") ?? "",
-    category: summary?.category ?? video.VideoCategory.UNSPECIFIED,
-    game: summary?.game ?? "",
-    // Under 16 a stream is for followers at most.
-    visibility:
-      summary?.visibility || (limited ? common.Visibility.FOLLOWERS : common.Visibility.PUBLIC),
-    circleId: stream?.studio?.circleId ?? "",
-    scheduled: scheduledMs !== undefined,
-    ...clockParts(scheduledMs ?? suggestion, zone),
-    lowLatency: summary?.lowLatency ?? true,
-    dvrEnabled: stream?.dvrEnabled ?? true,
-    autoArchive: stream?.autoArchive ?? true,
-    autoStart: stream?.studio?.autoStart ?? true,
-    giftsEnabled: stream?.giftsEnabled ?? true,
-    thumbnailAssetId: undefined,
-    thumbnailPreview: imageUrl(summary?.thumbnail, 320),
-    chat: stream?.chat ?? defaultChatSettings(),
-  };
-}
-
-function scheduledMs(draft: Draft, zone: string): number | undefined {
-  if (!draft.scheduled || !draft.date || !draft.time) return undefined;
-  const [hours = 0, minutes = 0] = draft.time.split(":").map(Number);
-  return zonedMoment(draft.date, hours * 60 + minutes, zone);
-}
-
-/**
- * The start to send when a stream is changed: only one the streamer moved.
- * The fields show minutes, so the stored start sent back would lose its
- * seconds, and a start already past (a streamer running late who fixes the
- * title) would be refused with the whole edit.
- */
-function movedStart(draft: Draft, storedMs: number | undefined, zone: string): number | undefined {
-  const at = scheduledMs(draft, zone);
-  if (at === undefined || storedMs === undefined) return at;
-  const stored = clockParts(storedMs, zone);
-  return stored.date === draft.date && stored.time === draft.time ? undefined : at;
-}
-
-const tagsOf = parseStreamTags;
 
 /**
  * Everything a stream is set up with: what it is called and about, who may
@@ -125,8 +59,26 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
   const queryClient = useQueryClient();
   const me = useMe();
   const limited = me?.publicPostingLimited ?? false;
-  const [draft, setDraft] = useState(() => draftOf(stream, zone, limited));
+  // What the server last said: a save sends only what differs from it. The stream read again
+  // while the form is open moves it, and with it what was not touched here.
+  const [before, setBefore] = useState(() => streamForm(stream, zone, { limited }));
+  const [draft, setDraft] = useState<Draft>(() => ({
+    ...before,
+    thumbnailPreview: undefined,
+    chat: stream?.chat ?? defaultChatSettings(),
+  }));
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
+  const [seen, setSeen] = useState(stream);
+  if (seen !== stream) {
+    const now = streamForm(stream, zone, { limited });
+    setSeen(stream);
+    setBefore(now);
+    set(carryStreamEdits(before, draft, now));
+  }
+  const thumbnail =
+    draft.thumbnailAssetId === undefined
+      ? imageUrl(stream?.summary?.thumbnail, 320)
+      : draft.thumbnailPreview;
   const file = useAddMedia({
     rules: THUMBNAIL,
     onAdd: ([image]) => upload.mutate(image),
@@ -147,79 +99,54 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });
 
+  const changes = streamChanges(
+    before,
+    draft,
+    stream?.summary?.status ?? StreamStatus.UPCOMING,
+    zone,
+  );
+  const unsaved = Object.keys(changes).length > 0 || upload.isPending;
+  /** The stream as it was saved: the page is left, unless more was changed meanwhile. */
+  const [left, setLeft] = useState<live.StreamSummary>();
+  useEffect(() => {
+    if (!left) return;
+    // Changed while the save was on its way: that is still to be saved.
+    if (editing && unsaved) setLeft(undefined);
+    else void navigate({ to: "/studio/live/$streamId", params: { streamId: left.shortId } });
+  }, [left, editing, unsaved, navigate]);
+
   const save = useMutation({
-    mutationFn: async () => {
-      const at = scheduledMs(draft, zone);
-      const basics = {
-        title: draft.title.trim(),
-        description: draft.description.trim(),
-        category: draft.category,
-        game: draft.game.trim(),
-        visibility: draft.visibility,
-        circleId: draft.visibility === common.Visibility.CIRCLE ? draft.circleId : "",
-      };
-      if (!editing) {
-        return (
-          await streamClient().createStream({
-            ...basics,
-            channelId,
-            tags: tagsOf(draft.tags),
-            thumbnailAssetId: draft.thumbnailAssetId ?? "",
-            scheduledAt: at === undefined ? undefined : timestampFromMs(at),
-            lowLatency: draft.lowLatency,
-            dvrEnabled: draft.dvrEnabled,
-            autoArchive: draft.autoArchive,
-            autoStart: draft.autoStart,
-            giftsEnabled: draft.giftsEnabled,
-            chat: draft.chat,
-          })
-        ).stream;
-      }
-      const storedScheduledAt = stream.summary?.scheduledAt;
-      const moved = movedStart(
-        draft,
-        storedScheduledAt ? toMillis(storedScheduledAt) : undefined,
-        zone,
-      );
-      // An ended stream keeps accepting its title, description and visibility; the rest is history.
-      if (ended)
-        return (
-          await streamClient().updateStream({
-            streamId: stream.summary?.id ?? "",
-            title: basics.title,
-            description: basics.description,
-            visibility: basics.visibility,
-            circleId: basics.circleId,
-            clearSchedule: false,
-          })
-        ).stream;
-      return (
-        await streamClient().updateStream({
-          ...basics,
-          streamId: stream.summary?.id ?? "",
-          tags: create(live.TagListSchema, { tags: tagsOf(draft.tags) }),
-          thumbnailAssetId: draft.thumbnailAssetId,
-          // The schedule and auto-start are fixed once the stream is on air; the start goes only when moved.
-          scheduledAt: started || moved === undefined ? undefined : timestampFromMs(moved),
-          clearSchedule: !started && !draft.scheduled && Boolean(stream.summary?.scheduledAt),
-          lowLatency: draft.lowLatency,
-          dvrEnabled: draft.dvrEnabled,
-          autoArchive: draft.autoArchive,
-          autoStart: started ? undefined : draft.autoStart,
-          giftsEnabled: draft.giftsEnabled,
-        })
-      ).stream;
-    },
-    onSuccess: (saved) => {
+    mutationFn: async (sent: { draft: Draft; changes: typeof changes }) =>
+      editing
+        ? (
+            await streamClient().updateStream({
+              ...sent.changes,
+              streamId: stream.summary?.id ?? "",
+            })
+          ).stream
+        : (
+            await streamClient().createStream({
+              ...streamToCreate(sent.draft, zone),
+              channelId,
+              chat: sent.draft.chat,
+            })
+          ).stream,
+    onSuccess: (saved, sent) => {
       storeStream(queryClient, saved);
       toast.success(t(editing ? "form.saved" : "form.created"));
-      if (saved?.summary)
-        void navigate({
-          to: "/studio/live/$streamId",
-          params: { streamId: saved.summary.shortId },
-        });
+      if (editing && saved) {
+        const now = streamForm(saved, zone, { limited });
+        setBefore(now);
+        setDraft((current) => ({ ...current, ...carryStreamEdits(sent.draft, current, now) }));
+      }
+      setLeft(saved?.summary);
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
+    onError: (error) => {
+      toast.error(errorMessage(error, { namespace: "live" }));
+      // It went on air unseen: read again, the form lets go of the start and the rest can be saved.
+      if (stream?.summary && errorReason(error) === "STREAM_ALREADY_STARTED")
+        refreshStream(queryClient, stream.summary.id);
+    },
   });
 
   return (
@@ -227,7 +154,7 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (draft.title.trim()) save.mutate();
+        if (draft.title.trim() && !save.isPending) save.mutate({ draft, changes });
       }}
     >
       <Section title={t("form.about")}>
@@ -278,8 +205,8 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
               <span className="px-1 text-sm font-bold text-ink-soft">{t("form.thumbnail")}</span>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="relative block aspect-video w-40 overflow-hidden rounded-2xl border-2 border-line bg-surface-3">
-                  {draft.thumbnailPreview ? (
-                    <img src={draft.thumbnailPreview} alt="" className="size-full object-cover" />
+                  {thumbnail ? (
+                    <img src={thumbnail} alt="" className="size-full object-cover" />
                   ) : (
                     <span className="grid size-full place-items-center text-ink-faint">
                       <ImagePlus className="size-6" />
@@ -300,7 +227,7 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
                 >
                   {t("form.thumbnailChoose")}
                 </Button>
-                {draft.thumbnailPreview && (
+                {thumbnail && (
                   <Button
                     variant="ghost"
                     size="sm"

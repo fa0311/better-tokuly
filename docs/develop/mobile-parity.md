@@ -36,13 +36,13 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/comments` | `settings/comments`; a comment opens what it is on, not the thread at that comment (no thread of the app goes to one yet) | partial |
 | `/settings/deck` | — | web only |
 | `/settings/federation` | `settings/federation` | same |
-| `/settings/follows` | — | missing |
+| `/settings/follows` | `settings/follows` | same |
 | `/settings/import` | `settings/import` | same |
 | `/settings/licenses` | `licenses` | same |
 | `/settings/notes` | `settings/notes` | same |
 | `/settings/reactions` | `settings/reactions` | same |
 | `/notifications/settings` | `settings/notifications` | same |
-| `/quest/settings` | — | missing |
+| `/quest/settings` | `quest/settings` | same |
 | `/me` | the profile tab with the hub under it (the same sections and entries) | same |
 | `/activity` | `activity` (じぶん, ともだち, 通報履歴; delete, clear, the kinds others see), from the notes menu | same |
 | `/history` (calendar, visits, nights, stats) | `history` | partial |
@@ -127,9 +127,9 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording) | partial |
 | `/live/gifts` | `live/gifts` | same |
 | `/live/clips/new` (the clip editor) | `live/clips/new` | same |
-| `/studio/live/new` | `studio/live/new` | partial |
+| `/studio/live/new` | `studio/live/new` | same |
 | `/studio/live/$streamId` | `studio/live/[id]` | partial |
-| `/studio/live/$streamId/edit` | web screen | missing |
+| `/studio/live/$streamId/edit` | `studio/live/[id]/edit` | same |
 | `/studio/live`, `/studio/live/$streamId/analytics` | `studio/live/index`, `studio/live/[id]/analytics` | same |
 | `/studio/live/moderation`, `/studio/live/overlays` | web screen | missing |
 | `/spaces` | `spaces/index` | partial |
@@ -208,7 +208,7 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/places` (reactions and comments on a place) | `places`; neither is there (#1760) | partial |
 | `/spaces`, `/spaces/hangouts/$hangoutId` | see Live, rooms, hangouts; the gaps are in #1759 | partial |
 | `/stamps/$packId` (buying a paid pack), `/stamps/library` (favourites, ordering) | `stamps/[packId]`, `stamps/library`; none of the three (#1761) | partial |
-| `/quest/settings` | web screen | missing |
+| `/quest/settings` | `quest/settings` | same |
 | `/quest/showcase` | `quest/showcase` | same |
 | `/quest/xp` | `quest/xp` | same |
 | `/quest/u/$handle` | `quest/u/[handle]`, from the rankings and the profile | same |

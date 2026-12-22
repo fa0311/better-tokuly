@@ -48,10 +48,8 @@ export function useLiveRoom(stream: live.Stream): live.Raid | null {
         return;
       }
       if (frame.topic) return;
-      // Sent to this person alone: their standing in the chat, their own stream.
+      // Sent to this person alone: their standing in the chat (their own stream: `./background`).
       if (event.case === "chatRestrictionChanged") refreshStream(queryClient, streamId);
-      else if (event.case === "streamUpdated" && event.value.id === streamId)
-        liveChats.apply(queryClient, streamId, event);
     });
     const { release } = client.subscribe(topic, {
       // In effect (first, or back after a gap): what was read before may lack what was pushed in between.

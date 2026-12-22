@@ -11,6 +11,18 @@ export const FRIEND_PUSHES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The social pushes about follows: a request came or went, one was approved, those waiting at an
+ * unlock were, a new follower. After one `refreshFollows` reads the follows again.
+ */
+export const FOLLOW_PUSHES: ReadonlySet<string> = new Set([
+  "followRequestReceived",
+  "followRequestCancelledId",
+  "followRequestApproved",
+  "followRequestsApprovedCount",
+  "newFollower",
+]);
+
+/**
  * A friendship ended (either side unfriended or blocked, or an account was
  * deleted): the person leaves every loaded friends list at once, what was
  * loaded about their follows goes, and everything social is read again — a

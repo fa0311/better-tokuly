@@ -1,6 +1,6 @@
-import { create } from "@bufbuild/protobuf";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
+import { CHAT_AUDIENCES, defaultChatSettings, SLOW_MODES } from "@tokuly/core/live";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -12,22 +12,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { chatClient, patchStream } from "../api";
 
 const { ChatAudience, LinkPolicy } = live;
-
-/** Slow mode choices in seconds; `chatSettings.slow.<key>` names them. */
-export const SLOW_MODES = [
-  { seconds: 0, key: "off" },
-  { seconds: 5, key: "s5" },
-  { seconds: 10, key: "s10" },
-  { seconds: 30, key: "s30" },
-  { seconds: 60, key: "s60" },
-  { seconds: 300, key: "s300" },
-] as const;
-
-const AUDIENCES = [
-  { value: ChatAudience.EVERYONE, key: "everyone" },
-  { value: ChatAudience.MEMBERS, key: "members" },
-  { value: ChatAudience.SUBSCRIBERS, key: "subscribers" },
-] as const;
 
 /** The chat rules as a form: on or off, who writes, slow mode, links, stamps. */
 export function ChatSettingsFields({
@@ -52,7 +36,7 @@ export function ChatSettingsFields({
         label={t("chatSettings.audience")}
         value={String(value.audience || ChatAudience.EVERYONE)}
         onChange={(next) => set({ audience: Number(next) as live.ChatAudience })}
-        options={AUDIENCES.map((audience) => ({
+        options={CHAT_AUDIENCES.map((audience) => ({
           value: String(audience.value),
           label: t(`chatSettings.audiences.${audience.key}`),
           hint: t(`chatSettings.audiences.${audience.key}Hint`),
@@ -91,16 +75,6 @@ export function ChatSettingsFields({
       />
     </div>
   );
-}
-
-/** The defaults a new stream's chat starts with. */
-export function defaultChatSettings(): live.ChatSettings {
-  return create(live.ChatSettingsSchema, {
-    enabled: true,
-    audience: ChatAudience.EVERYONE,
-    linkPolicy: LinkPolicy.ALLOW,
-    stampsEnabled: true,
-  });
 }
 
 /** Changes the chat rules of a stream that is running. The streamer's alone. */

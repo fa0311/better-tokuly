@@ -63,10 +63,12 @@ describe("the features on the seams", () => {
       ["about", "privacy-policy"],
       ["about", "rules"],
       ["about", "licenses"],
+      ["privacy", "follows"],
       ["privacy", "notes-mutes"],
       ["privacy", "comments"],
       ["appearance", "reactions"],
       ["features", "chat-ai"],
+      ["features", "quest"],
     ]);
     // Every group has a row, natively or on the web.
     expect(new Set(SETTINGS_ROWS.map((row) => row.group))).toEqual(
@@ -189,6 +191,7 @@ describe("the features on the seams", () => {
       "quest/badges/index",
       "quest/index",
       "quest/ranking",
+      "quest/settings",
       "quest/showcase",
       "quest/streaks",
       "quest/u/[handle]",
@@ -224,6 +227,7 @@ describe("the features on the seams", () => {
       "settings/data",
       "settings/device-login",
       "settings/federation",
+      "settings/follows",
       "settings/import",
       "settings/index",
       "settings/muted-users",
@@ -269,6 +273,7 @@ describe("the features on the seams", () => {
       "studio/channels/new",
       "studio/index",
       "studio/live/[id]/analytics",
+      "studio/live/[id]/edit",
       "studio/live/[id]/index",
       "studio/live/index",
       "studio/live/new",

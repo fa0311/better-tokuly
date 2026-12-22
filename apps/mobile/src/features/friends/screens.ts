@@ -5,6 +5,7 @@ export default [
   { name: "friends/index" },
   // Titled by the screen.
   { name: "friends/follow-requests", options: () => ({ title: "" }) },
+  { name: "settings/follows", options: () => ({ title: i18n.t("follows:settings.title") }) },
   {
     name: "add-friend",
     options: () => ({ title: i18n.t("mobile:friends.addTitle"), presentation: "modal" }),

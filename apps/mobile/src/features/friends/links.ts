@@ -9,6 +9,7 @@ export default [
   { path: /^\/invite\/([^/]+)$/, screen: (match) => `/invite/${match[1]}` },
   { path: /^\/circles\/?$/, screen: () => "/circles" },
   { path: /^\/circles\/([^/]+)\/?$/, screen: (match) => `/circles/${match[1]}` },
+  { path: /^\/settings\/follows$/, screen: () => "/settings/follows" },
   { path: /^\/friends\/follow-requests\/?$/, screen: () => "/friends/follow-requests" },
   { path: /^\/friends(\/.*)?$/, screen: () => "/friends" },
 ] satisfies LinkTarget[];
