@@ -11,10 +11,14 @@ export { playbackSourceKey, SHORT_DAILY_METRICS, type ShortDailyMetric } from ".
 export { forgetShorts, patchShortEverywhere, patchViewer, removeShortEverywhere } from "./cache";
 export {
   type CreateSearch,
+  carryShortEdits,
   circleOf,
   DEFAULT_SETTINGS,
+  type ShortForm,
   type ShortSettings,
   type SoundChoice,
+  shortForm,
+  shortFormChanges,
   soundInput,
   VISIBILITIES,
   validateCreateSearch,

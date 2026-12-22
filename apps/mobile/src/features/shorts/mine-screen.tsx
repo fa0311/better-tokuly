@@ -2,13 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { AssetFailedError } from "@tokuly/core/errors";
-import {
-  MAX_SECONDS,
-  patchShortEverywhere,
-  removeShortEverywhere,
-  shortKeys,
-  visibilityKey,
-} from "@tokuly/core/shorts";
+import { MAX_SECONDS, patchShortEverywhere, shortKeys, visibilityKey } from "@tokuly/core/shorts";
 import { router } from "expo-router";
 import {
   ChartNoAxesColumn,
@@ -25,7 +19,6 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
-import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -39,6 +32,7 @@ import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { ShortCover } from "./cover";
 import { useMyShorts } from "./data";
+import { useDeleteShort } from "./delete-short";
 import { watch } from "./grid";
 
 const { ShortStatus } = shorts;
@@ -65,10 +59,13 @@ export function MyShortsScreen() {
   const list = useMyShorts(channelId, status, !channelsQuery.isPending);
   const items = list.data?.pages.flatMap((page) => page.shorts) ?? [];
   const [menuFor, setMenuFor] = useState<shorts.Short | null>(null);
-  const actions = useShortActions();
+  const pin = usePin();
+  const askDelete = useDeleteShort();
   const everything = status === ShortStatus.UNSPECIFIED;
 
+  const edit = (short: shorts.Short) => router.push(`/shorts/studio/${short.shortId}`);
   const menu = (short: shorts.Short): SheetAction[] => [
+    { key: "edit", label: t("studio.edit"), onPress: () => edit(short) },
     ...(short.status === ShortStatus.PUBLISHED
       ? [
           {
@@ -84,7 +81,7 @@ export function MyShortsScreen() {
           {
             key: "pin",
             label: t(short.pinned ? "studio.unpin" : "studio.pin"),
-            onPress: () => actions.pin.mutate(short),
+            onPress: () => pin.mutate(short),
           },
         ]
       : []),
@@ -92,7 +89,7 @@ export function MyShortsScreen() {
       key: "delete",
       label: t("studio.delete"),
       destructive: true,
-      onPress: () => actions.askDelete(short),
+      onPress: () => askDelete(short),
     },
   ];
 
@@ -142,15 +139,7 @@ export function MyShortsScreen() {
           </View>
         }
         renderItem={({ item }) => (
-          <ShortRow
-            short={item}
-            onPress={() =>
-              item.status === ShortStatus.PUBLISHED
-                ? watch({ kind: "user", key: myId }, item)
-                : setMenuFor(item)
-            }
-            onMenu={() => setMenuFor(item)}
-          />
+          <ShortRow short={item} onPress={() => edit(item)} onMenu={() => setMenuFor(item)} />
         )}
         ListEmptyComponent={
           list.isPending ? (
@@ -198,11 +187,11 @@ function Analytics() {
   );
 }
 
-/** Pinning a short to its channel, and deleting it (asked first). */
-function useShortActions() {
+/** Pinning a short to its channel, and taking it off. */
+function usePin() {
   const { t } = useTranslation("shorts");
   const queryClient = useQueryClient();
-  const pin = useMutation({
+  return useMutation({
     mutationFn: (short: shorts.Short) =>
       asAccount(async ({ api }): Promise<{ short?: shorts.Short }> => {
         const service = api.service(shorts.ShortService);
@@ -219,26 +208,6 @@ function useShortActions() {
     },
     onError: say,
   });
-  const askDelete = (short: shorts.Short) =>
-    void confirm({
-      title: t("studio.deleteTitle"),
-      description: t("studio.deleteBody"),
-      confirmLabel: t("studio.delete"),
-      danger: true,
-      onConfirm: async () => {
-        try {
-          const answer = await asAccount(({ api }) =>
-            api.service(shorts.ShortService).deleteShort({ shortId: short.id }),
-          );
-          if (!answer) return;
-          removeShortEverywhere(queryClient, short.id);
-          toast.success(t("studio.deleted"));
-        } catch (error) {
-          say(error);
-        }
-      },
-    });
-  return { pin, askDelete };
 }
 
 function ShortRow({

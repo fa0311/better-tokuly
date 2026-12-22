@@ -124,6 +124,9 @@ export function useShort(shortId: string | undefined) {
     queryFn: async () => (await shortClient().getShort({ shortId: shortId ?? "" })).short!,
     enabled: Boolean(shortId),
     retry: false,
+    // One's own, still being processed or with a new cover on its way, is looked at again.
+    refetchInterval: ({ state: { data } }) =>
+      data?.status === shorts.ShortStatus.PROCESSING || data?.studio?.coverPending ? 5_000 : false,
   });
 }
 
