@@ -1,16 +1,19 @@
 import type { video } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
 
 /** Switches the studio between the person's channels. Renders nothing for a single channel. */
 export function ChannelPicker({
   channels,
   selectedId,
+  allLabel,
   onSelect,
 }: {
   channels: video.Channel[];
   selectedId: string | undefined;
+  /** Offers every channel at once too, under this name, as the empty ID. */
+  allLabel?: string;
   onSelect(channelId: string): void;
 }) {
   const { t } = useTranslation("video");
@@ -23,6 +26,19 @@ export function ChannelPicker({
       contentContainerClassName="gap-2 px-4"
       className="grow-0"
     >
+      {allLabel && (
+        <Pressable
+          testID="studio-channel-all"
+          accessibilityRole="radio"
+          accessibilityState={{ checked: selectedId === "" }}
+          onPress={() => onSelect("")}
+          className={`h-11 justify-center rounded-full border-2 bg-surface px-4 ${selectedId === "" ? "border-ink" : "border-line"}`}
+        >
+          <Text className={`text-sm font-bold ${selectedId === "" ? "text-ink" : "text-ink-soft"}`}>
+            {allLabel}
+          </Text>
+        </Pressable>
+      )}
       {channels.map((channel) => {
         const summary = channel.summary;
         if (!summary) return null;

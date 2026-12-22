@@ -1,19 +1,19 @@
 import { type quest, toMillis } from "@tokuly/api";
-import { levelFraction, xpToNextLevel } from "@tokuly/core/quest";
+import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
 import { formatCoins } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import {
   Award,
+  ChevronRight,
   Flame,
   Gift,
-  ListChecks,
   Settings2,
   Shuffle,
   Sparkles,
   Trophy,
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
@@ -23,12 +23,10 @@ import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaim, useReroll } from "./actions";
 import { useCoins, useLocalized, useMissions, useProgress } from "./data";
 import { MissionCard } from "./mission-card";
-import { ProgressBar, RewardLine, TitlePill, useRemainingText } from "./parts";
+import { ProgressBar, RewardLine, SectionTitle, TitlePill, useRemainingText } from "./parts";
 
 /** The rest of the quest area, on the web for now. */
 const WEB_PAGES = [
-  { key: "xp", label: "xpGuide.title", path: "/quest/xp", Icon: ListChecks },
-  { key: "showcase", label: "showcase.title", path: "/quest/showcase", Icon: Sparkles },
   { key: "settings", label: "settings.title", path: "/quest/settings", Icon: Settings2 },
 ] as const;
 
@@ -45,6 +43,7 @@ export function QuestScreen() {
     <Page testID="quest-screen">
       <LevelCard />
       <Missions />
+      <TodaySources />
       <Section>
         <Row
           testID="quest-badges"
@@ -56,6 +55,12 @@ export function QuestScreen() {
               : undefined
           }
           onPress={() => router.push("/quest/badges")}
+        />
+        <Row
+          testID="quest-showcase"
+          icon={<Sparkles size={20} color={colors.ink} />}
+          label={t("quest:showcase.title")}
+          onPress={() => router.push("/quest/showcase")}
         />
         <Row
           testID="quest-streaks"
@@ -151,6 +156,11 @@ function LevelCard() {
         <Stat divided label={t("home.badges")} value={progress.badgeCount.toLocaleString()} />
         <Stat
           divided
+          label={t("home.activeDays")}
+          value={t("home.days", { count: progress.activeDays })}
+        />
+        <Stat
+          divided
           testID="quest-coins"
           label={t("mobile:quest.coins")}
           value={coins.data === undefined ? "…" : `🪙 ${formatCoins(coins.data)}`}
@@ -178,6 +188,79 @@ function Stat({
         {value}
       </Text>
       <Text className="text-xs font-bold text-ink-faint">{label}</Text>
+    </View>
+  );
+}
+
+/** What gave XP today, source by source, with how much each may still give. */
+function TodaySources() {
+  const { t } = useTranslation("quest");
+  const { colors } = useTheme();
+  const text = useLocalized();
+  const { data: progress } = useProgress();
+  if (!progress || progress.sources.length === 0) return null;
+  // What earned something comes first.
+  const sources = [...progress.sources].sort(
+    (a, b) => Number(b.xpToday > 0) - Number(a.xpToday > 0),
+  );
+  return (
+    <View testID="quest-sources" className="gap-3">
+      <SectionTitle
+        title={t("sources.title")}
+        aside={
+          <Pressable
+            testID="quest-xp"
+            accessibilityRole="link"
+            hitSlop={8}
+            onPress={() => router.push("/quest/xp")}
+            className="flex-row items-center"
+          >
+            <Text className="text-sm font-black text-brand">{t("sources.howTo")}</Text>
+            <ChevronRight size={16} color={colors.brand} />
+          </Pressable>
+        }
+      />
+      <Card className="gap-3 p-4">
+        {sources.map(({ source, xpToday, capped }) => {
+          if (!source) return null;
+          const name = text(source.name);
+          const cap = source.dailyCap;
+          return (
+            <View key={source.key} className="gap-1">
+              <View className="flex-row items-center gap-2">
+                <Text className="text-sm">{source.emoji}</Text>
+                <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-bold text-ink">
+                  {name}
+                </Text>
+                {capped && (
+                  <View className="rounded-full bg-lime px-1.5 py-0.5">
+                    <Text className="text-[10px] font-black" style={{ color: INK_ON_BRIGHT }}>
+                      {t("sources.capped")}
+                    </Text>
+                  </View>
+                )}
+                <Text
+                  className={`text-sm font-bold ${xpToday > 0 ? "text-ink" : "text-ink-faint"}`}
+                >
+                  {cap > 0
+                    ? t("sources.ofCap", { xp: xpToday, cap })
+                    : t("xp.amount", { xp: xpToday })}
+                </Text>
+              </View>
+              {cap > 0 && (
+                <View className="flex-row">
+                  <ProgressBar
+                    thin
+                    value={fraction(xpToday, cap)}
+                    label={t("sources.bar", { name })}
+                    tone={capped ? "lime" : "brand"}
+                  />
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </Card>
     </View>
   );
 }

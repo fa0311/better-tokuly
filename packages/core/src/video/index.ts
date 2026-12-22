@@ -11,6 +11,12 @@
  */
 
 export {
+  ANALYTICS_RANGES,
+  type AnalyticsRange,
+  formatWatchTime,
+  trafficSourceKey,
+} from "./analytics";
+export {
   applyVideoEvent,
   patchVideoEverywhere,
   rateVideo,

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { withChallenge } from "@tokuly/core/session/challenge";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -11,41 +11,8 @@ import { startFirstRun } from "#/features/settings/first-run";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { clientInfo } from "#/platform/device";
+import { useHandleCheck } from "./handle-check";
 import { enterAccount } from "./session";
-
-type HandleState =
-  { status: "idle" | "checking" | "available" } | { status: "unavailable"; reason: string };
-
-/** Checks handle availability a moment after typing stops. */
-function useHandleCheck(handle: string): HandleState {
-  const [state, setState] = useState<HandleState>({ status: "idle" });
-  useEffect(() => {
-    if (handle.length < 3) {
-      setState({ status: "idle" });
-      return;
-    }
-    setState({ status: "checking" });
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      try {
-        const result = await authClient().checkHandle({ handle });
-        if (cancelled) return;
-        setState(
-          result.available
-            ? { status: "available" }
-            : { status: "unavailable", reason: result.reason },
-        );
-      } catch {
-        if (!cancelled) setState({ status: "idle" });
-      }
-    }, 350);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [handle]);
-  return state;
-}
 
 const EMPTY = { displayName: "", handle: "", email: "", password: "", birthdate: "" };
 

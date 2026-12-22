@@ -4,6 +4,8 @@ import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
+import { nameOf } from "#/components/identity";
+import { ProfileLink } from "#/components/profile";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
@@ -15,7 +17,7 @@ import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
  * invites them to fill it; someone who keeps their progress to themselves
  * shows nothing but the streak.
  */
-function QuestCard({ profile, isSelf }: ProfileSectionProps) {
+function QuestCard({ profile, user, isSelf }: ProfileSectionProps) {
   const { t, i18n } = useTranslation("quest");
   const { colors } = useTheme();
   const badgeName = useBadgeName();
@@ -26,8 +28,19 @@ function QuestCard({ profile, isSelf }: ProfileSectionProps) {
   const showcase = read.shown && (read.showcase.length > 0 || isSelf);
   const pills = (
     <View className="flex-row flex-wrap items-center gap-2">
-      {read.level > 0 && <LevelPill level={read.level} />}
-      {title ? <TitlePill title={title} /> : null}
+      {(read.level > 0 || title) && (
+        <Pressable
+          testID="quest-profile-open"
+          accessibilityRole="link"
+          accessibilityLabel={t("profile.open", { name: nameOf({ user }) })}
+          hitSlop={8}
+          onPress={() => router.push(`/quest/u/${user.handle}`)}
+          className="flex-row items-center gap-2"
+        >
+          {read.level > 0 && <LevelPill level={read.level} />}
+          {title ? <TitlePill title={title} /> : null}
+        </Pressable>
+      )}
       {streak && (
         <View className="rounded-full bg-surface-2 px-2.5 py-0.5">
           <Text className="text-xs font-black text-ink">
@@ -55,16 +68,16 @@ function QuestCard({ profile, isSelf }: ProfileSectionProps) {
           <Pressable
             testID="quest-profile-badges"
             accessibilityRole="button"
-            onPress={() => router.push("/quest/badges")}
+            onPress={() => router.push(isSelf ? "/quest/showcase" : `/quest/u/${user.handle}`)}
             className="flex-row items-center justify-between"
           >
             <Text className="font-black text-ink">{t("profile.showcase")}</Text>
-            {isSelf && (
-              <View className="flex-row items-center">
-                <Text className="text-sm font-black text-brand">{t("profile.edit")}</Text>
-                <ChevronRight size={16} color={colors.brand} />
-              </View>
-            )}
+            <View className="flex-row items-center">
+              <Text className="text-sm font-black text-brand">
+                {isSelf ? t("profile.edit") : t("profile.more")}
+              </Text>
+              <ChevronRight size={16} color={colors.brand} />
+            </View>
           </Pressable>
           {read.showcase.length === 0 ? (
             <Text className="text-sm font-bold text-ink-soft">{t("profile.showcaseEmpty")}</Text>
@@ -93,7 +106,22 @@ function QuestCard({ profile, isSelf }: ProfileSectionProps) {
   );
 }
 
+/** The person's quest page, among the profile's links, once they show their quest. */
+function QuestLink({ profile, user }: ProfileSectionProps) {
+  const { t } = useTranslation("quest");
+  if (!profileQuest(profile).shown) return null;
+  return (
+    <ProfileLink
+      testID="profile-link-quest"
+      emoji="🏅"
+      label={t("profile.link")}
+      onPress={() => router.push(`/quest/u/${user.handle}`)}
+    />
+  );
+}
+
 /** Under the numbers of a profile: the person's level, title, streak and showcase. */
 export default [
   { id: "quest", slot: "card", order: 5, Component: QuestCard },
+  { id: "quest-link", slot: "link", order: 20, Component: QuestLink },
 ] satisfies ProfileSection[];
