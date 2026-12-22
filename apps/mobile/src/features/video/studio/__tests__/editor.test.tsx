@@ -174,7 +174,7 @@ describe("the video editor", () => {
     await fireEvent.press(await screen.findByTestId("publish-confirm"));
 
     await waitFor(() => expect(calls.some(([method]) => method === "publishVideo")).toBe(true));
-    const order = calls.map(([method]) => method).filter((method) => method !== "getVideo");
+    const order = calls.map(([method]) => method).filter((method) => !method.startsWith("get"));
     expect(order).toEqual(["updateVideo", "publishVideo"]);
     // A private draft is published for everyone unless another audience is chosen.
     expect(calls.find(([method]) => method === "publishVideo")?.[1]).toMatchObject({

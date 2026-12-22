@@ -12,10 +12,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { StatTile, StatTiles } from "#/components/charts";
 import { confirm } from "#/components/confirm";
-import { EmptyState, Section, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
-import { hrefOf } from "#/features/navigation/destinations";
 import { asAccount } from "#/features/session/as-account";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
@@ -40,6 +39,17 @@ export function ControlRoomScreen({ streamId }: { streamId: string }) {
     return (
       <SafeAreaView className="flex-1 justify-center bg-bg">
         <Spinner />
+      </SafeAreaView>
+    );
+  if (query.isLoadingError)
+    return (
+      <SafeAreaView className="flex-1 justify-center bg-bg">
+        <LoadFailed
+          testID="control-error"
+          error={query.error}
+          namespace="live"
+          retry={() => void query.refetch()}
+        />
       </SafeAreaView>
     );
   if (!query.data?.viewer?.isOwner)
@@ -263,7 +273,7 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
               testID="control-edit"
               variant="secondary"
               icon={<Pencil size={16} color={colors.ink} />}
-              onPress={() => router.push(hrefOf(`/studio/live/${summary.shortId}/edit`) as never)}
+              onPress={() => router.push(`/studio/live/${summary.shortId}/edit` as never)}
             >
               {t("control.edit")}
             </Button>

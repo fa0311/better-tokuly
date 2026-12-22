@@ -130,6 +130,25 @@ export function storeStream(queryClient: QueryClient, stream: live.Stream | unde
   void queryClient.invalidateQueries({ queryKey: liveKeys.lists });
 }
 
+/**
+ * A stream changed (`stream_updated`): its page shows the pushed card at once and is read again,
+ * since playback URLs, the archive and what the viewer may do come with the full page only. The
+ * card is the one every viewer gets, where a circle reads as followers: the owner's page keeps
+ * the audience it has until the read answers, so no form of theirs opens with the wrong one.
+ */
+export function pushedStream(queryClient: QueryClient, summary: live.StreamSummary): void {
+  patchStream(queryClient, summary.id, (stream) => ({
+    ...stream,
+    summary:
+      stream.viewer?.isOwner && stream.summary
+        ? { ...summary, visibility: stream.summary.visibility }
+        : summary,
+  }));
+  refreshStream(queryClient, summary.id);
+  // A list being read may have been answered before the change: it is read again, not joined.
+  void reread(queryClient, [liveKeys.lists]);
+}
+
 /** Reads a stream's page again, under whichever ID it was opened with; a read in flight is replaced. */
 export function refreshStream(queryClient: QueryClient, streamId: string): void {
   const keys = queryClient
@@ -204,11 +223,7 @@ export class LiveChats {
     };
     switch (event.case) {
       case "streamUpdated": {
-        const summary = event.value;
-        patchStream(queryClient, streamId, (stream) => ({ ...stream, summary }));
-        // Playback URLs, the archive and what the viewer may do come with the full page.
-        refreshStream(queryClient, summary.id);
-        void queryClient.invalidateQueries({ queryKey: liveKeys.lists });
+        pushedStream(queryClient, event.value);
         break;
       }
       case "stats": {
