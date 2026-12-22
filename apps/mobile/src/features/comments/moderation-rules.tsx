@@ -69,7 +69,7 @@ export function Rules() {
       return;
     }
     // What was typed stays in the field when it could not be saved.
-    save.mutate({ blockedWords: [...blockedWords, ...words] }, { onSuccess: () => setDraft("") });
+    save.change({ blockedWords: [...blockedWords, ...words] }, () => setDraft(""));
   };
 
   return (
@@ -80,14 +80,14 @@ export function Rules() {
           label={t("rules.holdAll")}
           hint={t("rules.holdAllHint")}
           value={holdAll}
-          onChange={(value) => save.mutate({ holdAll: value })}
+          onChange={(value) => save.change({ holdAll: value })}
         />
         <SwitchRow
           testID="comment-rules-hold-links"
           label={t("rules.holdLinks")}
           hint={t("rules.holdLinksHint")}
           value={holdLinks}
-          onChange={(value) => save.mutate({ holdLinks: value })}
+          onChange={(value) => save.change({ holdLinks: value })}
         />
       </Section>
       <Section title={t("rules.wordsTitle")} lead={t("rules.wordsLead")}>
@@ -130,7 +130,7 @@ export function Rules() {
                   accessibilityLabel={t("rules.removeWord", { word })}
                   disabled={save.isPending}
                   onPress={() =>
-                    save.mutate({ blockedWords: blockedWords.filter((known) => known !== word) })
+                    save.change({ blockedWords: blockedWords.filter((known) => known !== word) })
                   }
                   className="size-11 items-center justify-center"
                 >

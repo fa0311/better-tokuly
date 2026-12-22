@@ -19,6 +19,8 @@ const { CommentStatus, HoldReason } = engagement;
 function server() {
   const state = {
     refuse: false,
+    /** An answer that takes its time. */
+    wait: undefined as Promise<void> | undefined,
     blocked: false,
     comments: [
       create(engagement.CommentSchema, {
@@ -73,6 +75,7 @@ function server() {
       guard();
       state.rules = create(engagement.ModerationSettingsSchema, settings);
       state.saves.push(state.rules);
+      await state.wait;
       return { settings: state.rules };
     },
   };
@@ -168,6 +171,23 @@ describe("the comment rules", () => {
     await fireEvent(screen.getByTestId("comment-rules-hold-links"), "valueChange", true);
     await waitFor(() => expect(state.saves).toHaveLength(2));
     expect(state.rules).toMatchObject({ holdAll: true, holdLinks: true });
+  });
+
+  it("do not go to the account that took over while they waited their turn", async () => {
+    const state = server();
+    let answer = () => {};
+    state.wait = new Promise((resolve) => {
+      answer = () => resolve();
+    });
+    await open(<Rules />);
+    await fireEvent(await screen.findByTestId("comment-rules-hold-all"), "valueChange", true);
+    await fireEvent(screen.getByTestId("comment-rules-hold-links"), "valueChange", true);
+    useSessionStore.setState({
+      state: { status: "signedIn", sessionId: "s2", me: { user: { id: "u9" } } } as never,
+    });
+    await act(async () => answer());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(state.saves).toHaveLength(1);
   });
 
   it("put a switch back when it could not be saved, and keep the words typed", async () => {

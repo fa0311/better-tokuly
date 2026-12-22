@@ -10,7 +10,7 @@ import { create, engagement } from "@tokuly/api";
 import { journal, nextCursor, pushTo } from "@tokuly/core/query";
 import { nameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
-import type { Account } from "#/features/session/account";
+import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
@@ -144,8 +144,8 @@ export function useDecision() {
     }) => {
       const done = await asAccount((account) => decide(account, decision, comment.id));
       if (!done) return;
-      await queryClient.invalidateQueries({ queryKey: ALL });
       toast.success(i18n.t(DONE[decision], { name: nameOf(comment) }));
+      await queryClient.invalidateQueries({ queryKey: ALL });
     },
     onError: showCommentError,
   });
@@ -194,35 +194,42 @@ export function useModerationRules() {
 /**
  * Changes the rules. They are saved whole, so the changes go out one after another (`scope`),
  * each made from what the one before it left; the screen shows a change at once, and what the
- * server has when it refuses.
+ * server has when it refuses. One that waits its turn belongs to the account that made it: once
+ * another one took over it is not sent, or its rules would replace that account's.
  */
 export function useChangeRules() {
   const queryClient = useQueryClient();
-  return useMutation({
+  const { mutate, isPending } = useMutation({
     scope: { id: "comment-rules" },
-    onMutate: async (patch: Partial<engagement.ModerationSettings>) => {
+    onMutate: async ({ patch }: RulesChange) => {
       await queryClient.cancelQueries({ queryKey: moderationKeys.rules });
       const before = queryClient.getQueryData<engagement.ModerationSettings>(moderationKeys.rules);
       if (before) queryClient.setQueryData(moderationKeys.rules, { ...before, ...patch });
       return { before };
     },
-    mutationFn: async (patch) => {
+    mutationFn: async ({ account, patch }) => {
       const now = queryClient.getQueryData<engagement.ModerationSettings>(moderationKeys.rules);
-      if (!now) return;
+      if (!now || !account || !isActive(account)) return;
       const settings = { ...now, ...patch };
-      return asAccount((account) =>
-        account.api
-          .service(engagement.CommentModerationService)
-          .updateModerationSettings({ settings }),
+      return asAccount(({ api }) =>
+        api.service(engagement.CommentModerationService).updateModerationSettings({ settings }),
       );
     },
     onSuccess: (saved) => {
       if (saved?.settings) queryClient.setQueryData(moderationKeys.rules, saved.settings);
     },
-    onError: (error, _patch, context) => {
+    onError: (error, _change, context) => {
       queryClient.setQueryData(moderationKeys.rules, context?.before);
       showCommentError(error);
       void queryClient.invalidateQueries({ queryKey: moderationKeys.rules });
     },
   });
+  return {
+    isPending,
+    change: (patch: RulesPatch, onSaved?: () => void) =>
+      mutate({ account: currentAccount(), patch }, { onSuccess: (saved) => saved && onSaved?.() }),
+  };
 }
+
+type RulesPatch = Partial<engagement.ModerationSettings>;
+type RulesChange = { account: Account | null; patch: RulesPatch };

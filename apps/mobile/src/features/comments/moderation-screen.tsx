@@ -288,9 +288,7 @@ function Received({ queue = false }: { queue?: boolean }) {
         description={
           asking?.decision === "block" ? t("confirm.blockBody") : deleteWarning(t, asking?.comment)
         }
-        confirmLabel={
-          asking?.decision === "block" ? t("friends:confirm.block.action") : t("actions.delete")
-        }
+        confirmLabel={asking?.decision === "block" ? t("actions.block") : t("actions.delete")}
         danger
         loading={decision.isPending}
         onConfirm={() =>
