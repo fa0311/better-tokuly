@@ -28,6 +28,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -87,6 +88,8 @@ export function MembersTab({ community: c }: { community: community.Community })
       <div className="mt-3 rounded-card bg-surface p-1.5">
         {members.isPending ? (
           <Skeleton className="h-14" />
+        ) : members.isError ? (
+          <LoadFailed error={members.error} retry={() => void members.refetch()} namespace={NS} />
         ) : members.items?.length === 0 ? (
           <EmptyState emoji="🔍" title={t("members.none")} />
         ) : (
