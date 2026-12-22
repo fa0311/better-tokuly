@@ -757,8 +757,25 @@ async fn clips_follow_their_source_and_belong_to_their_creator() {
     let created: CreateClipResponse =
         ctx.call(CLIPS, "CreateClip", Some(&bob), &cut(other.short_id.clone(), "消える", 0.0, 3.0)).await.unwrap();
     let doomed = created.clip.as_option().unwrap().id.clone();
-    ctx.deliver_event("video.video.deleted", None, serde_json::json!({ "video_id": other.id, "short_id": other.short_id, "channel_id": other.channel_id, "owner_id": alice.id, "visibility": 1, "origin": 1 })).await;
+    ctx.deliver_event("video.video.deleted", Some(alice.id), serde_json::json!({ "video_id": other.id, "short_id": other.short_id, "channel_id": other.channel_id, "owner_id": alice.id, "visibility": 1, "origin": 1 })).await;
     assert!(clips::find_ref(&ctx.app.core, &doomed).await.unwrap().is_none());
+
+    // What was posted from a clip goes by what its event says: who deleted
+    // it (or its video), whose upload it played, and whether a moderator did.
+    let last = video(&ctx, &alice, &channel, Visibility::VISIBILITY_PUBLIC).await;
+    let created: CreateClipResponse =
+        ctx.call(CLIPS, "CreateClip", Some(&bob), &cut(last.short_id.clone(), "通報", 0.0, 3.0)).await.unwrap();
+    let removed = created.clip.as_option().unwrap().id.clone();
+    let takedown = serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_CLIP as i32, "subject_id": removed });
+    ctx.deliver_event("admin.content.removed", None, takedown).await;
+    let events = ctx.app.events("live.clip.deleted").await;
+    for (clip_id, actor, taken_down) in
+        [(&clip.id, Some(alice.id), false), (&doomed, Some(alice.id), false), (&removed, None, true)]
+    {
+        let event = events.iter().find(|event| event.data["clip_id"] == **clip_id).unwrap();
+        assert_eq!((event.actor_id, event.data["taken_down"].as_bool()), (actor, Some(taken_down)));
+        assert_eq!(event.data["owner_id"], alice.id.to_string());
+    }
 }
 
 #[tokio::test]

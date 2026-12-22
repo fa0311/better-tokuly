@@ -4,7 +4,7 @@
 //! segments for a stream on air, from the video's processed renditions
 //! otherwise. The cut copies the stream when it starts on a keyframe and
 //! re-encodes when it does not. The result is stored as a media asset of
-//! the clip's creator; when the media domain has processed it
+//! the owner of the channel it was cut from; when the media domain has processed it
 //! (`media.asset.ready`) the clip is READY.
 //!
 //! A clip has no visibility of its own: whoever may watch its source may
@@ -66,9 +66,10 @@ const CUT_TIMEOUT: Duration = Duration::from_secs(600);
 pub struct ClipRow {
     pub id: Uuid,
     pub short_id: String,
-    /// Who cut it (and owns its upload).
+    /// Who cut it.
     pub creator_id: Uuid,
-    /// The channel it was cut from, and that channel's owner.
+    /// The channel it was cut from, and that channel's owner (whose upload
+    /// `asset_id` is).
     pub channel_id: Uuid,
     pub owner_id: Uuid,
     /// The source: a stream, a video, or both once a stream has its archive.
@@ -128,7 +129,7 @@ impl ClipRow {
         self.thumbnail().map(|image| image.url).filter(|url| !url.is_empty())
     }
 
-    fn event(&self) -> ClipEvent {
+    fn event(&self, taken_down: bool) -> ClipEvent {
         ClipEvent {
             clip_id: self.id,
             short_id: self.short_id.clone(),
@@ -138,6 +139,7 @@ impl ClipRow {
             video_id: self.video_id,
             asset_id: self.asset_id,
             owner_id: Some(self.owner_id),
+            taken_down,
         }
     }
 }
@@ -486,7 +488,7 @@ pub async fn delete_in(
     assets::detach_holder(&mut **tx, &holder(clip.id)).await?;
     sqlx::query("DELETE FROM live_clips WHERE id = $1").bind(clip.id).execute(&mut **tx).await?;
     outbound::unindex(&mut **tx, "clip", clip.id).await?;
-    core_events::emit(&mut **tx, CLIP_DELETED, actor, &clip.event()).await?;
+    core_events::emit(&mut **tx, CLIP_DELETED, actor, &clip.event(force)).await?;
     outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_CLIP, clip.id).await?;
     Ok(clip
         .asset_id
@@ -725,8 +727,8 @@ impl Live {
         }
     }
 
-    /// Cuts the clip and stores it as an asset of its creator. Returns the
-    /// asset's ID.
+    /// Cuts the clip and stores it as an asset of the channel's owner.
+    /// Returns the asset's ID.
     async fn produce_clip(&self, clip: &ClipRow) -> AppResult<Uuid> {
         let core = &self.core;
         let work = tempfile::tempdir()
@@ -813,7 +815,7 @@ impl Live {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(ready) = ready else { return Ok(()) };
-        core_events::emit(&mut *tx, CLIP_READY, Some(ready.creator_id), &ready.event()).await?;
+        core_events::emit(&mut *tx, CLIP_READY, Some(ready.creator_id), &ready.event(false)).await?;
         search::sync_clip(&mut tx, &ready, public).await?;
         tx.commit().await?;
         self.push_clip(&ready).await;

@@ -189,12 +189,14 @@ pub const JOB_REINDEX: &str = "shorts.reindex";
 /// Our view of `live.clip.deleted`: a clip is gone.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ClipDeleted {
-    pub clip_id: Uuid,
-    /// The media the clip played.
+    /// The media the clip played (`None`: it was never cut).
     #[serde(default)]
     pub asset_id: Option<Uuid>,
     /// Whose upload that is (the owner of the channel the clip was cut
     /// from); absent in events from before the field.
     #[serde(default)]
     pub owner_id: Option<Uuid>,
+    /// A moderator took the clip down, and the media with it.
+    #[serde(default)]
+    pub taken_down: bool,
 }

@@ -139,6 +139,10 @@ pub struct ClipEvent {
     /// Absent in events from before the field.
     #[serde(default)]
     pub owner_id: Option<Uuid>,
+    /// `live.clip.deleted`: a moderator took the clip down, and its upload
+    /// goes whatever else holds it.
+    #[serde(default)]
+    pub taken_down: bool,
 }
 
 /// Payload of `social.user.blocked`.

@@ -194,8 +194,9 @@ Emitted:
   stream (a Valkey marker). Only while impression earnings are on (`core.view_events`); guest and streamer
   heartbeats have no event, and a failed emit never fails the heartbeat.
 - `live.gift.sent` — a gift settled (once per gift). Actor: the sender.
-- `live.clip.ready` / `live.clip.deleted` (carries `asset_id` and `owner_id`, whose upload it is: shorts posted from
-  the clip go with it and release the media).
+- `live.clip.ready` / `live.clip.deleted` (carries `asset_id`, `owner_id`, whose upload it is, and `taken_down` when a
+  moderator removed the clip, media included: the short posted from the clip goes with it and releases the media).
+  Actor: who deleted the clip, or its video, stream or channel; none for a takedown or an erased account.
 - `subject.deleted` — shared event ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md)):
   `SUBJECT_TYPE_LIVE_STREAM` when a deleted stream is erased (not at `live.stream.deleted`, since a deleted stream and
   the comments on it stay reportable while kept), `SUBJECT_TYPE_CLIP` with `live.clip.deleted`,

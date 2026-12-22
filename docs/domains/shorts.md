@@ -30,7 +30,8 @@ Vertical videos on the channels of [video](video.md).
 - A clip cut from someone else's stream or video is offered as a short source
   only while everyone may watch that source, so a friends-only clip cannot
   leave its audience; the owner of the source channel is not held to that.
-- A short posted from a clip (it plays the clip's media) has no age restriction of its own and follows the clip at
+- A short posted from a clip (it plays the clip's media, also when the owner of the channel cut it from their own
+  channel: media the server made is never someone's own upload) has no age restriction of its own and follows the clip at
   every read: while the clip's video is age-restricted, a guest or an account under 18 does not get the short
   (left out of every feed, grid and list and as a remix's original, `SHORT_NOT_FOUND` by link), and its owner, if one
   of them, keeps it without `playback` and `studio.asset_id`. What stays, as for the clip and the video themselves, is
@@ -41,13 +42,14 @@ Vertical videos on the channels of [video](video.md).
 - A short posted from a clip goes with the clip (`live.clip.deleted`: deleted by its creator or by the owner of the
   channel it was cut from, or with its video, stream, channel or account): once the clip is gone nothing can say
   who may watch that footage. As when the owner deletes, a short that was reported or told someone of a mention is
-  withdrawn instead. The clip's media is removed once nothing holds it. The owner of the short is told
-  (`shorts.source_deleted`) unless they deleted the clip themselves, and the web and the app say so before a clip or
+  withdrawn instead. After a takedown of the clip it is deleted all the same, with the reason `asset_deleted`: the
+  media goes whatever holds it. The clip's media is removed once nothing holds it. The owner of the short is told
+  (`shorts.source_deleted`) unless they deleted the clip, or its video, stream or channel, themselves, and the web and the app say so before a clip or
   a video is deleted. Between the clip's deletion and the event, and for a short whose clip went before this rule,
   the short is withheld from everyone and its owner keeps it without `playback` (a clip that is gone withholds).
 - **Deleting.** `DeleteShort` removes the row, counts, search document, saves,
-  statistics and the upload (unless something else holds it; clip media is
-  never deleted). A short that has been reported, or that notified someone of
+  statistics and the upload (unless something else holds it; a clip's media
+  stays while the clip does). A short that has been reported, or that notified someone of
   a mention, is *withdrawn* instead (`SHORT_STATUS_WITHDRAWN`): gone for
   everyone including its owner, `shorts.short.deleted` emitted, but row and
   media kept so moderators (never for their own shorts) can still open it and
@@ -122,7 +124,8 @@ Emitted:
   Only while impression earnings are on (`core.view_events`) and for a verified
   owner; anonymous and owner views have no event.
 - `shorts.short.deleted` — a short is gone for everyone; `reason` is `owner`,
-  `channel_deleted`, `account_deleted`, `moderation` or `asset_deleted`.
+  `channel_deleted`, `account_deleted`, `moderation`, `asset_deleted` or
+  `source_deleted` (with the clip it was posted from).
   Emitted once, also for a short that is only withdrawn.
 - `subject.deleted` — a short's row was deleted. A withdrawn short is
   announced only when the retention purge removes it.
@@ -157,8 +160,8 @@ event, or one about a row that is gone):
   time wins); a new like counts towards ranking once per account and week.
 - `engagement.comment.published` — counts towards ranking once per commenter
   and week, never the owner.
-- `live.clip.deleted` — the shorts that play the clip's media go with it (reported or mention-telling ones are
-  withdrawn); the owner is told unless they are the event's actor.
+- `live.clip.deleted` — the short that plays the clip's media goes with it (a reported or mention-telling one is
+  withdrawn, unless the clip was taken down); the owner is told unless they are the event's actor.
 - `engagement.report.created` — marks the short reported: the owner can no
   longer delete it out of moderators' reach.
 - `search.reindex.requested` — kind `short` or `hashtag` queues `shorts.reindex`.
@@ -175,6 +178,7 @@ Title is the channel name.
 | `shorts.published` | subscribers | level all: inbox + push; personalized: inbox, push if they liked or saved a short of the channel recently; none: nothing |
 | `shorts.mention` | mentioned accounts | once per account and short, when it can first open it; never across a block |
 | `shorts.processing_failed` | owner | `data.error` is the media reason, `SHORT_TOO_LONG` or `SHORT_NOT_VERTICAL` |
+| `shorts.source_deleted` | owner | their short went with its clip, which someone else deleted; opens the inbox, has no subject |
 | `shorts.milestone` | owner | at 1 000, 10 000 and 100 000 views |
 
 - `shorts.published` goes to the subscribers inside the short's audience,

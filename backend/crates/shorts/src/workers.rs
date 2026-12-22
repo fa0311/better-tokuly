@@ -275,7 +275,7 @@ impl Shorts {
             // What was posted from a clip goes with it.
             CLIP_DELETED => {
                 let clip: ClipDeleted = event.data()?;
-                shorts::delete_of_clip(&self.core, clip.clip_id, clip.owner_id, event.actor_id).await.map(drop)
+                shorts::delete_of_clip(&self.core, &clip, event.actor_id).await.map(drop)
             }
             CHANNEL_SUBSCRIBED | CHANNEL_UNSUBSCRIBED => {
                 let change: ChannelSubscribed = event.data()?;

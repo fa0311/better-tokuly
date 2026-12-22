@@ -43,7 +43,7 @@ use crate::{
     Shorts,
     access::{self, PROCESSING, PUBLISHED, ShortFacts, Viewer, WITHDRAWN},
     config::ShortsConfig,
-    events::{CoverJob, JOB_COVER, SHORT_CREATED, SHORT_DELETED, ShortEvent},
+    events::{ClipDeleted, CoverJob, JOB_COVER, SHORT_CREATED, SHORT_DELETED, ShortEvent},
     listing,
     sounds::{self, SoundChoice},
     text,
@@ -227,9 +227,16 @@ impl ShortRow {
         serde_json::from_value(self.mentions.clone()).unwrap_or_default()
     }
 
-    /// Deleted by its owner after a report: gone for everyone but moderators.
+    /// Deleted by its owner, or with its clip, after a report: gone for
+    /// everyone but moderators.
     pub fn is_withdrawn(&self) -> bool {
         self.status == WITHDRAWN
+    }
+
+    /// Whether deleting it would take evidence away: it was reported, or it
+    /// told someone of a mention, who may still want to report it.
+    pub fn is_evidence(&self) -> bool {
+        self.reported_at.is_some() || !self.mentions_told.is_empty()
     }
 
     /// Average share of the short that was watched per play; 0 without plays.
@@ -666,7 +673,9 @@ impl Shorts {
             Ok(())
         };
 
-        if own && asset.purpose == AssetPurpose::ASSET_PURPOSE_SHORT as i32 {
+        // The media of a clip is stored as an upload for shorts of the owner
+        // of the channel it was cut from: to them too it is the clip's.
+        if own && asset.purpose == AssetPurpose::ASSET_PURPOSE_SHORT as i32 && !asset.is_server_made() {
             state(&asset, "finish the upload first")?;
             let source = match source {
                 Some((subject_type, id)) => Some(self.resolve_source(user_id, *subject_type, id).await?),
@@ -1222,7 +1231,7 @@ pub async fn delete(core: &Core, short: &ShortRow, actor: Option<Uuid>, removal:
 /// disappear, nor ping someone and delete the short before they can
 /// report it.
 pub async fn delete_by_owner(core: &Core, short: &ShortRow) -> AppResult<()> {
-    let removed = if short.reported_at.is_some() || !short.mentions_told.is_empty() {
+    let removed = if short.is_evidence() {
         withdraw(core, short).await?
     } else {
         delete(core, short, Some(short.owner_id), Removal::Owner).await?
@@ -1241,15 +1250,19 @@ pub async fn withdraw(core: &Core, short: &ShortRow) -> AppResult<bool> {
     let Some(current) = find_in(&mut tx, short.id).await?.filter(|current| !current.is_withdrawn()) else {
         return Ok(false);
     };
-    listing::unlist_in(&mut tx, &current).await?;
-    sqlx::query("UPDATE shorts SET status = 4, withdrawn_at = now(), pinned_at = NULL WHERE id = $1")
-        .bind(current.id)
-        .execute(&mut *tx)
-        .await?;
-    core_events::emit(&mut *tx, SHORT_DELETED, Some(current.owner_id), &current.event(false, Removal::Owner.reason()))
-        .await?;
+    withdraw_in(&mut tx, &current, Some(current.owner_id), Removal::Owner).await?;
     tx.commit().await?;
     Ok(true)
+}
+
+/// [`withdraw`] inside `tx`, for a row locked there that is not withdrawn yet.
+async fn withdraw_in(tx: &mut Tx<'_>, short: &ShortRow, actor: Option<Uuid>, removal: Removal) -> AppResult<()> {
+    listing::unlist_in(tx, short).await?;
+    sqlx::query("UPDATE shorts SET status = 4, withdrawn_at = now(), pinned_at = NULL WHERE id = $1")
+        .bind(short.id)
+        .execute(&mut **tx)
+        .await?;
+    core_events::emit(&mut **tx, SHORT_DELETED, actor, &short.event(false, removal.reason())).await
 }
 
 /// Deletes for good the shorts that were withdrawn more than
@@ -1267,54 +1280,41 @@ pub async fn purge_withdrawn(core: &Core, retention_days: i32) -> AppResult<u64>
     delete_each(core, rows, Removal::Owner).await
 }
 
-/// The clip `clip_id` is gone: the shorts posted from it (they play its
-/// media) go with it, since nothing can say any more who may watch that
-/// footage. As when the owner deletes, a short that was reported or that
-/// told someone of a mention is withdrawn instead. `media_owner` is whose
-/// upload the clip's media is: it is removed once nothing holds it.
-/// The owner of a short is told, unless they deleted the clip themselves
-/// (`actor`). Returns how many shorts went.
-pub(crate) async fn delete_of_clip(
-    core: &Core,
-    clip_id: Uuid,
-    media_owner: Option<Uuid>,
-    actor: Option<Uuid>,
-) -> AppResult<u64> {
-    let rows: Vec<ShortRow> = sqlx::query_as(concat!(
-        "SELECT ",
-        short_columns!(),
-        " FROM shorts s WHERE s.source_type = $1 AND s.source_id = $2 AND NOT s.owns_asset AND s.status <> 4 ORDER BY s.id"
-    ))
-    .bind(SubjectType::SUBJECT_TYPE_CLIP as i32)
-    .bind(clip_id)
-    .fetch_all(&core.db)
-    .await?;
-    let mut count = 0;
-    for short in rows {
-        let told = (actor != Some(short.owner_id)).then(|| source_deleted_notice(&short));
-        let removed = if short.reported_at.is_some() || !short.mentions_told.is_empty() {
-            let removed = withdraw(core, &short).await?;
-            if let Some(notice) = told.filter(|_| removed) {
-                outbound::notify(&core.db, &notice).await?;
-            }
-            removed
-        } else {
-            let mut tx = core.db.begin().await?;
-            let mut aftermath = delete_in(&mut tx, &short, None, Removal::SourceDeleted).await?;
-            if let Some(notice) = told.filter(|_| aftermath.removed) {
-                outbound::notify(&mut *tx, &notice).await?;
-            }
-            tx.commit().await?;
-            if let Some(owner) = media_owner.filter(|_| aftermath.removed) {
-                aftermath.delete_if_unused(short.asset_id, owner);
-            }
-            let removed = aftermath.removed;
-            aftermath.run(core).await;
-            removed
-        };
-        count += u64::from(removed);
+/// A clip is gone: the short posted from it (it plays the clip's media, and
+/// one short plays one asset) goes with it, since nothing can say any more
+/// who may watch that footage. As when the owner deletes, a short that is
+/// evidence is withdrawn instead; when a moderator took the clip down, the
+/// media goes whatever holds it, and the short like any whose media was
+/// deleted under it. The clip's media is removed once nothing holds it. The
+/// owner of the short is told, unless they are the one who deleted
+/// (`actor`). Returns whether a short went.
+pub(crate) async fn delete_of_clip(core: &Core, clip: &ClipDeleted, actor: Option<Uuid>) -> AppResult<bool> {
+    let Some(asset_id) = clip.asset_id else { return Ok(false) };
+    let short_id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM shorts WHERE asset_id = $1 AND NOT owns_asset")
+        .bind(asset_id)
+        .fetch_optional(&core.db)
+        .await?;
+    let Some(short_id) = short_id else { return Ok(false) };
+    let mut tx = core.db.begin().await?;
+    let Some(short) = find_in(&mut tx, short_id).await?.filter(|short| !short.is_withdrawn()) else {
+        return Ok(false);
+    };
+    let mut aftermath = Aftermath::default();
+    if short.is_evidence() && !clip.taken_down {
+        withdraw_in(&mut tx, &short, None, Removal::SourceDeleted).await?;
+    } else {
+        let removal = if clip.taken_down { Removal::AssetDeleted } else { Removal::SourceDeleted };
+        aftermath = delete_in(&mut tx, &short, None, removal).await?;
+        if let Some(media_owner) = clip.owner_id {
+            aftermath.delete_if_unused(asset_id, media_owner);
+        }
     }
-    Ok(count)
+    if actor != Some(short.owner_id) {
+        outbound::notify(&mut *tx, &source_deleted_notice(&short)).await?;
+    }
+    tx.commit().await?;
+    aftermath.run(core).await;
+    Ok(true)
 }
 
 /// "Your short went with its clip". No subject: the short is gone, and a
@@ -1323,12 +1323,12 @@ fn source_deleted_notice(short: &ShortRow) -> outbound::NotificationRequest {
     let caption = text::excerpt(&short.caption, 60);
     let body = if caption.is_empty() {
         outbound::Localized::new(
-            "もとの切り抜きが削除されたから、そこから投稿したショートも削除されたよ",
+            "もとのクリップが削除されたから、そこから投稿したショートも削除されたよ",
             "The clip it was posted from was deleted, so your short was deleted with it",
         )
     } else {
         outbound::Localized::new(
-            format!("もとの切り抜きが削除されたから、ショート「{caption}」も削除されたよ"),
+            format!("もとのクリップが削除されたから、ショート「{caption}」も削除されたよ"),
             format!("The clip it was posted from was deleted, so your short \"{caption}\" was deleted with it"),
         )
     };
