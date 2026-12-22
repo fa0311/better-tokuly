@@ -12,7 +12,7 @@ import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
+import { useGuest, useMe } from "#/stores/session";
 import { chatClient, useBlockedIds, useGiftTiers } from "../api";
 import { GiftDialog } from "../gifts/gift-dialog";
 import { useNow } from "../parts";
@@ -140,6 +140,7 @@ export function LiveChat({
 }) {
   const { t } = useTranslation("live");
   const me = useMe();
+  const guest = useGuest();
   const streamId = stream.summary?.id ?? "";
   const status = stream.summary?.status;
   const chat = useChatMessages(streamId);
@@ -246,7 +247,7 @@ export function LiveChat({
         onClose={() => setSelected(null)}
         onMention={mention}
       />
-      {canGift && <GiftDialog stream={stream} open={gifting} onOpenChange={setGifting} />}
+      {canGift && !guest && <GiftDialog stream={stream} open={gifting} onOpenChange={setGifting} />}
       {viewer?.isOwner && (
         <ChatSettingsDialog stream={stream} open={settings} onOpenChange={setSettings} />
       )}

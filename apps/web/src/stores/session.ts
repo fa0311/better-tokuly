@@ -129,6 +129,16 @@ export function useSessionStatus(): SessionState["status"] {
   return useSessionStore((s) => s.state.status);
 }
 
+/**
+ * Someone without an account reading a public page (`features/guest`). What the server
+ * answers only to an account (the viewer's own channels, coins, a person's follow numbers)
+ * is not asked for then: such a query takes `enabled: !guest`, and an action asks to sign
+ * up (`askToSignUp`) before it sends anything.
+ */
+export function useGuest(): boolean {
+  return useSessionStore((s) => s.state.status === "signedOut");
+}
+
 type BeforeSignOut = () => Promise<void> | void;
 const beforeSignOut = new Set<BeforeSignOut>();
 

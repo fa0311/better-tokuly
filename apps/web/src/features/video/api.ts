@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { videoKeys } from "@tokuly/core/video";
 import { api } from "#/lib/api";
+import { useGuest } from "#/stores/session";
 
 /** Keys, cache edits and paging are `@tokuly/core/video`; this file wires them to the web's API client. */
 export { nextCursor } from "@tokuly/core/query";
@@ -17,10 +18,12 @@ export const analyticsClient = () => api().service(video.StudioAnalyticsService)
 
 /** The signed-in person's channels (default first) and how many they may have. */
 export function useMyChannels() {
+  const guest = useGuest();
   return useQuery({
     queryKey: videoKeys.myChannels,
     queryFn: () => channelClient().listMyChannels({}),
     staleTime: 60_000,
+    enabled: !guest,
   });
 }
 

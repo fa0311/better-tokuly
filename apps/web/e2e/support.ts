@@ -255,6 +255,21 @@ export async function befriend(request: APIRequestContext, a: Account, b: Accoun
 }
 
 /**
+ * The API calls of `page` the server refused for want of an account, from now on, as
+ * `<service>/<method>`. A guest's page asks only for what a guest may read, so this stays
+ * empty until the guest presses something that takes an account.
+ */
+export function refusedForGuest(page: Page): string[] {
+  const refused: string[] = [];
+  page.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (response.status() === 401 && pathname.startsWith("/api/"))
+      refused.push(pathname.slice("/api/".length));
+  });
+  return refused;
+}
+
+/**
  * Signs the browser in as `account` without going through the login form:
  * the web sign-in call leaves the refresh cookie in the browser context, and
  * the app restores the session from it on the next page load.
