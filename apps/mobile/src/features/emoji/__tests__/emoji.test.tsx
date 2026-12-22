@@ -78,7 +78,11 @@ function server({ switchOnSave = false, deck = [] as string[] } = {}) {
     }),
     listRecentEmoji: async () => ({ items: [] }),
     getEmoji: async () => ({
-      emoji: { emoji: custom("neko", { aliases: ["ねこ"] }), license: "CC0" },
+      emoji: {
+        emoji: custom("neko", { aliases: ["ねこ"] }),
+        license: "CC0",
+        state: emoji.EmojiState.APPROVED,
+      },
     }),
     setDeck: async ({ emojis }: { emojis: string[] }) => {
       calls.push(`deck:${emojis.join(",")}`);
@@ -231,13 +235,12 @@ describe("the deck", () => {
 });
 
 describe("emoji links", () => {
-  const web = (path: string) => `/web?path=${encodeURIComponent(path)}`;
-
-  it("open the catalogue, the deck and an emoji in the app; submissions on the web", () => {
+  it("open the catalogue, the deck and an emoji in the app; and submissions", () => {
     expect(screenFor("/emoji")).toBe("/emoji");
     expect(screenFor("/emoji/my-deck")).toBe("/emoji");
     expect(screenFor("/emoji/neko")).toBe("/emoji/neko");
-    expect(screenFor("/emoji/new-emoji")).toBe(web("/emoji/new-emoji"));
-    expect(screenFor("/emoji/submissions/e1")).toBe(web("/emoji/submissions/e1"));
+    expect(screenFor("/emoji/new-emoji")).toBe("/emoji/new-emoji");
+    expect(screenFor("/emoji/submissions")).toBe("/emoji/submissions");
+    expect(screenFor("/emoji/submissions/e1")).toBe("/emoji/submissions/e1");
   });
 });

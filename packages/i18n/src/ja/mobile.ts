@@ -437,7 +437,6 @@ export default {
     deckEmptyBody: "絵文字をひらいて「デッキにピンどめ」しよう！",
     submit: "絵文字を申請する",
     submissions: "じぶんの申請",
-    onWeb: "Web の画面でひらくよ",
   },
   miniApps: {
     back: "もどる",

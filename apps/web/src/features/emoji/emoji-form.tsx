@@ -1,6 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { media } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
+import {
+  addAliases as aliasesWith,
+  DEFAULT_MAX_ALIASES,
+  DEFAULT_MAX_IMAGE_BYTES,
+  EMOJI_IMAGE_TYPES,
+  EMOJI_LICENSE_MAX,
+  EMOJI_NAME_MAX,
+  emojiNameInput,
+  isEmojiName,
+} from "@tokuly/core/emoji/rules";
 import { Check, ImagePlus, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
@@ -20,15 +30,7 @@ import { submissionClient } from "./api";
 import { useCatalog } from "./catalog";
 import { ThemePreview } from "./parts";
 
-/** The longest licence note the server keeps. */
-export const LICENSE_MAX = 1024;
-/** Limits that apply when the server has not said otherwise yet. */
-export const DEFAULT_MAX_ALIASES = 16;
-const DEFAULT_MAX_BYTES = 1024 * 1024;
-const NAME_PATTERN = /^[a-z0-9_]{2,32}$/;
-/** What the server accepts as an emoji picture: stills and animations. */
-const ACCEPTED_TYPES = ["image/png", "image/webp", "image/jpeg", "image/gif", "image/apng"];
-const PICTURE: MediaRules = { kinds: ["image"], types: ACCEPTED_TYPES, max: 1 };
+const PICTURE: MediaRules = { kinds: ["image"], types: EMOJI_IMAGE_TYPES, max: 1 };
 
 /** What an emoji form edits. */
 export interface EmojiDraft {
@@ -55,7 +57,7 @@ export const EMPTY_DRAFT: EmojiDraft = {
 
 /** Whether a draft can be sent: a valid name and a picture that finished uploading. */
 export function draftReady(draft: EmojiDraft, uploading: boolean): boolean {
-  return NAME_PATTERN.test(draft.name) && Boolean(draft.pictureUrl) && !uploading;
+  return isEmojiName(draft.name) && Boolean(draft.pictureUrl) && !uploading;
 }
 
 export interface EmojiFormProps {
@@ -83,7 +85,7 @@ export function EmojiForm({
   onChange,
   onUploading,
   currentName,
-  maxImageBytes = DEFAULT_MAX_BYTES,
+  maxImageBytes = DEFAULT_MAX_IMAGE_BYTES,
   maxAliases = DEFAULT_MAX_ALIASES,
   staff,
 }: EmojiFormProps) {
@@ -104,7 +106,7 @@ export function EmojiForm({
   const choose = async (file: File | undefined) => {
     if (!file) return;
     // The file chooser's filter is a suggestion ("all files", drag and drop): check before spending an upload.
-    if (!ACCEPTED_TYPES.includes(file.type)) return setPictureError(t("errors.ASSET_NOT_IMAGE"));
+    if (!EMOJI_IMAGE_TYPES.includes(file.type)) return setPictureError(t("errors.ASSET_NOT_IMAGE"));
     if (file.size > maxImageBytes)
       return setPictureError(t("form.pictureTooLarge", { size: Math.round(maxImageBytes / 1024) }));
     setPictureError("");
@@ -131,7 +133,7 @@ export function EmojiForm({
 
   // ── Name ──
   const name = draft.name;
-  const wellFormed = NAME_PATTERN.test(name) && /[a-z0-9]/.test(name);
+  const wellFormed = isEmojiName(name);
   const [settledName] = useDebounce(name, 350);
   const checkable = wellFormed && settledName === name && name !== currentName;
   const check = useQuery({
@@ -155,12 +157,9 @@ export function EmojiForm({
 
   // ── Aliases ──
   const addAliases = (text: string) => {
-    const words = text
-      .split(/[\s,、，]+/)
-      .map((word) => word.trim().toLowerCase().slice(0, 32))
-      .filter(Boolean);
-    if (words.length === 0) return;
-    onChange({ aliases: [...new Set([...draft.aliases, ...words])].slice(0, maxAliases) });
+    const aliases = aliasesWith(draft.aliases, text, maxAliases);
+    if (aliases.length === draft.aliases.length) return;
+    onChange({ aliases });
     setAliasText("");
   };
   const onAliasKey = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -259,14 +258,12 @@ export function EmojiForm({
       <TextField
         label={t("fields.name")}
         value={name}
-        maxLength={32}
+        maxLength={EMOJI_NAME_MAX}
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
         placeholder="neko_love"
-        onChange={(event) =>
-          onChange({ name: event.target.value.toLowerCase().replace(/[\s-]+/g, "_") })
-        }
+        onChange={(event) => onChange({ name: emojiNameInput(event.target.value) })}
         error={nameError}
         hint={name && nameOk ? t("form.nameOk", { code: `:${name}:` }) : t("form.nameHint")}
         trailing={
@@ -328,7 +325,7 @@ export function EmojiForm({
       <TextArea
         label={t("fields.license")}
         value={draft.license}
-        maxLength={LICENSE_MAX}
+        maxLength={EMOJI_LICENSE_MAX}
         placeholder={t("form.licensePlaceholder")}
         onChange={(event) => onChange({ license: event.target.value })}
         hint={t("form.licenseHint")}
