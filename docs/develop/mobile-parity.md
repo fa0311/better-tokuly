@@ -19,7 +19,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/settings` (home: the eight groups) | `settings/index` (the groups as sections; about a dozen rows open pages that are `missing` below, as web screens) | partial |
 | `/settings/profile` | `settings/profile` | partial |
-| `/settings/profile-book` | — | missing |
+| `/settings/profile-book` | `settings/profile-book` (a screen of its own, opened from `settings/profile`) | same |
 | `/settings/accounts` | `accounts` | same |
 | `/settings/account` | `settings/account` | same |
 | `/settings/security` | `settings/security`, `settings/totp` | partial |

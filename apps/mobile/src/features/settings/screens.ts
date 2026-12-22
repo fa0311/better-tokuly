@@ -24,6 +24,10 @@ export default [
     options: () => ({ title: i18n.t("settings:sections.security.title") }),
   },
   {
+    name: "settings/profile-book",
+    options: () => ({ title: i18n.t("profileBook:title") }),
+  },
+  {
     name: "settings/totp",
     options: () => ({
       title: i18n.t("settings:security.totp.setupTitle"),

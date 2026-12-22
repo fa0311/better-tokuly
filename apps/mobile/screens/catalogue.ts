@@ -490,6 +490,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/create-account.tsx": owner(),
     "(app)/settings/profile.tsx": owner("_app/settings.profile.tsx"),
     "(app)/settings/security.tsx": owner("_app/settings.security.index.tsx"),
+    "(app)/settings/profile-book.tsx": owner("_app/settings.profile.tsx"),
     "(app)/settings/totp.tsx": owner(undefined, { secure: true }),
     "(app)/settings/privacy.tsx": owner("_app/settings.privacy.index.tsx"),
     "(app)/settings/blocked.tsx": owner("_app/settings.privacy.blocked.tsx"),

@@ -25,6 +25,8 @@ export default {
     longBio: "長めの自己紹介",
     longBioHint: "2000文字まで。改行もOK",
     color: "テーマカラー",
+    colorDefault: "おまかせ",
+    colorLabel: "色 {{color}}",
     style: "プロフィールのスタイル",
     audienceNote: "テーマカラーとスタイルは、プロフィールを見た人みんなに表示されるよ",
   },

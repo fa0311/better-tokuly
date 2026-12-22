@@ -215,6 +215,7 @@ describe("the features on the seams", () => {
       "settings/notifications",
       "settings/privacy",
       "settings/profile",
+      "settings/profile-book",
       "settings/reactions",
       "settings/security",
       "settings/server",

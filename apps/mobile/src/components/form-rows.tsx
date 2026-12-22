@@ -1,6 +1,6 @@
 import { Check, ChevronDown } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useTheme } from "#/lib/theme";
 import { Sheet } from "./sheet";
 
@@ -78,7 +78,11 @@ export function SelectField<T extends string>({
         testID={testID}
         accessibilityRole="button"
         accessibilityHint={current?.label}
-        onPress={() => setOpen(true)}
+        onPress={() => {
+          // A field left in focus would take the focus back as the sheet closes, and the page with it.
+          Keyboard.dismiss();
+          setOpen(true);
+        }}
         className="min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
       >
         <View className="flex-1">

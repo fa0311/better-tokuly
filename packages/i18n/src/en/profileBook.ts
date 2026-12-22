@@ -25,6 +25,8 @@ export default {
     longBio: "Longer bio",
     longBioHint: "Up to 2000 characters, line breaks welcome",
     color: "Theme colour",
+    colorDefault: "Default colour",
+    colorLabel: "Colour {{color}}",
     style: "Profile style",
     audienceNote: "The theme colour and style are shown to everyone who views your profile",
   },
