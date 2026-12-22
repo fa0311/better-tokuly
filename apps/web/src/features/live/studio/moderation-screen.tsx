@@ -6,6 +6,7 @@ import {
   BANNED_WORD_LENGTH,
   BANNED_WORDS_MAX,
   changeBannedWords,
+  checkStanding,
   liveQueries,
   moderationPage,
   RAID_POLICIES,
@@ -141,7 +142,10 @@ function Restrictions({ channelId }: { channelId: string }) {
       toast.success(t("moderation.lifted"));
       void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
     },
-    onError: fail,
+    onError: (error) => {
+      fail(error);
+      checkStanding(queryClient, error);
+    },
   });
   const restrictions = query.data?.pages.flatMap((page) => page.restrictions) ?? [];
   return (

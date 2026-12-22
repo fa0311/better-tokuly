@@ -29,7 +29,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use tokuly_core::{events as core_events, prelude::*};
+use tokuly_core::{events as core_events, ids::Ref, prelude::*};
 use tokuly_media::{
     assets,
     ffmpeg::{self, Args},
@@ -179,13 +179,22 @@ impl Live {
         if !core.cache.set_nx(&lock, "1", ARCHIVE_TIMEOUT).await? {
             return Ok(());
         }
-        sqlx::query(
-            "UPDATE live_streams SET archive_status = $2, archive_error = '', archive_changed_at = now() WHERE id = $1",
+        // The stream was read before the lock: an attempt that finished in between, or a deletion,
+        // leaves nothing to do.
+        let begun = sqlx::query(
+            "UPDATE live_streams SET archive_status = $2, archive_error = '', archive_changed_at = now()
+             WHERE id = $1 AND archive_video_id IS NULL AND deleted_at IS NULL",
         )
         .bind(stream.id)
         .bind(ARCHIVE_PROCESSING)
         .execute(&core.db)
-        .await?;
+        .await?
+        .rows_affected()
+            == 1;
+        if !begun {
+            core.cache.del(&lock).await?;
+            return Ok(());
+        }
         let result = self.run_archive(&stream).await;
         if let Err(error) = &result {
             tracing::error!(stream_id = %stream.id, %error, "archiving a stream failed");
@@ -193,7 +202,7 @@ impl Live {
             // Not once the video exists: the job is delivered again and finishes it.
             sqlx::query(
                 "UPDATE live_streams SET archive_status = $2, archive_error = $3, archive_changed_at = now()
-                 WHERE id = $1 AND archive_video_id IS NULL",
+                 WHERE id = $1 AND archive_video_id IS NULL AND deleted_at IS NULL",
             )
             .bind(stream.id)
             .bind(ARCHIVE_FAILED)
@@ -306,21 +315,22 @@ impl Live {
         // without the other. The stream's row is locked first: from here on it is deleted either
         // before (no video is made) or after (the deletion finds the link).
         let mut tx = core.db.begin().await?;
-        let locked: Option<(bool, Option<Uuid>)> = sqlx::query_as(
-            "SELECT deleted_at IS NOT NULL, archive_video_id FROM live_streams WHERE id = $1 FOR UPDATE",
-        )
-        .bind(stream.id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        match locked {
-            Some((false, None)) => {}
-            // Another attempt was faster.
-            Some((false, Some(_))) => return Ok(()),
-            _ => {
-                drop(tx);
+        let Some(locked) = streams::lock(&mut tx, stream.id).await? else {
+            drop(tx);
+            // Deleted. A video that exists all the same keeps its upload.
+            let kept = streams::find_with_deleted(core, &Ref::Id(stream.id)).await?;
+            if kept.is_none_or(|stream| stream.archive_video_id.is_none()) {
                 assets::delete(core, asset_id, None).await?;
-                return Ok(());
             }
+            return Ok(());
+        };
+        if locked.archive_video_id.is_some() {
+            return Ok(()); // Another attempt was faster.
+        }
+        // The video was prepared from the row read above. An edit since then (a narrower audience,
+        // say) must not be lost: the job is delivered again and reads it.
+        if locked.updated_at != stream.updated_at {
+            return Err(AppError::internal(anyhow::anyhow!("the stream was edited while its archive was made")));
         }
         let video_id = video.insert_in(&mut tx).await?;
         sqlx::query(

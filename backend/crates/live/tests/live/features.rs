@@ -12,7 +12,10 @@ use tokuly_proto::{
     video::NotificationLevel,
 };
 use tokuly_testkit::TestUser;
-use tokuly_video::videos::{self, NewVideo};
+use tokuly_video::{
+    access::Viewer,
+    videos::{self, NewVideo},
+};
 
 // ───────────────────────────── gifts ─────────────────────────────
 
@@ -1122,6 +1125,55 @@ async fn an_archive_and_its_stream_are_linked_in_one_step() {
     }
 }
 
+/// The streamer narrows the audience at the last moment, or another attempt
+/// finishes first: no archive is made for the old audience, nor a second one.
+#[tokio::test]
+async fn an_archive_never_uses_what_the_stream_no_longer_says() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let (stream, _) = recorded(&ctx, &alice, &channel).await;
+    let stream_id = sid(&stream);
+    let mut held = core.db.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM live_streams WHERE id = $1 FOR KEY SHARE")
+        .bind(stream_id)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let live = ctx.live.clone();
+    let attempt = tokio::spawn(async move { live.archive(ArchiveJob { stream_id }).await });
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
+        while !sqlx::query_scalar::<_, bool>(waits).bind(holder).fetch_one(&core.db).await.unwrap() {
+            assert!(!attempt.is_finished(), "the attempt waits for the stream");
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the attempt reaches the stream");
+    sqlx::query("UPDATE live_streams SET visibility = $2 WHERE id = $1")
+        .bind(stream_id)
+        .bind(Visibility::VISIBILITY_PRIVATE as i32)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    held.commit().await.unwrap();
+    attempt.await.unwrap().expect_err("the stream was edited");
+    assert!(archives_of(&ctx, &stream).await.is_empty());
+
+    // Delivered again, and once more at the same time.
+    let job = || ctx.live.archive(ArchiveJob { stream_id });
+    let (a, b) = tokio::join!(job(), job());
+    a.unwrap();
+    b.unwrap();
+    let row = ctx.row(&stream).await;
+    assert_eq!(row.archive_status, tokuly_live::streams::ARCHIVE_READY);
+    assert_eq!(archives_of(&ctx, &stream).await, vec![row.archive_video_id.unwrap()]);
+    let archive = videos::find_by_id(core, row.archive_video_id.unwrap()).await.unwrap().unwrap();
+    assert_eq!(archive.visibility, Visibility::VISIBILITY_PRIVATE as i32);
+}
+
 /// A stream for one circle is archived for that circle.
 #[tokio::test]
 async fn the_archive_of_a_circle_stream_is_for_the_circle() {
@@ -1129,7 +1181,10 @@ async fn the_archive_of_a_circle_stream_is_for_the_circle() {
     let alice = ctx.app.user("alice").await;
     let bob = ctx.app.user("bob").await;
     let channel = ctx.channel(&alice, "ch").await;
+    let carol = ctx.app.user("carol").await;
+    let dave = ctx.app.user("dave").await;
     ctx.befriend(&alice, &bob).await;
+    ctx.befriend(&alice, &carol).await;
     let circle = ctx.circle(&alice, "部活", &[&bob]).await;
     let (stream, _) = recorded(&ctx, &alice, &channel).await;
     sqlx::query("UPDATE live_streams SET visibility = $2, circle_id = $3 WHERE id = $1")
@@ -1143,13 +1198,34 @@ async fn the_archive_of_a_circle_stream_is_for_the_circle() {
     let archive = ctx.row(&stream).await.archive_video_id.expect("an archive");
     let archive = videos::find_by_id(&ctx.app.core, archive).await.unwrap().unwrap();
     assert_eq!((archive.visibility, archive.circle_id), (Visibility::VISIBILITY_CIRCLE as i32, Some(id(&circle))));
+    // A friend outside the circle, a stranger and a guest do not find it.
+    for (viewer, sees) in
+        [(Some(&bob), true), (Some(&alice), true), (Some(&carol), false), (Some(&dave), false), (None, false)]
+    {
+        let viewer = Viewer::load(&ctx.app.core, viewer.map(|user| user.id)).await.unwrap();
+        assert_eq!(viewer.can_watch_now(&ctx.app.core, &archive.facts()).await.unwrap(), sees);
+    }
 }
+
+/// 0901, run twice. The tests of this binary share one database and both of the
+/// tests below run the migration on all of it, so one waits for the other.
+async fn link_archives(ctx: &Ctx) {
+    for _ in 0..2 {
+        sqlx::raw_sql(include_str!("../../../../migrations/0901_live_archive_links.sql"))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+}
+
+static LINKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// 0901 links the archives an interrupted job left without their stream, so
 /// a takedown of the stream reaches them; streams without an archive stay as
 /// they are.
 #[tokio::test]
 async fn the_migration_links_archives_their_streams_never_learned_of() {
+    let _alone = LINKING.lock().await;
     let ctx = start().await;
     let core = &ctx.app.core;
     let alice = ctx.app.user("alice").await;
@@ -1188,24 +1264,89 @@ async fn the_migration_links_archives_their_streams_never_learned_of() {
     .await
     .unwrap();
 
-    for _ in 0..2 {
-        sqlx::raw_sql(include_str!("../../../../migrations/0901_live_archive_links.sql"))
-            .execute(&core.db)
-            .await
-            .unwrap();
-        let row = ctx.row(&stream).await;
-        assert_eq!((row.archive_status, row.archive_video_id), (tokuly_live::streams::ARCHIVE_READY, Some(video_id)));
-        assert_eq!(row.archive_error, "");
-        assert_eq!(tokuly_live::clips::find_by_id(core, clip).await.unwrap().unwrap().video_id, Some(video_id));
-        let untouched = ctx.row(&other).await;
-        assert_eq!(
-            (untouched.archive_status, untouched.archive_video_id),
-            (tokuly_live::streams::ARCHIVE_PENDING, None)
-        );
-    }
+    link_archives(&ctx).await;
+    let row = ctx.row(&stream).await;
+    assert_eq!((row.archive_status, row.archive_video_id), (tokuly_live::streams::ARCHIVE_READY, Some(video_id)));
+    assert_eq!(row.archive_error, "");
+    assert_eq!(tokuly_live::clips::find_by_id(core, clip).await.unwrap().unwrap().video_id, Some(video_id));
+    let untouched = ctx.row(&other).await;
+    assert_eq!((untouched.archive_status, untouched.archive_video_id), (tokuly_live::streams::ARCHIVE_PENDING, None));
     let takedown = serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32, "subject_id": card(&stream).id });
     ctx.deliver_event("admin.content.removed", None, takedown).await;
     assert!(videos::find_by_id(core, video_id).await.unwrap().is_none());
+}
+
+/// The awkward cases of 0901: a deleted stream gets no archive back, of two
+/// videos the one with the recording's upload is chosen (else the first), and
+/// a clip that already belongs to a video keeps it.
+#[tokio::test]
+async fn the_migration_leaves_deleted_streams_and_moved_clips_alone() {
+    let _alone = LINKING.lock().await;
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let made_from = async |stream: &Stream, asset: Option<Uuid>| {
+        let made = video(&ctx, &alice, &channel, Visibility::VISIBILITY_PUBLIC).await;
+        sqlx::query("UPDATE videos SET origin = 2, origin_id = $2, asset_id = COALESCE($3, asset_id) WHERE id = $1")
+            .bind(made.id)
+            .bind(sid(stream))
+            .bind(asset)
+            .execute(&core.db)
+            .await
+            .unwrap();
+        made.id
+    };
+    let clip_of = async |stream: &Stream, video_id: Option<Uuid>| -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO live_clips (short_id, creator_id, channel_id, owner_id, stream_id, video_id, title, start_seconds, duration_seconds)
+             VALUES ($1, $2, $3, $2, $4, $5, 'c', 0, 3) RETURNING id",
+        )
+        .bind(tokuly_core::ids::new_short_id())
+        .bind(alice.id)
+        .bind(id(&channel.summary.id))
+        .bind(sid(stream))
+        .bind(video_id)
+        .fetch_one(&core.db)
+        .await
+        .unwrap()
+    };
+
+    let (deleted, _) = recorded(&ctx, &alice, &channel).await;
+    let left = made_from(&deleted, None).await;
+    let left_clip = clip_of(&deleted, None).await;
+    sqlx::query("UPDATE live_streams SET deleted_at = now(), archive_status = 1 WHERE id = $1")
+        .bind(sid(&deleted))
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let (by_upload, asset_id) = recorded(&ctx, &alice, &channel).await;
+    let other = made_from(&by_upload, None).await;
+    let archive = made_from(&by_upload, Some(asset_id)).await;
+    let moved = clip_of(&by_upload, Some(other)).await;
+    let waiting = clip_of(&by_upload, None).await;
+    let (by_age, _) = recorded(&ctx, &alice, &channel).await;
+    let first = made_from(&by_age, None).await;
+    made_from(&by_age, None).await;
+    // Its video was deleted, and the live domain has not heard of it yet.
+    let (stale, _) = recorded(&ctx, &alice, &channel).await;
+    sqlx::query("UPDATE live_streams SET archive_video_id = $2 WHERE id = $1")
+        .bind(sid(&stale))
+        .bind(Uuid::now_v7())
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let stale_clip = clip_of(&stale, None).await;
+
+    link_archives(&ctx).await;
+    let row = ctx.row(&deleted).await;
+    assert_eq!((row.archive_status, row.archive_video_id), (tokuly_live::streams::ARCHIVE_NONE, None));
+    assert!(videos::find_by_id(core, left).await.unwrap().is_some(), "a migration deletes no video");
+    assert_eq!(ctx.row(&by_upload).await.archive_video_id, Some(archive));
+    assert_eq!(ctx.row(&by_age).await.archive_video_id, Some(first));
+    for (clip, video_id) in [(left_clip, None), (moved, Some(other)), (waiting, Some(archive)), (stale_clip, None)] {
+        assert_eq!(clips::find_by_id(core, clip).await.unwrap().unwrap().video_id, video_id);
+    }
 }
 
 // ───────────────────────────── overlays ─────────────────────────────

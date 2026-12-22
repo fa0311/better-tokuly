@@ -8,6 +8,7 @@
  * Players, the realtime subscription and the studio stay in each app.
  */
 export {
+  checkStanding,
   LiveChats,
   liveQueries,
   patchStream,

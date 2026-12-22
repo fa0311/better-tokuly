@@ -1,6 +1,9 @@
 import { Code, ConnectError } from "@connectrpc/connect";
+import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { common, create } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
+import { liveQueries } from "./cache";
+import { liveKeys } from "./keys";
 import { appointModerator, changeBannedWords, moderationPage } from "./moderation";
 
 describe("changeBannedWords", () => {
@@ -15,6 +18,41 @@ describe("changeBannedWords", () => {
     expect(client.addBannedWord).toHaveBeenCalledWith({ channelId: "c1", word: "bet" });
     expect(await change({ remove: "spam" })).toEqual(["bet"]);
     expect(client.removeBannedWord).toHaveBeenCalledWith({ channelId: "c1", word: "spam" });
+  });
+});
+
+describe("the channels one moderates", () => {
+  it("takes what was read of a channel along when the role ends, and asks again after a refusal", async () => {
+    const queryClient = new QueryClient();
+    const lists = [["a", "b"], ["b"]];
+    const chat = {
+      listModeratedChannels: vi.fn(async () => ({
+        channels: (lists.shift() ?? ["b"]).map((id) => create(common.ChannelSummarySchema, { id })),
+      })),
+      getBannedWords: vi.fn(async () => ({ words: ["spam"] })),
+    };
+    const client = () => chat as never;
+    await queryClient.fetchQuery(liveQueries.moderatedChannels(client));
+    for (const id of ["a", "b", "own"])
+      await queryClient.fetchQuery(liveQueries.bannedWords(client, id));
+    const page = new QueryObserver(queryClient, liveQueries.moderatedChannels(client));
+    const leave = page.subscribe(() => {});
+    await vi.waitFor(() => expect(page.getCurrentResult().data).toHaveLength(1));
+    expect(queryClient.getQueryData(liveKeys.bannedWords("a"))).toBeUndefined();
+    expect(queryClient.getQueryData(liveKeys.bannedWords("b"))).toEqual(["spam"]);
+    expect(queryClient.getQueryData(liveKeys.bannedWords("own"))).toEqual(["spam"]);
+
+    chat.getBannedWords.mockRejectedValue(
+      new ConnectError("", Code.PermissionDenied, { "x-tokuly-error": "NOT_A_MODERATOR" }),
+    );
+    const asked = chat.listModeratedChannels.mock.calls.length;
+    await expect(
+      queryClient.fetchQuery({ ...liveQueries.bannedWords(client, "b"), retry: false }),
+    ).rejects.toBeInstanceOf(ConnectError);
+    await vi.waitFor(() =>
+      expect(chat.listModeratedChannels.mock.calls.length).toBeGreaterThan(asked),
+    );
+    leave();
   });
 });
 

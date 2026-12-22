@@ -5,6 +5,7 @@ import {
   BANNED_WORD_LENGTH,
   BANNED_WORDS_MAX,
   changeBannedWords,
+  checkStanding,
   liveKeys,
   moderationPage,
   RAID_POLICIES,
@@ -24,6 +25,7 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import {
   useBannedWords,
@@ -306,6 +308,12 @@ function Restrictions({ channelId }: { channelId: string }) {
     () => {
       toast.success(t("moderation.lifted"));
       void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
+    },
+    {
+      failed: (error) => {
+        toast.error(errorMessage(error, { namespace: "live" }));
+        checkStanding(queryClient, error);
+      },
     },
   );
   const restrictions = query.data?.pages.flatMap((page) => page.restrictions) ?? [];

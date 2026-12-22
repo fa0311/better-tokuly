@@ -192,6 +192,22 @@ describe("the chat moderation of a channel", () => {
     expect(router.setParams).toHaveBeenCalledWith({ channel: "c1" });
   });
 
+  it("takes the channel away from someone who was dismissed while its page was open", async () => {
+    let moderates = true;
+    server({
+      listModeratedChannels: async () => ({
+        channels: moderates ? [{ id: "c2", name: "ユイ", handle: "yui" }] : [],
+      }),
+      unrestrictChatUser: async () => {
+        moderates = false;
+        throw new ConnectError("", Code.PermissionDenied, { "x-tokuly-error": "NOT_A_MODERATOR" });
+      },
+    });
+    await show(<ModerationScreen asked="c2" />);
+    await fireEvent.press(await screen.findByTestId("restriction-lift-h_b1"));
+    await waitFor(() => expect(screen.queryByTestId("as-moderator")).toBeNull());
+  });
+
   it("says so when the channel asked for could not be looked up, and shows no other", async () => {
     server({
       listModeratedChannels: async () => {

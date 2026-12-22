@@ -14,6 +14,21 @@ const { ChatMessageKind } = live;
  * back as the pin, a pin change gone back: `docs/domains/realtime.md#client-contract`).
  */
 
+/** What a read of the moderation page is given. */
+interface ModerationRead {
+  client: QueryClient;
+  signal: AbortSignal;
+}
+
+/**
+ * After a refusal on the moderation page: someone dismissed meanwhile is told so by the server, and
+ * the channels they moderate are read again, which takes the channel and its lists off the screen.
+ */
+export function checkStanding(queryClient: QueryClient, error: unknown): void {
+  if (errorReason(error) === "NOT_A_MODERATOR")
+    void queryClient.invalidateQueries({ queryKey: liveKeys.moderatedChannels });
+}
+
 /** Query options of the live domain. Each app adds `enabled` and its hooks around them. */
 export const liveQueries = {
   /**
@@ -70,10 +85,16 @@ export const liveQueries = {
       (await client().listModerators({ channelId }, { signal })).moderators,
   }),
 
-  /** The channels the caller was appointed a moderator of; read on every visit, since nothing pushes it. */
+  /**
+   * The channels the caller was appointed a moderator of; read on every visit, since nothing pushes
+   * it. What was read of a channel they no longer moderate goes with it.
+   */
   moderatedChannels: (client: ClientSource<typeof live.LiveChatService>) => ({
     queryKey: liveKeys.moderatedChannels,
-    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<common.ChannelSummary[]> => {
+    queryFn: async ({
+      client: queryClient,
+      signal,
+    }: ModerationRead): Promise<common.ChannelSummary[]> => {
       // Every page is asked of the account the first one was.
       const chat = client();
       const channels: common.ChannelSummary[] = [];
@@ -86,6 +107,10 @@ export const liveQueries = {
         channels.push(...answer.channels);
         cursor = answer.page?.nextCursor ?? "";
       } while (cursor);
+      const known = queryClient.getQueryData<common.ChannelSummary[]>(liveKeys.moderatedChannels);
+      for (const { id } of known ?? [])
+        if (!channels.some((channel) => channel.id === id))
+          queryClient.removeQueries({ queryKey: liveKeys.moderation(id) });
       return channels;
     },
     staleTime: 0,
@@ -94,11 +119,21 @@ export const liveQueries = {
   /** Who is timed out of a channel's chats or banned, newest first, page by page. */
   restrictions: (client: ClientSource<typeof live.LiveChatService>, channelId: string) => ({
     queryKey: liveKeys.restrictions(channelId),
-    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
-      client().listChatRestrictions(
-        { channelId, page: { cursor: pageParam, limit: 30 } },
-        { signal },
-      ),
+    queryFn: async ({
+      client: queryClient,
+      pageParam,
+      signal,
+    }: ModerationRead & { pageParam: string }) => {
+      try {
+        return await client().listChatRestrictions(
+          { channelId, page: { cursor: pageParam, limit: 30 } },
+          { signal },
+        );
+      } catch (error) {
+        checkStanding(queryClient, error);
+        throw error;
+      }
+    },
     initialPageParam: "",
     getNextPageParam: nextCursor,
   }),
@@ -106,8 +141,14 @@ export const liveQueries = {
   /** The words that may not appear in a channel's chats; changed one at a time (`changeBannedWords`). */
   bannedWords: (client: ClientSource<typeof live.LiveChatService>, channelId: string) => ({
     queryKey: liveKeys.bannedWords(channelId),
-    queryFn: async ({ signal }: { signal: AbortSignal }) =>
-      (await client().getBannedWords({ channelId }, { signal })).words,
+    queryFn: async ({ client: queryClient, signal }: ModerationRead) => {
+      try {
+        return (await client().getBannedWords({ channelId }, { signal })).words;
+      } catch (error) {
+        checkStanding(queryClient, error);
+        throw error;
+      }
+    },
   }),
 
   /** A channel's OBS widgets. The answers hold their secret URLs: not kept once the page is left. */
