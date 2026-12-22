@@ -357,6 +357,27 @@ async fn takedowns_remove_the_content_and_its_upload() {
     .await;
     assert!(ctx.get_video(None, &card(&keeper).id).await.is_ok());
 
+    // A stream taken down takes its archive along: the same footage, as a video.
+    let archive = ctx.public_video(&alice, &channel, "配信の録画").await;
+    let stream_id = uuid::Uuid::now_v7();
+    sqlx::query("UPDATE videos SET origin = 2, origin_id = $2 WHERE id = $1::uuid")
+        .bind(&card(&archive).id)
+        .bind(stream_id)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    ctx.deliver_event(
+        "admin.content.removed",
+        Some(moderator.id),
+        removed(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &stream_id.to_string()),
+    )
+    .await;
+    assert_eq!(ctx.get_video(Some(&alice), &card(&archive).id).await.unwrap_err().reason, "VIDEO_NOT_FOUND");
+    let deleted = ctx.app.events("video.video.deleted").await;
+    let event = deleted.iter().find(|event| event.data["video_id"] == card(&archive).id).unwrap();
+    assert_eq!(event.data["taken_down"].as_bool(), Some(true));
+    assert!(ctx.get_video(None, &card(&keeper).id).await.is_ok());
+
     let playlist = CreatePlaylistRequest {
         title: "list".into(),
         visibility: Visibility::VISIBILITY_PUBLIC.into(),

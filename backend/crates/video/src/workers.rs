@@ -420,6 +420,19 @@ impl Video {
             if let Some(video) = videos::find_by_id(core, removed.subject_id).await? {
                 videos::delete(core, &video, None, true).await?;
             }
+        } else if removed.subject_type == SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32 {
+            // The archive of a stream shows the footage that was taken
+            // down: it goes with the stream, and its clips with it.
+            let archives: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM videos WHERE origin = $1 AND origin_id = $2")
+                .bind(tokuly_proto::video::VideoOrigin::VIDEO_ORIGIN_LIVE_ARCHIVE as i32)
+                .bind(removed.subject_id)
+                .fetch_all(&core.db)
+                .await?;
+            for video_id in archives {
+                if let Some(video) = videos::find_by_id(core, video_id).await? {
+                    videos::delete(core, &video, None, true).await?;
+                }
+            }
         } else if removed.subject_type == SubjectType::SUBJECT_TYPE_CHANNEL as i32 {
             if let Some(channel) = channels::find_by_id(core, removed.subject_id).await? {
                 channels::delete(core, &channel, None, true).await?;

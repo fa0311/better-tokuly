@@ -186,7 +186,9 @@ Consumed (durable consumer `video`, every handler idempotent):
   and applies it: search documents follow, one `visibility_changed` per
   published open video, and the watch parties of those videos end.
 - `admin.content.removed` — `SUBJECT_TYPE_VIDEO`, `_CHANNEL` and `_PLAYLIST`
-  are deleted (an upload by force); other types are ignored.
+  are deleted (an upload by force); for `SUBJECT_TYPE_LIVE_STREAM` the
+  archive of that stream is deleted the same way, since it shows the footage
+  that was taken down; other types are ignored.
 - `video.video.published` (own) — with `first_publication` queues the first
   `video.announce` job.
 - `video.playlists.stale` (own) — queues a `video.playlists.search` job.
