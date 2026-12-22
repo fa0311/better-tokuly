@@ -121,6 +121,10 @@ How screens behave, the same as on the web: [`docs/develop/ui.md`](../../docs/de
 Several accounts share a phone, so a feature captures the account before it awaits, sends writes
 through `asAccount`, and leaves in `lifecycle.ts`. UI copy is Japanese first
 ([`docs/product.md`](../../docs/product.md#rules)).
+The soft keyboard goes through `#/components/keyboard` (react-native-keyboard-controller, its
+provider in the root layout): `KeyboardAvoidingView` for a bar or composer at the foot of a screen,
+`KeyboardAwareScrollView` for a form (`Page` is one), `useKeyboardVisible`/`useKeyboardHeight` for the
+rest. No screen measures its header for an offset or listens to `Keyboard` itself.
 
 ## What the device keeps
 
