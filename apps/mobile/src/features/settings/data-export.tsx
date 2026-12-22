@@ -98,7 +98,9 @@ export function ExportSection({ me }: { me: identity.Me }) {
           <Button
             testID="export-download"
             icon={<Download size={18} color={colors["on-brand"]} />}
-            onPress={() => void Linking.openURL(url).catch(() => {})}
+            onPress={() =>
+              void Linking.openURL(url).catch((error) => toast.error(errorMessage(error)))
+            }
           >
             {t("data.export.download", { size: fileSize(current.sizeBytes, i18n.language) })}
           </Button>

@@ -320,6 +320,11 @@ export const APP_SCREENS: Record<string, Entry> = {
 
   ...area("studio", {
     "(app)/studio/index.tsx": owner("_app/studio.index.tsx"),
+    "(app)/studio/analytics.tsx": owner("_app/studio.analytics.tsx"),
+    "(app)/studio/channels/new.tsx": owner("_app/studio.channels.new.tsx"),
+    "(app)/studio/channels/[id].tsx": owner("_app/studio.channels.$channelId.tsx", {
+      params: (w) => ({ id: w.video.channel }),
+    }),
     "(app)/studio/upload.tsx": owner("_app/studio.upload.tsx"),
     "(app)/studio/videos/[videoId].tsx": owner("_app/studio.videos.$videoId.tsx", {
       params: (w) => ({ videoId: w.video.video }),
@@ -351,6 +356,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/shorts/new.tsx": member("_app/shorts.new.tsx"),
     "(app)/shorts/saved.tsx": owner("_app/shorts.saved.tsx"),
     "(app)/shorts/mine.tsx": owner("_app/shorts.studio.index.tsx"),
+    "(app)/shorts/studio/analytics.tsx": owner("_app/shorts.studio.analytics.tsx"),
     "(app)/shorts/tags.tsx": member("_app/shorts.tags.index.tsx"),
     "(app)/shorts/tag/[tag].tsx": member("_app/shorts.tags.$tag.tsx", {
       params: (w) => ({ tag: w.shorts.tag }),
@@ -414,6 +420,11 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w) => ({ key: w.questBadge }),
     }),
     "(app)/quest/ranking.tsx": member("_app/quest.ranking.tsx"),
+    "(app)/quest/showcase.tsx": owner("_app/quest.showcase.tsx"),
+    "(app)/quest/xp.tsx": owner("_app/quest.xp.tsx"),
+    "(app)/quest/u/[handle].tsx": member("_app/quest.u.$handle.tsx", {
+      params: (w) => ({ handle: w.friend.handle }),
+    }),
   }),
 
   ...area("wallet", {
@@ -490,6 +501,12 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/create-account.tsx": owner(),
     "(app)/settings/profile.tsx": owner("_app/settings.profile.tsx"),
     "(app)/settings/security.tsx": owner("_app/settings.security.index.tsx"),
+    "(app)/settings/security-log.tsx": owner("_app/settings.security.log.tsx"),
+    "(app)/settings/device-login.tsx": owner("_app/settings.security.device.tsx"),
+    "(app)/settings/connections.tsx": owner("_app/settings.connections.index.tsx"),
+    "(app)/settings/connection-callback.tsx": owner(
+      "_app/settings.connections.callback.$provider.tsx",
+    ),
     "(app)/settings/totp.tsx": owner(undefined, { secure: true }),
     "(app)/settings/privacy.tsx": owner("_app/settings.privacy.index.tsx"),
     "(app)/settings/blocked.tsx": owner("_app/settings.privacy.blocked.tsx"),

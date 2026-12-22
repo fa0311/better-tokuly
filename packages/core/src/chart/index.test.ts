@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axisTop, positionScale, trendPaths, valueScale } from "./chart";
+import { axisTop, positionScale, trendPaths, valueScale } from "./index";
 
 describe("valueScale", () => {
   it("rounds the top of the axis up so its half is round too", () => {

@@ -87,11 +87,11 @@ pub trait ClipDirectory: Send + Sync + 'static {
     async fn clip_of(&self, user_id: Uuid, clip_id: &str) -> AppResult<Option<ClipMedia>>;
 
     /// Of `played` (a clip and the media a short posted from it plays),
-    /// the media `viewer` (`None`: a guest) may not play today, because the
-    /// clip's source is age-restricted and they are not an adult. A short
-    /// has no age restriction of its own: it follows its clip at every
-    /// read. A clip that is gone, or that plays other media, withholds
-    /// nothing.
+    /// the media `viewer` (`None`: a guest) may not play today: the clip's
+    /// source is age-restricted and they are not an adult, or the clip is
+    /// gone (the short is about to go with it, `live.clip.deleted`). A
+    /// short has no age restriction of its own: it follows its clip at
+    /// every read. A clip that plays other media withholds nothing.
     async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>>;
 }
 

@@ -16,9 +16,7 @@ describe("where a server path goes", () => {
       type: "screen",
       href: `/web?path=${encodeURIComponent("/developers/apps/abc")}`,
     });
-    expect(pushRoute("/settings/connections")).toBe(
-      `/web?path=${encodeURIComponent("/settings/connections")}`,
-    );
+    expect(pushRoute("/settings/deck")).toBe(`/web?path=${encodeURIComponent("/settings/deck")}`);
     expect(pushRoute("/settings/privacy")).toBe("/settings/privacy");
   });
 

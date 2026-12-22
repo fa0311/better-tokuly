@@ -19,4 +19,5 @@ export {
   firstRunSchema,
   nextFirstRunStep,
 } from "./first-run";
+export { isSuspiciousEvent, securityEventEmoji } from "./security-events";
 export { asksToVerifyEmail, watchEmailVerification } from "./verification";

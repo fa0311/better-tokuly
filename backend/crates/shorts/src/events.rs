@@ -29,6 +29,8 @@ pub const CONTENT_REMOVED: &str = "admin.content.removed";
 pub const ASSET_READY: &str = tokuly_media::events::ASSET_READY;
 pub const ASSET_FAILED: &str = tokuly_media::events::ASSET_FAILED;
 pub const ASSET_DELETED: &str = tokuly_media::events::ASSET_DELETED;
+/// The live domain's; this crate does not depend on it.
+pub const CLIP_DELETED: &str = "live.clip.deleted";
 pub const CHANNEL_DELETED: &str = tokuly_video::events::CHANNEL_DELETED;
 pub const CHANNEL_SUBSCRIBED: &str = tokuly_video::events::CHANNEL_SUBSCRIBED;
 pub const CHANNEL_UNSUBSCRIBED: &str = tokuly_video::events::CHANNEL_UNSUBSCRIBED;
@@ -183,3 +185,18 @@ pub struct ReindexJob {
 pub const JOB_ANNOUNCE: &str = "shorts.announce";
 pub const JOB_COVER: &str = "shorts.cover";
 pub const JOB_REINDEX: &str = "shorts.reindex";
+
+/// Our view of `live.clip.deleted`: a clip is gone.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ClipDeleted {
+    /// The media the clip played (`None`: it was never cut).
+    #[serde(default)]
+    pub asset_id: Option<Uuid>,
+    /// Whose upload that is (the owner of the channel the clip was cut
+    /// from); absent in events from before the field.
+    #[serde(default)]
+    pub owner_id: Option<Uuid>,
+    /// A moderator took the clip down, and the media with it.
+    #[serde(default)]
+    pub taken_down: bool,
+}

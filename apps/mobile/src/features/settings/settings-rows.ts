@@ -5,6 +5,7 @@ import {
   BookOpen,
   Database,
   FileText,
+  Link2,
   LockKeyhole,
   Scale,
   ShieldCheck,
@@ -93,5 +94,14 @@ export default [
     icon: Scale,
     label: () => i18n.t("mobile:settings.licenses"),
     onPress: () => router.push("/licenses"),
+  },
+  {
+    id: "connections",
+    group: "connections",
+    order: 10,
+    icon: Link2,
+    label: () => i18n.t("settings:sections.connections.title"),
+    hint: () => i18n.t("settings:sections.connections.hint"),
+    onPress: () => router.push("/settings/connections"),
   },
 ] satisfies SettingsRow[];

@@ -1,9 +1,9 @@
 import { errorReason, toMillis } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
 import { formatDay, formatShare, fraction, isHiddenSecret, tierKey } from "@tokuly/core/quest";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserRow } from "#/components/identity";
@@ -146,9 +146,17 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
               </View>
             )}
             {full && (
-              <Text className="text-center text-sm font-bold text-ink-soft">
-                {t("badge.showcaseFull", { count: SHOWCASE_SIZE })}
-              </Text>
+              <Pressable
+                testID="quest-badge-full"
+                accessibilityRole="link"
+                hitSlop={8}
+                onPress={() => router.push("/quest/showcase")}
+              >
+                <Text className="text-center text-sm font-bold text-ink-soft">
+                  {t("badge.showcaseFull", { count: SHOWCASE_SIZE })}{" "}
+                  <Text className="font-black text-brand">{t("badges.editShowcase")}</Text>
+                </Text>
+              </Pressable>
             )}
             {title ? (
               <Button
@@ -175,7 +183,12 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
         ) : (
           <Card className="p-2">
             {data.friendOwners.map((friend) => (
-              <UserRow key={friend.id} user={friend} size="sm" />
+              <UserRow
+                key={friend.id}
+                user={friend}
+                size="sm"
+                onPress={() => router.push(`/quest/u/${friend.handle}`)}
+              />
             ))}
             {data.friendOwnerCount > data.friendOwners.length && (
               <Text className="px-3 py-2 text-sm font-bold text-ink-soft">

@@ -4,9 +4,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { Code, ConnectError, create, identity } from "@tokuly/api";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { useDeviceAccounts } from "#/features/session/device-accounts";
 import { signOut, signOutDevice } from "#/features/session/session";
 import { useSessionStore } from "#/features/session/store";
+import { parkedTokens } from "#/features/session/vault";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -17,7 +17,10 @@ jest.mock("#/features/session/session", () => ({
   signOut: jest.fn(async () => ({ everywherePending: false })),
   signOutDevice: jest.fn(async () => {}),
 }));
-jest.mock("#/features/session/device-accounts", () => ({ useDeviceAccounts: jest.fn() }));
+jest.mock("#/features/session/vault", () => ({
+  ...jest.requireActual("#/features/session/vault"),
+  parkedTokens: jest.fn(async () => ({})),
+}));
 
 const { PENDING, READY } = identity.DataExportState;
 
@@ -59,9 +62,11 @@ async function open({ accounts = 1, exports = [] as identity.DataExport[] } = {}
   };
   const object = { service: () => service, session: { updateMe: adopt } } as never;
   jest.mocked(api).mockReturnValue(object);
-  jest.mocked(useDeviceAccounts).mockReturnValue({
-    data: { accounts: Array.from({ length: accounts }, (_, i) => ({ sessionId: `s${i}` })) },
-  } as never);
+  jest
+    .mocked(parkedTokens)
+    .mockResolvedValue(
+      Object.fromEntries(Array.from({ length: accounts - 1 }, (_, i) => [`parked${i}`, "rt"])),
+    );
   adopt(state.me);
   await render(
     <SafeAreaProvider
@@ -146,13 +151,22 @@ describe("signing out", () => {
     expect(screen.queryByTestId("data-sign-out-device")).toBeNull();
     await screen.unmount();
     await open({ accounts: 2 });
-    await fireEvent.press(screen.getByTestId("data-sign-out-device"));
+    await fireEvent.press(await screen.findByTestId("data-sign-out-device"));
     await answerNextConfirm(false);
     expect(signOutDevice).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("data-sign-out-device"));
     await answerNextConfirm(true);
     await waitFor(() => expect(signOutDevice).toHaveBeenCalledTimes(1));
     expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it("that the phone refused says so and can be tried again", async () => {
+    jest.mocked(signOutDevice).mockRejectedValueOnce(new Error("storage"));
+    await open({ accounts: 2 });
+    await fireEvent.press(await screen.findByTestId("data-sign-out-device"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId("data-sign-out-device")).toBeEnabled());
   });
 
   it("everywhere says when the other devices have to wait", async () => {

@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { LogOut } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,11 +7,11 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
-import { currentAccount } from "#/features/session/account";
-import { useDeviceAccounts } from "#/features/session/device-accounts";
+import { accountsOnDevice, currentAccount } from "#/features/session/account";
 import { signOut, signOutDevice } from "#/features/session/session";
 import { useMe } from "#/features/session/store";
 import { useOnAppActive } from "#/lib/app-state";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { refreshMe } from "./data";
 import { ExportSection } from "./data-export";
@@ -45,16 +46,28 @@ function SignOutSection() {
   const { t } = useTranslation("settings");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
-  const accounts = useDeviceAccounts().data?.accounts ?? [];
-  // The screen goes with the account: `leaving` is only ever left by the app starting over.
+  // From the phone's own storage, not the server's list: signing them all out works offline too.
+  const held = useQuery({
+    queryKey: ["session", "held-accounts"],
+    queryFn: async () => (await accountsOnDevice()).size,
+    networkMode: "always",
+    staleTime: 0,
+  });
+  // The screen goes with the account: `leaving` ends with the app starting over, or a failure.
   const [leaving, setLeaving] = useState<Leaving>();
 
   const leave = async (how: Leaving) => {
     setLeaving(how);
-    if (how === "device") return signOutDevice();
-    const { everywherePending } = await signOut(how === "everywhere");
-    // Offline, the other devices are signed out later: the person is told, not left to assume.
-    if (everywherePending) toast(tm("settings.signOutAllPending"));
+    try {
+      if (how === "device") return await signOutDevice();
+      const { everywherePending } = await signOut(how === "everywhere");
+      // Offline, the other devices are signed out later: the person is told, not left to assume.
+      if (everywherePending) toast(tm("settings.signOutAllPending"));
+    } catch (error) {
+      // The phone refused to write its storage: still signed in, and told so.
+      toast.error(errorMessage(error));
+      setLeaving(undefined);
+    }
   };
 
   return (
@@ -79,7 +92,7 @@ function SignOutSection() {
         >
           {t("data.signOut.here")}
         </Button>
-        {accounts.length > 1 && (
+        {(held.data ?? 1) > 1 && (
           <Button
             testID="data-sign-out-device"
             variant="secondary"
