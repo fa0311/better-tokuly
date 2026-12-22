@@ -337,3 +337,44 @@ async fn rooms_are_subjects_and_their_topic_is_guarded() {
     assert!(theirs["hosted_rooms"].as_array().unwrap().is_empty());
     assert_eq!(theirs["hangouts"][0]["owner"], false);
 }
+
+/// A public room opened before the rule is listed to nobody but the friends
+/// of a host under 16, and to who asked to be reminded of it.
+#[tokio::test]
+async fn under_sixteen_a_public_room_from_before_is_not_listed_to_strangers() {
+    let ctx = start().await;
+    let (young, friend, stranger) =
+        (ctx.app.user("young").await, ctx.app.user("friend").await, ctx.app.user("stranger").await);
+    ctx.befriend(&young, &friend).await;
+    let tag = unique_tag("u");
+    let open = tagged_room(&ctx, &young, "いま", &[&tag], "ja").await;
+    let upcoming = ctx.schedule(&young, "あとで", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let request = live(LiveScope::LIVE_SCOPE_PUBLIC, &tag);
+    let listed: ListLiveSpacesResponse = ctx.call("Space", "ListLiveSpaces", &stranger, &request).await.unwrap();
+    assert!(listed.spaces.is_empty());
+    let request = live(LiveScope::LIVE_SCOPE_FRIENDS, &tag);
+    let listed: ListLiveSpacesResponse = ctx.call("Space", "ListLiveSpaces", &friend, &request).await.unwrap();
+    assert_eq!(titles(&listed.spaces), ["いま"]);
+    assert_eq!(ctx.get(&stranger, &open.id).await.title, "いま", "its link still works");
+
+    let coming = async |viewer: &TestUser, reminders_only: bool| {
+        let request = ListUpcomingSpacesRequest {
+            reminders_only,
+            page: PageRequest { limit: 100, ..Default::default() }.into(),
+            ..Default::default()
+        };
+        let listed: ListUpcomingSpacesResponse =
+            ctx.call("Space", "ListUpcomingSpaces", viewer, &request).await.unwrap();
+        listed.spaces.iter().any(|space| space.id == upcoming.id)
+    };
+    assert!(!coming(&stranger, false).await);
+    assert!(coming(&friend, false).await && coming(&young, false).await);
+    let remind = SetReminderRequest { space_id: upcoming.id.clone(), remind: true, ..Default::default() };
+    let _: SetReminderResponse = ctx.call("Space", "SetReminder", &stranger, &remind).await.unwrap();
+    assert!(coming(&stranger, true).await);
+}

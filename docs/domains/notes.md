@@ -30,7 +30,9 @@ Posts and stories:
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
 - Under 16 (and without a birthdate) a note reaches followers at most: a public one is posted for followers
   (`tokuly_social::reach::may_post_publicly`, by the age today; `Me.public_posting_limited` tells the composers,
-  which offer no public audience). Notes posted publicly before keep their audience. A
+  which offer no public audience). Notes posted publicly before keep their audience, but the global and hashtag
+  timelines and trending notes show them to the author, followers and friends only, asked once per page after it
+  is cut (`Viewer::keep_for_everyone`), so a page can be short while more follows; hashtag counts still include them. A
   scheduled draft is settled when it is posted, not when it was saved. A limited author's unlock lists none of their
   public notes again; giving a birthdate, or asking for public again from 16, does. The same rule for what else
   the domain can open to everyone: a list or a clip asked to be public is stored for its owner alone, on creation

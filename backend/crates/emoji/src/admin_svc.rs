@@ -94,6 +94,16 @@ struct TrustedRow {
     approved_count: i64,
 }
 
+/// Refuses to put an emoji into the catalogue whose author may not be
+/// named to everyone today, whenever it was submitted
+/// (`PUBLISHING_NOT_ALLOWED`). Without a credit there is nobody to name.
+async fn ensure_author_may_publish(tx: &mut Tx<'_>, emoji: &EmojiRow) -> AppResult<()> {
+    if let Some(author_id) = emoji.author_id {
+        tokuly_identity::age::require_everyone_in(tx, author_id).await?;
+    }
+    Ok(())
+}
+
 impl Emoji {
     /// The user a moderator wants to credit: must be a live account
     /// (`USER_NOT_FOUND`) that may be named to everyone
@@ -104,17 +114,6 @@ impl Emoji {
         ensure!(active.contains(&author_id), not_found, "USER_NOT_FOUND", "user not found");
         tokuly_identity::age::require_everyone(&self.core, author_id).await?;
         Ok(Some(author_id))
-    }
-
-    /// Refuses to put an emoji into the catalogue whose author may not be
-    /// named to everyone today, whenever it was submitted
-    /// (`PUBLISHING_NOT_ALLOWED`). Without a credit there is nobody to name.
-    /// Reads through the pool: call it before a transaction.
-    async fn ensure_author_may_publish(&self, reference: &str) -> AppResult<()> {
-        if let Some(author_id) = emojis::require(&self.core, reference).await?.author_id {
-            tokuly_identity::age::require_everyone(&self.core, author_id).await?;
-        }
-        Ok(())
     }
 
     /// Runs one moderator decision on one emoji and returns it as the
@@ -186,9 +185,9 @@ impl EmojiAdminService for Emoji {
     ) -> ServiceResult<ApproveEmojiResponse> {
         handle(async {
             let moderator_id = moderator(&ctx)?;
-            self.ensure_author_may_publish(request.emoji_id).await?;
             let emoji = self
                 .decide(moderator_id, request.emoji_id, async |tx, fx, emoji| {
+                    ensure_author_may_publish(tx, emoji).await?;
                     emojis::approve(tx, fx, emoji, moderator_id).await
                 })
                 .await?;
@@ -369,9 +368,9 @@ impl EmojiAdminService for Emoji {
     ) -> ServiceResult<EnableEmojiResponse> {
         handle(async {
             let moderator_id = moderator(&ctx)?;
-            self.ensure_author_may_publish(request.emoji_id).await?;
             let emoji = self
                 .decide(moderator_id, request.emoji_id, async |tx, fx, emoji| {
+                    ensure_author_may_publish(tx, emoji).await?;
                     emojis::enable(tx, fx, emoji, moderator_id).await
                 })
                 .await?;

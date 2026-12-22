@@ -58,11 +58,11 @@ pub async fn lock(tx: &mut Transaction<'_, Postgres>, pack_id: Uuid) -> AppResul
 }
 
 /// Whether `creator_id` has a pack in the store.
-pub async fn has_published(core: &Core, creator_id: Uuid) -> AppResult<bool> {
+pub async fn has_published<'e, E: PgExecutor<'e>>(executor: E, creator_id: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM stamp_packs WHERE creator_id = $1 AND status = $2)")
         .bind(creator_id)
         .bind(crate::model::status::PUBLISHED)
-        .fetch_one(&core.db)
+        .fetch_one(executor)
         .await?)
 }
 

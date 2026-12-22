@@ -385,6 +385,7 @@ fn the_consumer_listens_to_everything_that_changes_search() {
         "identity.user.unbanned",
         "identity.user.deleted",
         "identity.user.birthdate_given",
+        "dev.bot.transferred",
         "admin.content.removed",
         "social.follow.settings_changed",
     ] {
@@ -513,4 +514,36 @@ async fn a_hit_is_checked_against_its_owners_age_and_a_bot_follows_its_owner() {
     ctx.deliver(event("identity.user.birthdate_given", user_ref(young.id))).await;
     ctx.flush().await;
     assert_eq!(hit_ids(&ctx.find(None, &word).await.hits), vec![place.id.to_string()]);
+}
+
+/// A bot handed to someone under 16 is found by what its new owner may show
+/// from the hand-over on, not from the bot's next edit.
+#[tokio::test]
+async fn a_bot_handed_over_is_indexed_again() {
+    let ctx = start().await;
+    let (adult, young, bot) = (ctx.app.user("adult").await, ctx.app.user("young").await, ctx.app.user("bot").await);
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let word = unique("bio");
+    let owned_by = async |owner: Uuid| {
+        sqlx::query("UPDATE users SET bot = true, bot_owner_id = $2, bio = $3 WHERE id = $1")
+            .bind(bot.id)
+            .bind(owner)
+            .bind(format!("{}{word}", "なんでも ".repeat(40)))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    owned_by(adult.id).await;
+    ctx.index_user(&bot).await;
+    ctx.flush().await;
+    assert_eq!(hit_ids(&ctx.find(None, &word).await.hits), vec![bot.id.to_string()]);
+
+    owned_by(young.id).await;
+    ctx.deliver(event("dev.bot.transferred", serde_json::json!({ "bot_id": bot.id }))).await;
+    ctx.flush().await;
+    assert!(ctx.find(None, &word).await.hits.is_empty());
 }

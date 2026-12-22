@@ -448,14 +448,13 @@ impl StampStudioService for Stamp {
             let (viewer, user_id) = Viewer::signed_in(&ctx)?;
             let pack = self.managed_pack(&viewer, request.pack_id).await?;
             self.core.cache.rate_limit(&format!("stamp-submit:{user_id}"), 30, Duration::from_secs(3600)).await?;
-            // The store names the creator to everyone; an official pack names nobody.
-            // Asked before the transaction: it reads through the pool.
-            if let Some(creator_id) = pack.creator_id {
-                tokuly_identity::age::require_everyone(&self.core, creator_id).await?;
-            }
 
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;
+            // The store names the creator to everyone; an official pack names nobody.
+            if let Some(creator_id) = pack.creator_id {
+                tokuly_identity::age::require_everyone_in(&mut tx, creator_id).await?;
+            }
             ensure!(
                 matches!(pack.status, status::DRAFT | status::REJECTED | status::REMOVED),
                 precondition,

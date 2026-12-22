@@ -52,9 +52,9 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   (`user`: who finds a person is the reach policy's, at search time; its
   long bio and tags are left out under the same rule), and
   `identity.user.birthdate_given` writes the documents of the owner and of
-  their bots (a bot goes by its owner's age) again. The hits are filtered by
-  the same rule, for the moments before the indexer catches up and for a bot
-  handed to another owner. A 16th birthday writes nothing, nor does an 18th
+  their bots (a bot goes by its owner's age) again, as `dev.bot.transferred`
+  does for a bot handed over. The hits are filtered by the same rule, for the
+  moments before the indexer catches up. A 16th birthday writes nothing, nor does an 18th
   for places: a document left out returns when it changes or its kind is
   reindexed. A document published without an owner (`emoji`, `hashtag`, an
   anonymous `thread`) is not covered: its domain asks the rule.
@@ -129,6 +129,8 @@ an unreadable payload is logged and acknowledged):
   (`tokuly_social::reach`, `Action::Find`: a minor reaches minors, and adults
   only as a friend of a friend; nobody signed out). Its score is profile
   views, higher when verified.
+- `dev.bot.transferred` — the bot's own document is rebuilt and what it owns
+  written again: it goes by its new owner's age.
 - `identity.user.banned` / `.unbanned` — the user's document and everything
   they own leave or return to the indexes (they stay in the registry).
 - `identity.user.deleted` — every document they own is removed for good; their

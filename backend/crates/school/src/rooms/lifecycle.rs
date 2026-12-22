@@ -935,6 +935,10 @@ impl School {
             }
         };
         let info = page.finish(&mut rooms, |room| (room.member_count, room.id));
+        if scope == RoomScope::ROOM_SCOPE_PUBLIC {
+            // A room a host under 16 opened to everyone before the rule is listed for nobody.
+            tokuly_social::reach::retain_public_posters(core, &mut rooms, |room| Some(room.host_id)).await?;
+        }
         Ok((self.room_protos(&rooms, viewer, at, Some(MEMBER_PREVIEW)).await?, info))
     }
 }

@@ -469,19 +469,11 @@ impl Viewer {
         facts: impl Fn(&R) -> (Uuid, bool, bool),
     ) -> AppResult<()> {
         self.drop_newly_locked(core, rows, &facts).await?;
-        let mut owners: Vec<Uuid> =
-            rows.iter().map(&facts).filter(|(_, open, _)| *open).map(|(owner, _, _)| owner).collect();
-        owners.sort_unstable();
-        owners.dedup();
-        if owners.is_empty() {
-            return Ok(());
-        }
-        let posters = tokuly_social::reach::public_posters_among(core, &owners).await?;
-        rows.retain(|row| {
+        tokuly_social::reach::retain_public_posters(core, rows, |row| {
             let (owner, open, _) = facts(row);
-            !open || posters.contains(&owner)
-        });
-        Ok(())
+            open.then_some(owner)
+        })
+        .await
     }
 
     /// A row query with the viewer bound as `$1`–`$6` (see the module docs).

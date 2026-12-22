@@ -276,6 +276,24 @@ impl Viewer {
         }
         Ok(())
     }
+
+    /// For a listing of what everyone may see (the global timeline, trends, a
+    /// hashtag's page): takes out the listed notes of authors who may not
+    /// post publicly today (under 16, or no birthdate), from before that
+    /// rule. The author, their followers and friends keep them. Asked once
+    /// per page; cut the page first.
+    pub async fn keep_for_everyone<T>(
+        &self,
+        core: &Core,
+        rows: &mut Vec<T>,
+        note: impl Fn(&T) -> &NoteRow,
+    ) -> AppResult<()> {
+        tokuly_social::reach::retain_public_posters(core, rows, |row| {
+            let row = note(row);
+            (row.listed && !self.is(row.author_id) && !self.is_tied_to(row.author_id)).then_some(row.author_id)
+        })
+        .await
+    }
 }
 
 #[cfg(test)]

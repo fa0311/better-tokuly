@@ -30,6 +30,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{Datelike, Months, NaiveDate, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
+use sqlx::{PgConnection, PgExecutor};
 use tokuly_core::prelude::*;
 
 /// The age from which the limits for minors no longer apply.
@@ -133,6 +134,23 @@ pub async fn everyone(core: &Core, user_id: Uuid) -> AppResult<Option<Everyone>>
     Ok(Everyone::granted(user_id, band(core, user_id).await?))
 }
 
+/// [`everyone`] on the caller's transaction, for a decision made under its
+/// locks (who takes a thing over is known only then).
+pub async fn everyone_in(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<Everyone>> {
+    let band = bands_on(conn, &[user_id]).await?.remove(&user_id).unwrap_or(AgeBand::Unknown);
+    Ok(Everyone::granted(user_id, band))
+}
+
+/// [`require_everyone`] on the transaction that publishes, with the account
+/// held until it ends: a bot goes by its owner's age, and is not handed to
+/// someone else between the answer and the commit (`bots::set_bot_owner`
+/// waits, and its caller then finds what was published).
+pub async fn require_everyone_in(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Everyone> {
+    // Its own statement: the owner is read by the next one, as of the lock.
+    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR SHARE").bind(user_id).execute(&mut *conn).await?;
+    everyone_in(conn, user_id).await?.ok_or_else(publishing_not_allowed)
+}
+
 /// Those of `user_ids` without an [`Everyone`] today: what they share as
 /// public is read as shared with their followers.
 pub async fn limited_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
@@ -179,6 +197,10 @@ impl Open {
 /// its owner's). Unknown IDs and accounts without a birthdate are
 /// [`AgeBand::Unknown`].
 pub async fn bands_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, AgeBand>> {
+    bands_on(&core.db, user_ids).await
+}
+
+async fn bands_on<'e, E: PgExecutor<'e>>(executor: E, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, AgeBand>> {
     if user_ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -188,7 +210,7 @@ pub async fn bands_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashMap<Uu
          WHERE u.id = ANY($1)",
     )
     .bind(user_ids)
-    .fetch_all(&core.db)
+    .fetch_all(executor)
     .await?;
     let today = Utc::now().date_naive();
     let mut bands: HashMap<Uuid, AgeBand> = user_ids.iter().map(|id| (*id, AgeBand::Unknown)).collect();

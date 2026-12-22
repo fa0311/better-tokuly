@@ -56,7 +56,9 @@ that `live` and `shorts` build on.
   watch history are built-in lists; history can be paused and cleared.
 - Watch parties: host-controlled synchronized playback with party chat, a
   seat limit and guests by link (a host under 16, or without a birthdate, cannot
-  let guests in: `access::settled_open`, as `allow_link`). A party ends when its video's audience
+  let guests in: `access::settled_open`, as `allow_link`; a party that passes to
+  such a host closes to guests in the same transaction, and who is in stays:
+  `party::close_to_guests_in`). A party ends when its video's audience
   narrows, when the host is gone, or after its lifetime.
 - Creator analytics describe an audience only above a minimum number of
   distinct viewers, so reports cannot be compared to expose one person.

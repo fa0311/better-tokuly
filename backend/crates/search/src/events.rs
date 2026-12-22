@@ -4,6 +4,7 @@
 //! - `search.changed` — `tokuly_core::outbound::SearchChange`
 //! - `identity.user.created` / `updated` / `privacy_changed` / `banned` /
 //!   `unbanned` / `deleted` / `birthdate_given` — [`UserRef`]
+//! - `dev.bot.transferred` — [`BotTransferred`]
 //! - `admin.content.removed` — [`ContentRemoved`]
 //!
 //! Emitted:
@@ -19,6 +20,8 @@ pub const USER_UNBANNED_TOPIC: &str = "identity.user.unbanned";
 /// `{ user_id, … }`: an account gave its birthdate, which decides
 /// whether what it and its bots own may be found (`tokuly_identity::age::Everyone`).
 pub const USER_BIRTHDATE_GIVEN_TOPIC: &str = "identity.user.birthdate_given";
+/// A bot was handed over: it goes by its new owner's age from now on.
+pub const BOT_TRANSFERRED_TOPIC: &str = "dev.bot.transferred";
 pub const USER_DELETED_TOPIC: &str = "identity.user.deleted";
 /// `{ user_id, locked }`: an account was locked or unlocked; a locked
 /// account's プロフ帳 is not searchable.
@@ -31,6 +34,12 @@ pub const REINDEX_REQUESTED_TOPIC: &str = "search.reindex.requested";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserRef {
     pub user_id: Uuid,
+}
+
+/// Our view of the developer platform's hand-over of a bot.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BotTransferred {
+    pub bot_id: Uuid,
 }
 
 /// Our view of the admin domain's takedown event.

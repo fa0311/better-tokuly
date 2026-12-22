@@ -867,3 +867,17 @@ async fn under_sixteen_a_public_study_room_is_kept_for_friends() {
     let updated: UpdateStudyRoomResponse = ctx.ok(ROOMS, "UpdateStudyRoom", &host, &update).await;
     assert_eq!(updated.room.as_option().unwrap().audience, RoomAudience::ROOM_AUDIENCE_FRIENDS);
 }
+
+#[tokio::test]
+async fn under_sixteen_a_public_study_room_from_before_is_not_listed() {
+    let ctx = start().await;
+    let (host, viewer) = (ctx.app.user("host14").await, ctx.app.user("viewer").await);
+    let room = room_of(&ctx.create_room(&host, |room| room.audience = RoomAudience::ROOM_AUDIENCE_PUBLIC.into()).await);
+    assert!(list(&ctx, &viewer, RoomScope::ROOM_SCOPE_PUBLIC).await.contains(&room.id));
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(host.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert!(!list(&ctx, &viewer, RoomScope::ROOM_SCOPE_PUBLIC).await.contains(&room.id));
+}

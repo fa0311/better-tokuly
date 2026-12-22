@@ -68,15 +68,15 @@ impl Stamp {
         rejection: Option<&str>,
     ) -> AppResult<Pack> {
         let pack = packs::find(&self.core, pack_ref).await?.or_not_found("PACK_NOT_FOUND", "stamp pack not found")?;
+        let mut tx = self.core.db.begin().await?;
+        let pack = packs::lock(&mut tx, pack.id).await?;
         // Approving is what opens the pack to everyone: the creator's age counts today, not
-        // on the day they submitted. Asked before the transaction: it reads through the pool.
+        // on the day they submitted.
         if rejection.is_none()
             && let Some(creator_id) = pack.creator_id
         {
-            tokuly_identity::age::require_everyone(&self.core, creator_id).await?;
+            tokuly_identity::age::require_everyone_in(&mut tx, creator_id).await?;
         }
-        let mut tx = self.core.db.begin().await?;
-        let pack = packs::lock(&mut tx, pack.id).await?;
         ensure!(
             pack.status == status::IN_REVIEW,
             precondition,

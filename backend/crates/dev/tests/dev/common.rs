@@ -435,7 +435,7 @@ pub struct FakeWorks {
 
 #[async_trait]
 impl PublicWorks for FakeWorks {
-    async fn has_published(&self, account: Uuid) -> AppResult<bool> {
+    async fn has_published(&self, _: &mut sqlx::PgConnection, account: Uuid) -> AppResult<bool> {
         Ok(self.published.lock().contains(&account))
     }
 }

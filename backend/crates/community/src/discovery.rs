@@ -1,6 +1,8 @@
 //! Finding communities: the directory, what is trending, where friends
 //! are, the caller's school, and popular tags. Only listed communities
-//! (public and restricted) ever appear here.
+//! (public and restricted) ever appear here; what an owner under 16 (or
+//! without a birthdate) listed before the rule keeps its members and its
+//! link, and appears only where the caller's friends are.
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
@@ -16,7 +18,7 @@ use tokuly_proto::{
         ListTrendingResponse, TagCount,
     },
 };
-use tokuly_social::graph;
+use tokuly_social::{graph, reach};
 
 use crate::{
     Community as Domain,
@@ -123,12 +125,13 @@ impl Domain {
             DirectorySort::DIRECTORY_SORT_ACTIVE => DirectoryCursor::Active(row.last_activity_at, row.id),
             _ => DirectoryCursor::Members(row.member_count, row.id),
         });
+        reach::retain_public_posters(&self.core, &mut rows, |row| Some(row.owner_id)).await?;
         Ok((rows, info))
     }
 
     /// Listed communities with the highest trend score (see the trend worker).
     pub(crate) async fn trending(&self, category: i32, limit: i64) -> AppResult<Vec<CommunityRow>> {
-        Ok(sqlx::query_as(concat!(
+        let mut rows: Vec<CommunityRow> = sqlx::query_as(concat!(
             "SELECT ",
             community_columns!(),
             " FROM communities c
@@ -138,7 +141,9 @@ impl Domain {
         .bind(category)
         .bind(limit)
         .fetch_all(&self.core.db)
-        .await?)
+        .await?;
+        reach::retain_public_posters(&self.core, &mut rows, |row| Some(row.owner_id)).await?;
+        Ok(rows)
     }
 
     /// Public communities friends of `user_id` are in and show on their
@@ -227,6 +232,8 @@ impl Domain {
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |row| (row.member_count, row.id));
+        // Anyone can name a school as theirs.
+        reach::retain_public_posters(&self.core, &mut rows, |row| Some(row.owner_id)).await?;
         Ok((school, rows, info))
     }
 

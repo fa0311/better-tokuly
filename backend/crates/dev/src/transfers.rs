@@ -180,9 +180,6 @@ impl Dev {
         if !self.identity.can_view(Some(offerer), user_id).await? {
             return Err(transfer_not_found());
         }
-        if tokuly_identity::age::everyone(&self.core, user_id).await?.is_none() && self.has_published(bot_id).await? {
-            return Err(tokuly_identity::age::publishing_not_allowed());
-        }
         let mut tx = self.core.db.begin().await?;
         // The same lock as creating a bot: the allowance cannot be raced past.
         // Everything until the commit runs on this transaction.
@@ -223,6 +220,12 @@ impl Dev {
         ensure!(count < self.cfg.max_bots, precondition, "TOO_MANY_BOTS", "at most {} bots", self.cfg.max_bots);
         // The owner is the account's, which every domain reads; the accepted offer is the record of the one before.
         tokuly_identity::bots::set_bot_owner(&mut tx, bot_id, user_id).await?;
+        // With the account held by that update: nothing is published under its name meanwhile.
+        if tokuly_identity::age::everyone_in(&mut tx, user_id).await?.is_none()
+            && self.has_published(&mut tx, bot_id).await?
+        {
+            return Err(tokuly_identity::age::publishing_not_allowed());
+        }
         sqlx::query("DELETE FROM dev_webhooks WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
         let event = BotTransferEvent { bot_id, from_id, to_id: user_id };
         events::emit(&mut *tx, "dev.bot.transferred", Some(user_id), &event).await?;
@@ -236,10 +239,10 @@ impl Dev {
     }
 
     /// Whether the bot has something in public in another domain.
-    async fn has_published(&self, bot_id: Uuid) -> AppResult<bool> {
+    async fn has_published(&self, conn: &mut sqlx::PgConnection, bot_id: Uuid) -> AppResult<bool> {
         let works = self.public_works.read().clone();
         match works {
-            Some(works) => works.has_published(bot_id).await,
+            Some(works) => works.has_published(conn, bot_id).await,
             None => Ok(true),
         }
     }

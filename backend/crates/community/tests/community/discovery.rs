@@ -347,3 +347,51 @@ async fn popular_tags_count_listed_communities() {
     let response: ListPopularTagsResponse = ctx.call(SVC, "ListPopularTags", None, &elsewhere).await.unwrap();
     assert!(!response.tags.iter().any(|entry| entry.tag == common_tag));
 }
+
+/// A community listed before the rule keeps its link, but no listing for
+/// everyone names an owner under 16.
+#[tokio::test]
+async fn under_sixteen_a_community_from_before_is_not_listed() {
+    let ctx = start().await;
+    let (young, teen, viewer) = (ctx.app.user("Young").await, ctx.app.user("Teen").await, ctx.app.user("Viewer").await);
+    let (tag, school) = (unique_tag(), format!("徳川中学{}", tokuly_core::ids::random_base62(6)));
+    sqlx::query("UPDATE users SET school_name = $2 WHERE id = $1")
+        .bind(viewer.id)
+        .bind(&school)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let mut made = Vec::new();
+    for owner in [&young, &teen] {
+        let request = CreateCommunityRequest {
+            category: CommunityCategory::COMMUNITY_CATEGORY_CLUB.into(),
+            school_name: school.clone(),
+            tags: vec![tag.clone()],
+            ..ctx.new_community(CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC)
+        };
+        made.push(ctx.try_create(owner, &request).await.unwrap().id);
+    }
+    // Above everything other tests made.
+    sqlx::query("UPDATE communities SET trend_score = 1e9 WHERE id::text = ANY($1)")
+        .bind(&made)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let ids = |listed: Vec<Community>| -> Vec<String> {
+        listed.into_iter().map(|community| community.id).filter(|id| made.contains(id)).collect()
+    };
+    let tagged = ListDirectoryRequest { tag, ..Default::default() };
+    assert_eq!(ids(directory(&ctx, Some(&viewer), &tagged).await.communities), made[1..]);
+    let trending: ListTrendingResponse =
+        ctx.call(SVC, "ListTrending", None, &ListTrendingRequest { limit: 50, ..Default::default() }).await.unwrap();
+    assert_eq!(ids(trending.communities), made[1..]);
+    let of_school: ListSchoolCommunitiesResponse =
+        ctx.call(SVC, "ListSchoolCommunities", Some(&viewer), &ListSchoolCommunitiesRequest::default()).await.unwrap();
+    assert_eq!(ids(of_school.communities), made[1..]);
+    assert_eq!(ctx.get(None, &made[0]).await.unwrap().id, made[0], "its link still works");
+}

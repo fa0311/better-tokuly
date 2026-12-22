@@ -428,3 +428,27 @@ async fn under_sixteen_a_published_pack_is_not_edited() {
     // A draft is nobody's business but theirs.
     let _: UpdatePackResponse = ctx.call("Studio", "UpdatePack", Some(&creator), &rename).await.unwrap();
 }
+
+/// The age is asked under a lock on the account: a hand-over of the bot that
+/// is on its way while the pack is submitted is waited for.
+#[tokio::test]
+async fn a_pack_submitted_while_its_bot_goes_to_someone_under_sixteen_is_refused() {
+    let ctx = start().await;
+    let (bot, young) = (ctx.app.user("bot").await, ctx.app.user("young").await);
+    aged(&ctx, &young, 15).await;
+    let id = id_of(&ctx.draft(&bot, "ボット", 0, &[]).await);
+    ctx.add_stamps(&bot, &id, "s", 1).await;
+    let mut hand_over = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("UPDATE users SET bot = true, bot_owner_id = $2 WHERE id = $1")
+        .bind(bot.id)
+        .bind(young.id)
+        .execute(&mut *hand_over)
+        .await
+        .unwrap();
+    let submit = SubmitPackRequest { pack_id: id, ..Default::default() };
+    let (reason, ()) = tokio::join!(ctx.reason("Studio", "SubmitPack", Some(&bot), &submit), async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        hand_over.commit().await.unwrap();
+    });
+    assert_eq!(reason, "PUBLISHING_NOT_ALLOWED");
+}

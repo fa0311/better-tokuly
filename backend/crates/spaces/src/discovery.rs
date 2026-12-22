@@ -5,13 +5,15 @@
 //! Nothing here shows a room its viewer may not enter: rooms of hosts on
 //! either side of a block and rooms the viewer is banned from are left
 //! out, friends rooms need the friendship, invited-only rooms the
-//! invitation.
+//! invitation. A public room of a host who may not open one today (under
+//! 16, or no birthdate: opened before the rule) is listed for them and
+//! their friends only.
 use std::collections::HashMap;
 
 use tokuly_core::prelude::*;
 use tokuly_identity::settings;
 use tokuly_proto::{common::PageInfo, spaces as pb};
-use tokuly_social::graph;
+use tokuly_social::{graph, reach};
 
 use crate::{
     Spaces,
@@ -167,6 +169,7 @@ impl Spaces {
                 .fetch_all(&core.db)
                 .await?;
                 let info = page.finish(&mut rows, |_| offset + page.limit);
+                reach::retain_public_posters(core, &mut rows, |row| Some(row.host_id)).await?;
                 Ok((self.render_spaces(&rows, viewer, Detail::default()).await?, info))
             }
             _ => Err(AppError::invalid("INVALID_SCOPE", "choose which live rooms to list")),
@@ -219,6 +222,14 @@ impl Spaces {
         .fetch_all(&core.db)
         .await?;
         let info = page.finish(&mut rows, |row| (row.scheduled_at.unwrap_or(row.created_at), row.id));
+        // Those the viewer asked to be reminded of are their own choice.
+        if !reminders_only {
+            reach::retain_public_posters(core, &mut rows, |row| {
+                let known = viewer == Some(row.host_id) || friends.contains(&row.host_id);
+                (row.audience == audience::PUBLIC && !known).then_some(row.host_id)
+            })
+            .await?;
+        }
         Ok((self.render_spaces(&rows, viewer, Detail::default()).await?, info))
     }
 

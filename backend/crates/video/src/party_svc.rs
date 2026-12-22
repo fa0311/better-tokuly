@@ -140,7 +140,7 @@ impl Video {
     }
 
     /// Reloads a party and pushes it to everyone in it.
-    async fn push_party_updated(&self, party_id: Uuid) -> AppResult<()> {
+    pub(crate) async fn push_party_updated(&self, party_id: Uuid) -> AppResult<()> {
         let row = party::find(&self.core, party_id).await?.ok_or_else(party::not_found)?;
         let pushed = self.party_push_proto(&row).await?;
         party::push_to_party(&self.core, party_id, Push::PartyUpdated(Box::new(pushed))).await;
@@ -445,6 +445,9 @@ impl WatchPartyService for Video {
             let departure = party::remove_member_in(&mut tx, &row, &seat).await?;
             tx.commit().await?;
             party::announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_LEFT).await;
+            if departure.closed_to_guests {
+                self.push_party_updated(party_id).await?;
+            }
             ok(LeavePartyResponse::default())
         })
         .await
@@ -597,7 +600,11 @@ impl WatchPartyService for Video {
                     .await?;
                 changed.push(target.id);
             }
+            let closed_to_guests = role == ROLE_HOST && party::close_to_guests_in(&mut tx, party_id, &target).await?;
             tx.commit().await?;
+            if closed_to_guests {
+                self.push_party_updated(party_id).await?;
+            }
 
             let seats = party::members(core, party_id).await?;
             let members = party::member_protos(core, &seats).await?;
@@ -660,6 +667,9 @@ impl WatchPartyService for Video {
             let departure = party::remove_member_in(&mut tx, &row, &target).await?;
             tx.commit().await?;
             party::announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_REMOVED).await;
+            if departure.closed_to_guests {
+                self.push_party_updated(party_id).await?;
+            }
             ok(RemovePartyMemberResponse::default())
         })
         .await

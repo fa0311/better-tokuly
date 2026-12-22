@@ -39,7 +39,7 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.dev.set_images(Arc::new(ImagesForDevelopers { core: core.clone() }));
     domains.dev.set_conversation_notices(Arc::new(NoticesForBots { core: core.clone(), chat: domains.chat.clone() }));
     domains.dev.set_social_graph(Arc::new(SocialGraphForDevelopers { core: core.clone() }));
-    domains.dev.set_public_works(Arc::new(WorksOfBots { core: core.clone() }));
+    domains.dev.set_public_works(Arc::new(WorksOfBots));
     domains.admin.set_hidden_owners(Arc::new(AnonymousAuthors { community: domains.community.clone() }));
     domains.admin.set_report_evidence(Arc::new(EvidenceOfReports));
     domains.admin.set_reported_subjects(Arc::new(ReportedForModerators { engagement: domains.engagement.clone() }));
@@ -315,15 +315,13 @@ impl SocialGraph for SocialGraphForDevelopers {
 
 /// What a bot has in public under its name: the developer platform asks
 /// before the bot is handed over, the stamp and emoji domains know.
-struct WorksOfBots {
-    core: Core,
-}
+struct WorksOfBots;
 
 #[async_trait]
 impl PublicWorks for WorksOfBots {
-    async fn has_published(&self, account: Uuid) -> AppResult<bool> {
-        Ok(tokuly_stamp::packs::has_published(&self.core, account).await?
-            || tokuly_emoji::emojis::approved_count(&self.core.db, account).await? > 0)
+    async fn has_published(&self, conn: &mut PgConnection, account: Uuid) -> AppResult<bool> {
+        Ok(tokuly_stamp::packs::has_published(&mut *conn, account).await?
+            || tokuly_emoji::emojis::approved_count(&mut *conn, account).await? > 0)
     }
 }
 
