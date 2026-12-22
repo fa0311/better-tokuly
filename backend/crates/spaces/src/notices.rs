@@ -244,7 +244,7 @@ mod tests {
         let recipient = new_id();
         let started = started(recipient, &user("たろう"), &space);
         assert_eq!(started.kind, "spaces.started");
-        assert_eq!(started.title.ja, "たろうがルームを始めたよ！");
+        assert_eq!(started.title.ja, "たろうさんがルームを始めたよ！");
         assert_eq!(started.body.en, "“放課後トーク” — drop in!");
         assert_eq!(started.actor_id, Some(space.host_id));
         assert_eq!(started.path, format!("/spaces/{}", space.id));
@@ -285,7 +285,7 @@ mod tests {
         let who = new_id();
         let joined = hangout_joined(new_id(), &user("はなこ"), who, &hangout);
         assert_eq!(joined.kind, "spaces.hangout_joined");
-        assert_eq!(joined.title.ja, "はなこがたまり場にいるよ！");
+        assert_eq!(joined.title.ja, "はなこさんがたまり場にいるよ！");
         assert_eq!(joined.body.ja, "「🛋️ いつメン」で話そう！");
         assert_eq!(joined.collapse_key.as_deref(), Some(format!("spaces:hangout:{}", hangout.id).as_str()));
         assert_eq!(joined.path, format!("/hangouts/{}", hangout.id));
