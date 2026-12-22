@@ -13,9 +13,12 @@ import type { PlanDraft } from "./plan";
 const t = (i18n: I18n, key: string, options?: Record<string, unknown>) =>
   i18n.t(key, { ns: "plans", ...options });
 
-/** The status is running at `now` (the server's `free_now` is as old as the response). */
+/**
+ * The status is running at `now`: its start is past, or the server already said so (what runs
+ * stays running until its end, and this clock may be behind the server's).
+ */
 export function isFreeRunning(status: plans.FreeStatus, now: number): boolean {
-  return toMillis(status.startsAt) <= now;
+  return status.freeNow || toMillis(status.startsAt) <= now;
 }
 
 /** The window has run out: the status is gone, even if nothing said so. */

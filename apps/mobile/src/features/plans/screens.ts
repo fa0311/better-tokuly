@@ -3,6 +3,7 @@ import type { ScreenEntry } from "#/seams/screens";
 
 export default [
   { name: "plans/index" },
+  { name: "plans/free", options: () => ({ title: i18n.t("plans:free.title") }) },
   {
     name: "plans/new",
     options: () => ({ title: i18n.t("plans:plan.newTitle"), presentation: "modal" }),

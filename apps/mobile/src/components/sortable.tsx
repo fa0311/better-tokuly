@@ -1,9 +1,9 @@
-import * as Haptics from "expo-haptics";
 import { GripVertical } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import SortableLibrary from "react-native-sortables";
+import { useHaptics } from "#/features/settings/preferences";
 import { useTheme } from "#/lib/theme";
 
 /** `items` with the one at `from` moved to `to`. */
@@ -57,6 +57,7 @@ export function Sortable<T>({
   testID,
 }: SortableProps<T>) {
   const { t } = useTranslation("common");
+  const vibrate = useHaptics();
   return (
     <View testID={testID}>
       <SortableLibrary.Grid
@@ -76,7 +77,7 @@ export function Sortable<T>({
         itemEntering={null}
         itemExiting={null}
         onDragStart={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+          vibrate("medium");
         }}
         onDragEnd={({ data, fromIndex, toIndex }) => {
           if (fromIndex !== toIndex) onReorder(data, { from: fromIndex, to: toIndex });

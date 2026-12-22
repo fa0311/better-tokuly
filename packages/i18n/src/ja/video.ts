@@ -449,7 +449,8 @@ export default {
     addChannel: "チャンネルを追加",
     deleteVideo: "動画を削除",
     confirmDelete: "「{{title}}」を削除する？",
-    confirmDeleteBody: "動画もコメントも消えて、元に戻せないよ。",
+    confirmDeleteBody:
+      "動画もコメントも消えて、元に戻せないよ。この動画のクリップと、そこから投稿されたショートも消えるよ。",
     welcome: {
       title: "クリエイターデビューしよう！",
       lead: "チャンネルを作ると、動画を投稿できるようになるよ。3ステップでかんたん！",

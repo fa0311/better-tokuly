@@ -52,7 +52,17 @@ export function BadgesScreen() {
         <Text testID="quest-badge-count" className="text-2xl font-black text-ink">
           {t("badges.count", { owned: data.ownedCount, total: data.totalCount })}
         </Text>
-        <Text className="text-xs font-black text-ink-soft">{t("badges.showcase")}</Text>
+        <View className="flex-row items-center justify-between gap-3">
+          <Text className="shrink text-xs font-black text-ink-soft">{t("badges.showcase")}</Text>
+          <Pressable
+            testID="quest-badges-edit"
+            accessibilityRole="link"
+            hitSlop={8}
+            onPress={() => router.push("/quest/showcase")}
+          >
+            <Text className="text-sm font-black text-brand">{t("badges.editShowcase")}</Text>
+          </Pressable>
+        </View>
         {mine.data?.showcase.length ? (
           // Held and dragged, the badges take the order the profile shows them in.
           <Sortable

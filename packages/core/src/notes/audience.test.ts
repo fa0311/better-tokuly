@@ -5,6 +5,7 @@ import {
   audienceOption,
   noteAudience,
   placeOffered,
+  postsIntoChannel,
   replyAudience,
   sameAudience,
 } from "./audience";
@@ -77,5 +78,12 @@ describe("audiences as the API takes them", () => {
     // Under 16 a public note is posted for followers, so it keeps the place.
     expect(placeOffered(child, true)).toBe(true);
     expect(placeOffered(undefined, true)).toBe(false);
+  });
+
+  it("knows a reply to a channel's note goes into the channel", () => {
+    expect(postsIntoChannel(undefined, undefined)).toBe(false);
+    expect(postsIntoChannel("", {})).toBe(false);
+    expect(postsIntoChannel("c1", undefined)).toBe(true);
+    expect(postsIntoChannel(undefined, { channel: { id: "c1" } })).toBe(true);
   });
 });

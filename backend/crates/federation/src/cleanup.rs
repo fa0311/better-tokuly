@@ -5,11 +5,16 @@ use tokuly_core::{events::Event, export::DataExporter, prelude::*};
 
 use crate::Federation;
 
-pub(crate) const ACCOUNT_TOPICS: &[&str] = &["identity.user.deleted", "identity.user.banned"];
+pub(crate) const ACCOUNT_TOPICS: &[&str] = &["identity.user.deleted", "identity.user.banned", BIRTHDATE_GIVEN];
+
+const BIRTHDATE_GIVEN: &str = "identity.user.birthdate_given";
 
 #[derive(Deserialize)]
 struct AccountEvent {
     user_id: Uuid,
+    /// Of [`BIRTHDATE_GIVEN`]: under 18 by it.
+    #[serde(default)]
+    minor: bool,
 }
 
 impl Federation {
@@ -19,9 +24,18 @@ impl Federation {
     /// suspension is lifted, until its owner turns it on again. Of an erased
     /// account, what this domain keeps goes: its blocks (both ways), hidden servers and what accounts elsewhere did to it now, its key,
     /// publications and deliveries once the farewell is out
-    /// (`delivery::purge`). Idempotent.
+    /// (`delivery::purge`). `identity.user.birthdate_given`: an account that
+    /// federated as an adult's and turns out to be a minor's leaves too, with
+    /// the bots it owns, and stays off like a suspended one. Idempotent.
     pub async fn on_account_event(&self, event: &Event) -> AppResult<()> {
-        let Ok(AccountEvent { user_id }) = event.data::<AccountEvent>() else { return Ok(()) };
+        let Ok(AccountEvent { user_id, minor }) = event.data::<AccountEvent>() else { return Ok(()) };
+        if event.topic == BIRTHDATE_GIVEN {
+            // As it is now: corrected back meanwhile, it stays.
+            if minor && self.is_minors_account(user_id).await? {
+                self.withdraw_with_bots(user_id).await?;
+            }
+            return Ok(());
+        }
         self.withdraw(user_id).await?;
         if event.topic != "identity.user.deleted" {
             return Ok(());
@@ -33,6 +47,23 @@ impl Federation {
             "DELETE FROM federation_interactions WHERE user_id = $1",
         ] {
             sqlx::query(sql).bind(user_id).execute(&self.core.db).await?;
+        }
+        Ok(())
+    }
+}
+
+impl Federation {
+    /// [`Self::withdraw`] for an account and every bot that goes by its age.
+    async fn withdraw_with_bots(&self, owner: Uuid) -> AppResult<()> {
+        let accounts: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT a.user_id FROM federation_accounts a JOIN users u ON u.id = a.user_id
+             WHERE a.enabled AND (u.id = $1 OR u.bot_owner_id = $1)",
+        )
+        .bind(owner)
+        .fetch_all(&self.core.db)
+        .await?;
+        for account in accounts {
+            self.withdraw(account).await?;
         }
         Ok(())
     }

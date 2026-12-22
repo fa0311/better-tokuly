@@ -4,10 +4,18 @@ import { classifyAttachment, mentionAt, needsConversion, playTime } from "@tokul
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
-import { FileText, ImagePlus, SendHorizontal, Smile, Sticker, X } from "lucide-react-native";
+import {
+  FileText,
+  ImagePlus,
+  SendHorizontal,
+  Smile,
+  Sparkles,
+  Sticker,
+  X,
+} from "lucide-react-native";
 import { type ComponentRef, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
@@ -24,6 +32,7 @@ import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
+import { useAssistant } from "./assist";
 import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities } from "./data";
 import { loadDraft, saveDraft, useDrafts } from "./drafts";
@@ -63,7 +72,7 @@ function fileOf(media: LocalMedia): OutgoingFile {
 /**
  * Writing in a conversation: text with custom emoji, photos and videos from the library or the
  * camera (through `useAddMedia`), a file from the system's chooser, a voice message, a place, a
- * stamp, a mini app from the store (its card), asking for a POV, a reply to a message, or editing one of the viewer's own messages.
+ * stamp, a mini app from the store (its card), asking for a POV, the AI assistant (`./assist`), a reply to a message, or editing one of the viewer's own messages.
  * In a group, an `@` being typed lists the members (and everyone) to pick from. What is typed
  * and not sent is the conversation's draft (`./drafts`): it is back when the conversation opens
  * again and after an edit. Others see "typing" while it goes on.
@@ -96,7 +105,7 @@ export function Composer({
   const { t: tmedia } = useTranslation("media");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const { maxTextLength, maxAttachments } = useCapabilities();
+  const { maxTextLength, maxAttachments, assistEnabled } = useCapabilities();
   const textOnly = requestLeft >= 0;
   const [text, setText] = useState(() => loadDraft(conversationId));
   const [files, setFiles] = useState<OutgoingFile[]>([]);
@@ -183,6 +192,17 @@ export function Composer({
     }
   };
 
+  const assistant = useAssistant({
+    conversationId,
+    field: editing?.id ?? "draft",
+    text,
+    onText: (next) => {
+      caretAfterInsert.current = next.length;
+      setCaret(next.length);
+      change(next);
+    },
+  });
+
   // Photos and videos through the camera or the library, and the editor, as everywhere (useAddMedia).
   const room = Math.max(0, maxAttachments - files.length);
   const mediaRules = { kinds: ["image", "video"] as const, max: room };
@@ -231,6 +251,7 @@ export function Composer({
   const canSend = hasContent && !tooLong && !saving;
   const submit = async () => {
     if (!canSend) return;
+    assistant.sent();
     if (editing) {
       // What was written stays in the field until the server has it.
       if (trimmed !== editing.text.trim()) {
@@ -336,6 +357,7 @@ export function Composer({
   return (
     <View className="gap-2 border-t border-line bg-surface px-3 pt-2 pb-2">
       {group && <BotMentionHint text={text} />}
+      {assistant.ideas}
       <EmojiSuggestBar
         text={text}
         caret={Math.min(caret, text.length)}
@@ -470,7 +492,29 @@ export function Composer({
             onPress={() => setPicking(true)}
             className="h-11 w-11 items-center justify-center rounded-full bg-surface-2"
           >
-            <ImagePlus size={22} color={colors.ink} />
+            {assistant.busy ? (
+              <ActivityIndicator color={colors.brand} />
+            ) : (
+              <ImagePlus size={22} color={colors.ink} />
+            )}
+          </Pressable>
+        )}
+        {/* The add sheet offers it; where there is none, it has a button of its own. */}
+        {assistEnabled && (editing || textOnly) && !voice.recording && (
+          <Pressable
+            testID="composer-assist"
+            accessibilityRole="button"
+            accessibilityLabel={assistant.action.label}
+            accessibilityState={{ disabled: assistant.action.disabled, busy: assistant.busy }}
+            disabled={assistant.action.disabled}
+            onPress={assistant.action.onPress}
+            className="h-11 w-11 items-center justify-center rounded-full bg-surface-2"
+          >
+            {assistant.busy ? (
+              <ActivityIndicator color={colors.brand} />
+            ) : (
+              <Sparkles size={22} color={colors.brand} />
+            )}
           </Pressable>
         )}
         {!editing && !voice.recording && (
@@ -560,9 +604,11 @@ export function Composer({
           ...(onRequestPov
             ? [{ key: "pov", label: t("composer.pov"), onPress: onRequestPov }]
             : []),
+          ...(assistEnabled ? [assistant.action] : []),
         ]}
       />
       {adder.node}
+      {assistant.node}
       {place && (
         <Suspense fallback={null}>
           <PlaceShare

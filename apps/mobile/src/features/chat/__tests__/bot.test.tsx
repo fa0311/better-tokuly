@@ -1,25 +1,30 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, create } from "@tokuly/api";
+import { chat, common, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import { BotMentionHint, TalkToBotCard } from "../bot";
+import { BotMentionHint, BotOffBanner, TalkToBotCard } from "../bot";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { replace: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { replace: jest.fn(), push: jest.fn() } }));
+jest.mock("#/features/session/account", () => ({
+  ...jest.requireActual<object>("#/features/session/account"),
+  currentAccount: () => ({ sessionId: "main", userId: "u1", api: {} }),
+  isActive: () => true,
+}));
 
 const BOT = { id: "bot", handle: "tokuly_bot", displayName: "Tokuly Bot", bot: true };
 
 /** A server with the bot, whose switch for the viewer is `enabled`; records what was asked. */
-function server(options: { bot: boolean; enabled: boolean }) {
+function server(options: { bot: boolean; enabled: boolean; off?: boolean }) {
   const asked: string[] = [];
   let enabled = options.enabled;
   const settings = () =>
     create(chat.AssistSettingsSchema, {
       bot: options.bot ? BOT : undefined,
       botEnabled: enabled,
-      effectiveProvider: chat.AiProvider.ANTHROPIC,
+      effectiveProvider: options.off ? chat.AiProvider.UNSPECIFIED : chat.AiProvider.ANTHROPIC,
     });
   jest.mocked(api).mockReturnValue({
     service: () => ({
@@ -106,5 +111,33 @@ describe("BotMentionHint", () => {
     server({ bot: true, enabled: true });
     await hint("@tokuly_bot やっほー");
     expect(screen.queryByTestId("bot-mention-hint")).toBeNull();
+  });
+
+  it("leads to the AI settings when the assistant itself is off", async () => {
+    server({ bot: true, enabled: true, off: true });
+    await hint("@tokuly_bot やっほー");
+    fireEvent.press(await screen.findByTestId("bot-mention-settings"));
+    expect(router.push).toHaveBeenCalledWith("/settings/chat-ai");
+  });
+});
+
+describe("BotOffBanner", () => {
+  async function banner(peerId: string) {
+    await render(
+      <QueryClientProvider client={testQueryClient()}>
+        <BotOffBanner peer={create(common.UserSummarySchema, { id: peerId })} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("offers the switch in the bot's own conversation, and only there", async () => {
+    const asked = server({ bot: true, enabled: false });
+    await banner("u2");
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(screen.queryByTestId("bot-off")).toBeNull();
+    await banner("bot");
+    fireEvent.press(await screen.findByTestId("bot-off-turn-on"));
+    await waitFor(() => expect(screen.queryByTestId("bot-off")).toBeNull());
+    expect(asked).toContain("setBotEnabled:true");
   });
 });

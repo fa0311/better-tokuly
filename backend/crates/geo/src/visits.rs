@@ -9,15 +9,8 @@ use tokuly_proto::geo::{Place, Visit};
 use tokuly_social::graph;
 
 use crate::{
-    Geo,
-    ctx::OwnerCtx,
-    detect::night_of,
-    fanout::VisitNews,
-    geocode::Gazetteer,
-    math,
-    places::{LABEL_HOME, PLACE_COLUMNS, PlaceRow},
-    state::LiveState,
-    visibility::Audience,
+    Geo, ctx::OwnerCtx, detect::night_of, fanout::VisitNews, geocode::Gazetteer, math, places::LABEL_HOME,
+    state::LiveState, visibility::Audience,
 };
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -214,17 +207,7 @@ impl Geo {
         }
         let place_ids: Vec<Uuid> =
             rows.iter().filter_map(|row| row.place_id).collect::<HashSet<_>>().into_iter().collect();
-        let place_rows: Vec<PlaceRow> =
-            sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {PLACE_COLUMNS} FROM geo_places WHERE id = ANY($1)")))
-                .bind(&place_ids)
-                .fetch_all(&self.core.db)
-                .await?;
-        let mut visible = Vec::with_capacity(place_rows.len());
-        for place in place_rows {
-            if self.can_see_place(user_id, &place).await? {
-                visible.push(place);
-            }
-        }
+        let visible = self.visible_places(user_id, &place_ids).await?;
         let places: HashMap<Uuid, Place> =
             visible.iter().map(|row| row.id).zip(self.places_for(user_id, &visible).await?).collect();
 

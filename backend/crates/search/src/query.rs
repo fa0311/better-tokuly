@@ -12,7 +12,8 @@
 //! Three filters are applied on our side of the engine, whatever it returns:
 //! content of users hidden from the caller by a block, content of suspended
 //! or deleted owners, and content of owners who may not open things to
-//! everyone today (the minors' rule, `tokuly_identity::age::Everyone`). The
+//! everyone today (the minors' rule, `tokuly_identity::age::Everyone`; a
+//! place of theirs, from 18 only, `tokuly_social::reach`). The
 //! first is also part of the engine filter (so counts and pages are right);
 //! the others normally never match, because the indexer keeps such documents
 //! out, and exist for the moments before the indexer catches up and for a
@@ -353,8 +354,15 @@ impl Search {
         let known = tokuly_identity::summaries(&self.core, &owner_ids).await?;
         let active: HashSet<Uuid> =
             tokuly_identity::users::filter_active(&self.core, &owner_ids).await?.into_iter().collect();
+        // A place tells where its owner goes: its owner may show it to
+        // everyone only from 18 (as `PendingRow::findable`).
         let openers = tokuly_social::reach::public_posters_among(&self.core, &owner_ids).await?;
-        let may_open = |owner_id: &Uuid| openers.contains(owner_id);
+        let place_owners: Vec<Uuid> =
+            hits.iter().filter(|hit| hit.doc.kind == kinds::PLACE).filter_map(|hit| hit.doc.owner_id).collect();
+        let place_openers = tokuly_social::reach::public_place_taggers_among(&self.core, &place_owners).await?;
+        let may_open = |kind: &Kind, owner_id: &Uuid| {
+            if kind.name == kinds::PLACE { place_openers.contains(owner_id) } else { openers.contains(owner_id) }
+        };
         // An account is found by whom the reach policy lets find it (a
         // minor's by minors, and by adults only as a friend of a friend).
         let people: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kinds::USER).map(|hit| hit.doc.id).collect();
@@ -369,7 +377,9 @@ impl Search {
             let owner = match hit.doc.owner_id {
                 Some(owner_id) if hidden.contains(&owner_id) => continue,
                 Some(owner_id) if known.contains_key(&owner_id) && !active.contains(&owner_id) => continue,
-                Some(owner_id) if kind.name != kinds::USER && known.contains_key(&owner_id) && !may_open(&owner_id) => {
+                Some(owner_id)
+                    if kind.name != kinds::USER && known.contains_key(&owner_id) && !may_open(kind, &owner_id) =>
+                {
                     continue;
                 }
                 Some(owner_id) if caller != Some(owner_id) && kinds::hides_owner(kind.name, &hit.doc.extra) => None,

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { errorReason, type video } from "@tokuly/api";
 import { relativeTime } from "@tokuly/core/format";
+import { ANALYTICS_RANGES, type AnalyticsRange, trafficSourceKey } from "@tokuly/core/video";
 import { type ReactNode, useState } from "react";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -10,7 +11,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient, videoKeys } from "../api";
 import { formatClock, formatCount, formatWatchTime, isoDay } from "../format";
-import { TRAFFIC_SOURCE_KEYS } from "../labels";
 import { Thumbnail } from "../video-card";
 import {
   ChartCard,
@@ -21,8 +21,7 @@ import {
   TrendChart,
 } from "./charts";
 
-export const RANGES = [7, 28, 90] as const;
-export type RangeDays = (typeof RANGES)[number];
+export type RangeDays = AnalyticsRange;
 
 /** The last `days` calendar days up to today, in the viewer's own time zone. */
 function dateRange(days: number): { startDate: string; endDate: string; timeZone: string } {
@@ -48,7 +47,7 @@ export function RangePicker({
     <Tabs<`${RangeDays}`>
       value={`${days}`}
       onChange={(value) => onChange(Number(value) as RangeDays)}
-      items={RANGES.map((range) => ({
+      items={ANALYTICS_RANGES.map((range) => ({
         value: `${range}` as const,
         label: t("studio.analytics.lastDays", { count: range }),
       }))}
@@ -201,7 +200,7 @@ function ReportView({
           emptyText={t("studio.analytics.noData")}
           bars={report.trafficSources.map((source) => ({
             key: String(source.source),
-            label: t(`traffic.${TRAFFIC_SOURCE_KEYS[source.source] ?? "other"}`),
+            label: t(`traffic.${trafficSourceKey(source.source)}`),
             value: Number(source.views),
             valueText: t("studio.analytics.viewsShare", {
               formatted: number(source.views),

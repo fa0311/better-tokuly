@@ -59,7 +59,7 @@ Every feature, in every app and every domain, follows these.
   | A stamp pack for the store, a custom emoji for the catalogue, a mini app for the store | not submitted (`PUBLISHING_NOT_ALLOWED`): each is offered to everyone with its maker named and has no narrower form; what was submitted earlier is not approved, and no emoji is credited to them; personal stamps and drafts stay theirs | may submit them |
   | Answers in the question box, and the fields and Q&A cards of the profile | an answer for everyone is stored for friends; a profile field or card set to public reaches followers and friends only and stays out of search and tag suggestions (read each time, so it is public again from 16) | public as chosen |
   | A listed community or a public room handed to them | not handed over (`NEW_OWNER_NOT_ALLOWED`, `NEW_HOST_NOT_ALLOWED`); a community that falls to them when its owner's account is deleted becomes hidden, and a public room whose host stays away passes only to a co-host who may host one | may take them over |
-  | A place of their own on the map (under 18) | a public place is stored for friends, on creation and on every edit: it tells where they go, as a place tag does; one made public before keeps its audience until it is edited | public as chosen from 18 |
+  | A place of their own on the map (under 18) | a public place is stored for friends, on creation and on every edit: it tells where they go, as a place tag does; one stored as public before (or before the birthdate changed) is kept and shown to friends and the owner only, everywhere it is read and in search, until they are 18 | same; public as chosen from 18 |
   | A video channel | allowed: it is the container for videos, shorts and streams that reach their followers at most (row above), names its owner to friends only and is not found in search; its page (name, handle, pictures, description and links as they wrote them, subscriber and view counts) opens for everyone who has its address | as for everyone |
   | Location | footprints reach friends only, whatever the setting; nearby discovery and the location on a moment are off by default; the live position reaches friends only once the minor turns sharing on (the first run asks): until then friends see nothing even when the device reports, so it never rests on one client having asked; accounts that already shared keep what they have | same |
   | A place tag on a note everyone sees | a public note is posted for followers, so it keeps its place | refused (`PLACE_NOT_PUBLIC`), on posting and when a note is made public, rather than dropped unseen; notes for followers and friends keep it; a place already on a public note (tagged before the rule, or before the birthdate changed) is kept and shown to the author alone until they are 18: a place told to everyone would reach further than footprints do |
@@ -71,7 +71,10 @@ Every feature, in every app and every domain, follows these.
   audiences, the locked account and blocks, the same for every age.
 
   Defaults are decided from the age on the day the birthdate is given and stored, never recomputed: turning 16 or 18
-  unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. Every
+  unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. A
+  birthdate is given once; where it is wrong a moderator corrects it from the console, with the grounds in the
+  audit log, and the account then has the limits and, as a minor, the defaults of one that gave the corrected date that day; a
+  correction to an older age opens nothing by itself (the person is told). Every
   person-to-person decision is the reach policy's, one table in code
   ([`docs/develop/backend/cross-domain.md`](develop/backend/cross-domain.md#reach-policy)); details:
   [`docs/domains/identity.md`](domains/identity.md).

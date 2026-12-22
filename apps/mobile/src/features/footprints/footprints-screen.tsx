@@ -7,7 +7,6 @@ import {
   regionLevel,
   regionName,
 } from "@tokuly/core/footprints";
-import { formatDistance } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { type ComponentProps, lazy, Suspense, useState } from "react";
@@ -22,6 +21,7 @@ import { Tabs } from "#/components/tabs";
 import { useAccountTimeZone } from "#/features/history/data";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { profileClient } from "#/lib/api";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import {
@@ -275,6 +275,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 /** What was uncovered since the account last looked; "見たよ" starts the next one from now. */
 function RecapCard() {
   const { t, i18n } = useTranslation(NS);
+  const formatDistance = useFormatDistance();
   const zone = useAccountTimeZone();
   const recap = useRecap();
   const seen = useMarkRecapSeen();

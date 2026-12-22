@@ -117,6 +117,23 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
   that instant), which tells the viewer that something was switched off, not where the person is; a buzz towards a
   frozen friend answers `NOT_NEARBY` immediately.
 
+### Places: who may know one
+
+A place is public, for friends or private (home, work and school always private). A public place tells where its owner
+goes, so **while the owner is under 18 or has no birthdate it is shown as a place for friends**, to the owner as well
+(`Place.visibility` is the audience it has). It is decided each time it is read; what is stored stays, so the place is
+public again from 18. Under 18 a new place, and any place saved again, is stored for friends.
+
+- The age is the reach policy's (`tokuly_social::reach`, the rule of a note's place tag). `places.rs` holds the two
+  forms of the decision: `PublicOwners` for rows (queries give `StoredPlace`; only it makes the `PlaceRow` that
+  readers and messages take) and `known_to_sql` inside queries that page or take the nearest place.
+- A pin keeps the place as stored, since a stay or a frozen copy can last: whether it is named is decided when the pin
+  is shown (`visibility::shown_place` with `ViewEnv::public_owners`), for friends and for a share link's guests.
+- Someone else's place for friends is not passed on: a check-in there names it only to its owner (to others, and in the
+  story, the area), a trip there shows others the area, neither the spot nor any name the request carried, and a
+  bump is named after a place of one of the two only when they are friends.
+- Not covered, because it is a person's own record: the name kept in one's own visits, nights and data export.
+
 Claimed positions (`tokuly_geo::claims`): social matches nearby discovery and bumps on a position the client sends and
 asks this domain first (`tokuly_social::claims::PositionCheck`, plugged in by `Geo::new`). The answer is a verdict on
 the caller's own claim (plausible, not verified, too coarse), never a position or distance; ghost rules play no part.
@@ -144,7 +161,7 @@ ghost mode.
 
 Emitted: none of its own; what other domains need is live (`geoindex`) or goes through the generic topics
 ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md)): `notify.requested`, `activity.recorded`,
-`search.changed` (kind `place`: public, changed while public, stopped being public, deleted) and `subject.deleted`
+`search.changed` (kind `place`: shown to everyone, changed while so, stopped being public, deleted) and `subject.deleted`
 (`SUBJECT_TYPE_PLACE`, a place removed for good by its owner, a moderator or account deletion).
 
 Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempotent:
@@ -156,7 +173,9 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
 - `identity.user.created`, `identity.user.birthdate_given` — stores a minor's default for everyone where
-  nothing is stored (above; what friends see does not wait for it), an adult loses one.
+  nothing is stored (above; what friends see does not wait for it), an adult loses one. A correction by a moderator
+  (`replaces`): an adult found to be a minor gets that default too unless they chose one, although they were sharing,
+  and friends lose the pin; one found to be an adult keeps what is stored.
 - `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
   gatherings, samples ignored; unbanned: the pin is pushed again.
 - `social.friend.accepted` — each gets the other's pin at once.
@@ -168,7 +187,7 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
   `tokuly_social::bumps::set_bump_place`: a place both may know, else the area name.
 - `admin.content.removed` — `SUBJECT_TYPE_PLACE`: deletes the place (visits keep its name).
 - `media.asset.deleted` — removes the reference from the place photo or day memo that used it.
-- `search.reindex.requested` — `kind = "place"`: republishes every public place's search document.
+- `search.reindex.requested` — `kind = "place"`: republishes the search document of every place shown to everyone (not a minor's).
 
 Samples arrive on `loc.sample.<user>` (JetStream `LOCATIONS`, durable consumer `geo-pipeline`, shared by worker
 processes, spread over lanes by user so one user's samples stay in order). Two samples of one user can reach different
@@ -221,7 +240,8 @@ and without location unless every friend sees the precise pin) and `geo.new_regi
 whose footprints are visible to nobody and unless every friend sees the precise pin). `place_name`, `region_code` and
 `region_name` are the fields the feed domain's recaps read ([feed.md](feed.md)).
 
-Search documents: kind `place` for public places.
+Search documents: kind `place` for places shown to everyone; for one whose owner is under 18 see
+[search.md](search.md).
 
 ## Background work
 

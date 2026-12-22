@@ -126,7 +126,7 @@ export function useFriendsSync(): void {
   useEffect(() => {
     const client = realtime();
     // What changed before the connection was up, or while it was down, was not announced.
-    const offWelcome = rereadOnWelcome(queryClient, client, [friendKeys.all, followKeys.all]);
+    const offWelcome = rereadOnWelcome(queryClient, client, [friendKeys.all]);
     const off = client.onFrame((frame) => {
       if (frame.topic || frame.body.case !== "social") return;
       const event = frame.body.value.event;

@@ -26,12 +26,22 @@ export function QuestSettingsScreen() {
     queryFn: async () => (await questClient().getPreferences({})).preferences ?? null,
   });
   const change = async (next: Change) => {
-    const before = queryClient.getQueryData<quest.Preferences>(questKeys.preferences);
-    if (before) queryClient.setQueryData(questKeys.preferences, { ...before, ...next });
+    // Only the switch that moved is laid over what is known: another one may be on its way, and
+    // its answer (or refusal) can come first.
+    const show = (part: Change) =>
+      queryClient.setQueryData<quest.Preferences | null>(questKeys.preferences, (now) =>
+        now ? { ...now, ...part } : now,
+      );
+    const moved = (from: quest.Preferences): Change =>
+      Object.fromEntries((Object.keys(next) as (keyof Change)[]).map((key) => [key, from[key]]));
+    // A read that began before the change would put the old value back.
+    void queryClient.cancelQueries({ queryKey: questKeys.preferences });
+    const before = queryClient.getQueryData<quest.Preferences | null>(questKeys.preferences);
+    show(next);
     try {
       const answer = await asAccount(() => questClient().updatePreferences(next));
       if (!answer) return;
-      queryClient.setQueryData(questKeys.preferences, answer.preferences);
+      if (answer.preferences) show(moved(answer.preferences));
       // What others see of the player changed: rankings and profile cards are read again.
       for (const queryKey of [
         questKeys.leaderboards,
@@ -41,7 +51,7 @@ export function QuestSettingsScreen() {
       ])
         void queryClient.invalidateQueries({ queryKey });
     } catch (error) {
-      queryClient.setQueryData(questKeys.preferences, before);
+      if (before) show(moved(before));
       toast.error(errorMessage(error, { namespace: "quest" }));
     }
   };

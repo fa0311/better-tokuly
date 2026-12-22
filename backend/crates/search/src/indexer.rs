@@ -21,6 +21,7 @@ use std::{collections::BTreeMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
+use tokuly_social::reach;
 
 use crate::{
     Search,
@@ -68,16 +69,23 @@ impl PendingRow {
     /// owners, nothing is found whose owner may not open things to everyone
     /// today (the minors' rule, `tokuly_identity::age::Everyone`): this is
     /// the one place every kind passes, so a domain that stores something
-    /// public without asking the rule still does not put it in search. The
+    /// public without asking the rule still does not put it in search. A
+    /// place tells where its owner goes, so it is found from 18 only. The
     /// account's own document (`user`) is decided by who may find a person
     /// (the reach policy, at search time).
     fn findable(&self, today: chrono::NaiveDate) -> bool {
         if self.owner_inactive {
             return false;
         }
-        self.kind == kinds::USER
-            || !self.owner_known
-            || tokuly_identity::age::AgeBand::on(self.owner_born, today).may_post_publicly()
+        if self.kind == kinds::USER || !self.owner_known {
+            return true;
+        }
+        let band = tokuly_identity::age::AgeBand::on(self.owner_born, today);
+        if self.kind == kinds::PLACE {
+            reach::may_tag_place_publicly_as(band)
+        } else {
+            reach::may_post_publicly_as(band)
+        }
     }
 }
 

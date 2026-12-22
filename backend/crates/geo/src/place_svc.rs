@@ -17,7 +17,7 @@ use tokuly_proto::{
     common::SubjectType,
     geo::{check_in_request::Where, *},
 };
-use tokuly_social::graph;
+use tokuly_social::{graph, reach};
 
 use crate::{
     Geo,
@@ -25,9 +25,9 @@ use crate::{
     geocode::Gazetteer,
     imports,
     math::{self, Point},
-    places::{self, FRIENDS, LABEL_CUSTOM, MAX_PLACES, PLACE_COLUMNS, PRIVATE, PUBLIC, PlaceRow, photo_holder},
+    places::{self, LABEL_CUSTOM, MAX_PLACES, PLACE_COLUMNS, PRIVATE, PUBLIC, StoredPlace, known_to_sql, photo_holder},
     suggest,
-    visibility::Audience,
+    visibility::{self, Audience},
     visits::{VISIT_COLUMNS, VisitRow},
 };
 
@@ -114,18 +114,6 @@ pub(crate) fn suggestion_name(label: PlaceLabel, locality: &str, ja: bool) -> St
 }
 
 impl Geo {
-    /// The visibility a place of `owner` is stored with. A place everyone
-    /// may see tells where its owner goes: under 18, and without a
-    /// birthdate, it is stored for friends, as a note's place tag is
-    /// (`reach::may_tag_place_publicly`). Asked on every edit, so a public
-    /// place from before settles the next time it is saved.
-    async fn settled_place_visibility(&self, owner: Uuid, visibility: i16) -> AppResult<i16> {
-        if visibility == places::PUBLIC && !tokuly_social::reach::may_tag_place_publicly(&self.core, owner).await? {
-            return Ok(places::FRIENDS);
-        }
-        Ok(visibility)
-    }
-
     /// The tagged friends a check-in story seen by every friend of the user
     /// (`friends`) may name (#1199): a tag says where the tagged friend is, so it
     /// is shown only to people who may see that already. The story is one entry
@@ -258,12 +246,13 @@ impl PlaceService for Geo {
         handle(async {
             let user_id = ctx.user_id()?;
             // Home, work and school first, then the rest in the order they were made.
-            let rows: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            let rows: Vec<StoredPlace> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT {PLACE_COLUMNS} FROM geo_places WHERE owner_id = $1 ORDER BY label, created_at"
             )))
             .bind(user_id)
             .fetch_all(&self.core.db)
             .await?;
+            let rows = self.shown_places(rows).await?;
             ok(ListMyPlacesResponse { places: self.places_for(user_id, &rows).await?, ..Default::default() })
         })
         .await
@@ -295,7 +284,7 @@ impl PlaceService for Geo {
             let address = self.address_at(center, self.speaks_japanese(owner).await?);
 
             let mut tx = self.core.db.begin().await?;
-            let inserted: Result<PlaceRow, sqlx::Error> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            let inserted: Result<StoredPlace, sqlx::Error> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO geo_places (owner_id, name, emoji, label, lat, lng, radius_m, visibility, address, category, auto_detected, photo, photo_asset_id)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING {PLACE_COLUMNS}"
             )))
@@ -306,7 +295,7 @@ impl PlaceService for Geo {
             .bind(center.0)
             .bind(center.1)
             .bind(radius)
-            .bind(visibility)
+            .bind(visibility.get())
             .bind(&address)
             .bind(&category)
             .bind(auto_detected)
@@ -327,6 +316,7 @@ impl PlaceService for Geo {
                 imports::retire_suggestion(&mut tx, owner, suggestion_id, imports::SUGGESTION_CONFIRMED).await?;
             }
             self.adopt_visits(&mut tx, &place).await?;
+            let place = place.settled(visibility);
             self.index_place(&mut tx, &place, false).await?;
             tx.commit().await?;
             self.places_changed(owner).await?;
@@ -366,8 +356,9 @@ impl PlaceService for Geo {
             }
             // Home, work and school are private whatever the visibility was or is asked to be.
             let asked = req.visibility.unwrap_or_else(|| buffa::EnumValue::from(place.visibility as i32));
-            place.visibility =
+            let visibility =
                 self.settled_place_visibility(owner, places::clean_visibility(asked, place.label)?).await?;
+            place.visibility = visibility.get();
             // Some("") removes the photo; Some(id) replaces it.
             let mut new_photo = None;
             if let Some(asset_id) = &req.photo_asset_id {
@@ -419,6 +410,7 @@ impl PlaceService for Geo {
             if moved {
                 self.adopt_visits(&mut tx, &place).await?;
             }
+            let place = place.settled(visibility);
             self.index_place(&mut tx, &place, before.visibility == PUBLIC).await?;
             tx.commit().await?;
             self.places_changed(owner).await?;
@@ -533,9 +525,10 @@ impl PlaceService for Geo {
             let pattern = db::like_contains(query);
 
             // Tokuly places the caller may see: their own first, then by distance (when asked) and popularity.
-            let rows: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            let known = known_to_sql("$2", "$10");
+            let rows: Vec<StoredPlace> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT {PLACE_COLUMNS} FROM geo_places p
-                 WHERE (p.owner_id = $1 OR ((p.visibility = {PUBLIC} OR (p.visibility = {FRIENDS} AND p.owner_id = ANY($2))) AND NOT (p.owner_id = ANY($3))))
+                 WHERE (p.owner_id = $1 OR ({known} AND NOT (p.owner_id = ANY($3))))
                    AND ($4 = '' OR p.name ILIKE $5 OR p.category ILIKE $5 OR p.address ILIKE $5)
                    AND ($4 <> '' OR ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography, $8))
                  ORDER BY (p.owner_id = $1) DESC,
@@ -552,8 +545,10 @@ impl PlaceService for Geo {
             .bind(near.map(|p| p.1))
             .bind(NEARBY_M)
             .bind(limit as i64)
+            .bind(reach::public_places_of_born_by())
             .fetch_all(&self.core.db)
             .await?;
+            let rows = self.shown_places(rows).await?;
             let mut visited = self.friends_visited(viewer, &rows.iter().map(|row| row.id).collect::<Vec<_>>()).await?;
             let distance_from = |position: Point| near.map(|near| math::distance(near, position));
             let mut results: Vec<PlaceSearchResult> = rows
@@ -705,10 +700,11 @@ impl PlaceService for Geo {
             let friends = graph::friend_ids(&self.core, user_id).await?;
             let hidden = graph::blocked_ids_either(&self.core, user_id).await?;
             // Places that stopped being visible to the caller (made private, unfriended, blocked) drop out.
-            let mut rows: Vec<(DateTime<Utc>, PlaceRow)> = sqlx::query_as::<_, SavedRow>(sqlx::AssertSqlSafe(format!(
+            let known = known_to_sql("$2", "$7");
+            let mut rows: Vec<(DateTime<Utc>, StoredPlace)> = sqlx::query_as::<_, SavedRow>(sqlx::AssertSqlSafe(format!(
                 "SELECT s.created_at AS saved_at, {columns} FROM geo_saved_places s JOIN geo_places p ON p.id = s.place_id
                  WHERE s.user_id = $1
-                   AND (p.owner_id = $1 OR ((p.visibility = {PUBLIC} OR (p.visibility = {FRIENDS} AND p.owner_id = ANY($2))) AND NOT (p.owner_id = ANY($3))))
+                   AND (p.owner_id = $1 OR ({known} AND NOT (p.owner_id = ANY($3))))
                    AND ($4::timestamptz IS NULL OR (s.created_at, s.place_id) < ($4, $5))
                  ORDER BY s.created_at DESC, s.place_id DESC LIMIT $6",
                 columns = PLACE_COLUMNS.split(", ").map(|column| format!("p.{column}")).collect::<Vec<_>>().join(", ")
@@ -719,13 +715,14 @@ impl PlaceService for Geo {
             .bind(cursor.map(|c| c.0))
             .bind(cursor.map(|c| c.1))
             .bind(page.fetch())
+            .bind(reach::public_places_of_born_by())
             .fetch_all(&self.core.db)
             .await?
             .into_iter()
             .map(|row| (row.saved_at, row.place))
             .collect();
             let info = page.finish(&mut rows, |(saved_at, place)| (*saved_at, place.id));
-            let places: Vec<PlaceRow> = rows.into_iter().map(|(_, place)| place).collect();
+            let places = self.shown_places(rows.into_iter().map(|(_, place)| place).collect()).await?;
             ok(ListSavedPlacesResponse { places: self.places_for(user_id, &places).await?, page: info.into(), ..Default::default() })
         })
         .await
@@ -849,10 +846,16 @@ impl PlaceService for Geo {
                 })
                 .await?;
 
-            // What others are told: the place by name unless it is private
-            // (home is never named), else just the area.
-            let shareable = place.as_ref().filter(|p| p.visibility != PRIVATE as i32);
-            let (where_ja, where_en) = match shareable {
+            // What others are told: the place by name where the map would name
+            // it to them (`visibility::shown_place`: home never, a third
+            // person's place for friends only to that person), else just the area.
+            let public_owners = self.public_owners(place.iter().map(|place| place.owner_id)).await?;
+            let named_to = |viewer: Option<Uuid>| {
+                place.as_ref().filter(|place| {
+                    visibility::shown_place(user_id, place, &public_owners, false, viewer, true).is_some()
+                })
+            };
+            let spot = |place: Option<&crate::state::StayPlace>| match place {
                 Some(place) => (format!("「{}」", place.name), place.name.clone()),
                 None => (area.label(true), area.label(false)),
             };
@@ -863,8 +866,13 @@ impl PlaceService for Geo {
             // friend — an activity entry cannot be kept from some of them.
             let audience: HashSet<Uuid> = friends.iter().copied().filter(|friend| precise.includes(*friend)).collect();
             let open = precise.is_all_friends();
+            // A tagged friend is named in the story only to people who may see
+            // where they are (`tags_to_name`). They are still told, and the visit
+            // keeps them for the user. Asked before the transaction takes a connection.
+            let named = if open { self.tags_to_name(&friends, &tagged).await? } else { tagged.clone() };
             let mut tx = self.core.db.begin().await?;
             for friend in tagged.iter().filter(|friend| audience.contains(friend)) {
+                let (where_ja, where_en) = spot(named_to(Some(*friend)));
                 let notification = NotificationRequest::new(
                     *friend,
                     "geo.checkin_tagged",
@@ -879,6 +887,7 @@ impl PlaceService for Geo {
             let mut others: Vec<Uuid> = audience.iter().filter(|friend| !tagged.contains(friend)).copied().collect();
             others.sort();
             for friend in others.into_iter().take(MAX_CHECK_IN_AUDIENCE) {
+                let (where_ja, where_en) = spot(named_to(Some(friend)));
                 let notification = NotificationRequest::new(
                     friend,
                     "geo.checkin",
@@ -891,13 +900,13 @@ impl PlaceService for Geo {
                 .data(serde_json::json!({ "visit_id": row.id }));
                 outbound::notify(&mut *tx, &notification).await?;
             }
+            // One story for every friend names what all of them may know; kept to
+            // the user, any place but a private one.
+            let shareable = if open { named_to(None) } else { place.as_ref().filter(|p| p.visibility != PRIVATE as i32) };
+            let (where_ja, where_en) = spot(shareable);
             let summary = Localized::new(format!("{where_ja}にチェックイン！"), format!("Checked in at {where_en}"));
             // `place_name` is what the feed's recaps read.
             let place_name = shareable.map_or_else(|| area.label(ja), |place| place.name.clone());
-            // A tagged friend is named in it only to people who may see where they
-            // are (`tags_to_name`). They are still told, and the visit keeps them
-            // for the user.
-            let named = if open { self.tags_to_name(&friends, &tagged).await? } else { tagged.clone() };
             let mut entry = ActivityEntry::new(user_id, "geo.visit", if open { ActivityAudience::Friends } else { ActivityAudience::Private }, summary)
                 .with(named)
                 .path("/map")
@@ -921,13 +930,13 @@ impl PlaceService for Geo {
 /// A saved place with the time it was saved (the pagination key).
 struct SavedRow {
     saved_at: DateTime<Utc>,
-    place: PlaceRow,
+    place: StoredPlace,
 }
 
 impl<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow> for SavedRow {
     fn from_row(row: &'r sqlx::postgres::PgRow) -> Result<Self, sqlx::Error> {
         use sqlx::Row as _;
-        Ok(Self { saved_at: row.try_get("saved_at")?, place: PlaceRow::from_row(row)? })
+        Ok(Self { saved_at: row.try_get("saved_at")?, place: StoredPlace::from_row(row)? })
     }
 }
 

@@ -661,9 +661,24 @@ struct CardPlan {
     prompt_id: String,
     question: String,
     answer: String,
-    visibility: i32,
-    circle_id: Option<Uuid>,
-    hidden: bool,
+    /// Who sees it, with the circle of a circle card; `None` keeps what is stored.
+    audience: Option<(i32, Option<Uuid>)>,
+    /// `None` keeps what is stored.
+    hidden: Option<bool>,
+}
+
+/// A card's audience as it is stored: the visibility, and the circle of a circle card.
+fn plan_card_audience(audience: &AudienceRef) -> AppResult<(i32, Option<Uuid>)> {
+    let visibility = check_card_audience(&audience.visibility)?;
+    // A circle that is not the owner's reaches nobody (the social graph
+    // checks owner and member together), so only the form is checked.
+    let circle_id = (visibility == Visibility::VISIBILITY_CIRCLE as i32)
+        .then(|| {
+            parse_id(&audience.circle_id)
+                .map_err(|_| AppError::invalid("CARD_INVALID", "a circle card needs one of your circles"))
+        })
+        .transpose()?;
+    Ok((visibility, circle_id))
 }
 
 fn plan_card(input: &ProfileQaCardInput) -> AppResult<CardPlan> {
@@ -689,26 +704,12 @@ fn plan_card(input: &ProfileQaCardInput) -> AppResult<CardPlan> {
         "CARD_INVALID",
         "the answer contains control characters"
     );
-    let audience = input.audience.as_option().cloned().unwrap_or_default();
-    let circle_id = if audience.visibility.as_known() == Some(Visibility::VISIBILITY_CIRCLE) {
-        // A circle that is not the owner's reaches nobody (the social graph
-        // checks owner and member together), so only the form is checked.
-        Some(
-            parse_id(&audience.circle_id)
-                .map_err(|_| AppError::invalid("CARD_INVALID", "a circle card needs one of your circles"))?,
-        )
-    } else {
-        None
+    let audience = match input.audience.as_option() {
+        // Nothing stored to keep: a new card says who sees it.
+        None if id.is_none() => Some(plan_card_audience(&AudienceRef::default())?),
+        audience => audience.map(plan_card_audience).transpose()?,
     };
-    Ok(CardPlan {
-        id,
-        prompt_id,
-        question,
-        answer,
-        visibility: check_card_audience(&audience.visibility)?,
-        circle_id,
-        hidden: input.hidden,
-    })
+    Ok(CardPlan { id, prompt_id, question, answer, audience, hidden: input.hidden })
 }
 
 impl Identity {
@@ -740,19 +741,26 @@ impl Identity {
         let pronouns = req.pronouns.as_deref().map(validate_pronouns).transpose()?;
         let long_bio = req.long_bio.as_deref().map(validate_long_bio).transpose()?;
         let theme = req.theme.as_option().map(validate_theme).transpose()?;
+        // A field left unspecified keeps its audience: two devices changing
+        // different ones never undo each other.
         let visibility = match req.visibility.as_option() {
-            Some(v) => Some([
-                check_visibility(&v.mbti, "mbti")?,
-                check_visibility(&v.blood_type, "blood_type")?,
-                check_visibility(&v.pronouns, "pronouns")?,
-                check_visibility(&v.zodiac, "zodiac")?,
-                check_visibility(&v.oshi, "oshi")?,
-                check_visibility(&v.tags, "tags")?,
-                check_visibility(&v.links, "links")?,
-                check_visibility(&v.long_bio, "long_bio")?,
-                check_visibility(&v.pinned_song, "pinned_song")?,
-            ]),
-            None => None,
+            Some(v) => [
+                (&v.mbti, "mbti"),
+                (&v.blood_type, "blood_type"),
+                (&v.pronouns, "pronouns"),
+                (&v.zodiac, "zodiac"),
+                (&v.oshi, "oshi"),
+                (&v.tags, "tags"),
+                (&v.links, "links"),
+                (&v.long_bio, "long_bio"),
+                (&v.pinned_song, "pinned_song"),
+            ]
+            .into_iter()
+            .map(|(value, field)| {
+                (*value != Visibility::VISIBILITY_UNSPECIFIED).then(|| check_visibility(value, field)).transpose()
+            })
+            .collect::<AppResult<Vec<Option<i32>>>>()?,
+            None => Vec::new(),
         };
         let oshi = match req.oshi.as_option() {
             Some(list) => {
@@ -864,7 +872,7 @@ impl Identity {
             ("pronouns", pronouns.is_some()),
             ("long_bio", long_bio.is_some()),
             ("theme", theme.is_some()),
-            ("visibility", visibility.is_some()),
+            ("visibility", visibility.iter().any(Option::is_some)),
             ("oshi", oshi.is_some()),
             ("tags", tags.is_some()),
             ("links", links.is_some()),
@@ -878,7 +886,6 @@ impl Identity {
         let mut tx = core.db.begin().await?;
         lock_extras(&mut tx, user_id).await?;
         let theme_json = theme.map(|t| serde_json::to_value(&t).unwrap_or_else(|_| serde_json::json!({})));
-        let vis = visibility.map(|v| v.to_vec());
         sqlx::query(
             "UPDATE profile_extras SET
                 mbti = COALESCE($2, mbti), blood_type = COALESCE($3, blood_type), pronouns = COALESCE($4, pronouns),
@@ -896,7 +903,7 @@ impl Identity {
         .bind(&pronouns)
         .bind(&long_bio)
         .bind(theme_json)
-        .bind(vis)
+        .bind(visibility)
         .execute(&mut *tx)
         .await?;
         if let Some(oshi) = &oshi {
@@ -1081,10 +1088,13 @@ async fn replace_cards(tx: &mut PgConnection, user_id: Uuid, cards: &[CardPlan])
         .execute(&mut *tx)
         .await?;
     for (position, card) in cards.iter().enumerate() {
+        let (visibility, circle_id) = card.audience.unzip();
         match card.id {
             Some(id) => {
                 sqlx::query(
-                    "UPDATE profile_qa_cards SET position = $2, prompt_id = $3, question = $4, answer = $5, visibility = $6, hidden = $7, circle_id = $8
+                    "UPDATE profile_qa_cards SET position = $2, prompt_id = $3, question = $4, answer = $5,
+                        visibility = COALESCE($6, visibility), circle_id = CASE WHEN $6 IS NULL THEN circle_id ELSE $7 END,
+                        hidden = COALESCE($8, hidden)
                      WHERE id = $1",
                 )
                 .bind(id)
@@ -1092,25 +1102,25 @@ async fn replace_cards(tx: &mut PgConnection, user_id: Uuid, cards: &[CardPlan])
                 .bind(&card.prompt_id)
                 .bind(&card.question)
                 .bind(&card.answer)
-                .bind(card.visibility)
+                .bind(visibility)
+                .bind(circle_id.flatten())
                 .bind(card.hidden)
-                .bind(card.circle_id)
                 .execute(&mut *tx)
                 .await?;
             }
             None => {
                 sqlx::query(
-                    "INSERT INTO profile_qa_cards (user_id, position, prompt_id, question, answer, visibility, hidden, circle_id)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                    "INSERT INTO profile_qa_cards (user_id, position, prompt_id, question, answer, visibility, circle_id, hidden)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, false))",
                 )
                 .bind(user_id)
                 .bind(position as i32)
                 .bind(&card.prompt_id)
                 .bind(&card.question)
                 .bind(&card.answer)
-                .bind(card.visibility)
+                .bind(visibility)
+                .bind(circle_id.flatten())
                 .bind(card.hidden)
-                .bind(card.circle_id)
                 .execute(&mut *tx)
                 .await?;
             }

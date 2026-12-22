@@ -1,0 +1,155 @@
+import type { plans } from "@tokuly/api";
+import { draftFromFreeStatus, freeExpiry, freeWhen, type PlanDraft } from "@tokuly/core/plans";
+import { router } from "expo-router";
+import { CalendarPlus, MapPin, MessageCircle } from "lucide-react-native";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Text, View } from "react-native";
+import { Button } from "#/components/button";
+import { SwitchRow } from "#/components/form-rows";
+import { nameOf, UserFace } from "#/components/identity";
+import { Sheet } from "#/components/sheet";
+import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
+import { messageFriend } from "#/features/friends/relation";
+import { useNow } from "#/lib/clock";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { usePlanZone } from "../data";
+import { setPlanDraft } from "../draft";
+import { useAnswerFree, useFreeAlerts } from "./data";
+
+/** To the new-plan screen with this friend invited, and the day and place their status gave. */
+export function planWith(user: { id: string; handle: string }, draft?: PlanDraft) {
+  if (draft) setPlanDraft(draft);
+  router.push(
+    `/plans/new?invite=${encodeURIComponent(user.id)}&handle=${encodeURIComponent(user.handle)}`,
+  );
+}
+
+/**
+ * A friend's status up close: what they wrote, until when, and what to do about it: "あそぼ！"
+ * with a few words, a chat, or a plan for the two. Mounted for one status (`key`).
+ */
+export function FreeFriendSheet({
+  status,
+  draft,
+  onClose,
+}: {
+  status: plans.FreeStatus;
+  /** The plan the server prepared when "あそぼ！" was answered a moment ago. */
+  draft?: PlanDraft;
+  onClose(): void;
+}) {
+  const { t, i18n } = useTranslation("plans");
+  const { colors } = useTheme();
+  const zone = usePlanZone();
+  const now = useNow(15_000);
+  const answer = useAnswerFree();
+  const alerts = useFreeAlerts();
+  const [message, setMessage] = useState("");
+  const [answered, setAnswered] = useState(draft);
+  const { user } = status;
+  if (!user) return null;
+  const name = nameOf({ user });
+  const send = () =>
+    answer.mutate(
+      { status, message },
+      {
+        onSuccess: (response) => {
+          if (!response) return;
+          setAnswered(response.planDraft);
+          setMessage("");
+          toast.success(t("free.sent", { name }));
+        },
+      },
+    );
+
+  return (
+    <Sheet visible onClose={onClose} testID="free-friend-sheet">
+      <View className="gap-4 px-2 pt-1">
+        <View className="flex-row items-center gap-3">
+          <UserFace user={user} size="lg" link={false} />
+          <View className="min-w-0 flex-1">
+            <Text accessibilityRole="header" className="text-lg font-black text-ink">
+              {t("free.friend.title", { name })}
+            </Text>
+            <Text className="font-bold text-ink">{freeWhen(i18n, status, zone, now)}</Text>
+            <Text className="text-sm font-bold text-ink-soft">
+              ⏳ {freeExpiry(i18n, status, now)}
+            </Text>
+            {status.areaName ? (
+              <View className="flex-row items-center gap-1">
+                <MapPin size={14} color={colors["ink-soft"]} />
+                <Text numberOfLines={1} className="shrink text-sm font-bold text-ink-soft">
+                  {status.areaName}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+        {status.note ? (
+          <Text className="rounded-2xl bg-sun px-4 py-3 font-bold" style={{ color: INK_ON_BRIGHT }}>
+            「{status.note}」
+          </Text>
+        ) : null}
+        <View className="gap-2">
+          <TextField
+            testID="free-message"
+            label={t("free.friend.message")}
+            placeholder={t("free.friend.messagePlaceholder")}
+            value={message}
+            onChangeText={setMessage}
+            maxLength={100}
+          />
+          <Button testID="free-send" variant="lime" block loading={answer.isPending} onPress={send}>
+            {status.answeredByMe ? t("free.friend.again") : t("free.asobo")}
+          </Button>
+          {status.answeredByMe && (
+            <Text className="px-1 text-sm font-bold text-success">
+              ✓ {t("free.friend.answered")}
+            </Text>
+          )}
+        </View>
+        <View className="flex-row gap-2">
+          <View className="flex-1">
+            <Button
+              testID="free-chat"
+              variant="secondary"
+              block
+              icon={<MessageCircle size={16} color={colors.ink} />}
+              onPress={() => {
+                onClose();
+                void messageFriend(user.id);
+              }}
+            >
+              {t("free.friend.chat")}
+            </Button>
+          </View>
+          <View className="flex-1">
+            <Button
+              testID="free-make-plan"
+              block
+              icon={<CalendarPlus size={16} color={colors["on-brand"]} />}
+              onPress={() => {
+                onClose();
+                planWith(user, answered ?? draftFromFreeStatus(status, now));
+              }}
+            >
+              {t("free.friend.plan")}
+            </Button>
+          </View>
+        </View>
+        <View className="overflow-hidden rounded-2xl bg-surface-2">
+          <SwitchRow
+            testID="free-alert"
+            label={t("free.alerts.toggle")}
+            hint={t("free.alerts.toggleHint", { name })}
+            value={alerts.users.some((other) => other.id === user.id)}
+            disabled={!alerts.query.data || alerts.set.isPending}
+            onChange={(enabled) => alerts.set.mutate({ userIds: [user.id], enabled })}
+          />
+        </View>
+      </View>
+    </Sheet>
+  );
+}

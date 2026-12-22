@@ -1,4 +1,3 @@
-import { formatDistance } from "@tokuly/core/format";
 import { type Month, monthGrid, monthOfDay, shiftMonth } from "@tokuly/core/history";
 import { router } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
@@ -8,6 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { LoadFailed, Spinner } from "#/components/page";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountToday, useMonth } from "./data";
 import { dayTitle } from "./parts";
@@ -15,6 +15,7 @@ import { dayTitle } from "./parts";
 /** The month at a glance on the account's calendar: active days stand out, each leads to its day. */
 export function HistoryCalendar() {
   const { t, i18n } = useTranslation(NS);
+  const formatDistance = useFormatDistance();
   const { colors } = useTheme();
   const today = useAccountToday();
   const thisMonth = monthOfDay(today);

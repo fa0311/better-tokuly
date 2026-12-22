@@ -10,13 +10,14 @@ import {
   storeChannel,
 } from "@tokuly/core/notes";
 import { router } from "expo-router";
-import { Check, Plus } from "lucide-react-native";
+import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
+import { ColorSwatches } from "#/components/color-swatches";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
@@ -275,7 +276,6 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
 /** `/notes/new-channel`: a channel's name, description and colour; it opens once made. */
 export function NewChannelScreen() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -300,23 +300,6 @@ export function NewChannelScreen() {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
-  const swatch = (value: string, label: string) => {
-    const on = value === color;
-    return (
-      <Pressable
-        key={value || "default"}
-        testID={`channel-color-${value.slice(1) || "default"}`}
-        accessibilityRole="radio"
-        accessibilityState={{ selected: on }}
-        accessibilityLabel={label}
-        onPress={() => setColor(value)}
-        className={`size-11 items-center justify-center rounded-full border-2 ${on ? "border-ink" : "border-line"}`}
-        style={{ backgroundColor: value || colors.brand }}
-      >
-        {on && <Check size={20} color={INK_ON_BRIGHT} />}
-      </Pressable>
-    );
-  };
   return (
     <Page testID="new-channel">
       <TextField
@@ -338,10 +321,14 @@ export function NewChannelScreen() {
         onChangeText={setDescription}
       />
       <Field label={t("form.color")}>
-        <View className="flex-row flex-wrap gap-2">
-          {swatch("", t("form.colorDefault"))}
-          {CHANNEL_COLORS.map((value) => swatch(value, t("form.colorLabel", { color: value })))}
-        </View>
+        <ColorSwatches
+          testID="channel-color"
+          colors={CHANNEL_COLORS}
+          value={color}
+          onChange={setColor}
+          label={(value) => t("form.colorLabel", { color: value })}
+          defaultLabel={t("form.colorDefault")}
+        />
       </Field>
       <Button
         testID="channel-create"

@@ -177,6 +177,8 @@ down or deleted.
   `stamp.pack`, idempotency key `stamp-pack:<pack_id>:<user_id>`;
   `ledger::refund` (reason `stamp.pack.refund`) only when a pack disappears
   between the payment and the purchase record.
+- Profiles: `ProfileStats.stamp_pack_count` is the person's packs in the store (their profile links to
+  their creator page).
 - Exporter `stamp`: packs with stamps, personal stamps, installs, purchases,
   favourites, usage log.
 

@@ -1,0 +1,288 @@
+import { chat } from "@tokuly/api";
+import { router } from "expo-router";
+import { MessageCircle, Send, Trash2 } from "lucide-react-native";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Pressable, Text, View } from "react-native";
+import { Button } from "#/components/button";
+import { SwitchRow } from "#/components/form-rows";
+import { EmptyState, LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
+import { TextField } from "#/components/text-field";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { assistClient, useAssistSettings, useAssistSettingsChange } from "./ai-settings";
+import { useOpenBot } from "./bot";
+
+/**
+ * `/settings/chat-ai`: which AI the assistant sends text to (among the providers the operator
+ * enabled), switching it off, Tokuly Bot, and API keys of one's own. Who receives the text is
+ * always spelled out.
+ */
+export function AiSettingsScreen() {
+  const { t } = useTranslation("chat");
+  const settings = useAssistSettings();
+  const choose = useAssistSettingsChange(
+    (input: { provider: chat.AiProvider; off: boolean }) =>
+      assistClient().chooseAssistProvider(input),
+    t("aiSettings.saved"),
+  );
+  if (settings.isLoadingError)
+    return (
+      <LoadFailed
+        testID="ai-settings-failed"
+        namespace="chat"
+        error={settings.error}
+        retry={() => void settings.refetch()}
+      />
+    );
+  if (settings.isPending)
+    return (
+      <Page>
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </Page>
+    );
+  const data = settings.data;
+  if (!data || data.providers.length === 0)
+    return (
+      <Page testID="ai-settings-screen" refresh={settings.refetch}>
+        <EmptyState emoji="🤖" title={t("aiSettings.unavailable")} />
+      </Page>
+    );
+
+  // What was just pressed shows at once; the server's answer (or its refusal) settles it.
+  const off = choose.isPending ? choose.variables.off : data.off;
+  const chosen = choose.isPending ? choose.variables.provider : data.chosenProvider;
+  const standard = data.providers.find((option) => option.isDefault);
+  const locked = off || choose.isPending;
+  return (
+    <Page testID="ai-settings-screen" refresh={settings.refetch}>
+      <Text className="px-1 text-sm leading-5 text-ink-soft">{t("aiSettings.lead")}</Text>
+      <View className="flex-row items-center gap-2 rounded-2xl border-2 border-ink bg-sky px-4 py-3">
+        <Send size={16} color={INK_ON_BRIGHT} />
+        <Text testID="ai-recipient" className="flex-1 font-black text-[#17122b]">
+          {data.effectiveProvider === chat.AiProvider.UNSPECIFIED
+            ? t("aiSettings.nowNothing")
+            : t("aiSettings.nowSending", { recipient: data.effectiveRecipient })}
+        </Text>
+      </View>
+
+      <Section>
+        <SwitchRow
+          testID="ai-off"
+          label={t("aiSettings.off")}
+          hint={t("aiSettings.offHint")}
+          value={off}
+          disabled={choose.isPending}
+          onChange={(next) => choose.mutate({ provider: data.chosenProvider, off: next })}
+        />
+        <View accessibilityRole="radiogroup" className={`p-2 ${off ? "opacity-50" : ""}`}>
+          <ProviderChoice
+            testID="ai-provider-default"
+            selected={chosen === chat.AiProvider.UNSPECIFIED}
+            disabled={locked}
+            onChoose={() => choose.mutate({ provider: chat.AiProvider.UNSPECIFIED, off: false })}
+            title={
+              standard
+                ? t("aiSettings.followDefault", { recipient: standard.recipient })
+                : t("aiSettings.followDefaultNone")
+            }
+          />
+          {data.providers.map((option) => (
+            <ProviderChoice
+              key={option.provider}
+              testID={`ai-provider-${chat.AiProvider[option.provider]}`}
+              selected={chosen === option.provider}
+              disabled={locked}
+              onChoose={() => choose.mutate({ provider: option.provider, off: false })}
+              title={t(`aiAdmin.providers.${chat.AiProvider[option.provider]}`)}
+              lines={[
+                t("aiSettings.recipient", { recipient: option.recipient }),
+                t("aiSettings.model", { model: option.model }),
+                ...(option.usable ? [] : [t("aiSettings.needsKey")]),
+              ]}
+            />
+          ))}
+        </View>
+      </Section>
+
+      {data.bot && <BotSection settings={data} />}
+      {data.providers.some((option) => option.acceptsOwnKey) && (
+        <Section title={t("aiSettings.keys")} lead={t("aiSettings.keysHint")}>
+          {data.providers
+            .filter((option) => option.acceptsOwnKey)
+            .map((option) => (
+              <OwnKey
+                key={option.provider}
+                provider={option.provider}
+                stored={data.ownKeys.find((key) => key.provider === option.provider)}
+              />
+            ))}
+        </Section>
+      )}
+      <Section>
+        <Row
+          testID="ai-privacy"
+          label={t("aiSettings.consentLink")}
+          onPress={() => router.push("/settings/privacy")}
+        />
+      </Section>
+    </Page>
+  );
+}
+
+function ProviderChoice({
+  selected,
+  disabled,
+  onChoose,
+  title,
+  lines = [],
+  testID,
+}: {
+  selected: boolean;
+  disabled: boolean;
+  onChoose(): void;
+  title: string;
+  lines?: string[];
+  testID: string;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="radio"
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
+      onPress={() => {
+        if (!selected) onChoose();
+      }}
+      className={`flex-row items-start gap-3 rounded-2xl px-3 py-3 ${selected ? "bg-brand-soft" : "active:bg-surface-2"}`}
+    >
+      <View
+        className={`mt-0.5 size-5 items-center justify-center rounded-full border-2 ${selected ? "border-brand" : "border-ink-faint"}`}
+      >
+        {selected && <View className="size-2.5 rounded-full bg-brand" />}
+      </View>
+      <View className="flex-1">
+        <Text className="text-base font-bold text-ink">{title}</Text>
+        {lines.map((line) => (
+          <Text key={line} className="text-sm text-ink-soft">
+            {line}
+          </Text>
+        ))}
+      </View>
+    </Pressable>
+  );
+}
+
+/** Tokuly Bot: what it sends, the account's switch, what it may look at, the way in. */
+function BotSection({ settings }: { settings: chat.AssistSettings }) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const bot = useOpenBot((id) => router.push({ pathname: "/chat/[id]", params: { id } }));
+  const enable = useAssistSettingsChange((enabled: boolean) =>
+    assistClient().setBotEnabled({ enabled }),
+  );
+  const plans = useAssistSettingsChange((allowed: boolean) =>
+    assistClient().setBotToolAllowed({ tool: chat.BotTool.PLANS, allowed }),
+  );
+  return (
+    <Section title={t("bot.title")} lead={t("bot.lead")}>
+      <SwitchRow
+        testID="ai-bot"
+        label={t("bot.enabled")}
+        hint={
+          settings.botEnabledIsDefault
+            ? `${t("bot.enabledHint")} ${t("bot.defaultNote")}`
+            : t("bot.enabledHint")
+        }
+        value={enable.isPending ? enable.variables : settings.botEnabled}
+        disabled={enable.isPending}
+        onChange={(enabled) => enable.mutate(enabled)}
+      />
+      <SwitchRow
+        testID="ai-bot-plans"
+        label={t("bot.plansTool")}
+        hint={t("bot.plansToolHint")}
+        value={
+          plans.isPending ? plans.variables : settings.botToolsAllowed.includes(chat.BotTool.PLANS)
+        }
+        disabled={!settings.botEnabled || plans.isPending}
+        onChange={(allowed) => plans.mutate(allowed)}
+      />
+      <View className="p-4">
+        <Button
+          testID="ai-bot-talk"
+          size="sm"
+          icon={<MessageCircle size={16} color={colors["on-brand"]} />}
+          loading={bot.opening}
+          disabled={!settings.botEnabled}
+          onPress={bot.open}
+        >
+          {t("bot.talk")}
+        </Button>
+      </View>
+    </Section>
+  );
+}
+
+/** One provider's own API key: only its last four characters ever come back from the server. */
+function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat.OwnApiKey }) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const [key, setKey] = useState("");
+  const save = useAssistSettingsChange(
+    (apiKey: string) => assistClient().setOwnApiKey({ provider, apiKey }),
+    t("aiSettings.keySaved"),
+  );
+  const remove = useAssistSettingsChange(
+    () => assistClient().removeOwnApiKey({ provider }),
+    t("aiSettings.keyRemoved"),
+  );
+  const id = chat.AiProvider[provider];
+  const name = t(`aiAdmin.providers.${id}`);
+  const submit = () => {
+    if (key.trim()) save.mutate(key.trim(), { onSuccess: (answer) => answer && setKey("") });
+  };
+  return (
+    <View className="gap-3 border-b border-line p-4">
+      <TextField
+        testID={`own-key-${id}`}
+        label={name}
+        hint={stored ? t("aiSettings.keySet", { last4: stored.last4 }) : t("aiSettings.keyNone")}
+        placeholder={t("aiSettings.keyPlaceholder")}
+        value={key}
+        onChangeText={setKey}
+        maxLength={512}
+        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="off"
+        returnKeyType="done"
+        onSubmitEditing={submit}
+      />
+      <View className="flex-row gap-2">
+        <Button
+          testID={`own-key-${id}-save`}
+          size="sm"
+          loading={save.isPending}
+          disabled={!key.trim()}
+          onPress={submit}
+        >
+          {t("aiSettings.saveKey")}
+        </Button>
+        {stored && (
+          <Button
+            testID={`own-key-${id}-remove`}
+            size="sm"
+            variant="ghost"
+            icon={<Trash2 size={16} color={colors.ink} />}
+            accessibilityLabel={`${name}: ${t("aiSettings.removeKey")}`}
+            loading={remove.isPending}
+            onPress={() => remove.mutate(undefined)}
+          >
+            {t("aiSettings.removeKey")}
+          </Button>
+        )}
+      </View>
+    </View>
+  );
+}

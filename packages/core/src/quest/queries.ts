@@ -26,6 +26,23 @@ export const questQueries = {
     persister: journal,
   }),
 
+  /** How XP is earned: every rule, the daily caps and the level curve. It changes with a release. */
+  rules: (client: Quests) => ({
+    queryKey: keys.rules,
+    queryFn: () => client().listEarningRules({}),
+    staleTime: 10 * 60_000,
+  }),
+
+  /** What the caller earned day by day, newest first, in pages. */
+  history: (client: Quests) => ({
+    queryKey: keys.history,
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      client().listXpHistory({ page: { cursor: pageParam, limit: 30 } }),
+    initialPageParam: "",
+    getNextPageParam: (last: quest.ListXpHistoryResponse) =>
+      last.page?.hasMore ? last.page.nextCursor : undefined,
+  }),
+
   /** Today's and this week's missions. */
   missions: (client: Missions) => ({
     queryKey: keys.missions,

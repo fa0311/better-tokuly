@@ -44,6 +44,15 @@ async fn the_location_default_follows_the_age_group_until_chosen() {
     ctx.deliver("identity.user.created", json!({ "user_id": unknown.id })).await;
     assert!(!share_location(&ctx, &unknown).await, "an event without the group counts as a minor's");
 
+    // A moderator's correction to an adult's age turns nothing on; one to a
+    // minor's turns off what was not chosen.
+    let corrected = |minor: bool, before: &str| json!({ "user_id": unknown.id, "minor": minor, "replaces": before });
+    ctx.deliver("identity.user.birthdate_given", corrected(false, "teen16_to17")).await;
+    assert!(!share_location(&ctx, &unknown).await);
+    ctx.deliver("identity.user.birthdate_given", json!({ "user_id": unknown.id, "minor": false })).await;
+    ctx.deliver("identity.user.birthdate_given", corrected(true, "adult")).await;
+    assert!(!share_location(&ctx, &unknown).await);
+
     // Once chosen, no age default changes it.
     let choose = UpdateMomentSettingsRequest { share_location: Some(true), ..Default::default() };
     let _: UpdateMomentSettingsResponse = ctx.call("UpdateMomentSettings", &chooser, &choose).await.unwrap();

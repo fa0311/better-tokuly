@@ -1,9 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { chat } from "@tokuly/api";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { common } from "@tokuly/api";
 import { botHint, chatKeys, putAnswer } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { Bot, ChevronRight } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -11,9 +10,9 @@ import { SwitchRow } from "#/components/form-rows";
 import { BotMark, UserFace } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
-import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { assistClient, useAssistSettings, useAssistSettingsChange } from "./ai-settings";
 import { conversationClient } from "./data";
 
 /**
@@ -23,14 +22,56 @@ import { conversationClient } from "./data";
  * every bot account carries the bot mark (`UserSummary.bot`, `#/components/identity`).
  */
 
-const assistClient = () => api().service(chat.AssistService);
-const settingsKey = ["chat", "assist-settings"] as const;
-
-function useAssistSettings() {
-  return useQuery({
-    queryKey: settingsKey,
-    queryFn: async () => (await assistClient().getAssistSettings({})).settings,
+/**
+ * Opens the account's conversation with the bot: `go` gets its ID, once it is in the cache (enough
+ * to draw the screen at once; marked old, so that opening it still asks for the rest).
+ */
+export function useOpenBot(go: (conversationId: string) => void) {
+  const queryClient = useQueryClient();
+  const opening = useMutation({
+    mutationFn: () => asAccount(() => assistClient().openBotConversation({})),
+    onSuccess: (answer) => {
+      const conversation = answer?.conversation;
+      if (!conversation) return;
+      queryClient.setQueryData(chatKeys.conversation(conversation.id), conversation, {
+        updatedAt: 0,
+      });
+      go(conversation.id);
+    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
   });
+  return { open: () => opening.mutate(), opening: opening.isPending };
+}
+
+/** Above the composer of the bot's conversation while the account's switch is off: why it stays silent, and the switch. */
+export function BotOffBanner({ peer }: { peer?: common.UserSummary }) {
+  const { t } = useTranslation("chat");
+  const settings = useAssistSettings();
+  const enable = useAssistSettingsChange(
+    () => assistClient().setBotEnabled({ enabled: true }),
+    t("bot.turnedOn"),
+  );
+  const data = settings.data;
+  if (!data?.bot || peer?.id !== data.bot.id || data.botEnabled) return null;
+  return (
+    <View
+      testID="bot-off"
+      className="mx-3 mb-2 flex-row items-center gap-3 rounded-2xl bg-sky px-4 py-3"
+    >
+      <View className="min-w-0 flex-1">
+        <Text className="font-black text-[#17122b]">{t("bot.offTitle")}</Text>
+        <Text className="text-sm text-[#17122b]">{t("bot.offBody")}</Text>
+      </View>
+      <Button
+        testID="bot-off-turn-on"
+        size="sm"
+        loading={enable.isPending}
+        onPress={() => enable.mutate(undefined)}
+      >
+        {t("bot.turnOn")}
+      </Button>
+    </View>
+  );
 }
 
 /**
@@ -40,13 +81,11 @@ function useAssistSettings() {
  */
 export function BotMentionHint({ text }: { text: string }) {
   const { t } = useTranslation("chat");
-  const queryClient = useQueryClient();
   const settings = useAssistSettings();
-  const enable = useMutation({
-    mutationFn: () => assistClient().setBotEnabled({ enabled: true }),
-    onSuccess: (response) => queryClient.setQueryData(settingsKey, response.settings),
-    onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
-  });
+  const enable = useAssistSettingsChange(
+    () => assistClient().setBotEnabled({ enabled: true }),
+    t("bot.turnedOn"),
+  );
   const hint = botHint(settings.data, text);
   if (!hint) return null;
   return (
@@ -57,14 +96,24 @@ export function BotMentionHint({ text }: { text: string }) {
       <Text className="min-w-0 flex-1 text-xs font-bold text-[#17122b]">
         {hint === "botOff" ? t("bot.mentionOff") : t("bot.mentionAssistOff")}
       </Text>
-      {hint === "botOff" && (
+      {hint === "botOff" ? (
         <Pressable
           testID="bot-mention-turn-on"
           accessibilityRole="button"
           disabled={enable.isPending}
-          onPress={() => enable.mutate()}
+          onPress={() => enable.mutate(undefined)}
         >
           <Text className="text-xs font-black text-[#17122b] underline">{t("bot.turnOn")}</Text>
+        </Pressable>
+      ) : (
+        <Pressable
+          testID="bot-mention-settings"
+          accessibilityRole="link"
+          onPress={() => router.push("/settings/chat-ai")}
+        >
+          <Text className="text-xs font-black text-[#17122b] underline">
+            {t("bot.openAiSettings")}
+          </Text>
         </Pressable>
       )}
     </View>
@@ -79,40 +128,21 @@ export function BotMentionHint({ text }: { text: string }) {
 export function TalkToBotCard() {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const queryClient = useQueryClient();
   const settings = useAssistSettings();
-  const [opening, setOpening] = useState(false);
-  const enable = useMutation({
-    mutationFn: (enabled: boolean) => assistClient().setBotEnabled({ enabled }),
-    onSuccess: (response) => queryClient.setQueryData(settingsKey, response.settings),
-    onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
-  });
+  const bot = useOpenBot((id) => router.replace({ pathname: "/chat/[id]", params: { id } }));
+  const enable = useAssistSettingsChange((enabled: boolean) =>
+    assistClient().setBotEnabled({ enabled }),
+  );
   const data = settings.data;
   if (!data?.bot) return null;
-
-  const open = async () => {
-    setOpening(true);
-    try {
-      const { conversation } = await assistClient().openBotConversation({});
-      if (!conversation) return;
-      queryClient.setQueryData(chatKeys.conversation(conversation.id), conversation, {
-        updatedAt: 0,
-      });
-      router.replace({ pathname: "/chat/[id]", params: { id: conversation.id } });
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "chat" }));
-    } finally {
-      setOpening(false);
-    }
-  };
 
   return (
     <View className="mx-4 my-2 overflow-hidden rounded-2xl border-2 border-ink bg-surface">
       <Pressable
         testID="talk-to-bot"
         accessibilityRole="button"
-        disabled={!data.botEnabled || opening}
-        onPress={() => void open()}
+        disabled={!data.botEnabled || bot.opening}
+        onPress={bot.open}
         className={`flex-row items-center gap-3 px-4 py-3 ${data.botEnabled ? "" : "opacity-50"}`}
       >
         <UserFace link={false} user={data.bot} size="md" />

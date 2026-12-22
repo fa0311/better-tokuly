@@ -2,14 +2,16 @@ import { common, identity } from "@tokuly/api";
 import { router } from "expo-router";
 import { Ban } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
+import { View } from "react-native";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
+import { AiMessageConsentSwitch } from "#/features/chat/ai-consent-switch";
 import { agreeToContacts, useContactsAgreed, withdrawContacts } from "#/features/friends/contacts";
 import { SharingCard } from "#/features/map/sharing-card";
 import { useMe } from "#/features/session/store";
 import { setClientErrorsEnabled, useClientErrorsEnabled } from "#/lib/client-errors";
 import { useTheme } from "#/lib/theme";
-import { useChangePrivacy, useSettings } from "./data";
+import { useChangeSettings, useSettings } from "./data";
 
 type AudienceName = "EVERYONE" | "FRIENDS_OF_FRIENDS" | "FRIENDS" | "NOBODY";
 type AudienceField =
@@ -52,7 +54,8 @@ export function PrivacyScreen() {
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const { data } = useSettings();
-  const change = useChangePrivacy();
+  const changeSettings = useChangeSettings();
+  const change = (patch: Partial<identity.PrivacySettings>) => changeSettings("privacy", patch);
   const me = useMe();
   const minor = me?.minor ?? false;
   const userId = me?.user?.id;
@@ -136,10 +139,13 @@ export function PrivacyScreen() {
       <Section title={t("privacy.groups.talk.title")}>
         {audience("directMessagesFrom")}
         {audience("callsFrom")}
+        <AiMessageConsentSwitch />
       </Section>
 
       <Section title={t("sharing.title")}>
-        <SharingCard />
+        <View className="p-4">
+          <SharingCard />
+        </View>
       </Section>
 
       <Section title={t("privacy.groups.map.title")} lead={t("privacy.groups.map.lead")}>

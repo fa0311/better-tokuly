@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { emoji as emojiApi } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
+import { EMOJI_LICENSE_MAX } from "@tokuly/core/emoji/rules";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -17,7 +18,6 @@ import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "../emoji";
-import { LICENSE_MAX } from "../emoji-form";
 import { SearchBox, StateChip } from "../parts";
 import { EmojiEditDialog, ReasonDialog } from "./dialogs";
 import { History } from "./queue";
@@ -455,7 +455,7 @@ function BulkDialog({
         <TextArea
           label={t("fields.license")}
           value={text}
-          maxLength={LICENSE_MAX}
+          maxLength={EMOJI_LICENSE_MAX}
           onChange={(event) => setText(event.target.value)}
         />
       )}

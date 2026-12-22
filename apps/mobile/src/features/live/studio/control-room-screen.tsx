@@ -1,31 +1,38 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
+import { compactCount } from "@tokuly/core/engagement";
 import { liveKeys, STREAM_END_REASON_KEYS, storeStream } from "@tokuly/core/live";
 import { useKeepAwake } from "expo-keep-awake";
 import { router } from "expo-router";
-import { ExternalLink, Wifi, WifiOff } from "lucide-react-native";
+import { ChartNoAxesColumn, ExternalLink, Pencil, Wifi, WifiOff } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { StatTile, StatTiles } from "#/components/charts";
 import { confirm } from "#/components/confirm";
 import { EmptyState, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { hrefOf } from "#/features/navigation/destinations";
 import { asAccount } from "#/features/session/as-account";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
+import { useTheme } from "#/lib/theme";
 import { LiveChat } from "../chat-panel";
-import { type streamClient, useStream } from "../data";
+import { analyticsClient, type streamClient, useStream } from "../data";
+import { clock } from "../parts";
 import { useLiveRoom } from "../room";
 import { closeBroadcast, useBroadcast } from "./broadcast";
 import { BroadcastPanel } from "./broadcast-panel";
+import { ViewerChart } from "./parts";
 
 const { StreamStatus } = live;
 
 type Pane = "stream" | "chat";
 
-/** `/live/studio/<id>`: the streamer's control room for one stream of theirs. */
+/** `/studio/live/<id>`: the streamer's control room for one stream of theirs. */
 export function ControlRoomScreen({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const query = useStream(streamId);
@@ -90,6 +97,7 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
 /** The state of the stream, what can be done with it, and the camera. */
 function BroadcastColumn({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const summary = stream.summary;
   const [busy, setBusy] = useState(false);
@@ -246,11 +254,29 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
             <Button
               testID="control-open-page"
               variant="secondary"
-              icon={<ExternalLink size={16} color="#17122b" />}
+              icon={<ExternalLink size={16} color={colors.ink} />}
               onPress={() => router.push(`/live/${summary.shortId}` as never)}
             >
               {t("control.openPage")}
             </Button>
+            <Button
+              testID="control-edit"
+              variant="secondary"
+              icon={<Pencil size={16} color={colors.ink} />}
+              onPress={() => router.push(hrefOf(`/studio/live/${summary.shortId}/edit`) as never)}
+            >
+              {t("control.edit")}
+            </Button>
+            {ended && (
+              <Button
+                testID="control-analytics"
+                variant="secondary"
+                icon={<ChartNoAxesColumn size={16} color={colors.ink} />}
+                onPress={() => router.push(`/studio/live/${summary.shortId}/analytics` as never)}
+              >
+                {t("analytics.open")}
+              </Button>
+            )}
             {ended && (
               <Button testID="control-delete" variant="ghost" disabled={busy} onPress={remove}>
                 {t("control.delete")}
@@ -263,6 +289,50 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
         </View>
       </Section>
       {!ended && <BroadcastPanel streamId={streamId} />}
+      {onAir && <Health streamId={streamId} />}
     </>
+  );
+}
+
+/** How the stream on air is doing: who watches, how busy the chat is, what came in. */
+function Health({ streamId }: { streamId: string }) {
+  const { t, i18n } = useTranslation("live");
+  const query = useQuery({
+    queryKey: liveKeys.realtimeStats(streamId),
+    queryFn: async () => (await analyticsClient().getRealtimeStats({ streamId })).stats ?? null,
+    refetchInterval: 5000,
+  });
+  const now = useNow(1000);
+  const stats = query.data;
+  if (!stats) return null;
+  const count = (value: bigint) => compactCount(Number(value), i18n.language);
+  // Between two answers the uptime keeps counting on its own.
+  const since = Math.max(0, Math.floor((now - query.dataUpdatedAt) / 1000));
+  return (
+    <View testID="control-health" className="gap-3">
+      <Text accessibilityRole="header" className="px-1 text-lg font-black text-ink">
+        {t("health.title")}
+      </Text>
+      <StatTiles>
+        <StatTile
+          testID="health-viewers"
+          label={t("health.viewers")}
+          value={count(stats.viewers)}
+        />
+        <StatTile label={t("health.peak")} value={count(stats.peakViewers)} />
+        <StatTile
+          label={t("health.uptime")}
+          value={
+            stats.status === StreamStatus.LIVE ? clock(Number(stats.uptimeSeconds) + since) : "–"
+          }
+        />
+        <StatTile label={t("health.likes")} value={count(stats.likeCount)} />
+        <StatTile label={t("health.chat")} value={count(stats.chatMessageCount)} />
+        <StatTile label={t("health.chatRate")} value={count(stats.chatMessagesPerMinute)} />
+        <StatTile label={t("health.gifts")} value={count(stats.giftCoins)} />
+        <StatTile label={t("health.subscribers")} value={count(stats.newSubscribers)} />
+      </StatTiles>
+      <ViewerChart samples={stats.viewerSamples} title={t("health.chart")} />
+    </View>
   );
 }
