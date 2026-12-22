@@ -9,20 +9,14 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Ellipsis, Eye, Send, Volume2, VolumeX, X } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  KeyboardAvoidingView,
-  Pressable,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
@@ -472,7 +466,7 @@ function Player({
             <Text className="text-base font-bold text-white">{story.title}</Text>
           ) : null}
         </View>
-        <KeyboardAvoidingView behavior="padding" pointerEvents="box-none">
+        <KeyboardAvoidingView pointerEvents="box-none">
           <View className="gap-2 px-3 pb-3" pointerEvents="box-none">
             {segment.item.caption ? (
               <Text className="self-center rounded-xl bg-black/50 px-3 py-1.5 text-center text-base text-white">

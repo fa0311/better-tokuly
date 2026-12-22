@@ -19,18 +19,11 @@ import {
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  BackHandler,
-  Keyboard,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import { BackHandler, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { Tabs } from "#/components/tabs";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
 import { SectionSwitcher } from "#/features/navigation/section-switcher";
@@ -435,7 +428,6 @@ export function MapScreen() {
 
       {panel && (
         <KeyboardAvoidingView
-          behavior="padding"
           enabled={panel.kind === "list"}
           pointerEvents="box-none"
           className="absolute inset-x-0 top-0 justify-end"

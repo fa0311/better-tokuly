@@ -17,14 +17,15 @@ import {
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react-native";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
 import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
@@ -167,21 +168,12 @@ function Editor({
     setSaved((current) => ({ ...current, visibility, circleId }));
   };
 
-  // Android draws edge to edge: the window is not resized for the keyboard, so the save bar is
-  // lifted above it. The view starts below the header, which the keyboard's position counts.
-  const screen = useRef<ComponentRef<typeof View>>(null);
-  const [top, setTop] = useState(0);
+  // The save bar stays on the keyboard; the field being typed in scrolls above it.
   return (
-    <SafeAreaView
-      ref={screen}
-      edges={["bottom"]}
-      className="flex-1 bg-bg"
-      onLayout={() => screen.current?.measureInWindow((_x, y) => setTop(y))}
-    >
-      <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={top}>
-        <ScrollView
+    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <KeyboardAvoidingView className="flex-1">
+        <KeyboardAwareScrollView
           testID="video-editor"
-          keyboardShouldPersistTaps="handled"
           contentContainerClassName="gap-4 px-4 pt-4 pb-12"
         >
           <StatusCard
@@ -237,7 +229,7 @@ function Editor({
           ) : (
             <SubtitlesTab videoId={summary.id} />
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
         {tab === "details" && dirty && (
           <View
             testID="editor-save-bar"

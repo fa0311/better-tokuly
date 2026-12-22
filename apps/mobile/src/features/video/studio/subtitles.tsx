@@ -10,12 +10,13 @@ import {
 import { FileUp, Pencil, Plus, Star, Trash2, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, LoadFailed, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -287,11 +288,7 @@ function SubtitleForm({
 
   return (
     <FullScreenModal visible onClose={onCancel}>
-      <KeyboardAvoidingView
-        behavior="padding"
-        className="flex-1 bg-bg"
-        style={{ paddingTop: insets.top }}
-      >
+      <KeyboardAvoidingView className="flex-1 bg-bg" style={{ paddingTop: insets.top }}>
         <View className="flex-row items-center gap-2 px-4 py-2">
           <Text accessibilityRole="header" className="flex-1 text-xl font-black text-ink">
             {track ? t("studio.subtitles.editTitle") : t("studio.subtitles.addTitle")}

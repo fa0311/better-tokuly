@@ -1,8 +1,9 @@
 import type { BottomTabBarProps } from "expo-router/build/layouts/Tabs";
-import { useEffect, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserFace } from "#/components/identity";
+import { useKeyboardVisible } from "#/components/keyboard";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -16,16 +17,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   const insets = useSafeAreaInsets();
   const me = useMe();
   const [pressedKey, setPressedKey] = useState<string | null>(null);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
-
-  useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+  const keyboardVisible = useKeyboardVisible();
 
   if (keyboardVisible) return null;
 

@@ -8,11 +8,12 @@ import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
 import { Bell, BellRing, Swords } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Spinner } from "#/components/page";
 import { FloatingBack } from "#/components/screen-header";
 import { toast } from "#/components/toast";
@@ -112,11 +113,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
 
   return (
     <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-black" testID="live-room">
-      <KeyboardAvoidingView
-        className="flex-1 bg-surface"
-        // Android draws edge to edge: the window is not resized for the keyboard, so both pad.
-        behavior="padding"
-      >
+      <KeyboardAvoidingView className="flex-1 bg-surface">
         <View className="bg-black">
           {stage}
           <FloatingBack testID="live-back" fallback="/live" />

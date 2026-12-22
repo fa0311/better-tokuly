@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ConfirmHost } from "#/components/confirm";
 import { RootError, ScreenError } from "#/components/screen-error";
@@ -55,29 +56,31 @@ export default function RootLayout() {
       <LocaleProvider direction={direction}>
         <View style={[{ flex: 1 }, theme.variables]} {...touchLogProps}>
           <SafeAreaProvider>
-            <I18nextProvider i18n={i18n}>
-              <AccountScope key={generation}>
-                <StatusBar style={theme.dark ? "light" : "dark"} />
-                <Stack
-                  key={generation}
-                  unstable_screenErrorBoundary={ScreenError}
-                  screenOptions={{
-                    headerShown: false,
-                    contentStyle: { backgroundColor: theme.colors.bg },
-                  }}
-                >
-                  <Stack.Screen name="index" />
-                  <Stack.Screen name="(app)" />
-                  <Stack.Screen name="(auth)" />
-                  <Stack.Screen name="+not-found" />
-                </Stack>
-                <SheetHost />
-                <ConfirmHost />
-                <Toaster />
-                {/* Over everything: a version too old for the server blocks the screens below. */}
-                <AppUpdate />
-              </AccountScope>
-            </I18nextProvider>
+            <KeyboardProvider>
+              <I18nextProvider i18n={i18n}>
+                <AccountScope key={generation}>
+                  <StatusBar style={theme.dark ? "light" : "dark"} />
+                  <Stack
+                    key={generation}
+                    unstable_screenErrorBoundary={ScreenError}
+                    screenOptions={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: theme.colors.bg },
+                    }}
+                  >
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="(app)" />
+                    <Stack.Screen name="(auth)" />
+                    <Stack.Screen name="+not-found" />
+                  </Stack>
+                  <SheetHost />
+                  <ConfirmHost />
+                  <Toaster />
+                  {/* Over everything: a version too old for the server blocks the screens below. */}
+                  <AppUpdate />
+                </AccountScope>
+              </I18nextProvider>
+            </KeyboardProvider>
           </SafeAreaProvider>
         </View>
       </LocaleProvider>
