@@ -405,10 +405,13 @@ services:
 
   search:
     logging: *logging
-    image: getmeili/meilisearch:v1.59.0
+    image: getmeili/meilisearch:v1.60.1
     restart: unless-stopped
     environment:
       MEILI_ENV: production
+      # An image bump finds the index of the version before it; Meilisearch refuses to start on
+      # that unless told to carry the database over. The index is rebuilt from the database anyway.
+      MEILI_UPGRADE_DB: "true"
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?run tools/init-env.sh first}
       MEILI_NO_ANALYTICS: "true"
       # Meilisearch would otherwise take 2/3 of the machine's RAM for indexing.
@@ -449,7 +452,7 @@ services:
   # ── Calls ──────────────────────────────────────────────────────────────────
   livekit:
     logging: *logging
-    image: livekit/livekit-server:v1.13.11
+    image: livekit/livekit-server:v1.14.0
     restart: unless-stopped
     command: ["--config", "/etc/livekit.yaml"]
     mem_limit: ${LIVEKIT_MEM_LIMIT:-512m}
@@ -506,7 +509,7 @@ services:
   # shows it at http://localhost:8025. Unused once TOKULY_SMTP_URL is set.
   mailpit:
     logging: *logging
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.1
     restart: unless-stopped
     environment:
       MP_MAX_MESSAGES: "5000"
@@ -549,7 +552,7 @@ services:
   prometheus:
     logging: *logging
     profiles: ["monitoring"]
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/etc/prometheus/entrypoint.sh"]
     environment:
@@ -574,7 +577,7 @@ services:
   grafana:
     logging: *logging
     profiles: ["monitoring"]
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     restart: unless-stopped
     # About 380 MB in use while the dashboards refresh with live data.
     mem_limit: 512m
@@ -701,7 +704,7 @@ services:
   valkey-exporter:
     logging: *logging
     profiles: ["monitoring"]
-    image: oliver006/redis_exporter:v1.99.0-alpine
+    image: oliver006/redis_exporter:v1.100.0-alpine
     restart: unless-stopped
     mem_limit: 64m
     environment:
@@ -719,7 +722,7 @@ services:
   observability:
     logging: *logging
     profiles: ["observability"]
-    image: grafana/otel-lgtm:0.42.0
+    image: grafana/otel-lgtm:0.43.0
     restart: unless-stopped
     # Outside the budget of a small machine: turn it on with 8 GB or more.
     mem_limit: ${OBSERVABILITY_MEM_LIMIT:-2g}
