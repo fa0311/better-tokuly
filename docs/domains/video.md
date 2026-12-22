@@ -44,8 +44,11 @@ that `live` and `shorts` build on.
 - Subtitles are WebVTT or SRT per language with a default track. The upload
   is only a way to deliver the file: the track is stored as its own object and
   the upload deleted. Cue rich text (`<b>`, `<i>`, `<u>`, `<ruby>`, class,
-  voice and language spans), as the browser's WebVTT parser reads it, is drawn
-  by the web player; any other tag is dropped and its text kept.
+  voice and language spans), read by the specification's cue text rules, is
+  drawn by the web player (the browser's parser) and the app's (the W3C
+  reference parser, `@tokuly/core/video` `parseCues`), both into the same
+  `CueNode` tree; any other tag is dropped and its text kept. Both start on
+  the language chosen last on the device or browser, else the default track.
 - Playlists are public, unlisted or private. Watch later, liked videos and
   watch history are built-in lists; history can be paused and cleared.
 - Watch parties: host-controlled synchronized playback with party chat, a

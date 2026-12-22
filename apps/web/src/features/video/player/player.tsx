@@ -1,5 +1,5 @@
 import type { media, video } from "@tokuly/api";
-import { chapterAt } from "@tokuly/core/video";
+import { chapterAt, initialSubtitleTrack } from "@tokuly/core/video";
 import {
   Captions,
   CaptionsOff,
@@ -130,12 +130,8 @@ function storedCaptions(): string | null {
 }
 
 /** The track to show when the player opens: the viewer's last language, else the video's default track. */
-function initialTrack(tracks: video.SubtitleTrack[]): string | null {
-  const wanted = storedCaptions();
-  if (wanted === "off") return null;
-  const preferred = wanted ? tracks.find((track) => track.language === wanted) : undefined;
-  return (preferred ?? tracks.find((track) => track.isDefault))?.id ?? null;
-}
+const initialTrack = (tracks: video.SubtitleTrack[]) =>
+  initialSubtitleTrack(tracks, storedCaptions());
 
 /**
  * The video player: adaptive HLS with its own controls — play and pause, a

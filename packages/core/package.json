@@ -97,7 +97,8 @@
     "pretty-bytes": "7.2.0",
     "supercluster": "9.1.0",
     "valibot": "catalog:",
-    "wanakana": "5.3.1"
+    "wanakana": "5.3.1",
+    "webvtt-parser": "2.2.0"
   },
   "devDependencies": {
     "@types/culori": "^4.0.1",

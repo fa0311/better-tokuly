@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { create, video } from "@tokuly/api";
 import { router } from "expo-router";
 import { AppState } from "react-native";
@@ -187,6 +187,43 @@ describe("WatchScreen", () => {
     );
     await act(async () => fireEvent.press(screen.getByTestId("chapter-0")));
     expect(mockPlayer.currentTime).toBe(0);
+  });
+
+  it("draws the default track's cue in step with the picture, and turns it off from the control", async () => {
+    item.subtitles = [
+      create(video.SubtitleTrackSchema, {
+        id: "t1",
+        language: "ja",
+        label: "日本語",
+        url: "/media/v1/ja.vtt",
+        isDefault: true,
+      }),
+    ];
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      text: async () =>
+        "WEBVTT\n\n00:00:10.000 --> 00:00:12.000\n<b>花火</b>が<ruby>上<rt>あ</rt></ruby>がる\n",
+    } as never);
+    try {
+      use(account(), "a");
+      await open();
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+      await emit("timeUpdate", { currentTime: 11 });
+      await waitFor(() => expect(screen.getByTestId("player-captions")).toBeTruthy());
+      const layer = within(screen.getByTestId("player-captions"));
+      expect(layer.getByText("花火")).toBeTruthy();
+      expect(layer.getByText("あ")).toBeTruthy();
+      await emit("timeUpdate", { currentTime: 13 });
+      expect(screen.queryByTestId("player-captions")).toBeNull();
+
+      await emit("timeUpdate", { currentTime: 11 });
+      await act(async () => fireEvent.press(screen.getByTestId("player-captions-button")));
+      await act(async () => fireEvent.press(screen.getByText("オフ")));
+      expect(screen.queryByTestId("player-captions")).toBeNull();
+    } finally {
+      fetchSpy.mockRestore();
+      item.subtitles = [];
+    }
   });
 
   it("likes at once and takes the server's count", async () => {
