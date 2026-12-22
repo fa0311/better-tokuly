@@ -38,7 +38,7 @@ export function SearchInput({
   );
 }
 
-/** A small label next to a name ("フォローされています", "ともだち"). */
+/** A small label next to a name ("フォローされているよ", "ともだち"). */
 export function Tag({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span

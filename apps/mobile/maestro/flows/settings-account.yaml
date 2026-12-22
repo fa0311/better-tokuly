@@ -43,7 +43,7 @@ env:
 - takeScreenshot: 24-account-email
 - tapOn: { id: "account-email-submit" }
 - extendedWaitUntil:
-    visible: ".*新しいアドレスに切り替わります.*"
+    visible: ".*新しいアドレスに切り替わるよ.*"
     timeout: 15000
 
 # The password: the current one and a new one; the other devices are signed out.

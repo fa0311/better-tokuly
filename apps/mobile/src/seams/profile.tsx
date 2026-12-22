@@ -63,7 +63,7 @@ export interface ProfileMenuSection extends SectionBase {
 
 /**
  * Where a section goes, top to bottom:
- * - `status`: what is true of the person for the viewer right now, under the bio (フォローされています);
+ * - `status`: what is true of the person for the viewer right now, under the bio (フォローされているよ);
  * - `stat`: a `ProfileCount` among the header's numbers, which everyone sees;
  * - `link`: a `ProfileLink` to the feature's page about the person, in the one row of them;
  * - `own`: a `ProfileCount` of the owner's own block (`ProfileOwnerOnly`), never shown to others;

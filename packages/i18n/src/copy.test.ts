@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { expect, it } from "vitest";
 
 const repo = join(import.meta.dirname, "../../..");
@@ -23,10 +23,58 @@ const offending = (pattern: RegExp) =>
     .map(({ where, text }) => `${where}: ${text.trim()}`);
 
 it("says ともだち, never 友達", () => {
-  expect(offending(/友達/)).toEqual([]);
+  expect(offending(/友(達|だち)/)).toEqual([]);
 });
 
 it("ends Japanese sentences with the full-width ！ and ？", () => {
   // A half-width mark right after kana, kanji, ー, 〜 or a closing bracket.
   expect(offending(/[぀-ヿ㐀-鿿々ー〜」』）】][!?]/u)).toEqual([]);
+});
+
+/** A polite ending (です / ます). 「いますぐ」 is a word of its own. */
+const POLITE = /です(?!ぐ)|ます(?!ぐ)|(?<!すみ)ません|ました|でした|でしょう|ましょう|ください/u;
+
+it("speaks casually: no です / ます", () => {
+  expect(offending(POLITE)).toEqual([]);
+});
+
+const crates = join(repo, "backend/crates");
+
+/** The Japanese the server writes itself: its Rust sources without their comments and unit tests. */
+const serverLines = readdirSync(crates, { recursive: true, encoding: "utf8" })
+  .filter((name) => /^[^/]+\/src\/.*\.rs$/.test(name) && !/tests?\.rs$/.test(name))
+  .flatMap((name) => {
+    const source =
+      readFileSync(join(crates, name), "utf8").split(/^\s*#\[cfg\(test\)\]\n\s*mod /m)[0] ?? "";
+    return source
+      .split("\n")
+      .map((text, index) => ({ where: `${relative(repo, join(crates, name))}:${index + 1}`, text }))
+      .filter(({ text }) => !/^\s*\/\//.test(text));
+  });
+
+/**
+ * Where the server stays polite, or lets someone else speak. Mail bodies (`core/locales`) are not
+ * Rust and are polite too.
+ */
+const POLITE_SERVER_FILES = [
+  "backend/crates/admin/src/notices.rs", // a warning, a removal or a suspension told to the person
+  "backend/crates/chat/src/notices.rs", // still to be rewritten (#1490)
+  "backend/crates/chat/src/assist/", // names the polite tone to the model
+  "backend/crates/demo/src/", // what the demo's people say
+  "backend/crates/stamp/src/official/", // what the characters of the official stamps say
+];
+
+it("sends notices in the same voice", () => {
+  const polite = serverLines
+    .filter(({ where }) => !POLITE_SERVER_FILES.some((path) => where.startsWith(path)))
+    .filter(({ text }) => POLITE.test(text));
+  expect(polite.map(({ where, text }) => `${where}: ${text.trim()}`)).toEqual([]);
+});
+
+it("names a person with さん in every notice the server sends", () => {
+  // The variables that hold a person's name; a community, a list or an app is called something else.
+  const bare =
+    /\{(name|sender|sender_name|actor_name|reactor_name|owner_name|by|from|with|partner)\}(が|に|から|を|も|の|は|と|へ)/u;
+  const without = serverLines.filter(({ text }) => bare.test(text));
+  expect(without.map(({ where, text }) => `${where}: ${text.trim()}`)).toEqual([]);
 });

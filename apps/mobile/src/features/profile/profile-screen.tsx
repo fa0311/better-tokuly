@@ -185,7 +185,7 @@ function PersonProfile({
               </Text>
             </View>
           ) : null}
-          {/* What features say about the person right now (フォローされています). */}
+          {/* What features say about the person right now (フォローされているよ). */}
           <ProfileSlotView slot="status" {...section} />
           {!isSelf &&
           (profile.bestFriend || (isFriend && friendsSince) || profile.mutualFriendCount > 0) ? (

@@ -261,7 +261,7 @@ async fn a_payout_is_requested_approved_and_paid() {
     let entries = history(&app, &creator).await;
     assert_eq!(
         (entries[0].kind.as_known(), entries[0].earnings_delta, entries[0].description.as_str()),
-        (Some(EntryKind::ENTRY_KIND_PAYOUT), -1500, "出金を申請しました")
+        (Some(EntryKind::ENTRY_KIND_PAYOUT), -1500, "出金を申請したよ")
     );
     let report = summary(&app, &creator, &GetEarningsSummaryRequest::default()).await.unwrap();
     assert_eq!((report.available, report.pending_payout, report.lifetime_earned), (600, 1500, 2100));
@@ -288,7 +288,7 @@ async fn a_payout_is_requested_approved_and_paid() {
     assert!(pushed.user.as_option().is_none(), "staff-only fields are not pushed to the requester");
     let notices = notifications(&app, &creator, "wallet.payout").await;
     assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0]["title"]["ja"], "出金申請が承認されました！");
+    assert_eq!(notices[0]["title"]["ja"], "出金申請が承認されたよ！");
     assert_eq!(notices[0]["body"]["en"], "We are preparing your payout of ¥1,500 (1,500 coins).");
     assert_eq!(notices[0]["path"], format!("/wallet/payouts/{}", payout.id));
 
@@ -349,7 +349,7 @@ async fn rejecting_or_cancelling_returns_the_coins() {
     assert_eq!(balance(&app, &creator).await.earnings, 2100);
     let notices = notifications(&app, &creator, "wallet.payout").await;
     assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0]["body"]["ja"], "1,000コインは売上に戻りました。理由: 口座名義が一致しません");
+    assert_eq!(notices[0]["body"]["ja"], "1,000コインは売上に戻ったよ。理由: 口座名義が一致しません");
     assert_eq!(reject(&app, &moderator, &second.id, "again").await.unwrap_err().reason, "PAYOUT_NOT_OPEN");
     assert_eq!(approve(&app, &moderator, &second.id).await.unwrap_err().reason, "PAYOUT_NOT_PENDING");
 

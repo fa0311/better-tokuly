@@ -71,7 +71,7 @@ describe("an invite link opened in the app", () => {
     await show();
     expect(await screen.findByText("あおいさんからの招待だよ！")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("invite-send"));
-    await waitFor(() => expect(said).toHaveBeenCalledWith("リクエストを送りました！"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("リクエストを送ったよ！"));
     // The page says so after the toast has gone, and offers no second request.
     expect(await screen.findByText("リクエストを送ったよ！返事を待とう")).toBeTruthy();
     expect(screen.queryByTestId("invite-send")).toBeNull();
@@ -96,7 +96,7 @@ describe("an invite link opened in the app", () => {
     signedIn({ answer: identity.Relationship.FRIENDS });
     await show();
     await fireEvent.press(await screen.findByTestId("invite-send"));
-    await waitFor(() => expect(said).toHaveBeenCalledWith("ともだちになりました！"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("ともだちになったよ！"));
     expect(await screen.findByTestId("invite-friends")).toBeTruthy();
   });
 

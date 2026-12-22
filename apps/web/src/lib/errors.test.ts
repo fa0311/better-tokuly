@@ -11,21 +11,21 @@ describe("error messages", () => {
   it("prefer the wording of the feature that shows the error", () => {
     // Both chat and stamps can hit an upload that is not ready; each says it its own way.
     expect(errorMessage(failure("ASSET_NOT_READY"), { namespace: "stamps" })).toBe(
-      "画像の準備がまだ終わっていません",
+      "画像の準備がまだ終わっていないよ",
     );
     expect(errorMessage(failure("ASSET_NOT_READY"), { namespace: "chat" })).toBe(
-      "ファイルの準備がまだ終わっていません。少し待ってね",
+      "ファイルの準備がまだ終わっていないよ。少し待ってね",
     );
     expect(errorMessage(failure("FILE_TOO_LARGE"), { namespace: "stamps" })).toBe(
-      "ファイルが大きすぎます",
+      "ファイルが大きすぎるよ",
     );
   });
 
   it("fall back to the shared texts when the feature has none of its own", () => {
     expect(errorMessage(failure("HANDLE_TAKEN"), { namespace: "chat" })).toBe(
-      "このハンドルはもう使われています",
+      "このハンドルはもう使われているよ",
     );
-    expect(errorMessage(failure("HANDLE_TAKEN"))).toBe("このハンドルはもう使われています");
+    expect(errorMessage(failure("HANDLE_TAKEN"))).toBe("このハンドルはもう使われているよ");
   });
 
   it("have a text for a reason of a feature whose strings are not loaded", () => {
@@ -47,7 +47,7 @@ describe("error messages", () => {
       "一覧を読み込み直してね",
     );
     expect(errorMessage(failure("INVALID_CURSOR"), { namespace: "chat" })).toBe(
-      "つづきを読み込めませんでした。ひらき直してみてね",
+      "つづきを読み込めなかったよ。ひらき直してみてね",
     );
   });
 
@@ -71,7 +71,7 @@ describe("error messages", () => {
     expect(durationLimit(3 * 3600)).toBe("3時間");
     // Without a known limit, the plain reason.
     expect(errorMessage(new AssetFailedError("MEDIA_TOO_LONG"))).toBe(
-      "長すぎます。もう少し短いものでためしてね",
+      "長すぎるよ。もう少し短いものでためしてね",
     );
     expect(errorMessage(new AssetFailedError("DAILY_TRANSCODE_LIMIT_EXCEEDED"))).toBe(
       "今日変換できる動画の長さの上限に達したよ。また明日ためしてね！",

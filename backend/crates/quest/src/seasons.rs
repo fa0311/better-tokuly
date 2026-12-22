@@ -334,14 +334,14 @@ impl Quest {
                 )
             } else {
                 Localized::new(
-                    format!("ともだち{group_size}人中{rank}位でした。今月もたのしもう！"),
+                    format!("ともだち{group_size}人中{rank}位だったよ。今月もたのしもう！"),
                     format!("You finished #{rank} of {group_size} friends. On to the next one!"),
                 )
             };
             let mut notice = NotificationRequest::new(
                 user_id,
                 "quest.season",
-                Localized::new(format!("{}が終わりました！", name.ja), format!("The {} is over!", name.en)),
+                Localized::new(format!("{}が終わったよ！", name.ja), format!("The {} is over!", name.en)),
                 body,
                 "/quest/seasons",
             )

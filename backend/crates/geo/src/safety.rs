@@ -250,9 +250,9 @@ impl Geo {
         let Some(row) = fired else { return Ok(()) };
         let (place_ja, place_en) = place_words(row.subject_place_label as i32, &row.place_name);
         let title = if inside {
-            Localized::new(format!("{name}さんが{place_ja}に到着しました！"), format!("{name} arrived at {place_en}"))
+            Localized::new(format!("{name}さんが{place_ja}に到着したよ！"), format!("{name} arrived at {place_en}"))
         } else {
-            Localized::new(format!("{name}さんが{place_ja}を出発しました"), format!("{name} left {place_en}"))
+            Localized::new(format!("{name}さんが{place_ja}を出発したよ"), format!("{name} left {place_en}"))
         };
         let notification =
             NotificationRequest::new(row.owner_id, "geo.place_alert", title, Localized::default(), "/map")
@@ -362,7 +362,7 @@ impl Geo {
             let notification = NotificationRequest::new(
                 *recipient,
                 "geo.sos_resolved",
-                Localized::new(format!("{name}さんのSOSは解除されました"), format!("{name}'s SOS was resolved")),
+                Localized::new(format!("{name}さんのSOSは解除されたよ"), format!("{name}'s SOS was resolved")),
                 Localized::default(),
                 "/map",
             )
@@ -507,9 +507,9 @@ impl SafetyService for Geo {
                 NotificationRequest::new(
                     subject,
                     "geo.place_alert_request",
-                    Localized::new(format!("{name}さんから通知のリクエストが届きました"), format!("{name} asked to be alerted about you")),
+                    Localized::new(format!("{name}さんから通知のリクエストが届いたよ"), format!("{name} asked to be alerted about you")),
                     Localized::new(
-                        format!("あなたが{place_ja}{verb_ja}毎回{name}さんに通知します。承認しますか？"),
+                        format!("あなたが{place_ja}{verb_ja}毎回{name}さんに通知するよ。承認する？"),
                         format!("{name} would be told every time you {verb_en} {place_en}. Approve?"),
                     ),
                     "/safety/alerts",
@@ -518,9 +518,9 @@ impl SafetyService for Geo {
                 NotificationRequest::new(
                     subject,
                     "geo.place_alert_set",
-                    Localized::new(format!("{name}さんが通知を設定しました"), format!("{name} set an alert about you")),
+                    Localized::new(format!("{name}さんが通知を設定したよ"), format!("{name} set an alert about you")),
                     Localized::new(
-                        format!("あなたが{place_ja}{verb_ja}{name}さんに一度だけ通知します"),
+                        format!("あなたが{place_ja}{verb_ja}{name}さんに一度だけ通知するよ"),
                         format!("{name} will be told once when you {verb_en} {place_en}"),
                     ),
                     "/safety/alerts",
@@ -566,9 +566,9 @@ impl SafetyService for Geo {
                 bail!(precondition, "ALERT_NOT_PENDING", "this alert is not waiting for an answer")
             };
             let title = if approve {
-                Localized::new(format!("{name}さんが通知を承認しました"), format!("{name} approved your alert"))
+                Localized::new(format!("{name}さんが通知を承認したよ"), format!("{name} approved your alert"))
             } else {
-                Localized::new(format!("{name}さんが通知を承認しませんでした"), format!("{name} declined your alert"))
+                Localized::new(format!("{name}さんが通知を承認しなかったよ"), format!("{name} declined your alert"))
             };
             let notification = NotificationRequest::new(
                 row.owner_id,
@@ -704,7 +704,7 @@ impl SafetyService for Geo {
                 });
             };
             let body = if message.is_empty() {
-                Localized::new("タップして現在地を確認してください", "Tap to see where they are")
+                Localized::new("タップして、いまいる場所を確認して！", "Tap to see where they are")
             } else {
                 Localized::same(message)
             };
@@ -712,7 +712,7 @@ impl SafetyService for Geo {
                 let notification = NotificationRequest::new(
                     *recipient,
                     "geo.sos",
-                    Localized::new(format!("🆘 {name}さんがSOSを発信しました"), format!("🆘 {name} sent an SOS")),
+                    Localized::new(format!("🆘 {name}さんからSOS！"), format!("🆘 {name} sent an SOS")),
                     body.clone(),
                     format!("/map?sos={}", row.id),
                 )

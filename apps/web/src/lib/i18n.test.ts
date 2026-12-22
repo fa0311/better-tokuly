@@ -84,7 +84,7 @@ describe("server request isolation", () => {
     await Promise.all([loadAllStrings("ja"), loadAllStrings("en")]);
     const japanese = createI18n("ja");
     const english = createI18n("en");
-    expect(japanese.t("document.notFound")).toBe("ページが見つかりません");
+    expect(japanese.t("document.notFound")).toBe("ページが見つからないよ");
     expect(english.t("document.notFound")).toBe("Page not found");
     expect(english.hasResourceBundle("ja", "common")).toBe(false);
     expect(japanese.hasResourceBundle("en", "common")).toBe(false);

@@ -160,12 +160,12 @@ async fn a_month_recap_is_built_from_the_callers_own_log() {
         texts(&recap),
         vec![
             "一番バンプしたともだちはさくらさん！(3回)".to_owned(),
-            "新しいともだちが1人できました！".to_owned(),
-            "1つの新しい地域に足をのばしました！".to_owned(),
-            "1か所の場所でログを残しました！".to_owned(),
+            "新しいともだちが1人できたよ！".to_owned(),
+            "1つの新しい地域に足をのばしたよ！".to_owned(),
+            "1か所の場所でログを残したよ！".to_owned(),
             format!("一番アクティブだったのは{}月2日！(4件)", first.month()),
             "いちばん多かったのは「バンプ」！(4回)".to_owned(),
-            "ぜんぶで11件のログが残りました！".to_owned(),
+            "ぜんぶで11件のログが残ったよ！".to_owned(),
         ]
     );
     assert_eq!(recap.highlights[0].r#type, RecapHighlightType::RECAP_HIGHLIGHT_TYPE_MOST_BUMPED_FRIEND);
@@ -395,7 +395,7 @@ async fn a_recap_notice_goes_out_once_when_a_month_has_ended() {
     let notices = recap_notices(&ctx, &active).await;
     assert_eq!(notices.len(), 1);
     let notice = &notices[0].data;
-    assert_eq!(notice["title"]["ja"], "6月のまとめができました！");
+    assert_eq!(notice["title"]["ja"], "6月のまとめができたよ！");
     assert_eq!(notice["title"]["en"], "Your June recap is ready!");
     assert_eq!(notice["path"], format!("/recap/{year}-06"));
     assert_eq!((notice["inbox"].as_bool(), notice["push"].as_bool()), (Some(true), Some(false)), "inbox only");
@@ -440,7 +440,7 @@ async fn decembers_notice_announces_the_year() {
     let notices = recap_notices(&ctx, &user).await;
     assert_eq!(notices.len(), 1);
     let notice = &notices[0].data;
-    assert_eq!(notice["title"]["ja"], format!("{year}年のまとめができました！"));
+    assert_eq!(notice["title"]["ja"], format!("{year}年のまとめができたよ！"));
     assert_eq!(notice["path"], format!("/recap/{year}"));
     assert_eq!(notice["data"]["period"], "year");
     assert_eq!(notice["data"]["start_date"], format!("{year}-12-01"));

@@ -26,7 +26,7 @@ test("a streamer on air raids another stream, which ends theirs", async ({ page,
     const dialog = page.getByRole("dialog", { name: "レイド" });
     await dialog.getByRole("button", { name: new RegExp(target) }).click();
     await dialog.getByRole("button", { name: "レイドして終了する" }).click();
-    await expect(page.getByText(/レイドされる側 に \d+人でレイドしました！/)).toBeVisible();
+    await expect(page.getByText(/レイドされる側 に \d+人でレイドしたよ！/)).toBeVisible();
     // The studio shows it ended at once (3 = STREAM_STATUS_ENDED), as the server says.
     await expect(page.getByTestId("stream-view")).toHaveAttribute("data-status", "3");
     expect(await streamStatus(request, streamer, ours.streamId)).toBe("STREAM_STATUS_ENDED");

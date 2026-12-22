@@ -511,10 +511,12 @@ impl Dev {
         let notice = NotificationRequest::new(
             owner.unwrap_or(webhook.account_id),
             "dev.webhook_disabled",
-            Localized::new("Webhookを停止しました", "A webhook was disabled"),
+            Localized::new("Webhookを停止したよ", "A webhook was disabled"),
             Localized::new(
-                format!("{host} への配信が失敗し続けたため、Webhookを停止しました。エンドポイントを確認して再開してください！"),
-                format!("Deliveries to {host} kept failing, so the webhook was disabled. Check the endpoint and resume it."),
+                format!("{host} への配信が失敗し続けたため、Webhookを停止したよ。エンドポイントを確認して再開してね！"),
+                format!(
+                    "Deliveries to {host} kept failing, so the webhook was disabled. Check the endpoint and resume it."
+                ),
             ),
             format!("/settings/developer/webhooks/{}", webhook.id),
         )

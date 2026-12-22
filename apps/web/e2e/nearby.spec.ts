@@ -91,7 +91,7 @@ test("two people with the add-friend screen open find each other", async ({
   await Promise.all([shareHere(aoiPage), shareHere(renPage)]);
   await Promise.all([openNearby(aoiPage), openNearby(renPage)]);
 
-  await expect(aoiPage.getByText("あなたから50m以内にいるユーザーを検索中です")).toBeVisible();
+  await expect(aoiPage.getByText("あなたから50m以内にいるユーザーを検索中だよ")).toBeVisible();
   await expect(aoiPage.getByText(ren.displayName, { exact: true }).first()).toBeVisible({
     timeout: 20_000,
   });
@@ -139,7 +139,7 @@ test("a position the server cannot confirm is explained, and retrying with a fre
     .context()
     .setGeolocation({ latitude: spot.lat + 0.00002, longitude: spot.lng, accuracy: 10 });
   await notice.getByRole("button", { name: "もう一度" }).click();
-  await expect(page.getByText("あなたから50m以内にいるユーザーを検索中です")).toBeVisible();
+  await expect(page.getByText("あなたから50m以内にいるユーザーを検索中だよ")).toBeVisible();
   await expect(notice).toHaveCount(0);
   await page.context().close();
 });

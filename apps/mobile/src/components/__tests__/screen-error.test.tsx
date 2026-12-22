@@ -5,7 +5,7 @@ import { Text } from "react-native";
 import { FailsAlone } from "../fails-alone";
 import { RootError, ScreenError } from "../screen-error";
 
-const FAILED = "うまくいきませんでした";
+const FAILED = "うまくいかなかったよ";
 
 /** Whether `Broken` throws now: a bug that a retry may get past. */
 let broken = true;

@@ -62,7 +62,7 @@ async fn history_shows_each_side_its_own_view() {
     let sent = &entries[0];
     assert_eq!(sent.id, gift.entry_id.to_string());
     assert_eq!(sent.kind.as_known(), Some(EntryKind::ENTRY_KIND_TRANSFER));
-    assert_eq!((sent.reason.as_str(), sent.description.as_str()), ("live.gift", "ライブギフトを送りました"));
+    assert_eq!((sent.reason.as_str(), sent.description.as_str()), ("live.gift", "ライブギフトを送ったよ"));
     assert_eq!((sent.coins_delta, sent.earnings_delta, sent.amount, sent.fee), (-300, 0, 300, 90));
     assert_eq!(sent.counterpart.as_option().unwrap().id, streamer.id.to_string());
     assert_eq!(sent.memo_json, r#"{"stream_id":"s1"}"#);
@@ -76,7 +76,7 @@ async fn history_shows_each_side_its_own_view() {
     assert_eq!(entries.len(), 1);
     let received = &entries[0];
     assert_eq!(received.id, gift.entry_id.to_string());
-    assert_eq!(received.description, "ライブギフトを受け取りました");
+    assert_eq!(received.description, "ライブギフトを受け取ったよ");
     assert_eq!((received.coins_delta, received.earnings_delta, received.amount, received.fee), (0, 210, 300, 90));
     assert_eq!(received.counterpart.as_option().unwrap().handle, fan.handle);
 
@@ -87,14 +87,11 @@ async fn history_shows_each_side_its_own_view() {
     assert_eq!(entries[0].kind.as_known(), Some(EntryKind::ENTRY_KIND_REFUND));
     assert_eq!(
         (entries[0].coins_delta, entries[0].refund_of_entry_id.as_str(), entries[0].description.as_str()),
-        (300, gift.entry_id.to_string().as_str(), "返金されました")
+        (300, gift.entry_id.to_string().as_str(), "返金されたよ")
     );
     assert!(entries[1].refunded);
     let entries = history(&app, &streamer).await;
-    assert_eq!(
-        (entries[0].earnings_delta, entries[0].description.as_str()),
-        (-210, "返金のため売上が取り消されました")
-    );
+    assert_eq!((entries[0].earnings_delta, entries[0].description.as_str()), (-210, "返金のため売上が取り消されたよ"));
 }
 
 #[tokio::test]

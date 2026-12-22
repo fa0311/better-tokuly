@@ -99,7 +99,7 @@ test("a guest reads a public note and profile, is asked to sign up for an action
   await page.getByRole("button", { name: "いいね" }).first().click();
   const prompt = page.getByRole("dialog", { name: "アカウントをつくってつづけよう！" });
   await expect(prompt).toBeVisible();
-  await expect(page.getByText("ログインが必要です")).toBeHidden();
+  await expect(page.getByText("ログインが必要だよ")).toBeHidden();
   // Back closes the prompt and stays on the note.
   await page.goBack();
   await expect(prompt).toBeHidden();
@@ -130,7 +130,7 @@ test("a guest gets no profile of a minor, and every page that is not a public th
 }) => {
   const minor = await createAccount(request, "minor", { birthdate: "2012-04-02" });
   await page.goto(`/u/${minor.handle}`);
-  await expect(page.getByText("ユーザーが見つかりません")).toBeVisible();
+  await expect(page.getByText("ユーザーが見つからないよ")).toBeVisible();
   await expect(page.getByText(minor.handle)).toBeHidden();
 
   await page.goto("/map");

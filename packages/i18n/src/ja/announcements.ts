@@ -9,8 +9,8 @@ export default {
     EVENT: "イベント",
     IMPORTANT: "重要",
   },
-  empty: "お知らせはまだありません",
+  empty: "お知らせはまだないよ",
   emptyBody: "新しいアップデートが出たら、ここでお知らせするね！",
-  emptyCategory: "このカテゴリのお知らせはまだありません",
+  emptyCategory: "このカテゴリのお知らせはまだないよ",
   backToList: "アップデート情報にもどる",
 } as const;

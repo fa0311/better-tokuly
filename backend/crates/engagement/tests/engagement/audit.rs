@@ -739,7 +739,7 @@ async fn an_edit_tells_what_the_owners_mention_becomes() {
     let notice = &edited[0].data["owner_notice"];
     assert_eq!(notice["user_id"], serde_json::json!(owner.id));
     assert_eq!(notice["kind"], "engagement.comment");
-    assert_eq!(notice["title"]["ja"], "Aliceが「今日のランチ」にコメントしたよ！");
+    assert_eq!(notice["title"]["ja"], "Aliceさんが「今日のランチ」にコメントしたよ！");
 
     // A reply is not the owner's to hear about.
     let reply = ctx.reply(&alice, &comment.id, "つづき").await;

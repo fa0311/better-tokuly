@@ -1,14 +1,14 @@
 export default {
   title: "ともだち",
   tabs: { friends: "ともだち", requests: "リクエスト", find: "さがす", invite: "招待" },
-  search: { placeholder: "なまえ または @ハンドル", empty: "見つかりませんでした" },
+  search: { placeholder: "なまえ または @ハンドル", empty: "見つからなかったよ" },
   picker: {
     confirm: "これでOK",
     empty: "まだともだちがいないよ",
     emptyBody: "ともだちを追加すると、ここからさそえるよ！",
   },
   list: {
-    empty: "まだともだちがいません",
+    empty: "まだともだちがいないよ",
     emptyBody: "さがす・招待タブから追加しよう！",
     count: "{{count}}人",
   },
@@ -16,8 +16,8 @@ export default {
     followTitle: "フォローリクエスト",
     incoming: "リクエスト",
     outgoing: "保留中",
-    emptyIncoming: "届いているリクエストはありません",
-    emptyOutgoing: "送信中のリクエストはありません",
+    emptyIncoming: "届いているリクエストはないよ",
+    emptyOutgoing: "送信中のリクエストはないよ",
     accept: "承認",
     decline: "拒否",
     cancel: "取り消す",
@@ -41,10 +41,10 @@ export default {
   },
   nearby: {
     title: "近くの人をさがす",
-    lead: "あなたから50m以内にいるユーザーを検索中です...",
+    lead: "あなたから50m以内にいるユーザーを検索中だよ...",
     start: "近くの人をさがす",
     stop: "やめる",
-    needLocation: "位置情報が必要です",
+    needLocation: "位置情報が必要だよ",
     // The server reports a band (10 / 25 / 50 / 75 m), never the exact distance.
     distance: "{{meters}}m以内",
   },
@@ -53,7 +53,7 @@ export default {
     lead: "このQRコードを読み取ってもらうか、リンクをシェアしよう！",
     copy: "リンクをコピー",
     share: "このリンクを他の人にシェアしよう！",
-    intros: "あなたの招待で {{count}}人が参加しました",
+    intros: "あなたの招待で {{count}}人が参加したよ",
   },
   scan: {
     title: "QRコードを読みとる",
@@ -85,20 +85,20 @@ export default {
     },
     remove: {
       title: "ともだちから削除する？",
-      body: "{{name}}さんとのともだちをやめるよ。またともだちになるには、もう一度申請が必要です。",
+      body: "{{name}}さんとのともだちをやめるよ。またともだちになるには、もう一度申請が必要だよ。",
       action: "削除する",
     },
     block: {
       title: "ブロックする？",
-      body: "{{name}}さんとお互いに表示されなくなります。ともだちやフォローも解除されます。",
+      body: "{{name}}さんとお互いに表示されなくなるよ。ともだちやフォローも解除されるよ。",
       action: "ブロックする",
     },
   },
   toast: {
-    sent: "リクエストを送りました！",
-    accepted: "ともだちになりました！",
-    removed: "削除しました",
-    cancelled: "取り消しました",
-    blocked: "ブロックしました",
+    sent: "リクエストを送ったよ！",
+    accepted: "ともだちになったよ！",
+    removed: "削除したよ",
+    cancelled: "取り消したよ",
+    blocked: "ブロックしたよ",
   },
 } as const;

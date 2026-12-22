@@ -31,7 +31,7 @@ describe("asViewer", () => {
   it("drops a refusal once another account took over, so the next account is not told of it", async () => {
     const answer = asViewer(async () => {
       signedIn("ura");
-      throw new Error("この予定は見つかりませんでした");
+      throw new Error("この予定は見つからなかったよ");
     }).catch((error: unknown) => {
       showPlanError(error);
       return "refused";

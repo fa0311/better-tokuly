@@ -37,8 +37,8 @@ test("a streamer appoints a moderator, lifts a ban and keeps banned words", asyn
   const restrictions = view.getByTestId("restrictions");
   await expect(restrictions).toContainText("BAN（無期限） · 荒らし");
   await restrictions.getByRole("button", { name: "解除する" }).click();
-  await expect(page.getByText("制限を解除しました")).toBeVisible();
-  await expect(view.getByText("制限中の人はいません。平和だね！")).toBeVisible();
+  await expect(page.getByText("制限を解除したよ")).toBeVisible();
+  await expect(view.getByText("制限中の人はいないよ。平和だね！")).toBeVisible();
 
   // Banned words: two added, one taken away again.
   for (const word of ["ばか", "spam"]) {

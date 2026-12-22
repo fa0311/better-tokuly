@@ -114,7 +114,7 @@ test.describe("who gets in", () => {
     await expect(page.getByRole("button", { name: "警告を送る" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "ロールを変更" })).toHaveCount(0);
     await expect(
-      page.getByText("スタッフへの警告・停止・ログアウトは管理者だけができます。"),
+      page.getByText("スタッフへの警告・停止・ログアウトは管理者だけができるよ。"),
     ).toBeVisible();
   });
 });
@@ -177,7 +177,7 @@ test.describe("users", () => {
     await suspend.getByLabel("停止する期間").selectOption({ label: "1日" });
     await suspend.getByLabel("ユーザーに伝える理由").fill("e2e: スパム投稿のため");
     await suspend.getByRole("button", { name: "停止する", exact: true }).click();
-    await expect(page.getByText("アカウントを停止しました")).toBeVisible();
+    await expect(page.getByText("アカウントを停止したよ")).toBeVisible();
     await expect(identity.getByText("停止中", { exact: true })).toBeVisible();
     await expect(
       page.getByRole("region", { name: "アカウント停止中" }).getByText("e2e: スパム投稿のため"),
@@ -207,7 +207,7 @@ test.describe("users", () => {
       .getByRole("button", { name: "停止を解除" })
       .click();
     await page.getByRole("dialog").getByRole("button", { name: "解除する" }).click();
-    await expect(page.getByText("停止を解除しました！")).toBeVisible();
+    await expect(page.getByText("停止を解除したよ！")).toBeVisible();
     await expect(identity.getByText("有効", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "アカウント停止中" })).toHaveCount(0);
     expect((await refreshAccount(request, target)).userId).toBe(target.userId);
@@ -229,7 +229,7 @@ test.describe("users", () => {
     const grant = page.getByRole("dialog");
     await grant.getByRole("switch", { name: /モデレーター/ }).click();
     await grant.getByRole("button", { name: "ロールを保存" }).click();
-    await expect(page.getByText("ロールを変更しました")).toBeVisible();
+    await expect(page.getByText("ロールを変更したよ")).toBeVisible();
     await expect(identity.getByText("モデレーター", { exact: true })).toBeVisible();
     expect((await refreshAccount(request, target)).roles).toEqual(["moderator"]);
 
@@ -238,7 +238,7 @@ test.describe("users", () => {
     await expect(revoke.getByRole("switch", { name: /モデレーター/ })).toBeChecked();
     await revoke.getByRole("switch", { name: /モデレーター/ }).click();
     await expect(
-      revoke.getByText("ロールを外すと、相手はいったんログアウトされます。"),
+      revoke.getByText("ロールを外すと、相手はいったんログアウトされるよ。"),
     ).toBeVisible();
     await revoke.getByRole("button", { name: "ロールを保存" }).click();
     // The dialog closes once the save went through; until then the page under it is out of reach.
@@ -261,21 +261,21 @@ test.describe("users", () => {
     await warn.getByLabel("ユーザーに伝える理由").fill("e2e: 言葉づかいに気をつけてね");
     await warn.getByLabel("内部メモ").fill("e2e: 通報をもとに警告");
     await warn.getByRole("button", { name: "警告を送る" }).click();
-    await expect(page.getByText("警告を送りました")).toBeVisible();
+    await expect(page.getByText("警告を送ったよ")).toBeVisible();
     await expect(
       page.getByRole("region", { name: "最近の対応" }).getByText("e2e: 言葉づかいに気をつけてね"),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "認証バッジを付ける" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "バッジを付ける" }).click();
-    await expect(page.getByText("認証バッジを付けました！")).toBeVisible();
+    await expect(page.getByText("認証バッジを付けたよ！")).toBeVisible();
     await expect(identity.getByRole("img", { name: "認証済み" })).toBeVisible();
     await expect(page.getByRole("button", { name: "認証バッジを外す" })).toBeVisible();
 
     // The account signed up once, so one device is signed in.
     await page.getByRole("button", { name: "全端末からログアウトさせる" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "ログアウトさせる" }).click();
-    await expect(page.getByText(/\d+台をログアウトさせました/)).toBeVisible();
+    await expect(page.getByText(/\d+台をログアウトさせたよ/)).toBeVisible();
     await expect(
       rpc(request, "tokuly.identity.v1.AccountService/GetMe", {}, target),
     ).rejects.toBeInstanceOf(RpcError);
@@ -311,7 +311,7 @@ test.describe("feature flags", () => {
       await create.getByLabel("説明").fill("e2e: 作ってすぐ消すフラグ");
       await create.getByRole("switch", { name: /有効にする/ }).click();
       await create.getByRole("button", { name: "作成する" }).click();
-      await expect(page.getByText("フラグを作成しました！")).toBeVisible();
+      await expect(page.getByText("フラグを作成したよ！")).toBeVisible();
       await page.getByRole("searchbox", { name: "フラグ名でさがす" }).fill(name);
       await expect(page.getByText(name, { exact: true })).toBeVisible();
 
@@ -324,7 +324,7 @@ test.describe("feature flags", () => {
       // Switched off in the list, the same check turns to "off".
       await show(page, "フラグ一覧");
       await page.getByRole("switch", { name: `${name} を有効にする` }).click();
-      await expect(page.getByText(`${name} を無効にしました`)).toBeVisible();
+      await expect(page.getByText(`${name} を無効にしたよ`)).toBeVisible();
       await show(page, "ユーザーで確認");
       await expect(evaluation(page, name).getByText("フラグが無効なのでオフ")).toBeVisible();
     } finally {
@@ -359,7 +359,7 @@ test.describe("feature flags", () => {
       await edit.getByRole("option", { name: new RegExp(`@${subject.handle}`) }).click();
       await edit.getByRole("spinbutton", { name: "公開率（%）" }).fill("30");
       await edit.getByRole("button", { name: "保存する" }).click();
-      await expect(page.getByText("フラグを更新しました")).toBeVisible();
+      await expect(page.getByText("フラグを更新したよ")).toBeVisible();
       await expect(page.getByText("30%")).toBeVisible();
       await show(page, "ユーザーで確認");
       await expect(
@@ -369,7 +369,7 @@ test.describe("feature flags", () => {
       await show(page, "フラグ一覧");
       await page.getByRole("button", { name: `${name} を削除` }).click();
       await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
-      await expect(page.getByText("フラグを削除しました")).toBeVisible();
+      await expect(page.getByText("フラグを削除したよ")).toBeVisible();
       await expect(page.getByText(name, { exact: true })).toHaveCount(0);
       expect(
         (await rpc<{ flags?: unknown[] }>(request, `${FLAGS}/ListFlags`, { query: name }, admin))
@@ -400,7 +400,7 @@ test.describe("announcements", () => {
       await japanese.getByLabel("タイトル").fill(title);
       await japanese
         .getByLabel("本文")
-        .fill("## 変更点\n\n- **速く**なりました\n- [ヘルプ](https://tokuly.example/help)");
+        .fill("## 変更点\n\n- **速く**なったよ\n- [ヘルプ](https://tokuly.example/help)");
       await page
         .getByRole("region", { name: "English" })
         .getByLabel("タイトル")
@@ -412,7 +412,7 @@ test.describe("announcements", () => {
       await expect(preview.getByRole("heading", { name: "変更点" })).toBeVisible();
 
       await page.getByRole("button", { name: "下書きを保存" }).click();
-      await expect(page.getByText("下書きを保存しました！")).toBeVisible();
+      await expect(page.getByText("下書きを保存したよ！")).toBeVisible();
       await expect(page).toHaveURL(/\/admin\/announcements\/[0-9a-f-]{36}$/);
       id = page.url().split("/").pop();
       const publishing = page.getByRole("region", { name: "公開", exact: true });
@@ -422,7 +422,7 @@ test.describe("announcements", () => {
       await expect(publishing.getByRole("switch", { name: /みんなに通知する/ })).not.toBeChecked();
       await publishing.getByRole("button", { name: "今すぐ公開" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "今すぐ公開" }).click();
-      await expect(page.getByText("公開しました！")).toBeVisible();
+      await expect(page.getByText("公開したよ！")).toBeVisible();
       await expect(publishing.getByText("公開中", { exact: true })).toBeVisible();
 
       // Readers find it in the update log: the public page, then the list it sits in.
@@ -444,7 +444,7 @@ test.describe("announcements", () => {
       await expect(page).toHaveURL(new RegExp(`/admin/announcements/${id}$`));
       await publishing.getByRole("button", { name: "公開を取り下げる" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "下書きにもどす" }).click();
-      await expect(page.getByText("下書きにもどしました")).toBeVisible();
+      await expect(page.getByText("下書きにもどしたよ")).toBeVisible();
       await expect(publishing.getByText("下書き", { exact: true })).toBeVisible();
       await expect(publishing.getByRole("link", { name: "公開ページを見る" })).toHaveCount(0);
       const listed = await rpc<{ announcements?: { id: string }[] }>(
@@ -497,7 +497,7 @@ test.describe("announcements", () => {
       });
       await expect(preview.locator("img").first()).toBeVisible();
       await page.getByRole("button", { name: "保存する" }).click();
-      await expect(page.getByText("保存しました", { exact: true })).toBeVisible();
+      await expect(page.getByText("保存したよ", { exact: true })).toBeVisible();
       expect(await image()).toMatch(/^https?:\/\//);
 
       await page.getByRole("button", { name: "画像を外す" }).click();
@@ -530,7 +530,7 @@ test.describe("announcements", () => {
       await publishing.getByLabel("公開する日時").fill("2099-01-02T09:30");
       await publishing.getByRole("button", { name: "この日時に予約" }).click();
       const confirm = page.getByRole("dialog");
-      await expect(confirm.getByText(/2099\/01\/02 09:30 に公開されます/)).toBeVisible();
+      await expect(confirm.getByText(/2099\/01\/02 09:30 に公開されるよ/)).toBeVisible();
       await confirm.getByRole("button", { name: "この日時に予約" }).click();
       // More than a year ahead is refused by the server, and said so.
       await expect(page.getByText("公開日時は1年以内にしてね")).toBeVisible();
@@ -541,7 +541,7 @@ test.describe("announcements", () => {
       await publishing.getByLabel("公開する日時").fill(local);
       await publishing.getByRole("button", { name: "この日時に予約" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "この日時に予約" }).click();
-      await expect(page.getByText("公開を予約しました")).toBeVisible();
+      await expect(page.getByText("公開を予約したよ")).toBeVisible();
       await expect(publishing.getByText("予約済み", { exact: true })).toBeVisible();
       await expect(publishing.getByText("公開予定")).toBeVisible();
 
@@ -560,7 +560,7 @@ test.describe("announcements", () => {
       // Deleting removes it for good and returns to the list.
       await publishing.getByRole("button", { name: "削除する" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
-      await expect(page.getByText("お知らせを削除しました")).toBeVisible();
+      await expect(page.getByText("お知らせを削除したよ")).toBeVisible();
       await expect(page).toHaveURL(/\/admin\/announcements$/);
       await expect(
         rpc(request, `${ANNOUNCEMENTS}/GetManagedAnnouncement`, { id }, admin),
@@ -583,17 +583,17 @@ test.describe("moderation", () => {
     await page.goto(`/admin/users/${quiet.userId}`);
     await page.getByRole("link", { name: "このユーザーのケース" }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/moderation\\?owner=${quiet.userId}`));
-    await expect(page.getByText("対応待ちのケースはありません")).toBeVisible();
+    await expect(page.getByText("対応待ちのケースはないよ")).toBeVisible();
 
     await page.getByRole("tab", { name: "解決済み" }).click();
     await expect(page).toHaveURL(/status=resolved/);
-    await expect(page.getByText("解決済みのケースはまだありません")).toBeVisible();
+    await expect(page.getByText("解決済みのケースはまだないよ")).toBeVisible();
 
     await page.getByLabel("通報理由").selectOption({ label: "スパム" });
     await page.getByLabel("担当", { exact: true }).selectOption({ label: "自分が担当" });
     await expect(page).toHaveURL(/category=1/);
     await expect(page).toHaveURL(/assignee=mine/);
-    await expect(page.getByText("解決済みのケースはまだありません")).toBeVisible();
+    await expect(page.getByText("解決済みのケースはまだないよ")).toBeVisible();
   });
 
   test("content is taken down by reference and the action lands in the moderation log", async ({
@@ -621,13 +621,13 @@ test.describe("moderation", () => {
     await dialog.getByLabel("ユーザーに伝える理由").fill(reason);
     await dialog.getByRole("button", { name: "削除する" }).click();
     await expect(
-      page.getByText("対象が見つかりません。非公開のコンテンツはUUIDで指定してね"),
+      page.getByText("対象が見つからないよ。非公開のコンテンツはUUIDで指定してね"),
     ).toBeVisible();
 
     await dialog.getByLabel("対象のID").fill(subjectId);
     await dialog.getByLabel("内部メモ").fill(note);
     await dialog.getByRole("button", { name: "削除する" }).click();
-    await expect(page.getByText("コンテンツを削除しました")).toBeVisible();
+    await expect(page.getByText("コンテンツを削除したよ")).toBeVisible();
     await expect(dialog).toHaveCount(0);
 
     await page.getByRole("link", { name: "対応ログ" }).click();
@@ -707,7 +707,7 @@ test.describe("moderation", () => {
     await resolve.getByLabel("ユーザーに伝える理由").fill("e2e: 他の人になりすまさないでね");
     await resolve.getByRole("button", { name: "この内容で解決する" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "解決する" }).click();
-    await expect(page.getByText("ケースを解決しました！")).toBeVisible();
+    await expect(page.getByText("ケースを解決したよ！")).toBeVisible();
     await expect(
       page.getByRole("region", { name: "対応結果" }).getByText("警告", { exact: true }),
     ).toBeVisible();
@@ -717,7 +717,7 @@ test.describe("moderation", () => {
 
     await page.getByRole("button", { name: "ケースを再オープン" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "再オープンする" }).click();
-    await expect(page.getByText("ケースをキューにもどしました")).toBeVisible();
+    await expect(page.getByText("ケースをキューにもどしたよ")).toBeVisible();
     await expect(page.getByRole("region", { name: "このケースを解決する" })).toBeVisible();
   });
 
@@ -884,7 +884,7 @@ test.describe("moderation", () => {
     await expect(page.getByTestId("case-conflict")).toContainText(
       "このケースは、ほかのモデレーターにおまかせ",
     );
-    await expect(page.getByTestId("owner-withheld")).toHaveText("あなたには表示されません");
+    await expect(page.getByTestId("owner-withheld")).toHaveText("あなたには表示されないよ");
     await expect(page.getByTestId("resolve-conflict")).toBeVisible();
     await expect(page.getByRole("radiogroup", { name: "このケースを解決する" })).toHaveCount(0);
     await expect(page.getByRole("main")).not.toContainText(`@${author.handle}`);
@@ -1011,10 +1011,10 @@ test.describe("audit log", () => {
 
     // A window that ends in the past holds nothing.
     await page.getByLabel("この日時まで").fill("2001-01-01T00:00");
-    await expect(page.getByText("この条件の記録はありません")).toBeVisible();
+    await expect(page.getByText("この条件の記録はないよ")).toBeVisible();
     await page.getByRole("button", { name: "絞り込みをリセット" }).click();
     await expect(page).toHaveURL(/\/admin\/audit$/);
-    await expect(page.getByText("この条件の記録はありません")).toHaveCount(0);
+    await expect(page.getByText("この条件の記録はないよ")).toHaveCount(0);
 
     // The account pickers: Escape closes the list, Enter picks the first account.
     const picker = page.getByRole("combobox", { name: "対象ユーザー" });

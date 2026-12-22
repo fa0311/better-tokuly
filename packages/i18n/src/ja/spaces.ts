@@ -70,7 +70,7 @@ export default {
     empty: "まだともだちがいないよ",
     emptyBody: "ともだちを追加すると、ここからさそえるよ！",
     search: "なまえ または @ハンドル",
-    noMatch: "見つかりませんでした",
+    noMatch: "見つからなかったよ",
     remove: "{{name}}をはずす",
   },
   room: {
@@ -193,7 +193,7 @@ export default {
       hostEnded: "ホストがルームをおわりにしたよ",
       hostLeft: "ホストがいなくなって、おわったよ",
       empty: "だれもいなくなって、おわったよ",
-      moderation: "運営の判断で終了されました",
+      moderation: "運営の判断で終了されたよ",
       neverStarted: "はじまらないまま、中止になったよ",
     },
     minutes: "つづいた時間",
@@ -209,11 +209,11 @@ export default {
     reconnect: "もう一度つなぐ",
     removed: {
       title: "ルームから退出になったよ",
-      body: "ホストか共同ホストが、あなたをルームから出しました。",
+      body: "ホストか共同ホストが、あなたをルームから出したよ。",
     },
     banned: {
       title: "このルームには入れなくなったよ",
-      body: "ホストか共同ホストが、あなたをBANしました。もうこのルームは見えなくなるよ。",
+      body: "ホストか共同ホストが、あなたをBANしたよ。もうこのルームは見えなくなるよ。",
     },
     ended: {
       title: "ルームがおわったよ",
@@ -334,7 +334,7 @@ export default {
     cancelled: "ルームを中止したよ",
     deleted: "削除したよ",
     ended: "ルームを終了したよ。おつかれさま！",
-    endFailed: "終了できませんでした。もう一度ためしてね",
+    endFailed: "終了できなかったよ。もう一度ためしてね",
     connectFailed: "音声につなげなかったよ。ルームのページからもう一度入ってね",
     noMicrophone: "マイクが使えないみたい。ブラウザの許可を確認してね",
     deviceFailed: "切りかえられなかったよ",

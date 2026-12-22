@@ -18,7 +18,7 @@ fn text(ja: &str, en: &str) -> LocalizedText {
 fn draft(title: &str) -> CreateAnnouncementRequest {
     CreateAnnouncementRequest {
         title: text(title, "").into(),
-        body: text("## 新機能\n\n**スタンプ**を自分で作れるようになりました！", "").into(),
+        body: text("## 新機能\n\n**スタンプ**を自分で作れるようになったよ！", "").into(),
         ..Default::default()
     }
 }
@@ -116,7 +116,7 @@ async fn announcement_goes_from_draft_to_published_and_back() {
         CreateAnnouncementRequest {
             image: image.clone().into(),
             pinned: true,
-            ..draft("スタンプが作れるようになりました！")
+            ..draft("スタンプが作れるようになったよ！")
         },
     )
     .await;
@@ -138,7 +138,7 @@ async fn announcement_goes_from_draft_to_published_and_back() {
             &UpdateAnnouncementRequest {
                 id: created.id.clone(),
                 category: Some(AnnouncementCategory::ANNOUNCEMENT_CATEGORY_EVENT.into()),
-                title: text("スタンプが作れるようになりました！", "Make your own stamps!").into(),
+                title: text("スタンプが作れるようになったよ！", "Make your own stamps!").into(),
                 body: text("**スタンプ**を自分で作れます。", "You can now **create** your own stamps.").into(),
                 pinned: Some(false),
                 ..Default::default()
@@ -157,7 +157,7 @@ async fn announcement_goes_from_draft_to_published_and_back() {
 
     // Public, in the reader's language. The test client sends `Accept-Language: ja`.
     let japanese = public_get(&app, &created.id, "").await.unwrap().announcement.into_option().unwrap();
-    assert_eq!((japanese.locale.as_str(), japanese.title.as_str()), ("ja", "スタンプが作れるようになりました！"));
+    assert_eq!((japanese.locale.as_str(), japanese.title.as_str()), ("ja", "スタンプが作れるようになったよ！"));
     assert_eq!(
         japanese.summary, "スタンプを自分で作れます。",
         "the summary falls back to the start of the body, without Markdown"

@@ -109,7 +109,7 @@ describe("someone's follow lists", () => {
   it("lists the followers with how they relate to the viewer, and a follow button each", async () => {
     serve({ entries: [follower] });
     await show();
-    expect(await screen.findByTestId("follow-row-aoi")).toHaveTextContent(/フォローされています/);
+    expect(await screen.findByTestId("follow-row-aoi")).toHaveTextContent(/フォローされているよ/);
     expect(screen.getByTestId("follow-row-aoi")).toHaveTextContent(/ともだち/);
     expect(screen.getByTestId("follow-aoi")).toHaveTextContent(/フォローバック/);
     expect(screen.getByText("1人")).toBeTruthy();

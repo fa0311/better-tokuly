@@ -99,16 +99,18 @@ pub(crate) fn body_of(row: &CommentRow) -> Localized {
 pub(crate) fn title_of(reason: Reason, sender: &str, subject_title: &str) -> Localized {
     let subject_title = text::excerpt(subject_title, 30);
     match reason {
-        Reason::Reply => Localized::new(format!("{sender}が返信したよ！"), format!("{sender} replied to your comment")),
+        Reason::Reply => {
+            Localized::new(format!("{sender}さんが返信したよ！"), format!("{sender} replied to your comment"))
+        }
         Reason::Mention => Localized::new(
-            format!("{sender}がコメントであなたをメンションしたよ！"),
+            format!("{sender}さんがコメントであなたをメンションしたよ！"),
             format!("{sender} mentioned you in a comment"),
         ),
         Reason::Comment if subject_title.is_empty() => {
-            Localized::new(format!("{sender}がコメントしたよ！"), format!("{sender} commented"))
+            Localized::new(format!("{sender}さんがコメントしたよ！"), format!("{sender} commented"))
         }
         Reason::Comment => Localized::new(
-            format!("{sender}が「{subject_title}」にコメントしたよ！"),
+            format!("{sender}さんが「{subject_title}」にコメントしたよ！"),
             format!("{sender} commented on \"{subject_title}\""),
         ),
     }

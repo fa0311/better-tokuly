@@ -216,7 +216,7 @@ test("editing only the title leaves a planned start as it was, seconds included"
   await page.goto(`/studio/live/${stream.shortId}/edit`);
   await page.getByLabel("タイトル", { exact: true }).fill("ちょっと遅れます！");
   await page.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("配信を保存しました")).toBeVisible();
+  await expect(page.getByText("配信を保存したよ")).toBeVisible();
 
   const read = await getStream(request, stream.id, me);
   baseExpect(read.summary.title).toBe("ちょっと遅れます！");
@@ -250,7 +250,7 @@ test("going live from the browser: a viewer watches and is counted, and sees the
 
   await endStream(page);
   await expect(viewer.getByTestId("live-room")).toHaveAttribute("data-status", "3");
-  await expect(viewer.getByText("この配信は終了しました")).toBeVisible();
+  await expect(viewer.getByText("この配信は終了したよ")).toBeVisible();
   await viewer.context().close();
 });
 
@@ -299,7 +299,7 @@ test("a friends-only stream: a stranger cannot play it, and a friend who is unfr
   baseExpect(await reasonOf(getStream(request, stream.id, stranger))).toBe("STREAM_NOT_FOUND");
   const outsider = await browserOf(browser, testInfo, stranger);
   await outsider.goto(`/live/${stream.shortId}`);
-  await expect(outsider.getByText("この配信は見つかりません")).toBeVisible();
+  await expect(outsider.getByText("この配信は見つからないよ")).toBeVisible();
   await expect(outsider.getByTestId("live-player")).toHaveCount(0);
   await outsider.context().close();
 
@@ -311,7 +311,7 @@ test("a friends-only stream: a stranger cannot play it, and a friend who is unfr
 
   // The friendship ends: the media server cuts the session and the page lands where a stranger's does.
   await rpc(request, "tokuly.social.v1.FriendService/RemoveFriend", { userId: friend.userId }, me);
-  await expect(viewer.getByText("この配信は見つかりません")).toBeVisible({ timeout: 40_000 });
+  await expect(viewer.getByText("この配信は見つからないよ")).toBeVisible({ timeout: 40_000 });
   await expect(viewer.getByTestId("live-player")).toHaveCount(0);
   await viewer.context().close();
 });
@@ -343,7 +343,7 @@ test("only the owner ever receives the stream key and ingest addresses", async (
   await page.goto(`/live/${stream.shortId}`);
   await expect(page.getByTestId("live-room")).toBeVisible();
   await page.goto(`/studio/live/${stream.shortId}`);
-  await expect(page.getByText("この配信のコントロールルームは開けません")).toBeVisible();
+  await expect(page.getByText("この配信のコントロールルームは開けないよ")).toBeVisible();
   await expect(page.getByTestId("secret-field")).toHaveCount(0);
   await expect(page.getByTestId("ingest-panel")).toHaveCount(0);
   const html = await page.content();

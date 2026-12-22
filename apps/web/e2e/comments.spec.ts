@@ -220,7 +220,7 @@ test("a viewer comments; the owner replies, pins and hearts it; the viewer delet
     .first()
     .click();
   await expect(
-    commentWith(page, text).first().getByRole("img", { name: "投稿者がハートをつけました" }),
+    commentWith(page, text).first().getByRole("img", { name: "投稿者がハートをつけたよ" }),
   ).toBeVisible();
 
   // The viewer likes the reply and deletes their own comment; the thread is empty again for both.
@@ -239,7 +239,7 @@ test("a viewer comments; the owner replies, pins and hearts it; the viewer delet
   ).toHaveAttribute("aria-pressed", "true");
   await commentWith(page, text).first().getByRole("button", { name: "その他" }).first().click();
   await page.getByRole("menuitem", { name: "削除する" }).click();
-  await expect(page.getByRole("dialog")).toContainText("ついている返信 1件もいっしょに消えます");
+  await expect(page.getByRole("dialog")).toContainText("ついている返信 1件もいっしょに消えるよ");
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
   await expect(commentWith(page, text)).toHaveCount(0);
   await expect(thread(page).getByTestId("comment-count")).toHaveText("0件");
@@ -325,7 +325,7 @@ test("comments held for review wait in the owner's queue until approved", async 
   await openThread(viewerPage, video.shortId);
   await post(viewerPage, text);
   await expect(
-    viewerPage.getByText("コメントを送ったよ！投稿者が確認したら表示されます"),
+    viewerPage.getByText("コメントを送ったよ！投稿者が確認したら表示されるよ"),
   ).toBeVisible();
   await expect(commentWith(viewerPage, text).getByText("確認待ち", { exact: true })).toBeVisible();
   await expect(thread(viewerPage).getByTestId("comment-count")).toHaveText("0件");
@@ -347,7 +347,7 @@ test("comments held for review wait in the owner's queue until approved", async 
   await row.getByRole("button", { name: "承認する" }).click();
   await expect(page.getByText("コメントを承認したよ！")).toBeVisible();
   await expect(row).toHaveCount(0);
-  await expect(page.getByText("確認待ちのコメントはありません")).toBeVisible();
+  await expect(page.getByText("確認待ちのコメントはないよ")).toBeVisible();
 
   // The viewer sees their comment go public without reloading.
   await expect(commentWith(viewerPage, text).getByText("確認待ち", { exact: true })).toHaveCount(0);
@@ -395,24 +395,24 @@ test("blocked words send a comment to review; a blocked commenter can be unblock
   // The queue shows why; the owner blocks its author from there.
   await page.getByRole("tab", { name: /確認待ち/ }).click();
   const row = page.getByTestId("comment-row").filter({ hasText: "ネタバレするね" });
-  await expect(row).toContainText("ブロックした言葉が入っています");
+  await expect(row).toContainText("ブロックした言葉が入っているよ");
   await row.getByRole("button", { name: "その他" }).click();
   await page.getByRole("menuitem", { name: "コメントをブロック" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "コメントをブロック" }).click();
-  await expect(page.getByText("trollさんのコメントをブロックしました")).toBeVisible();
+  await expect(page.getByText("trollさんのコメントをブロックしたよ")).toBeVisible();
   await expect(row).toHaveCount(0);
 
   // They are listed as blocked, and can be let back in.
   await page.getByRole("tab", { name: "ブロック中" }).click();
   await expect(page.getByText(`@${troll.handle}`)).toBeVisible();
   await page.getByRole("button", { name: "解除する" }).click();
-  await expect(page.getByText("trollさんのブロックを解除しました")).toBeVisible();
-  await expect(page.getByText("ブロックしている人はいません")).toBeVisible();
+  await expect(page.getByText("trollさんのブロックを解除したよ")).toBeVisible();
+  await expect(page.getByText("ブロックしている人はいないよ")).toBeVisible();
 
   // Removing the word.
   await page.getByRole("tab", { name: "ルール" }).click();
   await page.getByRole("button", { name: "「ネタバレ」を外す" }).click();
-  await expect(page.getByText("まだ登録していません")).toBeVisible();
+  await expect(page.getByText("まだ登録していないよ")).toBeVisible();
 });
 
 test("mentions are suggested while typing and become links; a comment can be edited", async ({
@@ -578,7 +578,7 @@ test("with comments turned off, viewers are told and cannot write", async ({
   await rpc(request, `${VIDEOS}/UpdateVideo`, { videoId: video.id, commentsEnabled: false }, owner);
 
   await openThread(page, video.shortId);
-  await expect(thread(page).getByText("コメントはオフになっています")).toBeVisible();
+  await expect(thread(page).getByText("コメントはオフになっているよ")).toBeVisible();
   await expect(thread(page).getByLabel("コメントを書く…")).toHaveCount(0);
   await expect(thread(page).getByTestId("comment")).toHaveCount(0);
 });

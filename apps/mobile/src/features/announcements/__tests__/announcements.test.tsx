@@ -136,14 +136,14 @@ describe("the update log", () => {
   it("asks for the category of the route, and says when it has nothing", async () => {
     const asked = serviceOf({ announcements: [] });
     await show(<AnnouncementsScreen category={admin.AnnouncementCategory.EVENT} />);
-    expect(await screen.findByText("このカテゴリのお知らせはまだありません")).toBeOnTheScreen();
+    expect(await screen.findByText("このカテゴリのお知らせはまだないよ")).toBeOnTheScreen();
     expect(asked[0]?.category).toBe(admin.AnnouncementCategory.EVENT);
   });
 
   it("says when there is no announcement at all", async () => {
     serviceOf({ announcements: [] });
     await show(<AnnouncementsScreen />);
-    expect(await screen.findByText("お知らせはまだありません")).toBeOnTheScreen();
+    expect(await screen.findByText("お知らせはまだないよ")).toBeOnTheScreen();
     expect(
       screen.getByText("新しいアップデートが出たら、ここでお知らせするね！"),
     ).toBeOnTheScreen();

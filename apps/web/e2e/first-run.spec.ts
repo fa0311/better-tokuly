@@ -74,7 +74,7 @@ async function signUp(page: Page, name: string): Promise<string> {
   await page.goto("/signup");
   await page.getByLabel("なまえ").fill(name);
   await page.getByLabel("ハンドル").fill(handle);
-  await expect(page.getByText("このハンドルは使えます！")).toBeVisible();
+  await expect(page.getByText("このハンドルは使えるよ！")).toBeVisible();
   await page.getByLabel("メールアドレス").fill(`${handle}@e2e.tokuly.test`);
   await page.getByLabel("パスワード").fill(PASSWORD);
   await page.getByLabel("誕生日").fill("2000-04-02");

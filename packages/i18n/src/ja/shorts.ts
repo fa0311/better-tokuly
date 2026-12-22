@@ -361,11 +361,11 @@ export default {
   errors: {
     CHANNEL_REQUIRED: "先にチャンネルを作ろう！Webで1分で作れるよ",
     CAPTION_TOO_LONG: "キャプションは500文字までだよ",
-    VISIBILITY_INVALID: "この公開範囲はえらべません",
+    VISIBILITY_INVALID: "この公開範囲はえらべないよ",
     ASSET_NOT_IMAGE: "カバーには画像をえらんでね",
     ASSET_ALREADY_USED: "この動画はもう投稿に使われてるよ",
-    ASSET_WRONG_PURPOSE: "このファイルはショートに使えません",
-    SHARE_TARGET_INVALID: "この方法ではシェアできません",
+    ASSET_WRONG_PURPOSE: "このファイルはショートに使えないよ",
+    SHARE_TARGET_INVALID: "この方法ではシェアできないよ",
     CORRUPT_MEDIA: "動画ファイルがこわれてるみたい。別のファイルでためしてね",
   },
 };

@@ -44,13 +44,13 @@ test("a streamer adds an OBS widget, copies its URL and sees a test alert in its
   await expect(preview.getByTestId("overlay-root")).toBeAttached();
   await expect.poll(() => widgetReads, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
   await editor.getByRole("button", { name: "ギフトをテスト" }).click();
-  await expect(page.getByText("テストアラートを 1個のアラートに送りました")).toBeVisible();
+  await expect(page.getByText("テストアラートを 1個のアラートに送ったよ")).toBeVisible();
   await expect(preview.getByText(/コイン/)).toBeVisible();
 
   // Its options are kept.
   await editor.getByLabel("表示する秒数").fill("12");
   await editor.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("ウィジェットを保存しました")).toBeVisible();
+  await expect(page.getByText("ウィジェットを保存したよ")).toBeVisible();
   const read = await rpc<{ overlays: { settings: { alertBox: { durationSeconds?: number } } }[] }>(
     request,
     "tokuly.live.v1.OverlayService/ListOverlays",

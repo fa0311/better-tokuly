@@ -203,7 +203,7 @@ test("an edited profile shows at once in the app and on the profile page", async
   await page.getByLabel("学校").fill("とくり高校");
   // The profile's own form comes first; the プロフ帳 below it has its own.
   await page.getByRole("button", { name: "保存する" }).first().click();
-  await expect(page.getByText("プロフィールを保存しました！")).toBeVisible();
+  await expect(page.getByText("プロフィールを保存したよ！")).toBeVisible();
 
   // No reload: the rest of the app reads the same signed-in account.
   const card = await identityCard(page);
@@ -230,13 +230,13 @@ test("a handle that is taken, reserved or malformed is refused with the reason; 
   const save = page.getByRole("button", { name: "保存する" }).first();
 
   await handle.fill(other.handle);
-  await expect(page.getByText("このハンドルはもう使われています")).toBeVisible();
+  await expect(page.getByText("このハンドルはもう使われているよ")).toBeVisible();
   // Pressed anyway, nothing is saved, and the button waits for the handle to change.
   await save.click();
   await expect(save).toBeDisabled();
 
   await handle.fill("admin");
-  await expect(page.getByText("このハンドルは使えません")).toBeVisible();
+  await expect(page.getByText("このハンドルは使えないよ")).toBeVisible();
 
   await handle.fill("ab");
   await expect(page.getByText("3〜24文字の a-z、0-9、_、- で、最初は英数字にしてね")).toBeVisible();
@@ -244,9 +244,9 @@ test("a handle that is taken, reserved or malformed is refused with the reason; 
 
   const fresh = `${me.handle.slice(0, 14)}_new`;
   await handle.fill(fresh);
-  await expect(page.getByText("このハンドルは使えます！")).toBeVisible();
+  await expect(page.getByText("このハンドルは使えるよ！")).toBeVisible();
   await save.click();
-  await expect(page.getByText("プロフィールを保存しました！")).toBeVisible();
+  await expect(page.getByText("プロフィールを保存したよ！")).toBeVisible();
 
   await page.goto(`/u/${fresh}`);
   await expect(page.getByText(`@${fresh}`)).toBeVisible();
@@ -263,7 +263,7 @@ test("a status is shared with a tap, shows on the profile, and can be cleared", 
   await dialog.getByText("1時間").click();
   await dialog.getByRole("button", { name: "シェアする" }).click();
   await expect(page.getByTestId("status-pill")).toContainText("ごはん中");
-  await expect(page.getByText(/あと.+で消えます/)).toBeVisible();
+  await expect(page.getByText(/あと.+で消えるよ/)).toBeVisible();
 
   await page.goto(`/u/${me.handle}`);
   await expect(page.getByText("ごはん中")).toBeVisible();
@@ -271,7 +271,7 @@ test("a status is shared with a tap, shows on the profile, and can be cleared", 
   await page.goto("/settings/profile");
   await page.getByRole("button", { name: "変える", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "クリア" }).click();
-  await expect(page.getByText("いまは設定されていません")).toBeVisible();
+  await expect(page.getByText("いまは設定されていないよ")).toBeVisible();
 });
 
 test("a picked picture is cropped, uploaded and becomes the avatar; it can be removed again", async ({
@@ -295,7 +295,7 @@ test("a picked picture is cropped, uploaded and becomes the avatar; it can be re
   await editor.getByRole("button", { name: "これでOK" }).click();
   await expect(editor.getByRole("button", { name: "背景を消す" })).toBeVisible();
   await editor.getByRole("button", { name: "これでOK" }).click();
-  await expect(page.getByText("アイコンを変えました！")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("アイコンを変えたよ！")).toBeVisible({ timeout: 30_000 });
   const pictures = page.getByTestId("profile-images");
   await expect(pictures.locator('img[src*="/media/"]')).toBeVisible();
 
@@ -304,7 +304,7 @@ test("a picked picture is cropped, uploaded and becomes the avatar; it can be re
     .getByRole("dialog", { name: "アイコンを削除する？" })
     .getByRole("button", { name: "削除する" })
     .click();
-  await expect(page.getByText("アイコンを削除しました")).toBeVisible();
+  await expect(page.getByText("アイコンを削除したよ")).toBeVisible();
   await expect(pictures.locator("img")).toHaveCount(0);
 });
 
@@ -321,7 +321,7 @@ test("a banner is cropped to a wide strip and shown on the profile", async ({ pa
   );
   // A banner is only cropped: the crop is the whole edit.
   await mediaEditor(page).getByRole("button", { name: "これでOK" }).click();
-  await expect(page.getByText("バナーを変えました！")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("バナーを変えたよ！")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("banner-preview")).toHaveCSS("background-image", /\/media\//);
 
   // The stored image has the banner's 3:1 shape.
@@ -346,7 +346,7 @@ test("a new password is counted as the server counts it: 200 emoji are 200 chara
   await field.fill(emoji);
   await expect(field).toHaveValue(emoji);
   await expect(page.getByText("パスワードは8文字以上にしてね")).toBeHidden();
-  await expect(page.getByText("パスワードが長すぎます")).toBeHidden();
+  await expect(page.getByText("パスワードが長すぎるよ")).toBeHidden();
 });
 
 test("after changing the password, the new one signs in and the old one does not", async ({
@@ -361,11 +361,11 @@ test("after changing the password, the new one signs in and the old one does not
   await page.getByLabel("いまのパスワード").fill("not my password");
   await page.getByLabel("新しいパスワード").fill(newPassword);
   await page.getByRole("button", { name: "パスワードを変える" }).click();
-  await expect(page.getByText("いまのパスワードがちがいます")).toBeVisible();
+  await expect(page.getByText("いまのパスワードがちがうよ")).toBeVisible();
 
   await page.getByLabel("いまのパスワード").fill(PASSWORD);
   await page.getByRole("button", { name: "パスワードを変える" }).click();
-  await expect(page.getByText(/パスワードを変えました！/)).toBeVisible();
+  await expect(page.getByText(/パスワードを変えたよ！/)).toBeVisible();
 
   await page.goto("/settings/data");
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();
@@ -388,7 +388,7 @@ test("the verification mail can be sent again, and its link marks the email as v
   await page.goto("/settings/account");
   await expect(page.getByText("未確認", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "確認メールをもう一度送る" }).click();
-  await expect(page.getByText(`${me.email} に確認メールを送りました！`)).toBeVisible();
+  await expect(page.getByText(`${me.email} に確認メールを送ったよ！`)).toBeVisible();
 
   // Opening the mailed link is the sign-in pages' part; here the link's token is redeemed directly.
   // The one sent again, not the sign-up mail's: only the newest token is valid (#1155).
@@ -420,7 +420,7 @@ test("a new email address takes over once its verification link is opened", asyn
   await dialog.getByLabel("新しいメールアドレス").fill(me.email);
   await dialog.getByLabel("いまのパスワード").fill(PASSWORD);
   await dialog.getByRole("button", { name: "確認メールを送る" }).click();
-  await expect(dialog.getByText("いまと同じメールアドレスです")).toBeVisible();
+  await expect(dialog.getByText("いまと同じメールアドレスだよ")).toBeVisible();
 
   await dialog.getByLabel("新しいメールアドレス").fill(newEmail);
   await dialog.getByRole("button", { name: "確認メールを送る" }).click();
@@ -434,14 +434,14 @@ test("a new email address takes over once its verification link is opened", asyn
   const change = await mailedVerificationToken(request, newEmail);
   await page.goto(`/verify-email?token=${encodeURIComponent(change)}`);
   await page.getByRole("button", { name: "メールアドレスを確認する" }).click();
-  await expect(page.getByText("メールアドレスを確認しました！")).toBeVisible();
+  await expect(page.getByText("メールアドレスを確認したよ！")).toBeVisible();
   await page.goto("/settings/account");
   await expect(page.getByTestId("account-email")).toHaveText(newEmail);
   await expect(page.getByText("確認済み", { exact: true })).toBeVisible();
 
   // The old address is told, and its link moves the account back, signing out everywhere.
   const undo = await mailedVerificationToken(request, me.email, {
-    subject: "メールアドレスが変更されました",
+    subject: "メールアドレスが変更されたよ",
     path: "undo-email-change",
   });
   await page.goto(`/undo-email-change?token=${encodeURIComponent(undo)}`);
@@ -487,7 +487,7 @@ test("the time zone is picked from a searchable list, or set back to the device'
   const dialog = page.getByRole("dialog", { name: "タイムゾーンをえらぶ" });
   await dialog.getByPlaceholder(/都市名でさがす/).fill("london");
   await dialog.getByRole("button", { name: /Europe\/London/ }).click();
-  await expect(page.getByText("タイムゾーンを変えました！")).toBeVisible();
+  await expect(page.getByText("タイムゾーンを変えたよ！")).toBeVisible();
   await expect(page.getByTestId("account-time-zone")).toHaveText("Europe/London");
   expect((await getMe(page.request, me)).timeZone).toBe("Europe/London");
 
@@ -514,19 +514,19 @@ test("two-step verification is set up with a code from the secret, and signing i
   await code.fill(totpCode(secret));
   await password.fill("not the password");
   await setup.getByRole("button", { name: "オンにする" }).click();
-  await expect(setup.getByText("いまのパスワードがちがいます")).toBeVisible();
+  await expect(setup.getByText("いまのパスワードがちがうよ")).toBeVisible();
 
   // A wrong code is refused and the setup stays open.
   await password.fill(PASSWORD);
   await code.fill(totpCode(secret) === "000000" ? "111111" : "000000");
   await setup.getByRole("button", { name: "オンにする" }).click();
-  await expect(setup.getByText("認証コードがちがいます")).toBeVisible();
+  await expect(setup.getByText("認証コードがちがうよ")).toBeVisible();
 
   await code.fill(totpCode(secret));
   await setup.getByRole("button", { name: "オンにする" }).click();
   const recovery = page.getByRole("dialog", { name: "リカバリーコードを保存してね" });
   await expect(recovery.getByTestId("recovery-codes").getByRole("listitem")).toHaveCount(10);
-  await recovery.getByRole("button", { name: "保存しました" }).click();
+  await recovery.getByRole("button", { name: "保存したよ" }).click();
   await expect(page.getByText("オン", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "オフにする" })).toBeVisible();
 
@@ -556,12 +556,12 @@ test("two-step verification is turned off with a current code", async ({ page, m
   const dialog = page.getByRole("dialog", { name: "2段階認証をオフにする" });
   await dialog.getByLabel("認証コード").fill("000000");
   await dialog.getByRole("button", { name: "オフにする" }).click();
-  await expect(dialog.getByText("認証コードがちがいます")).toBeVisible();
+  await expect(dialog.getByText("認証コードがちがうよ")).toBeVisible();
 
   // The code that turned it on is spent; the next one is good.
   await dialog.getByLabel("認証コード").fill(totpCode(secret, Date.now() + 30_000));
   await dialog.getByRole("button", { name: "オフにする" }).click();
-  await expect(toast(page, "2段階認証をオフにしました")).toBeVisible();
+  await expect(toast(page, "2段階認証をオフにしたよ")).toBeVisible();
   await expect(page.getByRole("button", { name: "オンにする" })).toBeVisible();
   expect((await getMe(request, me)).totpEnabled ?? false).toBe(false);
 });
@@ -582,17 +582,17 @@ test("a passkey is added with a name, listed, and removed", async ({ page, me })
   });
 
   await page.goto("/settings/security");
-  await expect(page.getByText("まだパスキーがありません")).toBeVisible();
+  await expect(page.getByText("まだパスキーがないよ")).toBeVisible();
   await page.getByRole("button", { name: "パスキーを追加" }).click();
   const dialog = page.getByRole("dialog", { name: "パスキーを追加" });
   await dialog.getByLabel("パスキーのなまえ").fill("テスト用のキー");
   // A new way to sign in takes the password, not just this session.
   await dialog.getByLabel("いまのパスワード").fill("not the password");
   await dialog.getByRole("button", { name: "登録する" }).click();
-  await expect(dialog.getByText("いまのパスワードがちがいます")).toBeVisible();
+  await expect(dialog.getByText("いまのパスワードがちがうよ")).toBeVisible();
   await dialog.getByLabel("いまのパスワード").fill(PASSWORD);
   await dialog.getByRole("button", { name: "登録する" }).click();
-  await expect(toast(page, "パスキーを追加しました！")).toBeVisible();
+  await expect(toast(page, "パスキーを追加したよ！")).toBeVisible();
   await expect(page.getByRole("main").getByText("テスト用のキー")).toBeVisible();
   expect((await getMe(page.request, me)).passkeyCount).toBe(1);
 
@@ -601,8 +601,8 @@ test("a passkey is added with a name, listed, and removed", async ({ page, me })
     .getByRole("dialog", { name: "「テスト用のキー」を削除する？" })
     .getByRole("button", { name: "削除する" })
     .click();
-  await expect(toast(page, "パスキーを削除しました")).toBeVisible();
-  await expect(page.getByText("まだパスキーがありません")).toBeVisible();
+  await expect(toast(page, "パスキーを削除したよ")).toBeVisible();
+  await expect(page.getByText("まだパスキーがないよ")).toBeVisible();
 });
 
 /**
@@ -645,7 +645,7 @@ test("on a server without passkeys, settings say so instead of offering to add o
   await serveWithoutPasskeys(page);
   await page.goto("/settings/security");
   await expect(
-    page.getByText("このサーバーではパスキーが使えません。", { exact: false }),
+    page.getByText("このサーバーではパスキーが使えないよ。", { exact: false }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "パスキーを追加" })).toHaveCount(0);
 });
@@ -673,7 +673,7 @@ test("signed-in devices are listed with this one marked, and another one can be 
     .getByRole("dialog", { name: "「Pixel 10」をログアウトさせる？" })
     .getByRole("button", { name: "ログアウトさせる" })
     .click();
-  await expect(toast(page, "ログアウトさせました")).toBeVisible();
+  await expect(toast(page, "ログアウトさせたよ")).toBeVisible();
   await expect(phone).toHaveCount(0);
 
   const { sessions } = await rpc<{ sessions: { client?: { deviceName?: string } }[] }>(
@@ -695,9 +695,9 @@ test("the security log tells what happened to the account", async ({ page, me, r
   await page.getByRole("link", { name: "すべて見る" }).click();
   await expect(page).toHaveURL(/\/settings\/security\/log$/);
   const events = page.getByTestId("security-event");
-  await expect(events.filter({ hasText: "アカウントをつくりました" })).toHaveCount(1);
-  await expect(events.filter({ hasText: "ログインに失敗しました" })).toHaveCount(1);
-  await expect(events.filter({ hasText: "ログインしました" }).first()).toBeVisible();
+  await expect(events.filter({ hasText: "アカウントをつくったよ" })).toHaveCount(1);
+  await expect(events.filter({ hasText: "ログインに失敗したよ" })).toHaveCount(1);
+  await expect(events.filter({ hasText: "ログインしたよ" }).first()).toBeVisible();
 });
 
 test("a sign-in on another device is approved by its code", async ({ page, me, request }) => {
@@ -718,7 +718,7 @@ test("a sign-in on another device is approved by its code", async ({ page, me, r
   await expect(page.getByTestId("device-name")).toHaveText("Tokuly Studio");
   await expect(page.getByTestId("device-code")).toHaveText(started.userCode);
   await page.getByRole("button", { name: "承認する" }).click();
-  await expect(page.getByText("承認しました！")).toBeVisible();
+  await expect(page.getByText("承認したよ！")).toBeVisible();
 
   const poll = await rpc<{ status: string; auth?: { me: { user: { handle: string } } } }>(
     request,
@@ -744,7 +744,7 @@ test("a device sign-in from a link can be refused, and a wrong code says so", as
   await page.goto(`/settings/security/device?code=${started.userCode}`);
   await expect(page.getByTestId("device-name")).toHaveText("Living room TV");
   await page.getByRole("button", { name: "拒否する" }).click();
-  await expect(page.getByText("拒否しました")).toBeVisible();
+  await expect(page.getByText("拒否したよ")).toBeVisible();
   const poll = await rpc<{ status: string }>(request, `${AUTH}/PollDeviceLogin`, {
     deviceCode: started.deviceCode,
   });
@@ -753,7 +753,7 @@ test("a device sign-in from a link can be refused, and a wrong code says so", as
   await page.getByRole("button", { name: "別のコードを入力" }).click();
   await page.getByLabel("コード").fill("ZZZZ-9999");
   await page.getByRole("button", { name: "確認する" }).click();
-  await expect(page.getByText("このコードは無効か、期限が切れています")).toBeVisible();
+  await expect(page.getByText("このコードは無効か、期限が切れているよ")).toBeVisible();
 });
 
 // ── Privacy ─────────────────────────────────────────────────────────
@@ -840,8 +840,8 @@ test("an audience is chosen from options that each say what they mean", async ({
   const messages = page.getByRole("combobox", { name: "メッセージを送れる人" });
   await expect(messages).toContainText("ともだちだけ");
   await messages.click();
-  await expect(page.getByRole("option", { name: /だれでもメッセージを送れます/ })).toBeVisible();
-  await page.getByRole("option", { name: /共通のともだちがいる人まで送れます/ }).click();
+  await expect(page.getByRole("option", { name: /だれでもメッセージを送れるよ/ })).toBeVisible();
+  await page.getByRole("option", { name: /共通のともだちがいる人まで送れるよ/ }).click();
   await expect(messages).toContainText("ともだちのともだちまで");
   await expect
     .poll(async () => (await getSettings(page.request, me)).privacy.directMessagesFrom)
@@ -891,8 +891,8 @@ test("blocked people are listed and can be unblocked", async ({ page, me, reques
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "ブロックを解除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "ブロックを解除" }).click();
-  await expect(page.getByText("blockedさんのブロックを解除しました")).toBeVisible();
-  await expect(page.getByText("だれもブロックしていません")).toBeVisible();
+  await expect(page.getByText("blockedさんのブロックを解除したよ")).toBeVisible();
+  await expect(page.getByText("だれもブロックしていないよ")).toBeVisible();
 
   const { users = [] } = await rpc<{ users?: unknown[] }>(
     request,
@@ -1011,7 +1011,7 @@ test("Spotify can be connected where the server is set up for it, and says so wh
     await expect(spotify.getByRole("button", { name: "Spotifyとつなぐ" })).toBeEnabled();
   } else {
     await expect(
-      spotify.getByText("このサーバーではSpotifyとの連携が設定されていません。", { exact: false }),
+      spotify.getByText("このサーバーではSpotifyとの連携が設定されていないよ。", { exact: false }),
     ).toBeVisible();
     await expect(spotify.getByRole("button")).toHaveCount(0);
   }
@@ -1022,7 +1022,7 @@ test("coming back from a provider without agreeing leaves things as they were", 
   me: _me,
 }) => {
   await page.goto("/settings/connections/callback/spotify?error=access_denied&state=whatever");
-  await expect(page.getByText("連携をキャンセルしました")).toBeVisible();
+  await expect(page.getByText("連携をキャンセルしたよ")).toBeVisible();
   await page.getByRole("link", { name: "連携サービスにもどる" }).click();
   await expect(page).toHaveURL(/\/settings\/connections$/);
 });
@@ -1035,11 +1035,11 @@ test("a data export is requested, followed here, and handed out when ready", asy
 }) => {
   await page.goto("/settings/data");
   await page.getByRole("button", { name: "データをリクエスト" }).click();
-  await expect(page.getByText("リクエストしました！準備ができたらここに出るよ")).toBeVisible();
+  await expect(page.getByText("リクエストしたよ！準備ができたらここに出るよ")).toBeVisible();
   // The server knows where the export stands, so a reload shows it too.
   await page.reload();
   const state = page.getByTestId("export-state");
-  await expect(state).toContainText("データの準備ができました", { timeout: 30_000 });
+  await expect(state).toContainText("データの準備ができたよ", { timeout: 30_000 });
   const download = state.getByRole("button", { name: /ダウンロード/ });
   const opened = page.context().waitForEvent("page");
   await download.click();
@@ -1062,17 +1062,17 @@ test("deleting the account is scheduled after confirming, and can be cancelled",
   await dialog.getByLabel("いまのパスワード").fill("not my password");
   await dialog.getByLabel(/確認のため/).fill(me.handle);
   await confirm.click();
-  await expect(dialog.getByText("いまのパスワードがちがいます")).toBeVisible();
+  await expect(dialog.getByText("いまのパスワードがちがうよ")).toBeVisible();
 
   await dialog.getByLabel("いまのパスワード").fill(PASSWORD);
   await confirm.click();
   const scheduled = page.getByTestId("deletion-scheduled");
-  await expect(scheduled).toContainText("に削除されます");
+  await expect(scheduled).toContainText("に削除されるよ");
   await expect(scheduled).toContainText(/あと(29|30)日/);
   expect((await getMe(request, me)).deletionScheduledAt).toBeTruthy();
 
   await page.getByRole("button", { name: "削除をキャンセルする" }).click();
-  await expect(page.getByText("削除をキャンセルしました。おかえりなさい！")).toBeVisible();
+  await expect(page.getByText("削除をキャンセルしたよ。おかえりなさい！")).toBeVisible();
   await expect(scheduled).toHaveCount(0);
   expect((await getMe(request, me)).deletionScheduledAt).toBeUndefined();
 });

@@ -12,7 +12,7 @@ describe("confirm()", () => {
     let answer: boolean | undefined;
     await act(async () => {
       void confirm({
-        title: "削除しますか？",
+        title: "削除する？",
         description: "もとに戻せません",
         confirmLabel: "削除する",
         danger: true,
@@ -21,12 +21,12 @@ describe("confirm()", () => {
         answer = yes;
       });
     });
-    expect(screen.getByText("削除しますか？")).toBeOnTheScreen();
+    expect(screen.getByText("削除する？")).toBeOnTheScreen();
     expect(screen.getByText("もとに戻せません")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("confirm-ok"));
     expect(answer).toBe(true);
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("削除しますか？")).toBeNull();
+    expect(screen.queryByText("削除する？")).toBeNull();
     expect(pendingConfirms()).toEqual([]);
   });
 
@@ -103,12 +103,12 @@ describe("ConfirmDialog", () => {
 describe("toast", () => {
   it("says a message of any kind, with its description", () => {
     toast("ひとこと");
-    toast.success("保存しました", { description: "いつでも直せます" });
-    toast.error("うまくいきませんでした");
+    toast.success("保存したよ", { description: "いつでも直せます" });
+    toast.error("うまくいかなかったよ");
     expect(said.mock.calls).toEqual([
       ["ひとこと"],
-      ["保存しました", "いつでも直せます"],
-      ["うまくいきませんでした"],
+      ["保存したよ", "いつでも直せます"],
+      ["うまくいかなかったよ"],
     ]);
   });
 });

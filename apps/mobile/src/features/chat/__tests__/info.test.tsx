@@ -146,7 +146,7 @@ describe("a group's info", () => {
     await waitFor(() =>
       expect(sent).toEqual(['removeMember {"conversationId":"g1","userId":"ren"}']),
     );
-    await waitFor(() => expect(said).toHaveBeenCalledWith("グループから外しました"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("グループから外したよ"));
   });
 
   it("makes a member an admin without asking", async () => {
@@ -159,7 +159,7 @@ describe("a group's info", () => {
         `setMemberRole {"conversationId":"g1","userId":"ren","role":${chat.MemberRole.ADMIN}}`,
       ]),
     );
-    await waitFor(() => expect(said).toHaveBeenCalledWith("役割を変更しました"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("役割を変更したよ"));
   });
 
   it("adds friends who are not members yet", async () => {
@@ -171,7 +171,7 @@ describe("a group's info", () => {
     await waitFor(() =>
       expect(sent).toEqual(['addMembers {"conversationId":"g1","userIds":["mio"]}']),
     );
-    await waitFor(() => expect(said).toHaveBeenCalledWith("1人を追加しました！"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("1人を追加したよ！"));
   });
 
   it("renames the group, refusing an empty name before sending", async () => {
@@ -197,7 +197,7 @@ describe("a group's info", () => {
     await waitFor(() =>
       expect(sent).toEqual(['updatePreferences {"conversationId":"g1","muted":true}']),
     );
-    await waitFor(() => expect(said).toHaveBeenCalledWith("通知をオフにしました"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("通知をオフにしたよ"));
   });
 
   it("leaves the group once asked, and goes back to the list", async () => {
@@ -208,7 +208,7 @@ describe("a group's info", () => {
     await fireEvent.press(screen.getByTestId("leave-conversation-ok"));
     await waitFor(() => expect(sent).toEqual(['leaveConversation {"conversationId":"g1"}']));
     await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/chats"));
-    expect(said).toHaveBeenCalledWith("グループを退出しました");
+    expect(said).toHaveBeenCalledWith("グループを退出したよ");
   });
 
   it("says why the members could not be read", async () => {
@@ -253,7 +253,7 @@ describe("a conversation that is gone", () => {
   it("says so instead of the info", async () => {
     server(new Error("not found"));
     await show("g1");
-    expect(await screen.findByText("このトークはひらけません")).toBeTruthy();
+    expect(await screen.findByText("このトークはひらけないよ")).toBeTruthy();
   });
 });
 

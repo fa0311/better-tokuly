@@ -80,7 +80,7 @@ logTest(
     await updateLog.add({
       title: { ja: newer },
       body: {
-        ja: "## 変更点\n\n- **速く**なりました\n- くわしくは[ヘルプ](https://tokuly.example/help)へ\n\n<script>window.hacked = true</script>\n\n[あやしいリンク](javascript:alert(1))",
+        ja: "## 変更点\n\n- **速く**なったよ\n- くわしくは[ヘルプ](https://tokuly.example/help)へ\n\n<script>window.hacked = true</script>\n\n[あやしいリンク](javascript:alert(1))",
       },
       category: "ANNOUNCEMENT_CATEGORY_EVENT",
     });
@@ -169,7 +169,7 @@ logTest(
     await expect(page.getByText(draft)).toHaveCount(0);
 
     await page.goto(`/announcements/${id}`);
-    await expect(page.getByText("このお知らせは見つかりませんでした")).toBeVisible();
+    await expect(page.getByText("このお知らせは見つからなかったよ")).toBeVisible();
     await page.getByRole("link", { name: "アップデート情報にもどる" }).click();
     await expect(page).toHaveURL(/\/announcements$/);
   },

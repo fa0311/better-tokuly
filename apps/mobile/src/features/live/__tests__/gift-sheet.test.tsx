@@ -80,7 +80,7 @@ describe("GiftSheet", () => {
     await fireEvent.press(screen.getByTestId("gift-next"));
     await confirm();
     // The answer was lost: the same gift again keeps its key, so the server finishes that one.
-    expect(await screen.findByText(/二重には贈られません/)).toBeOnTheScreen();
+    expect(await screen.findByText(/二重には贈られないよ/)).toBeOnTheScreen();
     await confirm();
     expect(a.sent).toHaveLength(2);
     expect(a.sent[1]?.idempotencyKey).toBe(a.sent[0]?.idempotencyKey);
@@ -120,7 +120,7 @@ describe("GiftSheet", () => {
     expect(a.sent).toHaveLength(1);
     // Back on the first step; the next confirmation is a new gift with a new key.
     await fireEvent.press(await screen.findByTestId("gift-next"));
-    expect(screen.queryByText(/二重には贈られません/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/二重には贈られないよ/)).not.toBeOnTheScreen();
     await confirm();
     expect(a.sent).toHaveLength(2);
     expect(a.sent[1]?.idempotencyKey).not.toBe(a.sent[0]?.idempotencyKey);
@@ -136,7 +136,7 @@ describe("GiftSheet", () => {
     // Back and on again with the same gift: still the gift that may have been paid.
     await fireEvent.press(await screen.findByText("もどる"));
     await fireEvent.press(screen.getByTestId("gift-next"));
-    expect(screen.getByText(/二重には贈られません/)).toBeOnTheScreen();
+    expect(screen.getByText(/二重には贈られないよ/)).toBeOnTheScreen();
     await confirm();
     expect(a.sent).toHaveLength(2);
     expect(a.sent[1]?.idempotencyKey).toBe(a.sent[0]?.idempotencyKey);
@@ -144,7 +144,7 @@ describe("GiftSheet", () => {
     // The app is closed and opened again: the sheet comes back with that gift, under its key.
     await screen.unmount();
     await open("gift-confirm");
-    expect(await screen.findByText(/二重には贈られません/)).toBeOnTheScreen();
+    expect(await screen.findByText(/二重には贈られないよ/)).toBeOnTheScreen();
     await confirm();
     expect(a.sent).toHaveLength(3);
     expect(a.sent[2]).toMatchObject({ coins: 10n, idempotencyKey: a.sent[0]?.idempotencyKey });
@@ -157,14 +157,14 @@ describe("GiftSheet", () => {
     await open();
     await fireEvent.press(screen.getByTestId("gift-next"));
     await confirm();
-    await screen.findByText(/二重には贈られません/);
+    await screen.findByText(/二重には贈られないよ/);
 
     // Another account on this phone, the same stream and the same gift: its own gift, its own key.
     await screen.unmount();
     const b = account(lostAnswer);
     signIn(b, "u5");
     await open();
-    expect(screen.queryByText(/二重には贈られません/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/二重には贈られないよ/)).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("gift-next"));
     await confirm();
     expect(b.sent[0]?.idempotencyKey).not.toBe(a.sent[0]?.idempotencyKey);
@@ -174,12 +174,12 @@ describe("GiftSheet", () => {
     signIn(a, "u4");
     answer = async (request) => ({ gift: { coins: request.coins, message: request.message } });
     await open("gift-confirm");
-    await screen.findByText(/二重には贈られません/);
+    await screen.findByText(/二重には贈られないよ/);
     await confirm();
     expect(a.sent[1]?.idempotencyKey).toBe(a.sent[0]?.idempotencyKey);
     await screen.unmount();
     await open();
-    expect(screen.queryByText(/二重には贈られません/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/二重には贈られないよ/)).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("gift-next"));
     await confirm();
     expect(a.sent[2]?.idempotencyKey).not.toBe(a.sent[0]?.idempotencyKey);

@@ -46,7 +46,7 @@ env:
     file: ../subflows/tap-in-view.yaml
     env: { ID: "control-cancel" }
 - extendedWaitUntil:
-    visible: "(この配信をとりやめますか？|Cancel this stream\\?)"
+    visible: "(この配信をとりやめる？|Cancel this stream\\?)"
     timeout: 10000
 # The dialog covers the screen, so this is its button, not the one under it.
 - tapOn: "(配信をとりやめる|Cancel stream)"

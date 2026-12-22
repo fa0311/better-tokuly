@@ -1260,7 +1260,7 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
       token: await mailedVerificationToken(request, moved),
     });
     const undo = await mailedVerificationToken(request, stranger.email, {
-      subject: "メールアドレスが変更されました",
+      subject: "メールアドレスが変更されたよ",
       path: "undo-email-change",
     });
     return { verify, reset, undo };
@@ -1275,7 +1275,7 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
       {
         category: "ANNOUNCEMENT_CATEGORY_UPDATE",
         title: { ja: "新しいスタンプが登場！", en: "New stamps!" },
-        summary: { ja: "冬のスタンプを追加しました", en: "Winter stamps are here" },
+        summary: { ja: "冬のスタンプを追加したよ", en: "Winter stamps are here" },
         body: {
           ja: "冬休みにぴったりのスタンプを追加しました。チャットで使ってみてね！",
           en: "Winter stamps are here. Try them in chat!",

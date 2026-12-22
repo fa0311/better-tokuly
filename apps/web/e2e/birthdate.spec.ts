@@ -97,12 +97,12 @@ test("an answer under 13 shows the too-young page, every page leads back to it, 
   await dialog.getByLabel("いまのパスワード").fill("not my password");
   await dialog.getByLabel(/確認のため/).fill(account.handle);
   await confirm.click();
-  await expect(dialog.getByText("いまのパスワードがちがいます")).toBeVisible();
+  await expect(dialog.getByText("いまのパスワードがちがうよ")).toBeVisible();
 
   await dialog.getByLabel("いまのパスワード").fill(PASSWORD);
   await confirm.click();
   await expect(dialog).toBeHidden();
-  await expect(gate.getByTestId("deletion-scheduled")).toContainText("に削除されます");
+  await expect(gate.getByTestId("deletion-scheduled")).toContainText("に削除されるよ");
   expect((await getMe(request, account)).deletionScheduledAt).toBeTruthy();
   // Still nothing else to reach.
   await page.goto("/chat");

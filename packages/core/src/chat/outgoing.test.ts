@@ -76,8 +76,8 @@ describe("messages on their way", () => {
 
   it("report why they failed", () => {
     expect(
-      previewMessage(outgoing({ status: "failed", error: "通信できませんでした" }), [], me).state,
-    ).toMatchObject({ status: "failed", error: "通信できませんでした" });
+      previewMessage(outgoing({ status: "failed", error: "通信できなかったよ" }), [], me).state,
+    ).toMatchObject({ status: "failed", error: "通信できなかったよ" });
   });
 });
 

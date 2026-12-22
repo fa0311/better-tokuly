@@ -2,7 +2,7 @@
 export default {
   stats: { followers: "フォロワー", following: "フォロー中" },
   tag: {
-    followsYou: "フォローされています",
+    followsYou: "フォローされているよ",
     friend: "ともだち",
     locked: "鍵アカウント",
   },

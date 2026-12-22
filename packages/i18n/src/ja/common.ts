@@ -4,7 +4,7 @@ export default {
     invite: "Tokulyへの招待がとどいたよ！",
     description:
       "位置情報共有、チャット、ノート、動画、ライブ、ショートがひとつになったアプリ。Your now to your friends.",
-    notFound: "ページが見つかりません",
+    notFound: "ページが見つからないよ",
     home: "ホームへ",
   },
   appName: "Tokuly",
@@ -93,7 +93,7 @@ export default {
     next: "つぎへ",
     done: "完了",
     copy: "コピー",
-    copied: "コピーしました！",
+    copied: "コピーしたよ！",
     copyFailed: "コピーできなかった…",
     share: "シェアする",
     more: "もっと見る",
@@ -101,9 +101,9 @@ export default {
   },
   state: {
     loading: "読み込み中...",
-    empty: "まだ何もありません",
+    empty: "まだ何もないよ",
     endOfList: "ここまでで全部だよ！",
-    offline: "オフラインです",
+    offline: "オフラインだよ",
     reconnecting: "再接続中...",
     notLoaded: "うまく読み込めなかった… つながったらもう一度ためしてね！",
     moreFailed: "つづきを読み込めなかった…",
@@ -138,7 +138,7 @@ export default {
   },
   profile: {
     more: "その他",
-    ownerOnly: "あなただけに見えています",
+    ownerOnly: "あなただけに見えているよ",
     links: "ほかのページ",
   },
   identity: {

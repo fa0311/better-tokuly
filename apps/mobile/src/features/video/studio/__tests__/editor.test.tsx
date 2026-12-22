@@ -137,7 +137,7 @@ describe("the video editor", () => {
       tags: { tags: ["文化祭", "ダンス"] },
     });
     await waitFor(() => expect(screen.queryByTestId("editor-save-bar")).toBeNull());
-    expect(said).toHaveBeenCalledWith("保存しました！");
+    expect(said).toHaveBeenCalledWith("保存したよ！");
   });
 
   it("adds chapters, the second at the player's position, and names what is wrong", async () => {
@@ -182,7 +182,7 @@ describe("the video editor", () => {
       visibility: common.Visibility.PUBLIC,
       publishAt: undefined,
     });
-    expect(said).toHaveBeenCalledWith("動画を公開しました！🎉");
+    expect(said).toHaveBeenCalledWith("動画を公開したよ！🎉");
     // Published now: the card offers to take it back.
     expect(await screen.findByTestId("editor-unpublish")).toBeOnTheScreen();
   });
@@ -215,7 +215,7 @@ describe("the video editor", () => {
     await show();
 
     await fireEvent.press(await screen.findByTestId("editor-unpublish"));
-    await waitFor(() => expect(said).toHaveBeenCalledWith("下書きに戻しました"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("下書きに戻したよ"));
     expect(await screen.findByTestId("editor-publish")).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByTestId("editor-delete"));

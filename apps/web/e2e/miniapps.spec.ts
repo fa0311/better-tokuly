@@ -218,12 +218,12 @@ test.describe("mini apps", () => {
       "割り勘: ¥12,000 を2人で",
     );
     // It says where the card goes, and cannot be sent before the person can read that.
-    await expect(share).toContainText("「割り勘」がこのカードを「…」に送ろうとしています。");
+    await expect(share).toContainText("「割り勘」がこのカードを「…」に送ろうとしているよ。");
     // Longer than the button takes to arm (`ARM_DELAY_MS`): still not while the name is missing.
     await page.waitForTimeout(1_500);
     await expect(share.getByRole("button", { name: "送る" })).toBeDisabled();
     nameConversation();
-    await expect(share).toContainText("「割り勘」がこのカードを「yui」に送ろうとしています。");
+    await expect(share).toContainText("「割り勘」がこのカードを「yui」に送ろうとしているよ。");
     await page.screenshot({ path: testInfo.outputPath("share.png") });
     await share.getByRole("button", { name: "送る" }).click();
     await expect(frameOf(page).locator("#status")).toHaveText("チャットに送ったよ！");
@@ -374,7 +374,7 @@ test.describe("mini apps", () => {
       developer,
     );
     await page.goto(`/miniapps/${app.id}?o=${encodeURIComponent(sample.origin)}`);
-    await expect(page.getByRole("heading", { name: "このミニアプリは開けません" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "このミニアプリは開けないよ" })).toBeVisible();
     await expect(page.getByTestId("mini-app-frame")).toHaveCount(0);
   });
 

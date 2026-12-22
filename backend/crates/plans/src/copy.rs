@@ -179,11 +179,11 @@ pub(crate) fn settlement_removed(by: &str, money: &str, plan: &str) -> Notice {
 }
 
 pub(crate) fn plan_created_summary(plan: &str) -> Localized {
-    Localized::new(format!("「{plan}」の予定を立てました"), format!("Planned “{plan}”"))
+    Localized::new(format!("「{plan}」の予定を立てたよ"), format!("Planned “{plan}”"))
 }
 
 pub(crate) fn plan_attended_summary(plan: &str) -> Localized {
-    Localized::new(format!("「{plan}」に参加しました"), format!("Went to “{plan}”"))
+    Localized::new(format!("「{plan}」に参加したよ"), format!("Went to “{plan}”"))
 }
 
 // ───────────────────────────── date polls ─────────────────────────────

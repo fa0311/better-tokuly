@@ -324,7 +324,7 @@ describe("a place", () => {
     placesOf({ unreachable: true });
     await show(<PlaceScreen placeId="p1" />);
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.queryByText("この場所は見つかりませんでした")).toBeNull();
+    expect(screen.queryByText("この場所は見つからなかったよ")).toBeNull();
   });
 
   it("that cannot be read does not leave the check-in waiting forever", async () => {

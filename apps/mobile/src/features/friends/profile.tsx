@@ -42,7 +42,7 @@ function FollowStats(props: ProfileSectionProps) {
   );
 }
 
-/** "フォローされています", the lock, and "followed by A, B and N others", as on the web. */
+/** "フォローされているよ", the lock, and "followed by A, B and N others", as on the web. */
 function FollowContext(props: ProfileSectionProps) {
   const { t } = useTranslation("follows");
   const { colors } = useTheme();

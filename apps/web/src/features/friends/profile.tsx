@@ -36,7 +36,7 @@ function FollowStats(props: ProfileSectionProps) {
   );
 }
 
-/** "フォローされています", the lock, and "followed by A, B and N others". */
+/** "フォローされているよ", the lock, and "followed by A, B and N others". */
 function FollowContext(props: ProfileSectionProps) {
   const { t } = useTranslation("follows");
   const summary = useProfileFollows(props);

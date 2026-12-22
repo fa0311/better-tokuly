@@ -494,7 +494,7 @@ test.describe("quick search", () => {
 
     await page.goto("/me");
     await expect(page.getByTestId("me-hub")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toHaveCount(0);
 
     await letThrough();
     await backOnline(page);
@@ -519,7 +519,7 @@ test.describe("quick search", () => {
       hasText: "うまく読み込めなかった… つながったらもう一度ためしてね！",
     });
     await expect(toast).toBeVisible();
-    await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toHaveCount(0);
 
     await letThrough();
     await pressInToast(toast.getByRole("button", { name: "もう一度" }));

@@ -86,7 +86,7 @@ describe("profile settings", () => {
     await open();
     await fireEvent.changeText(screen.getByTestId("profile-handle"), "Taken!");
     await act(() => jest.advanceTimersByTimeAsync(400));
-    expect(await screen.findByText("このハンドルはもう使われています")).toBeOnTheScreen();
+    expect(await screen.findByText("このハンドルはもう使われているよ")).toBeOnTheScreen();
     expect(screen.getByTestId("profile-save")).toBeDisabled();
   });
 });

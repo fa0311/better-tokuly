@@ -52,7 +52,7 @@ pub(crate) fn started(recipient: Uuid, host: &UserSummary, space: &SpaceRow) -> 
     let request = NotificationRequest::new(
         recipient,
         KIND_STARTED,
-        Localized::new(format!("{name}がルームを始めたよ！"), format!("{name} started a room")),
+        Localized::new(format!("{name}さんがルームを始めたよ！"), format!("{name} started a room")),
         Localized::new(format!("「{}」をのぞいてみよう！", space.title), format!("“{}” — drop in!", space.title)),
         space_path(space.id),
     )
@@ -69,7 +69,7 @@ pub(crate) fn reminder(recipient: Uuid, host: &UserSummary, space: &SpaceRow) ->
         KIND_REMINDER,
         Localized::new("ルームが始まったよ！", "The room is starting!"),
         Localized::new(
-            format!("{name}の「{}」が今スタート！", space.title),
+            format!("{name}さんの「{}」が今スタート！", space.title),
             format!("{name}'s “{}” just went live", space.title),
         ),
         space_path(space.id),
@@ -103,7 +103,7 @@ pub(crate) fn room_invitation(
     let request = NotificationRequest::new(
         recipient,
         KIND_INVITED,
-        Localized::new(format!("{name}がルームに招待したよ！"), format!("{name} invited you to a room")),
+        Localized::new(format!("{name}さんがルームに招待したよ！"), format!("{name} invited you to a room")),
         Localized::new(format!("「{}」", space.title), format!("“{}”", space.title)),
         space_path(space.id),
     )
@@ -124,7 +124,7 @@ pub(crate) fn hangout_invitation(
     NotificationRequest::new(
         recipient,
         KIND_INVITED,
-        Localized::new(format!("{name}がたまり場に招待したよ！"), format!("{name} invited you to a hangout")),
+        Localized::new(format!("{name}さんがたまり場に招待したよ！"), format!("{name} invited you to a hangout")),
         Localized::new(format!("「{label}」に参加しよう！"), format!("Join “{label}”")),
         hangout_path(hangout.id),
     )
@@ -145,7 +145,7 @@ pub(crate) fn hangout_joined(
     NotificationRequest::new(
         recipient,
         KIND_HANGOUT_JOINED,
-        Localized::new(format!("{name}がたまり場にいるよ！"), format!("{name} is in the hangout")),
+        Localized::new(format!("{name}さんがたまり場にいるよ！"), format!("{name} is in the hangout")),
         Localized::new(format!("「{label}」で話そう！"), format!("Come talk in “{label}”")),
         hangout_path(hangout.id),
     )

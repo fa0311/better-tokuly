@@ -130,7 +130,7 @@ test("a spot the server noticed is suggested, and accepting it makes it a place"
   expect(reported.acceptedCount).toBe(samples.length);
 
   await page.goto("/places");
-  const suggestions = page.getByRole("region", { name: "よく行く場所を登録しますか？" });
+  const suggestions = page.getByRole("region", { name: "よく行く場所を登録する？" });
   await expect(suggestions.getByText(/ここ、「.+のよく行く場所」かも？/)).toBeVisible();
   await expect(suggestions.getByText(/3回・合計 \d+分/)).toBeVisible();
   await suggestions.getByRole("button", { name: "登録する" }).click();
@@ -169,7 +169,7 @@ test("a suggestion can be put off", async ({ page, request, me }) => {
   await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples }, me);
 
   await page.goto("/places");
-  const suggestions = page.getByRole("region", { name: "よく行く場所を登録しますか？" });
+  const suggestions = page.getByRole("region", { name: "よく行く場所を登録する？" });
   await suggestions.getByRole("button", { name: "あとで" }).click();
   await expect(suggestions).toHaveCount(0);
   await page.reload();

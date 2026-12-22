@@ -68,7 +68,7 @@ async fn a_comment_is_published_counted_announced_and_pushed() {
     let notices = ctx.notifications(owner.id, "engagement.comment").await;
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0]["actor_id"], serde_json::json!(bob.id));
-    assert_eq!(notices[0]["title"]["ja"], "Bobが「夏の思い出」にコメントしたよ！");
+    assert_eq!(notices[0]["title"]["ja"], "Bobさんが「夏の思い出」にコメントしたよ！");
     assert_eq!(notices[0]["body"]["en"], "最高だった！");
     assert_eq!(notices[0]["path"], format!("{}?comment={}", video.path, comment.id));
     assert_eq!(notices[0]["subject"], serde_json::json!([5, video.id]));

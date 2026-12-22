@@ -29,9 +29,9 @@ describe("cueNodesOf", () => {
       " ",
       ["u", ["under"]],
     ]);
-    expect(shape(cueNodesOf(fragment("<ruby>漢字<rt>かんじ</rt></ruby>です")))).toEqual([
+    expect(shape(cueNodesOf(fragment("<ruby>漢字<rt>かんじ</rt></ruby>だよ")))).toEqual([
       ["ruby", ["漢字", ["rt", ["かんじ"]]]],
-      "です",
+      "だよ",
     ]);
   });
 

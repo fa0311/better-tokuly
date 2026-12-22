@@ -39,17 +39,17 @@ const MODERATOR: &str = "moderator";
 pub const SCOPES: &[(&str, &str, &str)] = &[
     (
         "profile",
-        "あなたの表示名とアイコンを見る（このアプリ専用のIDつき。ユーザー名は見えません）",
+        "あなたの表示名とアイコンを見る（このアプリ専用のIDつき。ユーザー名は見えないよ）",
         "See your display name and picture, with an ID of yours for this app only (never your username)",
     ),
     (
         "friends",
-        "あなたがその都度選んだともだちの表示名とアイコンを見る（ともだちリストは見えません）",
+        "あなたがその都度選んだともだちの表示名とアイコンを見る（ともだちリストは見えないよ）",
         "See the display name and picture of the friends you pick each time (never your friend list)",
     ),
     (
         "account",
-        "このアプリのサーバーが、このアプリ専用のIDであなたを確認できるようにする（Tokulyのアカウントは使えません）",
+        "このアプリのサーバーが、このアプリ専用のIDであなたを確認できるようにする（Tokulyのアカウントは使えないよ）",
         "Let this app's server recognise you by your ID for this app (it cannot use your Tokuly account)",
     ),
 ];
@@ -796,13 +796,13 @@ impl MiniAppReviewService for Dev {
                 (
                     Localized::new("ミニアプリが公開されたよ！", "Your mini app is live!"),
                     Localized::new(
-                        format!("「{name}」の審査が通りました。チャットから開けます。"),
+                        format!("「{name}」の審査が通ったよ。チャットから開けるよ。"),
                         format!("\"{name}\" passed review and can be opened from chats."),
                     ),
                 )
             } else {
                 (
-                    Localized::new("ミニアプリの審査が通りませんでした", "Your mini app was not approved"),
+                    Localized::new("ミニアプリの審査が通らなかったよ", "Your mini app was not approved"),
                     Localized::new(format!("「{name}」: {note}"), format!("\"{name}\": {note}")),
                 )
             };

@@ -325,10 +325,10 @@ fn token_created_notice(user_id: Uuid, token: &TokenRow) -> NotificationRequest 
     NotificationRequest::new(
         user_id,
         "dev.token_created",
-        Localized::new("アクセストークンが作成されました", "An access token was created"),
+        Localized::new("アクセストークンが作成されたよ", "An access token was created"),
         Localized::new(
             format!(
-                "「{}」があなたのアカウントにアクセスできます。心当たりがない場合はすぐに取り消してください！",
+                "「{}」があなたのアカウントにアクセスできるよ。心当たりがない場合はすぐに取り消してね！",
                 token.name
             ),
             format!("\"{}\" can now access your account. If this was not you, revoke it right away.", token.name),

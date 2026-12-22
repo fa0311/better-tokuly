@@ -661,7 +661,7 @@ async fn friends_are_invited_to_rooms() {
     assert_eq!(invited.invited_count, 1);
     let notification = ctx.notifications(&friend).await.pop().unwrap();
     assert_eq!(notification.kind, "spaces.invited");
-    assert_eq!(notification.title.ja, "taroがルームに招待したよ！");
+    assert_eq!(notification.title.ja, "taroさんがルームに招待したよ！");
     assert!(ctx.events(&mut friend_events).await.iter().any(|event| matches!(event, Push::SpaceInvitation(_))));
     // Inviting again tells nobody twice.
     let again: InviteToSpaceResponse = ctx.call("Space", "InviteToSpace", &host, &invite(&[&friend])).await.unwrap();

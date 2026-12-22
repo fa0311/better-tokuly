@@ -451,7 +451,7 @@ test("a submitted emoji is approved by a moderator and reaches another account's
   await aliases.press("Enter");
   await aliases.fill("made");
   await aliases.press("Enter");
-  await page.getByRole("textbox", { name: "ライセンス・クレジット" }).fill("自作です");
+  await page.getByRole("textbox", { name: "ライセンス・クレジット" }).fill("自作だよ");
   await page.getByRole("button", { name: "申請する" }).click();
 
   // It waits for review under "my submissions".
@@ -469,9 +469,9 @@ test("a submitted emoji is approved by a moderator and reaches another account's
     await expect(card).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await expect(card).toContainText("てすと");
-  await expect(card).toContainText("自作です");
+  await expect(card).toContainText("自作だよ");
   await card.getByRole("button", { name: "承認" }).click();
-  await expect(adminPage.getByText(`${code} を承認しました`)).toBeVisible();
+  await expect(adminPage.getByText(`${code} を承認したよ`)).toBeVisible();
   await expect(card).toHaveCount(0);
 
   // The other account sees it appear, without loading the page (or the whole set) again.
@@ -490,7 +490,7 @@ test("a submitted emoji is approved by a moderator and reaches another account's
   await expect(submission.locator('[data-state="approved"]')).toBeVisible({ timeout: 20_000 });
   await submission.getByRole("link", { name: code }).click();
   await expect(page.getByRole("heading", { name: code, level: 1 })).toBeVisible();
-  await expect(page.getByText("自作です")).toBeVisible();
+  await expect(page.getByText("自作だよ")).toBeVisible();
 
   await viewerPage.context().close();
   await adminPage.context().close();
@@ -524,7 +524,7 @@ test("a declined submission shows the reason and can be fixed, resubmitted and w
   await expect(submission).toContainText("背景を透明にしてください");
 
   await submission.getByRole("link", { name: "なおして再申請" }).click();
-  await expect(page.getByText("こんかいは見送りになりました")).toBeVisible();
+  await expect(page.getByText("こんかいは見送りになったよ")).toBeVisible();
   const renamed = `${name}_v2`;
   await page.getByRole("textbox", { name: "なまえ" }).fill(renamed);
   await expect(page.getByText(`:${renamed}: で使えるよ！`)).toBeVisible();
@@ -641,7 +641,7 @@ test("a moderator imports a Misskey pack and gets a report; the emoji are in the
   );
   const skipped = report.locator('[data-testid="import-entry"][data-status="skipped"]');
   await expect(skipped).toContainText(taken.name);
-  await expect(skipped).toContainText("おなじなまえの絵文字があります");
+  await expect(skipped).toContainText("おなじなまえの絵文字があるよ");
 
   // The imported emoji are live, in the pack's category, for everyone.
   await page.goto(`/emoji?category=${encodeURIComponent(category)}`);
@@ -689,7 +689,7 @@ test("a moderator edits, disables, enables and deletes an emoji, and trusts a su
   await aliases.fill("かんり");
   await aliases.press("Enter");
   await dialog.getByRole("button", { name: "保存" }).click();
-  await expect(adminPage.getByText(`${emoji.code} を保存しました`)).toBeVisible();
+  await expect(adminPage.getByText(`${emoji.code} を保存したよ`)).toBeVisible();
   await expect.poll(async () => (await stateOf())?.emoji.aliases).toEqual(["かんり"]);
 
   // Disable with a reason, then enable again.

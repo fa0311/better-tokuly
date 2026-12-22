@@ -52,8 +52,8 @@ describe("Markdown", () => {
     expect(html('[ヘルプ](https://tokuly.example/help "title")を見てね')).toBe(
       '<p><a href="https://tokuly.example/help" target="_blank" rel="noreferrer noopener">ヘルプ</a>を見てね</p>',
     );
-    expect(html("詳しくは https://tokuly.example/a?b=1. です")).toBe(
-      '<p>詳しくは <a href="https://tokuly.example/a?b=1" target="_blank" rel="noreferrer noopener">https://tokuly.example/a?b=1</a>. です</p>',
+    expect(html("詳しくは https://tokuly.example/a?b=1. だよ")).toBe(
+      '<p>詳しくは <a href="https://tokuly.example/a?b=1" target="_blank" rel="noreferrer noopener">https://tokuly.example/a?b=1</a>. だよ</p>',
     );
     expect(html("<mailto:hi@tokuly.example>")).toBe(
       '<p><a href="mailto:hi@tokuly.example" target="_blank" rel="noreferrer noopener">mailto:hi@tokuly.example</a></p>',

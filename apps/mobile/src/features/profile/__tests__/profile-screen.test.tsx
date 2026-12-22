@@ -58,7 +58,13 @@ jest.mock("#/generated/seams/profile", () => {
 
 const FOLLOW_CARD = {
   kind: "social.follow",
-  data: { follower_count: "3", following_count: "4", following: "NONE", follows_you: "false", may_follow: "true" },
+  data: {
+    follower_count: "3",
+    following_count: "4",
+    following: "NONE",
+    follows_you: "false",
+    may_follow: "true",
+  },
 };
 
 function profileOf(relationship: identity.Relationship) {
@@ -166,7 +172,7 @@ describe("the profile's follows", () => {
     });
     await show(<ProfileScreen handle="hana" />);
     expect(await screen.findByTestId("profile-follows-you")).toHaveTextContent(
-      "フォローされています",
+      "フォローされているよ",
     );
     const known = screen.getByTestId("profile-known-followers");
     expect(known).toHaveTextContent(/あおいさんほか2人がフォロー中$/);
@@ -188,7 +194,7 @@ describe("the one profile layout", () => {
     expect(screen.queryByTestId("friend-button")).toBeNull();
     expect(screen.queryByTestId("follow-button")).toBeNull();
     const own = screen.getByTestId("profile-owner-only");
-    expect(own).toHaveTextContent(/あなただけに見えています/);
+    expect(own).toHaveTextContent(/あなただけに見えているよ/);
     expect(own).toHaveTextContent(/12\s*閲覧/);
     expect(screen.getByTestId("profile-counts")).toHaveTextContent(/7\s*ともだち/);
     expect(screen.getByTestId("profile-followers")).toHaveTextContent(/3/);

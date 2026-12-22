@@ -130,7 +130,7 @@ describe("security settings", () => {
     await answerNextConfirm(true);
 
     await waitFor(() =>
-      expect(said).toHaveBeenLastCalledWith("ほかのデバイスをすべてログアウトさせました"),
+      expect(said).toHaveBeenLastCalledWith("ほかのデバイスをすべてログアウトさせたよ"),
     );
     expect(revoked).toEqual(["tablet"]);
   });
@@ -149,7 +149,7 @@ describe("security settings", () => {
     await fireEvent.changeText(screen.getByTestId("totp-disable-code"), "123456");
     await fireEvent.press(screen.getByTestId("totp-disable-confirm"));
 
-    await waitFor(() => expect(said).toHaveBeenCalledWith("2段階認証をオフにしました"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("2段階認証をオフにしたよ"));
     expect(main.updateMe).toHaveBeenCalledWith(expect.objectContaining({ totpEnabled: false }));
   });
 
