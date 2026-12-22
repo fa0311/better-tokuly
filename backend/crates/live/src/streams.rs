@@ -214,6 +214,7 @@ impl StreamRow {
             visibility: self.visibility,
             end_reason: self.end_reason,
             went_live: self.started_at.is_some(),
+            taken_down: false,
         }
     }
 
@@ -766,10 +767,16 @@ impl Aftermath {
 /// row and its chat stay until the retention period is over
 /// ([`purge_deleted`]), so that what was said in the stream can still be
 /// reported and judged. The caller ends a stream that is on air first.
-/// `actor` is who caused it (`None` for the system). Run the returned
+/// `actor` is who caused it (`None` for the system); `taken_down` says a
+/// moderator did, and its clips go as taken down. Run the returned
 /// [`Aftermath`] ([`crate::Live::clean_up`]) once the transaction has
 /// committed.
-pub async fn delete_in(tx: &mut Tx<'_>, stream: &StreamRow, actor: Option<Uuid>) -> AppResult<Aftermath> {
+pub async fn delete_in(
+    tx: &mut Tx<'_>,
+    stream: &StreamRow,
+    actor: Option<Uuid>,
+    taken_down: bool,
+) -> AppResult<Aftermath> {
     let mut aftermath = Aftermath { recordings: vec![stream.short_id.clone()], ..Default::default() };
     let orphans: Vec<crate::clips::ClipRow> = sqlx::query_as(concat!(
         "SELECT ",
@@ -780,7 +787,7 @@ pub async fn delete_in(tx: &mut Tx<'_>, stream: &StreamRow, actor: Option<Uuid>)
     .fetch_all(&mut **tx)
     .await?;
     for clip in &orphans {
-        aftermath.assets.extend(crate::clips::delete_in(tx, clip, actor, false).await?);
+        aftermath.assets.extend(crate::clips::delete_in(tx, clip, actor, taken_down).await?);
     }
     assets::detach_holder(&mut **tx, &holder(stream.id)).await?;
     sqlx::query("DELETE FROM live_reminders WHERE stream_id = $1").bind(stream.id).execute(&mut **tx).await?;
@@ -795,7 +802,8 @@ pub async fn delete_in(tx: &mut Tx<'_>, stream: &StreamRow, actor: Option<Uuid>)
     .execute(&mut **tx)
     .await?;
     outbound::unindex(&mut **tx, "live", stream.id).await?;
-    core_events::emit(&mut **tx, STREAM_DELETED, actor, &stream.event()).await?;
+    let deleted = StreamEvent { taken_down, ..stream.event() };
+    core_events::emit(&mut **tx, STREAM_DELETED, actor, &deleted).await?;
     aftermath.streams.push(stream.clone());
     Ok(aftermath)
 }

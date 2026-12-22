@@ -768,10 +768,19 @@ async fn clips_follow_their_source_and_belong_to_their_creator() {
     let removed = created.clip.as_option().unwrap().id.clone();
     let takedown = serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_CLIP as i32, "subject_id": removed });
     ctx.deliver_event("admin.content.removed", None, takedown).await;
+    // A moderator took the video down: its clips show the same footage and go as taken down.
+    let banned = video(&ctx, &alice, &channel, Visibility::VISIBILITY_PUBLIC).await;
+    let created: CreateClipResponse =
+        ctx.call(CLIPS, "CreateClip", Some(&bob), &cut(banned.short_id.clone(), "違反", 0.0, 3.0)).await.unwrap();
+    let with_video = created.clip.as_option().unwrap().id.clone();
+    ctx.deliver_event("video.video.deleted", None, serde_json::json!({ "video_id": banned.id, "short_id": banned.short_id, "channel_id": banned.channel_id, "owner_id": alice.id, "visibility": 1, "origin": 1, "taken_down": true })).await;
     let events = ctx.app.events("live.clip.deleted").await;
-    for (clip_id, actor, taken_down) in
-        [(&clip.id, Some(alice.id), false), (&doomed, Some(alice.id), false), (&removed, None, true)]
-    {
+    for (clip_id, actor, taken_down) in [
+        (&clip.id, Some(alice.id), false),
+        (&doomed, Some(alice.id), false),
+        (&removed, None, true),
+        (&with_video, None, true),
+    ] {
         let event = events.iter().find(|event| event.data["clip_id"] == **clip_id).unwrap();
         assert_eq!((event.actor_id, event.data["taken_down"].as_bool()), (actor, Some(taken_down)));
         assert_eq!(event.data["owner_id"], alice.id.to_string());
@@ -888,6 +897,85 @@ async fn a_stream_is_clipped_while_on_air_within_its_dvr_window() {
     let delete = DeleteStreamRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
     let _: DeleteStreamResponse = ctx.call(STREAMS, "DeleteStream", Some(&alice), &delete).await.unwrap();
     assert!(clips::find_ref(&ctx.app.core, &clip.id).await.unwrap().is_none());
+}
+
+/// A stream that is taken down, by itself or with its channel, takes the
+/// clips only it carries with it as taken down, and says so itself; one its
+/// owner deletes says it was not. The channel's events are those the video
+/// domain emits, in either order.
+#[tokio::test]
+async fn clips_of_a_stream_or_channel_taken_down_go_as_taken_down() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let bob = ctx.app.user("bob").await;
+    let clip_of = async |stream: &Stream| {
+        sqlx::query("UPDATE live_streams SET started_at = now() - interval '100 seconds' WHERE id = $1")
+            .bind(sid(stream))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let request = CreateClipRequest {
+            stream_id: card(stream).id.clone(),
+            title: "クリップ".into(),
+            start_seconds: 60.0,
+            duration_seconds: 5.0,
+            ..Default::default()
+        };
+        let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&bob), &request).await.unwrap();
+        created.clip.as_option().unwrap().id.clone()
+    };
+    let said = async |topic: &str, key: &str, subject: &str| {
+        let events = ctx.app.events(topic).await;
+        let mine: Vec<_> = events.iter().filter(|event| event.data[key] == *subject).collect();
+        assert_eq!(mine.len(), 1, "one {topic} per subject");
+        mine[0].data["taken_down"].as_bool().unwrap()
+    };
+
+    let channel = ctx.channel(&alice, "ch").await;
+    let removed = ctx.on_air(&alice, &channel, "違反").await;
+    let removed_clip = clip_of(&removed).await;
+    let takedown = serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32, "subject_id": card(&removed).id });
+    for _ in 0..2 {
+        ctx.deliver_event("admin.content.removed", None, takedown.clone()).await;
+    }
+    assert!(said("live.stream.deleted", "stream_id", &card(&removed).id).await);
+    assert!(said("live.clip.deleted", "clip_id", &removed_clip).await);
+
+    let own = ctx.on_air(&alice, &channel, "自分で消す").await;
+    let own_clip = clip_of(&own).await;
+    let delete = DeleteStreamRequest { stream_id: card(&own).id.clone(), ..Default::default() };
+    let _: DeleteStreamResponse = ctx.call(STREAMS, "DeleteStream", Some(&alice), &delete).await.unwrap();
+    assert!(!said("live.stream.deleted", "stream_id", &card(&own).id).await);
+    assert!(!said("live.clip.deleted", "clip_id", &own_clip).await);
+
+    for channel_first in [true, false] {
+        let doomed = ctx.channel(&alice, "消されるch").await;
+        let source = video(&ctx, &alice, &doomed, Visibility::VISIBILITY_PUBLIC).await;
+        let stream = ctx.on_air(&alice, &doomed, "配信").await;
+        let stream_clip = clip_of(&stream).await;
+        let request = CreateClipRequest {
+            video_id: source.short_id.clone(),
+            title: "動画から".into(),
+            duration_seconds: 3.0,
+            ..Default::default()
+        };
+        let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&bob), &request).await.unwrap();
+        let video_clip = created.clip.as_option().unwrap().id.clone();
+
+        let row = tokuly_video::channels::find_by_id(&ctx.app.core, id(&doomed.summary.id)).await.unwrap().unwrap();
+        tokuly_video::channels::delete(&ctx.app.core, &row, None, true).await.unwrap();
+        let mut events = ctx.app.events("video.").await;
+        events.retain(|event| event.topic.ends_with(".deleted") && event.data["channel_id"] == doomed.summary.id);
+        assert_eq!(events.len(), 2, "the video's and the channel's");
+        events.sort_by_key(|event| (event.topic == "video.channel.deleted") != channel_first);
+        for event in events {
+            ctx.live.handle_event(event).await.unwrap();
+        }
+        assert!(said("live.stream.deleted", "stream_id", &card(&stream).id).await);
+        for clip in [&stream_clip, &video_clip] {
+            assert!(said("live.clip.deleted", "clip_id", clip).await);
+        }
+    }
 }
 
 // ───────────────────────────── overlays ─────────────────────────────

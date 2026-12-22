@@ -80,19 +80,20 @@ Thus a crash can neither lose a granted payout nor grant it twice.
 Views of content that is taken down before settlement do not pay:
 
 - A takedown is a moderator's removal (`admin.content.removed` with subject
-  type note, video, short or live stream) or an upload deleted by force
+  type note, video, short or live stream), an upload deleted by force
   (`notes.note.deleted` with reason `media_deleted`, `shorts.short.deleted`
-  with `asset_deleted`; their `moderation` reason counts too). Video and live
-  deletion events carry no reason, so their takedowns are only the admin
-  event.
+  with `asset_deleted`), or a video, stream or short that went with a channel
+  a moderator removed (`video.video.deleted` and `live.stream.deleted` with
+  `taken_down`, `shorts.short.deleted` with `moderation`; the admin event
+  names only the channel).
 - It closes the content's pending impressions without payout (`settled_at`
   set, no settlement) and records the content in `monetization_takedowns`,
   so a view event of it that the consumer reads only afterwards is not
   admitted. A per-content advisory lock keeps an admission and a takedown of
   the same content from passing each other. Records are forgotten after 30
   days.
-- A deletion by the creator (`author`, `owner`, channel deletion, a
-  video or live deletion) closes nothing: those views were real. Account
+- A deletion by the creator (`author`, `owner`, `channel_deleted`, a
+  video or stream deleted without `taken_down`) closes nothing: those views were real. Account
   deletion follows its own rule below.
 - Nothing is clawed back: settled impressions, and impressions already
   claimed into a settlement intent, stay paid.
@@ -114,5 +115,6 @@ tables.
 ## Events
 
 Consumed: the four view events above, `identity.user.deleted`,
-`admin.content.removed`, `notes.note.deleted` and `shorts.short.deleted`.
+`admin.content.removed`, `notes.note.deleted`, `shorts.short.deleted`,
+`video.video.deleted` and `live.stream.deleted`.
 Emitted: none of its own. Wallet emits `wallet.balance.changed` for a grant.

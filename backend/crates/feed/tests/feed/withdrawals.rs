@@ -69,6 +69,7 @@ fn video_event(topic: &str, video_id: Uuid, owner: Uuid, visibility: i32) -> Eve
             origin: 1,
             origin_id: None,
             first_publication: false,
+            taken_down: false,
         },
     )
 }
@@ -221,6 +222,7 @@ async fn other_kinds_of_deleted_content_leave_the_feed_too() {
                 visibility: 1,
                 end_reason: 0,
                 went_live: true,
+                taken_down: false,
             })
             .unwrap()
         }),

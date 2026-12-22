@@ -381,6 +381,24 @@ async fn takedowns_remove_the_content_and_its_upload() {
     .await;
     assert_eq!(ctx.get_channel(Some(&alice), &channel.summary.id).await.unwrap_err().reason, "CHANNEL_NOT_FOUND");
     assert_eq!(ctx.get_video(Some(&alice), &card(&keeper).id).await.unwrap_err().reason, "VIDEO_NOT_FOUND");
+
+    // The events say it was a takedown; a deletion by the owner says it was not.
+    let own = ctx.channel(&alice, "own").await;
+    let own_video = ctx.public_video(&alice, &own, "自分で消す").await;
+    let request = DeleteChannelRequest { channel_id: own.summary.id.clone(), ..Default::default() };
+    let _: DeleteChannelResponse = ctx.call(CHANNELS, "DeleteChannel", Some(&alice), &request).await.unwrap();
+    for (topic, key, subject, taken_down) in [
+        ("video.video.deleted", "video_id", &card(&video).id, true),
+        ("video.video.deleted", "video_id", &card(&keeper).id, true),
+        ("video.channel.deleted", "channel_id", &channel.summary.id, true),
+        ("video.video.deleted", "video_id", &card(&own_video).id, false),
+        ("video.channel.deleted", "channel_id", &own.summary.id, false),
+    ] {
+        let events = ctx.app.events(topic).await;
+        let mine: Vec<_> = events.iter().filter(|event| event.data[key] == **subject).collect();
+        assert_eq!(mine.len(), 1);
+        assert_eq!(mine[0].data["taken_down"], taken_down, "{topic}");
+    }
 }
 
 #[tokio::test]

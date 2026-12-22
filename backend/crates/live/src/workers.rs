@@ -205,12 +205,18 @@ impl Live {
                 self.cut_lost_viewers(&[event.data::<CircleChanged>()?.owner_id]).await
             }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
-            CHANNEL_DELETED => self.on_channel_deleted(event.data::<ChannelEvent>()?.channel_id, event.actor_id).await,
+            CHANNEL_DELETED => {
+                let channel = event.data::<ChannelEvent>()?;
+                self.on_channel_deleted(channel.channel_id, event.actor_id, channel.taken_down).await
+            }
             CHANNEL_SUBSCRIBED => self.on_channel_subscribed(event.data()?).await,
             VIDEO_PUBLISHED | VIDEO_UNPUBLISHED | VIDEO_VISIBILITY_CHANGED => {
                 self.reindex_clips_of_video(event.data::<VideoEvent>()?.video_id).await
             }
-            VIDEO_DELETED => self.on_video_deleted(event.data::<VideoEvent>()?.video_id, event.actor_id).await,
+            VIDEO_DELETED => {
+                let video = event.data::<VideoEvent>()?;
+                self.on_video_deleted(video.video_id, event.actor_id, video.taken_down).await
+            }
             STREAM_STARTED => self.start_announcing(event.data::<StreamEvent>()?.stream_id).await,
             STREAM_ENDED => self.on_stream_ended(event.data()?).await,
             _ => Ok(()),
@@ -235,12 +241,19 @@ impl Live {
     /// Ends a stream if it is on air and deletes it. With `erase` nothing
     /// is kept (an account is being erased); otherwise the row and its chat
     /// stay for the retention period, as for any deleted stream. `actor` is
-    /// who caused it (`None` for the system).
-    async fn remove_stream(&self, stream: &StreamRow, actor: Option<Uuid>, erase: bool) -> AppResult<()> {
+    /// who caused it (`None` for the system); `taken_down` says a moderator
+    /// did, and the clips cut from it go as taken down.
+    async fn remove_stream(
+        &self,
+        stream: &StreamRow,
+        actor: Option<Uuid>,
+        erase: bool,
+        taken_down: bool,
+    ) -> AppResult<()> {
         self.finish_stream(stream.id, EndReason::END_REASON_REMOVED, None, None).await?;
         let mut tx = self.core.db.begin().await?;
         let aftermath = match streams::lock(&mut tx, stream.id).await? {
-            Some(current) => streams::delete_in(&mut tx, &current, actor).await?,
+            Some(current) => streams::delete_in(&mut tx, &current, actor, taken_down).await?,
             // Deleted earlier: only the erasure is left to do.
             None => Aftermath::default(),
         };
@@ -314,7 +327,7 @@ impl Live {
     async fn on_user_deleted(&self, user_id: Uuid) -> AppResult<()> {
         let core = &self.core;
         for stream in self.streams_where("owner_id", user_id).await? {
-            self.remove_stream(&stream, None, true).await?;
+            self.remove_stream(&stream, None, true, false).await?;
         }
         self.delete_clips_where("c.creator_id = $1 OR c.owner_id = $1", user_id, None, false).await?;
 
@@ -568,7 +581,7 @@ impl Live {
         let core = &self.core;
         if removed.subject_type == SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32 {
             if let Some(stream) = streams::find_by_id(core, removed.subject_id).await? {
-                self.remove_stream(&stream, None, false).await?;
+                self.remove_stream(&stream, None, false, true).await?;
             }
         } else if removed.subject_type == SubjectType::SUBJECT_TYPE_CLIP as i32 {
             self.delete_clips_where("c.id = $1", removed.subject_id, None, true).await?;
@@ -582,12 +595,13 @@ impl Live {
     }
 
     /// A channel is gone: its streams, clips, widgets and chat rules follow.
-    async fn on_channel_deleted(&self, channel_id: Uuid, actor: Option<Uuid>) -> AppResult<()> {
+    /// `taken_down`: a moderator removed it, and so its clips go as taken down.
+    async fn on_channel_deleted(&self, channel_id: Uuid, actor: Option<Uuid>, taken_down: bool) -> AppResult<()> {
         let core = &self.core;
         for stream in self.streams_where("channel_id", channel_id).await?.iter().filter(|stream| !stream.is_deleted()) {
-            self.remove_stream(stream, actor, false).await?;
+            self.remove_stream(stream, actor, false, taken_down).await?;
         }
-        self.delete_clips_where("c.channel_id = $1", channel_id, actor, false).await?;
+        self.delete_clips_where("c.channel_id = $1", channel_id, actor, taken_down).await?;
         for table in ["live_overlays", "live_moderators", "live_chat_restrictions", "live_channel_settings"] {
             sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE channel_id = $1")))
                 .bind(channel_id)
@@ -653,8 +667,11 @@ impl Live {
     }
 
     /// A video is gone: clips cut from it go with it, and a stream it was
-    /// the archive of has no archive any more.
-    async fn on_video_deleted(&self, video_id: Uuid, actor: Option<Uuid>) -> AppResult<()> {
+    /// the archive of has no archive any more. `taken_down`: a moderator
+    /// removed it. Its clips show the same footage, so they go as taken down:
+    /// their media whatever holds it, and what was posted from them without
+    /// the payout a deletion by the creator leaves standing.
+    async fn on_video_deleted(&self, video_id: Uuid, actor: Option<Uuid>, taken_down: bool) -> AppResult<()> {
         sqlx::query(
             "UPDATE live_streams SET archive_video_id = NULL, archive_asset_id = NULL, archive_status = $2, archive_changed_at = now()
              WHERE archive_video_id = $1",
@@ -663,6 +680,6 @@ impl Live {
         .bind(ARCHIVE_NONE)
         .execute(&self.core.db)
         .await?;
-        self.delete_clips_where("c.video_id = $1", video_id, actor, false).await
+        self.delete_clips_where("c.video_id = $1", video_id, actor, taken_down).await
     }
 }

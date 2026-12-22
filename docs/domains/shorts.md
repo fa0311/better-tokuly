@@ -42,8 +42,9 @@ Vertical videos on the channels of [video](video.md).
 - A short posted from a clip goes with the clip (`live.clip.deleted`: deleted by its creator or by the owner of the
   channel it was cut from, or with its video, stream, channel or account): once the clip is gone nothing can say
   who may watch that footage. As when the owner deletes, a short that was reported or told someone of a mention is
-  withdrawn instead. After a takedown of the clip it is deleted all the same, with the reason `asset_deleted`: the
-  media goes whatever holds it. The clip's media is removed once nothing holds it. The owner of the short is told
+  withdrawn instead. After a takedown of the clip, or of the video, stream or channel it was cut from, it is deleted
+  all the same, with the reason `asset_deleted` (so its views not yet settled do not pay): the media goes whatever
+  holds it. The clip's media is removed once nothing holds it. The owner of the short is told
   (`shorts.source_deleted`) unless they deleted the clip, or its video, stream or channel, themselves, and the web and the app say so before a clip or
   a video is deleted. Between the clip's deletion and the event, and for a short whose clip went before this rule,
   the short is withheld from everyone and its owner keeps it without `playback` (a clip that is gone withholds).
@@ -124,7 +125,8 @@ Emitted:
   Only while impression earnings are on (`core.view_events`) and for a verified
   owner; anonymous and owner views have no event.
 - `shorts.short.deleted` — a short is gone for everyone; `reason` is `owner`,
-  `channel_deleted`, `account_deleted`, `moderation`, `asset_deleted` or
+  `channel_deleted` (by the channel's owner), `account_deleted`, `moderation`
+  (the short or its channel was taken down), `asset_deleted` or
   `source_deleted` (with the clip it was posted from).
   Emitted once, also for a short that is only withdrawn.
 - `subject.deleted` — a short's row was deleted. A withdrawn short is
@@ -152,7 +154,8 @@ event, or one about a row that is gone):
   search, and one `visibility_changed` per published open short.
 - `admin.content.removed` — `SUBJECT_TYPE_SHORT`: deleted for good, withdrawn
   or not; its own upload is deleted whatever holds it.
-- `video.channel.deleted` — the channel's shorts are deleted.
+- `video.channel.deleted` — the channel's shorts are deleted; with `taken_down`
+  (a moderator removed the channel) as `moderation`, their uploads by force.
 - `video.channel.subscribed` / `.unsubscribed` — sets the follow copy to what
   `channels::is_subscribed` says now; a subscription soon after watching one of
   the channel's shorts credits that short.

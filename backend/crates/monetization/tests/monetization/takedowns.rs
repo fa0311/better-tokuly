@@ -106,6 +106,33 @@ async fn forced_upload_deletions_close_notes_and_shorts() {
 }
 
 #[tokio::test]
+async fn a_video_and_a_stream_taken_down_with_their_channel_close() {
+    let (app, monetization) = app().await;
+    let creator = creator(&app).await;
+    let viewer = app.user("viewer").await;
+    let video = admit(&monetization, &creator, &viewer, "video").await;
+    let live = admit(&monetization, &creator, &viewer, "live").await;
+
+    // The admin event named the channel; these are what follows from it.
+    monetization
+        .handle_event(event(
+            "video.video.deleted",
+            serde_json::json!({ "video_id": content_id(&video), "owner_id": creator.id, "taken_down": true }),
+        ))
+        .await
+        .unwrap();
+    monetization
+        .handle_event(event(
+            "live.stream.deleted",
+            serde_json::json!({ "stream_id": content_id(&live), "owner_id": creator.id, "taken_down": true }),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(settled_count(&app, &creator).await, 2);
+}
+
+#[tokio::test]
 async fn a_creators_own_deletion_keeps_the_impressions() {
     let (app, monetization) = app().await;
     let creator = creator(&app).await;
@@ -128,7 +155,7 @@ async fn a_creators_own_deletion_keeps_the_impressions() {
         ))
         .await
         .unwrap();
-    // Video and live deletions carry no reason: never a takedown by themselves.
+    // A video or stream deleted by its owner is no takedown.
     monetization
         .handle_event(event(
             "video.video.deleted",

@@ -184,7 +184,7 @@ Payload structs live in `tokuly_live::events`; written in the transaction of the
 Emitted:
 
 - `live.stream.started` / `live.stream.ended` (`went_live` false = cancelled before it started) / `live.stream.deleted`
-  (always after `ended`) — actor the owner (or nobody).
+  (always after `ended`; `taken_down` when a moderator removed it or its channel) — actor the owner (or nobody).
 - `live.stream.visibility_changed` — a stream got another audience, or (once per open stream) its owner locked or
   unlocked their account. Carries `visibility` as now in effect, `visible_to` (who besides the owner may still watch;
   `null` everyone; capped by `tokuly_core::events::MAX_VISIBLE_TO`, a longer list is narrowed to nobody, which
@@ -195,7 +195,8 @@ Emitted:
   heartbeats have no event, and a failed emit never fails the heartbeat.
 - `live.gift.sent` — a gift settled (once per gift). Actor: the sender.
 - `live.clip.ready` / `live.clip.deleted` (carries `asset_id`, `owner_id`, whose upload it is, and `taken_down` when a
-  moderator removed the clip, media included: the short posted from the clip goes with it and releases the media).
+  moderator removed the clip, or the video, stream or channel it was cut from, media included: the short posted from
+  the clip goes with it and releases the media).
   Actor: who deleted the clip, or its video, stream or channel; none for a takedown or an erased account.
 - `subject.deleted` — shared event ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md)):
   `SUBJECT_TYPE_LIVE_STREAM` when a deleted stream is erased (not at `live.stream.deleted`, since a deleted stream and
@@ -212,9 +213,9 @@ what it names is gone:
   upload vanished before its video existed is FAILED.
 - `video.channel.subscribed` — counted in `new_subscribers` and announced by alert boxes once per person and stream;
   `video.channel.deleted` — the channel's streams end and are deleted, its clips, overlays, moderators and
-  restrictions removed; `video.video.deleted` — clips of the video are deleted; `video.video.published` /
+  restrictions removed; `video.video.deleted` — clips of the video are deleted (either with `taken_down`: as taken down); `video.video.published` /
   `.unpublished` / `.visibility_changed` — the search documents of the video's clips are rewritten.
-- `admin.content.removed` — `LIVE_STREAM`: ended (no archive) and deleted; `CLIP`: deleted, its upload removed by
+- `admin.content.removed` — `LIVE_STREAM`: ended (no archive) and deleted as taken down; `CLIP`: deleted, its upload removed by
   force; `LIVE_CHAT_MESSAGE`: removed from the chat.
 - `identity.user.deleted` — their streams are erased, clips they cut or that were cut from their channels deleted, chat
   messages, votes, reminders, moderator seats, restrictions, overlays and banned words removed; gifts stay as

@@ -228,6 +228,7 @@ impl VideoRow {
             origin: self.origin,
             origin_id: self.origin_id,
             first_publication,
+            taken_down: false,
         }
     }
 }
@@ -1118,8 +1119,9 @@ impl Aftermath {
 /// Deletes a video inside `tx`: the row with everything that hangs off it
 /// (subtitles, ratings, history, playlist entries, parties), its search
 /// document and its holds on uploads. Run the returned [`Aftermath`] after
-/// the commit. `force_assets` deletes the upload even when something else
-/// still uses it (takedowns).
+/// the commit. `force_assets` is a takedown: the upload goes even when
+/// something else still uses it, and the event says so (`taken_down`), so
+/// that clips cut from the video go the same way.
 pub async fn delete_in(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     video: &VideoRow,
@@ -1142,7 +1144,8 @@ pub async fn delete_in(
     // Whatever `video` says: it may have been read before the video went
     // public, and removing a document that does not exist costs nothing.
     outbound::unindex(&mut **tx, "video", video.id).await?;
-    core_events::emit(&mut **tx, VIDEO_DELETED, actor, &video.event(false)).await?;
+    let deleted = VideoEvent { taken_down: force_assets, ..video.event(false) };
+    core_events::emit(&mut **tx, VIDEO_DELETED, actor, &deleted).await?;
     outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_VIDEO, video.id).await?;
     let (asset_id, replacement, retired) = files.unwrap_or((video.asset_id, None, None));
     let uploads = std::iter::once(asset_id).chain(replacement).chain(retired);

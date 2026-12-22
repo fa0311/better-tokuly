@@ -299,7 +299,7 @@ impl LiveStreamService for Live {
             self.finish_stream(stream.id, EndReason::END_REASON_STREAMER, None, Some(user_id)).await?;
             let mut tx = core.db.begin().await?;
             let current = streams::lock(&mut tx, stream.id).await?.ok_or_else(streams::not_found)?;
-            let aftermath = streams::delete_in(&mut tx, &current, Some(user_id)).await?;
+            let aftermath = streams::delete_in(&mut tx, &current, Some(user_id), false).await?;
             tx.commit().await?;
             self.clean_up(aftermath).await;
             ok(DeleteStreamResponse::default())

@@ -10,10 +10,12 @@
 //! acknowledged, not retried: redelivery cannot make them valid.
 //!
 //! A takedown closes the content's pending impressions without payout: a
-//! moderator's removal (`admin.content.removed`, every content type) or an
+//! moderator's removal (`admin.content.removed`, every content type), an
 //! upload deleted by force (`notes.note.deleted` with reason `media_deleted`,
-//! `shorts.short.deleted` with `asset_deleted`; video and live deletions
-//! carry no reason, and their takedowns arrive as `admin.content.removed`).
+//! `shorts.short.deleted` with `asset_deleted`), or a video, stream or short
+//! that went with a channel a moderator removed (`video.video.deleted` and
+//! `live.stream.deleted` with `taken_down`, `shorts.short.deleted` with
+//! `moderation`: the admin event names the channel only).
 //! A deletion by the creator closes nothing: those views were real. A settled
 //! impression, or one already claimed into a settlement, is never taken back.
 use chrono::Duration;
@@ -32,9 +34,21 @@ pub const USER_DELETED: &str = "identity.user.deleted";
 pub const CONTENT_REMOVED: &str = "admin.content.removed";
 pub const NOTE_DELETED: &str = "notes.note.deleted";
 pub const SHORT_DELETED: &str = "shorts.short.deleted";
+pub const VIDEO_DELETED: &str = "video.video.deleted";
+pub const STREAM_DELETED: &str = "live.stream.deleted";
 
-pub const TOPICS: &[&str] =
-    &[NOTE_VIEWED, VIDEO_VIEWED, SHORT_VIEWED, LIVE_VIEWED, USER_DELETED, CONTENT_REMOVED, NOTE_DELETED, SHORT_DELETED];
+pub const TOPICS: &[&str] = &[
+    NOTE_VIEWED,
+    VIDEO_VIEWED,
+    SHORT_VIEWED,
+    LIVE_VIEWED,
+    USER_DELETED,
+    CONTENT_REMOVED,
+    NOTE_DELETED,
+    SHORT_DELETED,
+    VIDEO_DELETED,
+    STREAM_DELETED,
+];
 
 /// `tokuly.common.v1.SubjectType` numbers of the monetized content types.
 const SUBJECT_NOTE: i32 = 3;
@@ -65,6 +79,22 @@ struct ShortDeleted {
     reason: String,
 }
 
+/// The fields of `video.video.deleted` this domain reads.
+#[derive(Debug, Deserialize)]
+struct VideoDeleted {
+    video_id: Uuid,
+    #[serde(default)]
+    taken_down: bool,
+}
+
+/// The fields of `live.stream.deleted` this domain reads.
+#[derive(Debug, Deserialize)]
+struct StreamDeleted {
+    stream_id: Uuid,
+    #[serde(default)]
+    taken_down: bool,
+}
+
 /// The content a takedown event names, if it is one: `(content_type, id)`.
 fn taken_down(event: &tokuly_core::events::Event) -> Option<(&'static str, Uuid)> {
     match event.topic.as_str() {
@@ -79,8 +109,8 @@ fn taken_down(event: &tokuly_core::events::Event) -> Option<(&'static str, Uuid)
             };
             Some((content_type, removed.subject_id))
         }
-        // `moderation` arrives as `admin.content.removed` too; taking it here
-        // as well keeps the rule in one place should the order differ.
+        // `moderation` of the content itself arrives as `admin.content.removed`
+        // too, in either order; a short that went with its channel only here.
         NOTE_DELETED => {
             let deleted = event.data::<NoteDeleted>().ok()?;
             matches!(deleted.reason.as_str(), "moderation" | "media_deleted").then_some(("note", deleted.note_id))
@@ -88,6 +118,14 @@ fn taken_down(event: &tokuly_core::events::Event) -> Option<(&'static str, Uuid)
         SHORT_DELETED => {
             let deleted = event.data::<ShortDeleted>().ok()?;
             matches!(deleted.reason.as_str(), "moderation" | "asset_deleted").then_some(("short", deleted.id))
+        }
+        VIDEO_DELETED => {
+            let deleted = event.data::<VideoDeleted>().ok()?;
+            deleted.taken_down.then_some(("video", deleted.video_id))
+        }
+        STREAM_DELETED => {
+            let deleted = event.data::<StreamDeleted>().ok()?;
+            deleted.taken_down.then_some(("live", deleted.stream_id))
         }
         _ => None,
     }
