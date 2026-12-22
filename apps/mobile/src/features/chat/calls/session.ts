@@ -201,7 +201,7 @@ export async function joinCall(
     void callService(account)
       .leaveCall({ callId: call.id })
       .catch(() => {});
-    toast.error(errorMessage(error));
+    if (isActive(account)) toast.error(errorMessage(error));
   }
 }
 
@@ -240,7 +240,7 @@ export async function startCall(
     const running = readConversation(queryClient, conversationId)?.activeCallId;
     if (errorReason(error) === "CALL_IN_PROGRESS" && running && isActive(account))
       return joinCall(queryClient, { id: running, conversationId, video });
-    toast.error(errorMessage(error));
+    if (isActive(account)) toast.error(errorMessage(error));
   }
 }
 
@@ -254,7 +254,8 @@ export async function declineCall(callId: string): Promise<void> {
   } catch (error) {
     // Ended or answered elsewhere in the meantime: nothing left to decline.
     const reason = errorReason(error);
-    if (reason !== "CALL_ENDED" && reason !== "ALREADY_JOINED") toast.error(errorMessage(error));
+    if (reason === "CALL_ENDED" || reason === "ALREADY_JOINED") return;
+    if (isActive(account)) toast.error(errorMessage(error));
   }
 }
 

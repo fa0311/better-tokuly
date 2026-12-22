@@ -9,6 +9,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { Sheet } from "#/components/sheet";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
@@ -45,16 +46,17 @@ export function StartPartySheet({
   const [starting, setStarting] = useState(false);
 
   const start = async () => {
-    // The account's client, taken before the first await: the party is its own.
-    const client = partyClient();
     setStarting(true);
     try {
-      const { session } = await client.createParty({
-        videoId: summary.id,
-        playlistId: playlistId ?? "",
-        allowGuests,
-        positionSeconds: Math.min(position(), Math.max(0, summary.durationSeconds - 1)),
-      });
+      const answer = await asAccount(() =>
+        partyClient().createParty({
+          videoId: summary.id,
+          playlistId: playlistId ?? "",
+          allowGuests,
+          positionSeconds: Math.min(position(), Math.max(0, summary.durationSeconds - 1)),
+        }),
+      );
+      const session = answer?.session;
       const code = session?.party?.code;
       if (!session || !code) return;
       // The room opens straight away with the seat this call already gave us.

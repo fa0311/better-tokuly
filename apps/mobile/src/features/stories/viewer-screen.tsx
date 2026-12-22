@@ -23,6 +23,7 @@ import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
@@ -310,11 +311,13 @@ function Player({
   const myReaction = reacted[story.id] ?? story.myReaction;
   const react = async (emoji: string) => {
     const taking = myReaction === emoji;
-    const stories = storyClient();
     setReacted({ ...reacted, [story.id]: taking ? "" : emoji });
     try {
-      if (taking) await stories.removeStoryReaction({ storyId: story.id });
-      else await stories.reactToStory({ storyId: story.id, emoji });
+      await asAccount<unknown>(() =>
+        taking
+          ? storyClient().removeStoryReaction({ storyId: story.id })
+          : storyClient().reactToStory({ storyId: story.id, emoji }),
+      );
     } catch (error) {
       setReacted({ ...reacted, [story.id]: myReaction });
       toast.error(errorMessage(error, { namespace: "stories" }));
@@ -324,7 +327,8 @@ function Player({
     const text = reply.trim();
     if (!text || !reel.user) return;
     try {
-      await replyInChat(queryClient, reel.user.id, story, text);
+      const { id } = reel.user;
+      await asAccount(() => replyInChat(queryClient, id, story, text));
       setReply("");
       setReplied(true);
     } catch (error) {
@@ -333,7 +337,7 @@ function Player({
   };
   const deleteStory = async () => {
     try {
-      await storyClient().deleteStory({ storyId: story.id });
+      if (!(await asAccount(() => storyClient().deleteStory({ storyId: story.id })))) return;
       setRemoved(new Set(removed).add(story.id));
       removeStory(queryClient, story.id);
       toast(t("viewer.deleted"));

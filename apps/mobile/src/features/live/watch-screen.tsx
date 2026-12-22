@@ -25,6 +25,7 @@ import {
   ShareAction,
 } from "#/features/engagement/content-actions";
 import { useEngagement, useLike } from "#/features/engagement/data";
+import { asAccount } from "#/features/session/as-account";
 import { videoClient } from "#/features/video/data";
 import { webScreenHref } from "#/features/web/handoff";
 import { useAppInFront } from "#/lib/app-state";
@@ -147,11 +148,11 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
   const [reminder, setReminder] = useState(Boolean(stream.viewer?.reminderSet));
   const [busy, setBusy] = useState(false);
   const remind = async (enabled: boolean) => {
-    const client = streamClient();
     setReminder(enabled);
     setBusy(true);
     try {
-      const answer = await client.setReminder({ streamId, enabled });
+      const answer = await asAccount(() => streamClient().setReminder({ streamId, enabled }));
+      if (!answer) return;
       setReminder(answer.enabled);
       toast(t(answer.enabled ? "upcoming.reminderOn" : "upcoming.reminderOff"));
       refreshStream(queryClient, streamId);

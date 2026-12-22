@@ -1,6 +1,7 @@
-import { Platform } from "react-native";
-import { Toaster as SonnerToaster, toast as sonner } from "sonner-native";
-import { sayInSheet } from "#/components/sheet-error";
+import { useEffect, useId } from "react";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Toaster as SonnerToaster } from "sonner-native";
+import { create } from "zustand";
 import { sticker, useTheme } from "#/lib/theme";
 
 /**
@@ -8,26 +9,48 @@ import { sticker, useTheme } from "#/lib/theme";
  * `sonner`, through `sonner-native`, under the same calls). `toast(message)` informs,
  * `toast.success` confirms what the person did, `toast.error` says what went wrong
  * (`errorMessage(error)`). A toast never asks anything: a question is a `confirm()`.
- *
- * Android draws an open sheet over the toasts, so there an error is said in the sheet as well.
  */
-export const toast: typeof sonner = Platform.OS === "android" ? withSheets(sonner) : sonner;
-
-function withSheets(plain: typeof sonner): typeof sonner {
-  const error: typeof sonner.error = (title, options) => {
-    if (typeof title === "string") sayInSheet(title);
-    return plain.error(title, options);
-  };
-  const said = ((...args: Parameters<typeof sonner>) => plain(...args)) as typeof sonner;
-  return Object.assign(said, plain, { error });
-}
+export { toast } from "sonner-native";
 
 /**
- * Where toasts are drawn: once, in the root layout. On top of the screen, clear of the status
- * bar, above modal screens too (`fullWindowOverlay`, iOS); swiped up or sideways, it goes.
+ * The windows open over the app's own, the one in front last. Android draws a sheet and a
+ * full-screen modal in windows of their own, above everything of the app's: the toasts are drawn
+ * in the one in front, and go on in the one behind it when that closes. iOS has a window for them
+ * above all of these.
  */
+const useWindows = create<{ open: string[] }>(() => ({ open: [] }));
+
+/** Where toasts are drawn: once, in the root layout, clear of the status bar. */
 export function Toaster() {
+  const covered = useWindows(({ open }) => open.length > 0);
+  return covered ? null : <Toasts />;
+}
+
+/** The toasts of a window of its own (`Sheet`, `FullScreenModal`), while it is the one in front. */
+export function WindowToaster({ shown, inSheet = true }: { shown: boolean; inSheet?: boolean }) {
+  return Platform.OS === "android" && shown ? <InWindow inSheet={inSheet} /> : null;
+}
+
+function InWindow({ inSheet }: { inSheet: boolean }) {
+  const id = useId();
+  useEffect(() => {
+    useWindows.setState(({ open }) => ({ open: [...open, id] }));
+    return () =>
+      useWindows.setState(({ open }) => ({ open: open.filter((other) => other !== id) }));
+  }, [id]);
+  const inFront = useWindows(({ open }) => open.at(-1) === id);
+  if (!inFront) return null;
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <Toasts inSheet={inSheet} />
+    </View>
+  );
+}
+
+/** Swiped up, a toast goes; in a sheet, which takes the drag for itself, only by its time. */
+function Toasts({ inSheet = false }: { inSheet?: boolean }) {
   const { colors, dark } = useTheme();
+  const { height } = useWindowDimensions();
   return (
     <SonnerToaster
       position="top-center"
@@ -36,6 +59,10 @@ export function Toaster() {
       swipeToDismissDirection="up"
       visibleToasts={3}
       duration={4000}
+      offset={inSheet ? 4 : undefined}
+      // The toasts are laid out over this box, which has no height of its own: Android leaves
+      // what lies outside its parent out of the accessibility tree. Touches pass through it.
+      positionerStyle={{ height }}
       toastOptions={{
         style: {
           ...sticker(colors, "sm"),

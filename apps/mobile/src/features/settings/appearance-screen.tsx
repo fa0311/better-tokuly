@@ -1,5 +1,6 @@
 import type { DistanceUnit } from "@tokuly/core/format";
 import {
+  autoplays,
   distanceUnitOf,
   MAP_STYLES,
   mapStyleOf,
@@ -33,9 +34,8 @@ type ThemeSetting = (typeof THEMES)[number];
 
 /**
  * How Tokuly looks and feels, as on the web (`settings/appearance`): what is chosen here is the
- * account's, on every phone it is signed in on. The web's ドパガキ度 and video autoplay are not
- * offered: nothing in the app bounces, and its shorts do not wait for a tap, so the switches would
- * do nothing.
+ * account's, on every phone it is signed in on. The web's ドパガキ度 is not offered:
+ * nothing in the app bounces, so the switch would do nothing.
  */
 export function AppearanceScreen() {
   const { t } = useTranslation("settings");
@@ -128,6 +128,13 @@ export function AppearanceScreen() {
           hint={tm("appearance.hapticsHint")}
           value={vibrates(settings.data)}
           onChange={(haptics) => save({ haptics })}
+        />
+        <SwitchRow
+          testID="appearance-autoplay"
+          label={t("appearance.feel.autoplay.label")}
+          hint={t("appearance.feel.autoplay.hint")}
+          value={autoplays(settings.data)}
+          onChange={(autoplay) => save({ autoplay })}
         />
       </Section>
     </Page>

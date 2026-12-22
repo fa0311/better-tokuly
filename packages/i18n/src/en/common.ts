@@ -101,6 +101,11 @@ export default {
     more: "Show more",
     signOut: "Sign out",
   },
+  unsent: {
+    title: "Close without finishing?",
+    discard: "Discard",
+    keep: "Keep writing",
+  },
   state: {
     loading: "Loading...",
     empty: "Nothing here yet",

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { chat, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { ShareToChatScreen } from "../share-screen";
@@ -41,6 +42,9 @@ function server() {
 describe("ShareToChatScreen", () => {
   it("sends the link, with a word of the sharer's, to the conversations picked", async () => {
     const sent = server();
+    useSessionStore.setState({
+      state: { status: "signedIn", sessionId: "s1", me: {} } as never,
+    });
     await render(
       <SafeAreaProvider
         initialMetrics={{

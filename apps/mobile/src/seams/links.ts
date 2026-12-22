@@ -31,6 +31,11 @@ export interface LinkTarget {
    * in it another page than the link's.
    */
   takesLink?: true;
+  /**
+   * The link's query carries words a person wrote (`?text=#ねこ の日`), often put there as they
+   * are: a `#` in it is theirs, not the start of a fragment, which this screen has no use for.
+   */
+  takesWords?: true;
 }
 
 const TARGETS: LinkTarget[] = links.flat();
@@ -46,10 +51,20 @@ export function screenFor(link: string, targets = TARGETS): string | null {
     if (!match) continue;
     const route = target.screen(match, link);
     if (target.takesLink) return route;
+    if (target.takesWords) {
+      const queryAt = link.indexOf("?");
+      return queryAt < 0 ? route : `${route}${link.slice(queryAt).replaceAll("#", "%23")}`;
+    }
     const joined = query ? `${route}${route.includes("?") ? "&" : "?"}${query}` : route;
     return fragment && !joined.includes("#") ? `${joined}#${fragment}` : joined;
   }
   return null;
+}
+
+/** Whether a link's query is words a person wrote (`takesWords`). */
+export function carriesWords(link: string, targets = TARGETS): boolean {
+  const { pathname } = splitLink(link);
+  return targets.find((target) => target.path.test(pathname))?.takesWords ?? false;
 }
 
 function splitLink(link: string): { pathname: string; query: string; fragment: string } {

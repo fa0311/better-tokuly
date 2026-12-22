@@ -67,6 +67,42 @@ function asksForAccount(call) {
   return /^(api|currentAccount|[a-z]\w*Client)$/.test(name) && call.arguments.length === 0;
 }
 
+/** The functions of a file that send what they are given through `asAccount`, and it. */
+function owners(program) {
+  const names = new Set(["asAccount"]);
+  walk(program, (node, ancestors) => {
+    if (node.type !== "CallExpression" || nameOf(node.callee) !== "asAccount") return;
+    const at = ancestors.findLastIndex(isFunction);
+    const around = ancestors[at];
+    const [send] = node.arguments;
+    if (!around || send?.type !== "Identifier") return;
+    if (!around.params.some((param) => nameOf(param) === send.name)) return;
+    names.add(nameOf(around.id ?? ancestors[at - 1]?.id));
+  });
+  return names;
+}
+
+/** Whether the functions around a node leave the account to one of `owning` or to the query client. */
+function isOwned(up, owning) {
+  return up.some((around, at) => {
+    if (!isFunction(around)) return false;
+    if (around.type === "ObjectMethod") return /^(mutation|query)Fn$/.test(nameOf(around.key));
+    const parent = up[at + 1];
+    if (parent?.type === "ObjectProperty") return /^(mutation|query)Fn$/.test(nameOf(parent.key));
+    return parent?.type === "CallExpression" && owning.has(nameOf(parent.callee));
+  });
+}
+
+/** What the person sees of an answer: a message, or another page. */
+function tells(call) {
+  if (call.type !== "CallExpression") return false;
+  const { callee } = call;
+  return (
+    nameOf(callee) === "toast" ||
+    (callee.type === "MemberExpression" && /^(toast|router)$/.test(nameOf(callee.object)))
+  );
+}
+
 /** What of `source` goes around the default: `{ line, problem }`, `problem` one of the names below. */
 function detoursIn(source, file) {
   const { program } = parse(source, {
@@ -82,6 +118,42 @@ function detoursIn(source, file) {
     const own = ancestors.findLast(isFunction);
     waits.set(own, [...(waits.get(own) ?? []), [node, ...ancestors.toReversed()]]);
   });
+  const owning = owners(program);
+  // A request awaited by hand, and its answer told: to whoever is in use by then.
+  for (const [own, awaits] of waits) {
+    if (!own) continue;
+    const told = [];
+    const clients = new Set();
+    let compares = false;
+    walk(own, (node, ancestors) => {
+      if (node.type === "CallExpression" && /^(isActive|ensureActive)$/.test(nameOf(node.callee)))
+        compares = true;
+      if (node.type === "BinaryExpression" && [node.left, node.right].some(asksForAccount))
+        compares = true;
+      if (tells(node)) told.push([node, ...ancestors.toReversed()]);
+      if (node.type === "VariableDeclarator" && node.init && asksForAccount(node.init))
+        for (const id of node.id.properties?.map(({ value }) => value) ?? [node.id])
+          clients.add(nameOf(id));
+    });
+    // It looks itself whether its account is still the one.
+    if (compares) continue;
+    for (const wait of awaits) {
+      const [{ argument }] = wait;
+      if (isOwned(wait, owning)) continue;
+      let asks = false;
+      // A client's call, or one handed the client.
+      const speaks = (node) =>
+        (asksForAccount(node) && /Client$|^api$/.test(nameOf(node.callee))) ||
+        (node.type === "Identifier" && clients.has(node.name));
+      walk(argument, (node, ancestors) => {
+        if (node.type !== "CallExpression" || owning.has(nameOf(node.callee))) return;
+        if (isOwned([node, ...ancestors.toReversed()], owning)) return;
+        if (speaks(node.callee.object ?? node.callee) || node.arguments.some(speaks)) asks = true;
+      });
+      if (asks && told.some((later) => later[0].start > wait[0].start && canFollow(wait, later)))
+        add(wait[0], "unowned");
+    }
+  }
   walk(program, (node, ancestors) => {
     if (node.type === "ImportSpecifier" && node.importKind !== "type") {
       const from = ancestors.at(-1);

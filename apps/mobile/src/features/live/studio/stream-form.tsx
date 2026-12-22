@@ -95,7 +95,7 @@ export function EditStreamScreen({ streamId }: { streamId: string }) {
  * how it is delivered and, for a new one, how its chat behaves.
  */
 function StreamFormScreen({
-  stream,
+  stream: given,
   channels = [],
 }: {
   stream?: live.Stream;
@@ -108,6 +108,9 @@ function StreamFormScreen({
   const zone = me?.timeZone || DEFAULT_TIME_ZONE;
   // Under 16 a stream is for followers at most: nothing open to everyone is offered.
   const limited = me?.publicPostingLimited ?? false;
+  /** The stream this form made. More was typed while it was on its way: from here on it edits it. */
+  const [created, setCreated] = useState<live.Stream>();
+  const stream = given ?? created;
   const [form, setForm] = useState(() => streamForm(stream, zone, { limited }));
   // What the server last said: a save sends only what differs from it. The stream read again
   // while the form is open moves it, and with it what was not touched here.
@@ -128,7 +131,7 @@ function StreamFormScreen({
       ? stream?.summary && thumbnailOf(stream.summary, 640)
       : chosen;
   const [chat, setChat] = useState(defaultChatSettings);
-  const [chatChanged, setChatChanged] = useState(false);
+  const [chatBefore, setChatBefore] = useState(chat);
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -144,14 +147,16 @@ function StreamFormScreen({
     ? Boolean(stream.studio?.giftsAgeRestricted)
     : Boolean(me?.minor);
   const changes = streamChanges(before, form, status, zone);
-  const dirty = Object.keys(changes).length > 0 || chatChanged;
+  const changed = Object.keys(changes).length > 0;
+  const chatChanged = chat !== chatBefore;
+  const dirty = changed || chatChanged;
   const unsaved = dirty || uploading;
   // A new audience of a circle needs the circle.
   const circleMissing =
     (editing ? changes.visibility : form.visibility) === common.Visibility.CIRCLE && !form.circleId;
 
   useLeaveGuard(
-    unsaved && (editing || !saved),
+    unsaved,
     (leave) =>
       void confirm({
         title: t("common:unsaved.title"),
@@ -165,27 +170,36 @@ function StreamFormScreen({
   useEffect(() => {
     if (!saved) return;
     // Changed while the save was on its way: that is still to be saved.
-    if (editing && unsaved) setSaved(undefined);
-    else if (editing && router.canGoBack()) router.back();
+    if (unsaved) setSaved(undefined);
+    else if (given && router.canGoBack()) router.back();
     else router.replace(`/studio/live/${saved.shortId}` as never);
-  }, [saved, editing, unsaved]);
+  }, [saved, given, unsaved]);
 
   const save = async () => {
     setBusy(true);
     try {
-      const answer = await asAccount((account): Promise<{ stream?: live.Stream }> => {
+      const answer = await asAccount(async (account): Promise<{ stream?: live.Stream }> => {
         const client = account.api.service(live.LiveStreamService);
-        return editing
-          ? client.updateStream({ ...changes, streamId: stream.summary?.id ?? "" })
-          : client.createStream({ ...streamToCreate(form, zone), channelId, chat });
+        if (!editing)
+          return client.createStream({ ...streamToCreate(form, zone), channelId, chat });
+        const streamId = stream.summary?.id ?? "";
+        const next = changed
+          ? (await client.updateStream({ ...changes, streamId })).stream
+          : stream;
+        if (chatChanged)
+          await account.api.service(live.LiveChatService).updateChatSettings({ streamId, chat });
+        return { stream: next };
       });
       if (!answer?.stream?.summary) return;
       storeStream(queryClient, answer.stream);
-      if (editing) {
-        const now = streamForm(answer.stream, zone, { limited });
-        setBefore(now);
-        setForm((current) => carryStreamEdits(form, current, now));
+      const now = streamForm(answer.stream, zone, { limited });
+      if (!given) {
+        setCreated(answer.stream);
+        setSeen(answer.stream);
       }
+      setBefore(now);
+      setChatBefore(chat);
+      setForm((current) => carryStreamEdits(form, current, now));
       toast.success(t(editing ? "form.saved" : "form.created"));
       setSaved(answer.stream.summary);
     } catch (error) {
@@ -212,7 +226,7 @@ function StreamFormScreen({
 
   return (
     <Page testID="stream-form">
-      {channels.length > 1 && (
+      {channels.length > 1 && !created && (
         <Section>
           <SelectField
             testID="form-channel"
@@ -372,15 +386,9 @@ function StreamFormScreen({
           />
         </Section>
       )}
-      {!editing && (
+      {!given && (
         <Section title={t("chatSettings.title")} lead={t("form.chatLead")}>
-          <ChatSettingsFields
-            value={chat}
-            onChange={(next) => {
-              setChat(next);
-              setChatChanged(true);
-            }}
-          />
+          <ChatSettingsFields value={chat} onChange={setChat} />
         </Section>
       )}
       <Button

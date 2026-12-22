@@ -13,6 +13,7 @@ import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -50,17 +51,20 @@ export function ShareToChatScreen({ url, title }: { url: string; title?: string 
   const send = async () => {
     setSending(true);
     const text = note.trim() ? `${note.trim()}\n${url}` : url;
-    const results = await Promise.allSettled(
-      picked.map(async (conversationId) => {
-        const { message } = await messageClient().sendMessage({
-          conversationId,
-          clientId: randomUUID(),
-          text,
-        });
-        if (message) storeCreated(queryClient, message);
-      }),
+    const results = await asAccount(() =>
+      Promise.allSettled(
+        picked.map(async (conversationId) => {
+          const { message } = await messageClient().sendMessage({
+            conversationId,
+            clientId: randomUUID(),
+            text,
+          });
+          if (message) storeCreated(queryClient, message);
+        }),
+      ),
     );
     setSending(false);
+    if (!results) return;
     const failed = results.find((result) => result.status === "rejected");
     if (failed) toast.error(errorMessage(failed.reason, { namespace: "chat" }));
     const sent = results.filter((result) => result.status === "fulfilled").length;

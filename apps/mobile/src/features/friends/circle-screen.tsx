@@ -254,6 +254,7 @@ function Candidates({ circleId }: { circleId: string }) {
       <Text className="text-xl font-black text-ink">{t("add")}</Text>
       <Text className="-mt-2 text-sm text-ink-soft">{t("addLead")}</Text>
       <TextField
+        passing
         testID="circle-candidates-search"
         label={t("searchPlaceholder")}
         value={filter}

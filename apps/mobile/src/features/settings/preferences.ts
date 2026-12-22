@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { formatDistance } from "@tokuly/core/format";
 import type { MapStyleId } from "@tokuly/core/map";
-import { distanceUnitOf, mapStyleOf, vibrates } from "@tokuly/core/settings";
+import { autoplays, distanceUnitOf, mapStyleOf, vibrates } from "@tokuly/core/settings";
 import * as Haptics from "expo-haptics";
 import { settingsKeys, useSettings } from "./data";
 
@@ -15,6 +15,15 @@ export function usePreferredMapStyle(): MapStyleId {
 export function useFormatDistance(): (meters: number) => string {
   const unit = distanceUnitOf(useSettings().data);
   return (meters) => formatDistance(meters, unit);
+}
+
+/**
+ * Whether videos in feeds start by themselves; undefined until the account's settings are there,
+ * so nothing starts that the account wants still.
+ */
+export function useAutoplay(): boolean | undefined {
+  const settings = useSettings();
+  return settings.isLoading ? undefined : autoplays(settings.data);
 }
 
 /**

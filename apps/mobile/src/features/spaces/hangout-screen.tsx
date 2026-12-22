@@ -76,11 +76,14 @@ function Invitation({ hangout }: { hangout: spaces.Hangout }) {
   const respond = async (accept: boolean) => {
     setBusy(true);
     try {
-      await answerHangout(
-        queryClient,
-        hangout.id,
-        hangoutClient().respondToHangoutInvite({ hangoutId: hangout.id, accept }),
+      const answered = await asAccount(() =>
+        answerHangout(
+          queryClient,
+          hangout.id,
+          hangoutClient().respondToHangoutInvite({ hangoutId: hangout.id, accept }),
+        ),
       );
+      if (!answered) return;
       if (accept) {
         toast.success(t("toast.hangoutJoined"));
       } else {
@@ -89,8 +92,9 @@ function Invitation({ hangout }: { hangout: spaces.Hangout }) {
       }
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
   return (
     <EmptyState

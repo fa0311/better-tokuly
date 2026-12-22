@@ -10,6 +10,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -33,7 +34,11 @@ export function useRoomAction(spaceId: string) {
   const queryClient = useQueryClient();
   return async (call: () => Promise<unknown>, done?: string) => {
     try {
-      await call();
+      const answered = await asAccount(async () => {
+        await call();
+        return true;
+      });
+      if (!answered) return;
       if (done) toast.success(done);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));

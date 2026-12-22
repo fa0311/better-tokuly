@@ -33,7 +33,6 @@ import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
-import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { errorMessage, notThere } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
@@ -267,13 +266,14 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
   });
   const report = async (category: engagement.ReportCategory) => {
     try {
-      await api()
-        .service(engagement.ReportService)
-        .createReport({
+      const sent = await asAccount((account) =>
+        account.api.service(engagement.ReportService).createReport({
           subject: { type: common.SubjectType.STUDY_ROOM, id: room.id },
           category,
           text: "",
-        });
+        }),
+      );
+      if (!sent) return;
       toast.success(t("mobile:school.report.sent"));
     } catch (error) {
       fail(error);

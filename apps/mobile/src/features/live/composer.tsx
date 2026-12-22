@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -93,13 +94,15 @@ export function ChatComposer({
   const send = async () => {
     if (!canSend || inFlight.current) return;
     inFlight.current = true;
-    const client = chatClient();
     setSending(true);
     try {
-      const { message } = await client.sendChatMessage({ streamId, text: trimmed, stampId: "" });
+      const answer = await asAccount(() =>
+        chatClient().sendChatMessage({ streamId, text: trimmed, stampId: "" }),
+      );
+      if (!answer) return;
       setSentAt(Date.now());
       setText("");
-      if (message) liveChats.addOwn(queryClient, message);
+      if (answer.message) liveChats.addOwn(queryClient, answer.message);
     } catch (error) {
       // The server's clock decides: wait the whole interval again.
       if (errorReason(error) === "SLOW_MODE") setSentAt(Date.now());

@@ -12,6 +12,7 @@ import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState } from "#/components/page";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { spaceClient } from "./data";
@@ -32,16 +33,20 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
   const remind = async () => {
     setBusy(true);
     try {
-      await answerSpace(
-        queryClient,
-        space.id,
-        spaceClient().setReminder({ spaceId: space.id, remind: !reminded }),
+      const answered = await asAccount(() =>
+        answerSpace(
+          queryClient,
+          space.id,
+          spaceClient().setReminder({ spaceId: space.id, remind: !reminded }),
+        ),
       );
+      if (!answered) return;
       toast(t(reminded ? "toast.reminderOff" : "toast.reminderOn"));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
   const start = async () => {
     setBusy(true);
@@ -51,13 +56,17 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
   const cancel = async () => {
     setBusy(true);
     try {
-      await answerSpace(queryClient, space.id, spaceClient().cancelSpace({ spaceId: space.id }));
+      const answered = await asAccount(() =>
+        answerSpace(queryClient, space.id, spaceClient().cancelSpace({ spaceId: space.id })),
+      );
+      if (!answered) return;
       void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
       toast.success(t("toast.cancelled"));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   return (

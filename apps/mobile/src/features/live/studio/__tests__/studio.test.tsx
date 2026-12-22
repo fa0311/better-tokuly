@@ -275,6 +275,45 @@ describe("the new stream form", () => {
     expect(a.created[0]).toMatchObject({ channelId: "c2" });
   });
 
+  it("keeps what is typed while the stream is made, and saves it to that stream", async () => {
+    const a = account("a");
+    const chats: live.UpdateChatSettingsRequest[] = [];
+    let made = () => {};
+    const slow = {
+      service: () => ({
+        ...a.object.service(),
+        createStream: (request: live.CreateStreamRequest) => {
+          a.created.push(request);
+          const summary = { ...STREAM.summary, title: request.title } as live.StreamSummary;
+          return new Promise((resolve) => {
+            made = () => resolve({ stream: { ...STREAM, summary } });
+          });
+        },
+        updateChatSettings: async (request: live.UpdateChatSettingsRequest) => {
+          chats.push(request);
+          return {};
+        },
+      }),
+    };
+    signIn(a, "session-a");
+    jest.mocked(api).mockReturnValue(slow as never);
+    await show(<NewStreamScreen />);
+    await fireEvent.changeText(await screen.findByTestId("form-title"), "歌枠");
+    await fireEvent.press(screen.getByTestId("form-create"));
+    await fireEvent.changeText(screen.getByTestId("form-description"), "リクエスト募集");
+    await fireEvent.press(screen.getByTestId("chat-slow"));
+    await fireEvent.press(await screen.findByTestId("chat-slow-30"));
+    await act(async () => made());
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByTestId("form-description")).toHaveProp("value", "リクエスト募集");
+
+    await fireEvent.press(screen.getByTestId("form-save"));
+    expect(a.created).toHaveLength(1);
+    expect(a.updated).toEqual([{ streamId: "s1", description: "リクエスト募集" }]);
+    expect(chats).toHaveLength(1);
+    expect(chats[0]).toMatchObject({ streamId: "s1", chat: { slowModeSeconds: 30 } });
+  });
+
   it("does not open the control room of a stream another account switched in meanwhile", async () => {
     const a = account("a");
     const b = account("b");

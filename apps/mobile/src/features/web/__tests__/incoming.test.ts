@@ -37,6 +37,25 @@ describe("a link that opens the app from outside", () => {
   });
 });
 
+describe("a link with a person's words in it", () => {
+  const composed = "/notes/compose?text=%23ねこ の日 %23cats&channel=c1";
+  it("keeps what follows a # in them", () => {
+    const query = "text=#ねこ の日 #cats&channel=c1";
+    expect(incomingRoute(`tokuly://notes/compose?${query}`, ORIGIN)).toBe(composed);
+    expect(incomingRoute(`tokuly:///notes/compose?${query}`, ORIGIN)).toBe(composed);
+    const web = incomingRoute(`${ORIGIN}/notes/compose?${query}`, ORIGIN) ?? "";
+    expect(decodeURI(web)).toBe(composed);
+  });
+
+  it("is as it was when it was written out right, or carries none", () => {
+    expect(incomingRoute("tokuly://notes/compose?text=%23cats", ORIGIN)).toBe(
+      "/notes/compose?text=%23cats",
+    );
+    expect(incomingRoute("tokuly://notes/compose", ORIGIN)).toBe("/notes/compose");
+    expect(incomingRoute("tokuly://notes/n1#c9", ORIGIN)).toBe("tokuly://notes/n1#c9");
+  });
+});
+
 describe("a path the router has no route for", () => {
   it("is the screen a feature claims for that page of the web", () => {
     expect(routeOf("/u/haru/followers")).toBe("/u/haru/follows?tab=followers");

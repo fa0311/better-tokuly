@@ -140,8 +140,9 @@ What a write is by default is in one place, the query client (`src/lib/query.ts`
 
 A write made without a mutation goes out at the tap through `asAccount(send)`. When anything is awaited first (a
 question, a file, a permission), take `const owner = currentAccount()` before it and pass it: `asAccount(send,
-owner)`. `scripts/writes.js` finds what goes around this (another client, a `networkMode`, a listener for the
-network, an account read after an await), and `src/seams/__tests__/writes.test.ts` fails with it.
+owner)`. Its answer, and its refusal, are that account's too: `undefined` once another one is in use, and then nothing
+is said and no page opens. `scripts/writes.js` finds what goes around this (another client, a `networkMode`, a listener for the
+network, an account read after an await, an answer told by a toast or a page without `asAccount`), and `src/seams/__tests__/writes.test.ts` fails with it.
 A `confirm()` still open when its account leaves is answered no.
 
 ### What waits for the network

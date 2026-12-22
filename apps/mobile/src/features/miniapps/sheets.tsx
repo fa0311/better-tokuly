@@ -191,6 +191,7 @@ export function FriendsSheet({
       }
     >
       <TextField
+        passing
         testID="mini-app-friend-search"
         label={t("miniApps.friends.search")}
         value={query}

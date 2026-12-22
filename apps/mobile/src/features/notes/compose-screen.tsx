@@ -51,6 +51,7 @@ import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
 import { currentAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useHanded } from "#/features/share/shared";
 import { useStamp } from "#/features/stamps/data";
@@ -166,7 +167,7 @@ function RulesAgreement({ rules }: { rules: notes.GetNoteRulesResponse }) {
             onPress={async () => {
               setBusy(true);
               try {
-                await agreeToRules(queryClient, rules.version);
+                await asAccount(() => agreeToRules(queryClient, rules.version));
               } catch (error) {
                 // The rules changed while they were being read: the new ones come up.
                 void queryClient.invalidateQueries({ queryKey: notesKeys.rules });
@@ -431,17 +432,21 @@ function Composer({
   };
 
   const keepAsDraft = async () => {
-    const client = draftClient();
     setBusy("draft");
     try {
       // With a time set it goes out by itself then; without one it waits to be gone on with.
-      await saveDraft(
-        queryClient,
-        client,
-        draft?.id ?? "",
-        draftContent(await stampIdToKeep()),
-        scheduleAt === undefined ? undefined : timestampFromMs(scheduleAt),
-      );
+      const saved = await asAccount(async () => {
+        const client = draftClient();
+        await saveDraft(
+          queryClient,
+          client,
+          draft?.id ?? "",
+          draftContent(await stampIdToKeep()),
+          scheduleAt === undefined ? undefined : timestampFromMs(scheduleAt),
+        );
+        return true;
+      });
+      if (!saved) return;
       forgetUnsent();
       leave();
       toast.success(t(scheduleAt === undefined ? "toast.draftSaved" : "toast.scheduled"), {
@@ -455,15 +460,19 @@ function Composer({
   };
 
   const post = async () => {
-    const client = noteClient();
-    const drafts = draftClient();
     setBusy("post");
     try {
-      const note = await postNote(queryClient, client, {
-        ...draftContent(await stampIdToKeep()),
-        idempotencyKey,
+      const note = await asAccount(async () => {
+        const client = noteClient();
+        const drafts = draftClient();
+        const posted = await postNote(queryClient, client, {
+          ...draftContent(await stampIdToKeep()),
+          idempotencyKey,
+        });
+        if (draft) await drafts.deleteDraft({ draftId: draft.id }).catch(() => {});
+        return posted;
       });
-      if (draft) await drafts.deleteDraft({ draftId: draft.id }).catch(() => {});
+      if (!note) return;
       if (channelId) void refreshChannel(queryClient, channelId);
       forgetUnsent();
       leave();

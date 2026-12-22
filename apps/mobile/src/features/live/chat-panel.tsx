@@ -8,6 +8,7 @@ import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
@@ -31,9 +32,8 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
   const pinned = pinnedBy && blocked?.has(pinnedBy) ? undefined : stream.pinnedMessage;
   if (!pinned) return null;
   const unpin = async () => {
-    const client = chatClient();
     try {
-      await client.unpinChatMessage({ streamId: stream.summary?.id ?? "" });
+      await asAccount(() => chatClient().unpinChatMessage({ streamId: stream.summary?.id ?? "" }));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "live" }));
     }

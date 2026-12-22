@@ -108,7 +108,7 @@ jest.mock("@react-native-segmented-control/segmented-control", () =>
 // the time between the platform's close notification and the completed dismissal.
 jest.mock("@expo/ui/community/bottom-sheet", () => {
   const React = jest.requireActual<typeof import("react")>("react");
-  const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
+  const { Pressable, View } = jest.requireActual<typeof import("react-native")>("react-native");
   let deferNextDismissal = false;
   const pendingDismissals: Array<() => void> = [];
 
@@ -167,17 +167,16 @@ jest.mock("@expo/ui/community/bottom-sheet", () => {
 
       React.useImperativeHandle(ref, () => ({ close: dismiss }), [dismiss]);
 
-      return index === -1
-        ? null
-        : React.createElement(
-            React.Fragment,
-            null,
-            React.createElement(Pressable, {
-              testID: "sheet-outside",
-              onPress: enablePanDownToClose ? dismiss : undefined,
-            }),
-            children,
-          );
+      // Away, it keeps its content, off screen, as the platform's does.
+      return React.createElement(
+        View,
+        index === -1 ? { style: { display: "none" } } : null,
+        React.createElement(Pressable, {
+          testID: "sheet-outside",
+          onPress: enablePanDownToClose ? dismiss : undefined,
+        }),
+        children,
+      );
     }),
   };
 });
@@ -187,6 +186,24 @@ jest.mock("@rn-primitives/portal", () => ({
   Portal: ({ children }: { children: unknown }) => children,
   PortalHost: () => null,
 }));
+
+// The Lottie player is a native view.
+jest.mock("lottie-react-native", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return {
+    __esModule: true,
+    default: class LottieView extends React.Component<object> {
+      play = jest.fn();
+      pause = jest.fn();
+      resume = jest.fn();
+      reset = jest.fn();
+      override render() {
+        return React.createElement(View, this.props);
+      }
+    },
+  };
+});
 
 // Toasts (`sonner-native`, drawn with Reanimated): tests read what was said from the mocks,
 // `expect(toast.success).toHaveBeenCalledWith(…)`, or whatever the kind from `said`

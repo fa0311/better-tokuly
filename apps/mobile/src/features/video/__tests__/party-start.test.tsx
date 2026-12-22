@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, video } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { StartPartySheet } from "../party/start-sheet";
@@ -24,6 +25,9 @@ const summary = create(video.VideoSummarySchema, {
 async function start() {
   const createParty = jest.fn(async (_: { allowGuests: boolean }) => ({}));
   jest.mocked(api).mockReturnValue({ service: () => ({ createParty }) } as never);
+  useSessionStore.setState({
+    state: { status: "signedIn", sessionId: "s1", me: {} } as never,
+  });
   await render(
     <SafeAreaProvider
       initialMetrics={{

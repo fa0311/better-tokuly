@@ -81,6 +81,7 @@ export function FriendPicker({
         <Text className="text-xl font-black text-ink">{title}</Text>
         {lead && <Text className="-mt-2 text-sm text-ink-soft">{lead}</Text>}
         <TextField
+          passing
           testID={`${testID}-search`}
           label={t("search.placeholder")}
           value={query}
