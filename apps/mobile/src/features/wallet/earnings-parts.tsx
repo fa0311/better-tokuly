@@ -12,7 +12,6 @@ import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
-import { type Account, currentAccount } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asAccount } from "./data";
@@ -74,12 +73,9 @@ export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined)
   const asking = useRef(false);
   const cancel = useMutation({
     mutationKey,
-    // Offline it fails at once and says so, instead of being sent whenever the network is back.
-    networkMode: "always",
-    mutationFn: ({ payoutId, owner }: { payoutId: string; owner: Account | null }) =>
-      asAccount(
-        (account) => account.api.service(wallet.EarningsService).cancelPayoutRequest({ payoutId }),
-        owner,
+    mutationFn: (payoutId: string) =>
+      asAccount((account) =>
+        account.api.service(wallet.EarningsService).cancelPayoutRequest({ payoutId }),
       ),
     onSuccess: (answer) => {
       if (!answer) return;
@@ -95,7 +91,6 @@ export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined)
   });
   const ask = async () => {
     if (!payout || asking.current || queryClient.isMutating({ mutationKey }) > 0) return;
-    const owner = currentAccount();
     asking.current = true;
     const yes = await confirm({
       title: t("payout.cancelConfirm.title"),
@@ -104,7 +99,7 @@ export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined)
       danger: true,
     });
     asking.current = false;
-    if (yes) cancel.mutate({ payoutId: payout.id, owner });
+    if (yes) cancel.mutate(payout.id);
   };
   return { pending, ask: () => void ask() };
 }

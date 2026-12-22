@@ -2,6 +2,7 @@ import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, engagement } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ownerOf } from "#/features/session/as-account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
@@ -84,7 +85,8 @@ function server() {
 }
 
 async function open(page: React.ReactElement): Promise<QueryClient> {
-  const client = testQueryClient();
+  // The real session store: a switch in it is one for the app's writes too.
+  const client = testQueryClient({}, () => ownerOf(useSessionStore.getState().generation));
   await render(
     <SafeAreaProvider
       initialMetrics={{

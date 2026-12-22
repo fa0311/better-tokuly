@@ -22,7 +22,6 @@ import { SharingCard } from "#/features/map/sharing-card";
 import { PushCard } from "#/features/notifications/push-card";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { readJson, writeJson, writeSecure } from "#/platform/secure-storage";
 import { ProfileImages } from "./profile-edit-screen";
@@ -93,11 +92,14 @@ function FirstRun({ userId, step }: { userId: string; step: FirstRunStep }) {
     }
     try {
       // As the account whose first run this is; an answer for one that left is dropped.
-      const response = await asAccount((account) =>
-        account.api.service(identity.AccountService).updateProfile({ displayName: trimmed }),
-      );
+      const response = await asAccount(async (account) => {
+        const answer = await account.api
+          .service(identity.AccountService)
+          .updateProfile({ displayName: trimmed });
+        if (answer.me) account.api.session.updateMe(answer.me);
+        return answer;
+      });
       if (!response) return false;
-      if (response.me) api().session.updateMe(response.me);
       return true;
     } catch (e) {
       setNameError(errorMessage(e, { namespace: "settings" }));

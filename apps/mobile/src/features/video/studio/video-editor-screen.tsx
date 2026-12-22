@@ -31,6 +31,7 @@ import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -520,16 +521,19 @@ function PublishSheet({
   const time = timeOf(at, zone);
 
   const publish = async () => {
+    const owner = currentAccount();
     setBusy(true);
     try {
       if (beforePublish && !(await beforePublish())) return;
-      const answer = await asAccount(() =>
-        videoClient().publishVideo({
-          videoId: summary.id,
-          visibility: chosen,
-          circleId: chosen === common.Visibility.CIRCLE ? circle : "",
-          publishAt: when === "later" ? fromDate(at) : undefined,
-        }),
+      const answer = await asAccount(
+        () =>
+          videoClient().publishVideo({
+            videoId: summary.id,
+            visibility: chosen,
+            circleId: chosen === common.Visibility.CIRCLE ? circle : "",
+            publishAt: when === "later" ? fromDate(at) : undefined,
+          }),
+        owner,
       );
       if (!answer) return;
       onPublished(answer.video);

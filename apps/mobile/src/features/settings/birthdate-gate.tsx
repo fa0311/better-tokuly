@@ -38,14 +38,15 @@ function BirthdatePrompt({ onLater }: { onLater: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
+    const account = api();
     setBusy(true);
     setError(null);
     try {
-      const response = await api().service(identity.AccountService).setBirthdate({ birthdate });
+      const response = await account.service(identity.AccountService).setBirthdate({ birthdate });
       if (response.settings) query.setQueryData(settingsKeys.settings, response.settings);
-      if (response.me) api().session.updateMe(response.me);
+      if (response.me) account.session.updateMe(response.me);
       // Under 13: the next token is one that reaches only what such an account may.
-      if (response.me?.tooYoung) await api().session.refresh();
+      if (response.me?.tooYoung) await account.session.refresh();
     } catch (e) {
       setError(errorMessage(e, { namespace: "settings" }));
       setBusy(false);

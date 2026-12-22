@@ -264,7 +264,7 @@ function GroupIdentity({
         if (!isActive(account)) return;
         assetId = asset.id;
       }
-      await asAccount(() => update({ iconAssetId: assetId }));
+      await asAccount(() => update({ iconAssetId: assetId }), account);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
     } finally {

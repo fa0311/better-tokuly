@@ -17,6 +17,7 @@ import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -191,6 +192,7 @@ function CollectionHeader({
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
   const remove = async () => {
+    const owner = currentAccount();
     const yes = await confirm({
       title: t("bookmarks.deleteCollectionTitle", { name: collection.name }),
       description: t("bookmarks.deleteCollectionBody"),
@@ -199,8 +201,9 @@ function CollectionHeader({
     });
     if (!yes) return;
     try {
-      const done = await asAccount(() =>
-        bookmarkClient().deleteCollection({ collectionId: collection.id }),
+      const done = await asAccount(
+        () => bookmarkClient().deleteCollection({ collectionId: collection.id }),
+        owner,
       );
       if (!done) return;
       onDeleted();

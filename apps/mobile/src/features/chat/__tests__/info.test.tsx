@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -258,15 +258,16 @@ describe("a conversation that is gone", () => {
 });
 
 describe("a change answered after an account switch", () => {
-  it("is not said to the next account, nor does it leave its screen", async () => {
+  it.each([
+    ["leaving", "info-leave", "leave-conversation-ok"],
+    ["a member's new role", "member-menu-ren", "sheet-make-admin"],
+  ])("is not said to the next account, nor does it leave its screen: %s", async (_, open, ok) => {
     const sent = server(group(chat.MemberRole.OWNER), { switchOnWrite: true });
     await show("g1");
-    await fireEvent.press(await screen.findByTestId("info-leave"));
-    await fireEvent.press(screen.getByTestId("leave-conversation-ok"));
+    await fireEvent.press(await screen.findByTestId(open));
+    await fireEvent.press(screen.getByTestId(ok));
     await waitFor(() => expect(sent).toHaveLength(1));
-    await fireEvent.press(await screen.findByTestId("member-menu-ren"));
-    await fireEvent.press(screen.getByTestId("sheet-make-admin"));
-    await waitFor(() => expect(sent).toHaveLength(2));
+    await act(async () => {});
     expect(said).not.toHaveBeenCalled();
     expect(router.dismissTo).not.toHaveBeenCalled();
   });

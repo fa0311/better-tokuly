@@ -24,6 +24,8 @@ import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
+import { currentAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { hangoutClient, useHangout, useSpacesConfig } from "./data";
@@ -143,10 +145,17 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   });
   /** Leaving the group for good, one way or the other. */
   const part = async (kind: "quit" | "delete") => {
+    const owner = currentAccount();
     try {
       if (inside) await leaveVenue(queryClient);
-      if (kind === "quit") await hangoutClient().quitHangout({ hangoutId: hangout.id });
-      else await hangoutClient().deleteHangout({ hangoutId: hangout.id });
+      const done = await asAccount<unknown>(
+        () =>
+          kind === "quit"
+            ? hangoutClient().quitHangout({ hangoutId: hangout.id })
+            : hangoutClient().deleteHangout({ hangoutId: hangout.id }),
+        owner,
+      );
+      if (!done) return;
     } catch (error) {
       return fail(error);
     }

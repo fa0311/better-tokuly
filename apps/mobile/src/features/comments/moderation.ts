@@ -10,7 +10,7 @@ import { create, engagement } from "@tokuly/api";
 import { journal, nextCursor, pushTo } from "@tokuly/core/query";
 import { nameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
-import { type Account, currentAccount, isActive } from "#/features/session/account";
+import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
@@ -194,22 +194,20 @@ export function useModerationRules() {
 /**
  * Changes the rules. They are saved whole, so the changes go out one after another (`scope`),
  * each made from what the one before it left; the screen shows a change at once, and what the
- * server has when it refuses. One that waits its turn belongs to the account that made it: once
- * another one took over it is not sent, or its rules would replace that account's.
- */
+ * server has when it refuses. */
 export function useChangeRules() {
   const queryClient = useQueryClient();
   const { mutate, isPending } = useMutation({
     scope: { id: "comment-rules" },
-    onMutate: async ({ patch }: RulesChange) => {
+    onMutate: async (patch: RulesPatch) => {
       await queryClient.cancelQueries({ queryKey: moderationKeys.rules });
       const before = queryClient.getQueryData<engagement.ModerationSettings>(moderationKeys.rules);
       if (before) queryClient.setQueryData(moderationKeys.rules, { ...before, ...patch });
       return { before };
     },
-    mutationFn: async ({ account, patch }) => {
+    mutationFn: async (patch) => {
       const now = queryClient.getQueryData<engagement.ModerationSettings>(moderationKeys.rules);
-      if (!now || !account || !isActive(account)) return;
+      if (!now) return;
       const settings = { ...now, ...patch };
       return asAccount(({ api }) =>
         api.service(engagement.CommentModerationService).updateModerationSettings({ settings }),
@@ -227,9 +225,8 @@ export function useChangeRules() {
   return {
     isPending,
     change: (patch: RulesPatch, onSaved?: () => void) =>
-      mutate({ account: currentAccount(), patch }, { onSuccess: (saved) => saved && onSaved?.() }),
+      mutate(patch, { onSuccess: (saved) => saved && onSaved?.() }),
   };
 }
 
 type RulesPatch = Partial<engagement.ModerationSettings>;
-type RulesChange = { account: Account | null; patch: RulesPatch };

@@ -28,7 +28,6 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { type Account, currentAccount } from "#/features/session/account";
 import { refusal, ruleProblem } from "#/lib/field-error";
 import { asAccount } from "./data";
 
@@ -66,13 +65,8 @@ export function PayoutForm({
 
   const send = useMutation({
     mutationKey: sendKey,
-    // Offline it fails at once and says so: a payout never waits for the network to be sent later.
-    networkMode: "always",
-    mutationFn: ({ request, owner }: { request: PayoutAttempt; owner: Account | null }) =>
-      asAccount(
-        (account) => account.api.service(wallet.EarningsService).requestPayout(request),
-        owner,
-      ),
+    mutationFn: (request: PayoutAttempt) =>
+      asAccount((account) => account.api.service(wallet.EarningsService).requestPayout(request)),
     onMutate: () => setRefused(undefined),
     onSuccess: (answer) => {
       onClose();
@@ -118,7 +112,7 @@ export function PayoutForm({
       note: note.trim(),
     };
     attempt.current = payoutAttempt(attempt.current, asked, randomUUID);
-    send.mutate({ request: attempt.current, owner: currentAccount() });
+    send.mutate(attempt.current);
   };
   // What is typed while a request is on its way would be gone with the form: the fields wait for the answer.
   const typed = (field: PayoutField, set: (text: string) => void) => (text: string) => {

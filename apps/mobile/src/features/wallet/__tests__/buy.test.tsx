@@ -47,9 +47,12 @@ const PACKAGES = [
 function server({
   providers = ["development"],
   settle = "completed",
+  switchOnCancel = false,
 }: {
   providers?: string[];
   settle?: "completed" | "pending";
+  /** Another account takes over while a cancel is on its way. */
+  switchOnCancel?: boolean;
 } = {}) {
   let switched = false;
   let paid = false;
@@ -106,6 +109,7 @@ function server({
       },
       cancelPurchase: async (request: { purchaseId: string }) => {
         cancelled.push(request.purchaseId);
+        if (switchOnCancel) switched = true;
         return { purchase: purchase(wallet.PurchaseStatus.CANCELLED) };
       },
     }),
@@ -238,13 +242,10 @@ describe("one purchase", () => {
   });
 
   it("shows nothing of a cancel answered after an account switch", async () => {
-    const api = server({ providers: ["stripe"], settle: "pending" });
+    const api = server({ providers: ["stripe"], settle: "pending", switchOnCancel: true });
     await show(<PurchaseScreen purchaseId="buy1" />);
-    const cancel = await screen.findByTestId("wallet-purchase-cancel");
-    api.switchAccount();
-    await fireEvent.press(cancel);
+    await fireEvent.press(await screen.findByTestId("wallet-purchase-cancel"));
     await act(async () => {});
-    // The request goes out as the account that asked; only its answer is dropped.
     expect(api.cancelled).toEqual(["buy1"]);
     expect(screen.queryByText("この購入はキャンセルされたよ")).toBeNull();
   });

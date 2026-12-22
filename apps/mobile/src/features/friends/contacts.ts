@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { confirm } from "#/components/confirm";
 import { askPermission } from "#/components/permission";
-import { isActive } from "#/features/session/account";
+import { type Account, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import i18n from "#/lib/i18n";
@@ -108,8 +108,9 @@ export interface ContactSearch {
 /**
  * Looks the address book up, as the account that tapped: reading and hashing take a while, and
  * an account that took over meanwhile never agreed, so nothing is sent then (`undefined`).
+ * `owner` is taken at the tap, before the person was asked to agree.
  */
-export function searchContacts(): Promise<ContactSearch | undefined> {
+export function searchContacts(owner: Account | null): Promise<ContactSearch | undefined> {
   return asAccount(async (account) => {
     const { emails, left } = contactEmails(await readContactEmails());
     const hashes = await Promise.all(
@@ -122,5 +123,5 @@ export function searchContacts(): Promise<ContactSearch | undefined> {
       matches.push(...(await client.matchContacts({ contactHashes: call })).matches);
     }
     return { matches, searched: emails.length, left };
-  });
+  }, owner);
 }

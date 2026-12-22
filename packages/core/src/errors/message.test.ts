@@ -102,6 +102,16 @@ describe("errorMessage", () => {
     expect(errorMessage(i18n, new NetworkError())).toBe(network);
   });
 
+  it("says that the device is offline when it is, but not for what the server answered", () => {
+    const offline = { offline: true };
+    const said = i18n.t("state.offline", { ns: "common" });
+    expect(errorMessage(i18n, new NetworkError(), offline)).toBe(said);
+    expect(errorMessage(i18n, new ConnectError("down", Code.Unavailable), offline)).toBe(said);
+    expect(errorMessage(i18n, new ConnectError("", Code.ResourceExhausted), offline)).toBe(
+      i18n.t("RATE_LIMITED", { ns: "errors" }),
+    );
+  });
+
   it("says what went wrong with an upload or a file on the device", () => {
     expect(errorMessage(i18n, new TransferError(413))).toBe(
       i18n.t("uploadTooLarge", { ns: "errors" }),

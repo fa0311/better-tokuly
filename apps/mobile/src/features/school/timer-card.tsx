@@ -22,6 +22,7 @@ import { Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { currentAccount } from "#/features/session/account";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -101,9 +102,11 @@ function Idle() {
   });
   const start = useMutation({
     mutationFn: async () => {
+      const owner = currentAccount();
       await askForReminders(useStudyTimer.getState().idleSeconds);
-      return asAccount(() =>
-        studyClient().startStudySession({ mode: MODES[mode], subjectId, memo }),
+      return asAccount(
+        () => studyClient().startStudySession({ mode: MODES[mode], subjectId, memo }),
+        owner,
       );
     },
     onSuccess: (response) => {
