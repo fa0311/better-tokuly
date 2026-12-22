@@ -479,6 +479,12 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
       <div className="mt-2 rounded-card bg-surface p-1.5">
         {attendees.isPending ? (
           <Skeleton className="h-14" />
+        ) : attendees.isError ? (
+          <LoadFailed
+            error={attendees.error}
+            retry={() => void attendees.refetch()}
+            namespace={NS}
+          />
         ) : attendees.items?.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-ink-faint">{t("event.nobody")}</p>
         ) : (
