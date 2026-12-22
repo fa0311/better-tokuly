@@ -128,11 +128,11 @@ export async function makeTestVideo(
 }
 
 /** Uploads a video file as `owner` for `purpose`; returns the asset's ID (processing goes on). */
-async function uploadVideoFile(
+export async function uploadVideoFile(
   request: APIRequestContext,
   owner: Account,
   file: string,
-  purpose: "ASSET_PURPOSE_VIDEO" | "ASSET_PURPOSE_SHORT",
+  purpose: "ASSET_PURPOSE_VIDEO" | "ASSET_PURPOSE_SHORT" | "ASSET_PURPOSE_VLOG",
 ): Promise<string> {
   const bytes = fs.readFileSync(file);
   const upload = await rpc<{

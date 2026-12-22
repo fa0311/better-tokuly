@@ -1,12 +1,19 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, test } from "@playwright/test";
+import { wanted } from "../../../tools/screens/command";
+import {
+  readJson,
+  runDir,
+  type ShotRecord,
+  shotName,
+  writeJson,
+} from "../../../tools/screens/run-files";
+import type { World } from "../../../tools/screens/world";
 import { signInAs } from "../e2e/support";
 import { type Entry, isScreen, type Screen, WEB_SCREENS } from "./catalogue";
 import type { RouteFile } from "./routes";
-import { readJson, runDir, type ShotRecord, shotName, writeJson } from "./run-files";
-import { wanted } from "./select";
-import { asAccount, renewals, type World } from "./world";
+import { asAccount, renewals } from "./world";
 
 /**
  * One test per screen of the catalogue and per project (phone, desktop): opens it as its viewer in
@@ -112,7 +119,7 @@ async function settle(page: Page, signedIn: boolean, ready?: string): Promise<st
 function shoot(file: string, screen: Screen, variant: string): void {
   const route = routes.get(file);
   if (!route) return;
-  if (!wanted(only, file, screen, route.path)) return;
+  if (!wanted(only, { file, area: screen.area, path: route.path })) return;
   const id = variant ? `${file}#${variant}` : file;
   test(id, async ({ page, request }, testInfo) => {
     const started = Date.now();
@@ -205,7 +212,12 @@ function shoot(file: string, screen: Screen, variant: string): void {
 }
 
 test.describe.configure({ mode: "parallel" });
-for (const [file, entry] of Object.entries(WEB_SCREENS) as [string, Entry][]) {
-  if (!isScreen(entry)) continue;
-  for (const variant of entry.variants ?? [""]) shoot(file, entry, variant);
+if (process.env.TOKULY_SCREENS_WORLD === "1") {
+  // `--world`: the setup has made the world by now, and Playwright runs a setup only for a test.
+  test("the seeded world", () => {});
+} else {
+  for (const [file, entry] of Object.entries(WEB_SCREENS) as [string, Entry][]) {
+    if (!isScreen(entry)) continue;
+    for (const variant of entry.variants ?? [""]) shoot(file, entry, variant);
+  }
 }

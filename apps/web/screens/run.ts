@@ -7,6 +7,7 @@
 //   pnpm --filter @tokuly/web screens --dark --run <name>   # dark; into $TOKULY_DEV_HOME/screens/<name>
 //   pnpm --filter @tokuly/web screens --check               # the catalogue against the route files only
 //   pnpm --filter @tokuly/web screens --gallery <dir>       # write a run's index.html again
+//   pnpm --filter @tokuly/web screens --world --run <name>  # only the seeded world (the app's capture asks for it)
 //
 // A run directory that exists keeps its world (`--run <name> --only <area>` shoots a part again
 // into the same gallery). Other arguments go to Playwright (`--project=phone`, `--workers=2`).
@@ -14,25 +15,16 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { areasOf, options, unmatched } from "../../../tools/screens/command.ts";
+import { writeGallery } from "../../../tools/screens/gallery.ts";
+import { newRunDir } from "../../../tools/screens/run-files.ts";
+import { type Entry, isScreen, WEB_SCREENS } from "./catalogue.ts";
 import { catalogueProblems } from "./check.ts";
-import { writeGallery } from "./gallery.ts";
 import { routeFiles } from "./routes.ts";
-import { newRunDir } from "./run-files.ts";
-import { areas, unmatched } from "./select.ts";
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
-const take = (name: string): string | undefined => {
-  const index = args.indexOf(`--${name}`);
-  if (index < 0) return undefined;
-  const [, value] = args.splice(index, 2);
-  return value;
-};
-const flag = (name: string): boolean => {
-  const index = args.indexOf(`--${name}`);
-  if (index >= 0) args.splice(index, 1);
-  return index >= 0;
-};
+const { take, flag, only: takeOnly } = options(args);
 
 if (flag("check")) {
   const problems = await catalogueProblems();
@@ -52,21 +44,36 @@ if (galleryOnly) {
   process.exit(0);
 }
 
-const only: string[] = [];
-for (let value = take("only"); value; value = take("only"))
-  only.push(...value.split(",").filter(Boolean));
-const nothing = only.length ? unmatched(only, await routeFiles()) : [];
-if (nothing.length) {
-  console.error(`--only ${nothing.join(", ")}: no screen; the areas are ${areas().join(", ")}`);
-  process.exit(2);
+const only = takeOnly();
+if (only.length) {
+  const paths = new Map((await routeFiles()).map((route) => [route.file, route.path]));
+  const screens = (Object.entries(WEB_SCREENS) as [string, Entry][]).flatMap(([file, entry]) =>
+    isScreen(entry) ? [{ file, area: entry.area, path: paths.get(file) ?? "" }] : [],
+  );
+  const nothing = unmatched(only, screens);
+  if (nothing.length) {
+    console.error(
+      `--only ${nothing.join(", ")}: no screen; the areas are ${areasOf(screens).join(", ")}`,
+    );
+    process.exit(2);
+  }
 }
 const dark = flag("dark");
+const worldOnly = flag("world");
 const run = take("run");
 const dir = run && (isAbsolute(run) || existsSync(run)) ? resolve(run) : newRunDir(run);
 console.error(`screens: ${dir}`);
 const result = spawnSync(
   "pnpm",
-  ["exec", "playwright", "test", "-c", "screens.config.ts", ...args],
+  [
+    "exec",
+    "playwright",
+    "test",
+    "-c",
+    "screens.config.ts",
+    ...(worldOnly ? ["--project=phone"] : []),
+    ...args,
+  ],
   {
     cwd: web,
     stdio: "inherit",
@@ -75,9 +82,11 @@ const result = spawnSync(
       TOKULY_SCREENS_DIR: dir,
       TOKULY_SCREENS_ONLY: only.join(","),
       TOKULY_SCREENS_DARK: dark ? "1" : "",
+      TOKULY_SCREENS_WORLD: worldOnly ? "1" : "",
     },
   },
 );
+if (worldOnly) process.exit(result.status ?? 1);
 const counts = writeGallery(dir);
 console.log(
   `${join(dir, "index.html")}: ${counts.screens} screens, ${counts.shots} shots, ${counts.marked} marked with a problem`,

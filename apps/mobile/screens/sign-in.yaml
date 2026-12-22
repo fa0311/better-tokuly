@@ -1,0 +1,10 @@
+appId: app.tokuly.mobile
+name: "Screens gallery: sign in as the world's main person"
+---
+# ACCOUNT and PASSWORD come from the run's world.json (screens/run.ts).
+- openLink: tokuly://welcome
+- extendedWaitUntil:
+    visible: { id: "welcome-sign-in" }
+    timeout: 30000
+- tapOn: { id: "welcome-sign-in" }
+- runFlow: ../maestro/subflows/sign-in.yaml

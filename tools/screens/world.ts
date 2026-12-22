@@ -1,0 +1,85 @@
+/**
+ * The world the screenshot gallery photographs: made fresh for each run through the public API,
+ * as the browser tests make their state, never from data that happens to exist. One main person
+ * (`me`) with a filled profile, friends, and content in every area; the deployment's admin; and
+ * whatever the signed-out pages need (invite codes, share tokens). The app's capture reads the
+ * same world from `world.json` beside the gallery.
+ */
+export interface World {
+  createdAt: string;
+  /** Everyone signs in with this password. */
+  password: string;
+  me: Person;
+  friend: Person;
+  admin: Person;
+  friendInviteCode: string;
+  liveShareToken: string;
+  historyDate: string;
+  place: string;
+  circle: string;
+  moment: string;
+  /** The main person's vlog of today. */
+  vlog: string;
+  announcement: string;
+  moderationCase: string;
+  questBadge: string;
+  chat: { direct: string; group: string };
+  notes: {
+    withPictures: string;
+    list: string;
+    antenna: string;
+    channel: string;
+    clip: string;
+    tag: string;
+  };
+  /** A friend's story, and the main person's own with the highlight it is in. */
+  stories: { friend: string; mine: string; highlight: string };
+  community: { handle: string; inviteCode: string; thread: string; event: string };
+  plans: { plan: string; poll: string; countdown: string; anniversary: string };
+  video: {
+    channel: string;
+    channelHandle: string;
+    video: string;
+    /** The id in the video's public links (`/embed/watch/<short id>`). */
+    videoShortId: string;
+    playlist: string;
+    partyCode: string;
+  };
+  live: { stream: string; clip: string; overlayToken: string };
+  shorts: { short: string; shortId: string; tag: string; sound: string };
+  spaces: { space: string; hangout: string };
+  school: {
+    exam: string;
+    room: string;
+    subject: string;
+    term: string;
+    assignment: string;
+    examSubject: string;
+  };
+  wallet: { purchase: string; payout: string };
+  stamps: { pack: string; creator: string; draft: string };
+  emoji: { name: string; submission: string };
+  news: { article: string };
+  /** `question` is answered, `unanswered` waits in the inbox. */
+  ask: { prompt: string; question: string; unanswered: string };
+  /** Live links from the mail: opening one shows its page and changes nothing until a press. */
+  mailLinks: { verify: string; reset: string; undo: string };
+  dev: {
+    app: string;
+    clientId: string;
+    redirectUri: string;
+    bot: string;
+    webhook: string;
+    miniApp: string;
+  };
+  /** Steps that failed, with the error: their screens show what is missing. */
+  gaps: { step: string; error: string }[];
+}
+
+export interface Person {
+  userId: string;
+  handle: string;
+  displayName: string;
+  /** For signing the browser in. */
+  accessToken: string;
+}

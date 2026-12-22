@@ -14,7 +14,8 @@
     "typecheck": "node scripts/seams.js && node scripts/licenses.js && tsc --noEmit",
     "lint": "biome ci .",
     "format": "biome check --write .",
-    "test": "node scripts/seams.js && node scripts/licenses.js && jest",
+    "test": "node scripts/seams.js && node scripts/licenses.js && node screens/run.ts --check && jest",
+    "screens": "node screens/run.ts",
     "e2e": "maestro test maestro --test-output-dir maestro/screenshots",
     "licenses": "node scripts/licenses.js",
     "seams": "node scripts/seams.js"
