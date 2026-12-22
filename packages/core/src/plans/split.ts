@@ -87,8 +87,7 @@ export function expenseDraft(
 
 /** What is wrong with a draft, under `split.form.errors.<key>`; `rest` is what the exact amounts miss. */
 export type ExpenseProblem =
-  | { key: "title" | "amount" | "people" | "weights" }
-  | { key: "exact"; rest: bigint };
+  { key: "title" | "amount" | "people" | "weights" } | { key: "exact"; rest: bigint };
 
 /** A draft read as numbers: the amount, the people it is for, and each one's part. */
 export interface ReadExpense {

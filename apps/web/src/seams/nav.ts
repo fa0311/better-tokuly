@@ -16,14 +16,7 @@ import { PRIMARY_ITEMS, type PrimaryId, SUB_PAGES } from "@tokuly/core/navigatio
  * open them from.
  */
 export type PrimaryNav =
-  | "map"
-  | "chat"
-  | "notes"
-  | "watch"
-  | "search"
-  | "notifications"
-  | "deck"
-  | "me";
+  "map" | "chat" | "notes" | "watch" | "search" | "notifications" | "deck" | "me";
 
 export interface NavClaim {
   primary: PrimaryNav;

@@ -200,8 +200,7 @@ export function ProfileImages({ me }: { me: identity.Me }) {
 }
 
 type HandleCheck =
-  | { status: "unchanged" | "checking" | "available" }
-  | { status: "unavailable"; reason: string };
+  { status: "unchanged" | "checking" | "available" } | { status: "unavailable"; reason: string };
 
 /** Asks the server whether a new handle is free, a moment after typing stops. */
 function useHandleCheck(handle: string, current: string): HandleCheck {

@@ -1,7 +1,6 @@
 /** A piece of text as `<EmojiText>` draws it. */
 export type TextSegment =
-  | { kind: "text"; text: string }
-  | { kind: "emoji"; name: string; raw: string };
+  { kind: "text"; text: string } | { kind: "emoji"; name: string; raw: string };
 
 const SHORTCODE = /:([A-Za-z0-9_]{2,32}):/g;
 const WORD_CHARACTER = /[A-Za-z0-9]/;

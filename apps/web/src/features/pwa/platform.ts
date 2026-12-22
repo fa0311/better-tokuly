@@ -18,12 +18,7 @@ export { isIos, storePlatform } from "#/lib/device";
  * - `none`: no way to install from here.
  */
 export type ManualInstall =
-  | "ios-share"
-  | "ios-browser"
-  | "ios-in-app"
-  | "mac-dock"
-  | "menu"
-  | "none";
+  "ios-share" | "ios-browser" | "ios-in-app" | "mac-dock" | "menu" | "none";
 
 /** Apps that show web pages in a browser of their own, where nothing can be installed. */
 const IN_APP =

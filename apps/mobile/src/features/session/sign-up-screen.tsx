@@ -14,8 +14,7 @@ import { clientInfo } from "#/platform/device";
 import { enterAccount } from "./session";
 
 type HandleState =
-  | { status: "idle" | "checking" | "available" }
-  | { status: "unavailable"; reason: string };
+  { status: "idle" | "checking" | "available" } | { status: "unavailable"; reason: string };
 
 /** Checks handle availability a moment after typing stops. */
 function useHandleCheck(handle: string): HandleState {

@@ -1,13 +1,7 @@
 import { type common, live, shorts, toMillis, video } from "@tokuly/api";
 
 export type WorkState =
-  | "draft"
-  | "processing"
-  | "failed"
-  | "scheduled"
-  | "published"
-  | "live"
-  | "ended";
+  "draft" | "processing" | "failed" | "scheduled" | "published" | "live" | "ended";
 export type WorkFilter = "all" | "attention" | "upcoming";
 
 export interface StudioWork {

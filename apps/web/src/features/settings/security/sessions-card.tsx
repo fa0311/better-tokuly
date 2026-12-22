@@ -22,8 +22,7 @@ function PlatformIcon({ platform }: { platform: common.Platform }) {
 
 /** What to sign out: one device, or every device but this one. */
 type Target =
-  | { kind: "one"; session: identity.Session }
-  | { kind: "others"; sessions: identity.Session[] };
+  { kind: "one"; session: identity.Session } | { kind: "others"; sessions: identity.Session[] };
 
 /** Devices signed in to the account, with the current one marked; any other can be signed out. */
 export function SessionsCard() {

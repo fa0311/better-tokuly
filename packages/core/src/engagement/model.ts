@@ -241,9 +241,7 @@ function adjustEmoji(counts: EmojiCount[], reaction: ViewerReaction, delta: numb
 
 /** What the caller does with their reactions to one subject. */
 export type ReactionChange =
-  | { add: ViewerReaction }
-  | { remove: ViewerReaction }
-  | { removeAll: true };
+  { add: ViewerReaction } | { remove: ViewerReaction } | { removeAll: true };
 
 /**
  * The engagement as it will be after `change`, under the subject's rules:

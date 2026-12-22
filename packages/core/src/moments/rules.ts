@@ -8,10 +8,7 @@ import { type common, moments, toMillis } from "@tokuly/api";
  * - `posted`: today's moment is out (also when deleted since: there is no second one).
  */
 export type MomentPhase =
-  | { kind: "waiting" }
-  | { kind: "open"; leftMs: number }
-  | { kind: "late" }
-  | { kind: "posted" };
+  { kind: "waiting" } | { kind: "open"; leftMs: number } | { kind: "late" } | { kind: "posted" };
 
 export function momentPhase(
   today: Pick<moments.GetTodayResponse, "day" | "posted"> | undefined,
