@@ -11,7 +11,7 @@ import { TabSwipe, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { CountdownList } from "./countdowns/countdown-list";
 import { usePlanList, usePlanZone, usePolls } from "./data";
-import { FreeStrip } from "./free";
+import { FreeStrip } from "./free/strip";
 import { PlanCard } from "./plan-card";
 import { PollList } from "./polls/poll-list";
 

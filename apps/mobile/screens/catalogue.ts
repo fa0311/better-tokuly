@@ -272,6 +272,7 @@ export const APP_SCREENS: Record<string, Entry> = {
 
   ...area("plans", {
     "(app)/plans/index.tsx": member("_app/plans.index.tsx"),
+    "(app)/plans/free.tsx": member("_app/plans.free.tsx"),
     "(app)/plans/calendar.tsx": member("_app/plans.calendar.tsx"),
     "(app)/plans/new.tsx": member("_app/plans.new.tsx"),
     "(app)/plans/[id]/index.tsx": owner("_app/plans.$planId.tsx", {
