@@ -40,6 +40,7 @@ export default {
     unlistedListHint: "リンクを知っている人だけが見られるよ",
     followers: "フォロワー限定",
     followersHint: "フォロワーとともだちだけが見られるよ",
+    followersListHint: "フォロワーとともだちだけが見られて、チャンネルにも並ぶよ",
     friends: "ともだち限定",
     friendsHint: "あなたのともだちだけが見られるよ",
     closeFriends: "親しいともだち",

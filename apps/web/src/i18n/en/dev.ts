@@ -156,6 +156,8 @@ export default {
     launchUrlHint: "An https:// page. Only its origin may be shown in the frame",
     scopes: "Permissions",
     reviewHint: "Saving makes a draft; what is live does not change until the draft is approved.",
+    keptFromStore:
+      "Until you turn 16, and while no birthday is set, a mini app can't be submitted. You can still save your draft.",
     save: "Save",
     saved: "Saved",
     submit: "Submit for review",

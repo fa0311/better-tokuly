@@ -221,6 +221,19 @@ describe("a pack in the studio", () => {
     await screen.findByTestId("pack-submit");
   });
 
+  it("lets stamps leave a published pack under 16, and changes nothing else of it", async () => {
+    signIn([], { publicPostingLimited: true });
+    serve({ getPack: async () => ({ pack: pack({ status: PackStatus.PUBLISHED }) }) });
+    await show(<StudioPackScreen packId="neko" />);
+    expect(await screen.findByTestId("pack-edit")).toBeDisabled();
+    expect(screen.getByTestId("studio-add")).toBeDisabled();
+    expect(screen.getByTestId("pack-withdraw")).toBeEnabled();
+    await fireEvent.press(screen.getByTestId("studio-stamp-s1"));
+    await screen.findByTestId("stamp-remove");
+    for (const id of ["stamp-name", "stamp-cover", "stamp-save"])
+      expect(screen.queryByTestId(id)).toBeNull();
+  });
+
   it("saves only what was changed of its listing: the price it has stays", async () => {
     const updatePack = jest.fn(async () => ({ pack: pack({ price: 100 }) }));
     serve({ updatePack, getPack: async () => ({ pack: pack({ price: 100 }) }) });

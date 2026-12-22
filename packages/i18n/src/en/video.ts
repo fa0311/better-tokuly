@@ -40,6 +40,7 @@ export default {
     unlistedListHint: "Only people with the link can see it",
     followers: "Followers",
     followersHint: "Only your followers and friends can watch",
+    followersListHint: "Only your followers and friends can see it; listed on the channel for them",
     friends: "Friends only",
     friendsHint: "Only your friends can watch",
     closeFriends: "Close friends",

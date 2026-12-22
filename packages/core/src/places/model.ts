@@ -73,5 +73,13 @@ export const VISIBILITIES = [
   { value: common.Visibility.PUBLIC, key: "public" },
 ] as const;
 
+/**
+ * Who someone may show a place to: under 18 (`Me.minor`) a public place is stored for friends, on
+ * every save, so "everyone" is not offered. `me` unknown yet counts as a minor.
+ */
+export function placeVisibilities(me: { minor: boolean } | null | undefined) {
+  return VISIBILITIES.filter(({ key }) => key !== "public" || me?.minor === false);
+}
+
 export const visibilityKey = (visibility: common.Visibility): string =>
   VISIBILITIES.find((entry) => entry.value === visibility)?.key ?? "private";

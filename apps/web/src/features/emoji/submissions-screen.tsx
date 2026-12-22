@@ -14,6 +14,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { submissionClient } from "./api";
 import { EmojiImage } from "./emoji";
 import { StateChip } from "./parts";
@@ -44,17 +45,20 @@ export function SubmissionsScreen() {
   });
   const items = list.data?.pages.flatMap((page) => page.emojis) ?? [];
   const limits = profile.data;
+  const limited = useMe()?.publicPostingLimited;
 
   return (
     <StudioPage
       actions={
-        <Link
-          to="/emoji/new-emoji"
-          className="pressable sticker inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
-        >
-          <Plus className="size-4" />
-          {t("submit.action")}
-        </Link>
+        !limited && (
+          <Link
+            to="/emoji/new-emoji"
+            className="pressable sticker inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
+          >
+            <Plus className="size-4" />
+            {t("submit.action")}
+          </Link>
+        )
       }
     >
       {limits && (
@@ -107,9 +111,13 @@ export function SubmissionsScreen() {
           <EmptyState
             emoji="🎨"
             title={t(filter === "all" ? "submissions.empty" : "submissions.emptyFiltered")}
-            body={filter === "all" ? t("submissions.emptyBody") : undefined}
+            body={
+              filter !== "all"
+                ? undefined
+                : t(limited ? "submit.keptBody" : "submissions.emptyBody")
+            }
             action={
-              filter === "all" ? (
+              filter === "all" && !limited ? (
                 <Link
                   to="/emoji/new-emoji"
                   className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"

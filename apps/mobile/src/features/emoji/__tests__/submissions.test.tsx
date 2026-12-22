@@ -15,6 +15,11 @@ import { EditSubmissionScreen, SubmitScreen } from "../submit-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+/** Whether the person may not publish (under 16). */
+let mockLimited = false;
+jest.mock("#/features/session/store", () => ({
+  useMe: () => ({ publicPostingLimited: mockLimited }),
+}));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), dismissTo: jest.fn() },
   usePreventRemove: jest.fn(),
@@ -104,6 +109,7 @@ const show = (children: ReactNode) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockLimited = false;
   mockSize = 1000;
   mockPicked = {
     uri: "file:///neko.png",
@@ -115,6 +121,21 @@ beforeEach(() => {
 });
 
 describe("making an emoji", () => {
+  it("is not offered under 16, and says why", async () => {
+    mockLimited = true;
+    serve();
+    await show(<SubmitScreen />);
+    await screen.findByTestId("emoji-kept");
+    expect(screen.queryByTestId("emoji-send")).toBeNull();
+    await screen.unmount();
+    // Saving a declined one would submit it again; one that waits can still be changed.
+    await show(<EditSubmissionScreen emojiId="id-nope" />);
+    await screen.findByTestId("emoji-kept");
+    await screen.unmount();
+    await show(<EditSubmissionScreen emojiId="id-waits" />);
+    await screen.findByTestId("emoji-save");
+  });
+
   it("sends the picture, a tidied name and the search words", async () => {
     const sent = serve();
     await show(<SubmitScreen />);

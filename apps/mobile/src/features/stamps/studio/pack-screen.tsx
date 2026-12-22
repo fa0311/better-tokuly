@@ -187,12 +187,13 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { review } = pack;
+  // Under 16 the store takes no pack: it says so instead of offering what would be refused.
+  const kept = keptFromStore(useMe(), summary.official);
   const { status, declined, submittable, inReview, live, pendingStamps } = packState(
     pack,
     undefined,
+    kept,
   );
-  // Under 16 the store takes no pack: it says so instead of offering what would be refused.
-  const kept = keptFromStore(useMe(), summary.official);
   const submitted = toDate(review?.submittedAt);
   const failed = (error: unknown) => {
     toast.error(errorMessage(error, { namespace: NS }));
@@ -333,7 +334,11 @@ function Listing({ pack, summary, openAs }: PackProps) {
   const queryClient = useQueryClient();
   const profile = useCreatorProfile().data;
   const [editing, setEditing] = useState(false);
-  const { inReview } = packState(pack, profile ?? undefined);
+  const { editable } = packState(
+    pack,
+    profile ?? undefined,
+    keptFromStore(useMe(), summary.official),
+  );
   const save = async (_: PackListing, changes: ReturnType<typeof packChanges>) => {
     const answer = await write((account) =>
       account.api.service(stamp.StampStudioService).updatePack({ packId: summary.id, ...changes }),
@@ -382,7 +387,7 @@ function Listing({ pack, summary, openAs }: PackProps) {
           size="sm"
           variant="secondary"
           icon={<Pencil size={16} color={colors.ink} />}
-          disabled={inReview}
+          disabled={!editable}
           onPress={() => setEditing(true)}
         >
           {t("studio.pack.editListing")}
@@ -416,9 +421,10 @@ function Stamps({ pack, summary, openAs }: PackProps) {
   const queryClient = useQueryClient();
   const profile = useCreatorProfile().data;
   const [editing, setEditing] = useState<stamp.Stamp>();
-  const { inReview, live, canAdd, max, room, coverId, allPending } = packState(
+  const { inReview, live, fixed, editable, canAdd, max, room, coverId, allPending } = packState(
     pack,
     profile ?? undefined,
+    keptFromStore(useMe(), summary.official),
   );
   const reorder = useMutation({
     mutationFn: (ordered: stamp.Stamp[]) =>
@@ -444,11 +450,13 @@ function Stamps({ pack, summary, openAs }: PackProps) {
   const cell = Math.floor((width - 2 * (16 + 10) - (COLUMNS - 1) * 4) / COLUMNS);
   const hint = inReview
     ? "studio.pack.lockedInReview"
-    : live && !canAdd
-      ? "studio.pack.lockedLive"
-      : pack.stamps.length > 1
-        ? "studio.pack.stampsHint"
-        : "studio.pack.filesHint";
+    : fixed
+      ? "studio.pack.lockedKept"
+      : live && !canAdd
+        ? "studio.pack.lockedLive"
+        : pack.stamps.length > 1
+          ? "studio.pack.stampsHint"
+          : "studio.pack.filesHint";
   return (
     <View className="gap-3">
       <View className="flex-row items-baseline gap-2 px-1">
@@ -475,7 +483,7 @@ function Stamps({ pack, summary, openAs }: PackProps) {
             getKey={(item) => item.stampRef?.id ?? ""}
             columns={COLUMNS}
             gap={4}
-            disabled={inReview}
+            disabled={!editable}
             onReorder={(ordered) => reorder.mutate(ordered)}
           >
             {(item) => (
@@ -497,6 +505,7 @@ function Stamps({ pack, summary, openAs }: PackProps) {
           packId={summary.id}
           openAs={openAs}
           locked={inReview}
+          fixed={fixed}
           isCover={editing.stampRef?.id === coverId}
           allPending={allPending}
           onClose={() => setEditing(undefined)}

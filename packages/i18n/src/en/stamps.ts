@@ -272,6 +272,8 @@ export default {
       stampsHint: "Tap to edit, press and drag to reorder",
       lockedInReview: "Nothing can be changed during review. Withdraw it first to make changes",
       lockedLive: "A published pack can't take new stamps. Unpublish it first to add some",
+      lockedKept:
+        "Until you turn 16, and while no birthday is set, a published pack can't be changed. You can still take stamps out or unpublish it",
       noStamps: "No stamps yet",
       noStampsBody: 'Cut out a photo with "Make from image", or add finished files!',
       cover: "Cover",

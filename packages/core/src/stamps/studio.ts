@@ -167,15 +167,20 @@ export function nameFromFile(fileName: string): string {
   return graphemes(base).slice(0, STAMP_NAME_MAX).join("").trim();
 }
 
-/** Where a pack stands, and what its creator may do with it now. */
+/**
+ * Where a pack stands, and what its creator may do with it now. `kept`: the store takes nothing from
+ * them (`keptFromStore`), so a published pack stays as it is until they take it out.
+ */
 export function packState(
   pack: stamp.Pack,
   profile: Pick<stamp.CreatorProfile, "trusted" | "maxStampsPerPack"> | undefined,
+  kept: boolean,
 ) {
   const status = pack.summary?.status ?? stamp.PackStatus.DRAFT;
   const declined = status === stamp.PackStatus.REJECTED || status === stamp.PackStatus.REMOVED;
   const inReview = status === stamp.PackStatus.IN_REVIEW;
   const live = status === stamp.PackStatus.PUBLISHED;
+  const fixed = live && kept;
   const max = profile?.maxStampsPerPack || PACK_STAMPS_MAX;
   const waiting = pack.review?.pendingStampCount ?? 0;
   const count = pack.summary?.stampCount ?? 0;
@@ -184,9 +189,16 @@ export function packState(
     declined,
     inReview,
     live,
+    /** Published by someone the store takes nothing from: stamps can leave it, nothing else changes. */
+    fixed,
+    /** The listing, the stamps' words and their order can be changed. */
+    editable: !inReview && !fixed,
     submittable: status === stamp.PackStatus.DRAFT || declined,
     /** A published pack takes new stamps only from creators who skip review (and for official packs). */
-    canAdd: !inReview && (!live || Boolean(pack.summary?.official) || Boolean(profile?.trusted)),
+    canAdd:
+      !inReview &&
+      !fixed &&
+      (!live || Boolean(pack.summary?.official) || Boolean(profile?.trusted)),
     max,
     room: Math.max(0, max - count),
     coverId: pack.coverStampId || pack.stamps[0]?.stampRef?.id,

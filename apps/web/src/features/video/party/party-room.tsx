@@ -30,6 +30,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { partyClient, useVideo } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { useReplacedFile } from "../use-replaced-file";
@@ -158,6 +159,7 @@ export function PartyRoomView({
       toast.error(errorMessage(error, { namespace: "video" }));
     },
   });
+  const limited = useMe()?.publicPostingLimited ?? false;
   const guests = useMutation({
     mutationFn: (allowGuests: boolean) =>
       partyClient().updateParty({ partyId: party.id, allowGuests }),
@@ -183,7 +185,8 @@ export function PartyRoomView({
     );
 
   const menu: MenuAction[] = [
-    ...(isHost
+    // Under 16 a host can only turn guests off.
+    ...(isHost && (party.allowGuests || !limited)
       ? [
           {
             label: party.allowGuests ? t("party.disallowGuests") : t("party.allowGuestsAction"),

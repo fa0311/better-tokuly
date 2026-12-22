@@ -16,8 +16,9 @@ import {
   placeFormValid,
   placeQueries,
   placeRequest,
+  placeVisibilities,
   RADIUS,
-  VISIBILITIES,
+  shownVisibility,
   visibilityKey,
   withLabel,
 } from "@tokuly/core/places";
@@ -47,6 +48,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { currentPosition, DEFAULT_CENTER, type LatLng, placeClient, placeKeys } from "./api";
 import { GazetteerCredit } from "./credit";
 
@@ -131,6 +133,8 @@ function PlaceEditor({
   });
   const set = (change: Partial<Form>) => setForm((current) => ({ ...current, ...change }));
   const isFixedPrivate = fixedPrivate(form);
+  const me = useMe();
+  const visibilities = placeVisibilities(me);
 
   const area = useQuery({
     queryKey: placeKeys.reverse(form.center, i18n.language),
@@ -304,16 +308,16 @@ function PlaceEditor({
           <SelectField
             label={t("editor.visibility")}
             hint={isFixedPrivate ? t("editor.visibilityFixed") : undefined}
-            value={isFixedPrivate ? "private" : visibilityKey(form.visibility)}
+            value={isFixedPrivate ? "private" : visibilityKey(shownVisibility(form, me))}
             disabled={isFixedPrivate}
             onChange={(key) =>
               set({
                 visibility:
-                  VISIBILITIES.find((entry) => entry.key === key)?.value ??
+                  visibilities.find((entry) => entry.key === key)?.value ??
                   common.Visibility.PRIVATE,
               })
             }
-            options={VISIBILITIES.map((entry) => ({
+            options={visibilities.map((entry) => ({
               value: entry.key,
               label: t(`visibility.${entry.key}`),
               hint: t(`visibility.${entry.key}Hint`),

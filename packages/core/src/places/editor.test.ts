@@ -7,8 +7,10 @@ import {
   newPlaceForm,
   placeFormOf,
   placeRequest,
+  shownVisibility,
   withLabel,
 } from "./editor";
+import { placeVisibilities } from "./model";
 
 const here = { lat: 35.6595, lng: 139.7005 };
 const kindName = (label: geo.PlaceLabel) => `kind-${label}`;
@@ -42,6 +44,20 @@ describe("the place form", () => {
     expect(placeRequest({ ...form, label: geo.PlaceLabel.CUSTOM }).visibility).toBe(
       common.Visibility.PUBLIC,
     );
+  });
+
+  it("offers everyone from 18 only, and shows a public one from before as the friends' it is", () => {
+    const form = {
+      ...newPlaceForm({}, here, kindName),
+      visibility: common.Visibility.PUBLIC,
+    };
+    const keys = (me: { minor: boolean } | null) => placeVisibilities(me).map(({ key }) => key);
+    expect(keys({ minor: false })).toEqual(["private", "friends", "public"]);
+    expect(shownVisibility(form, { minor: false })).toBe(common.Visibility.PUBLIC);
+    for (const me of [{ minor: true }, null]) {
+      expect(keys(me)).toEqual(["private", "friends"]);
+      expect(shownVisibility(form, me)).toBe(common.Visibility.FRIENDS);
+    }
   });
 
   it("starts from an own place, or not at all without its centre", () => {

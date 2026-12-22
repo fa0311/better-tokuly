@@ -32,9 +32,12 @@ jest.mock("#/features/session/account", () => {
 beforeEach(() => {
   mockActive = true;
   mockFocused = true;
+  mockLimited = false;
 });
+/** Whether the person may not post publicly (under 16). */
+let mockLimited = false;
 jest.mock("#/features/session/store", () => ({
-  useMe: () => ({ user: { id: "me", handle: "me" } }),
+  useMe: () => ({ user: { id: "me", handle: "me" }, publicPostingLimited: mockLimited }),
 }));
 
 const asker = { id: "u-secret", handle: "secret", displayName: "ひみつの人" };
@@ -62,6 +65,7 @@ function server(questions: ask.Question[]) {
       },
       blockSender: record("blockSender"),
       askQuestion: record("askQuestion"),
+      answerQuestion: record("answerQuestion"),
       createReport: record("createReport"),
     }),
   } as never);
@@ -212,6 +216,19 @@ describe("answering", () => {
     server([question("me")]);
     await show(<AnswerScreen questionId="q1" />);
     expect(await screen.findByTestId("ask-answer-screen")).toBeTruthy();
+  });
+
+  it("is not offered to everyone under 16: it starts with friends", async () => {
+    mockLimited = true;
+    const sent = server([question("me")]);
+    await show(<AnswerScreen questionId="q1" />);
+    expect(await screen.findByTestId("ask-audience-friends")).toBeChecked();
+    expect(screen.queryByTestId("ask-audience-public")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("ask-answer-input"), "カレー！");
+    await fireEvent.press(screen.getByTestId("ask-answer-submit"));
+    await waitFor(() =>
+      expect(sent.answerQuestion?.[0]).toMatchObject({ audience: ask.AnswerAudience.FRIENDS }),
+    );
   });
 
   it("shows anyone else that there is nothing to see", async () => {

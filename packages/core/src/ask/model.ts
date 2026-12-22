@@ -35,6 +35,25 @@ export const hasEngagement = (question: ask.Question): boolean =>
   question.answer?.audience === ask.AnswerAudience.PUBLIC ||
   question.answer?.audience === ask.AnswerAudience.FRIENDS;
 
+/** Who can read an answer (`answer.audiences.<key>` in the strings), widest first. */
+export const ANSWER_AUDIENCES = [
+  { key: "public", value: ask.AnswerAudience.PUBLIC },
+  { key: "friends", value: ask.AnswerAudience.FRIENDS },
+  { key: "private", value: ask.AnswerAudience.PRIVATE },
+] as const;
+export type AnswerAudienceKey = (typeof ANSWER_AUDIENCES)[number]["key"];
+
+/**
+ * The audiences someone may choose for an answer, and the one the form starts with: under 16
+ * (`Me.publicPostingLimited`) an answer for everyone is stored for friends, on every save, so it is
+ * not offered, also for an answer that was public before.
+ */
+export function answerAudiences(publicPostingLimited: boolean, current?: ask.AnswerAudience) {
+  const offered = ANSWER_AUDIENCES.filter(({ key }) => !publicPostingLimited || key !== "public");
+  const initial = offered.find(({ value }) => value === current) ?? offered[0];
+  return { offered, initial: (initial?.key ?? "private") as AnswerAudienceKey };
+}
+
 /** The public page of a box on `origin`: what a share link and the image card point at. */
 export function boxShareUrl(handle: string, origin: string): string {
   return `${origin}/q/${handle}`;

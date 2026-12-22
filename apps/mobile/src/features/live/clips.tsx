@@ -76,9 +76,11 @@ function ClipCard({ clip }: { clip: live.Clip }) {
       <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
         {emojiText(clip.title, 14)}
       </Text>
-      <Text numberOfLines={1} className="text-xs font-bold text-ink-faint">
-        {t("clip.by", { name: nameOf({ user: clip.creator }) })}
-      </Text>
+      {clip.creator && (
+        <Text numberOfLines={1} className="text-xs font-bold text-ink-faint">
+          {t("clip.by", { name: nameOf({ user: clip.creator }) })}
+        </Text>
+      )}
     </Pressable>
   );
 }

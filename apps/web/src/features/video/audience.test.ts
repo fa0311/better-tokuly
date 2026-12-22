@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { VISIBILITIES as STREAM_VISIBILITIES } from "../live/labels";
 import { circleChoice } from "./audience";
 import { audienceNote } from "./description";
-import { VIDEO_VISIBILITIES, visibilityOption } from "./labels";
+import { playlistVisibilities, VIDEO_VISIBILITIES, visibilityOption } from "./labels";
 
 const { Visibility } = common;
 const AUDIENCES = [Visibility.FOLLOWERS, Visibility.CLOSE_FRIENDS, Visibility.CIRCLE];
@@ -68,5 +68,23 @@ describe("the social graph's audiences in the studios", () => {
       missing: true,
     });
     expect(circleChoice("gone", undefined)).toEqual({ selected: "gone", missing: false });
+  });
+});
+
+describe("the audiences of a playlist", () => {
+  const values = (limited: boolean, current?: common.Visibility) =>
+    playlistVisibilities(limited, current).map((option) => option.value);
+
+  it("follow the rule of videos: under 16 none that is open to everyone, but the one it has", () => {
+    const { FOLLOWERS, PRIVATE, PUBLIC, UNLISTED } = Visibility;
+    expect(values(false)).toEqual([PUBLIC, UNLISTED, FOLLOWERS, PRIVATE]);
+    expect(values(true)).toEqual([FOLLOWERS, PRIVATE]);
+    expect(values(true, UNLISTED)).toEqual([UNLISTED, FOLLOWERS, PRIVATE]);
+  });
+
+  it("say what they mean for a playlist, in both languages", () => {
+    for (const { key } of playlistVisibilities(false))
+      for (const strings of [jaVideo, enVideo])
+        expect((strings.visibility as Record<string, string>)[`${key}ListHint`]).toBeTruthy();
   });
 });
