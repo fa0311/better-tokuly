@@ -1,6 +1,5 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { geo, social } from "@tokuly/api";
-import { formatDistance } from "@tokuly/core/format";
 import { byDistance, distanceTo, ghostRuleFor, pinState, seeEachOther } from "@tokuly/core/map";
 import { router } from "expo-router";
 import { useMemo } from "react";
@@ -10,6 +9,7 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { placeClient } from "#/features/places/data";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
 import { friendName } from "./data";
 import { useLocations } from "./locations-store";
@@ -95,6 +95,7 @@ export function FriendCarousel({
   onPick(userId: string): void;
 }) {
   const { t } = useTranslation("map");
+  const formatDistance = useFormatDistance();
   const { colors } = useTheme();
   const own = useLocations((locations) => locations.own);
   if (Object.keys(friends).length === 0) {

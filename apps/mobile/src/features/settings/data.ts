@@ -73,32 +73,46 @@ export function useSettings() {
   });
 }
 
-/**
- * Saves run one after another: the server replaces a settings group as a
- * whole, so two overlapping requests could otherwise land in the wrong order
- * and undo each other.
- */
+type Group = "privacy" | "appearance";
+type GroupValue<G extends Group> = G extends "privacy"
+  ? identity.PrivacySettings
+  : identity.AppearanceSettings;
+
+/** Saves run one after another, so that each starts from what the one before it stored. */
 let saving: Promise<void> = Promise.resolve();
 let unsaved = 0;
 
 /**
- * Changes fields of the privacy settings. The screen shows the new value at
- * once; if the server refuses it, the screen reads what the server has and
- * says why. The save speaks as the account that made the change, even when
- * it waits behind another one past a switch (`query` is that account's cache);
- * once that account is no longer the active one, its answer is not shown.
+ * Changes fields of one settings group. The screen shows the new value at once; if the server
+ * refuses it, the old one is back and the reason is said. The server replaces a group as
+ * a whole, and what is on screen may be old (kept from the last start, changed since on the
+ * web): the fields that did not change are therefore read from the server right before the save.
+ * The save speaks as the account that made the change, even when it waits behind another one
+ * past a switch (`query` is that account's cache); once that account is no longer the active
+ * one, its answer is not shown.
  */
-export function changePrivacy(query: QueryClient, patch: Partial<identity.PrivacySettings>): void {
+export function changeSettings<G extends Group>(
+  query: QueryClient,
+  group: G,
+  patch: Partial<GroupValue<G>>,
+): void {
   const account = currentAccount();
+  // A read on its way began before this change and would put the old value back on screen.
+  void query.cancelQueries({ queryKey: settingsKeys.settings });
   const current = query.getQueryData<identity.Settings>(settingsKeys.settings);
-  if (!account || !current?.privacy) return;
-  const privacy = create(identity.PrivacySettingsSchema, { ...current.privacy, ...patch });
-  query.setQueryData<identity.Settings>(settingsKeys.settings, { ...current, privacy });
+  const before = current?.[group] as GroupValue<G> | undefined;
+  if (!account || !current || !before) return;
+  query.setQueryData<identity.Settings>(settingsKeys.settings, {
+    ...current,
+    [group]: { ...before, ...patch },
+  });
 
   unsaved += 1;
   saving = saving.then(async () => {
     try {
-      const response = await accountService(account.api).updateSettings({ privacy });
+      const service = accountService(account.api);
+      const stored = (await service.getSettings({})).settings?.[group];
+      const response = await service.updateSettings({ [group]: { ...stored, ...patch } });
       unsaved -= 1;
       // While later changes are still queued the screen is ahead of this response.
       if (unsaved === 0 && response.settings && isActive(account))
@@ -107,15 +121,26 @@ export function changePrivacy(query: QueryClient, patch: Partial<identity.Privac
       unsaved -= 1;
       if (!isActive(account)) return;
       toast.error(errorMessage(error, { namespace: "settings" }));
+      // Back to what was there, unless changed again since: without a connection the re-read
+      // below fails too, and the screen must not go on showing what was never saved.
+      query.setQueryData<identity.Settings>(settingsKeys.settings, (shown) => {
+        const now = shown?.[group] as GroupValue<G> | undefined;
+        if (!shown || !now) return shown;
+        const undone = { ...now };
+        for (const field of Object.keys(patch) as (keyof GroupValue<G>)[])
+          if (now[field] === patch[field]) undone[field] = before[field];
+        return { ...shown, [group]: undone };
+      });
       await query.invalidateQueries({ queryKey: settingsKeys.settings });
     }
   });
 }
 
-/** `changePrivacy` bound to the account's query client. */
-export function useChangePrivacy() {
+/** `changeSettings` bound to the account's query client. */
+export function useChangeSettings() {
   const query = useQueryClient();
-  return (patch: Partial<identity.PrivacySettings>) => changePrivacy(query, patch);
+  return <G extends Group>(group: G, patch: Partial<GroupValue<G>>) =>
+    changeSettings(query, group, patch);
 }
 
 /**

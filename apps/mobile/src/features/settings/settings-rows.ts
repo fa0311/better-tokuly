@@ -5,6 +5,7 @@ import {
   BookOpen,
   FileText,
   LockKeyhole,
+  Paintbrush,
   Scale,
   ShieldCheck,
   ShieldHalf,
@@ -50,6 +51,15 @@ export default [
     label: () => i18n.t("settings:sections.security.title"),
     hint: () => i18n.t("settings:sections.security.hint"),
     onPress: () => router.push("/settings/security"),
+  },
+  {
+    id: "appearance",
+    group: "appearance",
+    order: 10,
+    icon: Paintbrush,
+    label: () => i18n.t("settings:sections.appearance.title"),
+    hint: () => i18n.t("mobile:appearance.hint"),
+    onPress: () => router.push("/settings/appearance"),
   },
   // The operator's documents, as the web's settings end with them: their pages open in the in-app browser.
   {

@@ -1,4 +1,3 @@
-import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
 import { useRef } from "react";
 import { Text, View } from "react-native";
@@ -6,6 +5,7 @@ import Swipeable, {
   type SwipeableMethods,
   SwipeDirection,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
+import { useHaptics } from "#/features/settings/preferences";
 import { type ColorName, useTheme } from "#/lib/theme";
 
 export interface SwipeAction {
@@ -45,11 +45,12 @@ export function SwipeableRow({
   testID?: string;
 }) {
   const row = useRef<SwipeableMethods>(null);
+  const vibrate = useHaptics();
   const actions = [left, right].filter((action): action is SwipeAction => action !== undefined);
   const run = (action: SwipeAction | undefined) => {
     row.current?.close();
     if (!action) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    vibrate("light");
     action.onPress();
   };
   return (
