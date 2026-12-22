@@ -24,5 +24,6 @@ export default [
   { name: "notes/lists/index" },
   { name: "notes/lists/[id]", options: () => ({ title: i18n.t("notelists:lists.title") }) },
   { name: "notes/antenna/[id]", options: () => ({ title: i18n.t("notelists:antennas.title") }) },
+  { name: "settings/notes", options: () => ({ title: i18n.t("notes:mutes.title") }) },
   { name: "notes/user/[id]", options: () => ({ title: i18n.t("notes:profile.title") }) },
 ] satisfies ScreenEntry[];

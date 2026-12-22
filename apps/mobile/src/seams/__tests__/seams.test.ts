@@ -63,6 +63,8 @@ describe("the features on the seams", () => {
       ["about", "privacy-policy"],
       ["about", "rules"],
       ["about", "licenses"],
+      ["privacy", "notes-mutes"],
+      ["appearance", "reactions"],
     ]);
     // Every group has a row, natively or on the web.
     expect(new Set(SETTINGS_ROWS.map((row) => row.group))).toEqual(
@@ -209,9 +211,11 @@ describe("the features on the seams", () => {
       "settings/import",
       "settings/index",
       "settings/muted-users",
+      "settings/notes",
       "settings/notifications",
       "settings/privacy",
       "settings/profile",
+      "settings/reactions",
       "settings/security",
       "settings/server",
       "settings/totp",

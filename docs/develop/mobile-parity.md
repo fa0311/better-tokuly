@@ -39,8 +39,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/follows` | — | missing |
 | `/settings/import` | `settings/import` | same |
 | `/settings/licenses` | `licenses` | same |
-| `/settings/notes` | — | missing |
-| `/settings/reactions` | — | missing |
+| `/settings/notes` | `settings/notes` | same |
+| `/settings/reactions` | `settings/reactions` | same |
 | `/notifications/settings` | `settings/notifications` | same |
 | `/quest/settings` | — | missing |
 | `/me` | the profile tab with the hub under it (the same sections and entries) | same |
@@ -88,8 +88,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/clips` | `notes/clips/index` | partial |
 | `/notes/clips/$clipId` | `notes/clips/[id]` | partial |
 | `/notes/tags/$tag`, `/tag/$tag` | `notes/tag/[tag]` | partial |
-| `/settings/notes` (mutes) | web screen | missing |
-| `/settings/reactions` | — | missing |
+| `/settings/notes` (mutes) | `settings/notes`, from the timeline's menu too | same |
+| `/settings/reactions` | `settings/reactions` | same |
 | `/bookmarks` | `bookmarks` (保存: collections with make, rename, delete and filing; リアクション: take back), from the notes menu | same |
 | `/announcements`, `/announcements/$announcementId` | `announcements/index` (categories, pinned first, paging), `announcements/[announcementId]` (the Markdown body), from the news header | same |
 | `/fediverse/$address` | `fediverse/[address]` | same |

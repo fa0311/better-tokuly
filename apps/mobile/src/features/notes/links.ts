@@ -3,11 +3,12 @@ import type { LinkTarget } from "#/seams/links";
 
 /**
  * The server's notes paths: what the phone has opens here; the rest of
- * `/notes` (editing antennas, mutes) stays the web's,
+ * `/notes` (editing antennas) stays the web's,
  * signed in, in the web view.
  */
 export default [
   { path: /^\/notes$/, screen: () => "/notes" },
+  { path: /^\/settings\/notes$/, screen: () => "/settings/notes" },
   { path: /^\/activity\/?$/, screen: () => "/activity" },
   // The recap of this month, or of the period in its query (`?p=2026-10`)…
   { path: /^\/recap\/?$/, screen: () => "/recap" },
