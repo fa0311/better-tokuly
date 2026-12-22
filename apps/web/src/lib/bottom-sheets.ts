@@ -1,4 +1,4 @@
-import { type RefCallback, type RefObject, useCallback, useSyncExternalStore } from "react";
+import { type Ref, type RefCallback, useCallback, useSyncExternalStore } from "react";
 
 /**
  * The sheets standing on the bottom of the screen right now (a `Dialog` on a
@@ -58,20 +58,30 @@ function standsOnBottom(sheet: HTMLElement): () => void {
  * The ref of a sheet on the bottom of the screen: it counts for as long as it
  * is mounted. `ref`, when given, is kept pointing at it too.
  */
-export function useStandsOnBottom<T extends HTMLElement>(
-  ref?: RefObject<T | null>,
-): RefCallback<T> {
+export function useStandsOnBottom<T extends HTMLElement>(ref?: Ref<T>): RefCallback<T> {
   return useCallback(
     (sheet: T) => {
-      if (ref) ref.current = sheet;
+      const unset = setRef(ref, sheet);
       const release = standsOnBottom(sheet);
       return () => {
-        if (ref) ref.current = null;
+        unset();
         release();
       };
     },
     [ref],
   );
+}
+
+/** Points `ref` (an object or a callback) at `element`; returns what lets it go again. */
+export function setRef<T>(ref: Ref<T> | undefined, element: T): () => void {
+  if (typeof ref === "function") {
+    const cleanup = ref(element);
+    return typeof cleanup === "function" ? cleanup : () => ref(null);
+  }
+  if (ref) ref.current = element;
+  return () => {
+    if (ref) ref.current = null;
+  };
 }
 
 /** How far up from the bottom edge the open sheets reach, in pixels (0 with none open). */

@@ -20,7 +20,7 @@ import {
 import { Popover } from "#/components/ui/popover";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
-import { useWideScreen } from "#/lib/media-query";
+import { useWideWhileOpen } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 import { useDeck, useRecentEmoji } from "./api";
 import { useCatalog } from "./catalog";
@@ -108,7 +108,8 @@ export function EmojiPicker({
 }) {
   const { t } = useTranslation("emoji");
   const [open, setOpenState] = useState(startsOpen);
-  const wide = useWideScreen();
+  // As the popover it opens in: a panel on wide screens, a sheet on phones.
+  const wide = useWideWhileOpen(open);
   const setOpen = (next: boolean) => {
     setOpenState(next);
     onOpenChange?.(next);

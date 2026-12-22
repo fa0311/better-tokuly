@@ -4,9 +4,10 @@ import type {
   KeyboardEventHandler,
   ReactElement,
   ReactNode,
+  Ref,
   RefObject,
 } from "react";
-import { useStandsOnBottom } from "#/lib/bottom-sheets";
+import { setRef, useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { useBackToClose } from "#/lib/overlay-history";
 
@@ -55,8 +56,8 @@ export interface SheetProps {
   container?: HTMLElement | RefObject<HTMLElement | null> | null;
   /** The layer the sheet moves in (default: the whole screen, above the page). */
   viewportClassName?: string;
-  /** Kept pointing at the sheet's element. */
-  popupRef?: RefObject<HTMLDivElement | null>;
+  /** Kept pointing at the sheet's element (an object or a callback ref). */
+  popupRef?: Ref<HTMLDivElement>;
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
   "aria-label"?: string;
   /** Data attributes go onto the sheet's element. */
@@ -90,11 +91,7 @@ export function Sheet({
   ...rest
 }: SheetProps) {
   const standing = useStandsOnBottom(popupRef);
-  const sheet = fullScreen
-    ? (element: HTMLDivElement | null) => {
-        if (popupRef) popupRef.current = element;
-      }
-    : standing;
+  const sheet = fullScreen ? (element: HTMLDivElement) => setRef(popupRef, element) : standing;
   useBackToClose(open, () => onOpenChange(false, "back"), { dismissible });
   const snapProps =
     snapPoints === undefined

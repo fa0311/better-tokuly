@@ -2,7 +2,7 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "#/lib/cn";
-import { useWideScreen } from "#/lib/media-query";
+import { useWideWhileOpen } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "./sheet";
@@ -34,10 +34,11 @@ const footerClass = "flex justify-end gap-2 px-6 pb-6 pb-safe";
 
 /**
  * A modal. On phones it is a `Sheet` from the bottom (dragging it down closes it); on wider screens a
- * centred card. Outside taps, Escape, back and the close control close it.
+ * centred card, in the form it opened in until it closes (`useWideWhileOpen`). Outside taps,
+ * Escape, back and the close control close it.
  */
 export function Dialog(props: DialogProps) {
-  return useWideScreen() ? <CentredDialog {...props} /> : <DialogSheet {...props} />;
+  return useWideWhileOpen(props.open) ? <CentredDialog {...props} /> : <DialogSheet {...props} />;
 }
 
 function DialogSheet({
@@ -152,8 +153,8 @@ export interface ModalProps {
 }
 
 /**
- * A modal laid out by its content (a search palette): a `Sheet` on phones, a card on wide screens,
- * without the header and padding of `Dialog`. Closes like every overlay; its close control is
+ * A modal laid out by its content (a search palette): a `Sheet` on phones, a card on wide screens
+ * (kept in the form it opened in until it closes), without the header and padding of `Dialog`. Closes like every overlay; its close control is
  * `onOpenChange(false)`.
  */
 export function Modal({
@@ -166,7 +167,7 @@ export function Modal({
   initialFocus,
   "data-testid": testId,
 }: ModalProps) {
-  const wide = useWideScreen();
+  const wide = useWideWhileOpen(open);
   useBackToClose(open && wide, () => onOpenChange(false));
   if (!wide) {
     return (

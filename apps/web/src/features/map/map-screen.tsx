@@ -57,6 +57,7 @@ import {
   useNow,
 } from "./data";
 import { EffectsLayer } from "./effects-layer";
+import { MapFrame } from "./frame";
 import { FriendListPanel } from "./friend-list";
 import { FriendSheet } from "./friend-sheet";
 import { GatheringSheet } from "./gathering-sheet";
@@ -147,25 +148,28 @@ export function MapScreen({ focusUserId }: { focusUserId?: string }) {
   useGhostExpiryRefetch();
   useShakeToBump();
   const [view] = useState(loadSavedView);
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
 
   return (
-    <div data-map-frame className="absolute inset-0 overflow-hidden">
-      <MapView initialCenter={view.center} initialZoom={view.zoom}>
-        <Camera centerOnFirstFix={!view.remembered} />
-        <RememberView />
-        <Suspense>
-          <MomentsOnMap />
-        </Suspense>
-        <FriendLayer />
-        <TripLayer />
-        <OwnMarker />
-        <TopChrome />
-        <MapButtons />
-        <BottomChrome />
-        <PanelHost />
-        <EffectsLayer />
-        {focusUserId && <FocusFriend userId={focusUserId} />}
-      </MapView>
+    <div ref={setFrame} data-map-frame className="absolute inset-0 overflow-hidden">
+      <MapFrame value={frame}>
+        <MapView initialCenter={view.center} initialZoom={view.zoom}>
+          <Camera centerOnFirstFix={!view.remembered} />
+          <RememberView />
+          <Suspense>
+            <MomentsOnMap />
+          </Suspense>
+          <FriendLayer />
+          <TripLayer />
+          <OwnMarker />
+          <TopChrome />
+          <MapButtons />
+          <BottomChrome />
+          <PanelHost />
+          <EffectsLayer />
+          {focusUserId && <FocusFriend userId={focusUserId} />}
+        </MapView>
+      </MapFrame>
     </div>
   );
 }

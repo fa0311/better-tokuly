@@ -62,6 +62,38 @@ test("a dialog closes every way, and back never leaves the page under it", async
   await expect(page).toHaveURL(/\/settings$/);
 });
 
+test("an open dialog keeps its form and what was typed across the phone width, and the next one takes the new form", async ({
+  page,
+  me: _,
+}) => {
+  const grabber = (dialog: Locator) => dialog.locator("[data-sheet-grabber]");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings/account");
+  const dialog = await openTimeZoneDialog(page);
+  await expect(grabber(dialog)).toBeVisible();
+  const search = dialog.getByRole("textbox", { name: /都市名でさがす/ });
+  await search.fill("Tok");
+  const element = await search.elementHandle();
+
+  // Turned to a wide screen and back while open: the same sheet, the same field, the same text.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(dialog).toBeVisible();
+  await expect(grabber(dialog)).toBeVisible();
+  expect(await element?.evaluate((input) => input.isConnected)).toBe(true);
+  await expect(search).toHaveValue("Tok");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(search).toHaveValue("Tok");
+  expect(await element?.evaluate((input) => input.isConnected)).toBe(true);
+
+  // Closed and opened again on a wide screen: a centred dialog.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openTimeZoneDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(grabber(dialog)).toHaveCount(0);
+});
+
 test("a reload closes the dialog that was open, and one back press then leaves the page", async ({
   page,
   me: _,
