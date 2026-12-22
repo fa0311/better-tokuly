@@ -670,3 +670,46 @@ async fn a_community_listed_while_it_is_handed_over_is_not_given_to_someone_unde
     assert_eq!(reason, "NEW_OWNER_NOT_ALLOWED");
     assert_eq!(ctx.get(None, &community.id).await.unwrap().owner.id, owner.id.to_string());
 }
+
+#[tokio::test]
+async fn an_edit_that_overlaps_a_hand_over_to_someone_under_sixteen_does_not_list_the_community() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.hidden(&owner).await;
+    let young = ctx.app.user("Young").await;
+    ctx.add(&owner, &community, &young).await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // The hand-over holds the row while the edit, which still read the
+    // previous owner and settled "public" for them, waits for it.
+    let mut hand_over = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("UPDATE communities SET owner_id = $2 WHERE id = $1::uuid")
+        .bind(&community.id)
+        .bind(young.id)
+        .execute(&mut *hand_over)
+        .await
+        .unwrap();
+    let update = UpdateCommunityRequest {
+        community_id: community.id.clone(),
+        name: Some("新しい名前".into()),
+        visibility: Some(CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC.into()),
+        ..Default::default()
+    };
+    let (updated, ()) =
+        tokio::join!(ctx.call::<_, UpdateCommunityResponse>(SVC, "UpdateCommunity", Some(&owner), &update), async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            hand_over.commit().await.unwrap();
+        });
+    let updated = updated.unwrap().community.as_option().unwrap().clone();
+    assert_eq!(updated.owner.id, young.id.to_string());
+    assert_eq!(updated.visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN);
+    assert_eq!(updated.name, "新しい名前", "the rest of the edit is saved");
+    assert!(ctx.search_changes("community", &community.id).await.last().unwrap()["doc"].is_null());
+    // The log tells what changed, not what was asked.
+    let log = ctx.moderation_log(&owner, &community).await;
+    let entry = log.iter().find(|entry| entry.action == ModerationAction::MODERATION_ACTION_COMMUNITY_UPDATED).unwrap();
+    assert_eq!(entry.details["changed"], "name");
+}

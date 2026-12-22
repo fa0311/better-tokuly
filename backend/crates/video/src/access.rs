@@ -212,6 +212,13 @@ pub async fn settled_visibility(core: &Core, owner_id: Uuid, visibility: i32) ->
     Ok(visibility)
 }
 
+/// Whether a FRIENDS video of `owner_id` may get `allow_link` when they ask
+/// for it: that opens it to everyone who has the link, so it follows the
+/// rule of [`settled_visibility`]. Under 16 it stays with the friends.
+pub async fn settled_link(core: &Core, owner_id: Uuid, allow_link: bool) -> AppResult<bool> {
+    Ok(allow_link && tokuly_social::reach::may_post_publicly(core, owner_id).await?)
+}
+
 /// The circle stored with an audience a creator chose: for
 /// VISIBILITY_CIRCLE one of the owner's circles (`CIRCLE_REQUIRED` without
 /// one, `CIRCLE_NOT_FOUND` for anyone else's), nothing for the others.

@@ -402,6 +402,10 @@ impl Community {
         .await
         .map_err(handle_taken)?
         .ok_or_else(crate::access::community_not_found)?;
+        if updated.owner_id != current.owner_id {
+            // Not applied (above), so the log does not tell it.
+            changes.retain(|field| *field != "visibility");
+        }
         if let Some((new_id, _)) = &icon {
             if let Some(old) = current.icon_asset_id {
                 assets::detach(&mut *tx, old, &icon_holder(current.id)).await?;

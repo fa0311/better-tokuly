@@ -137,7 +137,12 @@ impl VideoService for Video {
             let category = req.category.map(validate::category).transpose()?;
             let game = req.game.as_deref().map(validate::game).transpose()?;
             let visibility = req.visibility.map(explicit_visibility).transpose()?;
-            let audience = requested_audience(core, &video, visibility, &req.circle_id, req.allow_link).await?;
+            // As with the visibility, only a change is settled for the owner's age.
+            let allow_link = match req.allow_link {
+                Some(true) if !video.allow_link => Some(access::settled_link(core, video.owner_id, true).await?),
+                asked => asked,
+            };
+            let audience = requested_audience(core, &video, visibility, &req.circle_id, allow_link).await?;
             // As settled for the owner's age (under 16: never public).
             let visibility = visibility.and(audience.as_ref().map(|(visibility, _, _)| *visibility));
             let circle_id = audience.as_ref().map(|(_, circle_id, _)| *circle_id);
@@ -180,7 +185,7 @@ impl VideoService for Video {
             .bind(req.age_restricted)
             .bind(req.comments_enabled)
             .bind(req.notify_subscribers)
-            .bind(req.allow_link)
+            .bind(allow_link)
             .bind(visibility.is_some())
             .bind(circle_id.flatten())
             .execute(&mut *tx)
