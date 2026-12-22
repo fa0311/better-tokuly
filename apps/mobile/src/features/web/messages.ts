@@ -13,9 +13,7 @@
  * not true costs one press (`WebScreen` leaves on the next).
  */
 export type WebMessage =
-  | { type: "ready" }
-  | { type: "title"; title: string }
-  | { type: "back"; inPage: boolean };
+  { type: "ready" } | { type: "title"; title: string } | { type: "back"; inPage: boolean };
 
 /** The longest title the header takes; a page's name is far shorter. */
 const TITLE_LENGTH = 60;

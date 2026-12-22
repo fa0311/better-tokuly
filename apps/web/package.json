@@ -106,7 +106,7 @@
     "@vitejs/plugin-react": "catalog:",
     "babel-plugin-react-compiler": "catalog:",
     "fake-indexeddb": "6.2.9",
-    "jsdom": "^31.2.0",
+    "jsdom": "^31.3.0",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

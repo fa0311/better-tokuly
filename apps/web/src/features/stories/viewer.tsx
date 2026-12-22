@@ -53,12 +53,7 @@ function motionOff(): boolean {
 }
 
 type OpenSheet =
-  | "viewers"
-  | "delete"
-  | "report"
-  | "highlight"
-  | "editHighlight"
-  | "deleteHighlight";
+  "viewers" | "delete" | "report" | "highlight" | "editHighlight" | "deleteHighlight";
 
 /**
  * Stories full screen: a tap on the right goes on, a tap on the left goes

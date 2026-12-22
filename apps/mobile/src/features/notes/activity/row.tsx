@@ -97,8 +97,7 @@ export function ActivityRow({
 
 /** A row of a log drawn by day: the day's label, or an entry of it. */
 export type ActivityListRow =
-  | { key: string; day: Date | undefined }
-  | { key: string; activity: feed.Activity };
+  { key: string; day: Date | undefined } | { key: string; activity: feed.Activity };
 
 /** A newest-first log as the rows of a list: each day's label, then its entries. */
 export function activityRows(activities: readonly feed.Activity[]): ActivityListRow[] {

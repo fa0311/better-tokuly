@@ -13,9 +13,7 @@ export interface DeviceCode {
 }
 
 export type DeviceLoginResult =
-  | { kind: "approved"; auth: identity.AuthResponse }
-  | { kind: "denied" }
-  | { kind: "expired" };
+  { kind: "approved"; auth: identity.AuthResponse } | { kind: "denied" } | { kind: "expired" };
 
 export interface DeviceLoginOptions {
   auth: Pick<Client<typeof identity.AuthService>, "startDeviceLogin" | "pollDeviceLogin">;

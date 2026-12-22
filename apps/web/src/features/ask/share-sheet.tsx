@@ -16,8 +16,7 @@ import { answerShareUrl, boxShareUrl } from "./model";
 
 /** What a share sheet shows: everything of a card except the QR choice, which the sheet offers itself. */
 export type ShareCard =
-  | Omit<Extract<Card, { kind: "box" }>, "withQr">
-  | Extract<Card, { kind: "answer" }>;
+  Omit<Extract<Card, { kind: "box" }>, "withQr"> | Extract<Card, { kind: "answer" }>;
 
 /**
  * The share sheet of a question box or of one answer: the link, and an image

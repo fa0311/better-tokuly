@@ -11,13 +11,7 @@ export interface Audience {
 }
 
 export type AudienceKey =
-  | "public"
-  | "followers"
-  | "friends"
-  | "closeFriends"
-  | "circle"
-  | "direct"
-  | "private";
+  "public" | "followers" | "friends" | "closeFriends" | "circle" | "direct" | "private";
 
 export interface AudienceOption {
   key: AudienceKey;

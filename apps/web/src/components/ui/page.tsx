@@ -17,9 +17,7 @@ import { useTranslation } from "#/lib/use-translation";
  * by a document load where the page has headers of its own (`reloadDocument`).
  */
 export type BackTarget =
-  | string
-  | { fallback: string }
-  | { to: string; search?: object; reloadDocument?: boolean };
+  string | { fallback: string } | { to: string; search?: object; reloadDocument?: boolean };
 
 /**
  * Where "back" goes by default, from the route being shown: every page below

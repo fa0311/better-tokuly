@@ -42,9 +42,7 @@ export function useEmbedded(): boolean {
  *   pages the router changes without a load.
  */
 export type EmbeddedMessage =
-  | { type: "ready" }
-  | { type: "title"; title: string }
-  | { type: "back"; inPage: boolean };
+  { type: "ready" } | { type: "title"; title: string } | { type: "back"; inPage: boolean };
 
 /** Tells the app; nothing happens in a browser. */
 export function tellApp(message: EmbeddedMessage): void {

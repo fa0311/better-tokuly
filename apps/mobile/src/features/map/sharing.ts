@@ -209,13 +209,7 @@ async function stopBackground(): Promise<void> {
 
 /** Whether this device is sharing right now, and if not, why. */
 export type SharingState =
-  | "loading"
-  | "needsConsent"
-  | "stopped"
-  | "servicesOff"
-  | "blocked"
-  | "starting"
-  | "sharing";
+  "loading" | "needsConsent" | "stopped" | "servicesOff" | "blocked" | "starting" | "sharing";
 
 export function useSharingState(): SharingState {
   const { loaded, choice, access } = useSharing();

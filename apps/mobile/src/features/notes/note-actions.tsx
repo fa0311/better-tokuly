@@ -208,14 +208,7 @@ function ReactionSheet({ noteId, onClose }: { noteId: string; onClose(): void })
 }
 
 type MenuSheet =
-  | "clip"
-  | "edit"
-  | "history"
-  | "likers"
-  | "renoters"
-  | "visibility"
-  | "stats"
-  | "report";
+  "clip" | "edit" | "history" | "likers" | "renoters" | "visibility" | "stats" | "report";
 
 /**
  * The note's menu, as the web's `NoteMenu`: copy its link, see who liked
