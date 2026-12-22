@@ -1,13 +1,18 @@
+import { errorReason } from "@tokuly/api";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Animated, Easing, Pressable, Text, View } from "react-native";
+import { Animated, Easing, Text, View } from "react-native";
 import { toast } from "#/components/toast";
+import { recordEmojiUse } from "#/features/emoji/data";
+import { useEmojiText } from "#/features/emoji/emoji-text";
+import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { errorMessage } from "#/lib/errors";
 import { spaceClient } from "./data";
 import { emitBurst, newBurstNonce, onBurst } from "./reactions";
 
 /** The emoji a tap away in a room. */
-export const QUICK_EMOJI = ["👏", "😂", "❤️", "🔥", "😮", "🎉"];
+/** A room takes any emoji, custom ones too (`:name:`). */
+export const ROOM_EMOJI = {} as const;
 
 /** At most this many float at once; the oldest give way. */
 const MAX_FLOATING = 12;
@@ -22,6 +27,7 @@ interface Floating {
 /** One emoji rising and fading out. */
 function Rising({ emoji, lane, onDone }: { emoji: string; lane: number; onDone(): void }) {
   const progress = useRef(new Animated.Value(0)).current;
+  const emojiText = useEmojiText();
   // Started once: a new `onDone` from the next render must not start it over.
   const done = useRef(onDone);
   done.current = onDone;
@@ -34,20 +40,20 @@ function Rising({ emoji, lane, onDone }: { emoji: string; lane: number; onDone()
     }).start(() => done.current());
   }, [progress]);
   return (
-    <Animated.Text
+    <Animated.View
       style={{
         position: "absolute",
         bottom: 0,
         right: `${8 + lane * 30}%`,
-        fontSize: 32,
         opacity: progress.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] }),
         transform: [
           { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, -260] }) },
         ],
       }}
     >
-      {emoji}
-    </Animated.Text>
+      {/* A custom emoji is drawn as its picture. */}
+      <Text style={{ fontSize: 32 }}>{emojiText(emoji, 32)}</Text>
+    </Animated.View>
   );
 }
 
@@ -81,30 +87,41 @@ export function BurstLayer({ spaceId }: { spaceId: string }) {
   );
 }
 
-/** The row of emoji to send; the person's own burst rises at once. */
-export function EmojiRow({ spaceId, onSent }: { spaceId: string; onSent?(): void }) {
+/** Sends an emoji into the room; the person's own burst rises at once, the others get it over realtime. */
+export function sendBurst(spaceId: string, emoji: string): void {
+  emitBurst({ spaceId, emoji });
+  spaceClient()
+    .sendReaction({ spaceId, emoji, nonce: newBurstNonce() })
+    .catch((error: unknown) => {
+      // Sent faster than the room takes them: the burst simply does not travel.
+      if (errorReason(error) !== "RATE_LIMITED")
+        toast.error(errorMessage(error, { namespace: "spaces" }));
+    });
+}
+
+/** The row of emoji to send (the app's reaction row: the person's deck), and `onMore` for any other. */
+export function EmojiRow({
+  spaceId,
+  onSent,
+  onMore,
+}: {
+  spaceId: string;
+  onSent?(): void;
+  onMore(): void;
+}) {
   const { t } = useTranslation("spaces");
-  const send = (emoji: string) => {
-    emitBurst({ spaceId, emoji });
-    onSent?.();
-    spaceClient()
-      .sendReaction({ spaceId, emoji, nonce: newBurstNonce() })
-      .catch((error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" })));
-  };
   return (
-    <View testID="spaces-emoji-row" className="flex-row justify-between px-2 pb-2">
-      {QUICK_EMOJI.map((emoji) => (
-        <Pressable
-          key={emoji}
-          testID={`spaces-emoji-${emoji}`}
-          accessibilityRole="button"
-          accessibilityLabel={t("room.react", { emoji })}
-          onPress={() => send(emoji)}
-          className="size-12 items-center justify-center rounded-full bg-surface-2 active:opacity-70"
-        >
-          <Text className="text-2xl">{emoji}</Text>
-        </Pressable>
-      ))}
+    <View testID="spaces-emoji-row">
+      <QuickReactions
+        offer={ROOM_EMOJI}
+        label={(emoji) => t("room.react", { emoji })}
+        onPick={(emoji) => {
+          recordEmojiUse([emoji]);
+          sendBurst(spaceId, emoji);
+          onSent?.();
+        }}
+        onMore={onMore}
+      />
     </View>
   );
 }

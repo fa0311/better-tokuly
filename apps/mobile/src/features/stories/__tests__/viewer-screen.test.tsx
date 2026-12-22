@@ -4,6 +4,7 @@ import { create, notes } from "@tokuly/api";
 import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { forgetEmojiUses } from "#/features/emoji/data";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -77,6 +78,9 @@ function setUp() {
   return queryClient;
 }
 
+// A pick is reported as used a moment later: not after the test.
+afterEach(forgetEmojiUses);
+
 describe("StoryViewerScreen", () => {
   afterEach(() => jest.clearAllMocks());
 
@@ -118,6 +122,28 @@ describe("StoryViewerScreen", () => {
     title: `記憶${id}`,
     owner: { id: owner, displayName: "Aoi" },
     items: [{ media: { image: { url: `https://media/${id}.webp` } } }],
+  });
+
+  it("reacts with any emoji from the picker, and lights it in the row", async () => {
+    const queryClient = setUp();
+    const reactToStory = jest.fn(async () => ({}));
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        markStoryViewed,
+        reactToStory,
+        getDeck: async () => ({ items: [] }),
+        listRecentEmoji: async () => ({ items: [] }),
+      }),
+    } as never);
+    await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
+    await fireEvent.press(screen.getByTestId("react-more"));
+    await fireEvent.changeText(await screen.findByTestId("emoji-search"), "すし");
+    await fireEvent.press(await screen.findByTestId("emoji-🍣"));
+    expect(reactToStory).toHaveBeenCalledWith({ storyId: "s1", emoji: "🍣" });
+    // What the viewer gave comes first in the row, lit, to take back with a tap.
+    await waitFor(() =>
+      expect(screen.getByTestId("react-🍣").props.accessibilityState.selected).toBe(true),
+    );
   });
 
   it("offers to report someone else's story", async () => {

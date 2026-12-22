@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { realtime } from "#/lib/realtime";
 import { useAfterFirstScreen } from "#/seams/background";
 import { syncCatalog, syncCatalogAfterNow } from "./catalog";
+import { bindUseReporting } from "./data";
 
 /** Everyone may follow this topic; it announces each new version of the catalogue. */
 const CATALOG_TOPIC = "emoji:catalog";
@@ -17,6 +18,10 @@ const CATALOG_TOPIC = "emoji:catalog";
 export default function EmojiBackground() {
   const queryClient = useQueryClient();
   const firstScreenUp = useAfterFirstScreen();
+  useEffect(() => {
+    bindUseReporting(queryClient);
+    return () => bindUseReporting(undefined);
+  }, [queryClient]);
   useEffect(() => {
     if (!firstScreenUp) return;
     void syncCatalog();

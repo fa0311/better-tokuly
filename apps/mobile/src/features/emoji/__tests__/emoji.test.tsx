@@ -5,6 +5,7 @@ import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import type { ReactNode } from "react";
 import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { forgetEmojiUses } from "#/features/emoji/data";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
@@ -112,6 +113,9 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+// A pick is reported as used a moment later: not after the test.
+afterEach(forgetEmojiUses);
+
 describe("the catalogue copy", () => {
   it("is read whole once, then only its changes", async () => {
     const calls = server();
@@ -169,6 +173,9 @@ describe("EmojiPicker", () => {
     await syncCatalog();
     const onPick = jest.fn();
     await show(<EmojiPicker visible onPick={onPick} onClose={() => {}} />);
+    // Without a deck the rail opens on the first category; the others are a tap away.
+    expect(await screen.findByTestId("emoji-neko")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText("そのほか"));
     expect(await screen.findByTestId("emoji-inu")).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByTestId("emoji-search"), "ネコ");
     await waitFor(() => expect(screen.queryByTestId("emoji-inu")).not.toBeOnTheScreen());
@@ -181,8 +188,10 @@ describe("EmojiPicker", () => {
     await syncCatalog();
     const onPick = jest.fn();
     await show(<EmojiPicker visible onPick={onPick} onClose={() => {}} />);
-    // CLDR's groups follow the custom categories, in the shown language.
+    // CLDR's groups follow the custom categories on the rail, in the shown language.
+    await fireEvent.press(await screen.findByLabelText("スマイリーと感情"));
     expect(await screen.findByText("スマイリーと感情")).toBeOnTheScreen();
+    expect(screen.queryByTestId("emoji-inu")).not.toBeOnTheScreen();
     await fireEvent.changeText(screen.getByTestId("emoji-search"), "すし");
     await fireEvent.press(await screen.findByTestId("emoji-🍣"));
     expect(onPick).toHaveBeenCalledWith("🍣");

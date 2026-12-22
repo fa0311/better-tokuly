@@ -1,13 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { common, engagement, errorReason, type MessageInitShape, type notes } from "@tokuly/api";
-import {
-  type Engagement,
-  emojiReaction,
-  engagementKeys,
-  reactionFields,
-  type Subject,
-  withReactionChange,
-} from "@tokuly/core/engagement";
+import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import {
   type Audience,
   addPostedNote,
@@ -22,7 +15,7 @@ import {
 } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import { toast } from "#/components/toast";
-import { engagementClient, reactionClient } from "#/features/engagement/data";
+import { engagementClient } from "#/features/engagement/data";
 import { copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -252,38 +245,6 @@ export function useVote(): (note: notes.Note, choices: number[]) => Promise<bool
     } catch (error) {
       fail(error);
       return false;
-    }
-  };
-}
-
-/**
- * An emoji reaction to a note (the engagement rules of the subject: a new
- * one replaces the old unless the note takes several), or taking it back.
- */
-export function useReact(noteId: string): (emoji: string, on: boolean) => Promise<void> {
-  const queryClient = useQueryClient();
-  return async (emoji, on) => {
-    const subject = noteSubject(noteId);
-    const key = engagementKeys.subject(subject);
-    const reactions = reactionClient();
-    const reaction = emojiReaction(emoji);
-    await queryClient.cancelQueries({ queryKey: key, exact: true });
-    const before = queryClient.getQueryData<Engagement | null>(key);
-    if (before)
-      queryClient.setQueryData(
-        key,
-        withReactionChange(before, on ? { add: reaction } : { remove: reaction }),
-      );
-    try {
-      const response = on
-        ? await reactions.setReaction({ subject, reaction: { kind: reaction.kind, emoji } })
-        : await reactions.removeReaction({ subject, reaction: { kind: reaction.kind, emoji } });
-      queryClient.setQueryData<Engagement | null>(key, (current) =>
-        current ? { ...current, ...reactionFields(response.reactions) } : current,
-      );
-    } catch (error) {
-      queryClient.setQueryData(key, before);
-      fail(error);
     }
   };
 }

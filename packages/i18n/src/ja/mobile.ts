@@ -272,7 +272,6 @@ export default {
     sources: "見るタイムライン",
     noSources: "リストもアンテナもまだないよ。リストはここからつくれるよ！",
     clips: "クリップ",
-    react: "リアクション",
     defaultAudience: "いつもの公開範囲",
     leaveTitle: "書きかけのノート、どうする？",
     keepWriting: "書きつづける",

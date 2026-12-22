@@ -1,11 +1,67 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { create, emoji } from "@tokuly/api";
 import { emojiKeys, emojiQueries } from "@tokuly/core/emoji";
-import { currentAccount, isActive } from "#/features/session/account";
+import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { emojiClient } from "./catalog";
 
 /** Strings of this area (`@tokuly/i18n`). */
 export const NS = "emoji";
+
+/** `RecordUse` takes at most this many emoji per call. */
+const USE_BATCH = 50;
+const USE_FLUSH_MS = 1500;
+
+/** Uses waiting to be told, per account that made them. */
+const waitingUses = new Map<Account, Set<string>>();
+let useTimer: ReturnType<typeof setTimeout> | undefined;
+let useCache: QueryClient | undefined;
+
+/** Called by the feature's background component, so that a report can refresh "recently used". */
+export function bindUseReporting(queryClient: QueryClient | undefined): void {
+  useCache = queryClient;
+}
+
+/** Sends the uses waiting; with `only`, just that account's (it is leaving). */
+export async function flushUses(only?: Account): Promise<void> {
+  if (!only && useTimer) clearTimeout(useTimer);
+  if (!only) useTimer = undefined;
+  const batches = [...waitingUses].filter(([account]) => !only || account === only);
+  for (const [account] of batches) waitingUses.delete(account);
+  for (const [account, emojis] of batches) {
+    try {
+      for (let at = 0; at < emojis.size; at += USE_BATCH)
+        await account.api
+          .service(emoji.EmojiService)
+          .recordUse({ emojis: [...emojis].slice(at, at + USE_BATCH) });
+      if (isActive(account)) void useCache?.invalidateQueries({ queryKey: emojiKeys.recent });
+    } catch {
+      // "Recently used" is a convenience: a report that did not arrive is not worth an error.
+    }
+  }
+}
+
+/**
+ * Tells the server which emoji the person just used, so they appear under
+ * "recently used" and count towards "popular", as the web's
+ * `recordEmojiUse`: written as in text (`:name:` or the character),
+ * collected for a moment and sent together, as the account that used them.
+ */
+export function recordEmojiUse(emojis: Iterable<string>): void {
+  const account = currentAccount();
+  if (!account) return;
+  const waiting = waitingUses.get(account) ?? new Set<string>();
+  for (const item of emojis) if (item) waiting.add(item);
+  if (waiting.size === 0) return;
+  waitingUses.set(account, waiting);
+  useTimer ??= setTimeout(() => void flushUses(), USE_FLUSH_MS);
+}
+
+/** Forgets uses not told yet: their account left the device. */
+export function forgetEmojiUses(): void {
+  waitingUses.clear();
+  if (useTimer) clearTimeout(useTimer);
+  useTimer = undefined;
+}
 
 export function useDeck() {
   return useQuery(emojiQueries.deck(emojiClient));

@@ -16,6 +16,9 @@ import { nameOf, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
+import { recordEmojiUse } from "#/features/emoji/data";
+import { EmojiPicker } from "#/features/emoji/picker";
+import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -51,7 +54,12 @@ import { dayLabel, titleOf } from "./text";
 /** "Has the conversation open" is repeated this often while it is on screen. */
 const PRESENCE_EVERY_MS = 30_000;
 /** Reactions one tap away; the web's picker has the rest. */
-const QUICK_REACTIONS = ["❤️", "😂", "👍", "😮", "😢", "🎉"];
+/** Messages take one Unicode emoji per reaction (`EMOJI_INVALID` for a `:shortcode:`). */
+const MESSAGE_EMOJI = { custom: false } as const;
+
+/** The emoji the viewer reacted to a message with. */
+const ownReactions = (message: chat.Message) =>
+  message.reactions.filter((reaction) => reaction.reactedByMe).map((reaction) => reaction.emoji);
 /** How close to the newest message still counts as "at the bottom". */
 const AT_END_PX = 80;
 
@@ -300,6 +308,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [reporting, setReporting] = useState<chat.Message | null>(null);
   const [receiptsOf, setReceiptsOf] = useState<chat.Message | null>(null);
   const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
+  /** The message an emoji is being chosen for, past the quick ones. */
+  const [reactingTo, setReactingTo] = useState<chat.Message | null>(null);
   const [askingPov, setAskingPov] = useState(false);
   const [answeringPov, setAnsweringPov] = useState<string | null>(null);
   const conversationActions = useConversationActions();
@@ -636,26 +646,34 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         />
         <ActionSheet visible={menuFor !== null} actions={actions} onClose={() => setMenuFor(null)}>
           {abilities?.react && menuFor && (
-            <View className="flex-row justify-around px-2 pb-2">
-              {QUICK_REACTIONS.map((emoji) => (
-                <Pressable
-                  key={emoji}
-                  testID={`react-${emoji}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("message.reactWith", { emoji })}
-                  onPress={() => {
-                    const message = menuFor;
-                    setMenuFor(null);
-                    void run(toggleReaction(queryClient, message, emoji));
-                  }}
-                  className="h-12 w-12 items-center justify-center rounded-full bg-surface-2"
-                >
-                  <Text className="text-2xl">{emoji}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <QuickReactions
+              offer={MESSAGE_EMOJI}
+              selected={ownReactions(menuFor)}
+              label={(emoji) => t("message.reactWith", { emoji })}
+              onPick={(emoji) => {
+                const message = menuFor;
+                setMenuFor(null);
+                recordEmojiUse([emoji]);
+                void run(toggleReaction(queryClient, message, emoji));
+              }}
+              onMore={() => {
+                setReactingTo(menuFor);
+                setMenuFor(null);
+              }}
+            />
           )}
         </ActionSheet>
+        <EmojiPicker
+          visible={reactingTo !== null}
+          once
+          {...MESSAGE_EMOJI}
+          selected={reactingTo ? ownReactions(reactingTo) : undefined}
+          onPick={(emoji) => {
+            const message = reactingTo;
+            if (message) void run(toggleReaction(queryClient, message, emoji));
+          }}
+          onClose={() => setReactingTo(null)}
+        />
         {canAskPov && (
           <PovRequestSheet
             visible={askingPov}

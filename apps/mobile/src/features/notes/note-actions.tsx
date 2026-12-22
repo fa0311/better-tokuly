@@ -1,5 +1,4 @@
 import type { common, notes } from "@tokuly/api";
-import type { Engagement } from "@tokuly/core/engagement";
 import { router } from "expo-router";
 import {
   BarChart3,
@@ -23,7 +22,6 @@ import {
 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { nameOf } from "#/components/identity";
@@ -36,6 +34,7 @@ import {
   ShareAction,
 } from "#/features/engagement/content-actions";
 import { useEngagement } from "#/features/engagement/data";
+import { ReactionSheet } from "#/features/engagement/reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { canCopy } from "#/lib/clipboard";
@@ -49,7 +48,6 @@ import {
   useLike,
   useMuteThread,
   usePin,
-  useReact,
   useRedraft,
   useRenote,
 } from "./actions";
@@ -57,9 +55,6 @@ import { ClipSheet } from "./clip-sheet";
 import { composeHref } from "./compose-href";
 import { EditNoteSheet, HistorySheet } from "./edit-sheet";
 import { PeopleSheet, StatsSheet, VisibilitySheet } from "./menu-sheets";
-
-/** The reactions offered in one tap; the web's picker has every emoji. */
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "😮", "🥺"];
 
 /**
  * The row under a note, in `ContentActions`: reply, renote (or quote),
@@ -72,6 +67,7 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
   const renote = useRenote();
   const [sheet, setSheet] = useState<"renote" | "react" | "more" | MenuSheet>();
   const subject = noteSubject(note.id);
+  const engagement = useEngagement(subject).data;
   const link = `${SERVER_URL}/notes/${note.id}`;
   const liked = note.viewer?.liked ?? false;
   const renoted = note.viewer?.renoted ?? false;
@@ -121,12 +117,15 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
         }}
         testID="note-like"
       />
-      <ActionButton
-        icon={SmilePlus}
-        label={t("engagement:reactions.add")}
-        onPress={() => setSheet("react")}
-        testID="note-react"
-      />
+      {engagement?.rules.emoji !== false && (
+        <ActionButton
+          icon={SmilePlus}
+          label={t("engagement:reactions.add")}
+          disabled={engagement ? !engagement.interactionsEnabled : false}
+          onPress={() => setSheet("react")}
+          testID="note-react"
+        />
+      )}
       <ShareAction subject={subject} record={async () => link} testID="note-share" />
       <SaveAction subject={subject} testID="note-save" />
       <ActionButton
@@ -141,7 +140,9 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
         actions={renoteActions}
         onClose={() => setSheet(undefined)}
       />
-      {sheet === "react" && <ReactionSheet noteId={note.id} onClose={() => setSheet(undefined)} />}
+      {sheet === "react" && (
+        <ReactionSheet subject={subject} visible onClose={() => setSheet(undefined)} />
+      )}
       {sheet === "more" && (
         <MoreSheet
           note={note}
@@ -165,45 +166,6 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
         onClose={() => setSheet(undefined)}
       />
     </ContentActions>
-  );
-}
-
-/** A row of emoji to react with; the ones the viewer gave are lit and taken back with a tap. */
-function ReactionSheet({ noteId, onClose }: { noteId: string; onClose(): void }) {
-  const { t } = useTranslation("mobile");
-  const engagement = useEngagement(noteSubject(noteId));
-  const react = useReact(noteId);
-  const given = (emoji: string, data: Engagement | null | undefined) =>
-    data?.viewerReactions.some((reaction) => reaction.emoji === emoji) ?? false;
-  const counts = new Map(
-    (engagement.data?.emojiCounts ?? []).map((count) => [count.emoji, count.count]),
-  );
-  return (
-    <ActionSheet visible title={t("notes.react")} actions={[]} onClose={onClose}>
-      <View className="flex-row flex-wrap justify-center gap-2 px-2 pb-3">
-        {QUICK_REACTIONS.map((emoji) => {
-          const on = given(emoji, engagement.data);
-          return (
-            <Pressable
-              key={emoji}
-              testID={`react-${emoji}`}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              onPress={() => {
-                onClose();
-                void react(emoji, !on);
-              }}
-              className={`min-w-14 items-center rounded-2xl px-3 py-2 ${on ? "bg-brand-soft" : "bg-surface-2"}`}
-            >
-              <Text className="text-2xl">{emoji}</Text>
-              {(counts.get(emoji) ?? 0) > 0 && (
-                <Text className="text-xs font-black text-ink-soft">{counts.get(emoji)}</Text>
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
-    </ActionSheet>
   );
 }
 
