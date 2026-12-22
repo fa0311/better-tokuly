@@ -240,3 +240,6 @@ type. Two features can be built side by side without touching the same file.
 - `node tools/dev/shot.mjs --url /stamps --user demo --signup --out shot.png` saves a screenshot
   of a screen in a real browser (the map needs WebGL2); check phone and desktop width, light and
   dark.
+- `pnpm --filter @tokuly/web screens` photographs every screen in a seeded world into one gallery; every
+  route file has an entry in `screens/catalogue.ts`
+  ([`docs/develop/testing.md`](../../docs/develop/testing.md#screenshot-gallery)).

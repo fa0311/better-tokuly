@@ -45,7 +45,8 @@ completion does not wake them.
 - Review happens on `main`, in batches: before a release, and when the lead asks, one reviewer reads what was
   merged since the last review ([`review.md`](review.md); backend changes also against
   [`docs/develop/backend/checklist.md`](../develop/backend/checklist.md)), risky areas first (auth, money,
-  location, privacy, minors, stored data), and fixes what it finds in further pull requests. Everything is green
+  location, privacy, minors, stored data), looks through the screenshot gallery of the areas the batch touched
+  ([`testing.md`](../develop/testing.md#screenshot-gallery)), and fixes what it finds in further pull requests. Everything is green
   and reviewed before a release ([`release.md`](release.md)).
 
 ## Stacked pull requests

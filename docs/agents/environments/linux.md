@@ -55,8 +55,12 @@ Copy this section into each delegate's brief.
   `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`). The development
   server (`dev.sh web-here`) is for looking at changes; its first page load is often slower than tests wait.
 - Against the shared API, a worktree's build gets pictures and video from the shared web's origin (:53000), which
-  sends no CORS headers: specs that read media (video playback, a canvas's pixels, a Lottie stamp) fail there.
-  Run those against the shared web (`TOKULY_WEB_URL=http://localhost:53000`) or a pair of your own (`api-here`).
+  sends no CORS headers: specs that read media (video playback, a canvas's pixels, a Lottie stamp) fail there,
+  and the screenshot gallery marks the video pages. Run those against the shared web
+  (`TOKULY_WEB_URL=http://localhost:53000`) or a pair of your own (`api-here`).
+- Specs and the screenshot gallery that read the mail or the database find the shared API's with
+  `TOKULY_MAILPIT_URL=http://127.0.0.1:8025 TOKULY_E2E_DATABASE_URL=postgres://tokuly@127.0.0.1:5432/tokuly_dev`;
+  their defaults are the Compose stack's.
 - A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the
   config: `waiting for one` names the holders) and runs with three workers, two while the emulator runs; `--workers` lowers that. Budget the
   wait in the `timeout` around it, and run only the specs your change touches. Production builds take turns too.

@@ -265,7 +265,10 @@ export async function signInAs(page: Page, account: Account): Promise<void> {
     headers: { "content-type": "application/json", "x-tokuly-client": "web" },
   });
   expect(response.ok(), `sign-in as ${account.handle}`).toBeTruthy();
-  await page.addInitScript(() => window.localStorage.setItem("tokuly.signedIn", "1"));
+  // The top frame only: a sandboxed frame (a mini app) has no storage to write to.
+  await page.addInitScript(() => {
+    if (window.top === window) window.localStorage.setItem("tokuly.signedIn", "1");
+  });
 }
 
 /**

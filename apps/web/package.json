@@ -16,7 +16,8 @@
     "start": "node .output/server/index.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p sw",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screens": "node screens/run.ts"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
