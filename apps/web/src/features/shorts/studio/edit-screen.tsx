@@ -1,7 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { isNotFound, media, shorts } from "@tokuly/api";
-import { imageUrl, shortForm, shortFormChanges, soundTitle } from "@tokuly/core/shorts";
+import {
+  carryShortEdits,
+  imageUrl,
+  type ShortForm,
+  shortForm,
+  shortFormChanges,
+  soundTitle,
+} from "@tokuly/core/shorts";
 import { BarChart3, Music2, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -58,8 +65,15 @@ function EditForm({ short }: { short: shorts.Short }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [form, setForm] = useState(() => shortForm(short));
-  // What the form started from: a save sends only what differs from it.
+  // What the server last said: a save sends only what differs from it. The short read again while
+  // the form is open moves it, and with it what was not touched here.
   const [saved, setSaved] = useState(form);
+  const [seen, setSeen] = useState(short);
+  if (seen !== short) {
+    setSeen(short);
+    setSaved(shortForm(short));
+    setForm(carryShortEdits(saved, form, shortForm(short)));
+  }
   const changes = shortFormChanges(saved, form);
   // `undefined` = keep the cover as it is.
   const [cover, setCover] = useState<CoverChoice | undefined>(undefined);
@@ -77,7 +91,7 @@ function EditForm({ short }: { short: shorts.Short }) {
   const dirty = cover !== undefined || Object.keys(changes).length > 0;
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (_sent: { form: ShortForm; cover: CoverChoice | undefined }) => {
       const coverInput =
         cover?.kind === "frame"
           ? { cover: { case: "offsetMs" as const, value: Math.round(cover.seconds * 1000) } }
@@ -95,13 +109,14 @@ function EditForm({ short }: { short: shorts.Short }) {
               : undefined;
       return shortClient().updateShort({ shortId: short.id, ...changes, cover: coverInput });
     },
-    onSuccess: ({ short: updated }) => {
+    onSuccess: ({ short: updated }, sent) => {
       if (updated) {
         patchShortEverywhere(queryClient, short.id, () => updated);
-        setForm(shortForm(updated));
         setSaved(shortForm(updated));
+        setForm((now) => carryShortEdits(sent.form, now, shortForm(updated)));
       }
-      setCover(undefined);
+      // Chosen since, it is not the one that was sent.
+      setCover((now) => (now === sent.cover ? undefined : now));
       void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
       toast.success(t("edit.saved"));
     },
@@ -214,7 +229,12 @@ function EditForm({ short }: { short: shorts.Short }) {
         >
           {t("studio.delete")}
         </Button>
-        <Button size="lg" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>
+        <Button
+          size="lg"
+          disabled={!dirty}
+          loading={save.isPending}
+          onClick={() => save.mutate({ form, cover })}
+        >
           {t("edit.save")}
         </Button>
       </div>

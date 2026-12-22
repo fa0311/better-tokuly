@@ -1,6 +1,7 @@
 import { common } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  carryShortEdits,
   circleOf,
   DEFAULT_SETTINGS,
   type SoundChoice,
@@ -71,6 +72,28 @@ describe("shortFormChanges", () => {
       visibility: common.Visibility.FRIENDS,
       circleId: "",
     });
+  });
+});
+
+describe("carryShortEdits", () => {
+  const before = { ...DEFAULT_SETTINGS, visibility: common.Visibility.PUBLIC, caption: "a" };
+  const narrowed = { ...before, visibility: common.Visibility.FRIENDS };
+
+  it("follows an audience changed elsewhere and keeps what was typed here", () => {
+    const form = carryShortEdits(before, { ...before, caption: "a b " }, narrowed);
+    expect(form).toEqual({ ...narrowed, caption: "a b " });
+    expect(shortFormChanges(narrowed, form)).toEqual({ caption: "a b" });
+  });
+
+  it("keeps an audience chosen while a save was on its way", () => {
+    const sent = { ...before, caption: "b" };
+    const form = carryShortEdits(sent, { ...sent, visibility: common.Visibility.PRIVATE }, sent);
+    expect(form.visibility).toBe(common.Visibility.PRIVATE);
+  });
+
+  it("shows the audience the server settled on", () => {
+    const followers = { ...before, visibility: common.Visibility.FOLLOWERS };
+    expect(carryShortEdits(before, before, followers)).toEqual(followers);
   });
 });
 

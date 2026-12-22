@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { common, isNotFound, media, shorts } from "@tokuly/api";
 import { AssetFailedError } from "@tokuly/core/errors";
 import {
+  carryShortEdits,
   imageUrl,
   MAX_SECONDS,
   patchShortEverywhere,
@@ -73,8 +74,15 @@ function EditForm({ short }: { short: shorts.Short }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [form, setForm] = useState(() => shortForm(short));
-  // What the form started from: a save sends only what differs from it.
+  // What the server last said: a save sends only what differs from it. The short read again while
+  // the form is open moves it, and with it what was not touched here.
   const [saved, setSaved] = useState(form);
+  const [seen, setSeen] = useState(short);
+  if (seen !== short) {
+    setSeen(short);
+    setSaved(shortForm(short));
+    setForm(carryShortEdits(saved, form, shortForm(short)));
+  }
   // `undefined` = keep the cover as it is.
   const [cover, setCover] = useState<CoverChoice | undefined>(undefined);
   const [saving, setSaving] = useState(false);
@@ -139,10 +147,11 @@ function EditForm({ short }: { short: shorts.Short }) {
       const updated = answer.short;
       if (updated) {
         patchShortEverywhere(queryClient, short.id, () => updated);
-        setForm(shortForm(updated));
         setSaved(shortForm(updated));
+        setForm((now) => carryShortEdits(form, now, shortForm(updated)));
       }
-      setCover(undefined);
+      // Chosen since, it is not the one that was sent.
+      setCover((now) => (now === cover ? undefined : now));
       void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
       toast.success(t("edit.saved"));
     } catch (error) {

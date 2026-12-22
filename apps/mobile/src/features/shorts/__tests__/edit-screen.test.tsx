@@ -1,9 +1,10 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, shorts } from "@tokuly/api";
 import { router, usePreventRemove } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
+import i18n from "#/lib/i18n";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { EditShortScreen } from "../edit-screen";
@@ -63,24 +64,29 @@ function server({ own = true, refuses = false, coverKind = CoverKind.POSTER } = 
     searchUsers: async () => ({ results: [{ user: { id: "u2", handle: "aoi" } }] }),
   };
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
-  return { updates, deleted };
+  /** Another device changes it. */
+  const changeElsewhere = (changes: Partial<shorts.Short>) => {
+    short = { ...short, ...changes };
+  };
+  return { updates, deleted, changeElsewhere };
 }
 
-const open = () =>
-  render(
+let queryClient: QueryClient;
+const open = () => {
+  queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 360, height: 720 },
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider
-        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={queryClient}>
         <EditShortScreen shortId="abc" />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
+};
 const press = async (id: string) => {
   const target = await screen.findByTestId(id);
   await act(() => fireEvent.press(target));
@@ -109,6 +115,21 @@ it("sends only what was changed, and asks before leaving until it is saved", asy
   await press("edit-save");
   await waitFor(() => expect(updates).toEqual([{ caption: "hello #dance" }]));
   await waitFor(() => expect(guarded()).toBe(false));
+});
+
+it("follows an audience changed on another device, under what is being typed", async () => {
+  const { updates, changeElsewhere } = server();
+  await open();
+  await type("after");
+  changeElsewhere({ visibility: common.Visibility.PRIVATE });
+  await act(() => queryClient.invalidateQueries());
+  await waitFor(() =>
+    expect(screen.getByTestId("short-visibility")).toHaveTextContent(
+      new RegExp(i18n.t("shorts:visibility.private.label")),
+    ),
+  );
+  await press("edit-save");
+  await waitFor(() => expect(updates).toEqual([{ caption: "after" }]));
 });
 
 it("suggests the people an @ may mean", async () => {

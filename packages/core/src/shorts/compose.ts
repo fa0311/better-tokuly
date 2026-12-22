@@ -72,6 +72,20 @@ export function shortFormChanges(before: ShortForm, after: ShortForm): Partial<S
 }
 
 /**
+ * The form over a newer state of the short: what was changed in it since `before` stays, the rest
+ * follows the server. Used when the short was read again under an open form, and after a save,
+ * which may take as long as an upload while the person goes on editing.
+ */
+export function carryShortEdits(before: ShortForm, form: ShortForm, now: ShortForm): ShortForm {
+  return {
+    ...now,
+    ...shortFormChanges(before, form),
+    // As it was typed: a space at its end is not taken away while the person writes on.
+    caption: form.caption === before.caption ? now.caption : form.caption,
+  };
+}
+
+/**
  * The name of a visibility in the `shorts` strings. An audience this client
  * does not know reads as the narrowest one, never as something wider.
  */
