@@ -143,7 +143,7 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed
     const theme = useTheme();
     const { height } = useWindowDimensions();
     const keyboard = useKeyboardHeight();
-    const [typed] = useState<TypedTexts>(() => new Set());
+    const [typed] = useState<TypedTexts>(() => new Map());
     /** Closed over words not sent: the question is on screen instead. */
     const [asking, setAsking] = useState(false);
     const shown = visible && inFront && !asking;
@@ -185,7 +185,9 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed
       });
       if (!alive.current) return;
       setAsking(false);
-      if (discard && now.current.visible) now.current.onClose();
+      if (!discard || !now.current.visible) return;
+      for (const putBack of [...typed.values()]) putBack();
+      now.current.onClose();
     };
 
     return (

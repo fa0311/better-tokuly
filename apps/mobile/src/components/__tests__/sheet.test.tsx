@@ -107,6 +107,7 @@ function Form({ passing }: { passing?: boolean }) {
         <TextField label="words" value={value} onChangeText={setValue} passing={passing} />
         <Text onPress={() => setValue("")}>send</Text>
       </Sheet>
+      <Text onPress={() => setOpen(true)}>open</Text>
       <SheetHost />
     </>
   );
@@ -130,6 +131,8 @@ describe("a sheet with words typed in it", () => {
     await act(async () => answerConfirm(true));
     expect(closed).toHaveBeenCalledTimes(1);
     expect(screen.queryByLabelText("words")).toBeNull();
+    await fireEvent.press(screen.getByText("open"));
+    expect(screen.getByLabelText("words").props.value).toBe("as it was");
   });
 
   it("closes unasked when nothing was typed, what was typed is sent, or it was a search", async () => {

@@ -1,6 +1,5 @@
 import { useEffect, useId } from "react";
-import { Platform, StyleSheet, useWindowDimensions } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Toaster as SonnerToaster } from "sonner-native";
 import { create } from "zustand";
 import { sticker, useTheme } from "#/lib/theme";
@@ -42,15 +41,14 @@ function InWindow({ inSheet }: { inSheet: boolean }) {
   const inFront = useWindows(({ open }) => open.at(-1) === id);
   if (!inFront) return null;
   return (
-    // A window of its own: the swipe that sends a toast away needs its own root.
-    <GestureHandlerRootView style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Toasts offset={inSheet ? 4 : undefined} />
-    </GestureHandlerRootView>
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <Toasts inSheet={inSheet} />
+    </View>
   );
 }
 
-/** Swiped up or sideways, a toast goes. */
-function Toasts({ offset }: { offset?: number }) {
+/** Swiped up, a toast goes; in a sheet, which takes the drag for itself, only by its time. */
+function Toasts({ inSheet = false }: { inSheet?: boolean }) {
   const { colors, dark } = useTheme();
   const { height } = useWindowDimensions();
   return (
@@ -61,7 +59,7 @@ function Toasts({ offset }: { offset?: number }) {
       swipeToDismissDirection="up"
       visibleToasts={3}
       duration={4000}
-      offset={offset}
+      offset={inSheet ? 4 : undefined}
       // The toasts are laid out over this box, which has no height of its own: Android leaves
       // what lies outside its parent out of the accessibility tree. Touches pass through it.
       positionerStyle={{ height }}

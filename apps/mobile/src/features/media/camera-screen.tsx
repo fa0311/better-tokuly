@@ -126,6 +126,8 @@ export function CameraScreen({
   const [position, setPosition] = useState<"back" | "front">(initialPosition);
   const [flash, setFlash] = useState<FlashMode>("off");
   const [recording, setRecording] = useState(false);
+  /** This camera's light has been on, for a recording. */
+  const [lit, setLit] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [captureError, setCaptureError] = useState(false);
   /** The zoom stop chosen; until one is, pinching zooms freely. */
@@ -193,6 +195,7 @@ export function CameraScreen({
     if (recording) return;
     stopAsked.current = false;
     setElapsed(0);
+    if (flash === "on") setLit(true);
     setRecording(true);
     try {
       const next = await videoOutput.createRecorder({ maxDuration: limitSeconds });
@@ -259,8 +262,11 @@ export function CameraScreen({
           device={device}
           isActive
           outputs={[photoOutput, videoOutput]}
-          // Not even "off" is asked of a camera without a light: that is an error to it.
-          torchMode={device.hasTorch ? (recording && flash === "on" ? "on" : "off") : undefined}
+          // Not even "off" is asked of a light nobody turned on: to a camera that is still opening,
+          // or has none, that is an error.
+          torchMode={
+            device.hasTorch && lit ? (recording && flash === "on" ? "on" : "off") : undefined
+          }
           zoom={zoom}
           enableNativeZoomGesture
           enableNativeTapToFocusGesture
@@ -414,6 +420,7 @@ export function CameraScreen({
                     onPress={() => {
                       setPosition(position === "back" ? "front" : "back");
                       setZoom(undefined);
+                      setLit(false);
                     }}
                     className="rounded-full bg-black/40 p-3"
                   >

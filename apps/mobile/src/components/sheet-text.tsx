@@ -1,8 +1,16 @@
-import { type ComponentProps, createContext, useContext, useEffect, useId, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { TextInput as PlainInput, type TextInputProps } from "react-native";
 
-/** What was typed in an open sheet and is still there, by the field that holds it. */
-export type TypedTexts = Set<string>;
+/** The fields of an open sheet with words typed in them: what puts each back as it was opened. */
+export type TypedTexts = Map<string, () => void>;
 
 /** The open sheet a field is in, which asks before it closes over what was typed (`Sheet`). */
 export const SheetTexts = createContext<TypedTexts | null>(null);
@@ -29,11 +37,16 @@ export function TextInput({
   // Not what the field was given: a form that empties itself after a save holds nothing typed.
   const text = input.value ?? last;
   const typed = !passing && last !== undefined && text !== before && Boolean(text?.trim());
+  const change = useRef(onChangeText);
+  useEffect(() => {
+    change.current = onChangeText;
+  });
   useEffect(() => {
     if (!sheet || !typed) return;
-    sheet.add(id);
+    // A form may outlive its sheet: thrown away, its words do not come back with the next one.
+    sheet.set(id, () => change.current?.(before));
     return () => void sheet.delete(id);
-  }, [sheet, typed, id]);
+  }, [sheet, typed, id, before]);
   return (
     <PlainInput
       {...input}
