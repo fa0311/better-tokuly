@@ -1,8 +1,8 @@
-import { create } from "@bufbuild/protobuf";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import {
   boundedNumber,
+  liveQueries,
   OVERLAY_KINDS,
   OVERLAY_LIMIT,
   type OverlayKindKey,
@@ -26,17 +26,12 @@ import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { liveKeys, overlayClient, useGiftTiers } from "../api";
-import {
-  AlertWidget,
-  ChatBoxWidget,
-  GoalWidget,
-  PollWidget,
-  WIDGET_BASE_CSS,
-} from "../overlay/widgets";
+import { liveKeys, overlayClient } from "../api";
+import { SampleWidget } from "../overlay/sample";
+import { WIDGET_BASE_CSS } from "../overlay/widgets";
 import { NoChannel, SecretField, Section } from "./shared";
 
-const { OverlayKind, AlertKind, GoalKind, ChatMessageKind, ChatRole } = live;
+const { OverlayKind, AlertKind, GoalKind } = live;
 
 const ICONS: Record<OverlayKindKey, ComponentType<{ className?: string }>> = {
   chatBox: MessageSquare,
@@ -94,88 +89,6 @@ function PreviewFrame({ css, children }: { css: string; children: ReactNode }) {
           body,
         )}
     </div>
-  );
-}
-
-/** What a widget shows in the preview: made-up chat, a sample alert, a goal half reached, a poll under way. */
-function SampleWidget({
-  overlay,
-  settings,
-}: {
-  overlay: live.Overlay;
-  settings: live.OverlaySettings;
-}) {
-  const { t } = useTranslation("live");
-  const tiers = useGiftTiers().data?.tiers ?? [];
-  const widget = settings.widget;
-  if (widget.case === "alertBox")
-    return (
-      <AlertWidget
-        settings={widget.value}
-        alert={create(live.AlertSchema, {
-          kind: AlertKind.GIFT,
-          name: t("overlays.sample.name"),
-          coins: 500n,
-          tier: 5,
-          message: t("overlays.sample.giftMessage"),
-          test: true,
-        })}
-      />
-    );
-  if (widget.case === "goal")
-    return (
-      <GoalWidget
-        settings={widget.value}
-        goal={create(live.GoalProgressSchema, {
-          overlayId: overlay.id,
-          kind: widget.value.kind,
-          title: widget.value.title,
-          current: widget.value.target / 2n,
-          target: widget.value.target,
-        })}
-      />
-    );
-  if (widget.case === "poll")
-    return (
-      <PollWidget
-        settings={widget.value}
-        poll={create(live.PollSchema, {
-          id: "sample",
-          question: t("overlays.sample.question"),
-          options: [
-            { text: t("overlays.sample.optionA"), voteCount: 12n },
-            { text: t("overlays.sample.optionB"), voteCount: 7n },
-          ],
-          totalVotes: 19n,
-        })}
-      />
-    );
-  const line = (id: string, name: string, text: string, role = ChatRole.VIEWER) =>
-    create(live.ChatMessageSchema, {
-      id,
-      kind: ChatMessageKind.TEXT,
-      role,
-      text,
-      author: { user: { id, displayName: name } },
-      offsetMs: BigInt(id.length),
-    });
-  return (
-    <ChatBoxWidget
-      tiers={tiers}
-      settings={widget.case === "chatBox" ? widget.value : undefined}
-      messages={[
-        line("a", t("overlays.sample.name"), t("overlays.sample.chatA")),
-        line("bb", t("overlays.sample.moderator"), t("overlays.sample.chatB"), ChatRole.MODERATOR),
-        create(live.ChatMessageSchema, {
-          id: "ccc",
-          kind: ChatMessageKind.GIFT,
-          text: t("overlays.sample.giftMessage"),
-          author: { user: { id: "ccc", displayName: t("overlays.sample.name") } },
-          gift: { coins: 500n, tier: 5 },
-          offsetMs: 3n,
-        }),
-      ]}
-    />
   );
 }
 
@@ -456,7 +369,7 @@ function OverlayEditor({
         hint={t("overlays.urlHint")}
       />
       <PreviewFrame css={`${presetCss}\n${customCss}`}>
-        <SampleWidget overlay={overlay} settings={settings} />
+        <SampleWidget settings={settings} />
       </PreviewFrame>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField
@@ -566,17 +479,8 @@ function Overlays({ channelId }: { channelId: string }) {
   const [creating, setCreating] = useState(false);
   const [kind, setKind] = useState<live.OverlayKind>(OverlayKind.CHAT_BOX);
   const [name, setName] = useState("");
-  const overlays = useQuery({
-    queryKey: liveKeys.overlays(channelId),
-    queryFn: async () => (await overlayClient().listOverlays({ channelId })).overlays,
-    // The answers hold the widgets' secret URLs: not kept once the page is left.
-    gcTime: 0,
-  });
-  const presets = useQuery({
-    queryKey: liveKeys.presets,
-    queryFn: async () => (await overlayClient().listOverlayPresets({})).presets,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const overlays = useQuery(liveQueries.overlays(overlayClient, channelId));
+  const presets = useQuery(liveQueries.overlayPresets(overlayClient));
   const add = useMutation({
     mutationFn: () =>
       overlayClient().createOverlay({

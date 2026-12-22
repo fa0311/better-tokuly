@@ -910,3 +910,22 @@ test("the chat moderation keeps the banned words another device added, and lets 
   await page.getByRole("button", { name: "解除する" }).click();
   await expect(page.getByText("制限中の人はいないよ。平和だね！")).toBeVisible();
 });
+
+test("the widget preview draws what the app hands it and follows it", async ({ page }) => {
+  const hand = (settings: object, css = "") =>
+    page.evaluate(
+      (draft) => {
+        Object.assign(window, { tokulyOverlayDraft: draft });
+        window.dispatchEvent(new Event("tokulyOverlayDraft"));
+      },
+      JSON.stringify({ css, settings: JSON.stringify(settings) }),
+    );
+  await page.goto("/overlay/preview");
+  await hand({ goal: { kind: "GOAL_KIND_COINS", title: "新しいマイク", target: "4000" } });
+  const sample = page.getByTestId("overlay-sample");
+  await expect(sample).toContainText("新しいマイク");
+  await expect(sample).toContainText("2,000");
+  await hand({ poll: {} }, "[data-testid=overlay-sample] { color: rgb(1, 2, 3) }");
+  await expect(sample).not.toContainText("新しいマイク");
+  await expect(sample).toHaveCSS("color", "rgb(1, 2, 3)");
+});

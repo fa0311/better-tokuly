@@ -1,7 +1,14 @@
 import { create } from "@bufbuild/protobuf";
 import { live } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { boundedNumber, OVERLAY_KINDS, overlayKindKey, overlaySettings } from "./overlays";
+import {
+  boundedNumber,
+  decodeOverlayDraft,
+  encodeOverlayDraft,
+  OVERLAY_KINDS,
+  overlayKindKey,
+  overlaySettings,
+} from "./overlays";
 
 const overlay = (kind: live.OverlayKind, settings?: live.OverlaySettings) =>
   create(live.OverlaySchema, { id: "o", kind, settings });
@@ -44,5 +51,18 @@ describe("bounded numbers", () => {
     expect(boundedNumber("99", 1, 50)).toBe(50);
     expect(boundedNumber("-3", 0, 600)).toBe(0);
     expect(boundedNumber("abc", 2, 30)).toBe(0);
+  });
+});
+
+describe("the draft handed to the preview page", () => {
+  it("arrives as it was sent", () => {
+    const settings = overlaySettings(overlay(live.OverlayKind.GOAL));
+    const css = ".a { content: '</style> ' }";
+    expect(decodeOverlayDraft(encodeOverlayDraft({ css, settings }))).toEqual({ css, settings });
+  });
+
+  it("is nothing when there is none to read", () => {
+    for (const given of [undefined, 3, "", "{}", '{"css":"","settings":"nonsense"}'])
+      expect(decodeOverlayDraft(given)).toBeNull();
   });
 });

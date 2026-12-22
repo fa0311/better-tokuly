@@ -73,8 +73,12 @@ export {
 } from "./moderation";
 export {
   boundedNumber,
+  decodeOverlayDraft,
+  encodeOverlayDraft,
+  OVERLAY_DRAFT,
   OVERLAY_KINDS,
   OVERLAY_LIMIT,
+  type OverlayDraft,
   type OverlayKindKey,
   overlayKindKey,
   overlaySettings,

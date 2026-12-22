@@ -280,6 +280,7 @@ describe("the features on the seams", () => {
       "studio/live/index",
       "studio/live/moderation",
       "studio/live/new",
+      "studio/live/overlays",
       "studio/upload",
       "studio/videos/[videoId]",
       "u/[handle]/follows",
@@ -390,19 +391,19 @@ describe("the features on the seams", () => {
     expect(screenFor("/notes/n1?comment=c9#c9")).toBe("/notes/n1?comment=c9#c9");
     expect(screenFor("/notifications?tab=mentions")).toBe("/notifications?tab=mentions");
     // The web view opens the whole link, its query and fragment included.
-    expect(screenFor("/studio/live/overlays?tab=goal#top")).toBe(
-      `/web?path=${encodeURIComponent("/studio/live/overlays?tab=goal#top")}`,
+    expect(screenFor("/developers?tab=goal#top")).toBe(
+      `/web?path=${encodeURIComponent("/developers?tab=goal#top")}`,
     );
     // A page a feature leaves to the web keeps them inside the page's own path, like any web-only one.
     expect(screenFor("/notes/antennas?tab=mine#top")).toBe(
       `/web?path=${encodeURIComponent("/notes/antennas?tab=mine#top")}`,
     );
-    expect(screenFor("/studio/live/overlays?tab=chat")).toBe(
-      `/web?path=${encodeURIComponent("/studio/live/overlays?tab=chat")}`,
+    expect(screenFor("/developers?tab=chat")).toBe(
+      `/web?path=${encodeURIComponent("/developers?tab=chat")}`,
     );
     // The page the web view opens is the link's, never one its query names.
-    expect(screenFor("/studio/live/overlays?path=/settings")).toBe(
-      `/web?path=${encodeURIComponent("/studio/live/overlays?path=/settings")}`,
+    expect(screenFor("/developers?path=/settings")).toBe(
+      `/web?path=${encodeURIComponent("/developers?path=/settings")}`,
     );
     expect(screenFor("/live/abc123?t=90")).toBe("/live/abc123?t=90");
     expect(screenFor("/login?next=/map")).toBeNull();

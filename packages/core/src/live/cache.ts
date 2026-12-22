@@ -89,6 +89,21 @@ export const liveQueries = {
       (await client().getBannedWords({ channelId }, { signal })).words,
   }),
 
+  /** A channel's OBS widgets. The answers hold their secret URLs: not kept once the page is left. */
+  overlays: (client: ClientSource<typeof live.OverlayService>, channelId: string) => ({
+    queryKey: liveKeys.overlays(channelId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await client().listOverlays({ channelId }, { signal })).overlays,
+    gcTime: 0,
+  }),
+
+  /** The styles a widget can start from; they change only with the server. */
+  overlayPresets: (client: ClientSource<typeof live.OverlayService>) => ({
+    queryKey: liveKeys.presets,
+    queryFn: async () => (await client().listOverlayPresets({})).presets,
+    staleTime: Number.POSITIVE_INFINITY,
+  }),
+
   /** Whose raids a channel of the caller takes, and the server's hourly limit. */
   raidSettings: (client: ClientSource<typeof live.LiveStreamService>, channelId: string) => ({
     queryKey: liveKeys.raidSettings(channelId),
