@@ -207,6 +207,7 @@ describe("the features on the seams", () => {
       "search",
       "settings/account",
       "settings/blocked",
+      "settings/data",
       "settings/federation",
       "settings/import",
       "settings/index",
@@ -324,7 +325,9 @@ describe("the features on the seams", () => {
     expect(screenFor("/quest/guide")).toBe(`/web?path=${encodeURIComponent("/quest/guide")}`);
     expect(screenFor("/settings/privacy")).toBe("/settings/privacy");
     expect(screenFor("/notifications/settings")).toBe("/settings/notifications");
-    expect(screenFor("/settings/data")).toBe(`/web?path=${encodeURIComponent("/settings/data")}`);
+    expect(screenFor("/settings/connections")).toBe(
+      `/web?path=${encodeURIComponent("/settings/connections")}`,
+    );
     expect(screenFor("/wallet")).toBe("/wallet");
     expect(screenFor("/wallet/history")).toBe("/wallet/history");
     expect(screenFor("/wallet/buy")).toBe("/wallet/buy");

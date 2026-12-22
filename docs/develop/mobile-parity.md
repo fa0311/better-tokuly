@@ -31,7 +31,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/appearance/theme` | — | web only |
 | `/settings/connections` | — | missing |
 | `/settings/connections/callback/$provider` | — | missing |
-| `/settings/data` | — | missing |
+| `/settings/data` | `settings/data` | same |
 | `/settings/chat-ai` | — | missing |
 | `/settings/comments` | — | missing |
 | `/settings/deck` | — | web only |

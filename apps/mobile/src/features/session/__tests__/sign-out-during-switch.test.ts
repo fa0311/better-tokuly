@@ -4,7 +4,7 @@ import { create, identity } from "@tokuly/api";
 import * as SecureStore from "expo-secure-store";
 import { VAULT } from "#/features/session/vault";
 import { api, resetApi } from "#/lib/api";
-import { signOut, switchAccount } from "../session";
+import { signOut, signOutDevice, switchAccount } from "../session";
 import { useSessionStore } from "../store";
 import { activeTokenStore, departedTokens, parkedTokens } from "../vault";
 
@@ -121,5 +121,36 @@ describe("signing out while a switch is on its way", () => {
     expect(await parkedTokens()).toEqual({ "s-main": "rt-main" });
     expect(await departedTokens()).toEqual({});
     expect(calls).toEqual(["SwitchAccount with rt-alt"]);
+  });
+});
+
+describe("signing every account out of the device", () => {
+  it("ends the parked ones and the one in use, each as itself, and leaves no token behind", async () => {
+    await signOutDevice();
+    expect(useSessionStore.getState().state.status).toBe("signedOut");
+    expect(await activeTokenStore.get()).toBeNull();
+    expect(await parkedTokens()).toEqual({});
+    expect(await departedTokens()).toEqual({});
+    // The one in use is told twice, as with `signOut`: at once, and when it is settled.
+    expect(new Set(calls.filter((call) => call.startsWith("SignOut")))).toEqual(
+      new Set(["SignOut as alt", "SignOut as main"]),
+    );
+  });
+
+  it("also ends the account a switch on its way brings in", async () => {
+    const switching = switchAccount("s-alt");
+    await settle();
+    const leaving = signOutDevice();
+    await settle();
+    release();
+    await switching;
+    await leaving;
+    expect(useSessionStore.getState().state.status).toBe("signedOut");
+    expect(await activeTokenStore.get()).toBeNull();
+    expect(await parkedTokens()).toEqual({});
+    // The one in use is told twice, as with `signOut`: at once, and when it is settled.
+    expect(new Set(calls.filter((call) => call.startsWith("SignOut")))).toEqual(
+      new Set(["SignOut as alt", "SignOut as main"]),
+    );
   });
 });
