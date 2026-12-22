@@ -187,6 +187,14 @@ impl Chat {
             }
         }
         sqlx::query("DELETE FROM chat_reactions WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        // What they asked to join, and where they were removed; the invites
+        // they made stopped working with their memberships.
+        sqlx::query("DELETE FROM chat_join_requests WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        sqlx::query("DELETE FROM chat_removed_members WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        sqlx::query("UPDATE chat_invites SET revoked_at = now() WHERE created_by = $1 AND revoked_at IS NULL")
+            .bind(user_id)
+            .execute(&core.db)
+            .await?;
         // Where they were in calls (after the loop above took them out of
         // live ones); the calls themselves stay for the others.
         sqlx::query("DELETE FROM chat_call_participants WHERE user_id = $1").bind(user_id).execute(&core.db).await?;

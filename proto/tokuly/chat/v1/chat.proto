@@ -75,7 +75,8 @@ service ConversationService {
   // Direct conversations without any message are not listed.
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
 
-  // Renames a group or changes its icon. Owner and admins only.
+  // Renames a group, changes its icon or whether joiners by invite wait for a
+  // manager's approval. Owner and admins only.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED,
   // GROUP_NAME_INVALID, ASSET_* (the icon).
   rpc UpdateGroup(UpdateGroupRequest) returns (UpdateGroupResponse);
@@ -106,6 +107,50 @@ service ConversationService {
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP (direct conversations are
   // hidden, not left).
   rpc LeaveConversation(LeaveConversationRequest) returns (LeaveConversationResponse);
+
+  // Makes an invite to a group: a link and its QR code that let whoever holds
+  // them join without being anyone's friend. Owner and admins only. An invite
+  // is its creator's word: it stops working when they stop managing the group.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, EXPIRY_INVALID,
+  // MAX_USES_INVALID, TOO_MANY_INVITES, RATE_LIMITED.
+  rpc CreateGroupInvite(CreateGroupInviteRequest) returns (CreateGroupInviteResponse);
+  // The usable invites of a group, newest first. Owner and admins only.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED.
+  rpc ListGroupInvites(ListGroupInvitesRequest) returns (ListGroupInvitesResponse);
+  // Ends an invite; the link and the QR code stop working. Owner and admins
+  // only, whoever made it.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, INVITE_INVALID.
+  rpc RevokeGroupInvite(RevokeGroupInviteRequest) returns (RevokeGroupInviteResponse);
+  // What an invite leads to, before joining: the group's name, picture and
+  // size, and where the caller stands. Needs no account.
+  // Errors: INVITE_INVALID (unknown, expired, used up, revoked, its creator no
+  // longer manages the group, or the caller and one of the group's managers
+  // are in a block), RATE_LIMITED.
+  rpc PreviewGroupInvite(PreviewGroupInviteRequest) returns (PreviewGroupInviteResponse);
+  // Joins the group an invite leads to, or asks its managers when the group
+  // approves joiners (`Conversation.join_approval`). The joiner sees the
+  // history from the moment they join and becomes nobody's friend. Calling it
+  // again as a member, or with a request waiting, changes nothing.
+  // Errors: INVITE_INVALID (as PreviewGroupInvite), GROUP_NOT_OPEN_TO_YOU (the
+  // reach policy: an adult and a minor who are neither friends nor friends of
+  // friends do not meet through an invite), REMOVED_FROM_GROUP (a manager
+  // removed the caller; only being added by a member brings them back),
+  // TOO_MANY_MEMBERS, RATE_LIMITED.
+  rpc JoinGroupByInvite(JoinGroupByInviteRequest) returns (JoinGroupByInviteResponse);
+  // Withdraws the caller's waiting request to join. Nothing happens when
+  // there is none.
+  // Errors: INVITE_INVALID.
+  rpc CancelGroupJoinRequest(CancelGroupJoinRequestRequest) returns (CancelGroupJoinRequestResponse);
+  // People waiting for a manager's approval, oldest first. Owner and admins only.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED.
+  rpc ListGroupJoinRequests(ListGroupJoinRequestsRequest) returns (ListGroupJoinRequestsResponse);
+  // Lets a waiting person in, or turns them away. Declining is silent: the
+  // requester keeps seeing their request as waiting and may not ask again
+  // for a week. Owner and admins only.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED,
+  // JOIN_REQUEST_NOT_FOUND, GROUP_NOT_OPEN_TO_YOU (the reach policy no longer
+  // lets this person in), TOO_MANY_MEMBERS.
+  rpc RespondToGroupJoinRequest(RespondToGroupJoinRequestRequest) returns (RespondToGroupJoinRequestResponse);
 
   // Changes the caller's private preferences for a conversation: pin to the
   // top, mute notifications (optionally until a time), archive.
@@ -188,6 +233,8 @@ message Conversation {
   bool read_only = 11;
   // The call currently ringing or running in this conversation, if any.
   string active_call_id = 12;
+  // Group only: people who join by an invite wait for a manager's approval.
+  bool join_approval = 13;
   // The viewer's private state. Set in RPC responses and in events built for
   // one user (see `ConversationUpdated`).
   ViewerState viewer = 15;
@@ -226,7 +273,8 @@ message Member {
   tokuly.common.v1.UserSummary user = 1;
   MemberRole role = 2;
   google.protobuf.Timestamp joined_at = 3;
-  // Who added the member; empty for the creator and direct conversations.
+  // Who added the member; empty for the creator, for members who joined by
+  // an invite, and in direct conversations.
   string added_by_id = 4;
 }
 
@@ -344,6 +392,9 @@ message UpdateGroupRequest {
   optional string name = 2;
   // A new icon (ASSET_PURPOSE_AVATAR image); the empty string removes it.
   optional string icon_asset_id = 3;
+  // Whether people who join by an invite wait for a manager's approval.
+  // Turning it off lets nobody in by itself: waiting requests stay to be answered.
+  optional bool join_approval = 4;
 }
 
 message UpdateGroupResponse {
@@ -396,6 +447,127 @@ message LeaveConversationRequest {
 }
 
 message LeaveConversationResponse {}
+
+// An invite to a group: whoever holds its link or QR code may join.
+message GroupInvite {
+  string id = 1;
+  string conversation_id = 2;
+  string code = 3;
+  // The link to share, on this server: `/join/group/<code>`.
+  string url = 4;
+  tokuly.common.v1.UserSummary creator = 5;
+  // Unset: it does not expire.
+  google.protobuf.Timestamp expires_at = 6;
+  // How many people may use it; 0 = no limit.
+  int32 max_uses = 7;
+  int32 use_count = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+message CreateGroupInviteRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  // Seconds until it expires, at most 30 days; 0 = never.
+  int32 expires_in_seconds = 2;
+  // How many people may use it, at most 1000; 0 = no limit.
+  int32 max_uses = 3;
+}
+
+message CreateGroupInviteResponse {
+  GroupInvite invite = 1;
+}
+
+message ListGroupInvitesRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ListGroupInvitesResponse {
+  repeated GroupInvite invites = 1;
+}
+
+message RevokeGroupInviteRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string invite_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message RevokeGroupInviteResponse {}
+
+// Where the caller stands towards the group an invite leads to.
+enum GroupInviteStanding {
+  GROUP_INVITE_STANDING_UNSPECIFIED = 0;
+  // Not a member (or not signed in): may join.
+  GROUP_INVITE_STANDING_NONE = 1;
+  GROUP_INVITE_STANDING_MEMBER = 2;
+  // Asked to join; a manager has not let them in (yet).
+  GROUP_INVITE_STANDING_REQUESTED = 3;
+}
+
+message PreviewGroupInviteRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message PreviewGroupInviteResponse {
+  string name = 1;
+  tokuly.common.v1.Image icon = 2;
+  int32 member_count = 3;
+  // Joining asks the managers first.
+  bool join_approval = 4;
+  // Who made the invite.
+  tokuly.common.v1.UserSummary inviter = 5;
+  GroupInviteStanding standing = 6;
+  // Set for a member only: the conversation to open.
+  string conversation_id = 7;
+}
+
+message JoinGroupByInviteRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message JoinGroupByInviteResponse {
+  // MEMBER (joined, or was one already) or REQUESTED.
+  GroupInviteStanding standing = 1;
+  // Set for a member.
+  Conversation conversation = 2;
+}
+
+message CancelGroupJoinRequestRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message CancelGroupJoinRequestResponse {}
+
+// Someone waiting for a manager to let them into a group.
+message GroupJoinRequest {
+  tokuly.common.v1.UserSummary user = 1;
+  google.protobuf.Timestamp created_at = 2;
+}
+
+message ListGroupJoinRequestsRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ListGroupJoinRequestsResponse {
+  repeated GroupJoinRequest requests = 1;
+}
+
+message RespondToGroupJoinRequestRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string user_id = 2 [(buf.validate.field).string.uuid = true];
+  bool approve = 3;
+}
+
+message RespondToGroupJoinRequestResponse {
+  // Set when the person was let in.
+  Member member = 1;
+}
 
 message UpdatePreferencesRequest {
   string conversation_id = 1;
@@ -710,6 +882,8 @@ enum SystemEventType {
   // such as a bot that has a new owner. Shown like the other system
   // messages; not counted as unread, not notified, not reportable.
   SYSTEM_EVENT_TYPE_NOTICE = 11;
+  // `actor` joined by an invite.
+  SYSTEM_EVENT_TYPE_MEMBER_JOINED = 12;
 }
 
 // Content of a system message. Clients build the sentence from the type.

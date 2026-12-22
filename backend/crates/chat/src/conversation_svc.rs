@@ -5,7 +5,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::{chat::*, common::PageRequestView};
 
-use crate::{Chat, content, reactions::MAX_PINNED_MESSAGES, state::PreferenceChange};
+use crate::{Chat, content, invites::Joined, reactions::MAX_PINNED_MESSAGES, state::PreferenceChange};
 
 /// A page request with this RPC's default and maximum size.
 pub(crate) fn page_of(page: Option<&PageRequestView<'_>>, default: i64, max: i64) -> Page {
@@ -142,6 +142,7 @@ impl ConversationService for Chat {
                     parse_id(&req.conversation_id)?,
                     req.name.as_deref(),
                     req.icon_asset_id.as_deref(),
+                    req.join_approval,
                 )
                 .await?;
             ok(UpdateGroupResponse { conversation: self.conversation_for(&access).await?.into(), ..Default::default() })
@@ -221,6 +222,137 @@ impl ConversationService for Chat {
         handle(async {
             Chat::leave_conversation(self, ctx.user_id()?, parse_id(request.conversation_id)?).await?;
             ok(LeaveConversationResponse::default())
+        })
+        .await
+    }
+
+    async fn create_group_invite(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, CreateGroupInviteRequest>,
+    ) -> ServiceResult<CreateGroupInviteResponse> {
+        handle(async {
+            let invite = Chat::create_group_invite(
+                self,
+                ctx.user_id()?,
+                parse_id(request.conversation_id)?,
+                request.expires_in_seconds,
+                request.max_uses,
+            )
+            .await?;
+            ok(CreateGroupInviteResponse { invite: invite.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_group_invites(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListGroupInvitesRequest>,
+    ) -> ServiceResult<ListGroupInvitesResponse> {
+        handle(async {
+            let invites = Chat::list_group_invites(self, ctx.user_id()?, parse_id(request.conversation_id)?).await?;
+            ok(ListGroupInvitesResponse { invites, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn revoke_group_invite(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, RevokeGroupInviteRequest>,
+    ) -> ServiceResult<RevokeGroupInviteResponse> {
+        handle(async {
+            Chat::revoke_group_invite(
+                self,
+                ctx.user_id()?,
+                parse_id(request.conversation_id)?,
+                parse_id(request.invite_id)?,
+            )
+            .await?;
+            ok(RevokeGroupInviteResponse::default())
+        })
+        .await
+    }
+
+    async fn preview_group_invite(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, PreviewGroupInviteRequest>,
+    ) -> ServiceResult<PreviewGroupInviteResponse> {
+        handle(async {
+            let viewer = ctx.maybe_user_id()?;
+            // Codes are guessable only by trying: keep the tries few.
+            let limiter = viewer.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
+            self.core
+                .cache
+                .rate_limit(&format!("chat-invite-preview:{limiter}"), 30, std::time::Duration::from_secs(60))
+                .await?;
+            ok(Chat::preview_group_invite(self, viewer, request.code).await?)
+        })
+        .await
+    }
+
+    async fn join_group_by_invite(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, JoinGroupByInviteRequest>,
+    ) -> ServiceResult<JoinGroupByInviteResponse> {
+        handle(async {
+            ok(match self.join_by_invite(ctx.user_id()?, request.code).await? {
+                Joined::Member(access) => JoinGroupByInviteResponse {
+                    standing: GroupInviteStanding::GROUP_INVITE_STANDING_MEMBER.into(),
+                    conversation: self.conversation_for(&access).await?.into(),
+                    ..Default::default()
+                },
+                Joined::Requested => JoinGroupByInviteResponse {
+                    standing: GroupInviteStanding::GROUP_INVITE_STANDING_REQUESTED.into(),
+                    ..Default::default()
+                },
+            })
+        })
+        .await
+    }
+
+    async fn cancel_group_join_request(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, CancelGroupJoinRequestRequest>,
+    ) -> ServiceResult<CancelGroupJoinRequestResponse> {
+        handle(async {
+            self.cancel_join_request(ctx.user_id()?, request.code).await?;
+            ok(CancelGroupJoinRequestResponse::default())
+        })
+        .await
+    }
+
+    async fn list_group_join_requests(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListGroupJoinRequestsRequest>,
+    ) -> ServiceResult<ListGroupJoinRequestsResponse> {
+        handle(async {
+            let requests = self.list_join_requests(ctx.user_id()?, parse_id(request.conversation_id)?).await?;
+            ok(ListGroupJoinRequestsResponse { requests, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn respond_to_group_join_request(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, RespondToGroupJoinRequestRequest>,
+    ) -> ServiceResult<RespondToGroupJoinRequestResponse> {
+        handle(async {
+            let member = self
+                .respond_to_join_request(
+                    ctx.user_id()?,
+                    parse_id(request.conversation_id)?,
+                    parse_id(request.user_id)?,
+                    request.approve,
+                )
+                .await?;
+            ok(RespondToGroupJoinRequestResponse { member: member.into(), ..Default::default() })
         })
         .await
     }

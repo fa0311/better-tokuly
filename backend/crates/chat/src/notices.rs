@@ -10,6 +10,7 @@
 //! | `chat.call` | an incoming call (urgent), a missed call, a call answered or declined on another device | push only while ringing and when answered elsewhere; inbox + push when missed |
 //! | `chat.pov` | a POV request, its answer, the answer being saved | inbox + push |
 //! | `chat.secret` | a friend invited the recipient to a secret talk | inbox + push |
+//! | `chat.join_request` | someone asked to join a group the recipient manages | inbox + push, collapsed per conversation |
 //!
 //! Messages are not kept in the notification inbox: the conversation list
 //! is their inbox. A ringing call, a missed one and one answered elsewhere
@@ -37,6 +38,7 @@ pub(crate) const KIND_GROUP: &str = "chat.group";
 pub(crate) const KIND_CALL: &str = "chat.call";
 pub(crate) const KIND_POV: &str = "chat.pov";
 pub(crate) const KIND_SECRET: &str = "chat.secret";
+pub(crate) const KIND_JOIN_REQUEST: &str = "chat.join_request";
 
 /// The name a user goes by in notifications.
 pub(crate) fn name_of(user: &UserSummary) -> String {
@@ -193,6 +195,29 @@ pub(crate) fn reaction(
 }
 
 /// "A added you to the group X".
+/// Someone holding an invite asked to join a group that approves joiners.
+pub(crate) fn join_requested(
+    manager: Uuid,
+    requester: &UserSummary,
+    requester_id: Uuid,
+    conv: &ConversationRow,
+) -> NotificationRequest {
+    let name = name_of(requester);
+    NotificationRequest::new(
+        manager,
+        KIND_JOIN_REQUEST,
+        Localized::same(conv.name.clone()),
+        Localized::new(
+            format!("{name}さんがグループに参加したいって！"),
+            format!("{name} asked to join the group"),
+        ),
+        conversation_path(conv.id),
+    )
+    .actor(requester_id)
+    .collapse(format!("chat-join:{}", conv.id))
+    .data(serde_json::json!({ "conversation_id": conv.id }))
+}
+
 pub(crate) fn added_to_group(
     recipient: Uuid,
     adder: &UserSummary,
@@ -427,6 +452,7 @@ mod tests {
             last_message_id: None,
             last_activity_at: now(),
             read_only: false,
+            join_approval: false,
             created_at: now(),
         }
     }

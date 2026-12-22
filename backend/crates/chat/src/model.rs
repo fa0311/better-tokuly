@@ -82,7 +82,7 @@ pub(crate) mod removed {
 }
 
 pub(crate) const CONV: &str = "c.id, c.kind, c.user_lo, c.user_hi, c.name, c.icon, c.icon_asset_id, \
-     c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.created_at";
+     c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.join_approval, c.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ConversationRow {
@@ -98,6 +98,8 @@ pub(crate) struct ConversationRow {
     pub last_message_id: Option<Uuid>,
     pub last_activity_at: Time,
     pub read_only: bool,
+    /// Groups: people who join by an invite wait for a manager's approval.
+    pub join_approval: bool,
     pub created_at: Time,
 }
 

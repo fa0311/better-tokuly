@@ -7,6 +7,7 @@ mod calls;
 mod cleanup;
 mod common;
 mod conversations;
+mod invites;
 mod messages;
 mod notices;
 mod secret;

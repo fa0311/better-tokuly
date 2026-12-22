@@ -23,6 +23,7 @@
 //! | [`send`] | the message pipeline every new message goes through |
 //! | [`render`] | stored messages → API messages, per viewer |
 //! | [`conversations`], [`members`], [`state`] | conversations, group membership, each member's private state |
+//! | [`invites`] | joining a group by an invite link or QR code, with a manager's approval where the group asks |
 //! | [`messages`], [`reactions`], [`links`] | editing, deleting, paging, search, forwards; reactions and pins; link previews |
 //! | [`signals`] | typing and co-presence from the realtime gateway |
 //! | [`pov`] | POV requests |
@@ -50,6 +51,7 @@ mod cleanup;
 mod conversation_svc;
 mod conversations;
 mod extra_svc;
+mod invites;
 mod links;
 mod members;
 mod message_svc;

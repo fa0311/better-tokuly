@@ -64,10 +64,15 @@ pub enum Action {
     /// Following someone, or asking to when their account is locked (the
     /// request notifies them).
     Follow,
+    /// Joining a group conversation the target is a member of, by an invite
+    /// (a link, its QR code): from then on each reads what the other writes
+    /// there. Friendship and privacy settings play no part; being added by a
+    /// friend is not this action.
+    JoinGroup,
 }
 
 impl Action {
-    pub const ALL: [Action; 12] = [
+    pub const ALL: [Action; 13] = [
         Self::Find,
         Self::Suggest,
         Self::MatchContacts,
@@ -80,6 +85,7 @@ impl Action {
         Self::AskQuestion,
         Self::Mention,
         Self::Follow,
+        Self::JoinGroup,
     ];
 
     pub fn name(self) -> &'static str {
@@ -96,6 +102,7 @@ impl Action {
             Self::AskQuestion => "Question box",
             Self::Mention => "Mention",
             Self::Follow => "Follow, follow request",
+            Self::JoinGroup => "Join a group by invite (the target is a member)",
         }
     }
 }
@@ -293,6 +300,20 @@ pub const fn verdict(action: Action, rel: Relationship, actor: AgeBand, target: 
             }
         }
 
+        // An invite to a group is passed on by whoever holds it, so holding
+        // one says nothing about who someone is to the members: an adult
+        // and a minor who are strangers do not end up in one conversation
+        // through it, whichever of the two joins. Minors meet minors (a
+        // class makes its group), adults meet adults.
+        (JoinGroup, Friend | FriendOfFriend) => Allow,
+        (JoinGroup, MetInPerson | Follower | Stranger) => {
+            if same_group {
+                Allow
+            } else {
+                Deny
+            }
+        }
+
         // Where a minor has been reaches their friends only.
         (SeeFootprints, Friend) => S(Footprints),
         (SeeFootprints, MetInPerson | FriendOfFriend | Follower | Stranger) => match target {
@@ -411,6 +432,31 @@ pub async fn allowed_among(
                 (id, Grant { relationship: rel, as_stranger: admits(stranger, Relationship::Stranger, privacy) })
             })
         })
+        .collect())
+}
+
+/// The members of `targets` the table denies `actor` outright for `action`,
+/// whatever their settings: the relationship and both bands alone. Account
+/// state and blocks are left to the caller, for actions where they are not
+/// the policy's to decide (a group is not touched by a block between two of
+/// its members, and a suspended member is still a member).
+pub async fn denied_outright(core: &Core, actor: Uuid, targets: &[Uuid], action: Action) -> AppResult<HashSet<Uuid>> {
+    let mut targets: Vec<Uuid> = targets.to_vec();
+    targets.sort_unstable();
+    targets.dedup();
+    targets.retain(|id| *id != actor);
+    if targets.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let ties = ties_of(core, actor, &targets).await?;
+    let mut everyone = targets.clone();
+    everyone.push(actor);
+    let bands = age::bands_among(core, &everyone).await?;
+    let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
+    let actor_band = band_of(&actor);
+    Ok(targets
+        .into_iter()
+        .filter(|id| matches!(verdict(action, ties.relationship(*id, false), actor_band, band_of(id)), Verdict::Deny))
         .collect())
 }
 
@@ -637,6 +683,37 @@ mod tests {
             assert!(allowed(Action::Mention, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(allowed(Action::Follow, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(!allowed(Action::MatchContacts, Relationship::FriendOfFriend, AgeBand::Adult, target));
+        }
+    }
+
+    #[test]
+    fn an_invite_to_a_group_brings_no_adult_and_minor_strangers_together_either_way() {
+        for rel in Relationship::ALL {
+            for actor in AgeBand::ALL {
+                for target in AgeBand::ALL {
+                    // Who joins and who is a member already makes no difference.
+                    assert_eq!(
+                        verdict(Action::JoinGroup, rel, actor, target),
+                        verdict(Action::JoinGroup, rel, target, actor),
+                        "{rel:?} {actor:?} {target:?}"
+                    );
+                    // Nobody's settings decide it.
+                    assert!(matches!(verdict(Action::JoinGroup, rel, actor, target), Verdict::Allow | Verdict::Deny));
+                }
+            }
+        }
+        for rel in [Relationship::MetInPerson, Relationship::Follower, Relationship::Stranger] {
+            for minor in PROTECTED {
+                for other in NOT_KNOWN_MINORS {
+                    assert_eq!(verdict(Action::JoinGroup, rel, minor, other), Verdict::Deny, "{minor:?} joins {other:?}");
+                    assert_eq!(verdict(Action::JoinGroup, rel, other, minor), Verdict::Deny, "{other:?} joins {minor:?}");
+                }
+            }
+            for a in MINORS {
+                for b in MINORS {
+                    assert_eq!(verdict(Action::JoinGroup, rel, a, b), Verdict::Allow, "a class forms its group");
+                }
+            }
         }
     }
 

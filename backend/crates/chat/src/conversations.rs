@@ -282,7 +282,7 @@ impl Chat {
                 &mut *tx,
                 MEMBER_JOINED,
                 Some(user_id),
-                &MemberJoined { conversation_id, user_id: *other, added_by: user_id },
+                &MemberJoined { conversation_id, user_id: *other, added_by: Some(user_id) },
             )
             .await?;
             outbound::notify(&mut *tx, &notices::added_to_group(*other, &creator, user_id, &conv)).await?;
@@ -300,6 +300,7 @@ impl Chat {
         conversation_id: Uuid,
         name: Option<&str>,
         icon_asset_id: Option<&str>,
+        join_approval: Option<bool>,
     ) -> AppResult<Access> {
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
@@ -356,8 +357,17 @@ impl Chat {
                 announcements.push(self.post(&mut tx, &mut current, Draft::system(payload)).await?);
             }
         }
+        // Who waits for approval is the managers' matter: no line in the conversation.
+        let approval_changed = join_approval.is_some_and(|wanted| wanted != conv.join_approval);
+        if let Some(wanted) = join_approval.filter(|_| approval_changed) {
+            sqlx::query("UPDATE chat_conversations SET join_approval = $2 WHERE id = $1")
+                .bind(conversation_id)
+                .bind(wanted)
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
-        if !announcements.is_empty() {
+        if !announcements.is_empty() || approval_changed {
             self.push_conversation_shared(conversation_id).await;
             for posted in &announcements {
                 self.announce(posted).await;
@@ -524,6 +534,7 @@ impl Chat {
                 last_activity_at: ts(conv.last_activity_at),
                 created_at: ts(conv.created_at),
                 read_only: conv.read_only,
+                join_approval: conv.join_approval,
                 active_call_id: live_calls.get(&conv.id).map(|id| id.to_string()).unwrap_or_default(),
                 viewer: viewer_state.into(),
                 ..Default::default()

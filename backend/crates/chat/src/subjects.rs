@@ -238,6 +238,16 @@ impl DataExporter for ChatExporter {
                         'state', state, 'requested_at', created_at, 'answered_at', answered_at, 'saved', saved_at IS NOT NULL)
                  FROM chat_pov_requests WHERE requester_id = $1 OR target_id = $1 ORDER BY id"
             ).await?,
+            // Invites to groups the user made, and groups they asked to join.
+            "group_invites": section(
+                "SELECT jsonb_build_object('conversation_id', conversation_id, 'code', code, 'max_uses', max_uses, 'use_count', use_count,
+                        'expires_at', expires_at, 'revoked_at', revoked_at, 'created_at', created_at)
+                 FROM chat_invites WHERE created_by = $1 ORDER BY id"
+            ).await?,
+            "group_join_requests": section(
+                "SELECT jsonb_build_object('conversation_id', conversation_id, 'requested_at', created_at)
+                 FROM chat_join_requests WHERE user_id = $1 ORDER BY created_at, conversation_id"
+            ).await?,
             // AI assistant settings; of own API keys only which exist (the
             // keys themselves never leave the server).
             "ai_settings": section(

@@ -114,6 +114,18 @@ impl Chat {
             .execute(&mut *tx)
             .await?;
         conv.member_count += new.len() as i32;
+        // Being added by a member is the way back for someone a manager
+        // removed, and answers a request to join that was waiting.
+        sqlx::query("DELETE FROM chat_removed_members WHERE conversation_id = $1 AND user_id = ANY($2)")
+            .bind(conversation_id)
+            .bind(&new)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM chat_join_requests WHERE conversation_id = $1 AND user_id = ANY($2)")
+            .bind(conversation_id)
+            .bind(&new)
+            .execute(&mut *tx)
+            .await?;
         let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBERS_ADDED, Some(user_id))
             .targets(new.clone());
         let posted = self.post(&mut tx, &mut conv, Draft::system(payload)).await?;
@@ -122,7 +134,7 @@ impl Chat {
                 &mut *tx,
                 MEMBER_JOINED,
                 Some(user_id),
-                &MemberJoined { conversation_id, user_id: *member, added_by: user_id },
+                &MemberJoined { conversation_id, user_id: *member, added_by: Some(user_id) },
             )
             .await?;
             outbound::notify(&mut *tx, &notices::added_to_group(*member, &adder, user_id, &conv)).await?;
@@ -253,6 +265,17 @@ impl Chat {
             return Err(not_allowed());
         }
         let departure = self.remove_member_tx(&mut tx, &mut conv, &member, Some(user_id)).await?;
+        if !departure.deleted {
+            // No invite brings them back (`invites`); a member adding them does.
+            sqlx::query(
+                "INSERT INTO chat_removed_members (conversation_id, user_id) VALUES ($1, $2)
+                 ON CONFLICT (conversation_id, user_id) DO UPDATE SET removed_at = now()",
+            )
+            .bind(conversation_id)
+            .bind(target)
+            .execute(&mut *tx)
+            .await?;
+        }
         tx.commit().await?;
         self.after_departure(&departure, pb::ConversationRemovalReason::CONVERSATION_REMOVAL_REASON_REMOVED).await;
         self.access(user_id, conversation_id).await
