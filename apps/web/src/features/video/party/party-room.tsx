@@ -304,6 +304,7 @@ export function PartyRoomView({
         </div>
 
         <div className="hidden items-center gap-3 px-4 py-3 lg:flex">
+          {/* Own layout, not UserRow or UserByline: the room leads with the video; its channel is a line beside the player. */}
           {party.video?.channel && <UserFace channel={party.video.channel} besideName size="md" />}
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-black">{party.video?.title}</p>

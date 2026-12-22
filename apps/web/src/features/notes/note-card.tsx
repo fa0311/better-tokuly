@@ -148,6 +148,7 @@ export function NoteCard({
       <ChannelChip channel={note.channel} />
 
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
+        {/* Own layout, not UserRow or UserByline: the header never wraps (the handle gives way, the menu sits at its end) and a focused note spans the face's column. */}
         {author && (
           <UserFace
             user={author}

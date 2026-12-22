@@ -235,6 +235,7 @@ export function VideoCard({
         <Thumbnail video={summary} sizes={row ? 176 : 360} />
       </Link>
       <div className="flex min-w-0 flex-1 gap-2.5">
+        {/* Own layout, not UserRow or UserByline: the card leads with the title; the channel is a line under it. */}
         {!row && channel && !hideChannel && (
           <UserFace channel={channel} size="sm" className="self-start" />
         )}

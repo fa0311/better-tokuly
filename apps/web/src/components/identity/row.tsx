@@ -8,8 +8,10 @@ import { UserHandle, UserName } from "./name";
 export interface UserRowProps extends IdentityProps {
   /** Before the face (a rank, a medal). */
   leading?: ReactNode;
-  /** After the handle, on its line (「3日前」, 「ともだち」). */
-  detail?: string;
+  /** After the name, on its line (a role, a status chip). */
+  badges?: ReactNode;
+  /** After the handle, on its line (「3日前」, 「ともだち」), or in its place with `hideHandle`. */
+  detail?: ReactNode;
   /** A line of its own under the handle (text, or a line of its own make). */
   note?: ReactNode;
   /** Leaves the handle out (a channel's subscriber count says enough). */
@@ -40,6 +42,7 @@ export interface UserRowProps extends IdentityProps {
  */
 export function UserRow({
   leading,
+  badges,
   detail,
   note,
   hideHandle,
@@ -58,6 +61,9 @@ export function UserRow({
   ...who
 }: UserRowProps) {
   const link = linkWanted && !onClick;
+  const name = (
+    <UserName {...who} link={link} onOpen={onOpen} className={cn("font-black", nameClassName)} />
+  );
   const body = (
     <>
       {leading}
@@ -71,12 +77,14 @@ export function UserRow({
         online={online}
       />
       <span className="flex min-w-0 flex-1 flex-col">
-        <UserName
-          {...who}
-          link={link}
-          onOpen={onOpen}
-          className={cn("font-black", nameClassName)}
-        />
+        {badges ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            {name}
+            {badges}
+          </span>
+        ) : (
+          name
+        )}
         {hideHandle ? (
           detail && <span className="min-w-0 truncate text-sm text-ink-soft">{detail}</span>
         ) : (
@@ -118,6 +126,7 @@ export function UserRow({
 export function UserByline({
   size = "sm",
   nameClassName,
+  above,
   meta,
   showHandle = true,
   link = true,
@@ -127,6 +136,8 @@ export function UserByline({
 }: IdentityProps & {
   size?: AvatarProps["size"];
   nameClassName?: string;
+  /** A line over the name (「固定」, 「返信先」). */
+  above?: ReactNode;
   meta?: ReactNode;
   showHandle?: boolean;
   link?: boolean;
@@ -137,6 +148,7 @@ export function UserByline({
     <div className={cn("flex min-w-0 gap-3", className)}>
       <UserFace {...who} link={link} besideName size={size} className="self-start" />
       <div className="min-w-0 flex-1">
+        {above}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
           <UserName {...who} link={link} className={cn("font-black", nameClassName)} />
           {showHandle && <UserHandle {...who} className="text-ink-faint" />}

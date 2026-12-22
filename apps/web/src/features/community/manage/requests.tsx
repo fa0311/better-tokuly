@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community";
 import { toast } from "sonner";
-import { handleOf, UserFace, UserName } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -36,16 +36,10 @@ export function RequestsSection({ community: c }: { community: community.Communi
       <Notice>{t("manage.requests.hint")}</Notice>
       {requests.items?.map((request) => (
         <article key={request.id} className="rounded-card bg-surface p-4">
-          <div className="flex items-center gap-3">
-            <UserFace user={request.user} besideName />
-            <div className="min-w-0 flex-1">
-              <UserName user={request.user} className="font-bold" />
-              <p className="truncate text-sm text-ink-soft">
-                {handleOf({ user: request.user })} ·{" "}
-                <Age ms={Number(request.createdAt?.seconds ?? 0n) * 1000} />
-              </p>
-            </div>
-          </div>
+          <UserRow
+            user={request.user}
+            detail={<Age ms={Number(request.createdAt?.seconds ?? 0n) * 1000} />}
+          />
           {request.answers.length > 0 && (
             <dl className="mt-3 flex flex-col gap-2">
               {request.answers.map((answer, index) => (

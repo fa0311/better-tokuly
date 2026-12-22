@@ -130,6 +130,7 @@ export function StreamPicture({
         <img src={url} alt="" loading="lazy" className="size-full object-cover" />
       ) : (
         <span className="grid size-full place-items-center bg-gradient-to-br from-brand-soft to-surface-3">
+          {/* Own layout, not UserRow or UserByline: a live card leads with its picture and title; the channel is a line under them. */}
           {stream.channel && <UserFace channel={stream.channel} link={false} size="lg" />}
         </span>
       )}

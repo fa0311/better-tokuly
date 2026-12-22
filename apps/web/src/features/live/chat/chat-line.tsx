@@ -101,6 +101,7 @@ export function GiftBubble({
         data-testid="gift-highlight"
         data-tier={gift?.tier}
       >
+        {/* Own layout, not UserRow or UserByline: a live chat line runs the name into the message. */}
         <UserFace author={message.author} link={false} size="xs" />
         <span className="truncate">{coins}</span>
       </span>

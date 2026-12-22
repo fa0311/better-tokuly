@@ -262,6 +262,7 @@ function SubscribedStrip() {
           channel={channel}
           className="flex w-16 shrink-0 flex-col items-center gap-1 text-center"
         >
+          {/* Own layout, not UserRow or UserByline: a strip of channels, the face above the name. */}
           <UserFace channel={channel} link={false} size="md" outlined />
           <UserName
             channel={channel}

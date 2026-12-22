@@ -24,6 +24,7 @@ export function ChannelHeading({
       )}
       data-testid="studio-channel"
     >
+      {/* Own layout, not UserRow or UserByline: the studio's heading for the channel being managed. */}
       <UserFace channel={summary} size={compact ? "md" : "lg"} outlined />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-xl font-black">

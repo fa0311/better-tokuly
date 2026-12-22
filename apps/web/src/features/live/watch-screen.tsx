@@ -144,6 +144,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
             className="flex w-full items-center gap-2.5 border-b-2 border-line px-3 py-2 text-left md:hidden"
             aria-label={t("info.open")}
           >
+            {/* Own layout, not UserRow or UserByline: the stream leads; the channel's face is the button over it that opens its info. */}
             {summary.channel && <UserFace channel={summary.channel} link={false} size="sm" />}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-black">

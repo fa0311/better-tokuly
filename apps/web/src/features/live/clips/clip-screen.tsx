@@ -202,6 +202,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
         )}
         {clip.channel && (
           <div className="flex items-center gap-2.5">
+            {/* Own layout, not UserRow or UserByline: the clip leads with its title; the channel and the clipper are lines under it. */}
             <UserFace channel={clip.channel} besideName size="sm" />
             <span className="min-w-0 text-sm">
               <span className="block text-xs font-bold text-ink-faint">{t("clip.cutFrom")}</span>

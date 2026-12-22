@@ -23,14 +23,14 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { handleOf, nameOf, UserFace, UserName } from "#/components/identity";
+import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
-import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { openDirectChat } from "#/features/chat";
 import { errorMessage } from "#/lib/errors";
@@ -265,11 +265,11 @@ function MemberRow({
   const name = nameOf({ user });
   return (
     <>
-      <ListRow
-        leading={<UserFace user={user} besideName />}
-        title={
-          <span className="flex items-center gap-1.5">
-            <UserName user={user} />
+      <UserRow
+        user={user}
+        className="rounded-2xl px-3 py-2.5"
+        badges={
+          <>
             <RoleChip role={member.role} />
             {timedOut && (
               <Chip className="bg-sun text-[#17122b]">
@@ -277,25 +277,25 @@ function MemberRow({
                 {t("members.timedOut")}
               </Chip>
             )}
-          </span>
+          </>
         }
-        subtitle={
+        hideHandle={timedOut}
+        detail={
           timedOut
             ? t("members.timedOutUntil", { time: when(timeoutMs) }) +
               (member.timeoutReason ? ` · ${member.timeoutReason}` : "")
-            : handleOf({ user })
+            : undefined
         }
-        trailing={
-          <Menu
-            trigger={
-              <Button variant="ghost" size="icon-sm" aria-label={t("members.more", { name })}>
-                <MoreHorizontal className="size-5" />
-              </Button>
-            }
-            actions={actions}
-          />
-        }
-      />
+      >
+        <Menu
+          trigger={
+            <Button variant="ghost" size="icon-sm" aria-label={t("members.more", { name })}>
+              <MoreHorizontal className="size-5" />
+            </Button>
+          }
+          actions={actions}
+        />
+      </UserRow>
       <ReasonDialog
         open={dialog === "remove"}
         onOpenChange={(open) => !open && setDialog(null)}
