@@ -327,7 +327,7 @@ async fn a_test_push_is_queued_for_registered_devices() {
         ctx.app.call(TEST_PUSH, Some(&alice), &SendTestPushRequest::default()).await.unwrap();
     assert_eq!(response.device_count, 2);
     assert!(ctx.inbox(&alice).await.notifications.is_empty(), "a test does not clutter the inbox");
-    assert_eq!((TEST_KIND, PUSH_JOB), ("system.test", "notify.push"));
+    assert_eq!((TEST_KIND, PUSH_JOB.name()), ("system.test", "notify.push"));
 
     // Too many tests in a row are refused.
     let mut limited = false;

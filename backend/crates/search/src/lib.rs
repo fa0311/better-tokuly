@@ -95,12 +95,14 @@ impl Search {
     pub fn new(core: Core, _identity: Identity, cfg: SearchConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
         core.exporters.register(Arc::new(maintenance::SearchExporter { core: core.clone() }));
-        Ok(Self(Arc::new(SearchInner {
+        let search = Self(Arc::new(SearchInner {
             core,
             cfg,
             indexer_wake: tokio::sync::Notify::new(),
             blocklist: trending::BlocklistCache::default(),
-        })))
+        }));
+        search.register_jobs();
+        Ok(search)
     }
 
     /// Registers this domain's RPC services on the Connect router.

@@ -30,10 +30,10 @@ const COMPLETIONS_PER_MINUTE: u32 = 10;
 /// Part URLs signed per `GetUploadParts` call.
 pub const MAX_PARTS_PER_CALL: usize = 100;
 /// Checksums of uploads up to this size are verified while completing the
-/// upload; larger ones by the worker, which has to read the file anyway.
+/// upload; larger ones by the media role, which has to read the file anyway.
 const INLINE_CHECKSUM_MAX_BYTES: i64 = 64 * 1024 * 1024;
 
-/// Whether the client's checksum still has to be verified by the worker.
+/// Whether the client's checksum still has to be verified by the media role.
 pub(crate) fn checksum_deferred(row: &AssetRow) -> bool {
     !row.sha256.is_empty() && row.size_bytes > INLINE_CHECKSUM_MAX_BYTES
 }

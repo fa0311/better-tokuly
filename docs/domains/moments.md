@@ -184,8 +184,6 @@ priority: the window is two minutes).
 
 ## Background work
 
-`Moments::spawn_workers`:
-
 - Planner (`Moments::plan`) — maps every time zone to its band, draws today and
   tomorrow of each band, queues `moments.prompt` for every due day not fully
   told.

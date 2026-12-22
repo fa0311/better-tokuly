@@ -51,6 +51,7 @@ async fn workers_consume_events_run_jobs_and_lift_expired_suspensions() {
         .unwrap();
 
     admin.spawn_workers();
+    app.core.start_jobs(tokuly_core::jobs::JOB_ROLES);
 
     // Timer: its first pass lifts the expired suspension without anyone asking.
     wait_until("the expired suspension is lifted", || async { !is_banned(&app, sleeper.id).await }).await;

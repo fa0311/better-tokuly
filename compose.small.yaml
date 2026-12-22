@@ -17,7 +17,9 @@ services:
   realtime:
     mem_limit: ${REALTIME_MEM_LIMIT:-256m}
   worker:
-    mem_limit: ${WORKER_MEM_LIMIT:-768m}
+    mem_limit: ${WORKER_MEM_LIMIT:-512m}
+  media:
+    mem_limit: ${MEDIA_MEM_LIMIT:-768m}
 
   postgres:
     # compose.yaml's command with a small machine's defaults (a list replaces the whole command).

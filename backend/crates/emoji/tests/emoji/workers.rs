@@ -30,6 +30,7 @@ async fn the_workers_carry_imports_exports_and_use_counts_through() {
     tokio::spawn(tokuly_core::events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
     ctx.media.spawn_workers();
     ctx.emoji.spawn_workers();
+    core.start_jobs(tokuly_core::jobs::JOB_ROLES);
     let moderator = ctx.moderator().await;
     let mut topic = ctx.app.listen_topic(catalog::TOPIC).await;
 

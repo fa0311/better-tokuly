@@ -20,11 +20,11 @@ use opentelemetry::KeyValue;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::PgConnection;
-use tokuly_core::{egress, prelude::*};
+use tokuly_core::{egress, jobs::JobKind, prelude::*};
 
 use crate::{Federation, documents, signatures};
 
-pub const DELIVER_JOB: &str = "federation.deliver";
+pub const DELIVER_JOB: JobKind = JobKind::worker("federation.deliver");
 /// How much of an inbox's answer is read.
 const MAX_ANSWER_BYTES: usize = 16 * 1024;
 

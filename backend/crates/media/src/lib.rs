@@ -79,7 +79,7 @@ pub struct MediaInner {
     pub(crate) previews: Previews,
     pub(crate) streams: remote_av::Streams,
     /// Animations are decoded into memory frame by frame; processing one at
-    /// a time keeps a burst of large GIFs from exhausting the worker.
+    /// a time keeps a burst of large GIFs from exhausting the process.
     pub(crate) animation_slot: tokio::sync::Semaphore,
     /// "背景を消す": the segmentation model, loaded on use and released when idle.
     pub cutout: cutout::Cutout,
@@ -112,7 +112,7 @@ impl Media {
         core.exporters.register(Arc::new(MediaExport { core: core.clone() }));
         let originals = store::OriginalStore::new(&core.cfg);
         let cutout = cutout::Cutout::new(&cfg, core.cfg.model_policy());
-        Ok(Self(Arc::new(MediaInner {
+        let media = Self(Arc::new(MediaInner {
             core,
             cfg,
             originals,
@@ -121,7 +121,9 @@ impl Media {
             streams,
             animation_slot: tokio::sync::Semaphore::new(1),
             cutout,
-        })))
+        }));
+        media.register_jobs();
+        Ok(media)
     }
 
     /// The server's ffmpeg: the one way to run it, and to encode video, for
@@ -164,17 +166,54 @@ impl Media {
             .merge(remote_av::routes(self.clone()))
     }
 
-    /// Starts the processing workers, the janitor and the account-deletion
-    /// consumer. Call once, in worker processes.
-    pub fn spawn_workers(&self) {
-        // Which encoder encodes video is found out now, by trial encodes, and logged once.
+    /// Finds out which encoder encodes video, by trial encodes, and logs it
+    /// once. For the processes that encode, when they start; otherwise the
+    /// first encode does it.
+    pub fn find_video_encoder(&self) {
         let ffmpeg = self.ffmpeg.clone();
         tokio::spawn(async move {
             ffmpeg.video_encoders().await;
         });
-        self.spawn_job_worker(JOB_PROCESS, self.cfg.image_concurrency, false);
-        self.spawn_job_worker(JOB_TRANSCODE, self.cfg.video_concurrency, true);
+    }
 
+    /// Removes what killed processes left in the scratch space, now and every
+    /// few minutes ([`Media::sweep_scratch`]). For the processes that have it:
+    /// those of the media role.
+    pub fn keep_scratch_tidy(&self) {
+        let media = self.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(JANITOR_INTERVAL);
+            loop {
+                tokio::select! {
+                    _ = media.core.shutdown.cancelled() => break,
+                    _ = tick.tick() => match media.sweep_scratch().await {
+                        Ok(0) => {}
+                        Ok(removed) => tracing::info!(removed, "abandoned scratch directories removed"),
+                        Err(e) => tracing::error!(error = %e, "sweeping the scratch space failed"),
+                    },
+                }
+            }
+        });
+    }
+
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    fn register_jobs(&self) {
+        let media = self.clone();
+        self.core.jobs.handle(JOB_PROCESS, job_options(self.cfg.image_concurrency), move |job: ProcessJob| {
+            let media = media.clone();
+            async move { media.run_job(job).await }
+        });
+
+        let media = self.clone();
+        self.core.jobs.handle(JOB_TRANSCODE, job_options(self.cfg.video_concurrency), move |job: ProcessJob| {
+            let media = media.clone();
+            async move { media.run_transcode_turn(job).await.map(drop) }
+        });
+    }
+
+    /// Starts the janitor and the account-deletion consumer. Call once, in
+    /// worker processes.
+    pub fn spawn_workers(&self) {
         let media = self.clone();
         tokio::spawn(async move {
             let handler = media.clone();
@@ -224,32 +263,14 @@ impl Media {
     pub async fn transcode_next(&self) -> AppResult<Option<Uuid>> {
         self.run_transcode_turn(ProcessJob { asset_id: Uuid::nil() }).await
     }
+}
 
-    fn spawn_job_worker(&self, queue: &'static str, concurrency: usize, fair_turns: bool) {
-        let media = self.clone();
-        tokio::spawn(async move {
-            let handler = media.clone();
-            let options = JobOptions {
-                concurrency: concurrency.max(1),
-                lease: Duration::from_secs(lifecycle::JOB_LEASE_SECONDS),
-                // Attempts are counted on the asset; leave room for duplicates.
-                max_deliver: i64::from(lifecycle::MAX_ATTEMPTS) + 2,
-            };
-            media
-                .core
-                .jobs
-                .run(queue, options, media.core.shutdown.clone(), move |job: ProcessJob| {
-                    let media = handler.clone();
-                    async move {
-                        if fair_turns {
-                            media.run_transcode_turn(job).await.map(|_| ())
-                        } else {
-                            media.run_job(job).await
-                        }
-                    }
-                })
-                .await;
-        });
+fn job_options(concurrency: usize) -> JobOptions {
+    JobOptions {
+        concurrency: concurrency.max(1),
+        lease: Duration::from_secs(lifecycle::JOB_LEASE_SECONDS),
+        // Attempts are counted on the asset; leave room for duplicates.
+        max_deliver: i64::from(lifecycle::MAX_ATTEMPTS) + 2,
     }
 }
 

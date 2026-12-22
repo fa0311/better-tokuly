@@ -11,7 +11,7 @@
 //! | `shorts.short.visibility_changed` | [`ShortVisibilityChanged`] | a published short got another audience, or its owner locked or unlocked their account |
 //! | `shorts.short.viewed` | [`ShortViewed`] | a signed-in non-owner viewer's view counted |
 use serde::{Deserialize, Serialize};
-use tokuly_core::prelude::*;
+use tokuly_core::{jobs::JobKind, prelude::*};
 
 pub const SHORT_CREATED: &str = "shorts.short.created";
 pub const SHORT_PUBLISHED: &str = "shorts.short.published";
@@ -182,9 +182,9 @@ pub struct ReindexJob {
     pub after: Option<Uuid>,
 }
 
-pub const JOB_ANNOUNCE: &str = "shorts.announce";
-pub const JOB_COVER: &str = "shorts.cover";
-pub const JOB_REINDEX: &str = "shorts.reindex";
+pub const JOB_ANNOUNCE: JobKind = JobKind::worker("shorts.announce");
+pub const JOB_COVER: JobKind = JobKind::media("shorts.cover");
+pub const JOB_REINDEX: JobKind = JobKind::worker("shorts.reindex");
 
 /// Our view of `live.clip.deleted`: a clip is gone.
 #[derive(Debug, Clone, Deserialize)]

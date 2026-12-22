@@ -1,19 +1,27 @@
 //! Background jobs on a JetStream work queue.
 //!
-//! `enqueue` stores a JSON payload under `job.<name>`; workers `run` a handler
-//! per job name. A running job keeps its lease alive with progress acks, so
+//! Every kind of job is a constant [`JobKind`]: its name, and the role whose
+//! processes do it. A domain declares how each of its kinds is done when it is
+//! constructed ([`Jobs::handle`]), in every process; a process then starts the
+//! kinds of the roles it runs ([`crate::Core::start_jobs`]) and leaves the
+//! others to the processes of theirs. A kind nobody does is reported
+//! ([`crate::job_coverage`]).
+//!
+//! `enqueue` stores a JSON payload under `job.<name>`. A running job keeps its lease alive with progress acks, so
 //! long transcodes are not redelivered while healthy, and failed jobs retry
 //! with exponential backoff up to `max_deliver` attempts. A job that failed
 //! its last attempt is buried ([`crate::dead_letters`]), not dropped.
 use std::{
+    collections::BTreeSet,
     future::Future,
     sync::{Arc, LazyLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use async_nats::jetstream::{self, AckKind};
-use futures::StreamExt as _;
+use futures::{FutureExt as _, StreamExt as _, future::BoxFuture};
 use opentelemetry::{KeyValue, metrics::Counter};
+use parking_lot::Mutex;
 use serde::{Serialize, de::DeserializeOwned};
 use tokio_util::sync::CancellationToken;
 
@@ -21,11 +29,59 @@ use crate::{
     bus::{Bus, STREAM_JOBS, StartAt},
     dead_letters,
     error::{AppError, AppResult},
+    settings::Process,
 };
+
+/// The roles whose processes do jobs. A new role is a variant of [`Process`],
+/// an entry here and a constructor of [`JobKind`].
+pub const JOB_ROLES: &[Process] = &[Process::Worker, Process::Media];
+
+/// A kind of job: its name on the queue, and which processes do it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct JobKind {
+    name: &'static str,
+    role: Process,
+}
+
+impl JobKind {
+    /// Done by `tokuly worker`, next to the outbox relay and the event
+    /// consumers: work that cannot take the process down with it. `name` is
+    /// a dotted lowercase identifier, e.g. `notes.link_preview`.
+    pub const fn worker(name: &'static str) -> Self {
+        Self { name, role: Process::Worker }
+    }
+
+    /// Done by `tokuly media`: work that runs ffmpeg or decodes media, whose
+    /// memory depends on what people upload.
+    pub const fn media(name: &'static str) -> Self {
+        Self { name, role: Process::Media }
+    }
+
+    pub const fn name(self) -> &'static str {
+        self.name
+    }
+
+    pub const fn role(self) -> Process {
+        self.role
+    }
+}
 
 #[derive(Clone)]
 pub struct Jobs {
     bus: Bus,
+    declared: Arc<Mutex<Vec<Declared>>>,
+    /// The kinds this process takes jobs of right now.
+    taking: Arc<Mutex<BTreeSet<&'static str>>>,
+    /// When this process last took jobs of every kind it is meant to
+    /// ([`Self::running`]).
+    round_at: Arc<Mutex<Option<Instant>>>,
+}
+
+/// A kind with what does it ([`Jobs::handle`]).
+#[derive(Clone)]
+struct Declared {
+    kind: JobKind,
+    run: Arc<dyn Fn(Jobs, CancellationToken) -> BoxFuture<'static, ()> + Send + Sync>,
 }
 
 #[derive(Debug, Clone)]
@@ -46,23 +102,23 @@ impl Default for JobOptions {
 
 impl Jobs {
     pub fn new(bus: Bus) -> Self {
-        Self { bus }
+        Self { bus, declared: Default::default(), taking: Default::default(), round_at: Default::default() }
     }
 
-    /// Queues a job. `name` is a dotted lowercase identifier, e.g. `media.transcode`.
-    pub async fn enqueue<T: Serialize + ?Sized>(&self, name: &str, payload: &T) -> AppResult<()> {
-        self.enqueue_inner(name, payload, None).await
+    /// Queues a job.
+    pub async fn enqueue<T: Serialize + ?Sized>(&self, kind: JobKind, payload: &T) -> AppResult<()> {
+        self.enqueue_inner(kind.name, payload, None).await
     }
 
     /// Queues a job at most once per `dedupe_id` within the dedupe window
     /// (2 minutes) — safe to call from retried requests.
     pub async fn enqueue_unique<T: Serialize + ?Sized>(
         &self,
-        name: &str,
+        kind: JobKind,
         dedupe_id: &str,
         payload: &T,
     ) -> AppResult<()> {
-        self.enqueue_inner(name, payload, Some(dedupe_id)).await
+        self.enqueue_inner(kind.name, payload, Some(dedupe_id)).await
     }
 
     async fn enqueue_inner<T: Serialize + ?Sized>(
@@ -76,13 +132,64 @@ impl Jobs {
         self.bus.publish_durable(format!("job.{name}"), body, dedupe.as_deref()).await
     }
 
-    /// Processes jobs named `name` until cancelled.
-    pub async fn run<T, F, Fut>(&self, name: &str, options: JobOptions, cancel: CancellationToken, handler: F)
+    /// Declares how jobs of `kind` are done. Called while a domain is
+    /// constructed, in every process, so each one knows every kind; nothing
+    /// runs until [`crate::Core::start_jobs`].
+    pub fn handle<T, F, Fut>(&self, kind: JobKind, options: JobOptions, handler: F)
     where
         T: DeserializeOwned + Send + 'static,
         F: Fn(T) -> Fut + Send + Sync + Clone + 'static,
         Fut: Future<Output = AppResult<()>> + Send + 'static,
     {
+        let run = move |jobs: Jobs, cancel: CancellationToken| {
+            let (options, handler) = (options.clone(), handler.clone());
+            async move { jobs.run(kind, options, cancel, handler).await }.boxed()
+        };
+        self.declared.lock().push(Declared { kind, run: Arc::new(run) });
+    }
+
+    /// Every kind declared in this process, whoever does it.
+    pub fn declared(&self) -> Vec<JobKind> {
+        self.declared.lock().iter().map(|d| d.kind).collect()
+    }
+
+    /// Does the declared jobs of `roles`, and only those, until cancelled.
+    /// Returns their kinds. Processes call [`crate::Core::start_jobs`].
+    pub(crate) fn start(&self, roles: &[Process], cancel: &CancellationToken) -> Vec<JobKind> {
+        let mine: Vec<Declared> =
+            self.declared.lock().iter().filter(|d| roles.contains(&d.kind.role)).cloned().collect();
+        for declared in &mine {
+            tokio::spawn((declared.run)(self.clone(), cancel.clone()));
+        }
+        mine.into_iter().map(|d| d.kind).collect()
+    }
+
+    /// The names of the kinds this process takes jobs of right now: started,
+    /// and connected to their queue.
+    pub(crate) fn taking(&self) -> Vec<&'static str> {
+        self.taking.lock().iter().copied().collect()
+    }
+
+    /// Whether this process took jobs of every kind it started within
+    /// `within` (the health check of `tokuly media`).
+    pub fn running(&self, within: Duration) -> bool {
+        self.round_at.lock().is_some_and(|at| at.elapsed() <= within)
+    }
+
+    pub(crate) fn round_done(&self) {
+        *self.round_at.lock() = Some(Instant::now());
+    }
+
+    /// Processes jobs of one kind until cancelled, whatever the role of this
+    /// process ([`Self::handle`] and [`crate::Core::start_jobs`] are for
+    /// domains and processes).
+    pub async fn run<T, F, Fut>(&self, kind: JobKind, options: JobOptions, cancel: CancellationToken, handler: F)
+    where
+        T: DeserializeOwned + Send + 'static,
+        F: Fn(T) -> Fut + Send + Sync + Clone + 'static,
+        Fut: Future<Output = AppResult<()>> + Send + 'static,
+    {
+        let name = kind.name;
         let durable = format!("job-{}", name.replace('.', "-"));
         let subject = format!("job.{name}");
         loop {
@@ -118,6 +225,7 @@ impl Jobs {
                 }
             };
             tracing::info!(job = name, concurrency = options.concurrency, "job worker started");
+            let _taking = Taking::new(self, name);
             let limiter = Arc::new(tokio::sync::Semaphore::new(options.concurrency.max(1)));
             loop {
                 // Take a slot first so we never hold more leases than we can work on.
@@ -138,16 +246,34 @@ impl Jobs {
                     None => break,
                 };
                 let handler = handler.clone();
-                let name = name.to_owned();
                 let options = options.clone();
                 let (bus, durable) = (self.bus.clone(), durable.clone());
                 tokio::spawn(async move {
                     let _permit = permit;
-                    run_one(&bus, &durable, message, &name, &options, handler).await;
+                    run_one(&bus, &durable, message, name, &options, handler).await;
                 });
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
+    }
+}
+
+/// While it lives, this process takes jobs of the kind ([`Jobs::taking`]).
+struct Taking {
+    jobs: Jobs,
+    name: &'static str,
+}
+
+impl Taking {
+    fn new(jobs: &Jobs, name: &'static str) -> Self {
+        jobs.taking.lock().insert(name);
+        Self { jobs: jobs.clone(), name }
+    }
+}
+
+impl Drop for Taking {
+    fn drop(&mut self) {
+        self.jobs.taking.lock().remove(self.name);
     }
 }
 
@@ -181,7 +307,7 @@ async fn run_one<T, F, Fut>(
             return;
         }
     };
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let work = handler(payload);
     tokio::pin!(work);
     let mut keepalive = tokio::time::interval(options.lease / 3);

@@ -75,7 +75,9 @@ impl Emoji {
     pub fn new(core: Core, identity: Identity, cfg: EmojiConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core, &identity);
-        Ok(Self(Arc::new(EmojiInner { core, identity, cfg })))
+        let emoji = Self(Arc::new(EmojiInner { core, identity, cfg }));
+        emoji.register_jobs();
+        Ok(emoji)
     }
 
     /// Registers the three emoji services on the Connect router.

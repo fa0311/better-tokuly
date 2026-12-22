@@ -39,6 +39,7 @@ use std::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
+    jobs::JobKind,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
     storage::Bucket,
@@ -58,7 +59,7 @@ use crate::{
     trail::Trail,
 };
 
-pub(crate) const JOB_IMPORT: &str = "geo.import";
+pub(crate) const JOB_IMPORT: JobKind = JobKind::worker("geo.import");
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct ImportJob {

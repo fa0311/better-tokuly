@@ -106,6 +106,7 @@ impl Community {
         subjects::register(&community);
         identity.add_profile_extension(Arc::new(community.clone()));
         core.exporters.register(Arc::new(export::CommunityExporter::new(community.clone())));
+        community.register_jobs();
         Ok(community)
     }
 

@@ -143,6 +143,7 @@ impl Geo {
                 geocode::Gazetteer::shared();
             });
         }
+        geo.register_jobs();
         Ok(geo)
     }
 

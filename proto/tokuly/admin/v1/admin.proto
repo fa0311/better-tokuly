@@ -1379,6 +1379,8 @@ enum ServerProcess {
   SERVER_PROCESS_API = 1;
   SERVER_PROCESS_REALTIME = 2;
   SERVER_PROCESS_WORKER = 3;
+  // Does the media jobs (transcodes, live clips and archives, images).
+  SERVER_PROCESS_MEDIA = 4;
 }
 
 message ServerSetting {

@@ -264,8 +264,31 @@ services:
       interval: 15s
       timeout: 5s
       start_period: 30s
-    # FFmpeg runs in here: videos and live clips take the most.
-    mem_limit: ${WORKER_MEM_LIMIT:-6g}
+    # No FFmpeg in here (that is `media`): the largest things it holds are the imports people upload.
+    mem_limit: ${WORKER_MEM_LIMIT:-2g}
+    entrypoint: ["/bin/sh", "-c", *data-dir-guard, "guard", "tini", "--", "tokuly"]
+    environment:
+      <<: *backend-environment
+      TOKULY_GUARD_RECORDINGS_DIR: ${TOKULY_RECORDINGS_DIR:-}
+    # What the media server records: the worker deletes what is no longer needed.
+    volumes:
+      - ./config:/etc/tokuly:ro
+      - ${TOKULY_RECORDINGS_DIR:-recordings}:/recordings
+
+  # The jobs that run FFmpeg or decode media: transcodes, live clips and archives, cover frames,
+  # images and voice messages. On its own, so that a video that takes too much memory ends this
+  # container and not the worker's events. Without it uploads stay in processing, and the worker's
+  # log names the jobs nobody does.
+  media:
+    <<: *backend
+    command: ["media"]
+    # Healthy while it takes its jobs.
+    healthcheck:
+      test: ["CMD", "tokuly", "healthcheck", "http://127.0.0.1:8083/healthz"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+    mem_limit: ${MEDIA_MEM_LIMIT:-6g}
     entrypoint: ["/bin/sh", "-c", *data-dir-guard, "guard", "tini", "--", "tokuly"]
     environment:
       <<: *backend-environment
@@ -273,8 +296,8 @@ services:
       TOKULY_GUARD_SCRATCH_DIR: ${TOKULY_SCRATCH_DIR:-}
       # Where transcodes keep their working files (originals, renditions being made).
       TOKULY_MEDIA_WORK_DIR: /scratch
-    # What the media server records (the worker cuts clips and archives from it and
-    # deletes it afterwards) and the transcodes' scratch space.
+    # What the media server records (clips and archives are cut from it, and it is deleted
+    # afterwards) and the transcodes' scratch space.
     volumes:
       - ./config:/etc/tokuly:ro
       - ${TOKULY_RECORDINGS_DIR:-recordings}:/recordings
@@ -291,7 +314,7 @@ services:
       POSTGRES_USER: tokuly
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run tools/init-env.sh first}
       POSTGRES_DB: tokuly
-    # 100 connections: api, realtime and worker keep 20 each (TOKULY_DATABASE_MAX_CONNECTIONS),
+    # 100 connections: api, realtime, worker and media open up to 20 each (TOKULY_DATABASE_MAX_CONNECTIONS),
     # the rest is for `docker compose run` and backups.
     command:
       - postgres

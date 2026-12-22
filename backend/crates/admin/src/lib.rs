@@ -112,14 +112,16 @@ impl Admin {
     pub fn new(core: Core, identity: Identity, cfg: AdminConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
         core.exporters.register(Arc::new(cleanup::ModerationExporter { core: core.clone() }));
-        Ok(Self(Arc::new(AdminInner {
+        let admin = Self(Arc::new(AdminInner {
             core,
             identity,
             cfg,
             hidden_owners: OnceLock::new(),
             evidence: OnceLock::new(),
             reported: OnceLock::new(),
-        })))
+        }));
+        admin.register_jobs();
+        Ok(admin)
     }
 
     /// Registers this domain's RPC services on the Connect router.

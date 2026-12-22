@@ -30,6 +30,25 @@ const PRUNE_EVERY: u64 = 60;
 const TAKEDOWN_WITHOUT_REASON: &str = "通報により非公開になったよ (removed after a report)";
 
 impl Emoji {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let emoji = self.clone();
+        // A pack is read by one job at a time; its pictures are
+        // processed by the media workers.
+        let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 };
+        self.core.jobs.handle(JOB_IMPORT, options, move |job: ImportJob| {
+            let emoji = emoji.clone();
+            async move { emoji.run_import(job.import_id).await }
+        });
+
+        let emoji = self.clone();
+        let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 };
+        self.core.jobs.handle(JOB_EXPORT, options, move |job: ExportJob| {
+            let emoji = emoji.clone();
+            async move { emoji.run_export(job.export_id).await }
+        });
+    }
+
     /// Starts the emoji workers (worker processes only):
     /// - the consumer of `identity.user.deleted`, `media.asset.*` and
     ///   `admin.content.removed`;
@@ -52,36 +71,6 @@ impl Emoji {
                 },
             )
             .await;
-        });
-
-        let emoji = self.clone();
-        tokio::spawn(async move {
-            let handler = emoji.clone();
-            // A pack is read by one job at a time; its pictures are
-            // processed by the media workers.
-            let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 };
-            emoji
-                .core
-                .jobs
-                .run(JOB_IMPORT, options, emoji.core.shutdown.clone(), move |job: ImportJob| {
-                    let emoji = handler.clone();
-                    async move { emoji.run_import(job.import_id).await }
-                })
-                .await;
-        });
-
-        let emoji = self.clone();
-        tokio::spawn(async move {
-            let handler = emoji.clone();
-            let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 };
-            emoji
-                .core
-                .jobs
-                .run(JOB_EXPORT, options, emoji.core.shutdown.clone(), move |job: ExportJob| {
-                    let emoji = handler.clone();
-                    async move { emoji.run_export(job.export_id).await }
-                })
-                .await;
         });
 
         let emoji = self.clone();

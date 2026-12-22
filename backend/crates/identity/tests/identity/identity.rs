@@ -2267,8 +2267,9 @@ async fn a_reset_link_works_once() {
 
 #[tokio::test]
 async fn a_data_export_is_listed_until_its_archive_can_be_downloaded() {
-    let app = TestApp::start(MIGRATIONS, |_core, identity, router| {
+    let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         identity.spawn_workers();
+        core.start_jobs(tokuly_core::jobs::JOB_ROLES);
         identity.register(router)
     })
     .await;

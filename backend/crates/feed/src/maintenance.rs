@@ -50,6 +50,21 @@ pub struct RetentionReport {
 }
 
 impl Feed {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let feed = self.clone();
+        // A fetch is bounded by the fetch timeout; the lease only has to outlast it.
+        let options = JobOptions {
+            concurrency: 4,
+            lease: Duration::from_secs(feed.cfg.news_fetch_timeout_seconds + 60),
+            max_deliver: 3,
+        };
+        self.core.jobs.handle(FETCH_JOB, options, move |job: FetchSourceJob| {
+            let feed = feed.clone();
+            async move { feed.refresh_source(job.source_id).await.map(|_| ()) }
+        });
+    }
+
     /// Starts the feed workers (worker processes only): the event consumer,
     /// the `feed.news.fetch` job runner, the news scheduler (which first
     /// creates the sources of `TOKULY_NEWS_FEEDS`), the hourly retention
@@ -70,24 +85,6 @@ impl Feed {
                 },
             )
             .await;
-        });
-
-        let feed = self.clone();
-        tokio::spawn(async move {
-            let handler = feed.clone();
-            // A fetch is bounded by the fetch timeout; the lease only has to outlast it.
-            let options = JobOptions {
-                concurrency: 4,
-                lease: Duration::from_secs(feed.cfg.news_fetch_timeout_seconds + 60),
-                max_deliver: 3,
-            };
-            feed.core
-                .jobs
-                .run(FETCH_JOB, options, feed.core.shutdown.clone(), move |job: FetchSourceJob| {
-                    let feed = handler.clone();
-                    async move { feed.refresh_source(job.source_id).await.map(|_| ()) }
-                })
-                .await;
         });
 
         let feed = self.clone();

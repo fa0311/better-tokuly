@@ -174,8 +174,8 @@ tokuly_live::access::can_watch(&viewer, &stream.facts()) -> bool
 
 `Live::new(core, identity, cfg, wallet, media.ffmpeg())` runs in every process (it registers the topic guards of `live:` and `overlay:`
 the gateway needs); `live.http_routes()` is mounted at `/hooks/live` on the API listener, served with connect info
-because the hook counts wrong secrets per peer address; the worker needs `ffmpeg` and `ffprobe` (the media domain's, `TOKULY_MEDIA_FFMPEG_PATH`). Deployment (`compose.yaml`,
-`infra/mediamtx/mediamtx.yml`, the recordings volume shared with the worker) is in those files.
+because the hook counts wrong secrets per peer address; the media role needs `ffmpeg` and `ffprobe` (the media domain's, `TOKULY_MEDIA_FFMPEG_PATH`). Deployment (`compose.yaml`,
+`infra/mediamtx/mediamtx.yml`, the recordings volume shared with the worker and `media`) is in those files.
 
 ## Events
 
@@ -263,14 +263,14 @@ is public).
 ## Background work
 
 - Job `live.announce` — one batch of reminders, subscribers or friends, then queues the next.
-- Job `live.archive` — joins the recording segments from going on air to the end, creates the asset and the video (same
+- Job `live.archive` (media role) — joins the recording segments from going on air to the end, creates the asset and the video (same
   title, description, tags, audience; `VIDEO_ORIGIN_LIVE_ARCHIVE`), links the stream's clips to it, deletes the
   segments; resumable, FAILED keeps the recording for a retry.
-- Job `live.clip` — cuts a clip (a stream copy from a keyframe, or `Ffmpeg::encode_cut` of the media domain) and stores it as an asset.
+- Job `live.clip` (media role) — cuts a clip (a stream copy from a keyframe, or `Ffmpeg::encode_cut` of the media domain) and stores it as an asset.
 - Reconciler — follows MediaMTX, ends abandoned and over-long streams, samples viewers; one worker at a time (Valkey
   lock).
 - Polls (every second) — close polls whose time is up and push held-back vote counts.
-- Sweep (every five minutes) — recordings nobody needs, trims the recording of an unarchived stream on air to the DVR
+- Sweep (every five minutes) — recordings nobody needs (one a waiting clip is cut from is kept), trims the recording of an unarchived stream on air to the DVR
   window, requeues stuck archives, fails stuck clips, erases deleted streams past retention, finishes interrupted gifts.
 
 ## Registrations

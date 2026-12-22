@@ -32,8 +32,8 @@ tools/data-dir.sh scratch /mnt/nas/tokuly/scratch
 ```
 
 - Name a directory inside the mount, not the mount point, and one directory per kind.
-- The script leaves a marker file (`.tokuly-data`) in the directory. The storage and the worker look for it each time
-  they start and refuse to start without it, with the reason in their log (`docker compose logs storage worker`): a
+- The script leaves a marker file (`.tokuly-data`) in the directory. The storage, the worker and `media` look for it each
+  time they start and refuse to start without it, with the reason in their log (`docker compose logs storage worker media`): a
   NAS that is not mounted is an empty directory, and files written there would fill the system disk and vanish
   from view when the NAS comes back. They start by themselves once the disk is there. A directory set in `.env` by
   hand needs the marker and the owner `10001:10001`.
@@ -47,7 +47,7 @@ tools/data-dir.sh scratch /mnt/nas/tokuly/scratch
 Every service in [`compose.yaml`](../../compose.yaml) has a memory limit (`mem_limit`); a service over its limit is
 killed and restarted alone. When the machine itself runs short, the kernel picks PostgreSQL last (`oom_score_adj`).
 
-The defaults are sized for the reference server with room beside them: the limits add up to about 23 GB, so a
+The defaults are sized for the reference server with room beside them: the limits add up to about 25 GB, so a
 development stack or other work fits on the same host. A machine with **4 to 8 GB** adds
 [`compose.small.yaml`](../../compose.small.yaml), which holds the values that fit it:
 
@@ -59,7 +59,8 @@ COMPOSE_FILE=compose.yaml:compose.small.yaml
 | Service | Default | `compose.small.yaml` |
 |---|---|---|
 | postgres | 6 GB (`shared_buffers` 2 GB, `work_mem` 16 MB) | 768 MB (256 MB, 4 MB) |
-| worker (FFmpeg transcodes) | 6 GB | 768 MB |
+| media (FFmpeg: transcodes, clips; images) | 6 GB | 768 MB |
+| worker (events and every other job) | 2 GB | 512 MB |
 | clickhouse | 3 GB, 8 threads and 1 GB per query | 768 MB, 2 threads and 256 MB |
 | search (Meilisearch) | 2 GB, indexing with 1 GB and 4 threads | 384 MB, 128 MB and 1 thread |
 | valkey | 1 GB (`maxmemory` 768 MB) | 256 MB (128 MB) |
@@ -68,9 +69,12 @@ COMPOSE_FILE=compose.yaml:compose.small.yaml
 | nats, livekit, mediamtx | 512 MB each | 256 MB each |
 | edge | 256 MB | 128 MB |
 
-Each limit is a variable in `.env` (`POSTGRES_MEM_LIMIT`, `WORKER_MEM_LIMIT`, …; the names are in `compose.yaml`),
+Each limit is a variable in `.env` (`POSTGRES_MEM_LIMIT`, `MEDIA_MEM_LIMIT`, …; the names are in `compose.yaml`),
 with either file: a machine between the two sizes starts from `compose.small.yaml` and raises what it uses most,
-PostgreSQL (`POSTGRES_SHARED_BUFFERS`, `POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRES_MEM_LIMIT`) and the worker first.
+PostgreSQL (`POSTGRES_SHARED_BUFFERS`, `POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRES_MEM_LIMIT`) and `media` first.
+
+Transcodes have a container of their own because they are what runs out of memory: when `media` is killed, its videos
+are transcoded again after the restart, and the worker goes on publishing events, notifications and feeds.
 
 The limits add up to more than a small machine's RAM: the services never all peak together. The `monitoring` profile
 adds about 2.2 GB of limits (under 1 GB in use) and `observability` 2 GB; neither is in the budget
@@ -78,7 +82,7 @@ adds about 2.2 GB of limits (under 1 GB in use) and `observability` 2 GB; neithe
 
 - Valkey never evicts (`noeviction`): it also holds revoked sessions, and losing them would let revoked tokens work.
   At `maxmemory` writes are refused and the server logs it.
-- PostgreSQL connections are 20 each for api, realtime and worker (`TOKULY_DATABASE_MAX_CONNECTIONS`); the rest is for
+- PostgreSQL connections are 20 each for api, realtime, worker and media (`TOKULY_DATABASE_MAX_CONNECTIONS`); the rest is for
   `docker compose run` and backups.
 - Find a service that was killed with
   `docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}}' tokuly-<service>-1`; if it repeats, raise its limit
@@ -94,7 +98,7 @@ model ([BiRefNet](https://github.com/ZhengPeng7/BiRefNet), run by ONNX Runtime) 
    run `docker compose up -d`.
 
 [`compose.gpu.yaml`](../../compose.gpu.yaml) reserves the GPU for the API and raises its memory limit for the model and
-CUDA, and reserves it for the worker, which encodes video on it ([below](#video-encoding)); with the `monitoring`
+CUDA, and reserves it for `media`, which encodes video on it ([below](#video-encoding)); with the `monitoring`
 profile it also runs an exporter for the card, shown in the Infrastructure dashboard's GPU row
 ([`monitoring.md`](monitoring.md)). The `backend` image carries ONNX Runtime and the CUDA libraries; the model weights are downloaded on first use,
 checked against a pinned SHA-256 and kept in the `stamp-models` volume.
@@ -104,8 +108,8 @@ at tens of seconds and several GB of memory per photo, for servers that can spar
 
 ### Video encoding
 
-The worker encodes video (uploads of every kind, live clips) on the GPU when it has one, and with libx264 on the
-CPU otherwise. Nothing is configured: when the worker starts it tries the hardware encoders of its ffmpeg with a
+The `media` container encodes video (uploads of every kind, live clips) on the GPU when it has one, and with libx264 on the
+CPU otherwise. Nothing is configured: when it starts it tries the hardware encoders of its ffmpeg with a
 short trial encode, uses the first that works (NVIDIA NVENC, then Intel Quick Sync, then VAAPI on Intel or AMD) and
 logs the choice once (`video encoder chosen`, with what was ruled out and why). Decoding and scaling stay on the CPU:
 the card's scaler makes visibly rougher small renditions, and the encoder is what takes the time.
@@ -126,7 +130,7 @@ rungs than sessions is encoded in several passes. AV1 (`TOKULY_MEDIA_AV1`) is en
 has an AV1 encoder (NVIDIA RTX 40 and later, Intel Arc), and by libsvtav1 otherwise.
 
 Should the encoder stop working while the server runs (a driver update without a restart of the containers), the
-worker switches to libx264 until it is restarted and logs one error
+container switches to libx264 until it is restarted and logs one error
 (`the hardware video encoder stopped working`).
 
 | Metric | Says |

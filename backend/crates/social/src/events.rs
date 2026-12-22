@@ -2,6 +2,7 @@
 //!
 //! Consumers deserialize these payloads with [`tokuly_core::events::Event::data`].
 use serde::{Deserialize, Serialize};
+use tokuly_core::jobs::JobKind;
 use uuid::Uuid;
 
 pub const FRIEND_REQUESTED: &str = "social.friend.requested";
@@ -149,7 +150,7 @@ pub struct FollowPrefsChanged {
 
 /// The job behind an unlock: turns the requests still waiting for `user_id`
 /// into follows, where the reach policy lets each through.
-pub(crate) const JOB_APPROVE_WAITING: &str = "social.approve_waiting";
+pub(crate) const JOB_APPROVE_WAITING: JobKind = JobKind::worker("social.approve_waiting");
 
 /// Payload of [`JOB_APPROVE_WAITING`].
 #[derive(Debug, Clone, Serialize, Deserialize)]

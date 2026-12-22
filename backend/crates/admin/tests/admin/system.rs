@@ -127,7 +127,11 @@ async fn stream_stats_include_consumer_lag() {
         .await
         .unwrap();
     drop(consumer);
-    app.core.jobs.enqueue("admin.stats_test", &serde_json::json!({ "n": 1 })).await.unwrap();
+    app.core
+        .jobs
+        .enqueue(tokuly_core::jobs::JobKind::worker("admin.stats_test"), &serde_json::json!({ "n": 1 }))
+        .await
+        .unwrap();
 
     let snapshot = stats(&app, &boss).await;
     let jobs = snapshot.queues.streams.iter().find(|s| s.name == "JOBS").expect("JOBS stream");

@@ -1051,7 +1051,6 @@ async fn recordings_nobody_needs_are_swept_and_nothing_is_archived_from_nothing(
         ArchiveStatus::ARCHIVE_STATUS_NONE
     );
 
-    let orphan = segment("orphanAAAAA");
     let on_air = ctx.on_air(&alice, &channel, "配信中").await;
     let kept = segment(&card(&on_air).short_id);
     let no_archive = ctx.on_air_with(&alice, &channel, "残さない", |r| r.auto_archive = Some(false)).await;
@@ -1062,6 +1061,27 @@ async fn recordings_nobody_needs_are_swept_and_nothing_is_archived_from_nothing(
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
+    // A clip that waits for the media role keeps the recording it is cut from.
+    let clip_id = tokuly_core::ids::new_id();
+    sqlx::query(
+        "INSERT INTO live_clips (id, short_id, creator_id, channel_id, owner_id, stream_id, title, start_seconds, duration_seconds)
+         SELECT $1, $2, owner_id, channel_id, owner_id, id, 'clip', 0, 5 FROM live_streams WHERE id = $3",
+    )
+    .bind(clip_id)
+    .bind(tokuly_core::ids::new_short_id())
+    .bind(sid(&no_archive))
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    ctx.live.sweep_recordings().await.unwrap();
+    assert!(dropped.exists(), "a clip is still to be cut from it");
+    sqlx::query("UPDATE live_clips SET status = 3 WHERE id = $1")
+        .bind(clip_id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+
+    let orphan = segment("orphanAAAAA");
     let sweep = ctx.live.sweep_recordings().await.unwrap();
     assert!(sweep.removed_recordings >= 2);
     assert!(!orphan.exists(), "a recording without a stream goes");

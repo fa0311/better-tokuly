@@ -33,7 +33,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use serde::{Deserialize, Serialize};
-use tokuly_core::{prelude::*, server_locale};
+use tokuly_core::{jobs::JobKind, prelude::*, server_locale};
 use tokuly_identity::bots;
 use tokuly_proto::chat as pb;
 use tokuly_social::graph;
@@ -52,7 +52,7 @@ use crate::{
 };
 
 /// Name of the job that answers a message as Tokuly Bot.
-pub const JOB_BOT_REPLY: &str = "chat.bot_reply";
+pub const JOB_BOT_REPLY: JobKind = JobKind::worker("chat.bot_reply");
 
 /// Payload of [`JOB_BOT_REPLY`].
 #[derive(Debug, Serialize, Deserialize)]

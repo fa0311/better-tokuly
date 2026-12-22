@@ -100,7 +100,9 @@ impl Video {
         subjects::register(&core);
         core.topic_guards.register("party", party::guard(&core));
         core.topic_guards.register("video", replace::guard(&core));
-        Ok(Self(Arc::new(VideoInner { core, identity, cfg, party_stamps: RwLock::new(None) })))
+        let video = Self(Arc::new(VideoInner { core, identity, cfg, party_stamps: RwLock::new(None) }));
+        video.register_jobs();
+        Ok(video)
     }
 
     /// Registers the seven video services on the Connect router.

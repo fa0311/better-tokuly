@@ -18,6 +18,7 @@ async fn workers_fan_out_presence_and_consume_identity_events() {
     let ctx = start().await;
     let core = &ctx.app.core;
     ctx.social.spawn_workers();
+    core.start_jobs(tokuly_core::jobs::JOB_ROLES);
     // The worker process also runs the relay that moves outbox rows to the event stream.
     tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
 

@@ -139,8 +139,6 @@ an unreadable payload is logged and acknowledged):
 
 ## Background work
 
-`Search::spawn_workers` (worker processes):
-
 - Index setup (`ensure_indexes`, retried until the engine answers), then the
   indexer loop, at once when this process stored a change.
 - Job `search.reindex.users` — rebuilds every user document from identity in

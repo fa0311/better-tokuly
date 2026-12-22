@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # The `tokuly` backend image. One image runs every backend role
-# (`api`, `realtime`, `worker`, `migrate`); compose picks the role per service.
+# (`api`, `realtime`, `worker`, `media`, `migrate`); compose picks the role per service.
 # Build context: the repository root.
 
 ARG BUF_VERSION=1.75.0
@@ -147,7 +147,7 @@ RUN apt-get update \
  # One path to the drivers on every architecture, for ffmpeg's own libva (LIBVA_DRIVERS_PATH below).
  && ln -s "/usr/lib/$(uname -m)-linux-gnu/dri" /usr/local/lib/dri \
  && useradd --system --uid 10001 --home-dir /var/lib/tokuly --create-home tokuly \
- # Where the media server's recordings and the transcodes' scratch space (worker) and the
+ # Where the media server's recordings and the transcodes' scratch space (worker, media) and the
  # cut-out's weights (api) are mounted. Owned by our user so that a fresh volume mounted
  # here is too.
  && install -d -o tokuly -g tokuly /recordings /scratch /var/lib/tokuly/models

@@ -14,9 +14,11 @@ use tokuly_core::{
     bus::{Bus, STREAM_ANALYTICS, STREAM_DEAD, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
     dead_letters,
     events::{self, ConsumeOptions, Event},
-    jobs::{JobOptions, Jobs},
+    jobs::{JobKind, JobOptions, Jobs},
 };
 use uuid::Uuid;
+
+const COUNT: JobKind = JobKind::worker("test.count");
 
 /// A bus in a namespace of its own (see `bus.rs`).
 async fn isolated_bus() -> Bus {
@@ -137,13 +139,11 @@ async fn a_job_that_failed_its_last_attempt_and_one_that_cannot_be_read_are_buri
         let (jobs, stop) = (jobs.clone(), stop.clone());
         tokio::spawn(async move {
             let options = JobOptions { concurrency: 1, lease: Duration::from_secs(30), max_deliver: 1 };
-            jobs.run("test.count", options, stop, |_: Vec<u32>| async {
-                Err(AppError::internal(anyhow::anyhow!("no luck")))
-            })
-            .await;
+            jobs.run(COUNT, options, stop, |_: Vec<u32>| async { Err(AppError::internal(anyhow::anyhow!("no luck"))) })
+                .await;
         })
     };
-    jobs.enqueue("test.count", &vec![1, 2, 3]).await.unwrap();
+    jobs.enqueue(COUNT, &vec![1, 2, 3]).await.unwrap();
     bus.publish_durable("job.test.count", "not json", None).await.unwrap();
 
     until("both jobs are buried", async || {
