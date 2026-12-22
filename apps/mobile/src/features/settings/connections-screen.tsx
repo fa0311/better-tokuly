@@ -204,6 +204,11 @@ export function ConnectionCallbackScreen({
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
+  // On iOS the provider's page stays presented over the app it led back to. Android's custom tab
+  // is a task of its own and has nothing to dismiss (`undefined`).
+  useEffect(() => {
+    void Promise.resolve(WebBrowser.dismissBrowser()).catch(() => {});
+  }, []);
   const connected = Boolean(finish.data?.connection);
   useEffect(() => {
     if (!connected || !known) return;

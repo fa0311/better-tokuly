@@ -18,7 +18,10 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => true,
 }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
-jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
+jest.mock("expo-web-browser", () => ({
+  openBrowserAsync: jest.fn(async () => ({})),
+  dismissBrowser: jest.fn(async () => ({})),
+}));
 
 const refused = (reason: string) =>
   new ConnectError(reason, Code.FailedPrecondition, { "x-tokuly-error": reason });
@@ -87,6 +90,7 @@ describe("the way back from a provider", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/settings/connections"));
     expect(finishConnection).toHaveBeenCalledTimes(1);
     expect(finishConnection).toHaveBeenCalledWith({ provider: "spotify", code: "c", state: "s" });
+    expect(WebBrowser.dismissBrowser).toHaveBeenCalled();
   });
 
   it.each([
