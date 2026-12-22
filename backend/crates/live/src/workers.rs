@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
+    ids::Ref,
     jobs::JobOptions,
     prelude::*,
 };
@@ -25,7 +26,10 @@ use tokuly_proto::{
     common::SubjectType,
     live::{Alert, AlertKind, EndReason, OverlayKind, live_event},
 };
-use tokuly_video::events::{ChannelEvent, SubscriptionEvent, VideoEvent};
+use tokuly_video::{
+    events::{ChannelEvent, SubscriptionEvent, VideoEvent},
+    videos,
+};
 
 use crate::{
     Live, chat, clips,
@@ -583,6 +587,7 @@ impl Live {
             if let Some(stream) = streams::find_by_id(core, removed.subject_id).await? {
                 self.remove_stream(&stream, None, false, true).await?;
             }
+            self.take_down_archive(removed.subject_id).await?;
         } else if removed.subject_type == SubjectType::SUBJECT_TYPE_CLIP as i32 {
             self.delete_clips_where("c.id = $1", removed.subject_id, None, true).await?;
         } else if removed.subject_type == SubjectType::SUBJECT_TYPE_LIVE_CHAT_MESSAGE as i32
@@ -590,6 +595,23 @@ impl Live {
             && let Some(stream) = streams::find_by_id(core, message.stream_id).await?
         {
             self.remove_chat_message(&stream, &message).await?;
+        }
+        Ok(())
+    }
+
+    /// Deletes the archive of a stream that was taken down: it shows the same
+    /// footage. Runs once the stream is deleted, because from then on no
+    /// archive is recorded for it (an archive still being made discards
+    /// itself), and also for a stream its owner had deleted before, which
+    /// left the archive standing. The clips that moved to the video follow
+    /// `video.video.deleted`.
+    async fn take_down_archive(&self, stream_id: Uuid) -> AppResult<()> {
+        let core = &self.core;
+        let stream = streams::find_with_deleted(core, &Ref::Id(stream_id)).await?;
+        if let Some(video_id) = stream.and_then(|stream| stream.archive_video_id)
+            && let Some(video) = videos::find_by_id(core, video_id).await?
+        {
+            videos::delete(core, &video, None, true).await?;
         }
         Ok(())
     }

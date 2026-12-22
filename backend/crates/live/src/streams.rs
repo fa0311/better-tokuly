@@ -794,7 +794,7 @@ pub async fn delete_in(
     sqlx::query(
         "UPDATE live_streams SET deleted_at = now(), thumbnail = NULL, thumbnail_asset_id = NULL, pinned_message_id = NULL,
                 -- A deleted stream is not archived any more (an archive that exists stays, as a video,
-                -- unless a moderator took the stream down: the video domain deletes it then).
+                -- unless a moderator took the stream down: see `Live::take_down_archive`).
                 archive_status = CASE WHEN archive_video_id IS NULL THEN $2 ELSE archive_status END
          WHERE id = $1 AND deleted_at IS NULL",
     )

@@ -215,8 +215,8 @@ what it names is gone:
   `video.channel.deleted` — the channel's streams end and are deleted, its clips, overlays, moderators and
   restrictions removed; `video.video.deleted` — clips of the video are deleted (either with `taken_down`: as taken down); `video.video.published` /
   `.unpublished` / `.visibility_changed` — the search documents of the video's clips are rewritten.
-- `admin.content.removed` — `LIVE_STREAM`: ended (no archive) and deleted as taken down (an archive that
-  already exists is deleted by the video domain on the same event, and its clips follow `video.video.deleted`); `CLIP`: deleted, its upload removed by
+- `admin.content.removed` — `LIVE_STREAM`: ended (no archive) and deleted as taken down, and then its archive video too, also when the
+  streamer had deleted the stream before (its clips follow `video.video.deleted`); `CLIP`: deleted, its upload removed by
   force; `LIVE_CHAT_MESSAGE`: removed from the chat.
 - `identity.user.deleted` — their streams are erased, clips they cut or that were cut from their channels deleted, chat
   messages, votes, reminders, moderator seats, restrictions, overlays and banned words removed; gifts stay as
