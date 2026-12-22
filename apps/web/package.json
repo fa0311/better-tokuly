@@ -29,7 +29,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource/m-plus-rounded-1c": "^5.3.1",
-    "@lottiefiles/dotlottie-web": "0.83.2",
+    "@lottiefiles/dotlottie-web": "0.84.0",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0",
     "@scure/base": "2.5.1",
@@ -61,7 +61,7 @@
     "maplibre-gl": "catalog:",
     "mdast-util-to-string": "4.0.0",
     "media-chrome": "4.19.5",
-    "mediabunny": "1.66.7",
+    "mediabunny": "1.66.8",
     "motion": "catalog:",
     "negotiator": "1.1.0",
     "nitro": "3.0.261103-rc",
@@ -90,7 +90,7 @@
     "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.7",
+    "@babel/core": "^8.1.8",
     "@playwright/test": "catalog:",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "catalog:",
