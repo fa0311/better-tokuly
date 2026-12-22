@@ -1,6 +1,7 @@
-//! Migration 1501: what was in the index before the indexer asked who may
-//! open something to everyone. A test binary of its own: the migration
-//! touches every document of the database.
+//! Migrations 1501 and 1502: what was in the index before the indexer asked
+//! who may open something to everyone, and before an account's own document
+//! left out the profile fields that no longer reach everyone. A test binary of
+//! its own: the migrations touch every document of the database.
 #[allow(dead_code)]
 #[path = "search/common.rs"]
 mod common;
@@ -21,7 +22,24 @@ async fn documents_from_before_the_rule_leave_the_index() {
     let word = unique("before");
     let docs = [&young, &unknown, &adult, &bot].map(|owner| doc("place", Some(owner.id), &word));
     ctx.index(&docs).await;
-    ctx.index_user(&young).await;
+    for user in [&young, &adult] {
+        sqlx::query("UPDATE users SET bio = E'short\\n bio' WHERE id = $1")
+            .bind(user.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO profile_extras (user_id, long_bio) VALUES ($1, 'long bio')")
+            .bind(user.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO profile_oshi (user_id, position, name) VALUES ($1, 0, 'oshi')")
+            .bind(user.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        ctx.index_user(user).await;
+    }
     ctx.flush().await;
     assert_eq!(ctx.find(None, &word).await.total, 4);
 
@@ -46,4 +64,23 @@ async fn documents_from_before_the_rule_leave_the_index() {
     let found = ctx.find(None, &word).await;
     assert_eq!(found.total, 2, "the adult's and their bot's");
     assert!(!hit_ids(&found.hits).contains(&docs[0].id.to_string()));
+
+    // The accounts' own documents: only the profile fields of the one under 16 leave theirs.
+    let own = async |user: uuid::Uuid| -> (String, serde_json::Value) {
+        sqlx::query_as("SELECT doc ->> 'text', doc -> 'tags' FROM search_documents WHERE kind = 'user' AND doc_id = $1")
+            .bind(user)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap()
+    };
+    let whole = ("short bio long bio".to_owned(), serde_json::json!(["oshi"]));
+    assert_eq!(own(young.id).await, whole);
+    let migration = include_str!("../../../migrations/1502_search_profile_age.sql");
+    sqlx::raw_sql(migration).execute(&ctx.app.core.db).await.unwrap();
+    assert_eq!(own(young.id).await, ("short bio".to_owned(), serde_json::json!([])));
+    assert_eq!(own(adult.id).await, whole);
+    assert_eq!(ctx.search.pending_count().await.unwrap(), 1, "written to the engine again, the adult's is not");
+    // What the account's next change stores is the same, so the two agree.
+    ctx.index_user(&young).await;
+    assert_eq!(own(young.id).await, ("short bio".to_owned(), serde_json::json!([])));
 }

@@ -626,6 +626,16 @@ async fn tag_suggestions_count_public_tags_of_people() {
     assert_eq!(suggest().await, None, "a tag of fewer than five people points at them");
     ext.social.lock(people[0].id, false);
     assert_eq!(suggest().await, Some(5));
+    // Nor does one under 16 or without a birthdate count: their public reaches followers only.
+    for (years, count) in [(Some(15), None), (None, None), (Some(16), Some(5))] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(people[0].id)
+            .bind(years)
+            .execute(&ext.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(suggest().await, count, "{years:?}");
+    }
     let err = ext
         .app
         .call::<_, SuggestProfileTagsResponse>(

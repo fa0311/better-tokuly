@@ -1,6 +1,6 @@
 # search — 検索
 
-Crate `tokuly-search`, migrations `1500`–`1501`, API `tokuly.search.v1`
+Crate `tokuly-search`, migrations `1500`–`1502`, API `tokuly.search.v1`
 (`SearchService`, `SearchAdminService`; no realtime event). Depends on
 `identity` and `social`. Meilisearch holds the index; the core settings
 `TOKULY_MEILI_URL` and `TOKULY_MEILI_KEY` point at it.
@@ -47,7 +47,8 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   today (under 16, or no birthdate: `tokuly_identity::age::Everyone`),
   whichever domain published it and whether or not that domain asked the
   rule. The indexer decides it for every kind but the account's own document
-  (`user`: who finds a person is the reach policy's, at search time), and
+  (`user`: who finds a person is the reach policy's, at search time; its
+  long bio and tags are left out under the same rule), and
   `identity.user.birthdate_given` writes the documents of the owner and of
   their bots (a bot goes by its owner's age) again. The hits are filtered by
   the same rule, for the moments before the indexer catches up and for a bot
