@@ -1100,7 +1100,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("UnpinChatMessage", Write, SignedIn),
         ("UpdateChatSettings", Write, SignedIn),
         ("GetBannedWords", Read, SignedIn),
-        ("SetBannedWords", Write, SignedIn),
+        ("AddBannedWord", Write, SignedIn),
+        ("RemoveBannedWord", Write, SignedIn),
         ("RestrictChatUser", Write, SignedIn),
         ("UnrestrictChatUser", Write, SignedIn),
         ("ListChatRestrictions", Read, SignedIn),
@@ -1108,6 +1109,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("AddModerator", Session, SignedIn),
         ("RemoveModerator", Session, SignedIn),
         ("ListModerators", Read, SignedIn),
+        ("ListModeratedChannels", Read, SignedIn),
     ]),
     ("tokuly.live.v1.LivePollService", &[
         ("CreatePoll", Write, SignedIn),
@@ -1693,7 +1695,7 @@ mod tests {
         assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/GetRaidSettings"), ["live:read"]);
         assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/SetRaidSettings"), ["live:write"]);
         let live = classified().filter(|(path, _)| path.starts_with("/tokuly.live.v1.")).count();
-        assert_eq!(live, 59);
+        assert_eq!(live, 61);
     }
 
     #[test]

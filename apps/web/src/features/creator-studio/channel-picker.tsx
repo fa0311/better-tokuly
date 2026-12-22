@@ -20,7 +20,7 @@ export function ChannelPicker({
   allLabel,
   className,
 }: {
-  channels: video.Channel[];
+  channels: readonly Pick<video.Channel, "summary">[];
   selectedId: string | undefined;
   onSelect?(channelId: string): void;
   allLabel?: string;

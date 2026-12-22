@@ -38,6 +38,8 @@ export const liveKeys = {
   overlays: (channelId: string) => ["live", "overlays", channelId] as const,
   presets: ["live", "overlays", "presets"] as const,
   moderation: (channelId: string) => ["live", "moderation", channelId] as const,
+  /** The channels the viewer was appointed a moderator of. */
+  moderatedChannels: ["live", "moderated-channels"] as const,
   moderators: (channelId: string) => ["live", "moderation", channelId, "moderators"] as const,
   restrictions: (channelId: string) => ["live", "moderation", channelId, "restrictions"] as const,
   bannedWords: (channelId: string) => ["live", "moderation", channelId, "words"] as const,

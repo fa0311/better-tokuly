@@ -1,16 +1,19 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { identity, type live, toMillis } from "@tokuly/api";
 import {
   appointModerator,
   BANNED_WORD_LENGTH,
   BANNED_WORDS_MAX,
   changeBannedWords,
+  checkStanding,
   liveQueries,
+  moderationPage,
   RAID_POLICIES,
   raidPolicyKey,
 } from "@tokuly/core/live";
 import { Plus, UserMinus, X } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { nameOf, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -22,11 +25,12 @@ import { Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
-import { useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { api } from "#/lib/api";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { chatClient, liveKeys, streamClient } from "../api";
+import { chatClient, liveKeys, streamClient, useModeratedChannels } from "../api";
 import { formatMoment } from "../parts";
 import { NoChannel, Section } from "./shared";
 
@@ -138,7 +142,10 @@ function Restrictions({ channelId }: { channelId: string }) {
       toast.success(t("moderation.lifted"));
       void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
     },
-    onError: fail,
+    onError: (error) => {
+      fail(error);
+      checkStanding(queryClient, error);
+    },
   });
   const restrictions = query.data?.pages.flatMap((page) => page.restrictions) ?? [];
   return (
@@ -180,8 +187,8 @@ function Restrictions({ channelId }: { channelId: string }) {
   );
 }
 
-/** Words that may not appear in the channel's chats. */
-function BannedWords({ channelId }: { channelId: string }) {
+/** Words that may not appear in the channel's chats: the streamer changes them, moderators read them. */
+function BannedWords({ channelId, canChange }: { channelId: string; canChange: boolean }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [word, setWord] = useState("");
@@ -198,48 +205,55 @@ function BannedWords({ channelId }: { channelId: string }) {
   });
   return (
     <Section title={t("moderation.words")} lead={t("moderation.wordsLead")}>
-      <form
-        className="flex items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const next = word.trim();
-          if (next) save.mutate({ add: next });
-        }}
-      >
-        <TextField
-          className="min-w-0 flex-1"
-          label={t("moderation.word")}
-          value={word}
-          maxLength={BANNED_WORD_LENGTH}
-          onChange={(event) => setWord(event.target.value)}
-        />
-        <Button
-          type="submit"
-          className="mb-0.5"
-          loading={save.isPending}
-          disabled={!word.trim() || words.length >= BANNED_WORDS_MAX}
-          icon={<Plus className="size-4" />}
+      {canChange && (
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const next = word.trim();
+            if (next) save.mutate({ add: next });
+          }}
         >
-          {t("moderation.addWord")}
-        </Button>
-      </form>
+          <TextField
+            className="min-w-0 flex-1"
+            label={t("moderation.word")}
+            value={word}
+            maxLength={BANNED_WORD_LENGTH}
+            onChange={(event) => setWord(event.target.value)}
+          />
+          <Button
+            type="submit"
+            className="mb-0.5"
+            loading={save.isPending}
+            disabled={!word.trim() || words.length >= BANNED_WORDS_MAX}
+            icon={<Plus className="size-4" />}
+          >
+            {t("moderation.addWord")}
+          </Button>
+        </form>
+      )}
       {words.length > 0 ? (
         <ul className="flex flex-wrap gap-2" data-testid="banned-words">
           {words.map((existing) => (
             <li
               key={existing}
-              className="flex h-9 items-center gap-1 rounded-full bg-surface-2 pr-1 pl-3 text-sm font-bold"
+              className={cn(
+                "flex h-9 items-center gap-1 rounded-full bg-surface-2 pl-3 text-sm font-bold",
+                canChange ? "pr-1" : "pr-3",
+              )}
             >
               {existing}
-              <button
-                type="button"
-                aria-label={t("moderation.removeWord", { word: existing })}
-                disabled={save.isPending}
-                onClick={() => save.mutate({ remove: existing })}
-                className="grid size-7 place-items-center rounded-full hover:bg-surface-3"
-              >
-                <X className="size-3.5" />
-              </button>
+              {canChange && (
+                <button
+                  type="button"
+                  aria-label={t("moderation.removeWord", { word: existing })}
+                  disabled={save.isPending}
+                  onClick={() => save.mutate({ remove: existing })}
+                  className="grid size-7 place-items-center rounded-full hover:bg-surface-3"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -294,28 +308,79 @@ function RaidSettings({ channelId }: { channelId: string }) {
   );
 }
 
-/** `/studio/live/moderation`: a channel's moderators, timeouts and bans, and banned words. */
-export function ModerationScreen() {
+/**
+ * `/studio/live/moderation?channel=<id>`: a channel's timeouts and bans, moderators, banned words and
+ * raids. A moderator who is not the streamer gets what the server lets them do on it.
+ */
+export function ModerationScreen({ asked }: { asked: string | undefined }) {
   const { t } = useTranslation("live");
-  const { query, channels, channel } = useStudioChannel();
-  const channelId = channel?.summary?.id;
+  const navigate = useNavigate();
+  const { query: own, channels: ownChannels, channel: studioChannel } = useStudioChannel();
+  const moderated = useModeratedChannels();
+  const page = moderationPage({
+    own,
+    ownChannels,
+    moderated,
+    moderatedChannels: moderated.data ?? [],
+    asked,
+    studioChannelId: studioChannel?.summary?.id,
+  });
+  const select = (channelId: string) => {
+    // The rest of the studio works on the person's own channels only.
+    if (ownChannels.some(({ summary }) => summary?.id === channelId))
+      selectStudioChannel(channelId);
+    void navigate({
+      to: "/studio/live/moderation",
+      search: { channel: channelId },
+      replace: true,
+    });
+  };
+  let content = <PaneSpinner />;
+  if (page.state === "failed") {
+    const { query } = page;
+    content = (
+      <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />
+    );
+  } else if (page.state === "none") {
+    content = <NoChannel />;
+  } else if (page.state === "channel") {
+    const { summary, own: streamer } = page.channel;
+    content = (
+      <div className="flex flex-col gap-4">
+        <ChannelPicker
+          className="mb-4"
+          channels={page.channels}
+          selectedId={summary.id}
+          onSelect={select}
+        />
+        {page.incomplete && (
+          <div>
+            <p className="text-sm font-bold text-ink-soft">{t("moderation.moderatedFailed")}</p>
+            <LoadFailed
+              error={moderated.error}
+              namespace="live"
+              retry={() => void moderated.refetch()}
+            />
+          </div>
+        )}
+        {!streamer && (
+          <p className="text-sm font-bold text-ink-soft" data-testid="as-moderator">
+            {t("moderation.asModerator", { name: nameOf({ channel: summary }) })}
+          </p>
+        )}
+        <Fragment key={summary.id}>
+          {streamer && <Moderators channelId={summary.id} />}
+          <Restrictions channelId={summary.id} />
+          <BannedWords channelId={summary.id} canChange={streamer} />
+          {streamer && <RaidSettings channelId={summary.id} />}
+        </Fragment>
+      </div>
+    );
+  }
   return (
-    <Page title={t("moderation.title")} back="/studio/live">
-      {query.isPending ? (
-        <PaneSpinner />
-      ) : query.isLoadingError ? (
-        <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />
-      ) : !channelId ? (
-        <NoChannel />
-      ) : (
-        <div className="flex flex-col gap-4" key={channelId}>
-          <ChannelPicker className="mb-4" channels={channels} selectedId={channelId} />
-          <Moderators channelId={channelId} />
-          <Restrictions channelId={channelId} />
-          <BannedWords channelId={channelId} />
-          <RaidSettings channelId={channelId} />
-        </div>
-      )}
+    // Opened from the studio and from any stream one moderates: back is where the person came from.
+    <Page title={t("moderation.title")} back={{ fallback: "/studio/live" }}>
+      {content}
     </Page>
   );
 }

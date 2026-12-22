@@ -26,7 +26,6 @@ import {
 } from "#/features/engagement/content-actions";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { videoClient } from "#/features/video/data";
-import { selectStudioChannel } from "#/features/video/studio/data";
 import { webScreenHref } from "#/features/web/handoff";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl, webLink } from "#/lib/config";
@@ -448,7 +447,6 @@ function StreamLike({ stream }: { stream: live.Stream }) {
 /** The line under the picture: who, what, how many, and what can be done. */
 function StreamInfo({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
-  const queryClient = useQueryClient();
   const summary = stream.summary;
   if (!summary) return null;
   const subject: Subject = { type: common.SubjectType.LIVE_STREAM, id: summary.id };
@@ -470,13 +468,18 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
             label: t("app.studio"),
             onPress: () => router.push(`/studio/live/${summary.shortId}` as never),
           },
+        ]
+      : []),
+    ...(channel && (owner || stream.viewer?.isModerator)
+      ? [
           {
             key: "moderation",
             label: t("moderation.title"),
-            onPress: () => {
-              if (channel) selectStudioChannel(queryClient, channel.id);
-              router.push("/studio/live/moderation");
-            },
+            onPress: () =>
+              router.push({
+                pathname: "/studio/live/moderation",
+                params: { channel: channel.id },
+              }),
           },
         ]
       : []),

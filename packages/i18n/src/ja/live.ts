@@ -237,6 +237,8 @@ export default {
   },
   moderation: {
     title: "チャットの管理",
+    asModerator: "{{name}} のモデレーターとして見ているよ。制限の解除ができるよ。",
+    moderatedFailed: "モデレーターをしているチャンネルを読みこめなかったよ",
     restrictAction: "タイムアウト・BAN",
     restrictUser: "{{name}} をタイムアウト・BAN",
     restrictTitle: "{{name}} を制限する",

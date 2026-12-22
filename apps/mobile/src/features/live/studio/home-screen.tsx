@@ -18,7 +18,7 @@ import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
 import { useTheme } from "#/lib/theme";
 import { MyClips } from "../clips";
-import { analyticsClient, useChannelStreams } from "../data";
+import { analyticsClient, useChannelStreams, useModeratedChannels } from "../data";
 import { Countdown, clock, formatMoment, thumbnailOf } from "../parts";
 import { NoChannel, StatusChip } from "./parts";
 
@@ -52,6 +52,7 @@ export function LiveStudioScreen() {
     return (
       <Page>
         <NoChannel />
+        <ModeratedLink />
       </Page>
     );
   return (
@@ -91,6 +92,24 @@ export function LiveStudioScreen() {
         </View>
       )}
     </Page>
+  );
+}
+
+/** The way to the chats of others that someone without a channel of their own keeps in order. */
+function ModeratedLink() {
+  const { t } = useTranslation("live");
+  const { colors } = useTheme();
+  const { data } = useModeratedChannels();
+  if (!data?.length) return null;
+  return (
+    <Button
+      testID="live-tool-moderation"
+      variant="secondary"
+      icon={<ShieldCheck size={16} color={colors.ink} />}
+      onPress={() => router.push("/studio/live/moderation")}
+    >
+      {t("moderation.title")}
+    </Button>
   );
 }
 

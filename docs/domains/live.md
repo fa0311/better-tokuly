@@ -28,7 +28,11 @@ becomes a video.
   reported. A deleted stream is gone for every RPC at once, with its recording, reminders and thumbnail; the row and
   its chat are kept for a retention period counted from the deletion, still resolving as subjects (interactions off),
   then erased by the sweep. Account erasure erases at once.
-- Moderators act on messages and people (delete, pin, time out, ban, banned words, end a poll) but answer to the
+- Banned words are added and removed one at a time (`AddBannedWord`, `RemoveBannedWord`), under the lock of the channel's
+  settings: two devices changing them at once both count. Moderators read them, the streamer changes them.
+- A moderator finds the channels of others they moderate with `ListModeratedChannels`; the moderation page of the clients
+  offers them there what is a moderator's: reading and lifting restrictions, and reading the banned words.
+- Moderators act on messages and people (delete, pin, time out, ban, lift, end a poll) but answer to the
   streamer: they cannot delete the streamer's messages (`CANNOT_MODERATE_STREAMER`), cannot change chat-wide settings
   (`NOT_THE_STREAMER`) and cannot restrict the streamer or each other; a restriction is checked under the same lock as
   a message, so a message sent at the moment of a ban does not get through.
@@ -271,9 +275,11 @@ is public).
 ## Background work
 
 - Job `live.announce` — one batch of reminders, subscribers or friends, then queues the next.
-- Job `live.archive` (media role) — joins the recording segments from going on air to the end, creates the asset and the video (same
-  title, description, tags, audience; `VIDEO_ORIGIN_LIVE_ARCHIVE`), links the stream's clips to it, deletes the
-  segments; resumable, FAILED keeps the recording for a retry.
+- Job `live.archive` (media role) — joins the recording segments from going on air to the end and creates the asset; then,
+  in one transaction under the lock of the stream's row, writes the video (same title, description, tags, audience,
+  circle included; `VIDEO_ORIGIN_LIVE_ARCHIVE`) and the links of the stream and its clips to it, so an archive never
+  exists without its stream naming it; then deletes the segments. A stream deleted meanwhile gets no video, one edited
+  meanwhile is tried again as it is now. Resumable, FAILED keeps the recording for a retry.
 - Job `live.clip` (media role) — cuts a clip (a stream copy from a keyframe, or `Ffmpeg::encode_cut` of the media domain) and stores it as an asset.
 - Reconciler — follows MediaMTX, ends abandoned and over-long streams, samples viewers; one worker at a time (Valkey
   lock).

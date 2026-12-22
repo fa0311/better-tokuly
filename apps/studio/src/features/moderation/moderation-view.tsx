@@ -5,36 +5,98 @@ import {
   BANNED_WORD_LENGTH,
   BANNED_WORDS_MAX,
   changeBannedWords,
+  checkStanding,
   liveKeys,
   liveQueries,
+  moderationPage,
   RAID_POLICIES,
   raidPolicyKey,
 } from "@tokuly/core/live";
 import { Plus, UserMinus, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { chatClient, profileClient, streamClient } from "#/lib/api";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { SelectInput, TextInput } from "../overlays/fields";
+import { useMyChannels } from "../streams/queries";
+import { NoChannel } from "../streams/stream-list";
 
 const fail = (error: unknown) => toast.error(errorMessage(error));
 
 /**
- * The channel's chat rules that outlast a stream: who helps moderate, who is
- * timed out or banned (and letting them back in), and the words its chats
- * refuse, and whose raids it takes. Restricting someone happens on a chat
- * line (`restrict-dialog`).
+ * The chat rules of a channel that outlast a stream: who helps moderate, who is timed out or banned
+ * (and letting them back in), the words its chats refuse, and whose raids it takes. It opens on the
+ * channel the studio works on; a channel of someone else that the person moderates is chosen here,
+ * with what the server lets a moderator do. Restricting someone happens on a chat line
+ * (`restrict-dialog`).
  */
-export function ModerationView({ channelId }: { channelId: string }) {
+export function ModerationView({
+  channelId,
+  onOwnChannel,
+}: {
+  channelId: string | undefined;
+  /** One of the person's own channels was chosen: the rest of the studio follows. */
+  onOwnChannel(channelId: string): void;
+}) {
+  const { t } = useTranslation("live");
+  const own = useMyChannels();
+  const moderated = useQuery(liveQueries.moderatedChannels(chatClient));
+  const [asked, setAsked] = useState<string>();
+  const ownChannels = own.data ?? [];
+  const page = moderationPage({
+    own,
+    ownChannels,
+    moderated,
+    moderatedChannels: moderated.data ?? [],
+    asked,
+    studioChannelId: channelId,
+  });
+  if (page.state === "pending") return null;
+  if (page.state === "none") return <NoChannel />;
+  if (page.state === "failed")
+    return (
+      <div className="p-5">
+        <Nothing query={page.query} />
+      </div>
+    );
+  const { summary, own: streamer } = page.channel;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-5" data-testid="moderation">
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        <Moderators channelId={channelId} />
-        <Restrictions channelId={channelId} />
-        <BannedWords channelId={channelId} />
-        <RaidSettings channelId={channelId} />
+        {page.channels.length > 1 && (
+          <SelectInput
+            label={t("studio.channelPicker")}
+            value={summary.id}
+            onChange={(id) => {
+              setAsked(id);
+              if (ownChannels.some((channel) => channel.summary?.id === id)) onOwnChannel(id);
+            }}
+            options={page.channels.map((channel) => ({
+              value: channel.summary.id,
+              label: channel.summary.name,
+            }))}
+          />
+        )}
+        {page.incomplete && (
+          <div>
+            <p className="text-sm font-bold text-ink-soft">{t("moderation.moderatedFailed")}</p>
+            <Nothing query={moderated} />
+          </div>
+        )}
+        {!streamer && (
+          <p className="text-sm font-bold text-ink-soft" data-testid="as-moderator">
+            {t("moderation.asModerator", { name: summary.name })}
+          </p>
+        )}
+        <Fragment key={summary.id}>
+          {streamer && <Moderators channelId={summary.id} />}
+          <Restrictions channelId={summary.id} />
+          <BannedWords channelId={summary.id} canChange={streamer} />
+          {streamer && <RaidSettings channelId={summary.id} />}
+        </Fragment>
       </div>
     </div>
   );
@@ -179,7 +241,10 @@ function Restrictions({ channelId }: { channelId: string }) {
       toast.success(t("moderation.lifted"));
       void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
     },
-    onError: fail,
+    onError: (error) => {
+      fail(error);
+      checkStanding(queryClient, error);
+    },
   });
   const restrictions = query.data?.pages.flatMap((page) => page.restrictions) ?? [];
   const until = (ms: number) =>
@@ -231,8 +296,8 @@ function Restrictions({ channelId }: { channelId: string }) {
   );
 }
 
-/** Words the channel's chats refuse: at most 200, each up to 30 characters. */
-function BannedWords({ channelId }: { channelId: string }) {
+/** Words the channel's chats refuse: the streamer changes them, moderators read them. */
+function BannedWords({ channelId, canChange }: { channelId: string; canChange: boolean }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [word, setWord] = useState("");
@@ -249,48 +314,55 @@ function BannedWords({ channelId }: { channelId: string }) {
   });
   return (
     <Section title={t("moderation.words")} lead={t("moderation.wordsLead")}>
-      <form
-        className="flex items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const next = word.trim();
-          if (next) save.mutate({ add: next });
-        }}
-      >
-        <div className="min-w-0 flex-1">
-          <TextInput
-            label={t("moderation.word")}
-            value={word}
-            maxLength={BANNED_WORD_LENGTH}
-            onChange={(event) => setWord(event.target.value)}
-          />
-        </div>
-        <Button
-          type="submit"
-          icon={<Plus />}
-          loading={save.isPending}
-          disabled={!word.trim() || words.length >= BANNED_WORDS_MAX}
+      {canChange && (
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const next = word.trim();
+            if (next) save.mutate({ add: next });
+          }}
         >
-          {t("moderation.addWord")}
-        </Button>
-      </form>
+          <div className="min-w-0 flex-1">
+            <TextInput
+              label={t("moderation.word")}
+              value={word}
+              maxLength={BANNED_WORD_LENGTH}
+              onChange={(event) => setWord(event.target.value)}
+            />
+          </div>
+          <Button
+            type="submit"
+            icon={<Plus />}
+            loading={save.isPending}
+            disabled={!word.trim() || words.length >= BANNED_WORDS_MAX}
+          >
+            {t("moderation.addWord")}
+          </Button>
+        </form>
+      )}
       {words.length > 0 ? (
         <ul className="flex flex-wrap gap-2" data-testid="banned-words">
           {words.map((existing) => (
             <li
               key={existing}
-              className="flex h-9 items-center gap-1 rounded-full bg-surface-2 pr-1 pl-3 text-sm font-bold"
+              className={cn(
+                "flex h-9 items-center gap-1 rounded-full bg-surface-2 pl-3 text-sm font-bold",
+                canChange ? "pr-1" : "pr-3",
+              )}
             >
               {existing}
-              <button
-                type="button"
-                aria-label={t("moderation.removeWord", { word: existing })}
-                disabled={save.isPending}
-                onClick={() => save.mutate({ remove: existing })}
-                className="grid size-7 place-items-center rounded-full hover:bg-surface-3"
-              >
-                <X className="size-3.5" />
-              </button>
+              {canChange && (
+                <button
+                  type="button"
+                  aria-label={t("moderation.removeWord", { word: existing })}
+                  disabled={save.isPending}
+                  onClick={() => save.mutate({ remove: existing })}
+                  className="grid size-7 place-items-center rounded-full hover:bg-surface-3"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
             </li>
           ))}
         </ul>

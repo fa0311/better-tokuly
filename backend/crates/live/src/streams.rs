@@ -778,6 +778,8 @@ pub async fn delete_in(
     taken_down: bool,
 ) -> AppResult<Aftermath> {
     let mut aftermath = Aftermath { recordings: vec![stream.short_id.clone()], ..Default::default() };
+    // The stream before its clips, as the archive job locks them.
+    sqlx::query("SELECT 1 FROM live_streams WHERE id = $1 FOR UPDATE").bind(stream.id).execute(&mut **tx).await?;
     let orphans: Vec<crate::clips::ClipRow> = sqlx::query_as(concat!(
         "SELECT ",
         crate::clips::clip_columns!(),

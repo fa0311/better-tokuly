@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { live, social, video } from "@tokuly/api";
 import { liveKeys, liveQueries, patchStream, refreshStream, storeStream } from "@tokuly/core/live";
 import { api } from "#/lib/api";
+import { useGuest } from "#/stores/session";
 
 export const streamClient = () => api().service(live.LiveStreamService);
 export const chatClient = () => api().service(live.LiveChatService);
@@ -22,6 +23,12 @@ export { liveKeys, patchStream, refreshStream, storeStream };
  */
 export function useStream(streamId: string) {
   return useQuery({ ...liveQueries.stream(streamClient, streamId), enabled: streamId !== "" });
+}
+
+/** The channels of others the signed-in person moderates. */
+export function useModeratedChannels() {
+  const guest = useGuest();
+  return useQuery({ ...liveQueries.moderatedChannels(chatClient), enabled: !guest });
 }
 
 /** The gift ladder. It never changes while the app is open. */

@@ -889,12 +889,12 @@ test("the chat moderation keeps the banned words another device added, and lets 
   const words = async () =>
     (await rpc<{ words?: string[] }>(request, `${CHAT}/GetBannedWords`, { channelId }, me)).words ??
     [];
-  await rpc(request, `${CHAT}/SetBannedWords`, { channelId, words: ["ばか"] }, me);
+  await rpc(request, `${CHAT}/AddBannedWord`, { channelId, word: "ばか" }, me);
   await page.goto("/studio/live/moderation");
   await expect(page.getByTestId("banned-words")).toContainText("ばか");
 
   // Meanwhile another device adds one; this page still shows the old list.
-  await rpc(request, `${CHAT}/SetBannedWords`, { channelId, words: ["ばか", "spam"] }, me);
+  await rpc(request, `${CHAT}/AddBannedWord`, { channelId, word: "spam" }, me);
   await page.getByRole("textbox", { name: "ワード", exact: true }).fill("bet");
   await page.getByRole("button", { name: "追加", exact: true }).click();
   await expect(page.getByTestId("banned-words")).toContainText("bet");
@@ -907,6 +907,27 @@ test("the chat moderation keeps the banned words another device added, and lets 
   await page.getByRole("button", { name: "任命する" }).click();
   await expect(page.getByTestId("moderators")).toContainText(helper.handle);
   await expect(page.getByTestId("restrictions")).toContainText("荒らし");
+  await page.getByRole("button", { name: "解除する" }).click();
+  await expect(page.getByText("制限中の人はいないよ。平和だね！")).toBeVisible();
+});
+
+test("a moderator finds the channel they moderate and lifts a restriction, nothing more", async ({
+  page,
+  request,
+  me,
+}) => {
+  const streamer = await createAccount(request, "streamer");
+  const channelId = await createChannel(request, streamer);
+  await rpc(request, `${CHANNELS}/Subscribe`, { channelId }, me);
+  await rpc(request, `${CHAT}/AddModerator`, { channelId, userId: me.userId }, streamer);
+  await rpc(request, `${CHAT}/AddBannedWord`, { channelId, word: "ばか" }, streamer);
+  const troll = await createAccount(request, "troll");
+  await rpc(request, `${CHAT}/RestrictChatUser`, { channelId, userId: troll.userId }, me);
+  await page.goto(`/studio/live/moderation?channel=${channelId}`);
+  await expect(page.getByTestId("as-moderator")).toBeVisible();
+  await expect(page.getByTestId("banned-words")).toContainText("ばか");
+  await expect(page.getByLabel("ハンドル")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "「ばか」を削除" })).toHaveCount(0);
   await page.getByRole("button", { name: "解除する" }).click();
   await expect(page.getByText("制限中の人はいないよ。平和だね！")).toBeVisible();
 });

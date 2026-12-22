@@ -24,6 +24,13 @@ struct RestrictionCursor {
     user_id: Uuid,
 }
 
+/// Keyset of the channels someone moderates: latest appointment first.
+#[derive(Debug, Serialize, Deserialize)]
+struct AppointmentCursor {
+    at: Time,
+    channel_id: Uuid,
+}
+
 fn channel_not_found() -> AppError {
     AppError::not_found("CHANNEL_NOT_FOUND", "channel not found")
 }
@@ -268,28 +275,32 @@ impl LiveChatService for Live {
         .await
     }
 
-    async fn set_banned_words(
+    async fn add_banned_word(
         &self,
         ctx: RequestContext,
-        request: ServiceRequest<'_, SetBannedWordsRequest>,
-    ) -> ServiceResult<SetBannedWordsResponse> {
+        request: ServiceRequest<'_, AddBannedWordRequest>,
+    ) -> ServiceResult<AddBannedWordResponse> {
         handle(async {
-            let core = &self.core;
             let user_id = ctx.user_id()?;
-            let req = request.to_owned_message();
-            let channel = channels::require_owned_ref(core, user_id, &req.channel_id).await?;
-            let words = chat::normalize_banned_words(&req.words)?;
+            let channel = channels::require_owned_ref(&self.core, user_id, request.channel_id).await?;
             self.limit_moderation(user_id).await?;
-            sqlx::query(
-                "INSERT INTO live_channel_settings (channel_id, owner_id, banned_words) VALUES ($1, $2, $3)
-                 ON CONFLICT (channel_id) DO UPDATE SET banned_words = EXCLUDED.banned_words, updated_at = now()",
-            )
-            .bind(channel.id)
-            .bind(channel.owner_id)
-            .bind(&words)
-            .execute(&core.db)
-            .await?;
-            ok(SetBannedWordsResponse { words, ..Default::default() })
+            let words = chat::add_banned_word(&self.core, &channel, request.word).await?;
+            ok(AddBannedWordResponse { words, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn remove_banned_word(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, RemoveBannedWordRequest>,
+    ) -> ServiceResult<RemoveBannedWordResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let channel = channels::require_owned_ref(&self.core, user_id, request.channel_id).await?;
+            self.limit_moderation(user_id).await?;
+            let words = chat::remove_banned_word(&self.core, &channel, request.word).await?;
+            ok(RemoveBannedWordResponse { words, ..Default::default() })
         })
         .await
     }
@@ -459,6 +470,40 @@ impl LiveChatService for Live {
                 })
                 .collect();
             ok(ListModeratorsResponse { moderators, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_moderated_channels(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListModeratedChannelsRequest>,
+    ) -> ServiceResult<ListModeratedChannelsResponse> {
+        handle(async {
+            let core = &self.core;
+            let viewer = Viewer::load(core, Some(ctx.user_id()?)).await?;
+            let page = Page::from_view(request.page.as_option(), 100);
+            let after: Option<AppointmentCursor> = page.decode()?;
+            let mut rows: Vec<(Uuid, Time)> = sqlx::query_as(
+                "SELECT channel_id, created_at FROM live_moderators
+                 WHERE user_id = $1 AND ($2::timestamptz IS NULL OR (created_at, channel_id) < ($2, $3))
+                 ORDER BY created_at DESC, channel_id DESC LIMIT $4",
+            )
+            .bind(viewer.user_id)
+            .bind(after.as_ref().map(|cursor| cursor.at))
+            .bind(after.as_ref().map(|cursor| cursor.channel_id))
+            .bind(page.fetch())
+            .fetch_all(&core.db)
+            .await?;
+            let info =
+                page.finish(&mut rows, |(channel_id, at)| AppointmentCursor { at: *at, channel_id: *channel_id });
+            let ids: Vec<Uuid> = rows.iter().map(|(channel_id, _)| *channel_id).collect();
+            let mut visible = channels::visible_summaries(core, &viewer, &ids).await?;
+            ok(ListModeratedChannelsResponse {
+                channels: ids.iter().filter_map(|id| visible.remove(id)).collect(),
+                page: info.into(),
+                ..Default::default()
+            })
         })
         .await
     }

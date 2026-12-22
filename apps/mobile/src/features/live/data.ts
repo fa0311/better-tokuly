@@ -25,6 +25,9 @@ const walletClient = () => api().service(wallet.WalletService);
 export const useModerators = (channelId: string) =>
   useQuery(liveQueries.moderators(chatClient, channelId));
 
+/** The channels of others the person moderates. */
+export const useModeratedChannels = () => useQuery(liveQueries.moderatedChannels(chatClient));
+
 /** Who is timed out of a channel's chats or banned, newest first. */
 export const useRestrictions = (channelId: string) =>
   useInfiniteQuery(liveQueries.restrictions(chatClient, channelId));

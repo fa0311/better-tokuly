@@ -125,22 +125,29 @@ const push = (event: live.LiveEvent["event"]) =>
   });
 
 describe("WatchLiveScreen", () => {
-  it("leads the streamer to the app's moderation, and a moderator of someone else's channel not to their own", async () => {
+  it("leads the streamer and a moderator to the moderation of the stream's channel, and nobody else", async () => {
     const stream = (viewer: { isOwner?: boolean; isModerator?: boolean }) => {
       const own = clone(live.StreamSchema, STREAM);
       own.viewer = create(live.StreamViewerStateSchema, { canChat: true, ...viewer });
       return own;
     };
-    signIn(account("a", stream({ isModerator: true })), "session-a");
-    const view = await open();
+    signIn(account("a", stream({})), "session-a");
+    const viewer = await open();
     await fireEvent.press(await screen.findByTestId("live-more"));
     expect(screen.queryByTestId("sheet-moderation")).toBeNull();
-    await view.unmount();
-    signIn(account("a", stream({ isModerator: true, isOwner: true })), "session-a");
-    await open();
-    await fireEvent.press(await screen.findByTestId("live-more"));
-    await fireEvent.press(screen.getByTestId("sheet-moderation"));
-    expect(router.push).toHaveBeenCalledWith("/studio/live/moderation");
+    await viewer.unmount();
+    for (const role of [{ isModerator: true }, { isModerator: true, isOwner: true }]) {
+      jest.mocked(router.push).mockClear();
+      signIn(account("a", stream(role)), "session-a");
+      const view = await open();
+      await fireEvent.press(await screen.findByTestId("live-more"));
+      await fireEvent.press(screen.getByTestId("sheet-moderation"));
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: "/studio/live/moderation",
+        params: { channel: "c1" },
+      });
+      await view.unmount();
+    }
   });
 
   it("plays the stream and keeps its chat live, without the lines of people the viewer blocked", async () => {

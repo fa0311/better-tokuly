@@ -8,6 +8,7 @@
  * Players, the realtime subscription and the studio stay in each app.
  */
 export {
+  checkStanding,
   LiveChats,
   liveQueries,
   patchStream,
@@ -68,6 +69,8 @@ export {
   BANNED_WORD_LENGTH,
   BANNED_WORDS_MAX,
   changeBannedWords,
+  type ModerationChannel,
+  moderationPage,
   RESTRICT_DURATIONS,
   RESTRICT_REASON_LENGTH,
 } from "./moderation";
