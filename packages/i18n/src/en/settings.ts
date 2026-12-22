@@ -262,6 +262,13 @@ export default {
         DELETION_REQUESTED: "Account deletion scheduled",
         DELETION_CANCELLED: "Account deletion cancelled",
         REFRESH_TOKEN_REUSE: "Suspicious access detected and signed out",
+        APP_AUTHORIZED: "Gave an app access to your account",
+        APP_ACCESS_REVOKED: "Took an app's access away",
+        APP_SECRET_ROTATED: "Made a new secret for your app",
+        API_TOKEN_CREATED: "Access token created",
+        API_TOKEN_REVOKED: "Access token revoked",
+        BOT_TOKEN_CREATED: "Bot token created",
+        BOT_TRANSFER_ACCEPTED: "Took over a bot",
       },
     },
     device: {
@@ -525,9 +532,11 @@ export default {
       units: { km: "Kilometres (km)", mi: "Miles (mi)" },
     },
     feel: {
-      title: "Sound and feel",
-      sounds: { label: "Sound effects", hint: "Play sounds for stamps and notifications" },
-      haptics: { label: "Vibration", hint: "A little buzz when you tap" },
+      title: "Motion and feel",
+      haptics: {
+        label: "Vibration",
+        hint: "A little buzz when you move something or a friend buzzes you",
+      },
       autoplay: { label: "Autoplay videos", hint: "Videos in feeds start playing by themselves" },
     },
   },

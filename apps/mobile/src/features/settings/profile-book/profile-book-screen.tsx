@@ -16,8 +16,7 @@ import { TagsPart } from "./tags-part";
 
 /**
  * `/settings/profile-book`: the プロフ帳, each part saved on its own with who sees it. The account
- * is read again first: a list is saved as a whole, so editing the one this device remembers would
- * undo what another device did since.
+ * is read again first: what is edited is what the server has, not what this device remembers.
  */
 export function ProfileBookScreen() {
   const { t } = useTranslation(NS);

@@ -11,9 +11,9 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { EmptyState } from "#/components/ui/page";
 import { GazetteerCredit } from "#/features/places";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { accountTimeZone } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
-import { formatDistance } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { footprintClient, footprintKeys, regionName } from "./api";
@@ -60,6 +60,7 @@ export function RecapDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("footprints");
   const queryClient = useQueryClient();
   const me = useMe();
@@ -85,7 +86,7 @@ export function RecapDialog({
         title: t("recap.cardTitle"),
         headline: t("recap.cardHeadline", { count }),
         since: sinceText(recap!, i18n.language, t),
-        lines: recapLines(recap!, t),
+        lines: recapLines(recap!, t, formatDistance),
         by: handleOf({ user: me?.user }),
       });
       const file = new File([blob], "tokuly-footprints.png", { type: "image/png" });
@@ -154,7 +155,11 @@ function sinceText(recap: geo.GetRecapResponse, language: string, t: Translate):
 }
 
 /** The facts of a recap as short lines, the same on the card and on the image. */
-function recapLines(recap: geo.GetRecapResponse, t: Translate): string[] {
+function recapLines(
+  recap: geo.GetRecapResponse,
+  t: Translate,
+  formatDistance: (meters: number) => string,
+): string[] {
   const lines: string[] = [];
   if (recap.distanceMeters >= 10)
     lines.push(`👟 ${t("recap.distance", { distance: formatDistance(recap.distanceMeters) })}`);
@@ -171,6 +176,7 @@ function recapLines(recap: geo.GetRecapResponse, t: Translate): string[] {
 
 function RecapCard({ recap }: { recap: geo.GetRecapResponse }) {
   const { t, i18n } = useTranslation("footprints");
+  const formatDistance = useFormatDistance();
   const count = Number(recap.newCellCount);
   const art = cellArt(recap.newCells, 320, 180, 12);
   return (
@@ -200,7 +206,7 @@ function RecapCard({ recap }: { recap: geo.GetRecapResponse }) {
         </svg>
       )}
       <ul className="flex flex-col gap-1.5 bg-surface px-5 py-4 text-sm font-bold text-ink">
-        {recapLines(recap, t).map((line) => (
+        {recapLines(recap, t, formatDistance).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>

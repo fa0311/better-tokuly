@@ -100,9 +100,9 @@ function Overlays({ channelId, picker }: { channelId: string; picker: React.Reac
   const presets = useQuery(liveQueries.overlayPresets(overlayClient));
   const leaving = (leave: () => void) =>
     void confirm({
-      title: t("video:studio.editor.unsaved"),
-      confirmLabel: t("shorts:create.leave"),
-      cancelLabel: t("shorts:create.keepEditing"),
+      title: t("common:unsaved.title"),
+      confirmLabel: t("common:unsaved.leave"),
+      cancelLabel: t("common:unsaved.keep"),
       danger: true,
       onConfirm: leave,
     });

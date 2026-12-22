@@ -14,6 +14,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
+import { useVibrate } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
@@ -323,6 +324,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
  * resolve it.
  */
 function SosTrigger() {
+  const vibrate = useVibrate();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const [progress, setProgress] = useState(0);
@@ -364,7 +366,7 @@ function SosTrigger() {
       setProgress(done);
       if (done >= 1) {
         stopHold();
-        navigator.vibrate?.(80);
+        vibrate(80);
         setCounting(COUNTDOWN_SECONDS);
         return;
       }

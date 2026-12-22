@@ -1,7 +1,8 @@
 /**
  * What the map feature shares with other features.
  *
- * `<MapView>` is a map that fills its positioned parent. For most screens
+ * `<MapView>` is a map that fills its positioned parent, in the account's map
+ * style and the app's light or dark theme. For most screens
  * the props are enough:
  *
  *   <div className="relative h-64">
@@ -14,7 +15,6 @@
  *
  * | prop            | default         | meaning |
  * |-----------------|-----------------|---------|
- * | `styleId`       | `"tokuly"`      | map colours (`"tokuly" | "light" | "dark" | "mono"`); all follow the app theme |
  * | `initialCenter` | Tokyo           | `[lng, lat]` the map opens at |
  * | `initialZoom`   | `11`            | zoom the map opens at |
  * | `markers`       | none            | `MapMarker[]`: `{ id, lat, lng, user? | emoji?, label?, onClick? }` |

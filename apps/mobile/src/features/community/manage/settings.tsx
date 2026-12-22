@@ -61,9 +61,9 @@ export function SettingsSection({ community: c }: { community: community.Communi
     (dirty || form.uploading) && !leaving,
     (leave) =>
       void confirm({
-        title: t("video:studio.editor.unsaved"),
-        confirmLabel: t("shorts:create.leave"),
-        cancelLabel: t("shorts:create.keepEditing"),
+        title: t("common:unsaved.title"),
+        confirmLabel: t("common:unsaved.leave"),
+        cancelLabel: t("common:unsaved.keep"),
         danger: true,
         onConfirm: leave,
       }),

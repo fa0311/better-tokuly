@@ -21,9 +21,9 @@ import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard, useSubjectMenu } from "#/features/engagement";
 import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { StoryRing } from "#/features/stories";
 import { profileClient } from "#/lib/api";
-import { formatDistance } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import {
   type ProfileSectionProps,
@@ -76,6 +76,7 @@ function PersonProfile({
   tab?: string;
   onTab?(tab: string | undefined): void;
 }) {
+  const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("profile");
   const { isSelf, isFriend } = relationshipOf(profile);
   const blocked = profile.relationship === identity.Relationship.BLOCKED;

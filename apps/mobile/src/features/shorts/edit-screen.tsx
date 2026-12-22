@@ -70,7 +70,6 @@ export function EditShortScreen({ shortId }: { shortId: string }) {
 
 function EditForm({ short }: { short: shorts.Short }) {
   const { t } = useTranslation("shorts");
-  const { t: tv } = useTranslation("video");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [form, setForm] = useState(() => shortForm(short));
@@ -103,9 +102,9 @@ function EditForm({ short }: { short: shorts.Short }) {
     dirty && !deleted,
     (leave) =>
       void confirm({
-        title: tv("studio.editor.unsaved"),
-        confirmLabel: t("create.leave"),
-        cancelLabel: t("create.keepEditing"),
+        title: t("common:unsaved.title"),
+        confirmLabel: t("common:unsaved.leave"),
+        cancelLabel: t("common:unsaved.keep"),
         danger: true,
         onConfirm: leave,
       }),

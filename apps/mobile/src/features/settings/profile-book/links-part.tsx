@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { create, identity, maxItems } from "@tokuly/api";
+import { identity, maxItems } from "@tokuly/api";
 import { audiencesOf } from "@tokuly/core/profile";
 import { LINK_TITLE_MAX, linkTitleRule, linkUrlRule } from "@tokuly/core/profile/rules";
 import { BadgeCheck, Plus, RefreshCw, Trash2 } from "lucide-react-native";
@@ -70,9 +70,7 @@ export function LinksPart({ extras }: PartProps) {
     if (!valid) return;
     save.mutate({
       patch: {
-        links: create(identity.ProfileLinkListSchema, {
-          items: links.map(({ title, url }) => ({ title: title.trim(), url: url.trim() })),
-        }),
+        links: links.map(({ title, url }) => ({ title: title.trim(), url: url.trim() })),
       },
       audiences: { links: draft.audience },
     });

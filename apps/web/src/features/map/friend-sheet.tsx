@@ -31,9 +31,10 @@ import { Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { openDirectChat } from "#/features/chat";
 import { ReportDialog } from "#/features/engagement";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { compactAge, compactDuration, formatDistance, kmh } from "#/lib/format";
+import { compactAge, compactDuration, kmh } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -84,6 +85,7 @@ export function usePlaceText(): (location: geo.FriendLocation | undefined) => st
 
 /** The panel for a friend: who, where, how they are doing, and everything you can do with them. */
 export function FriendSheet({ userId }: { userId: string }) {
+  const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("map");
   const friend = useFriendsById()[userId];
   const location = useLocations((state) => state.friends[userId]);
@@ -441,6 +443,7 @@ function NudgeRow({
   mutual: boolean;
   distance: number | null;
 }) {
+  const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
   const myId = useMe()?.user?.id;
   const [knocks, setKnocks] = useState(0);

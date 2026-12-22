@@ -2,6 +2,7 @@ import type { media } from "@tokuly/api";
 import type Hls from "hls.js";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
+import { useAutoplay } from "#/features/settings/preferences";
 import { loadHls } from "#/lib/hls";
 import { StayMeter } from "../stay";
 
@@ -55,7 +56,8 @@ export interface ShortVideoControls {
  * Drives the `<video>` of one slide. The element gets its stream as soon as
  * it is mounted (so the next short loads ahead) and gives it back when it
  * goes: the source is detached and the buffers are freed, which matters on
- * phones. It plays only while `active`, looping, and measures the stay.
+ * phones. It plays only while `active` (at once, unless the account turned
+ * autoplay off), looping, and measures the stay.
  */
 export function useShortVideo(
   video: RefObject<HTMLVideoElement | null>,
@@ -68,6 +70,7 @@ export function useShortVideo(
     waiting: true,
     failed: false,
   });
+  const autoplay = useAutoplay();
   const meter = useRef(new StayMeter());
   const wantsPause = useRef(false);
   const muted = useFeedSound((sound) => sound.muted || sound.blocked);
@@ -181,8 +184,9 @@ export function useShortVideo(
       return;
     }
     for (const [name, listener] of listeners) element.addEventListener(name, listener);
-    wantsPause.current = false;
-    patch({ paused: false });
+    // With autoplay off each short waits for a tap, as if it had been paused.
+    wantsPause.current = !autoplay;
+    patch({ paused: !autoplay });
     element.playbackRate = 1;
     if (element.currentTime > 0) element.currentTime = 0;
     start();
@@ -195,7 +199,7 @@ export function useShortVideo(
       stay.pause(now());
       element.pause();
     };
-  }, [video, active, progress]);
+  }, [video, active, progress, autoplay]);
 
   // Reads refs only, so one function serves every render (the report on leaving uses it from an effect).
   const [takeStay] = useState(() => () => {

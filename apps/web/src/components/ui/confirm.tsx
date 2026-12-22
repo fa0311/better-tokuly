@@ -14,6 +14,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel,
   danger,
   loading,
   confirmDisabled,
@@ -25,6 +26,8 @@ export function ConfirmDialog({
   title: ReactNode;
   description?: ReactNode;
   confirmLabel: string;
+  /** Instead of キャンセル, where the way out has a better name (つづける). */
+  cancelLabel?: string;
   /** Styles the confirm button as destructive. */
   danger?: boolean;
   loading?: boolean;
@@ -45,7 +48,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={loading}>
-            {t("actions.cancel")}
+            {cancelLabel ?? t("actions.cancel")}
           </Button>
           <Button
             variant={danger ? "danger" : "primary"}

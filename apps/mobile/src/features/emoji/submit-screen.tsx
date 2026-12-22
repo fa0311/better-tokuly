@@ -27,8 +27,9 @@ function useDraft(initial: EmojiDraft) {
     draft !== initial && !next,
     (leave) =>
       void confirm({
-        title: t("video:studio.editor.unsaved"),
-        confirmLabel: t("video:studio.upload.leave"),
+        title: t("common:unsaved.title"),
+        confirmLabel: t("common:unsaved.leave"),
+        cancelLabel: t("common:unsaved.keep"),
         danger: true,
         onConfirm: leave,
       }),

@@ -19,8 +19,9 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
-import { compactDuration, formatDistance } from "#/lib/format";
+import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { currentPosition, type LatLng, placeClient, placeKeys, toLatLng } from "./api";
@@ -384,6 +385,7 @@ function SearchResult({
   result: geo.PlaceSearchResult;
   onCheckIn(target: CheckInTarget): void;
 }) {
+  const formatDistance = useFormatDistance();
   const { t } = useTranslation("places");
   const distance = result.distanceMeters !== undefined ? formatDistance(result.distanceMeters) : "";
   if (result.place) {

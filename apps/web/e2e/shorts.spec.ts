@@ -500,6 +500,16 @@ test("the creator edits, pins and deletes a short; it shows on the channel and t
   await row.getByRole("link", { name: "編集する" }).click();
   await expect(page.getByTestId("edit-status")).toHaveText("公開中だよ！");
   await page.getByLabel("キャプション").fill(edited);
+  // Back asks first: staying keeps what was typed.
+  await page
+    .getByRole("link", { name: "もどる" })
+    .or(page.getByRole("button", { name: "もどる" }))
+    .first()
+    .click();
+  const question = page.getByRole("dialog", { name: "保存していない変更があるよ" });
+  await question.getByRole("button", { name: "つづける" }).click();
+  await expect(question).toBeHidden();
+  await expect(page.getByLabel("キャプション")).toHaveValue(edited);
   await page.getByRole("combobox", { name: "公開範囲" }).click();
   await page.getByRole("option", { name: /リンク限定/ }).click();
   await page.getByRole("button", { name: "保存する" }).click();
@@ -548,13 +558,14 @@ test("analytics show a view after someone watched, and no watch numbers before t
   await expectPlaying(viewerPage, short);
   await viewerPage.waitForTimeout(2_000);
   await viewerPage.goto("/shorts/saved");
-  await viewerPage.context().close();
 
   // Counts are live (the server writes them out every few seconds).
   await expect(async () => {
     await page.goto(`/shorts/studio/analytics?short=${short.shortId}&days=7`);
     await expect(page.getByTestId("analytics-views")).toHaveText("1", { timeout: 4_000 });
   }).toPass({ timeout: 60_000 });
+  // Closed only now: the browser drops a report still on its way with its context.
+  await viewerPage.context().close();
   await expect(page.getByTestId("analytics-sources")).toContainText("シェアされたリンク");
   // How people watched is withheld for small audiences and the running day: not a zero.
   await expect(page.getByTestId("analytics-not-enough")).toHaveText("データがまだ足りないよ");
@@ -564,9 +575,12 @@ test("analytics show a view after someone watched, and no watch numbers before t
   await expect(page.getByTestId("analytics-views")).toHaveText("1");
   await expect(page.getByRole("heading", { name: "よく見られたショート" })).toBeVisible();
 
-  // The studio list shows the public view count.
-  await page.goto("/shorts/studio");
-  await expect(page.getByTestId("my-short-views")).toHaveText("1");
+  // The studio list shows the public view count. It is written on its own, not with the analytics:
+  // either may be there first.
+  await expect(async () => {
+    await page.goto("/shorts/studio");
+    await expect(page.getByTestId("my-short-views")).toHaveText("1", { timeout: 4_000 });
+  }).toPass({ timeout: 60_000 });
 });
 
 test("after blocking a creator, their shorts are gone from the feed already loaded", async ({

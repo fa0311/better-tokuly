@@ -1,9 +1,10 @@
 import { Map as MapLibreMap } from "maplibre-gl";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { usePreferredMapStyle } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useIsDark } from "./map-view";
-import { buildMapStyle } from "./tiles";
+import { buildMapStyle, type MapStyleId } from "./tiles";
 
 /**
  * Pictures of the map, drawn one at a time by a single hidden map and kept
@@ -22,11 +23,12 @@ function paint(
   lat: number,
   lng: number,
   zoom: number,
+  styleId: MapStyleId,
   dark: boolean,
   language: string,
 ): Promise<string> {
   return new Promise<string>((resolve, reject) => {
-    const style = `${dark}:${language}`;
+    const style = `${styleId}:${dark}:${language}`;
     if (!painter) {
       const container = document.createElement("div");
       container.style.cssText = `position:fixed;left:-10000px;top:0;width:${WIDTH}px;height:${HEIGHT}px;pointer-events:none;visibility:hidden`;
@@ -36,7 +38,7 @@ function paint(
         style,
         map: new MapLibreMap({
           container,
-          style: buildMapStyle("tokuly", dark, language),
+          style: buildMapStyle(styleId, dark, language),
           center: [lng, lat],
           zoom,
           interactive: false,
@@ -50,7 +52,7 @@ function paint(
     } else {
       if (painter.style !== style) {
         painter.style = style;
-        painter.map.setStyle(buildMapStyle("tokuly", dark, language));
+        painter.map.setStyle(buildMapStyle(styleId, dark, language));
       }
       painter.map.jumpTo({ center: [lng, lat], zoom });
       // The same view as last time draws nothing by itself, and nothing drawn means no `idle`.
@@ -90,16 +92,17 @@ function mapPicture(
   lat: number,
   lng: number,
   zoom: number,
+  styleId: MapStyleId,
   dark: boolean,
   language: string,
 ): Promise<string> {
-  const key = `${lat.toFixed(5)},${lng.toFixed(5)},${zoom},${dark},${language}`;
+  const key = `${lat.toFixed(5)},${lng.toFixed(5)},${zoom},${styleId},${dark},${language}`;
   const cached = cache.get(key);
   if (cached) return cached;
   pendingPictures += 1;
   clearTimeout(idleTimer);
   const picture = queue
-    .then(() => paint(lat, lng, zoom, dark, language))
+    .then(() => paint(lat, lng, zoom, styleId, dark, language))
     .finally(() => {
       pendingPictures -= 1;
       // The pictures are kept; the map (and its WebGL context) is not needed between them.
@@ -129,7 +132,7 @@ export interface StaticMapPreviewProps {
  * A picture of the map around a point, with a pin on it: for place cards,
  * history entries, location messages and place tags. It is an image, not a
  * live map — cheap enough for lists. It is drawn when it scrolls into view
- * and follows the light / dark theme.
+ * and follows the map style and the light / dark theme.
  */
 export function StaticMapPreview({
   lat,
@@ -140,12 +143,13 @@ export function StaticMapPreview({
   label,
 }: StaticMapPreviewProps) {
   const { i18n } = useTranslation();
+  const styleId = usePreferredMapStyle();
   const dark = useIsDark();
   const language = i18n.language.startsWith("ja") ? "ja" : "en";
   const box = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [picture, setPicture] = useState<{ key: string; url: string } | null>(null);
-  const key = `${lat},${lng},${zoom},${dark},${language}`;
+  const key = `${lat},${lng},${zoom},${styleId},${dark},${language}`;
 
   useEffect(() => {
     if (!box.current || visible) return;
@@ -160,7 +164,7 @@ export function StaticMapPreview({
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    mapPicture(lat, lng, zoom, dark, language).then(
+    mapPicture(lat, lng, zoom, styleId, dark, language).then(
       (url) => !cancelled && setPicture({ key, url }),
       // No WebGL, or tiles out of reach: the pin on the plain background still says "a place".
       () => undefined,
@@ -168,7 +172,7 @@ export function StaticMapPreview({
     return () => {
       cancelled = true;
     };
-  }, [visible, lat, lng, zoom, dark, language, key]);
+  }, [visible, lat, lng, zoom, styleId, dark, language, key]);
 
   return (
     <div

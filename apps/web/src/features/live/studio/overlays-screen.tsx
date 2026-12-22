@@ -14,6 +14,7 @@ import { BarChart3, BellRing, MessageSquare, Plus, RefreshCw, Target, Trash2 } f
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
+import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -23,7 +24,7 @@ import { SelectField } from "#/components/ui/select";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
-import { useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -288,10 +289,12 @@ function OverlayEditor({
   overlay,
   presets,
   channelId,
+  onUnsaved,
 }: {
   overlay: live.Overlay;
   presets: live.OverlayPreset[];
   channelId: string;
+  onUnsaved(unsaved: boolean): void;
 }) {
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
@@ -299,14 +302,21 @@ function OverlayEditor({
   const [preset, setPreset] = useState(overlay.preset);
   const [customCss, setCustomCss] = useState(overlay.customCss);
   const [settings, setSettings] = useState(() => overlaySettings(overlay));
-  const [dirty, setDirty] = useState(false);
+  // Counts the edits: what was changed while a save was on its way is still to be saved.
+  const [edits, setEdits] = useState(0);
+  const [savedEdits, setSavedEdits] = useState(0);
+  const dirty = edits !== savedEdits;
+  useEffect(() => {
+    onUnsaved(dirty);
+    return () => onUnsaved(false);
+  }, [dirty, onUnsaved]);
   const [deleting, setDeleting] = useState(false);
   const [rotating, setRotating] = useState(false);
   const edit =
     <T,>(setter: (value: T) => void) =>
     (value: T) => {
       setter(value);
-      setDirty(true);
+      setEdits((count) => count + 1);
     };
   const kindPresets = presets.filter((candidate) => candidate.kind === overlay.kind);
   const presetCss = kindPresets.find((candidate) => candidate.id === preset)?.css ?? "";
@@ -318,7 +328,7 @@ function OverlayEditor({
     );
   };
   const save = useMutation({
-    mutationFn: (resetGoal: boolean) =>
+    mutationFn: ({ resetGoal }: { resetGoal: boolean; edits: number }) =>
       overlayClient().updateOverlay({
         overlayId: overlay.id,
         name: name.trim(),
@@ -327,9 +337,9 @@ function OverlayEditor({
         settings,
         resetGoal,
       }),
-    onSuccess: (response, resetGoal) => {
+    onSuccess: (response, { resetGoal, edits: sent }) => {
       store(response.overlay);
-      setDirty(false);
+      setSavedEdits(sent);
       toast.success(t(resetGoal ? "overlays.goalReset" : "overlays.saved"));
     },
     onError: fail,
@@ -364,6 +374,8 @@ function OverlayEditor({
   return (
     <div className="flex flex-col gap-4" data-testid="overlay-editor">
       <SecretField
+        // A new address starts out masked.
+        key={overlay.token}
         label={t("overlays.url")}
         value={overlay.url}
         kind="url"
@@ -402,14 +414,14 @@ function OverlayEditor({
       />
       <div className="flex flex-wrap gap-2">
         <Button
-          loading={save.isPending && !save.variables}
+          loading={save.isPending && !save.variables.resetGoal}
           disabled={!dirty || !name.trim()}
-          onClick={() => save.mutate(false)}
+          onClick={() => save.mutate({ resetGoal: false, edits })}
         >
           {t("common:actions.save")}
         </Button>
         {overlay.kind === OverlayKind.GOAL && (
-          <Button variant="secondary" onClick={() => save.mutate(true)}>
+          <Button variant="secondary" onClick={() => save.mutate({ resetGoal: true, edits })}>
             {t("overlays.resetGoal")}
           </Button>
         )}
@@ -473,7 +485,16 @@ function OverlayEditor({
   );
 }
 
-function Overlays({ channelId }: { channelId: string }) {
+function Overlays({
+  channelId,
+  ask,
+  onUnsaved,
+}: {
+  channelId: string;
+  /** Asks before the open widget is closed with unsaved changes. */
+  ask: LeaveGuard["ask"];
+  onUnsaved(unsaved: boolean): void;
+}) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -539,7 +560,7 @@ function Overlays({ channelId }: { channelId: string }) {
                     size="sm"
                     aria-expanded={open}
                     icon={<Icon className="size-4" />}
-                    onClick={() => setOpenId(open ? null : overlay.id)}
+                    onClick={() => ask(() => setOpenId(open ? null : overlay.id))}
                   >
                     {t(open ? "overlays.close" : "overlays.configure")}
                   </Button>
@@ -548,7 +569,8 @@ function Overlays({ channelId }: { channelId: string }) {
               >
                 {open && (
                   <OverlayEditor
-                    key={overlay.token}
+                    key={overlay.id}
+                    onUnsaved={onUnsaved}
                     overlay={overlay}
                     presets={presets.data ?? []}
                     channelId={channelId}
@@ -562,7 +584,8 @@ function Overlays({ channelId }: { channelId: string }) {
               variant="secondary"
               className="self-start"
               icon={<Plus className="size-4" />}
-              onClick={() => setCreating(true)}
+              // The new widget opens in place of the one that is open.
+              onClick={() => ask(() => setCreating(true))}
             >
               {t("overlays.add")}
             </Button>
@@ -623,6 +646,8 @@ export function OverlaysScreen() {
   const { t } = useTranslation("live");
   const { query, channels, channel } = useStudioChannel();
   const channelId = channel?.summary?.id;
+  const [unsaved, setUnsaved] = useState(false);
+  const guard = useLeaveGuard(unsaved);
   return (
     <Page title={t("overlays.title")} back="/studio/live">
       {query.isPending ? (
@@ -631,8 +656,14 @@ export function OverlaysScreen() {
         <NoChannel />
       ) : (
         <>
-          <ChannelPicker className="mb-4" channels={channels} selectedId={channelId} />
-          <Overlays key={channelId} channelId={channelId} />
+          {guard.question}
+          <ChannelPicker
+            className="mb-4"
+            channels={channels}
+            selectedId={channelId}
+            onSelect={(id) => guard.ask(() => selectStudioChannel(id))}
+          />
+          <Overlays key={channelId} channelId={channelId} ask={guard.ask} onUnsaved={setUnsaved} />
         </>
       )}
     </Page>

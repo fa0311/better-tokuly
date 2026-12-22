@@ -9,15 +9,14 @@ export {
   cardAudienceValue,
   cardDraftOf,
   cardList,
-  changedAudiences,
   type ExtrasAudiences,
   type ExtrasField,
   hasProfileBook,
   newCardDraft,
   offeredAudiences,
   profileLinkUrl,
-  saveProfileExtras,
 } from "./extras";
 export { profileKeys } from "./keys";
 export { profileQuery, relationshipOf } from "./queries";
 export { friendState, type RelationKind, type RelationState, relationLabel } from "./relation";
+export { changedAudiences, type ExtrasPatch, saveProfileExtras } from "./save-extras";

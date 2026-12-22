@@ -1,8 +1,11 @@
 import * as format from "@tokuly/core/format";
 import i18n from "#/lib/i18n";
 
-/** Formatting from `@tokuly/core/format`, in the language the web app shows. */
-export { distanceMeters, formatDistance, kmh } from "@tokuly/core/format";
+/**
+ * Formatting from `@tokuly/core/format`, in the language the web app shows. A distance is written
+ * in the account's unit: `useFormatDistance` of `features/settings/preferences`.
+ */
+export { distanceMeters, kmh } from "@tokuly/core/format";
 
 /** How long ago: "たった今" within the minute, then a compact age ("3分前"). */
 export function compactAge(fromMs: number, nowMs = Date.now()): string {

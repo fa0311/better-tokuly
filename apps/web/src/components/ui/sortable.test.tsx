@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sortable } from "./sortable";
@@ -15,6 +16,9 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let root: Root;
 let host: HTMLDivElement;
+const queryClient = new QueryClient();
+const render = (list: ReactNode) =>
+  root.render(<QueryClientProvider client={queryClient}>{list}</QueryClientProvider>);
 
 beforeEach(() => {
   host = document.createElement("div");
@@ -49,7 +53,7 @@ const press = (item: string, key: string) =>
 describe("Sortable", () => {
   it("moves the focused item one place with an arrow key, and says where to screen readers", () => {
     const onReorder = vi.fn();
-    act(() => root.render(<List onReorder={onReorder} />));
+    act(() => render(<List onReorder={onReorder} />));
     press("a", "ArrowDown");
     expect(onReorder).toHaveBeenLastCalledWith(["b", "a", "c"]);
     const live = [...document.querySelectorAll('[role="status"]')].map(
@@ -60,7 +64,7 @@ describe("Sortable", () => {
 
   it("does nothing past either end", () => {
     const onReorder = vi.fn();
-    act(() => root.render(<List onReorder={onReorder} />));
+    act(() => render(<List onReorder={onReorder} />));
     press("a", "ArrowUp");
     press("c", "ArrowRight");
     expect(onReorder).not.toHaveBeenCalled();
@@ -96,7 +100,7 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 describe("the focus after an arrow key moved an item", () => {
   it("stays on the grip in its new place", async () => {
-    act(() => root.render(<Reorderable />));
+    act(() => render(<Reorderable />));
     grip("a").focus();
     press("a", "ArrowRight");
     expect(order()).toEqual(["b", "a", "c"]);
@@ -108,7 +112,7 @@ describe("the focus after an arrow key moved an item", () => {
   // Run 46228811262: the deck's grip took the focus back from the column's width control on the
   // next frame, and the arrow key meant for the width moved the column.
   it("is not taken back from where it went next, before the next frame", async () => {
-    act(() => root.render(<Reorderable />));
+    act(() => render(<Reorderable />));
     grip("a").focus();
     press("a", "ArrowRight");
     const elsewhere = host.querySelector<HTMLElement>("[data-elsewhere]")!;

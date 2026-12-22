@@ -79,6 +79,11 @@ export default {
     data: { title: "あなたのデータ", hint: "ダウンロード、アカウントの削除" },
     about: { title: "このアプリについて", hint: "インストール、開発者、ライセンス" },
   },
+  unsaved: {
+    title: "保存していない変更があるよ",
+    leave: "やめる",
+    keep: "つづける",
+  },
   actions: {
     createMedia: "投稿・配信",
     ok: "OK",

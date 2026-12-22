@@ -13,6 +13,7 @@ import { offeredVisibilities } from "@tokuly/core/video";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { TextArea, TextField } from "#/components/ui/field";
 import { Page } from "#/components/ui/page";
@@ -67,6 +68,7 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
     thumbnailPreview: undefined,
     chat: stream?.chat ?? defaultChatSettings(),
   }));
+  const [firstChat] = useState(draft.chat);
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
   const [seen, setSeen] = useState(stream);
   if (seen !== stream) {
@@ -105,15 +107,20 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
     stream?.summary?.status ?? StreamStatus.UPCOMING,
     zone,
   );
-  const unsaved = Object.keys(changes).length > 0 || upload.isPending;
+  const unsaved =
+    Object.keys(changes).length > 0 || upload.isPending || (!editing && draft.chat !== firstChat);
+  const { question, leave } = useLeaveGuard(unsaved);
   /** The stream as it was saved: the page is left, unless more was changed meanwhile. */
   const [left, setLeft] = useState<live.StreamSummary>();
   useEffect(() => {
     if (!left) return;
     // Changed while the save was on its way: that is still to be saved.
     if (editing && unsaved) setLeft(undefined);
-    else void navigate({ to: "/studio/live/$streamId", params: { streamId: left.shortId } });
-  }, [left, editing, unsaved, navigate]);
+    else
+      void leave(() =>
+        navigate({ to: "/studio/live/$streamId", params: { streamId: left.shortId } }),
+      );
+  }, [left, editing, unsaved, navigate, leave]);
 
   const save = useMutation({
     mutationFn: async (sent: { draft: Draft; changes: typeof changes }) =>
@@ -157,6 +164,7 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
         if (draft.title.trim() && !save.isPending) save.mutate({ draft, changes });
       }}
     >
+      {question}
       <Section title={t("form.about")}>
         <TextField
           label={t("form.title")}
@@ -372,7 +380,8 @@ export function NewStreamScreen() {
       ) : (
         <>
           <ChannelPicker className="mb-4" channels={channels} selectedId={channel.summary.id} />
-          <StreamForm key={channel.summary.id} channelId={channel.summary.id} />
+          {/* No key: choosing another channel keeps what was typed. */}
+          <StreamForm channelId={channel.summary.id} />
         </>
       )}
     </Page>
