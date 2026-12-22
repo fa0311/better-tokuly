@@ -978,6 +978,63 @@ async fn clips_of_a_stream_or_channel_taken_down_go_as_taken_down() {
     }
 }
 
+/// A stream taken down takes its archive along as taken down, with the clips
+/// that moved to it, also when the streamer had deleted the stream before.
+/// The streamer deleting a stream leaves the archive, and other videos stay.
+#[tokio::test]
+async fn the_archive_of_a_stream_taken_down_goes_as_taken_down() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let alice = ctx.app.user("alice").await;
+    let bob = ctx.app.user("bob").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let keeper = video(&ctx, &alice, &channel, Visibility::VISIBILITY_PUBLIC).await;
+
+    for deleted_before in [false, true] {
+        let stream = ctx.on_air(&alice, &channel, "違反").await;
+        ctx.end(&alice, &stream).await;
+        let archive = video(&ctx, &alice, &channel, Visibility::VISIBILITY_PUBLIC).await;
+        sqlx::query("UPDATE live_streams SET archive_status = $2, archive_video_id = $3 WHERE id = $1")
+            .bind(sid(&stream))
+            .bind(tokuly_live::streams::ARCHIVE_READY)
+            .bind(archive.id)
+            .execute(&core.db)
+            .await
+            .unwrap();
+        let request = CreateClipRequest {
+            video_id: archive.short_id.clone(),
+            title: "クリップ".into(),
+            duration_seconds: 3.0,
+            ..Default::default()
+        };
+        let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&bob), &request).await.unwrap();
+        let clip = created.clip.as_option().unwrap().id.clone();
+        if deleted_before {
+            let delete = DeleteStreamRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
+            let _: DeleteStreamResponse = ctx.call(STREAMS, "DeleteStream", Some(&alice), &delete).await.unwrap();
+            assert!(videos::find_by_id(core, archive.id).await.unwrap().is_some(), "the streamer keeps the archive");
+        }
+
+        let takedown = serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32, "subject_id": card(&stream).id });
+        for _ in 0..2 {
+            ctx.deliver_event("admin.content.removed", None, takedown.clone()).await;
+        }
+        assert!(ctx.row(&stream).await.is_deleted());
+        assert!(videos::find_by_id(core, archive.id).await.unwrap().is_none());
+        let mut deleted = ctx.app.events("video.video.deleted").await;
+        deleted.retain(|event| event.data["video_id"] == archive.id.to_string());
+        assert_eq!(deleted.len(), 1);
+        assert_eq!(deleted[0].data["taken_down"].as_bool(), Some(true));
+
+        ctx.live.handle_event(deleted.remove(0)).await.unwrap();
+        let clips = ctx.app.events("live.clip.deleted").await;
+        let gone = clips.iter().find(|event| event.data["clip_id"] == clip).expect("the clip follows");
+        assert_eq!(gone.data["taken_down"].as_bool(), Some(true));
+        assert_eq!(ctx.row(&stream).await.archive_video_id, None);
+    }
+    assert!(videos::find_by_id(core, keeper.id).await.unwrap().is_some());
+}
+
 // ───────────────────────────── overlays ─────────────────────────────
 
 #[tokio::test]
