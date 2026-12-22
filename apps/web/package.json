@@ -14,7 +14,8 @@
     "size": "node scripts/startup-size.mjs",
     "tokens": "node scripts/tokens.ts",
     "start": "node .output/server/index.mjs",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p sw",
+    "routes": "node scripts/route-tree.ts",
+    "typecheck": "node scripts/route-tree.ts && tsc --noEmit && tsc --noEmit -p sw",
     "test": "vitest run",
     "e2e": "playwright test",
     "screens": "node screens/run.ts"
