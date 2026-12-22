@@ -548,17 +548,23 @@ async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video(
     }
     let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&fan), &cut).await.unwrap();
     let clip = created.clip.as_option().unwrap().clone();
+    let media = Uuid::now_v7();
     sqlx::query(
         "UPDATE live_clips SET status = 2, asset_id = $2, playback = '{\"hlsUrl\": \"https://media.test/clip.m3u8\"}' WHERE id = $1",
     )
     .bind(id(&clip.id))
-    .bind(Uuid::now_v7())
+    .bind(media)
     .execute(db)
     .await
     .unwrap();
 
     let get = GetClipRequest { clip_id: clip.short_id.clone(), ..Default::default() };
     let list = ListClipsRequest { filter: Some(Filter::VideoId(source.short_id.clone())), ..Default::default() };
+    // What a short posted from the clip asks: is this media withheld from them?
+    let withheld = async |viewer: Option<&TestUser>, media: Uuid| {
+        let viewer = tokuly_video::access::Viewer { user_id: viewer.map(|user| user.id), ..Default::default() };
+        !clips::withheld_media(&ctx.app.core, &viewer, &[(id(&clip.id), media)]).await.unwrap().is_empty()
+    };
     let cases: [(&str, Option<&TestUser>, PlaybackBlock); 5] = [
         ("guest", None, PlaybackBlock::PLAYBACK_BLOCK_SIGN_IN_REQUIRED),
         ("minor", Some(&minor), PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED),
@@ -575,6 +581,8 @@ async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video(
             // A short has no age restriction: nobody is handed the media to post one.
             assert!(seen.asset_id.is_empty(), "{name}");
         }
+        assert_eq!(withheld(viewer, media).await, block != PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED, "{name}");
+        assert!(!withheld(viewer, Uuid::now_v7()).await, "{name}: other media under the clip's name");
     }
 
     // The restriction is read at every read: lifted, the clip plays for everyone again.
@@ -582,6 +590,7 @@ async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video(
     let got: GetClipResponse = ctx.call(CLIPS, "GetClip", Some(&minor), &get).await.unwrap();
     let seen = got.clip.as_option().unwrap();
     assert!(seen.playback.is_set() && seen.playback_block == PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED);
+    assert!(!withheld(Some(&minor), media).await && !withheld(None, media).await);
 }
 
 #[tokio::test]

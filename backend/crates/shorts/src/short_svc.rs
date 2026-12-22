@@ -67,7 +67,7 @@ impl Shorts {
     /// A short of `user_id` as its owner sees it.
     async fn own_short(&self, user_id: Uuid, row: &ShortRow) -> AppResult<Short> {
         let owner = Viewer { user_id: Some(user_id), ..Default::default() };
-        hydrate::short(&self.core, &owner, row).await
+        hydrate::short(self, &owner, row).await
     }
 
     /// The short a client named for an action that must behave the same
@@ -195,7 +195,7 @@ impl ShortService for Shorts {
                     .maybe_auth()?
                     .is_some_and(|auth| auth.has_role("moderator") && access::moderator_sees(auth.user_id, &row));
             ensure!(watchable || reviewing, not_found, "SHORT_NOT_FOUND", "short not found");
-            let mut short = hydrate::short(core, &viewer, &row).await?;
+            let mut short = hydrate::short(self, &viewer, &row).await?;
             if reviewing {
                 // What they review is the video, whatever state it is in.
                 short.playback = row.playback().into();
@@ -223,7 +223,7 @@ impl ShortService for Shorts {
                 }
             }
             viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
-            ok(BatchGetShortsResponse { shorts: hydrate::shorts(core, &viewer, &rows).await?, ..Default::default() })
+            ok(BatchGetShortsResponse { shorts: hydrate::shorts(self, &viewer, &rows).await?, ..Default::default() })
         })
         .await
     }
@@ -261,7 +261,7 @@ impl ShortService for Shorts {
             let info = page.finish(&mut rows, |row| row.id);
             let owner = Viewer { user_id: Some(user_id), ..Default::default() };
             ok(ListMyShortsResponse {
-                shorts: hydrate::shorts(core, &owner, &rows).await?,
+                shorts: hydrate::shorts(self, &owner, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -347,7 +347,7 @@ impl ShortService for Shorts {
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
             let (rows, info) = self.saved_page(&viewer, &page).await?;
             ok(ListSavedShortsResponse {
-                shorts: hydrate::shorts(&self.core, &viewer, &rows).await?,
+                shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -365,7 +365,7 @@ impl ShortService for Shorts {
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
             let (rows, info) = self.liked_page(&viewer, &page).await?;
             ok(ListLikedShortsResponse {
-                shorts: hydrate::shorts(&self.core, &viewer, &rows).await?,
+                shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -430,7 +430,7 @@ impl ShortService for Shorts {
             let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
             viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
             ok(ListRemixesResponse {
-                shorts: hydrate::shorts(core, &viewer, &rows).await?,
+                shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })

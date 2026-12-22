@@ -270,7 +270,7 @@ impl Shorts {
         friend_ids.dedup();
         let friends: HashMap<Uuid, UserSummary> = tokuly_identity::summaries(core, &friend_ids).await?;
         let owners: HashMap<String, Uuid> = rows.iter().map(|row| (row.id.to_string(), row.owner_id)).collect();
-        Ok(hydrate::shorts(core, viewer, rows)
+        Ok(hydrate::shorts(self, viewer, rows)
             .await?
             .into_iter()
             .map(|short| {

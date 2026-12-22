@@ -14,12 +14,13 @@ use std::collections::{HashMap, HashSet};
 
 use tokuly_core::prelude::*;
 use tokuly_proto::{
-    common::SubjectRef,
+    common::{SubjectRef, SubjectType},
     shorts::{Mention, RemixSource, Short, ShortStudioInfo, ShortViewerState},
 };
 use tokuly_video::channels;
 
 use crate::{
+    Shorts,
     access::{self, Viewer},
     shorts::{self, COVER_FRAME, ShortRow},
     signals, sounds,
@@ -64,10 +65,18 @@ async fn viewer_marks(core: &Core, user_id: Uuid, rows: &[ShortRow]) -> AppResul
 
 /// The shorts in `rows`, in order, as `viewer` sees them. A row whose
 /// channel no longer exists (it is being deleted) is left out.
-pub async fn shorts(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppResult<Vec<Short>> {
+///
+/// A short posted from a clip plays for whoever may play the clip
+/// ([`crate::ClipDirectory::withheld`]): while the clip's source is
+/// age-restricted it is left out for a guest and for an account under 18
+/// (as a remix's original too), and its owner, if one of them, keeps it
+/// without `playback` and without the asset ID, which would lead to the
+/// same media.
+pub async fn shorts(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow]) -> AppResult<Vec<Short>> {
     if rows.is_empty() {
         return Ok(Vec::new());
     }
+    let core = &domain.core;
     let mut sound_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.sound_id).collect();
     sound_ids.sort_unstable();
     sound_ids.dedup();
@@ -85,6 +94,8 @@ pub async fn shorts(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppResul
         .filter(|original| access::can_watch(viewer, &original.facts()))
         .collect();
     viewer.drop_newly_locked(core, &mut originals, ShortRow::lock_facts).await?;
+    let withheld = withheld_media(domain, viewer, rows.iter().chain(&originals)).await?;
+    originals.retain(|original| viewer.is(original.owner_id) || !withheld.contains(&original.asset_id));
     let originals: HashMap<Uuid, ShortRow> = originals.into_iter().map(|original| (original.id, original)).collect();
 
     let mut channel_ids: Vec<Uuid> = rows
@@ -107,6 +118,10 @@ pub async fn shorts(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppResul
         .filter_map(|row| {
             let channel = channel_cards.get(&row.channel_id)?.clone();
             let is_owner = viewer.is(row.owner_id);
+            let withheld = withheld.contains(&row.asset_id);
+            if withheld && !is_owner {
+                return None;
+            }
             let viewer_state = marks.as_ref().map(|marks| ShortViewerState {
                 is_owner,
                 liked: marks.liked.contains(&row.id),
@@ -117,7 +132,7 @@ pub async fn shorts(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppResul
                 ..Default::default()
             });
             let studio = is_owner.then(|| ShortStudioInfo {
-                asset_id: row.asset_id.to_string(),
+                asset_id: if withheld { String::new() } else { row.asset_id.to_string() },
                 processing_error: row.processing_error.clone(),
                 cover_offset_ms: row.cover_offset_ms.unwrap_or(0),
                 cover_pending: row.cover_kind == COVER_FRAME && row.cover_asset_id.is_none(),
@@ -157,7 +172,7 @@ pub async fn shorts(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppResul
                     .collect(),
                 cover: row.cover().into(),
                 cover_kind: row.cover_kind.into(),
-                playback: if row.is_published() { row.playback().into() } else { None.into() },
+                playback: if row.is_published() && !withheld { row.playback().into() } else { None.into() },
                 duration_seconds: row.duration_seconds,
                 width: row.width,
                 height: row.height,
@@ -194,6 +209,24 @@ pub async fn shorts(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppResul
         .collect())
 }
 
+/// The media of `rows` that `viewer` may not play today because the clip a
+/// short was posted from is withheld from them. Asks nothing when no short
+/// names a clip.
+async fn withheld_media(
+    domain: &Shorts,
+    viewer: &Viewer,
+    rows: impl Iterator<Item = &ShortRow>,
+) -> AppResult<HashSet<Uuid>> {
+    let from_clips: Vec<(Uuid, Uuid)> = rows
+        .filter(|row| row.source_type == SubjectType::SUBJECT_TYPE_CLIP as i32)
+        .filter_map(|row| Some((row.source_id?, row.asset_id)))
+        .collect();
+    match domain.clip_directory() {
+        Some(clips) if !from_clips.is_empty() => clips.withheld(viewer.user_id, &from_clips).await,
+        _ => Ok(HashSet::new()),
+    }
+}
+
 /// How many of the public remixes of each short are hidden from `viewer`
 /// (their owner is in a block with them).
 async fn hidden_remixes(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppResult<HashMap<Uuid, i64>> {
@@ -213,6 +246,6 @@ async fn hidden_remixes(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppR
 }
 
 /// One short as `viewer` sees it (`SHORT_NOT_FOUND` when its channel is gone).
-pub async fn short(core: &Core, viewer: &Viewer, row: &ShortRow) -> AppResult<Short> {
-    shorts(core, viewer, std::slice::from_ref(row)).await?.pop().ok_or_else(shorts::not_found)
+pub async fn short(domain: &Shorts, viewer: &Viewer, row: &ShortRow) -> AppResult<Short> {
+    shorts(domain, viewer, std::slice::from_ref(row)).await?.pop().ok_or_else(shorts::not_found)
 }

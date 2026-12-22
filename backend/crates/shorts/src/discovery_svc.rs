@@ -90,7 +90,7 @@ impl ShortDiscoveryService for Shorts {
             let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
             viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
             ok(ListUserShortsResponse {
-                shorts: hydrate::shorts(core, &viewer, &rows).await?,
+                shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -151,7 +151,7 @@ impl ShortDiscoveryService for Shorts {
             };
             viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
             ok(ListChannelShortsResponse {
-                shorts: hydrate::shorts(core, &viewer, &rows).await?,
+                shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -199,7 +199,7 @@ impl ShortDiscoveryService for Shorts {
                 }
             };
             ok(ListHashtagShortsResponse {
-                shorts: hydrate::shorts(core, &viewer, &rows).await?,
+                shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -285,7 +285,7 @@ impl ShortDiscoveryService for Shorts {
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
             let (rows, info) = sounds::shorts_page(core, &viewer, sound.id, &page).await?;
             ok(ListSoundShortsResponse {
-                shorts: hydrate::shorts(core, &viewer, &rows).await?,
+                shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })
