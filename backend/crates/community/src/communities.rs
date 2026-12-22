@@ -296,8 +296,14 @@ impl Community {
         let actor = access.user_id.ok_or_else(permission_denied)?;
 
         let mut edit = edit;
-        if let Some(visibility) = edit.visibility {
-            edit.visibility = Some(settled_visibility(core, current.owner_id, visibility).await?);
+        // Settled on every edit, also one that names no visibility: a
+        // community opened to everyone before its owner's limit is hidden by
+        // the next change to anything. An edit that names none and has
+        // nothing to settle leaves the stored value alone.
+        let asked = edit.visibility.unwrap_or(current.visibility);
+        let settled = settled_visibility(core, current.owner_id, asked).await?;
+        if edit.visibility.is_some() || settled != current.visibility {
+            edit.visibility = Some(settled);
         }
         let category = edit.category.unwrap_or(current.category);
         let school_name = match edit.school_name {

@@ -590,6 +590,27 @@ async fn under_sixteen_nothing_posted_in_a_community_is_listed() {
         let updated: UpdateCommunityResponse = ctx.call(SVC, "UpdateCommunity", Some(&child), &update).await.unwrap();
         assert_eq!(updated.community.as_option().unwrap().visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN);
     }
+    // One opened to everyone before the limit is hidden by the next edit of anything,
+    // whoever of its staff makes it and without the edit naming a visibility.
+    let before = ctx.try_create(&adult, &ctx.new_community(CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC)).await.unwrap();
+    sqlx::query("UPDATE communities SET owner_id = $2 WHERE id = $1::uuid")
+        .bind(&before.id)
+        .bind(child.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.get(None, &before.id).await.unwrap().visibility, CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC);
+    let rename = UpdateCommunityRequest { community_id: before.id.clone(), name: Some("なまえ".into()), ..Default::default() };
+    let renamed: UpdateCommunityResponse = ctx.call(SVC, "UpdateCommunity", Some(&adult), &rename).await.unwrap();
+    assert_eq!(renamed.community.as_option().unwrap().visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN);
+    assert!(ctx.get(None, &before.id).await.is_err(), "a guest no longer finds it");
+    assert!(ctx.search_changes("community", &before.id).await.last().unwrap()["doc"].is_null());
+    // An adult's keeps what it has when an edit names no visibility.
+    let kept = ctx.public(&adult).await;
+    let rename = UpdateCommunityRequest { community_id: kept.id.clone(), name: Some("そのまま".into()), ..Default::default() };
+    let renamed: UpdateCommunityResponse = ctx.call(SVC, "UpdateCommunity", Some(&adult), &rename).await.unwrap();
+    assert_eq!(renamed.community.as_option().unwrap().visibility, CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC);
+
     // In an adult's public community their thread is read there but kept out of search.
     let community = ctx.public(&adult).await;
     ctx.join(&child, &community).await;
