@@ -13,6 +13,9 @@ browser_addresses() {
   export TOKULY_S3_PUBLIC_ENDPOINT TOKULY_LIVEKIT_PUBLIC_URL TOKULY_LIVE_WHIP_URL TOKULY_LIVE_WHEP_URL TOKULY_LIVE_HLS_URL TOKULY_LIVE_PLAYBACK_URL
   if [ "$1" = 58081 ]; then
     export TOKULY_RT_PUBLIC_WT_URL=https://127.0.0.1:54433/rt TOKULY_RT_PUBLIC_WS_URL=ws://localhost:58082/rt/ws
+    # The shared API links media on its public URL, the shared web's origin (which answers with
+    # CORS headers: infra.sh); a pair's API (`api-here`) links them on the page's own origin.
+    export TOKULY_MEDIA_URL=http://localhost:53000/media
   else
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$(($1 + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://localhost:$(($1 + 1))/rt/ws"
     [ -z "${TOKULY_LIVE_WHIP_URL:-}" ] || pair_media_urls "$1"
@@ -219,9 +222,6 @@ case "${1:-}" in
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
     export TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
       TOKULY_DEV_MEDIA_URL=$MEDIA_URL
-    # The shared API links images on its public URL, the shared web's origin: this server's
-    # Content-Security-Policy has to allow it. A pair's API (`api-here`) links them on this origin.
-    if [ "$api" = 58081 ]; then export TOKULY_MEDIA_URL=http://localhost:53000/media; fi
     build_gate pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
     PORT=$port HOST=127.0.0.1 setsid nohup node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;

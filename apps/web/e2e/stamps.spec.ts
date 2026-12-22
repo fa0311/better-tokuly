@@ -194,6 +194,9 @@ async function readPixels(
   return page.evaluate(
     async ({ url, points }) => {
       const image = new Image();
+      // Media may come from another origin than the page (a CDN, the shared web on the dev box):
+      // without CORS the canvas could not be read.
+      image.crossOrigin = "anonymous";
       image.src = url;
       await image.decode();
       const canvas = document.createElement("canvas");
