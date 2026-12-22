@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { type common, community, media } from "@tokuly/api";
 import {
   categoryOf,
+  durationParts,
   imageUrl,
   pseudonymName,
   ROLE_KEYS,
@@ -46,16 +47,10 @@ export function useWhen(): (ms: number, options?: { date?: boolean; time?: boole
 /** A duration in words: "30秒", "10分", "7日", "ずっと" (0). */
 export function useDurationLabel(): (seconds: number) => string {
   const { t } = useTranslation(NS);
-  return (seconds) =>
-    seconds === 0
-      ? t("duration.forever")
-      : seconds < 60
-        ? t("duration.seconds", { count: seconds })
-        : seconds < 3600
-          ? t("duration.minutes", { count: Math.round(seconds / 60) })
-          : seconds < 86_400
-            ? t("duration.hours", { count: Math.round(seconds / 3600) })
-            : t("duration.days", { count: Math.round(seconds / 86_400) });
+  return (seconds) => {
+    const { key, count } = durationParts(seconds);
+    return t(`duration.${key}`, { count });
+  };
 }
 
 /** A compact age that keeps itself current ("3分前"). */

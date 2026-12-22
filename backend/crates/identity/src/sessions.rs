@@ -6,6 +6,7 @@
 //! replaced means it was stolen and replayed, so the whole session is revoked.
 use chrono::{DateTime, Duration, Utc};
 use cookie::{Cookie, SameSite};
+use sqlx::PgConnection;
 use tokuly_core::{auth::ClientMeta, keys::random_token, prelude::*};
 use tokuly_proto::identity::{ClientInfo, Session};
 
@@ -57,6 +58,28 @@ fn session_id_of(token: &str) -> Option<Uuid> {
     token.split_once('.').and_then(|(id, _)| Uuid::parse_str(id).ok())
 }
 
+/// [`Identity::revoke_all_sessions`] on the caller's transaction, for a domain
+/// that records the revocation there too (the admin domain). Returns the
+/// sessions it revoked; their access tokens are refused once the caller has
+/// committed and passed them to [`Identity::forget_session_tokens`].
+pub async fn revoke_sessions_on(conn: &mut PgConnection, user_id: Uuid, keep: Option<Uuid>) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "WITH kept AS (
+             SELECT $2::uuid AS id WHERE $2::uuid IS NOT NULL
+             UNION SELECT linked_to FROM sessions WHERE id = $2 AND linked_to IS NOT NULL
+         )
+         UPDATE sessions SET revoked_at = now()
+         WHERE user_id = $1 AND revoked_at IS NULL
+           AND id NOT IN (SELECT id FROM kept)
+           AND (linked_to IS NULL OR linked_to NOT IN (SELECT id FROM kept))
+         RETURNING id",
+    )
+    .bind(user_id)
+    .bind(keep)
+    .fetch_all(conn)
+    .await?)
+}
+
 impl Identity {
     /// Whether the server asks for a confirmed address before an account
     /// acts (`require_verified_email`).
@@ -69,10 +92,17 @@ impl Identity {
     }
 
     /// Whether `user` is held back until it confirms its address
-    /// ([`Self::requires_verified_email`]). A bot has no address to confirm
-    /// and goes by its owner.
+    /// ([`Self::requires_verified_email`]). A bot has no address to confirm:
+    /// its tokens go by its owner ([`Self::held_for_email`], asked by the
+    /// token verifier of the dev domain).
     pub fn held_unverified(&self, user: &UserRow) -> bool {
-        user.email_verified_at.is_none() && user.bot_owner_id.is_none() && self.requires_verified_email()
+        user.bot_owner_id.is_none() && self.held_for_email(user.email_verified_at.is_some())
+    }
+
+    /// Whether a person's account whose address is `confirmed` or not is held
+    /// back until it is ([`Self::requires_verified_email`]).
+    pub fn held_for_email(&self, confirmed: bool) -> bool {
+        !confirmed && self.requires_verified_email()
     }
 
     /// An access token of `user`'s session. While the account is under the
@@ -316,21 +346,7 @@ impl Identity {
     /// either keeps both, so changing the password in the app's web view
     /// does not sign out the app around it.
     pub async fn revoke_all_sessions(&self, user_id: Uuid, keep: Option<Uuid>) -> AppResult<u64> {
-        let ids: Vec<Uuid> = sqlx::query_scalar(
-            "WITH kept AS (
-                 SELECT $2::uuid AS id WHERE $2::uuid IS NOT NULL
-                 UNION SELECT linked_to FROM sessions WHERE id = $2 AND linked_to IS NOT NULL
-             )
-             UPDATE sessions SET revoked_at = now()
-             WHERE user_id = $1 AND revoked_at IS NULL
-               AND id NOT IN (SELECT id FROM kept)
-               AND (linked_to IS NULL OR linked_to NOT IN (SELECT id FROM kept))
-             RETURNING id",
-        )
-        .bind(user_id)
-        .bind(keep)
-        .fetch_all(&self.core.db)
-        .await?;
+        let ids = revoke_sessions_on(&mut *self.core.db.acquire().await?, user_id, keep).await?;
         self.forget_session_tokens(&ids).await?;
         Ok(ids.len() as u64)
     }
@@ -340,7 +356,7 @@ impl Identity {
     /// database revoked those with them: `sessions_revoke_linked`). Call it
     /// after the revocation is committed, never while a transaction is open
     /// (it reads through the pool).
-    pub(crate) async fn forget_session_tokens(&self, session_ids: &[Uuid]) -> AppResult<()> {
+    pub async fn forget_session_tokens(&self, session_ids: &[Uuid]) -> AppResult<()> {
         if session_ids.is_empty() {
             return Ok(());
         }

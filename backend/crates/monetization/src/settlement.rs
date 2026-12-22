@@ -11,6 +11,7 @@
 //! a settled row is deleted once it is older than the caps' 24-hour window.
 //! The settlement rows stay as the record of what was paid and why.
 use tokuly_core::prelude::*;
+use tokuly_identity::users;
 use tokuly_wallet::ledger;
 use uuid::Uuid;
 
@@ -131,24 +132,19 @@ impl Monetization {
             return Ok(None);
         }
 
-        // Verification is deliberately read at settlement time: becoming
-        // verified later does not monetize impressions that were already
-        // settled, and losing verification stops later payouts.
-        // A bot is never paid, verified or not (the wallet refuses it too).
-        let verified: bool =
-            sqlx::query_scalar("SELECT COALESCE((SELECT verified AND NOT bot FROM users WHERE id = $1), false)")
-                .bind(creator_id)
-                .fetch_one(&mut *tx)
-                .await?;
+        // Read again at settlement, by the rule of admission: losing the
+        // verification or being suspended stops what is not settled yet, and
+        // getting either back later does not pay what was closed meanwhile.
+        let payable = users::verified_among(&mut *tx, &[creator_id]).await?.contains(&creator_id);
         let rpm = self.rpm(&content_type);
         let impressions = ids.len() as i64;
-        let (coins, carry_after) = if verified {
+        let (coins, carry_after) = if payable {
             let scaled = impressions * rpm + carry_before;
             (scaled / 1000, scaled % 1000)
         } else {
             // These impressions never become payable later. Carry already
-            // earned by earlier verified batches is not erased by a later
-            // unverified one; it sleeps until the creator is verified again.
+            // earned by earlier batches is not erased by one that pays
+            // nothing; it sleeps until the creator can be paid again.
             (0, carry_before)
         };
 

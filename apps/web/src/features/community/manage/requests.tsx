@@ -30,7 +30,7 @@ export function RequestsSection({ community: c }: { community: community.Communi
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   if (requests.isPending) return <Skeleton className="h-32" />;
-  if (requests.isError)
+  if (requests.isLoadingError)
     return (
       <LoadFailed error={requests.error} retry={() => void requests.refetch()} namespace={NS} />
     );

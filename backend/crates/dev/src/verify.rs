@@ -55,6 +55,13 @@ enum Verdict {
     /// age: refused like a revoked token until that birthday, so that an
     /// application learns nothing about the age.
     TooYoung,
+    /// The application is suspended: taken down, or its owner is suspended,
+    /// under the minimum age or has yet to confirm its address. One answer
+    /// for all of them: which it is concerns the owner, not the users.
+    AppSuspended,
+    /// The account the token acts for (a bot's owner) has yet to confirm its
+    /// address where the server asks for that first.
+    Unverified,
 }
 
 impl Verdict {
@@ -66,7 +73,7 @@ impl Verdict {
             },
             Self::Invalid => INVALID_TTL,
             Self::Expired | Self::Revoked => DEAD_TTL,
-            Self::TooYoung => VALID_TTL,
+            Self::TooYoung | Self::AppSuspended | Self::Unverified => VALID_TTL,
         }
     }
 
@@ -78,6 +85,8 @@ impl Verdict {
             Self::Invalid => Err(TokenRejection::Invalid),
             Self::Expired => Err(TokenRejection::Expired),
             Self::Revoked | Self::TooYoung => Err(TokenRejection::Revoked),
+            Self::AppSuspended => Err(TokenRejection::AppSuspended),
+            Self::Unverified => Err(TokenRejection::Unverified),
         }
     }
 }
@@ -127,6 +136,7 @@ struct TokenLookup {
     /// A bot has no birthdate of its own: its owner made the token.
     creator_birthdate: Option<chrono::NaiveDate>,
     creator_time_zone: String,
+    creator_confirmed: bool,
     /// For a bot token the owner's address (a token of a handed-over bot is
     /// revoked): what makes a bot a demo bot.
     creator_email: Option<String>,
@@ -145,10 +155,12 @@ struct AccessLookup {
     account_gone: bool,
     account_birthdate: Option<chrono::NaiveDate>,
     account_time_zone: String,
+    account_confirmed: bool,
     /// The application's owner is suspended or deleted.
     owner_gone: bool,
     owner_birthdate: Option<chrono::NaiveDate>,
     owner_time_zone: String,
+    owner_confirmed: bool,
 }
 
 impl Dev {
@@ -175,6 +187,7 @@ impl Dev {
                     (c.banned_at IS NOT NULL OR c.deleted_at IS NOT NULL) AS creator_gone,
                     c.password_hash AS creator_password_hash,
                     c.birthdate AS creator_birthdate, c.time_zone AS creator_time_zone,
+                    c.email_verified_at IS NOT NULL AS creator_confirmed,
                     c.email::text AS creator_email,
                     COALESCE(b.disabled_at IS NOT NULL, false) AS bot_disabled,
                     (t.kind = 'bot' AND u.bot_owner_id IS DISTINCT FROM t.created_by) AS creator_not_owner
@@ -236,6 +249,9 @@ impl Dev {
             self.revoke_tokens_with_stale_password(row.created_by, current_mark).await?;
             return Ok(Verdict::Revoked);
         }
+        if self.identity.held_for_email(row.creator_confirmed) {
+            return Ok(Verdict::Unverified);
+        }
         let is_bot = row.kind == "bot";
         // The rule for bots holds whatever a token row says (it may predate the rule).
         let demo = is_bot && self.cfg.is_demo_operator(row.creator_email.as_deref());
@@ -270,8 +286,10 @@ impl Dev {
             "SELECT a.listed_id AS authorization_id, p.status = 'active' AS app_active, p.rate_tier,
                     (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
                     u.birthdate AS account_birthdate, u.time_zone AS account_time_zone,
+                    u.email_verified_at IS NOT NULL AS account_confirmed,
                     (w.banned_at IS NOT NULL OR w.deleted_at IS NOT NULL) AS owner_gone,
-                    w.birthdate AS owner_birthdate, w.time_zone AS owner_time_zone
+                    w.birthdate AS owner_birthdate, w.time_zone AS owner_time_zone,
+                    w.email_verified_at IS NOT NULL AS owner_confirmed
              FROM dev_apps p
              JOIN users u ON u.id = $2
              JOIN users w ON w.id = p.owner_id
@@ -284,21 +302,26 @@ impl Dev {
         .await?;
         let Some(row) = row else { return Ok(Judged::current(Verdict::Revoked)) };
         // No authorization: the person withdrew it.
-        let Some(authorization_id) =
-            row.authorization_id.filter(|_| row.app_active && !row.account_gone && !row.owner_gone)
-        else {
+        let Some(authorization_id) = row.authorization_id.filter(|_| !row.account_gone) else {
             return Ok(Judged::current(Verdict::Revoked));
         };
         let expires_at: Time = record.expires_at.into();
         if expires_at <= Utc::now() {
             return Ok(Judged::current(Verdict::Expired));
         }
-        // The user under the minimum age, or the application's owner (whose
-        // application is then suspended, as for a suspended owner).
-        if self.identity.too_young(row.account_birthdate, &row.account_time_zone)
+        // The rule of `AppRow::is_usable`.
+        if !row.app_active
+            || row.owner_gone
             || self.identity.too_young(row.owner_birthdate, &row.owner_time_zone)
+            || self.identity.held_for_email(row.owner_confirmed)
         {
+            return Ok(Judged::current(Verdict::AppSuspended));
+        }
+        if self.identity.too_young(row.account_birthdate, &row.account_time_zone) {
             return Ok(Judged::current(Verdict::TooYoung));
+        }
+        if self.identity.held_for_email(row.account_confirmed) {
+            return Ok(Judged::current(Verdict::Unverified));
         }
         Ok(Judged::current(Verdict::Valid(ApiToken {
             kind: ApiTokenKind::OAuth,

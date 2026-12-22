@@ -958,6 +958,18 @@
 # (TOKULY_ADMIN_CLIENT_ERROR_REPORTS; console; restart: api, worker)
 # client_error_reports = true
 
+# Where the published Tokuly releases are listed (GitHub's API format). Once a day a worker reads
+# it, and the staff console says when a newer version is out; admins are notified of a security
+# release. The request says nothing about this server. Not asked while the public address is one
+# only this machine or network reaches. Empty: never asked.
+# (TOKULY_ADMIN_RELEASES_URL; empty is a value; restart: api, worker)
+# releases_url = "https://api.github.com/repos/fa0311/better-tokuly/releases"
+
+# The release that runs here, compared with the published ones. The Compose stack passes
+# `TOKULY_VERSION`; a build that is no release (`edge`) is shown and never compared.
+# (TOKULY_ADMIN_RUNNING_VERSION; restart: api, worker)
+# running_version = ""
+
 [feed]
 
 # Days an activity entry is kept before the retention sweep deletes it. 0 keeps entries forever.

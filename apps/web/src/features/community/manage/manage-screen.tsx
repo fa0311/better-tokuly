@@ -113,7 +113,7 @@ export function ManageSectionScreen({ section: id }: { section: string }) {
   const fromFront = id === "invites" && !can(c, P.MANAGE_MEMBERS);
   return (
     <Page title={t(`manage.${id}.title`)} back={fromFront ? communityHref(c.handle) : back}>
-      <section.Component community={c} />
+      <section.Component key={c.id} community={c} />
     </Page>
   );
 }

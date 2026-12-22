@@ -4,7 +4,7 @@ import { useMyCommunities } from "./data";
 /**
  * What waits in the caller's communities: one per community with something
  * unread, plus — for the staff — join requests and hidden posts to decide
- * about (the staff decides on the web screens).
+ * about.
  */
 function useCommunityBadge(): number {
   const mine = useMyCommunities();

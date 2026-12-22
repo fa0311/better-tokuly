@@ -7,7 +7,8 @@
 //! - a once-a-minute timer that lifts expired suspensions, lets go of the
 //!   evidence of cases resolved long ago, queues the broadcast of
 //!   announcements whose publish time has come and, when it is due, measures
-//!   what the object store holds (`storage.rs`).
+//!   what the object store holds (`storage.rs`) and looks for a newer
+//!   release (`releases.rs`).
 use std::time::Duration;
 
 use tokuly_core::{
@@ -61,6 +62,11 @@ impl Admin {
             Ok(false) => {}
             Ok(true) => tracing::info!("object storage measured by kind"),
             Err(e) => tracing::error!(error = %e, "measuring the object storage failed"),
+        }
+        match self.check_releases_if_due().await {
+            Ok(false) => {}
+            Ok(true) => tracing::info!("published releases read"),
+            Err(e) => tracing::warn!(error = %e, "the published releases could not be read"),
         }
     }
 

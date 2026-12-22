@@ -62,11 +62,12 @@ export function ConfirmDialog({
           <Text className="text-center text-sm leading-5 text-ink-soft">{description}</Text>
         ) : null}
         {children}
-        <View className="mt-2 flex-row gap-3">
+        <View className="mt-2 flex-row items-center gap-3">
           <View className="flex-1">
             <Button
               variant="secondary"
               block
+              wrap
               disabled={loading}
               onPress={() => onOpenChange(false)}
               testID={`${testID}-cancel`}
@@ -78,6 +79,7 @@ export function ConfirmDialog({
             <Button
               variant={danger ? "danger" : "primary"}
               block
+              wrap
               loading={loading}
               disabled={confirmDisabled}
               onPress={onConfirm}

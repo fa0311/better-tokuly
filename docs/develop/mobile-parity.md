@@ -213,4 +213,6 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/quest/showcase` | `quest/showcase` | same |
 | `/quest/xp` | `quest/xp` | same |
 | `/quest/u/$handle` | `quest/u/[handle]`, from the rankings and the profile | same |
-| `/g/$handle/manage`, `/g/$handle/manage/$section` | web screen | missing |
+| `/communities/new` | `new-community` (the fields of the settings page, as on the web) | same |
+| `/g/$handle/manage`, `/g/$handle/manage/$section` | `g/[handle]/manage`, `g/[handle]/manage/[section]` (requests, posts in review, invites, channels, settings, safety, bans, log) | same |
+| `/g/$handle?tab=members`, `/g/$handle/t/$threadId` (the staff's menus) | `g/[handle]/members`, `g/[handle]/t/[id]`; roles, timeouts, bans, and removing, pinning or locking a post are not there | partial |

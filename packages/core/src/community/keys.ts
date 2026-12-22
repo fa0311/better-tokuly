@@ -54,8 +54,13 @@ export const communityKeys = {
   bans: (communityId: string) => ["community", "in", communityId, "bans"] as const,
   safety: (communityId: string) => ["community", "in", communityId, "safety"] as const,
   queue: (communityId: string) => ["community", "in", communityId, "queue"] as const,
+  logs: (communityId: string) => ["community", "in", communityId, "log"] as const,
   log: (communityId: string, action: community.ModerationAction) =>
     ["community", "in", communityId, "log", action] as const,
+
+  /** What a post or event says and said, for the staff. */
+  history: (content: community.ContentRef["content"]) =>
+    ["community", "history", content.case ?? "", content.value ?? ""] as const,
 
   /** One thread by what the address names (UUID or short ID). */
   threadsById: ["community", "thread"] as const,

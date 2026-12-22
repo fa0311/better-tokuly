@@ -46,7 +46,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    auth::ClientMeta,
+    auth::{ClientMeta, EMAIL_UNVERIFIED},
     cache::Cache,
     error::{AppError, REASON_HEADER},
     request_limits::{RateStatus, count_per_minute},
@@ -168,8 +168,17 @@ pub enum TokenRejection {
     /// Malformed or unknown.
     Invalid,
     Expired,
-    /// Revoked, or its account or application is suspended or gone.
+    /// Revoked, its account suspended, or its account or application gone.
     Revoked,
+    /// The application it was given to is suspended, whatever for. Nothing
+    /// was revoked: the token works again once the suspension ends, so it is
+    /// refused as `permission_denied`. A client that takes `unauthenticated`
+    /// for the end of a token would throw away one that is still good.
+    AppSuspended,
+    /// The account behind it has yet to confirm its address where the server
+    /// asks for that first. The token works again once it has, so the request
+    /// is refused as `permission_denied`, as one of the account's sessions is.
+    Unverified,
     /// The verifier could not reach its stores. The request fails with
     /// `unavailable` instead of being treated as unauthenticated.
     Unavailable,
@@ -182,6 +191,8 @@ impl TokenRejection {
             Self::Invalid => "TOKEN_INVALID",
             Self::Expired => "TOKEN_EXPIRED",
             Self::Revoked => "TOKEN_REVOKED",
+            Self::AppSuspended => "APP_SUSPENDED",
+            Self::Unverified => EMAIL_UNVERIFIED,
             Self::Unavailable => "TOKEN_CHECK_UNAVAILABLE",
         }
     }
@@ -305,6 +316,14 @@ impl ApiGate {
                     TokenRejection::Unavailable.reason(),
                     "the token could not be checked right now, try again",
                 );
+                return Err(Refusal::Respond(render(error, request_headers)));
+            }
+            Err(rejection @ TokenRejection::Unverified) => {
+                let error = AppError::denied(rejection.reason(), "confirm the account's email address first");
+                return Err(Refusal::Respond(render(error, request_headers)));
+            }
+            Err(rejection @ TokenRejection::AppSuspended) => {
+                let error = AppError::denied(rejection.reason(), "this application is suspended for now");
                 return Err(Refusal::Respond(render(error, request_headers)));
             }
             Err(rejection) => return Err(Refusal::Unauthenticated(rejection.reason())),

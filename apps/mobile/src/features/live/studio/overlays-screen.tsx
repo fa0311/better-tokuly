@@ -500,13 +500,15 @@ function OverlayEditor({
           icon={<RefreshCw size={16} color={colors.ink} />}
           loading={rotate.isPending}
           onPress={() =>
-            void confirm({
-              title: t("overlays.rotateTitle"),
-              description: t("overlays.rotateBody"),
-              confirmLabel: t("overlays.rotate"),
-              danger: true,
-              onConfirm: () => rotate.write(undefined),
-            })
+            rotate.ask(
+              {
+                title: t("overlays.rotateTitle"),
+                description: t("overlays.rotateBody"),
+                confirmLabel: t("overlays.rotate"),
+                danger: true,
+              },
+              undefined,
+            )
           }
         >
           {t("overlays.rotate")}
@@ -518,15 +520,17 @@ function OverlayEditor({
           icon={<Trash2 size={16} color="#ffffff" />}
           loading={remove.isPending}
           onPress={() =>
-            void confirm({
-              title: t("overlays.deleteTitle", {
-                name: overlay.name || t(`overlays.kinds.${overlayKindKey(overlay.kind)}`),
-              }),
-              description: t("overlays.deleteBody"),
-              confirmLabel: t("common:actions.delete"),
-              danger: true,
-              onConfirm: () => remove.write(undefined),
-            })
+            remove.ask(
+              {
+                title: t("overlays.deleteTitle", {
+                  name: overlay.name || t(`overlays.kinds.${overlayKindKey(overlay.kind)}`),
+                }),
+                description: t("overlays.deleteBody"),
+                confirmLabel: t("common:actions.delete"),
+                danger: true,
+              },
+              undefined,
+            )
           }
         >
           {t("common:actions.delete")}

@@ -557,6 +557,29 @@ async fn verified_badge_is_granted_and_removed() {
         .await
         .unwrap_err();
     assert_eq!(missing.reason, "USER_NOT_FOUND");
+
+    // A change that cannot be recorded does not happen: the database takes no NUL in the note.
+    let unrecorded = app
+        .call::<_, SetUserVerifiedResponse>(
+            &format!("{USERS}/SetUserVerified"),
+            Some(&moderator),
+            &SetUserVerifiedRequest {
+                user_id: user.id.to_string(),
+                verified: true,
+                note: "a\0b".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(unrecorded.reason, "INTERNAL");
+    let verified: bool = sqlx::query_scalar("SELECT verified FROM users WHERE id = $1")
+        .bind(user.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert!(!verified);
+    assert_eq!(audit_by(&app, &boss, moderator.id).await.len(), 2);
 }
 
 #[tokio::test]
@@ -752,6 +775,18 @@ async fn revoking_sessions_signs_the_user_out_everywhere() {
     let moderator = app.user_with_roles("mod", &["moderator"]).await;
     let user = app.user("user").await;
     let second_device = app.sign_in(user.id).await;
+
+    // What cannot be recorded does not happen: the database takes no NUL in the note.
+    let unrecorded = app
+        .call::<_, RevokeUserSessionsResponse>(
+            &format!("{USERS}/RevokeUserSessions"),
+            Some(&moderator),
+            &RevokeUserSessionsRequest { user_id: user.id.to_string(), note: "a\0b".into(), ..Default::default() },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(unrecorded.reason, "INTERNAL");
+    assert!(can_call(&app, &user).await && can_call(&app, &second_device).await);
 
     let revoked: RevokeUserSessionsResponse = app
         .call(

@@ -34,11 +34,15 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   events, bot switches and application takedowns remove the entry, so they apply to the next request. A password change
   is noticed when the entry expires (see events). A streaming response is cut off when its token is revoked or
   expires (re-verified periodically).
-- **Refusals.** A token is refused while the account it acts as, or the person who made it, is suspended; an OAuth
-  token also while the application is disabled or its owner is suspended or under the minimum age (nothing revoked: it
-  works again from that birthday). To everyone but its owner such an application does not exist (`CLIENT_NOT_FOUND`,
-  `APP_NOT_FOUND`, `invalid_client`). Whatever may be used once (authorization code, device approval, refresh token) is
-  taken in one atomic step, and answers do not distinguish an unknown secret from an expired, spent or foreign one.
+- **Refusals.** A token is refused while the account it acts as, or the person who made it, is suspended. While the
+  application is disabled or its owner is suspended, under the minimum age or held until it confirms its address, an
+  OAuth token is refused with `permission_denied` / `APP_SUSPENDED`, whichever it is: nothing is revoked and it works
+  again once that ends, so it is not `unauthenticated`, which clients take for the end of a token. Where the server asks
+  for a confirmed address first ([identity](identity.md)), a token of an account that has none is refused with
+  `permission_denied` / `EMAIL_UNVERIFIED`, as the account's sessions are; a bot goes by its owner. To everyone but its
+  owner such an application does not exist (`CLIENT_NOT_FOUND`, `APP_NOT_FOUND`, `invalid_client`). Whatever may be used
+  once (authorization code, device approval, refresh token) is taken in one atomic step, and answers do not distinguish
+  an unknown secret from an expired, spent or foreign one.
 - Per-account counts of tokens, applications, bots and webhooks are enforced under an advisory lock on the inserting
   transaction. Requests made with tokens also follow `TOKULY_RATE_LIMITS` (switching it off switches the per-token
   limit off).
@@ -65,8 +69,9 @@ so a corrected address receives what was waiting.
   multicast or reserved ranges), without proxy. All webhooks of one person (bots included) may send a capped number of
   deliveries a minute to one host; the rest are dropped, not queued, so webhooks cannot be aimed at someone's server
   as a flood.
-- Webhooks of suspended accounts, switched-off bots and bots whose owner is suspended receive nothing. The fan-out
-  keeps the set of subscribed event types in memory, so an event nobody subscribes to costs no query.
+- Webhooks of suspended accounts, accounts held until they confirm their address, switched-off bots and bots whose
+  owner is suspended or held receive nothing. The fan-out keeps the set of subscribed event types in memory, so an
+  event nobody subscribes to costs no query.
 
 **Bots.** A bot is an account in identity's `users` table (no email, no password; created through
 `tokuly_identity::bots::create_bot_account`) plus a `dev_bots` row with what is this domain's own: the owner's switch
@@ -139,7 +144,8 @@ catalogue). No event is emitted in identity's name: a bot is not announced as `i
 HTTP routes (`Dev::http_routes()`): `POST /oauth/token` (RFC 6749: `authorization_code` with PKCE `S256` required,
 `refresh_token` with rotation, reuse revokes the family, and the device-code grant; a grant of a suspended account is
 `invalid_grant`), `POST /oauth/revoke` (RFC 7009), `POST /oauth/introspect` (RFC 7662, for a mini app's server to learn
-who signed in: it answers only the app's own sign-in tokens, with a per-app subject, never Tokuly's ID),
+who signed in: it answers only the app's own sign-in tokens, with a per-app subject, never Tokuly's ID, and
+`active: false` while the person is suspended or held for their age or address),
 `POST /oauth/device_authorization` (RFC 8628, only for applications registered with `device_flow`; approval at
 `<public url>/device`), `GET /.well-known/oauth-authorization-server` (RFC 8414; issuer `<public url><api path prefix>`)
 and `GET /reference/descriptor.binpb` (the `FileDescriptorSet` of the whole API). The protocol is `oauth-as`'s; its
@@ -178,9 +184,11 @@ Consumed:
     Identity does not emit this event: until it does, each token remembers a fingerprint of its creator's password
     hash and tokens made under another password are revoked when next verified against the database.
   - `identity.user.birthdate_given` — credentials are judged afresh: while the account is under the minimum age
-    (`Identity::too_young`) its tokens, its bots' tokens, what it granted to applications and the tokens of
-    applications it owns are refused like revoked ones (an application learns nothing about the age), and its webhooks
-    and its bots' receive nothing. Nothing is revoked. See [product rules](../product.md#rules).
+    (`Identity::too_young`) its tokens, its bots' tokens and what it granted to applications are refused
+    like revoked ones (an application learns nothing about the age), the applications it owns are suspended, and its
+    webhooks and its bots' receive nothing. Nothing is revoked. See [product rules](../product.md#rules).
+  - `identity.user.email_verified` — credentials are judged afresh: what was refused with `EMAIL_UNVERIFIED` works at
+    once.
   - `identity.user.deleted` — deletes the account's tokens, applications (with every user's authorization of them and
     their mini apps), the authorizations and mini-app grants it gave, its webhooks with logs, and its bots (whose
     accounts are then deleted through identity). For a bot account the record of who owned it is kept.

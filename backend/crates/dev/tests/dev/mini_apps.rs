@@ -687,6 +687,16 @@ async fn a_mini_app_server_learns_who_signed_in_only_by_their_id_for_that_mini_a
     let code = sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap();
     let access = redeem(&ctx, &app, &code, &verifier).await.json()["access_token"].as_str().unwrap().to_owned();
     assert_eq!(introspect(&ctx, &app, &access).await.json()["active"], true);
+    // While the person may not act on Tokuly (here: under the minimum age), they are not signed in there either.
+    for (years, active) in [(12, false), (20, true)] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(eve.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(introspect(&ctx, &app, &access).await.json()["active"], active, "{years}");
+    }
     let request = RevokeMiniAppGrantRequest { app_id: app.id.clone(), ..Default::default() };
     call::<_, RevokeMiniAppGrantResponse>(&ctx, "RevokeMiniAppGrant", &eve, &request).await.unwrap();
     assert_eq!(introspect(&ctx, &app, &access).await.json(), serde_json::json!({ "active": false }));

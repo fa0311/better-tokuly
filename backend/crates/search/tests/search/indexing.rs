@@ -293,9 +293,7 @@ async fn index_setup_is_idempotent_and_applies_the_settings() {
         let index = ctx.app.core.search.get_index(&uid).await.unwrap_or_else(|e| panic!("{uid} exists: {e}"));
         assert_eq!(index.primary_key.as_deref(), Some("id"));
         let settings = index.get_settings().await.unwrap();
-        // Synonyms belong to the admin tests, which may be changing them.
-        let comparable = meilisearch_sdk::settings::Settings { synonyms: desired.synonyms.clone(), ..settings.clone() };
-        assert!(settings_match(&comparable, &desired), "{uid} has the managed settings");
+        assert!(settings_match(&settings, &desired), "{uid} has the managed settings");
         let locales = &settings.localized_attributes.as_ref().expect("localized attributes")[0];
         assert_eq!(locales.locales, vec!["jpn", "eng"]);
         assert!(locales.attribute_patterns.contains(&"title".to_owned()));
