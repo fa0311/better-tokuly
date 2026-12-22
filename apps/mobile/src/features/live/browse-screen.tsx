@@ -11,7 +11,6 @@ import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
-import { webScreenHref } from "#/features/web/handoff";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
@@ -66,7 +65,7 @@ export function BrowseLiveScreen({ inWatchTab = false }: { inWatchTab?: boolean 
         testID="live-gift-history"
         accessibilityRole="button"
         accessibilityLabel={t("giftHistory.title")}
-        onPress={() => router.push(webScreenHref("/live/gifts") as never)}
+        onPress={() => router.push("/live/gifts")}
         className="p-2"
       >
         <Gift size={22} color={colors.ink} />

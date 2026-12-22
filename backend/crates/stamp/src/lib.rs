@@ -92,7 +92,7 @@ impl Stamp {
             cfg.max_packs > 0 && cfg.max_personal_stamps > 0,
             "the stamp pack and personal stamp limits must be positive"
         );
-        subjects::register(&core);
+        subjects::register(&core, &identity);
         Ok(Self(Arc::new(StampInner { core, identity, cfg, media: std::sync::OnceLock::new() })))
     }
 
