@@ -17,9 +17,8 @@ use tokuly_core::{
     livekit::{Claims, LiveKit, proto::ParticipantInfo as Participant},
     outbound::{ActivityEntry, NotificationRequest, SearchChange},
 };
-use tokuly_identity::settings;
 use tokuly_proto::{
-    identity::{PrivacySettings, UpdateSettingsRequest},
+    identity::{PrivacyChange, UpdateSettingsRequest},
     social::{BlockUserRequest, SendFriendRequestRequest, send_friend_request_request::Target},
     spaces::{spaces_event::Event as Push, *},
 };
@@ -183,10 +182,10 @@ impl Ctx {
     }
 
     /// Changes a user's privacy settings through the identity API.
-    pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacySettings)) {
-        let mut privacy = settings::default_privacy();
+    pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacyChange)) {
+        let mut privacy = PrivacyChange::default();
         change(&mut privacy);
-        let request = UpdateSettingsRequest { privacy: privacy.into(), ..Default::default() };
+        let request = UpdateSettingsRequest { privacy_change: privacy.into(), ..Default::default() };
         let _: serde_json::Value = self
             .app
             .call("tokuly.identity.v1.AccountService/UpdateSettings", Some(user), &request)

@@ -4,16 +4,20 @@ import { describe, expect, it, vi } from "vitest";
 
 /** The account server: a save answers when the test says so. */
 const saves: ((settings: identity.Settings) => void)[] = [];
+/** What each save was sent. */
+const sent: unknown[] = [];
 vi.mock("#/lib/api", () => ({
   api: () => ({ service: () => ({}) }),
   authClient: () => ({}),
   accountClient: () => ({
-    updateSettings: () =>
-      new Promise((resolve) =>
+    updateSettings: (request: unknown) => {
+      sent.push(request);
+      return new Promise((resolve) =>
         saves.push((settings) =>
           resolve(create(identity.UpdateSettingsResponseSchema, { settings })),
         ),
-      ),
+      );
+    },
   }),
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
@@ -49,5 +53,27 @@ describe("a settings change", () => {
     saves.shift()?.(settings("dark"));
     expect(await saved).toBe(true);
     expect(theme(queryClient)).toBe("dark");
+  });
+
+  it("does not write back a value another device changed since this one read it", async () => {
+    const queryClient = new QueryClient();
+    const { EVERYONE, NOBODY } = identity.Audience;
+    const stored = (discoverableTo: identity.Audience, shareBattery: boolean) =>
+      create(identity.SettingsSchema, {
+        privacy: { discoverableTo, shareBattery },
+        appearance: {},
+      });
+    queryClient.setQueryData(keys.settings, stored(EVERYONE, true));
+    sent.length = 0;
+
+    // On the phone meanwhile: found by nobody. This tab still has the old value.
+    const saved = changeSettings(queryClient, "privacy", { shareBattery: false });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent).toEqual([{ privacyChange: { shareBattery: false } }]);
+    saves.shift()?.(stored(NOBODY, false));
+    expect(await saved).toBe(true);
+    expect(queryClient.getQueryData(keys.settings)).toMatchObject({
+      privacy: { discoverableTo: NOBODY, shareBattery: false },
+    });
   });
 });

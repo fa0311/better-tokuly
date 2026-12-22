@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, identity } from "@tokuly/api";
+import { type SettingsChange, withSettingsChange } from "@tokuly/core/settings";
 import * as Haptics from "expo-haptics";
 import { Appearance, Pressable, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -55,9 +56,15 @@ function server() {
       if (state.offline) throw new Error("no connection");
       return answer();
     },
-    updateSettings: async (request: { appearance: identity.AppearanceSettings }) => {
+    updateSettings: async (request: { appearanceChange: SettingsChange<"appearance"> }) => {
+      if (state.offline) throw new Error("no connection");
       if (state.refuse) throw new Error("no");
-      state.appearance = create(identity.AppearanceSettingsSchema, request.appearance);
+      const stored = withSettingsChange(
+        create(identity.SettingsSchema, { appearance: state.appearance }),
+        "appearance",
+        request.appearanceChange,
+      );
+      if (stored.appearance) state.appearance = stored.appearance;
       return answer();
     },
   };
@@ -125,10 +132,15 @@ describe("the appearance settings", () => {
       ...stored.appearance,
       dopamineLevel: 0,
       mapStyle: "mono",
+      customColors: create(identity.ThemeColorsSchema, {
+        light: { brand: "#d02060", ink: "#111111" },
+      }),
     });
     await fireEvent.press(screen.getByTestId("appearance-accent-pink"));
     await waitFor(() => expect(stored.appearance.accentColor).not.toBe("#7c5cff"));
     expect(stored.appearance).toMatchObject({ dopamineLevel: 0, mapStyle: "mono" });
+    // The theme editor's colours too, apart from the brand, which follows the new accent.
+    expect(stored.appearance.customColors?.light).toEqual({ ink: "#111111" });
   });
 
   it("go back to what the server has when it refuses, and say so", async () => {

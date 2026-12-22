@@ -1,14 +1,14 @@
-import { create, identity } from "@tokuly/api";
+import type { SettingsChange } from "@tokuly/core/settings";
 import {
   ACCENTS,
   type AccountColors,
   accentTokens,
   accountColors,
+  BRAND_TOKENS,
   isHexColor,
   overridesBrand,
   type ThemeName,
   themeColors,
-  withoutBrand,
 } from "@tokuly/core/theme";
 import { router, useFocusEffect } from "expo-router";
 import { Check, Palette } from "lucide-react-native";
@@ -39,7 +39,7 @@ export function AppearanceScreen() {
   const settings = useSettings();
   const change = useChangeSettings();
   const appearance = settings.data?.appearance;
-  const save = (patch: Parameters<typeof change<"appearance">>[1]) => change("appearance", patch);
+  const save = (fields: SettingsChange<"appearance">) => change("appearance", fields);
 
   // Back from the theme editor (a web screen), the colours are the ones made there.
   const { refetch } = settings;
@@ -80,19 +80,8 @@ export function AppearanceScreen() {
           value={appearance.accentColor}
           overridden={overridesBrand(look.custom)}
           // The brand tokens follow the new accent, also where the theme editor had changed them;
-          // what else was made there is the server's, not what this screen last read.
-          onChange={(accentColor) =>
-            save((now) => ({
-              accentColor,
-              customColors: create(
-                identity.ThemeColorsSchema,
-                withoutBrand(accountColors(now).custom) as Record<
-                  ThemeName,
-                  Record<string, string>
-                >,
-              ),
-            }))
-          }
+          // what else was made there stays.
+          onChange={(accentColor) => save({ accentColor, dropCustomColors: [...BRAND_TOKENS] })}
         />
         <Row
           testID="appearance-theme-editor"

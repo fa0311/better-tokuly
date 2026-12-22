@@ -2,6 +2,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, identity } from "@tokuly/api";
+import type { SettingsChange } from "@tokuly/core/settings";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
@@ -17,7 +18,7 @@ jest.mock("#/features/session/account", () => ({
 }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
-/** One account's API: the settings it holds, and every save it was sent. */
+/** One account's API: the settings it holds, and every change it was sent. */
 function account(stored: MessageInitShape<typeof identity.PrivacySettingsSchema> = {}) {
   let privacy = create(identity.PrivacySettingsSchema, {
     shareBattery: true,
@@ -25,20 +26,23 @@ function account(stored: MessageInitShape<typeof identity.PrivacySettingsSchema>
     locationHistoryDays: 30,
     ...stored,
   });
-  const saves: identity.PrivacySettings[] = [];
+  const saves: SettingsChange<"privacy">[] = [];
   /** Set: no request gets through, and each fails once this ends. */
   const server: { lost?: Promise<void> } = {};
+  const connection = async () => {
+    if (!server.lost) return;
+    await server.lost;
+    throw new Error("no connection");
+  };
   const service = {
     getSettings: async () => {
-      if (server.lost) {
-        await server.lost;
-        throw new Error("no connection");
-      }
+      await connection();
       return { settings: create(identity.SettingsSchema, { privacy }) };
     },
-    updateSettings: async (request: { privacy: identity.PrivacySettings }) => {
-      saves.push(request.privacy);
-      privacy = request.privacy;
+    updateSettings: async (request: { privacyChange: SettingsChange<"privacy"> }) => {
+      await connection();
+      saves.push(request.privacyChange);
+      privacy = { ...privacy, ...request.privacyChange };
       return { settings: create(identity.SettingsSchema, { privacy }) };
     },
   };
@@ -66,7 +70,7 @@ async function open() {
 }
 
 describe("privacy settings", () => {
-  it("save the whole group the moment a control changes, one change after another", async () => {
+  it("save what a control changed the moment it changes, one change after another", async () => {
     const main = account();
     jest.mocked(api).mockReturnValue(main.object as never);
     jest
@@ -79,12 +83,10 @@ describe("privacy settings", () => {
     await fireEvent.press(screen.getByTestId("privacy-friendRequestsFrom-NOBODY"));
 
     await waitFor(() => expect(main.saves).toHaveLength(2));
-    expect(main.saves[0]).toMatchObject({ shareBattery: false, locationHistoryDays: 30 });
-    // The second save builds on the first: nothing it changed is undone.
-    expect(main.saves[1]).toMatchObject({
-      shareBattery: false,
-      friendRequestsFrom: identity.Audience.NOBODY,
-    });
+    expect(main.saves).toEqual([
+      { shareBattery: false },
+      { friendRequestsFrom: identity.Audience.NOBODY },
+    ]);
     expect(screen.getByTestId("privacy-friendRequestsFrom")).toHaveProp(
       "accessibilityHint",
       "だれにも",
@@ -102,10 +104,7 @@ describe("privacy settings", () => {
     main.elsewhere({ friendRequestsFrom: identity.Audience.NOBODY });
     await fireEvent(screen.getByTestId("privacy-shareBattery"), "valueChange", false);
     await waitFor(() => expect(main.saves).toHaveLength(1));
-    expect(main.saves[0]).toMatchObject({
-      shareBattery: false,
-      friendRequestsFrom: identity.Audience.NOBODY,
-    });
+    expect(main.saves).toEqual([{ shareBattery: false }]);
     await waitFor(() =>
       expect(screen.getByTestId("privacy-friendRequestsFrom")).toHaveProp(
         "accessibilityHint",

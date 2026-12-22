@@ -93,7 +93,7 @@ async fn strangers_get_in_only_when_the_recipient_allows_it() {
 
     // Nobody can be forbidden from messaging everyone, and a block hides a user entirely.
     let jiro = ctx.app.user("jiro").await;
-    ctx.set_privacy(&jiro, |privacy| privacy.direct_messages_from = Audience::AUDIENCE_NOBODY.into()).await;
+    ctx.set_privacy(&jiro, |privacy| privacy.direct_messages_from = Some(Audience::AUDIENCE_NOBODY.into())).await;
     assert_eq!(ctx.reason("Conversation", "OpenDirect", &taro, &open(&jiro)).await, "DM_NOT_ALLOWED");
     let saburo = ctx.app.user("saburo").await;
     ctx.open_to_everyone(&saburo).await;

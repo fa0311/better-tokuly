@@ -1,6 +1,12 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { create, identity, social } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
+import {
+  type SettingsChange,
+  type SettingsGroup,
+  settingsRequest,
+  withSettingsChange,
+} from "@tokuly/core/settings";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { accountClient, api, authClient } from "#/lib/api";
@@ -82,43 +88,39 @@ export function useSettings() {
   });
 }
 
-type Group = "privacy" | "appearance";
-type GroupValue<G extends Group> = G extends "privacy"
-  ? identity.PrivacySettings
-  : identity.AppearanceSettings;
-
 /**
- * Saves run one after another: the server replaces a settings group as a
- * whole, so two overlapping requests could otherwise land in the wrong order
- * and undo each other.
+ * Saves run one after another: two changes of one setting sent at once could
+ * otherwise land in the wrong order.
  */
 let saving: Promise<void> = Promise.resolve();
 let unsaved = 0;
 
 /**
- * Changes fields of one settings group. The screen shows the new value at
+ * Changes settings of one group. Only these are sent: what is cached here may
+ * be older than what another device stored. The screen shows the new value at
  * once; if the server refuses it, the change is rolled back to what the server
  * has and the reason is shown. Resolves to whether the server took it
  * (false also when the settings are not loaded yet and nothing was sent).
  */
-export function changeSettings<G extends Group>(
+export function changeSettings<G extends SettingsGroup>(
   queryClient: QueryClient,
   group: G,
-  patch: Partial<GroupValue<G>>,
+  change: SettingsChange<G>,
 ): Promise<boolean> {
   // A read already on its way (a refetch on focus) began before this change and would answer
   // with the value from before it, over the one shown now. Cancelled here, at once.
   void queryClient.cancelQueries({ queryKey: keys.settings });
   const current = queryClient.getQueryData<identity.Settings>(keys.settings);
-  const stored = current?.[group];
-  if (!current || !stored) return Promise.resolve(false);
-  const next = { ...stored, ...patch };
-  queryClient.setQueryData<identity.Settings>(keys.settings, { ...current, [group]: next });
+  if (!current?.[group]) return Promise.resolve(false);
+  queryClient.setQueryData<identity.Settings>(
+    keys.settings,
+    withSettingsChange(current, group, change),
+  );
 
   unsaved += 1;
   const saved = saving.then(async () => {
     try {
-      const response = await accountClient().updateSettings({ [group]: next });
+      const response = await accountClient().updateSettings(settingsRequest(group, change));
       unsaved -= 1;
       // While later changes are still queued the screen is ahead of this response.
       if (unsaved === 0 && response.settings)
@@ -138,8 +140,8 @@ export function changeSettings<G extends Group>(
 /** `changeSettings` bound to the app's query client. */
 export function useChangeSettings() {
   const queryClient = useQueryClient();
-  return <G extends Group>(group: G, patch: Partial<GroupValue<G>>) =>
-    changeSettings(queryClient, group, patch);
+  return <G extends SettingsGroup>(group: G, change: SettingsChange<G>) =>
+    changeSettings(queryClient, group, change);
 }
 
 /** Puts a fresh copy of the account into the session, so every screen shows it. */

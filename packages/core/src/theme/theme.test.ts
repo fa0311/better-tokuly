@@ -7,7 +7,6 @@ import {
   NO_CUSTOM_COLORS,
   overridesBrand,
   TOKEN_GROUPS,
-  withoutBrand,
 } from ".";
 import { parseThemeFile, themeFile } from "./file";
 
@@ -34,14 +33,6 @@ describe("custom theme colours", () => {
     expect(cleanColors({ __proto__: "#000000", toString: "#000000" })).toEqual({});
   });
 
-  it("hands the brand tokens back to the accent colour", () => {
-    expect(
-      withoutBrand({
-        light: { brand: "#000000", ink: "#111111" },
-        dark: { "on-brand": "#ffffff" },
-      }),
-    ).toEqual({ light: { ink: "#111111" }, dark: {} });
-  });
   it("knows when the editor's brand replaces the accent's", () => {
     expect(overridesBrand({ light: { ink: "#111111" }, dark: {} })).toBe(false);
     expect(overridesBrand({ light: {}, dark: { "brand-soft": "#222222" } })).toBe(true);

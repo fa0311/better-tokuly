@@ -4,11 +4,10 @@
 use crate::common;
 
 use common::*;
-use tokuly_identity::settings;
 use tokuly_notes::rules::RULES_VERSION;
 use tokuly_proto::{
     common::{LatLng, Visibility},
-    identity::{UpdateSettingsRequest, UpdateSettingsResponse},
+    identity::{PrivacyChange, UpdateSettingsRequest, UpdateSettingsResponse},
     media::{AssetKind, AssetPurpose},
     notes::*,
     stamp::{CreatePersonalStampRequest, CreatePersonalStampResponse},
@@ -296,14 +295,14 @@ async fn visibility_defaults_to_the_authors_setting_and_can_be_changed() {
     ctx.befriend(&alice, &friend).await;
     let tag = unique("vis");
 
-    let mut privacy = settings::privacy_of(&ctx.app.core, alice.id).await.unwrap();
-    privacy.default_note_visibility = Visibility::VISIBILITY_FRIENDS.into();
+    let privacy =
+        PrivacyChange { default_note_visibility: Some(Visibility::VISIBILITY_FRIENDS.into()), ..Default::default() };
     let _: UpdateSettingsResponse = ctx
         .app
         .call(
             "tokuly.identity.v1.AccountService/UpdateSettings",
             Some(&alice),
-            &UpdateSettingsRequest { privacy: privacy.into(), ..Default::default() },
+            &UpdateSettingsRequest { privacy_change: privacy.into(), ..Default::default() },
         )
         .await
         .unwrap();

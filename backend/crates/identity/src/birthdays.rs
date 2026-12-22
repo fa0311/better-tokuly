@@ -12,10 +12,10 @@
 use std::collections::HashMap;
 
 use chrono::{Datelike as _, NaiveDate, Utc};
-use tokuly_core::{events, prelude::*};
+use tokuly_core::prelude::*;
 use tokuly_proto::identity::{Audience, PrivacySettings, Relationship};
 
-use crate::{Identity, maintenance::UserRef, settings};
+use crate::{Identity, settings};
 
 /// A birthday as someone may see it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,28 +110,13 @@ pub async fn set_birthday_audience(
         "SETTINGS_INVALID",
         "a birthday is shown to everyone, friends or nobody"
     );
-    let mut tx = core.db.begin().await?;
-    let row: Option<(serde_json::Value, Option<NaiveDate>)> =
-        sqlx::query_as("SELECT privacy, birthdate FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
-            .bind(user_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let (stored, birthdate) = row.or_not_found("USER_NOT_FOUND", "user not found")?;
-    let mut privacy = settings::privacy_from_json(&stored);
-    let before = (audience_of(&privacy), privacy.birthday_show_year);
-    privacy.birthday_visible_to = audience.into();
-    if let Some(show_year) = show_year {
-        privacy.birthday_show_year = show_year;
-    }
-    check_year_rule(&privacy, birthdate, Utc::now().date_naive())?;
-    if before == (audience, privacy.birthday_show_year) {
-        return Ok(());
-    }
-    let json =
-        serde_json::to_value(&privacy).map_err(|e| AppError::internal(anyhow::anyhow!("settings encode: {e}")))?;
-    sqlx::query("UPDATE users SET privacy = $2 WHERE id = $1").bind(user_id).bind(json).execute(&mut *tx).await?;
-    events::emit(&mut *tx, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
-    tx.commit().await?;
+    settings::update(core, user_id, |settings| {
+        settings.privacy.birthday_visible_to = audience.into();
+        if let Some(show_year) = show_year {
+            settings.privacy.birthday_show_year = show_year;
+        }
+    })
+    .await?;
     Ok(())
 }
 

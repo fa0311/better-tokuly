@@ -174,7 +174,7 @@ async fn hidden_online_status_hides_co_presence_too() {
     let ctx = start().await;
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
     let conversation = ctx.direct(&taro, &hanako).await;
-    ctx.set_privacy(&taro, |privacy| privacy.share_online_status = false).await;
+    ctx.set_privacy(&taro, |privacy| privacy.share_online_status = Some(false)).await;
 
     let mut hanako_events = ctx.listen(&hanako).await;
     ctx.chat.handle_conversation_presence(presence(&taro, &conversation.id, true)).await.unwrap();

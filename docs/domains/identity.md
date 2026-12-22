@@ -25,6 +25,15 @@ beside rotating refresh tokens.
   friends or everyone; month and day, or the full date; never the year to
   everyone under 18). A birthday is shown through
   `Identity::visible_birthdays`, never read raw.
+- **A settings save names what it changes.** `UpdateSettings` takes the changed
+  settings only (`PrivacyChange`, `AppearanceChange`: every field optional) and
+  lays them over the stored ones under a lock on the account's row
+  (`settings::update`, also behind `birthdays::set_birthday_audience`), so
+  devices with older copies undo nothing and two saves at once both land. Rules
+  about several settings hold for the result. A request that names nothing, or
+  in the binary encoding a field the server does not know, is refused
+  (`SETTINGS_INVALID`). `custom_colors` and `deck` are one setting each,
+  replaced as a whole; `drop_custom_colors` takes single colours out.
 - **Bots** (made on the developer platform, see [dev](dev.md)) carry the bot
   flag and their owner (`users.bot_owner_id`, the only record of who owns a
   bot; a deleted bot keeps it until the developer platform's retention runs
@@ -205,8 +214,9 @@ Emitted:
   (`mbti`, `blood_type`, `pronouns`, `long_bio`, `theme`, `visibility`, `oshi`,
   `tags`, `links`, `qa_cards`, `pinned_song`). Carries no text: a consumer reads
   what it may show, audiences applying.
-- `identity.user.status_changed`, `identity.user.privacy_changed` (also who
-  sees the birthday, including when plans changed it), `identity.user.deletion_requested`,
+- `identity.user.status_changed`, `identity.user.privacy_changed` (a privacy
+  setting got another value, who sees the birthday included, also when plans
+  changed it; or the birthdate was given), `identity.user.deletion_requested`,
   `identity.user.email_verified` (verification, change or undo of a change).
 - `identity.user.deleted` — the account was erased: every domain removes that
   user's data.

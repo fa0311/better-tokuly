@@ -755,16 +755,10 @@ test("a message from someone who is not a friend waits as a request until it is 
   me,
 }) => {
   // Requests reach people who accept messages from everyone.
-  const { settings } = await rpc<{ settings: { privacy: object } }>(
-    request,
-    "tokuly.identity.v1.AccountService/GetSettings",
-    {},
-    me,
-  );
   await rpc(
     request,
     "tokuly.identity.v1.AccountService/UpdateSettings",
-    { privacy: { ...settings.privacy, directMessagesFrom: "AUDIENCE_EVERYONE" } },
+    { privacyChange: { directMessagesFrom: "AUDIENCE_EVERYONE" } },
     me,
   );
   const stranger = await createAccount(request, "kai");

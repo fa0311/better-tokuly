@@ -6,6 +6,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type Api, create, identity, social } from "@tokuly/api";
+import {
+  type SettingsChange,
+  type SettingsGroup,
+  settingsRequest,
+  withSettingsChange,
+} from "@tokuly/core/settings";
 import { toast } from "#/components/toast";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
@@ -73,16 +79,10 @@ export function useSettings() {
   });
 }
 
-type Group = "privacy" | "appearance";
-type GroupValue<G extends Group> = G extends "privacy"
-  ? identity.PrivacySettings
-  : identity.AppearanceSettings;
-
-/** What a change does to its group: the fields, or how they follow from the group as it is. */
-type Patch<G extends Group> =
-  Partial<GroupValue<G>> | ((now: GroupValue<G>) => Partial<GroupValue<G>>);
-
-/** Saves run one after another, so that each starts from what the one before it stored. */
+/**
+ * Saves run one after another: two changes of one setting sent at once could otherwise land in
+ * the wrong order.
+ */
 let saving: Promise<void> = Promise.resolve();
 
 /** An account's changes on their way: what the server is known to have, and what is laid over it. */
@@ -93,19 +93,18 @@ interface Unsaved {
 const unsavedOf = new WeakMap<QueryClient, Unsaved>();
 
 /**
- * Changes fields of one settings group. The screen shows the new value at once; if the server
+ * Changes settings of one group. Only these are sent: what is on screen may be old (kept from the
+ * last start, changed since on the web). The screen shows the new value at once; if the server
  * refuses it, the screen is back to what the server is known to have (with the changes still on
- * their way) and the reason is said. The server replaces a group as a whole, and what is on
- * screen may be old (kept from the last start, changed since on the web): the fields that did not
- * change are therefore read from the server right before the save, never taken from the screen.
+ * their way) and the reason is said.
  * The save speaks as the account that made the change, even when it waits behind another one
  * past a switch (`query` is that account's cache); once that account is no longer the active
  * one, its answer is not shown.
  */
-export function changeSettings<G extends Group>(
+export function changeSettings<G extends SettingsGroup>(
   query: QueryClient,
   group: G,
-  patch: Patch<G>,
+  change: SettingsChange<G>,
 ): void {
   const read = () => query.getQueryData<identity.Settings>(settingsKeys.settings);
   const account = currentAccount();
@@ -115,14 +114,7 @@ export function changeSettings<G extends Group>(
   const shown = read();
   if (!shown) return;
 
-  const apply = (settings: identity.Settings): identity.Settings => {
-    const now = settings[group] as GroupValue<G> | undefined;
-    if (!now) return settings;
-    return {
-      ...settings,
-      [group]: { ...now, ...(typeof patch === "function" ? patch(now) : patch) },
-    };
-  };
+  const apply = (settings: identity.Settings) => withSettingsChange(settings, group, change);
   const unsaved = unsavedOf.get(query) ?? { known: shown, changes: [] };
   unsavedOf.set(query, unsaved);
   if (unsaved.changes.length === 0) unsaved.known = shown;
@@ -139,13 +131,10 @@ export function changeSettings<G extends Group>(
 
   saving = saving.then(async () => {
     try {
-      const service = accountService(account.api);
-      const stored = (await service.getSettings({})).settings;
-      // Without the stored group the save would clear every field that was not changed.
-      if (!stored?.[group]) throw new Error("the server sent no settings to change");
-      const next = apply(stored);
-      const response = await service.updateSettings({ [group]: next[group] });
-      unsaved.known = response.settings ?? next;
+      const response = await accountService(account.api).updateSettings(
+        settingsRequest(group, change),
+      );
+      unsaved.known = response.settings ?? apply(unsaved.known);
       settled();
       if (!isActive(account)) return;
       // A read that began before the save would answer after it with the old value.
@@ -167,7 +156,8 @@ export function changeSettings<G extends Group>(
 /** `changeSettings` bound to the account's query client. */
 export function useChangeSettings() {
   const query = useQueryClient();
-  return <G extends Group>(group: G, patch: Patch<G>) => changeSettings(query, group, patch);
+  return <G extends SettingsGroup>(group: G, change: SettingsChange<G>) =>
+    changeSettings(query, group, change);
 }
 
 /**

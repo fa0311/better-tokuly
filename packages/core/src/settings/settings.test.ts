@@ -1,0 +1,72 @@
+import { create, identity } from "@tokuly/api";
+import { describe, expect, it } from "vitest";
+import { BRAND_TOKENS } from "../theme/account";
+import { settingsRequest, withSettingsChange } from ".";
+
+describe("a settings save", () => {
+  it("names what was changed, a switch turned off included, and nothing else", () => {
+    const request = create(
+      identity.UpdateSettingsRequestSchema,
+      settingsRequest("privacy", { shareBattery: false }),
+    );
+    expect(request.appearanceChange).toBeUndefined();
+    const named = identity.PrivacyChangeSchema.fields
+      .map(({ localName }) => localName)
+      .filter((name) => Object.hasOwn(request.privacyChange ?? {}, name));
+    expect(named).toEqual(["shareBattery"]);
+    expect(request.privacyChange?.shareBattery).toBe(false);
+  });
+
+  it("can name every setting there is", () => {
+    for (const [settings, change] of [
+      [identity.PrivacySettingsSchema, identity.PrivacyChangeSchema],
+      [identity.AppearanceSettingsSchema, identity.AppearanceChangeSchema],
+    ] as const) {
+      const names = change.fields.map(({ localName }) => localName);
+      expect(names.filter((name) => name !== "dropCustomColors")).toEqual(
+        settings.fields.map(({ localName }) => localName),
+      );
+    }
+  });
+});
+
+describe("the settings on screen while a save is on its way", () => {
+  const settings = create(identity.SettingsSchema, {
+    privacy: { shareBattery: true, shareViews: true },
+    appearance: {
+      theme: "light",
+      accentColor: "#7c5cff",
+      customColors: {
+        light: { brand: "#000000", ink: "#111111" },
+        dark: { "on-brand": "#ffffff" },
+      },
+    },
+  });
+
+  it("have the change, and the rest as it was", () => {
+    const next = withSettingsChange(settings, "privacy", {
+      shareBattery: false,
+      shareViews: undefined,
+    });
+    expect(next.privacy).toEqual({ ...settings.privacy, shareBattery: false });
+    expect(next.appearance).toBe(settings.appearance);
+    expect(settings.privacy?.shareBattery).toBe(true);
+  });
+
+  it("hand the brand tokens back to a new accent colour, the other colours staying", () => {
+    const next = withSettingsChange(settings, "appearance", {
+      accentColor: "#12a36b",
+      dropCustomColors: [...BRAND_TOKENS],
+    });
+    expect(next.appearance?.accentColor).toBe("#12a36b");
+    expect(next.appearance?.customColors).toMatchObject({ light: { ink: "#111111" }, dark: {} });
+    expect(next.appearance?.customColors?.light).toEqual({ ink: "#111111" });
+    expect(next.appearance?.customColors?.dark).toEqual({});
+    expect(next.appearance).not.toHaveProperty("dropCustomColors");
+  });
+
+  it("stay unloaded when they are", () => {
+    const empty = create(identity.SettingsSchema);
+    expect(withSettingsChange(empty, "privacy", { shareViews: true })).toBe(empty);
+  });
+});

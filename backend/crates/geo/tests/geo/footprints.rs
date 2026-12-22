@@ -471,7 +471,7 @@ async fn real_boundaries_attribute_cells_and_new_prefectures_are_news() {
 
     // People who show their scratch map to nobody keep such news to themselves.
     let shy = ctx.app.user("shy").await;
-    ctx.set_privacy(&shy, |privacy| privacy.footprints_visible_to = Audience::AUDIENCE_NOBODY.into()).await;
+    ctx.set_privacy(&shy, |privacy| privacy.footprints_visible_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
     ride(&ctx, &shy, setagaya, 100.0, minutes_ago(40)).await;
     ride(&ctx, &shy, yokohama, 100.0, minutes_ago(10)).await;
     assert_eq!(ctx.activities_of(shy.id, "geo.new_region").await[0].data["audience"], "private");
@@ -488,8 +488,8 @@ async fn leaderboards_rank_friends_and_respect_who_shows_their_map() {
     for friend in [&ren, &mio, &kai] {
         ctx.befriend(&aoi, friend).await;
     }
-    ctx.set_privacy(&kai, |privacy| privacy.footprints_visible_to = Audience::AUDIENCE_NOBODY.into()).await;
-    ctx.set_privacy(&star, |privacy| privacy.footprints_visible_to = Audience::AUDIENCE_EVERYONE.into()).await;
+    ctx.set_privacy(&kai, |privacy| privacy.footprints_visible_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
+    ctx.set_privacy(&star, |privacy| privacy.footprints_visible_to = Some(Audience::AUDIENCE_EVERYONE.into())).await;
     // Everyone uncovers a different number of cells along their own parallel.
     // (Counted in cells, not meters: a ride along a row of hexagons uncovers
     // about half as many as one that zigzags between two rows.)
@@ -578,8 +578,8 @@ async fn other_peoples_footprints_need_their_permission() {
     );
     ctx.befriend(&aoi, &ren).await;
     ctx.befriend(&aoi, &kai).await;
-    ctx.set_privacy(&kai, |privacy| privacy.footprints_visible_to = Audience::AUDIENCE_NOBODY.into()).await;
-    ctx.set_privacy(&star, |privacy| privacy.footprints_visible_to = Audience::AUDIENCE_EVERYONE.into()).await;
+    ctx.set_privacy(&kai, |privacy| privacy.footprints_visible_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
+    ctx.set_privacy(&star, |privacy| privacy.footprints_visible_to = Some(Audience::AUDIENCE_EVERYONE.into())).await;
     let from = somewhere();
     for user in [&ren, &kai, &star] {
         ride(&ctx, user, from, 500.0, minutes_ago(10)).await;

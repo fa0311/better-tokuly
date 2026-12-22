@@ -11,10 +11,9 @@ use std::time::Duration;
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_chat::{Chat, ChatConfig};
 use tokuly_core::outbound::NotificationRequest;
-use tokuly_identity::settings;
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
-    identity::{Audience, PrivacySettings, UpdateSettingsRequest},
+    identity::{Audience, PrivacyChange, UpdateSettingsRequest},
     media::{AssetKind, AssetPurpose},
     social::{BlockUserRequest, SendFriendRequestRequest, UnblockUserRequest, send_friend_request_request::Target},
     stamp::{CreatePersonalStampRequest, CreatePersonalStampResponse},
@@ -162,10 +161,10 @@ impl Ctx {
     }
 
     /// Changes a user's privacy settings through the identity API.
-    pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacySettings)) {
-        let mut privacy = settings::default_privacy();
+    pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacyChange)) {
+        let mut privacy = PrivacyChange::default();
         change(&mut privacy);
-        let request = UpdateSettingsRequest { privacy: privacy.into(), ..Default::default() };
+        let request = UpdateSettingsRequest { privacy_change: privacy.into(), ..Default::default() };
         let _: serde_json::Value = self
             .app
             .call("tokuly.identity.v1.AccountService/UpdateSettings", Some(user), &request)
@@ -176,8 +175,8 @@ impl Ctx {
     /// Lets everyone (not only friends) message and call `user`.
     pub async fn open_to_everyone(&self, user: &TestUser) {
         self.set_privacy(user, |privacy| {
-            privacy.direct_messages_from = Audience::AUDIENCE_EVERYONE.into();
-            privacy.calls_from = Audience::AUDIENCE_EVERYONE.into();
+            privacy.direct_messages_from = Some(Audience::AUDIENCE_EVERYONE.into());
+            privacy.calls_from = Some(Audience::AUDIENCE_EVERYONE.into());
         })
         .await;
     }

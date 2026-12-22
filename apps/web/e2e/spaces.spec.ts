@@ -320,16 +320,10 @@ test("a listener who keeps their online status private is counted, not named", a
   browser,
 }, testInfo) => {
   const shy = await createAccount(request, "shy");
-  const { settings } = await rpc<{ settings: { privacy: object } }>(
-    request,
-    "tokuly.identity.v1.AccountService/GetSettings",
-    {},
-    shy,
-  );
   await rpc(
     request,
     "tokuly.identity.v1.AccountService/UpdateSettings",
-    { privacy: { ...settings.privacy, shareOnlineStatus: false } },
+    { privacyChange: { shareOnlineStatus: false } },
     shy,
   );
   const open = await createAccount(request, "yuu");
