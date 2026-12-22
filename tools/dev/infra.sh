@@ -5,6 +5,7 @@
 #   tools/dev/infra.sh install   download the service binaries
 #   tools/dev/infra.sh up        start everything in the background
 #   tools/dev/infra.sh down      stop everything
+#   tools/dev/infra.sh restart <service>   stop one service and start what is down again
 #   tools/dev/infra.sh status    show what is running
 #   tools/dev/infra.sh env       print `export TOKULY_...` lines for this setup
 #
@@ -370,7 +371,11 @@ up() {
   mkdir -p "$DATA/valkey" "$DATA/nats" "$DATA/rustfs" "$DATA/clickhouse" "$DATA/meili" "$DATA/mediamtx"
   start valkey valkey-server --port "$P_VALKEY" --bind 127.0.0.1 --dir "$DATA/valkey" --save 60 100 --appendonly no
   start nats "$BIN/nats-server" -a 127.0.0.1 -p "$P_NATS" -m "$P_NATS_HTTP" -js -sd "$DATA/nats"
-  RUSTFS_ACCESS_KEY="$S3_ACCESS_KEY" RUSTFS_SECRET_KEY="$S3_SECRET_KEY" \
+  # Any origin may read: a web server of another port (a worktree's, `dev.sh web-here`) shows media
+  # the API links on the shared web's origin, which forwards /media here, and a canvas, a Lottie
+  # stamp or a video read through `fetch` need CORS for that. Objects still need a signature or the
+  # media bucket's public-read policy.
+  RUSTFS_ACCESS_KEY="$S3_ACCESS_KEY" RUSTFS_SECRET_KEY="$S3_SECRET_KEY" RUSTFS_CORS_ALLOWED_ORIGINS='*' \
     start rustfs "$BIN/rustfs" server --address "127.0.0.1:$P_S3" --console-enable \
     --console-address "127.0.0.1:$P_S3_CONSOLE" "$DATA/rustfs"
   running clickhouse || clickhouse_users
@@ -489,7 +494,8 @@ case "${1:-}" in
   install) install_bins ;;
   up) up ;;
   down) down ;;
+  restart) stop "${2:?service}"; up ;;
   status) status ;;
   env) print_env ;;
-  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
