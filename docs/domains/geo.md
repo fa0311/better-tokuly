@@ -136,8 +136,7 @@ Two things do not wait for a pin: what the viewer did themselves (watched the st
 took back (a deleted story or moment), which is gone from everywhere at once. `model.test.ts` holds the property "with
 Aoi frozen for Ren, the layer Ren sees is the same whatever Aoi does".
 
-The price is that a friend on the spot, whose device reports every five minutes, may appear up to that much later. Plans
-and events (nobody's position) do not wait.
+The price is that a friend on the spot, whose device reports every five minutes, may appear up to that much later.
 
 ### Places: who may know one
 
