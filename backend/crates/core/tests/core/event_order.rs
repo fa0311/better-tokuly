@@ -214,7 +214,7 @@ async fn an_error_no_retry_cures_buries_the_event_at_once_and_the_next_arrives()
             async move {
                 calls.fetch_add(1, Ordering::SeqCst);
                 match number(&event) {
-                    1 => return Err(AppError::not_found("THING_NOT_FOUND", "the thing is gone")),
+                    1 => return Err(AppError::invalid("THING_INVALID", "the thing makes no sense")),
                     2 => drop(event.data::<String>()?), // not what the payload is
                     n => seen.add(n),
                 }
@@ -244,11 +244,42 @@ async fn an_error_no_retry_cures_buries_the_event_at_once_and_the_next_arrives()
     assert_eq!(
         why,
         [
-            ("worker", subject.as_str(), 1, "[THING_NOT_FOUND"),
+            ("worker", subject.as_str(), 1, "[THING_INVALID"),
             ("worker", subject.as_str(), 1, "[INTERNAL"),
             ("worker", subject.as_str(), 1, "undecodable event"),
         ]
     );
+    deployment.end().await;
+}
+
+/// Deleting what a list named a moment ago is a race, not the end.
+#[tokio::test(flavor = "multi_thread")]
+async fn something_not_found_is_looked_for_again_before_the_event_is_buried() {
+    let deployment = Deployment::start().await;
+    let (seen, calls) = (Seen::default(), Arc::new(AtomicUsize::new(0)));
+    let handler = {
+        let (seen, calls) = (seen.clone(), calls.clone());
+        move |event: Event| {
+            let (seen, calls) = (seen.clone(), calls.clone());
+            async move {
+                let n = number(&event);
+                if n == 2 || (n == 1 && calls.fetch_add(1, Ordering::SeqCst) == 0) {
+                    return Err(AppError::not_found("THING_NOT_FOUND", "the thing is gone"));
+                }
+                seen.add(n);
+                Ok(())
+            }
+        }
+    };
+    deployment.instance(ConsumeOptions { tries: 2, ..Default::default() }, handler).await;
+    for n in 1..=3 {
+        deployment.publish(in_partition(6), n).await;
+    }
+    seen.reaches(2, 20).await;
+    assert_eq!(seen.all(), [1, 3], "the first is found at the second try, the second never");
+    let letters = dead_letters::list(&deployment.bus, None, 10).await.unwrap();
+    let buried: Vec<i64> = letters.iter().map(|buried| buried.letter.deliveries).collect();
+    assert_eq!(buried, [2]);
     deployment.end().await;
 }
 

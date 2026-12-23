@@ -197,18 +197,24 @@ impl NotificationRequest {
     }
 }
 
-/// The key of a request about a subject: what a domain asks for in the
+/// The key of an entry about a subject: what a domain records in the
 /// transaction that changes the subject stays in order with the change.
 fn about(subject: Option<(i32, Uuid)>) -> Key {
     subject.map_or(Key::none(), |(_, id)| Key::of("subject", id))
 }
 
 /// Requests a notification. Skips notifying the actor about their own action.
+///
+/// The key is the recipient, not the subject: a stream that starts asks for
+/// one notification per follower, and with the stream as their key they would
+/// be delivered one at a time, holding up whatever shares the partition.
+/// What one person is told about an entity still comes in the order of the
+/// producer's lock on it (a call that rings, then stops).
 pub async fn notify<'e, E: PgExecutor<'e>>(executor: E, request: &NotificationRequest) -> AppResult<()> {
     if request.actor_id == Some(request.user_id) {
         return Ok(());
     }
-    events::emit(executor, NOTIFY_TOPIC, about(request.subject), request.actor_id, request).await
+    events::emit(executor, NOTIFY_TOPIC, Key::of("user", request.user_id), request.actor_id, request).await
 }
 
 /// Who may see an activity entry in feeds.

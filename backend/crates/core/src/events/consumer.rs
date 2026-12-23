@@ -26,11 +26,19 @@ const LEASE: Duration = Duration::from_secs(30);
 /// letter) is held before it is given up with a log line.
 const BURIAL_TRIES: i64 = 12;
 
+/// Tries of an event whose handler does not find something: about a minute.
+/// It is either a race that the next try sees settled (a row deleted between
+/// two steps, one another consumer has yet to write) or gone for good, and
+/// then the partition is not held for long.
+const NOT_FOUND_TRIES: i64 = 6;
+
 /// Options for a durable event consumer.
 #[derive(Debug, Clone)]
 pub struct ConsumeOptions {
     /// How long one try of the handler may take: it is stopped then, and
-    /// the event counts as failed.
+    /// the event counts as failed. A handler that hangs every time holds its
+    /// partition for `tries` times this long, so it is no longer than the
+    /// work needs.
     pub time_limit: Duration,
     /// Tries before the consumer gives up on an event whose error a retry
     /// could cure, and buries it ([`crate::dead_letters`]).
@@ -78,7 +86,7 @@ pub(crate) fn parse_name(name: &str) -> (&str, Option<u8>) {
 /// time. A failing event holds its partition: it is tried again with a
 /// growing delay, and nothing later of the partition is handed out until it
 /// is handled or buried. An error no retry cures ([`AppError::is_permanent`])
-/// buries it at once.
+/// buries it at once, "not found" after about a minute.
 pub async fn consume<F, Fut>(
     bus: Bus,
     durable: &str,
@@ -191,6 +199,17 @@ where
     }
 }
 
+/// How many tries an event gets that failed with `error`.
+fn tries_for(error: &AppError, options: &ConsumeOptions) -> i64 {
+    if error.is_permanent() {
+        1
+    } else if error.is_not_found() {
+        options.tries.min(NOT_FOUND_TRIES)
+    } else {
+        options.tries
+    }
+}
+
 /// How long a failed event waits for its next try: 2 s, doubling up to 5
 /// minutes.
 fn retry_delay(delivered: i64) -> Duration {
@@ -224,8 +243,7 @@ pub(super) async fn handle_message<F, Fut>(
             let (topic, id) = (event.topic.clone(), event.id);
             let result = attempt(&message, options.time_limit, handler(event)).await;
             if let Err(e) = &result
-                && !e.is_permanent()
-                && tries < options.tries
+                && tries < tries_for(e, options)
             {
                 let delay = retry_delay(tries);
                 tracing::warn!(durable, %topic, %id, tries, retry_in = ?delay, error = %e, "event handler failed; will retry");
@@ -318,6 +336,17 @@ mod tests {
         let retries = 1..ConsumeOptions::default().tries;
         let waited: Duration = retries.map(retry_delay).sum();
         assert!((Duration::from_secs(15 * 60)..Duration::from_secs(30 * 60)).contains(&waited), "{waited:?}");
+    }
+
+    #[test]
+    fn the_error_decides_how_often_an_event_is_tried() {
+        let options = ConsumeOptions::default();
+        assert_eq!(tries_for(&AppError::invalid("BAD", "bad"), &options), 1);
+        assert_eq!(tries_for(&AppError::unavailable("DOWN", "down"), &options), options.tries);
+        let gone = AppError::not_found("GONE", "gone");
+        let waited: Duration = (1..tries_for(&gone, &options)).map(retry_delay).sum();
+        assert_eq!(waited, Duration::from_secs(62));
+        assert_eq!(tries_for(&gone, &ConsumeOptions { tries: 2, ..options }), 2, "never more than the consumer allows");
     }
 
     #[test]

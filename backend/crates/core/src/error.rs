@@ -81,13 +81,14 @@ impl AppError {
         }
     }
 
-    /// Whether doing the same again fails the same way: the input is wrong,
-    /// or what it is about is not there (any more). Decides whether a failed
-    /// event is retried ([`crate::events::consume`]). Everything else may
-    /// pass: a dependency comes back, a limit runs out, a setting is changed,
-    /// a bug is fixed by the next deployment.
+    /// Whether doing the same again fails the same way: the input itself is
+    /// wrong. Everything else may pass: a dependency comes back, a limit runs
+    /// out, a setting is changed, a bug is fixed by the next deployment. "Not
+    /// found" may pass too: a row deleted between two steps of the work is
+    /// not among what the next try lists. ([`crate::events::consume`] decides
+    /// with this how often an event is tried.)
     pub fn is_permanent(&self) -> bool {
-        matches!(self.code, ErrorCode::InvalidArgument | ErrorCode::NotFound)
+        self.code == ErrorCode::InvalidArgument
     }
 
     pub fn is_not_found(&self) -> bool {

@@ -171,10 +171,13 @@ impl Relay {
         if self.conn.is_none() {
             let mut conn = limited(PgConnection::connect_with(&self.db.connect_options())).await?;
             // If this machine disappears, the server notices within half a
-            // minute and frees the lock.
+            // minute and frees the lock: by the keepalives while the
+            // connection is idle, by the timeout while an answer is on its
+            // way, when no keepalives are sent.
             limited(
                 sqlx::raw_sql(
-                    "SET tcp_keepalives_idle = 15; SET tcp_keepalives_interval = 5; SET tcp_keepalives_count = 3",
+                    "SET tcp_keepalives_idle = 15; SET tcp_keepalives_interval = 5; SET tcp_keepalives_count = 3;
+                     SET tcp_user_timeout = 30000",
                 )
                 .execute(&mut conn),
             )
@@ -202,14 +205,18 @@ impl Relay {
         let count = rows.len();
         // Losing the connection loses the lock, and another relay may be at
         // work: asked every second, and while the answer is out nothing more
-        // is published.
+        // is published. Asking comes first, so a process that was stopped for
+        // a while asks before it goes on.
         let mut publishing = std::pin::pin!(publish_rows(&self.bus, rows));
+        let mut check = tokio::time::interval_at(tokio::time::Instant::now() + LOCK_CHECK, LOCK_CHECK);
+        check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let (moved, failed) = loop {
             tokio::select! {
-                result = &mut publishing => break result?,
-                _ = tokio::time::sleep(LOCK_CHECK) => {
+                biased;
+                _ = check.tick() => {
                     limited(sqlx::query("SELECT 1").execute(&mut *conn)).await?;
                 }
+                result = &mut publishing => break result?,
             }
         };
         if !moved.is_empty() {

@@ -217,10 +217,13 @@ are JSON.
   stream's history asks for `StartAt::All`. An existing consumer keeps its place.
 - Keep events small: the relay drops and logs an event too large for the bus. `visible_to` lists are
   bounded by `events::MAX_VISIBLE_TO` (`events::bounded_audience`).
-- A handler's error decides what happens to the event (`AppError::is_permanent`): "invalid argument" and "not
-  found" bury it at once, everything else is retried ([dead letters](#dead-letters)). An event there is nothing
-  to do about (the row is gone) is answered `Ok(())`; it does not belong among the dead letters.
-- A handler has a time limit (`ConsumeOptions::time_limit`, five minutes), after which the try has failed.
+- A handler's error decides what happens to the event: "invalid argument" (`AppError::is_permanent`) buries it at
+  once, "not found" after a minute of retries (a row deleted between two steps of the handler is a race the next try
+  sees settled), everything else after about twenty minutes ([dead letters](#dead-letters)). An event there is
+  nothing to do about (the row is gone) is answered `Ok(())`; it does not belong among the dead letters.
+- A handler has a time limit (`ConsumeOptions::time_limit`, five minutes), after which the try has failed. One that
+  hangs every time holds its partition for that long at each of the twelve tries, so the limit is no longer than the
+  work needs, and long work is a [job](#jobs).
 
 ### Keys and order
 
@@ -241,7 +244,9 @@ How it is kept (`tokuly_core::events`):
   other workers stand by.
 - The subject is `evt.<partition>.<topic>`, with one of 16 partitions by the key. A durable consumer is 16
   JetStream consumers (`<durable>-p<partition>`), each with one event in flight, so it handles at most 16 events
-  at a time.
+  at a time, however many workers run: 16 divided by the handler's time is all it can do in a second.
+- Events of one key go one at a time, so an event sent once per person (a notification) has the person as its key,
+  never what it is about: one popular stream would hold up its partition for everyone else.
 - A failing event holds its partition, and with it a sixteenth of the consumer's other keys, until it succeeds or
   is buried. `tokuly.consumer.blocked_age` and the staff console name it.
 
@@ -297,7 +302,7 @@ is an entity the transaction creates.
 | `notes.note.created`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |
-| `notify.requested` | `subject` or `none` | what the notification is about; in order for a producer that locks it |
+| `notify.requested` | `user` | nothing in general: the key is the recipient; in order for a producer that locks what it tells them about |
 | `plans.anniversary.started` | `anniversary` | the anniversary |
 | `plans.free.set` | `user` | a lock per user |
 | `plans.plan.attended`, `plans.plan.cancelled`, `plans.plan.created`, `plans.plan.rsvp_changed` | `plan` | the plan |
@@ -309,7 +314,7 @@ is an entity the transaction creates.
 | `search.reindex.requested` | `none` | — |
 | `shorts.short.created`, `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |
 | `shorts.short.viewed` | `none` | — |
-| `social.bump.created`, `social.follow.created`, `social.follow.prefs_changed`, `social.follow.removed`, `social.follow.request_withdrawn`, `social.follow.requested`, `social.friend.accepted`, `social.friend.prefs_changed`, `social.friend.removed`, `social.friend.requested`, `social.user.blocked`, `social.user.unblocked` | `pair` | the pair (`graph::lock_pair`); only the relation's own row in an unblock, a change of preferences, the approval of follow requests in bulk and the erasure of an account |
+| `social.bump.created`, `social.follow.created`, `social.follow.prefs_changed`, `social.follow.removed`, `social.follow.request_withdrawn`, `social.follow.requested`, `social.friend.accepted`, `social.friend.prefs_changed`, `social.friend.removed`, `social.friend.requested`, `social.user.blocked`, `social.user.unblocked` | `pair` | the pair (`graph::lock_pair`; a bump: its row in `friend_pairs`); only the relation's own row in an unblock, a change of preferences, the approval of follow requests in bulk and the erasure of an account |
 | `social.circle.created`, `social.circle.deleted`, `social.circle.members_changed`, `social.circle.updated` | `circle` | the circle; only the memberships when a tie between two people ends |
 | `social.follow.settings_changed` | `user` | the user's follow settings |
 | `social.intro.created` | `user` | new, one per invited user |
@@ -368,8 +373,8 @@ stop the API or the worker (`tokuly_core::model_calls`).
 
 ## Dead letters
 
-A failing event is retried with a growing delay for about twenty minutes (not at all for an error no retry
-cures), a job up to its `max_deliver`; then it is buried on the `DEAD` stream with its payload, the consumer it failed in and the last error, for
+A failing event is retried with a growing delay for about twenty minutes (a minute for "not found", not at all for an
+error no retry cures), a job up to its `max_deliver`; then it is buried on the `DEAD` stream with its payload, the consumer it failed in and the last error, for
 `TOKULY_DEAD_LETTER_RETENTION_DAYS`. Once the cause is fixed:
 
 ```sh
