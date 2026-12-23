@@ -34,6 +34,8 @@ const VOICES_EVERY_MS = 66;
 /** So many things burst out in a row; the rest is simply there. */
 const POPS = 6;
 const POP_AFTER_MS = 450;
+/** By then a picture is decoded: at once on most phones, later on a busy one. */
+const DECODED_MS = [200, 800, 2_500];
 /** So long a replaced picture stays with the map. */
 const REPLACED_MS = 6_000;
 const NO_SOS: ReadonlySet<string> = new Set();
@@ -152,6 +154,7 @@ function Engine({
   const still = useReducedMotion();
   const lively = useWatched() && !calm && !still;
   const pictures = useKeptPictures();
+  const laid = useLaidOut();
   const spriteOf = useSpriteOf();
   const popping = useHappenings((state) => state.popping);
   const swing = useSwing(lively && things.length > 0);
@@ -160,8 +163,8 @@ function Engine({
     ({ entry }) => entry.form === "bubble" && popping.includes(entry.top.id),
   );
   // A bubble stays under the card that pops: the engine shows it a moment after it is told to.
-  const bubbles = featuresOf(things, ({ entry }) => spriteOf(lookOf(entry))?.name);
-  const rings = ringsOf(things, (ring) => spriteOf(ringLook(ring))?.name);
+  const bubbles = featuresOf(things, laid, ({ entry }) => spriteOf(lookOf(entry))?.name);
+  const rings = ringsOf(things, laid, (ring) => spriteOf(ringLook(ring))?.name);
   const beats = rings.features.filter((ring) => ring.properties?.kind === "live");
   const faceLift = beats[0]?.properties?.offset?.[1] ?? 0;
 
@@ -258,6 +261,7 @@ const at = ({ lng, lat }: Spot) => ({ type: "Point" as const, coordinates: [lng,
 
 function featuresOf(
   things: readonly Placed[],
+  laid: number,
   imageOf: (thing: Placed) => string | undefined,
 ): FeatureCollection {
   return collection(
@@ -266,7 +270,7 @@ function featuresOf(
       if (!image) return [];
       const { entry, spot, offset } = thing;
       // The most urgent comes first and is drawn last, over the others.
-      const properties = { key: entry.key, image, offset, order: -index };
+      const properties = { key: entry.key, image, offset, laid, order: -index };
       return [{ type: "Feature" as const, id: entry.key, properties, geometry: at(spot) }];
     }),
   );
@@ -274,13 +278,14 @@ function featuresOf(
 
 function ringsOf(
   things: readonly Placed[],
+  laid: number,
   imageOf: (ring: "live" | "story") => string | undefined,
 ): FeatureCollection {
   return collection(
     things.flatMap(({ entry: { ring, key }, spot, face }) => {
       const image = ring && imageOf(ring);
       if (!image || !face) return [];
-      const properties = { kind: ring, image, offset: face };
+      const properties = { kind: ring, image, offset: face, laid };
       return [{ type: "Feature" as const, id: key, properties, geometry: at(spot) }];
     }),
   );
@@ -358,6 +363,23 @@ function useKeptPictures(): readonly Sprite[] {
     return () => clearTimeout(timer);
   }, [sprites]);
   return withNew(kept, Object.values(sprites));
+}
+
+/**
+ * Counts up after pictures came, and the features carry the count. The library
+ * puts an empty picture in the style until it has decoded the real one, and
+ * the engine does not lay out again when that takes its place: what was laid
+ * out in between would stay empty. It tells nobody when it is done.
+ */
+function useLaidOut(): number {
+  const sprites = useSprites();
+  const [laid, setLaid] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new pictures are what starts it.
+  useEffect(() => {
+    const timers = DECODED_MS.map((ms) => setTimeout(() => setLaid((count) => count + 1), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [sprites]);
+  return laid;
 }
 
 function withNew(before: readonly Sprite[], there: readonly Sprite[]): readonly Sprite[] {

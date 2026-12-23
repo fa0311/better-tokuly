@@ -146,7 +146,12 @@ export function SpriteStudio() {
   }, [looks]);
   useEffect(() => forgetSprites, []);
 
-  const open = [...subjects].filter(([look]) => !sprites[look]?.done).slice(0, AT_ONCE);
+  // What has no picture at all goes first: one that waits for a photo that never comes holds up nobody.
+  const undone = [...subjects].filter(([look]) => !sprites[look]?.done);
+  const open = [
+    ...undone.filter(([look]) => !sprites[look]),
+    ...undone.filter(([look]) => sprites[look]),
+  ].slice(0, AT_ONCE);
   return (
     <View
       pointerEvents="none"
