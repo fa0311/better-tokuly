@@ -130,6 +130,7 @@ export function LivePlayer({
           accessibilityRole="button"
           accessibilityLabel={t(muted ? "player.soundOn" : "player.soundOff")}
           onPress={() => setMuted(!muted)}
+          hitSlop={6}
           className="rounded-full bg-black/55 p-2"
         >
           {muted ? <VolumeX size={18} color="#ffffff" /> : <Volume2 size={18} color="#ffffff" />}

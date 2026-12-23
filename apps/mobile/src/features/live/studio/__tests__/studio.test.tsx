@@ -10,6 +10,7 @@ import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { copyText } from "#/lib/clipboard";
+import { useHiddenFromCapture } from "#/platform/capture";
 import { answerConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import lifecycle from "../../lifecycle";
@@ -24,6 +25,7 @@ jest.mock("expo-router", () => ({
   usePreventRemove: jest.fn(),
 }));
 jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyText: jest.fn() }));
+jest.mock("#/platform/capture", () => ({ useHiddenFromCapture: jest.fn() }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: jest.fn() }));
 jest.mock("#/platform/permissions", () => ({
   ...jest.requireActual("#/platform/permissions"),
@@ -248,6 +250,7 @@ describe("the control room", () => {
     await show(<ControlRoomScreen streamId="abc" />);
     await screen.findByTestId("rtc-view");
     expect(a.calls).toEqual([]);
+    expect(useHiddenFromCapture).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("control-method-encoder"));
     expect(useBroadcast.getState().phase).toBe("idle");
     expect(await screen.findByTestId("ingest-server")).toHaveTextContent(
@@ -256,6 +259,7 @@ describe("the control room", () => {
     expect(screen.queryByText(/secret/)).toBeNull();
     await fireEvent.press(screen.getByTestId("ingest-key-show"));
     expect(screen.getByTestId("ingest-key")).toHaveTextContent("secret");
+    expect(useHiddenFromCapture).toHaveBeenCalled();
     // Copied as a secret: Android's own preview of the clipboard shows dots.
     await fireEvent.press(screen.getByTestId("ingest-key-copy"));
     expect(copyText).toHaveBeenLastCalledWith("secret", { secret: true });
@@ -295,13 +299,19 @@ describe("the control room", () => {
     const coming = clone(live.StreamSchema, STREAM);
     coming.studio = create(live.StreamStudioInfoSchema, { encoderConnected: true });
     coming.playback = create(live.PlaybackSchema, { hlsUrl: "https://media.example/abc.m3u8" });
-    signIn(account("a", coming), "session-a");
+    const a = account("a", coming);
+    signIn(a, "session-a");
     await show(<ControlRoomScreen streamId="abc" />);
     expect(await screen.findByTestId("control-monitor")).toBeOnTheScreen();
     expect(await screen.findByTestId("control-health")).toBeOnTheScreen();
     expect(screen.getByTestId("control-go-live")).toBeOnTheScreen();
     expect(screen.queryByTestId("broadcast-panel")).toBeNull();
     expect(useBroadcast.getState().phase).toBe("idle");
+    // The encoder has its key already: it is not read until the streamer asks for it.
+    expect(a.calls).toEqual([]);
+    await fireEvent.press(screen.getByTestId("ingest-open"));
+    expect(await screen.findByTestId("ingest-panel")).toBeOnTheScreen();
+    expect(a.calls).toEqual(["a:ingest"]);
   });
 
   it("ends the stream as the account that pressed it, once confirmed", async () => {

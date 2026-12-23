@@ -563,6 +563,7 @@ export default {
     keepOpenPhone: "Keep this app open. Switching to another app can stop sending.",
   },
   ingest: {
+    open: "Show the server and key",
     lead: "In OBS, open Settings → Stream → Custom and paste the server and the stream key.",
     rtmp: "RTMP (OBS and friends)",
     rtmpServer: "Server",

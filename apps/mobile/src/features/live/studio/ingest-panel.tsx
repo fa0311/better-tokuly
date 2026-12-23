@@ -8,6 +8,7 @@ import { Button } from "#/components/button";
 import { ErrorNote, LoadFailed, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useTheme } from "#/lib/theme";
+import { useHiddenFromCapture } from "#/platform/capture";
 import { streamClient } from "../data";
 import { CopyField, SecretField } from "./secret-field";
 import { useWrite } from "./write";
@@ -16,12 +17,14 @@ import { useWrite } from "./write";
  * What OBS (or any encoder) needs to send this stream: the RTMP server and key, and the SRT and
  * WHIP addresses, as on the web. Whatever contains the key is masked until the owner asks to see
  * it; the key can be replaced, which cuts off whatever sends with the old one. The secrets are in
- * memory only, and only while this is mounted: its screen takes it down when it is left.
+ * memory only, and only while this is mounted: its screen takes it down when it is left. Meanwhile
+ * the screen stays out of screenshots, recordings and the app switcher.
  */
 export function IngestPanel({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  useHiddenFromCapture();
   const query = useQuery(liveQueries.ingest(streamClient, streamId));
   const rotate = useWrite(
     `live-key-${streamId}`,

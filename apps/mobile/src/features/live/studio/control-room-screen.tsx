@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import {
   ChartNoAxesColumn,
   ExternalLink,
+  KeyRound,
   Pencil,
   Swords,
   Wifi,
@@ -160,6 +161,8 @@ function BroadcastColumn({
   const [method, setMethod] = useState<Method>(
     stream.studio?.encoderConnected ? "encoder" : "phone",
   );
+  // The key is asked for by choosing the encoder. Where the room chose it, the encoder has its key.
+  const [keyAsked, setKeyAsked] = useState(false);
   const sending = phase === "publishing" || phase === "connecting";
   const over = summary?.status === StreamStatus.ENDED;
   // A stream that is over takes no picture: the camera and the microphone go back.
@@ -394,11 +397,21 @@ function BroadcastColumn({
                 }
                 // The camera is the phone's way alone.
                 if (next === "encoder") void closeBroadcast();
+                setKeyAsked(next === "encoder");
                 setMethod(next);
               }}
             />
             {method === "phone" ? (
               <BroadcastPanel streamId={streamId} />
+            ) : !keyAsked ? (
+              <Button
+                testID="ingest-open"
+                variant="secondary"
+                icon={<KeyRound size={16} color={colors.ink} />}
+                onPress={() => setKeyAsked(true)}
+              >
+                {t("ingest.open")}
+              </Button>
             ) : (
               // The key is held only while it can be seen: not under another pane or screen.
               inFront && <IngestPanel streamId={streamId} />

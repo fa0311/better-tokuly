@@ -1,7 +1,7 @@
 import { clone } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, live } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -196,7 +196,8 @@ describe("WatchLiveScreen", () => {
     expect(screen.getByTestId("viewer-restrict-yui")).toBeOnTheScreen();
     stream.viewer = create(live.StreamViewerStateSchema, { canChat: true });
     if (stream.summary) await push({ case: "streamUpdated", value: stream.summary });
-    expect(screen.queryByTestId("viewers-total")).toBeNull();
+    // The page is read again first.
+    await waitFor(() => expect(screen.queryByTestId("viewers-total")).toBeNull());
   });
 
   it("plays the stream and keeps its chat live, without the lines of people the viewer blocked", async () => {
