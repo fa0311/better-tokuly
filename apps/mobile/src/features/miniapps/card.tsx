@@ -1,6 +1,5 @@
-import { chat } from "@tokuly/api";
-import { chatSentences, tokenize } from "@tokuly/core/chat";
-import type { NamedLink } from "@tokuly/core/link-cards";
+import type { chat } from "@tokuly/api";
+import { tokenize } from "@tokuly/core/chat";
 import { type MiniAppLink, miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
 import { Sparkles } from "lucide-react-native";
@@ -8,7 +7,6 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { WEB_URL } from "#/lib/config";
-import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { useMiniApp } from "./api";
 import { AppIcon } from "./parts";
@@ -21,25 +19,6 @@ export function miniAppLinkOf(href: string): MiniAppLink | undefined {
 /** The mini app a message is nothing but the link of: its card stands for the whole message. */
 export function miniAppAlone(text: string): MiniAppLink | undefined {
   return miniAppLinkAlone(text, WEB_URL);
-}
-
-/**
- * The mini app a message is nothing but the link of, as a chat list's preview
- * names it (`previewText`): its name, "" while it loads. Nothing for any
- * other message, and for a link whose app cannot be opened (the bubble shows
- * the address then, and so does the list).
- */
-export function useLinkedMiniApp(message: chat.Message | undefined): NamedLink | undefined {
-  const link =
-    message?.kind === chat.MessageKind.TEXT && !message.deleted
-      ? miniAppAlone(message.text)
-      : undefined;
-  const query = useMiniApp(link?.appId ?? "");
-  if (!link) return undefined;
-  const miniApp = query.data?.miniApp;
-  const named = (name: string) => chatSentences(i18n).miniAppLink(message?.text.trim() ?? "", name);
-  if (miniApp) return named(miniApp.name);
-  return query.isPending ? named("") : undefined;
 }
 
 /** Opens a mini app; with the conversation it was opened from, it can share a card back. */
@@ -58,14 +37,33 @@ export function openMiniApp(link: MiniAppLink, conversationId?: string): void {
  * The card under a message that links to a mini app: its icon and name and
  * a button that opens it with this conversation. Nothing while it loads, or
  * when it cannot be opened (not approved, taken down): the link stays.
+ * `otherwise` for a message that links to none.
  */
-export function MessageMiniAppCard({ message, mine }: { message: chat.Message; mine: boolean }) {
+export function MessageMiniAppCard({
+  message,
+  mine,
+  onLongPress,
+  otherwise = null,
+}: {
+  message: chat.Message;
+  mine: boolean;
+  /** The message's menu. */
+  onLongPress?(): void;
+  otherwise?: ReactNode;
+}) {
   const link = tokenize(message.text, [], false)
     .flatMap((token) => (token.type === "link" ? [token.href] : []))
     .map(miniAppLinkOf)
     .find((found) => found !== undefined);
-  if (!link) return null;
-  return <MiniAppCard link={link} conversationId={message.conversationId} mine={mine} />;
+  if (!link) return otherwise;
+  return (
+    <MiniAppCard
+      link={link}
+      conversationId={message.conversationId}
+      mine={mine}
+      onLongPress={onLongPress}
+    />
+  );
 }
 
 /**
@@ -77,11 +75,14 @@ export function MiniAppCard({
   link,
   conversationId,
   mine,
+  onLongPress,
   fallback = null,
 }: {
   link: MiniAppLink;
   conversationId: string;
   mine: boolean;
+  /** The menu of the message it stands in. */
+  onLongPress?(): void;
   fallback?: ReactNode;
 }) {
   const { t } = useTranslation("mobile");
@@ -93,6 +94,8 @@ export function MiniAppCard({
       testID="mini-app-card"
       accessibilityRole="button"
       accessibilityLabel={`${miniApp.name} ${t("miniApps.card.open")}`}
+      onLongPress={onLongPress}
+      delayLongPress={300}
       onPress={() => openMiniApp(link, conversationId)}
       className={`mt-1 w-64 gap-2.5 rounded-2xl border-2 p-2.5 ${
         mine ? "border-on-brand/30 bg-on-brand/10" : "border-line bg-bg"

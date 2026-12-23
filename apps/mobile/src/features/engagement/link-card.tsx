@@ -11,7 +11,7 @@ import { Image } from "expo-image";
 import { ChevronRight } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { openPath } from "#/features/history/open";
 import { mediaUrl, SERVER_URL } from "#/lib/config";
@@ -39,11 +39,29 @@ export interface LinkCardProps {
   url: string;
   /** Shown when the link names no thing, and while that is not known yet (the preview of any link). */
   fallback?: ReactNode;
+  /** Shown while the link is being read, instead of `fallback` (`LinkCardPending`: the card's room). */
+  pending?: ReactNode;
   /** Opens the page (default: the app's screen for it, else the web one). */
   onOpen?(url: string): void;
+  /** Where the text around it has a menu under a long press (a message): the card has it too. */
+  onLongPress?(): void;
 }
 
 const FRAME = "w-80 max-w-full flex-row items-center gap-3 rounded-2xl border-2 bg-surface p-3";
+
+/** Every card has one height, so what is under it does not move when it arrives; large text gets more. */
+const useCardHeight = () => Math.max(112, 84 * useWindowDimensions().fontScale + 28);
+
+/** The room of a card whose link is being read, as large as every card. */
+export function LinkCardPending() {
+  return (
+    <View
+      testID="link-card-pending"
+      style={{ height: useCardHeight() }}
+      className="w-80 max-w-full rounded-2xl bg-surface-2"
+    />
+  );
+}
 
 /**
  * The card of a link to one of this server's own things (a note, a video, a
@@ -55,17 +73,26 @@ const FRAME = "w-80 max-w-full flex-row items-center gap-3 rounded-2xl border-2 
  *
  *   <LinkCard url="https://…/notes/…" fallback={<Preview />} />
  */
-export function LinkCard({ url, fallback = null, onOpen }: LinkCardProps) {
+export function LinkCard({
+  url,
+  fallback = null,
+  pending = fallback,
+  onOpen,
+  onLongPress,
+}: LinkCardProps) {
   const { t } = useTranslation("engagement");
   const { colors } = useTheme();
+  const height = useCardHeight();
   const card = useLinkCard(url);
   const [failed, setFailed] = useState<string>();
-  if (!card || card.status === "plain") return fallback;
+  if (!card) return pending;
+  if (card.status === "plain") return fallback;
 
   if (card.status === "unavailable") {
     return (
       <View
         testID="link-card-unavailable"
+        style={{ height }}
         className={`${FRAME} border-dashed border-line`}
         accessible
       >
@@ -86,8 +113,11 @@ export function LinkCard({ url, fallback = null, onOpen }: LinkCardProps) {
   return (
     <Pressable
       testID="link-card"
+      style={{ height }}
       accessibilityRole="link"
       accessibilityLabel={t("link.open", { title: person ? kind : `${kind} ${title}` })}
+      onLongPress={onLongPress}
+      delayLongPress={300}
       onPress={() => (onOpen ? onOpen(url) : openPath(ownLinkPath(url)))}
       className={`${FRAME} border-line active:bg-surface-2`}
     >
@@ -165,9 +195,14 @@ export function TextLinkCard({
   text,
   ...card
 }: { text: string } & Omit<LinkCardProps, "url">): ReactNode {
-  // Most texts hold no address of this server: those cost one string search.
-  const url = text.includes(HOST) ? firstOwnLink(text, SERVER_URL) : undefined;
+  const url = ownLinkIn(text);
   return url ? <LinkCard url={url} {...card} /> : (card.fallback ?? null);
 }
 
 const HOST = SERVER_URL.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+
+/** The first link in `text` to one of this server's own addresses. */
+export function ownLinkIn(text: string): string | undefined {
+  // Most texts hold no address of this server: those cost one string search.
+  return text.includes(HOST) ? firstOwnLink(text, SERVER_URL) : undefined;
+}

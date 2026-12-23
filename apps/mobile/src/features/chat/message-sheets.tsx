@@ -1,35 +1,24 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { chat, type common, maxItems, toMillis } from "@tokuly/api";
-import {
-  canWrite,
-  chatKeys,
-  isGroup,
-  matchesQuery,
-  peerOf,
-  putConversation,
-  storeCreated,
-} from "@tokuly/core/chat";
+import { chat, maxItems, toMillis } from "@tokuly/api";
+import { chatKeys, putConversation, storeCreated } from "@tokuly/core/chat";
 import { randomUUID } from "expo-crypto";
-import { Check, CornerUpRight } from "lucide-react-native";
+import { CornerUpRight } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { useFriends } from "#/features/friends/data";
 import { asAccount } from "#/features/session/as-account";
-import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { ConversationAvatar } from "./conversation-row";
-import { messageClient, useConversationList } from "./data";
-import { dateTime, titleOf } from "./text";
+import { messageClient } from "./data";
+import { openTargets, type Target, TargetPicker } from "./target-picker";
+import { dateTime } from "./text";
 
 /** How much of the window's height a sheet with a list takes. */
 const SHEET_HEIGHT = 0.6;
@@ -184,13 +173,6 @@ export function ReceiptsSheet({
 /** A forward reaches at most this many conversations. */
 const MAX_TARGETS = maxItems(chat.ForwardMessagesRequestSchema, "conversationIds") ?? 10;
 
-/** Somewhere a message can be sent: a conversation, or a friend there is no conversation with yet. */
-interface Target {
-  key: string;
-  conversation?: chat.Conversation;
-  friend?: common.UserSummary;
-}
-
 /**
  * 転送: copies a message into the conversations picked here: the viewer's
  * conversations they may write in, then the friends they have not talked to
@@ -208,44 +190,13 @@ export function ForwardSheet({
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
   const queryClient = useQueryClient();
-  const myId = useMe()?.user?.id ?? "";
   const open = message !== null;
-  const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Target[]>([]);
   const [sending, setSending] = useState(false);
-  const list = useConversationList("inbox", { enabled: open });
-  const friends = useFriends(query.trim().replace(/^@/, ""));
   useEffect(() => {
     if (open) return;
     setPicked([]);
-    setQuery("");
   }, [open]);
-
-  const conversations = (list.data?.pages.flatMap((page) => page.conversations) ?? []).filter(
-    (conversation) => canWrite(conversation) && matchesQuery(conversation, myId, query),
-  );
-  const talkedTo = new Set(
-    conversations.flatMap((conversation) =>
-      isGroup(conversation) ? [] : [peerOf(conversation, myId)?.id],
-    ),
-  );
-  const others = (friends.data?.friends ?? []).flatMap((friend) =>
-    friend.user && !talkedTo.has(friend.user.id) ? [friend.user] : [],
-  );
-  const targets: Target[] = [
-    ...conversations.map((conversation) => ({ key: conversation.id, conversation })),
-    ...others.map((friend) => ({ key: `user:${friend.id}`, friend })),
-  ];
-  const isPicked = (target: Target) => picked.some((chosen) => chosen.key === target.key);
-  const full = picked.length >= MAX_TARGETS;
-  const toggle = (target: Target) =>
-    setPicked((held) =>
-      held.some((chosen) => chosen.key === target.key)
-        ? held.filter((chosen) => chosen.key !== target.key)
-        : held.length < MAX_TARGETS
-          ? [...held, target]
-          : held,
-    );
 
   const forward = async () => {
     if (!message) return;
@@ -254,19 +205,7 @@ export function ForwardSheet({
       // As the account that picked: the conversations opened and the copies are its own, and an
       // answer that comes after another account took over is not shown to that one.
       const sent = await asAccount(async (account) => {
-        const conversationIds: string[] = [];
-        const opened: chat.Conversation[] = [];
-        for (const target of picked) {
-          if (target.conversation) conversationIds.push(target.conversation.id);
-          else if (target.friend) {
-            const { conversation } = await account.api
-              .service(chat.ConversationService)
-              .openDirect({ userId: target.friend.id });
-            if (!conversation) continue;
-            opened.push(conversation);
-            conversationIds.push(conversation.id);
-          }
-        }
+        const { conversationIds, opened } = await openTargets(account, picked);
         const { messages } = await account.api.service(chat.MessageService).forwardMessages({
           messageIds: [message.id],
           conversationIds,
@@ -286,16 +225,6 @@ export function ForwardSheet({
     }
   };
 
-  const mark = (chosen: boolean) => (
-    <View
-      className={`size-6 items-center justify-center rounded-full border-2 ${
-        chosen ? "border-ink bg-lime" : "border-line"
-      }`}
-    >
-      {chosen && <Check size={16} strokeWidth={3} color="#17122b" />}
-    </View>
-  );
-
   return (
     <Sheet visible={open} onClose={onClose} dismissible={!sending} testID="forward-sheet">
       <View className="-mx-2" style={{ height: height * 0.75 }}>
@@ -303,92 +232,7 @@ export function ForwardSheet({
         <Text className="px-5 pb-2 text-sm text-ink-soft">
           {t("forward.lead", { count: MAX_TARGETS })}
         </Text>
-        <View className="px-4 pb-2">
-          <TextField
-            passing
-            testID="forward-search"
-            label={t("share.search")}
-            value={query}
-            onChangeText={setQuery}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-        </View>
-        {list.isPending ? (
-          <Spinner />
-        ) : list.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={list.error}
-            namespace="chat"
-            retry={() => void list.refetch()}
-          />
-        ) : targets.length === 0 ? (
-          <EmptyState emoji="🫥" title={t("share.empty")} />
-        ) : (
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            className="flex-1"
-            onScroll={({ nativeEvent }) => {
-              const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-              const nearEnd = contentOffset.y + layoutMeasurement.height > contentSize.height - 200;
-              // More conversations are read as the list ends; a search looks through what is read.
-              if (nearEnd && list.hasNextPage && !list.isFetchingNextPage)
-                void list.fetchNextPage();
-            }}
-            scrollEventThrottle={100}
-          >
-            {targets
-              .filter((target) => target.conversation)
-              .map((target) => {
-                const conversation = target.conversation as chat.Conversation;
-                const chosen = isPicked(target);
-                return (
-                  <Pressable
-                    key={target.key}
-                    testID={`forward-to-${conversation.id}`}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: chosen, disabled: !chosen && full }}
-                    disabled={!chosen && full}
-                    onPress={() => toggle(target)}
-                    className={`flex-row items-center gap-3 px-5 py-2 ${
-                      !chosen && full ? "opacity-50" : ""
-                    }`}
-                  >
-                    <ConversationAvatar conversation={conversation} myId={myId} />
-                    <Text numberOfLines={1} className="flex-1 text-base font-bold text-ink">
-                      {titleOf(conversation, myId)}
-                    </Text>
-                    {mark(chosen)}
-                  </Pressable>
-                );
-              })}
-            {others.length > 0 && (
-              <Text className="px-5 pt-3 pb-1 text-xs font-black text-ink-soft">
-                {t("share.friends")}
-              </Text>
-            )}
-            {targets
-              .filter((target) => target.friend)
-              .map((target) => {
-                const chosen = isPicked(target);
-                return (
-                  <UserRow
-                    key={target.key}
-                    testID={`forward-to-friend-${target.friend?.handle}`}
-                    user={target.friend}
-                    choice="checkbox"
-                    selected={chosen}
-                    disabled={!chosen && full}
-                    onPress={() => toggle(target)}
-                  >
-                    {mark(chosen)}
-                  </UserRow>
-                );
-              })}
-            {list.isFetchingNextPage && <Spinner />}
-          </ScrollView>
-        )}
+        <TargetPicker testID="forward" selected={picked} onChange={setPicked} limit={MAX_TARGETS} />
         <View className="px-4 pt-2">
           <Button
             block
