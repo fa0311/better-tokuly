@@ -573,7 +573,7 @@ pub async fn serve_api(core: Core, domains: Domains, api: ApiConfig) -> anyhow::
 
 #[cfg(test)]
 mod tests {
-    use clap::Parser;
+    use clap::{CommandFactory as _, FromArgMatches as _, Parser};
     use tokuly_media::link_preview::image_proxy::{Kind, proxy_url};
     use tokuly_proto::{
         geo::{LocationSample, ReportLocationsRequest, ReportLocationsResponse},
@@ -782,7 +782,9 @@ mod tests {
         let app = TestApp::start(MIGRATIONS, |_, _, router| router).await;
         let core = app.core.clone();
         let missing = std::env::temp_dir().join(format!("tokuly-no-models-{}", uuid::Uuid::now_v7()));
-        let mut cfg = Settings::parse_from(["tokuly"]).domains;
+        // Whatever the shell sets (`tools/dev/infra.sh env`) is not a default.
+        let command = Settings::command().mut_args(|arg| arg.env(clap::builder::Resettable::Reset));
+        let mut cfg = Settings::from_arg_matches(&command.get_matches_from(["tokuly"])).unwrap().domains;
         assert_ne!(cfg.media.cutout_device, tokuly_media::config::CutoutDevice::Off, "on by default");
         cfg.media.cutout_onnxruntime = missing.join("libonnxruntime.so");
         cfg.media.cutout_models = missing.join("cutout");
