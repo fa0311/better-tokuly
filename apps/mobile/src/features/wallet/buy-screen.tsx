@@ -57,11 +57,16 @@ export function BuyScreen() {
       {packages.isPending ? (
         <Spinner />
       ) : packages.isLoadingError ? (
-        <LoadFailed
-          error={packages.error}
-          namespace="wallet"
-          retry={() => void packages.refetch()}
-        />
+        <>
+          <LoadFailed
+            error={packages.error}
+            namespace="wallet"
+            retry={() => void packages.refetch()}
+          />
+          <Button variant="secondary" onPress={() => void packages.refetch()}>
+            {t("common:actions.retry")}
+          </Button>
+        </>
       ) : providers.length === 0 ? (
         <EmptyState emoji="🏪" title={t("shop.closed")} body={t("shop.closedBody")} />
       ) : (

@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { EmptyState, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { usePurchaseActions } from "./actions";
 import { usePurchase } from "./data";
@@ -26,8 +26,7 @@ import {
  */
 export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proof?: string }) {
   const { t, i18n } = useTranslation("wallet");
-  const query = usePurchase(purchaseId);
-  const purchase = query.data;
+  const { data: purchase, isPending } = usePurchase(purchaseId);
   const { confirm } = usePurchaseActions(
     purchaseId,
     () => {},
@@ -55,8 +54,8 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
     value?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }) ?? "";
   return (
     <Page testID="wallet-purchase-screen">
-      {notRead(query) ? (
-        <NotRead query={query} />
+      {isPending ? (
+        <Spinner />
       ) : !purchase ? (
         <EmptyState
           emoji="🧾"

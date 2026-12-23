@@ -8,7 +8,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserHandle, UserName } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -24,8 +24,8 @@ export function BlockedUsersScreen() {
   return (
     <View className="flex-1 bg-bg" testID="blocked-users-screen">
       <Text className="px-4 pt-3 pb-1 text-sm text-ink-soft">{t("privacy.blocked.lead")}</Text>
-      {notRead(query) ? (
-        <NotRead query={query} />
+      {query.isPending ? (
+        <Spinner />
       ) : (
         <FlashList
           data={users}
