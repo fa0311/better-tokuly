@@ -118,6 +118,9 @@ async fn a_misskey_pack_becomes_emoji_entry_by_entry() {
     assert!(done.import.completed_at.is_set() && done.import.error.is_empty());
     assert_eq!((done.import.imported_count, done.import.skipped_count, done.import.failed_count), (2, 2, 6));
     assert_eq!(ctx.holders(&archive).await, 0, "the archive is let go");
+    // Nor does running it again after the end.
+    run_import(&ctx, &queued.id).await;
+    assert_eq!(get_import(&ctx, &moderator, &queued.id).await.import, done.import);
 
     let imported = entry(&done, &cat);
     assert_eq!(imported.status, ImportEntryStatus::IMPORT_ENTRY_STATUS_IMPORTED);
@@ -418,6 +421,9 @@ async fn the_catalogue_is_exported_as_a_pack_that_can_be_imported_again() {
     assert_eq!(ready.status, ExportStatus::EXPORT_STATUS_READY);
     assert_eq!(ready.emoji_count, 3);
     assert!(ready.size_bytes > 0 && ready.completed_at.is_set() && ready.expires_at.is_set() && ready.error.is_empty());
+    // Running the job again writes nothing.
+    ctx.emoji.run_export(queued.id.parse().unwrap()).await.unwrap();
+    assert_eq!(get_export(&ctx, &moderator, &queued.id).await.completed_at, ready.completed_at);
     let (key, bytes) = exported_archive(&ctx, &queued.id).await;
     assert_eq!(bytes.len() as i64, ready.size_bytes);
     assert!(ready.download_url.contains(&key), "the link leads to the archive: {}", ready.download_url);

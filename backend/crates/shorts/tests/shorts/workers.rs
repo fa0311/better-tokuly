@@ -589,6 +589,9 @@ async fn the_search_index_can_be_rebuilt() {
     ctx.shorts.reindex(ReindexJob { kind: "short".into(), after: None }).await.unwrap();
     assert_eq!(documents("short", public.id.clone()).await, before + 1);
     assert_eq!(documents("short", private.id.clone()).await, 0, "only public shorts are documents");
+    // Running the job again writes the same document again.
+    ctx.shorts.reindex(ReindexJob { kind: "short".into(), after: None }).await.unwrap();
+    assert_eq!(documents("short", public.id.clone()).await, before + 2);
     let doc = ctx
         .app
         .events("search.changed")
