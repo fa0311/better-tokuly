@@ -1190,6 +1190,30 @@ test("map stories: the tray plays a friend's reel and remembers it was seen", as
   await expect.poll(unseen).toBe(0);
 });
 
+test("a check-in on the map has no page of its own: a tap plays the friend's reel", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  await rpc(
+    request,
+    "tokuly.geo.v1.PlaceService/CheckIn",
+    { position: { lat: HERE.lat + 0.002, lng: HERE.lng - 0.002 }, message: "タピオカなう" },
+    aoi,
+  );
+  await page.waitForTimeout(1_100);
+  await report(request, aoi, sample(HERE.lat + 0.0011, HERE.lng + 0.001));
+  await openMap(page);
+  await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "other", { timeout: 20_000 });
+  const panel = page.getByTestId("story-panel");
+  await expect(async () => {
+    // The camera may still be on its way to the own pin.
+    await tapHappening(page, aoi);
+    await expect(panel.getByTestId("story-item")).toContainText("チェックイン", { timeout: 1_500 });
+  }).toPass({ timeout: 20_000 });
+});
+
 test("the own pin sits in the middle of the part of the map nothing covers", async ({
   page,
   me: _me,

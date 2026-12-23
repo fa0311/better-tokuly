@@ -55,6 +55,12 @@ describe("activity", () => {
     ).toEqual(["カフェなう", "posted a note", ""]);
   });
 
+  it("has no page of its own when its path is the map itself", () => {
+    const visit = entry("geo.visit", { path: "/map", location: { lat: 1, lng: 2 } as never });
+    const reels = [create(feed.MapStoryReelSchema, { user: aoi, items: [{ activity: visit }] })];
+    expect(mapStoryHappenings(reels)).toMatchObject([{ kind: "other", path: "" }]);
+  });
+
   it("told by the map stories too, counts once", () => {
     const located = entry("note.posted", { location: { lat: 1, lng: 2 } as never });
     const reels = [create(feed.MapStoryReelSchema, { user: aoi, items: [{ activity: located }] })];

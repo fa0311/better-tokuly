@@ -64,7 +64,8 @@ function fromEntry(entry: feed.Activity, kind: HappeningKind): Happening {
     user: entry.actor,
     at: entry.location ? { lat: entry.location.lat, lng: entry.location.lng } : "pin",
     startedAt: toMillis(entry.occurredAt),
-    path: entry.path,
+    // A check-in's page is this very map: it has none of its own.
+    path: entry.path === "/map" ? "" : entry.path,
     emoji: kindEmoji(entry.kind),
     picture: entry.imageUrl || undefined,
     title: saidIn(entry) ?? entry.summary,
