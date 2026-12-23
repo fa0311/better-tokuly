@@ -215,7 +215,7 @@ function PersonActions({
   entries,
   title,
 }: {
-  /** Calls run on this server, and the conversation takes one from the viewer. */
+  /** Calls run on this server, and the viewer takes part in those of the conversation. */
   hasCalls: boolean;
   user: common.UserSummary;
   entries: MenuAction[];
@@ -234,7 +234,11 @@ function PersonActions({
       name: friend?.nickname || undefined,
       // Until the friends are read the buttons of one keep their room, unseen.
       relationship: friend || !known ? identity.Relationship.FRIENDS : identity.Relationship.NONE,
-      calls: hasCalls,
+      // Who takes no calls from the viewer still has theirs joined.
+      reach: {
+        messages: Boolean(conversation.viewer?.reach?.messages),
+        calls: hasCalls && Boolean(conversation.activeCallId || conversation.viewer?.reach?.calls),
+      },
     },
     "chatHeader",
     {

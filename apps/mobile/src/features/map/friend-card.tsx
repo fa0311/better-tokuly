@@ -94,7 +94,7 @@ function FriendActions({ friend, user }: { friend: social.Friend; user: common.U
   const { t } = useTranslation("map");
   const name = friendName(friend);
   const { offers, runs, sheets } = useFriendActions(
-    { user, name, relationship: identity.Relationship.FRIENDS },
+    { user, name, relationship: identity.Relationship.FRIENDS, reach: friend.reach },
     "mapCard",
   );
   return (

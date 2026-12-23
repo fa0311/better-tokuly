@@ -248,6 +248,8 @@ message Friend {
   bool online = 8;
   // When the friend was last online; unset when unknown or not shared.
   google.protobuf.Timestamp last_seen_at = 9;
+  // Whether the caller may message and call this person.
+  tokuly.common.v1.PersonReach reach = 10;
 }
 
 message ListFriendsRequest {

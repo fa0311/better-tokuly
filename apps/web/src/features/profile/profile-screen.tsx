@@ -101,7 +101,7 @@ function PersonProfile({
   }, [userId, isSelf, guest]);
 
   const { offers, runs, dialogs } = useFriendActions(
-    { user, relationship: profile.relationship },
+    { user, relationship: profile.relationship, reach: profile.reach },
     "profile",
   );
   const [first, ...rest] = offers.front;

@@ -66,10 +66,14 @@ const FOLLOW_CARD = {
   },
 };
 
-function profileOf(relationship: identity.Relationship) {
+function profileOf(
+  relationship: identity.Relationship,
+  reach: { messages: boolean; calls: boolean } | undefined = undefined,
+) {
   return create(identity.ProfileSchema, {
     user: { id: "u2", handle: "hana", displayName: "はな" },
     relationship,
+    reach,
     bio: "ねこがすき",
     stats: { friendCount: 7, introCount: 2, profileViewCount: 12n, bumpCount: 5 },
     cards: [FOLLOW_CARD],
@@ -222,7 +226,7 @@ describe("the one profile layout", () => {
   });
 
   it("makes メッセージ a friend's main action, and asks before removing them", async () => {
-    const sent = serve(profileOf(identity.Relationship.FRIENDS));
+    const sent = serve(profileOf(identity.Relationship.FRIENDS, { messages: true, calls: true }));
     await show(<ProfileScreen handle="hana" />);
     expect(await screen.findByTestId("main-message")).toHaveTextContent("メッセージ");
     expect(screen.queryByTestId("friend-button")).toBeNull();
@@ -244,6 +248,14 @@ describe("the one profile layout", () => {
     await fireEvent.press(screen.getByTestId("sheet-remove"));
     await answerNextConfirm(true);
     await waitFor(() => expect(sent.map((each) => each.name)).toEqual(["removeFriend"]));
+  });
+
+  it("offers a stranger's messages beside ともだちになる where they take them", async () => {
+    serve(profileOf(identity.Relationship.NONE, { messages: true, calls: false }));
+    await show(<ProfileScreen handle="hana" />);
+    expect(await screen.findByTestId("friend-button")).toBeOnTheScreen();
+    expect(screen.getByLabelText("メッセージ")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("音声通話")).toBeNull();
   });
 
   it("does not tell the next account about a request answered after a switch", async () => {

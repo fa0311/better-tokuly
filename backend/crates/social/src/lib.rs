@@ -55,6 +55,7 @@ mod presence;
 mod profile;
 mod ranking;
 pub mod reach;
+pub mod reachable;
 mod requests;
 mod signals;
 pub mod suggestions;
@@ -67,6 +68,8 @@ pub struct SocialInner {
     pub cfg: SocialConfig,
     /// Checks positions claimed for nearby discovery and bumps (see [`claims`]).
     position_check: claims::Slot,
+    /// Who may message and call whom (see [`reachable`]).
+    reach_answers: reachable::Slot,
     /// Where follow suggestions come from (see [`follow_suggestions`]).
     follow_signals: RwLock<Vec<Arc<dyn follow_suggestions::FollowSignal>>>,
 }
@@ -104,6 +107,7 @@ impl Social {
             core: core.clone(),
             cfg,
             position_check: claims::Slot::new(),
+            reach_answers: reachable::Slot::new(),
             follow_signals: RwLock::new(follow_suggestions::built_in()),
         }));
         identity.add_profile_extension(Arc::new(social.clone()));

@@ -7,7 +7,7 @@ use tokuly_core::{events, outbound, prelude::*};
 use tokuly_identity::users;
 use tokuly_media::assets;
 use tokuly_proto::{chat as pb, common::SubjectType, media::AssetPurpose};
-use tokuly_social::graph;
+use tokuly_social::{graph, reach::Facts, reachable::ReachAnswers};
 
 use crate::{
     Chat,
@@ -18,6 +18,7 @@ use crate::{
     invites,
     model::{CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, request, role},
     notices,
+    reach::{self, Talk},
     render::View,
     send::{Draft, Posted},
 };
@@ -149,21 +150,12 @@ impl Chat {
         if other == self.bot_id().await? {
             return self.open_bot_conversation(me).await;
         }
-        let user_not_found = || AppError::not_found("USER_NOT_FOUND", "user not found");
-        users::find_by_id(core, other).await?.filter(|user| user.is_active()).ok_or_else(user_not_found)?;
         if graph::is_blocked_either(core, me, other).await? {
-            return Err(user_not_found());
+            return Err(reach::user_not_found());
         }
-        ensure!(
-            tokuly_social::reach::may(core, Some(me), other, tokuly_social::reach::Action::DirectMessage).await?,
-            denied,
-            "DM_NOT_ALLOWED",
-            "this user does not accept messages from you"
-        );
+        let talk = Talk::first(&Facts::load(core, Some(me), &[other]).await?, other)?;
         core.cache.rate_limit(&format!("chat-open:{me}"), 60, std::time::Duration::from_secs(3600)).await?;
-        // Friends talk right away; anyone else arrives as a message request.
-        let other_state = if graph::are_friends(core, me, other).await? { request::ACCEPTED } else { request::PENDING };
-        let conversation_id = self.create_direct(me, other, other_state, Some(me)).await?;
+        let conversation_id = self.create_direct(me, other, talk.theirs, Some(me)).await?;
         self.access(me, conversation_id).await
     }
 
@@ -508,6 +500,16 @@ impl Chat {
             }
         }
 
+        // Whether the viewer may write to and call the other of each direct conversation.
+        let reach = match viewer {
+            Some((viewer_id, _)) => {
+                let others: Vec<Uuid> =
+                    convs.iter().filter(|conv| conv.is_direct()).filter_map(|conv| conv.other_of(viewer_id)).collect();
+                self.reach_of(viewer_id, &others).await?
+            }
+            None => HashMap::new(),
+        };
+
         // Left out of an AI's view here without ever having been asked: asked here, until they answer.
         let ask_ai_message_use = match viewer {
             Some((viewer_id, members)) if members.values().any(question_open) => {
@@ -523,6 +525,7 @@ impl Chat {
                 .map(|ids| ids.iter().map(|id| users::pick(&summaries, *id)).collect())
                 .unwrap_or_default();
             let viewer_state = viewer.and_then(|(_, members)| members.get(&conv.id)).map(|me| {
+                let other = conv.other_of(me.user_id).filter(|_| conv.is_direct());
                 // While the other side has not accepted, the viewer's
                 // messages are a request with a limited allowance.
                 let requesting =
@@ -549,6 +552,7 @@ impl Chat {
                     ask_ai_message_use: ask_ai_message_use && question_open(me),
                     marked_unread: me.marked_unread,
                     version: me.state_version,
+                    reach: other.map(|id| reach.get(&id).cloned().unwrap_or_default()).into(),
                     ..Default::default()
                 }
             });

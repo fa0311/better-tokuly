@@ -19,7 +19,7 @@ export function FriendRowActions({
   const { t } = useTranslation("common");
   const name = friend.nickname || nameOf({ user });
   const { offers, runs, dialogs } = useFriendActions(
-    { user, name, relationship: identity.Relationship.FRIENDS },
+    { user, name, relationship: identity.Relationship.FRIENDS, reach: friend.reach },
     "row",
   );
   return (

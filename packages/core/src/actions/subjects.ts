@@ -1,4 +1,4 @@
-import { community, geo, identity, type moments, plans, toMillis } from "@tokuly/api";
+import { type common, community, geo, identity, type moments, plans, toMillis } from "@tokuly/api";
 import { shareSurfaces } from "../engagement";
 import { BUMP_RADIUS_M, BUZZ_RADIUS_M, distanceTo, ghostRuleFor, seeEachOther } from "../map";
 import type { ActionId } from "./vocabulary";
@@ -62,13 +62,12 @@ export interface Said {
     /** `identity.Profile.relationship`; an entry of `FriendService/ListFriends` is `FRIENDS`. */
     relationship: identity.Relationship;
     /**
-     * Whether this person takes messages and calls from the viewer, by the reach policy
-     * (`DirectMessage`, `Call`). No response says it yet (#2223), so it is `unknown` and the slot
-     * stays: `OpenDirect` and `StartCall` refuse. A `false` never says why, and neither does a
-     * screen: a setting and an age look the same.
+     * What this person takes from the viewer: `Friend.reach`, `Profile.reach`,
+     * `UserSearchResult.reach` or, in a direct conversation, `ViewerState.reach`. It is what
+     * `OpenDirect` and `StartCall` answer. A `false` never says why, and neither does a screen: a
+     * setting, an age and a block look the same. Without one, nothing is offered.
      */
-    messages: Told;
-    calls: Told;
+    reach: Pick<common.PersonReach, "messages" | "calls"> | undefined;
     /** The viewer is in another call, on this device. */
     inCall?: boolean;
     /** `LocationService/ListFriendLocations`, kept current by `geo` frames. */
@@ -184,13 +183,6 @@ type FriendSaid = Said["friend"];
 
 const friendsOnly = (said: FriendSaid) => when(said.relationship === identity.Relationship.FRIENDS);
 
-const reachable = (said: FriendSaid, told: Told) =>
-  when(
-    told !== false &&
-      said.relationship !== identity.Relationship.SELF &&
-      said.relationship !== identity.Relationship.BLOCKED,
-  );
-
 const notSelf = (said: FriendSaid) => when(said.relationship !== identity.Relationship.SELF);
 
 /** Why what needs the two to see each other cannot be done now, if so; `rule` says what it needs. */
@@ -219,13 +211,13 @@ const near =
 
 const FRIEND: readonly Action<"friend">[] = [
   // `ConversationService/OpenDirect`
-  { id: "message", allowed: (said) => reachable(said, said.messages) },
+  { id: "message", allowed: (said) => when(Boolean(said.reach?.messages)) },
   // `CallService/StartCall`; a call that already runs is joined.
   {
     id: "call",
     allowed: (said) => {
-      const answer = reachable(said, said.calls);
-      return answer === true && said.inCall ? { key: "chat:call.toast.busy" } : answer;
+      if (!said.reach?.calls) return "never";
+      return said.inCall ? { key: "chat:call.toast.busy" } : true;
     },
   },
   {

@@ -26,7 +26,10 @@ use std::{collections::HashMap, ops::Deref, sync::Arc};
 use async_trait::async_trait;
 use parking_lot::RwLock;
 use tokuly_core::prelude::*;
-use tokuly_proto::identity::{Me, Profile, Relationship};
+use tokuly_proto::{
+    common::PersonReach,
+    identity::{Me, Profile, Relationship},
+};
 use webauthn_rs::{Webauthn, WebauthnBuilder};
 
 pub mod access_blocks;
@@ -87,6 +90,12 @@ pub trait ProfileExtension: Send + Sync + 'static {
     /// Relationship and mutual-friend count between `viewer` and each user.
     /// Users missing from the map are treated as unrelated.
     async fn relationships(&self, _viewer: Uuid, _user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, (Relationship, i32)>> {
+        Ok(HashMap::new())
+    }
+
+    /// Whether `viewer` may message and call each user, for the domain that
+    /// knows. Users missing from the map cannot be reached.
+    async fn reach_of(&self, _viewer: Uuid, _user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, PersonReach>> {
         Ok(HashMap::new())
     }
 

@@ -122,10 +122,16 @@ pub(crate) async fn end_friendship(tx: &mut Transaction<'_, Postgres>, a: Uuid, 
 }
 
 impl Social {
-    /// Turns friendship rows into API messages, in the same order.
-    pub(crate) async fn friends_to_proto(&self, rows: Vec<FriendRow>, detail: Detail) -> AppResult<Vec<Friend>> {
+    /// Turns friendship rows into API messages for `viewer`, in the same order.
+    pub(crate) async fn friends_to_proto(
+        &self,
+        viewer: Uuid,
+        rows: Vec<FriendRow>,
+        detail: Detail,
+    ) -> AppResult<Vec<Friend>> {
         let ids: Vec<Uuid> = rows.iter().map(|r| r.friend_id).collect();
         let summaries = tokuly_identity::summaries(&self.core, &ids).await?;
+        let mut reach = self.reach_of(viewer, &ids).await?;
         let presence = if detail == Detail::Own {
             people::presence_of(&self.core, &ids).await
         } else {
@@ -144,6 +150,7 @@ impl Social {
                         row.status_expires_at,
                     )
                     .into(),
+                    reach: reach.remove(&row.friend_id).into(),
                     ..Default::default()
                 };
                 if detail != Detail::Public {
@@ -173,7 +180,7 @@ impl Social {
         .fetch_optional(&self.core.db)
         .await?;
         let row = row.ok_or_else(not_friends)?;
-        let mut friends = self.friends_to_proto(vec![row], Detail::Own).await?;
+        let mut friends = self.friends_to_proto(user_id, vec![row], Detail::Own).await?;
         Ok(friends.remove(0))
     }
 
@@ -292,7 +299,7 @@ impl Social {
         .await?;
 
         let info = page.finish(&mut rows, |r| (r.created_at, r.friend_id));
-        let friends = self.friends_to_proto(rows, if own { Detail::Own } else { Detail::Public }).await?;
+        let friends = self.friends_to_proto(viewer, rows, if own { Detail::Own } else { Detail::Public }).await?;
         Ok((friends, info, total as i32))
     }
 

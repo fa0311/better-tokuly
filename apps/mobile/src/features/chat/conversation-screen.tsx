@@ -348,10 +348,15 @@ function PersonActions({
       name: friend?.nickname || undefined,
       // Until the friends are read the buttons of one keep their room, unseen.
       relationship: friend || !known ? identity.Relationship.FRIENDS : identity.Relationship.NONE,
-      calls:
-        callsEnabled &&
-        canWrite(conversation) &&
-        conversation.viewer?.requestState === chat.RequestState.ACCEPTED,
+      // Who takes no calls from the viewer still has theirs joined.
+      reach: {
+        messages: Boolean(conversation.viewer?.reach?.messages),
+        calls:
+          callsEnabled &&
+          canWrite(conversation) &&
+          conversation.viewer?.requestState === chat.RequestState.ACCEPTED &&
+          Boolean(conversation.activeCallId || conversation.viewer.reach?.calls),
+      },
     },
     "chatHeader",
     {
