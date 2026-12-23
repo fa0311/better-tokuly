@@ -26,7 +26,7 @@
 //! social domain's setting, kept by `Shorts::sync_owner_lock`, of the
 //! lock alone. Every read asks about the rows a viewer reaches only as
 //! anyone would (`Viewer::drop_closed`, `shorts::can_watch_now`). A short
-//! posted from a clip is also held to the clip's source
+//! posted from a clip is also held to whom the clip's source reaches today
 //! ([`crate::ClipDirectory::closed_to`]).
 //!
 //! The same rules exist twice: as functions over [`ShortFacts`] for single

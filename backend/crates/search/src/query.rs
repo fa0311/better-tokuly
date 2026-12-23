@@ -14,9 +14,13 @@
 //! or deleted owners, and content of owners who may not open things to
 //! everyone today (the minors' rule, `tokuly_identity::age::Everyone`; a
 //! place of theirs, from 18 only, `tokuly_social::reach`), and what follows
-//! something of a third person ([`FOLLOWS_A_SOURCE`]) that is not open to
-//! everyone today. The
-//! first is also part of the engine filter (so counts and pages are right);
+//! something of a third person (`SubjectResolver::follows_a_source`: a clip
+//! its stream or video, a short the clip it was posted from) that is not open
+//! to everyone today or is kept from the caller (an age limit), and accounts
+//! the caller may not find. The first and the last two are also part of the
+//! engine filter (so counts and pages are right and tell nobody that something
+//! was left out; what no filter can express is asked about before the search,
+//! [`Search::kept_from`]);
 //! the others normally never match, because the indexer keeps such documents
 //! out, and exist for the moments before the indexer catches up and for a
 //! bot handed to another owner.
@@ -41,12 +45,6 @@ use crate::{
     text::{HIGHLIGHT_END, HIGHLIGHT_START, parse_highlight, plain_segments},
 };
 
-/// Kinds that follow the audience of something that may belong to somebody
-/// other than the document's owner: a clip its stream or video, a short the
-/// clip it was posted from.
-const FOLLOWS_A_SOURCE: &[(&str, SubjectType)] =
-    &[("clip", SubjectType::SUBJECT_TYPE_CLIP), ("short", SubjectType::SUBJECT_TYPE_SHORT)];
-
 /// Kinds that show something of a third person inside: their picture and some
 /// of their `extra` are not in the document, their domain is asked for each
 /// page (`SubjectResolver::shown_now`).
@@ -55,6 +53,9 @@ const SHOWS_A_SOURCE: &[(&str, SubjectType)] = &[("playlist", SubjectType::SUBJE
 /// Document fields returned with a hit (the body comes back as a snippet).
 const RETRIEVE: &[&str] = &["id", "kind", "title", "tags", "owner_id", "image_url", "path", "created_at", "extra"];
 const COUNT_ONLY: &[&str] = &["id"];
+/// How many of a query's matches per kind are asked about before it is counted
+/// ([`Search::kept_from`]).
+const ASKED_ABOUT: usize = 200;
 const HIGHLIGHT_TITLE: &[&str] = &["title"];
 const HIGHLIGHT_TITLE_AND_TEXT: &[&str] = &["title", "text"];
 const CROP_TEXT: &[(&str, Option<usize>)] = &[("text", None)];
@@ -181,6 +182,16 @@ pub(crate) fn owner_filter(hidden: &[Uuid], owner: Option<Uuid>, owner_kinds_onl
     (!parts.is_empty()).then(|| parts.join(" AND "))
 }
 
+/// `filter`, and none of the documents `kept`.
+pub(crate) fn without(filter: Option<String>, kept: &[Uuid]) -> Option<String> {
+    if kept.is_empty() {
+        return filter;
+    }
+    let ids: Vec<String> = kept.iter().map(|id| format!("\"{id}\"")).collect();
+    let kept = format!("id NOT IN [{}]", ids.join(", "));
+    Some(filter.map_or(kept.clone(), |filter| format!("{filter} AND {kept}")))
+}
+
 /// The flag live sets on a clip that is channel content (filterable).
 pub(crate) const CHANNEL_CLIP: &str = "extra.channel_clip";
 
@@ -253,13 +264,78 @@ fn fetch_limit(query: &EngineQuery) -> usize {
     (query.limit + 1).min(MAX_TOTAL_HITS.saturating_sub(query.offset))
 }
 
+/// A match as [`Search::kept_from`] asks for it.
+#[derive(Debug, Deserialize)]
+struct Matched {
+    id: Uuid,
+}
+
 impl Search {
-    /// Asks the engine. Creates the indexes and asks once more when they turn
-    /// out to be missing (a process that started before setup ran).
+    /// Of what `query` matches, what `caller` must not get and no filter can
+    /// say: content its source is kept from them with, and accounts they may
+    /// not find. To be left out of the query ([`without`]), so that neither a
+    /// count nor a short page says that there was something.
+    ///
+    /// The first [`ASKED_ABOUT`] matches of each such kind are asked about, in
+    /// the order of the query. A query with more matches than that is an
+    /// estimate, which tells nothing about any one of them; the hits of every
+    /// page are asked about again ([`Self::present_hits`]).
+    pub(crate) async fn kept_from(&self, caller: Option<Uuid>, query: &EngineQuery) -> AppResult<Vec<Uuid>> {
+        let following = self.core.subjects.following_a_source();
+        let kinds: Vec<(&'static Kind, Index)> = following
+            .iter()
+            .filter_map(|subject_type| kinds::by_subject_type(*subject_type as i32))
+            .chain(kinds::by_name(kinds::USER))
+            .filter(|kind| query.searches(kind) && (query.counts || query.kind.is_none_or(|tab| tab.name == kind.name)))
+            .map(|kind| (kind, self.index(kind)))
+            .collect();
+        if kinds.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut request = self.core.search.multi_search();
+        for (_, index) in &kinds {
+            let mut matches = count_query(index, query);
+            matches.with_limit(ASKED_ABOUT);
+            if let Some(sort) = query.sort {
+                matches.with_sort(sort);
+            }
+            request.with_search_query(matches);
+        }
+        let answer = tokio::time::timeout(REQUEST_TIMEOUT, request.execute::<Matched>())
+            .await
+            .map_err(|_| engine_timeout("searching"))?;
+        let answer = match answer {
+            Ok(answer) => answer,
+            // Nothing is indexed yet: the search itself creates the indexes.
+            Err(error) if is_code(&error, ErrorCode::IndexNotFound) => return Ok(Vec::new()),
+            Err(error) => return Err(engine_error("searching", error)),
+        };
+        let mut matched: HashMap<&str, Vec<Uuid>> = HashMap::new();
+        for ((kind, _), result) in kinds.iter().zip(answer.results) {
+            matched.insert(kind.name, result.hits.into_iter().map(|hit| hit.result.id).collect());
+        }
+        let people = matched.remove(kinds::USER).unwrap_or_default();
+        let findable = self.findable(caller, &people).await?;
+        let mut kept: Vec<Uuid> = self.withheld_by_source(&matched, caller).await?.into_iter().collect();
+        kept.extend(people.into_iter().filter(|id| !findable.contains(id)));
+        Ok(kept)
+    }
+
+    /// The accounts of `people` that `caller` finds: whom the reach policy
+    /// lets them (a minor by minors, and by adults only as a friend of a friend).
+    async fn findable(&self, caller: Option<Uuid>, people: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        tokuly_social::reach::may_many(&self.core, caller, people, tokuly_social::reach::Action::Find).await
+    }
+
+    /// Asks the engine. Sets the indexes up and asks once more when they turn
+    /// out to be missing, or to be from a version that could not filter by
+    /// everything (a process that started before setup ran).
     pub(crate) async fn ask_engine(&self, query: &EngineQuery) -> AppResult<EngineAnswer> {
         match self.ask_engine_once(query).await? {
-            Err(error) if is_code(&error, ErrorCode::IndexNotFound) => {
-                tracing::warn!("search index missing; creating the indexes");
+            Err(error)
+                if is_code(&error, ErrorCode::IndexNotFound) || is_code(&error, ErrorCode::InvalidSearchFilter) =>
+            {
+                tracing::warn!("search indexes missing or outdated; setting them up");
                 self.ensure_indexes().await?;
                 self.ask_engine_once(query).await?.map_err(|e| engine_error("searching", e))
             }
@@ -379,16 +455,18 @@ impl Search {
         let may_open = |kind: &Kind, owner_id: &Uuid| {
             if kind.name == kinds::PLACE { place_openers.contains(owner_id) } else { openers.contains(owner_id) }
         };
-        // An account is found by whom the reach policy lets find it (a
-        // minor's by minors, and by adults only as a friend of a friend).
         let people: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kinds::USER).map(|hit| hit.doc.id).collect();
-        let findable =
-            tokuly_social::reach::may_many(&self.core, caller, &people, tokuly_social::reach::Action::Find).await?;
-        let closed = self.closed_by_source(&hits).await?;
+        let findable = self.findable(caller, &people).await?;
+        let mut by_kind: HashMap<&str, Vec<Uuid>> = HashMap::new();
+        for hit in &hits {
+            by_kind.entry(&hit.doc.kind).or_default().push(hit.doc.id);
+        }
+        let withheld = self.withheld_by_source(&by_kind, caller).await?;
+        drop(by_kind);
         let mut shown = self.shown_by_source(&hits, caller).await?;
         let mut presented = Vec::with_capacity(hits.len());
         for mut hit in hits {
-            if closed.contains(&hit.doc.id) || hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
+            if withheld.contains(&hit.doc.id) || hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
                 continue;
             }
             let Some(kind) = kinds::by_name(&hit.doc.kind) else { continue };
@@ -435,22 +513,28 @@ impl Search {
         Ok(presented)
     }
 
-    /// The hits of [`FOLLOWS_A_SOURCE`] that not everyone may open today. The
-    /// owner of such a hit is whoever cut or posted it; whose content it
-    /// shows, and whether that is open, only its domain can say: asked once
-    /// per kind for the whole page (`SubjectResolver::open_among`).
-    async fn closed_by_source(&self, hits: &[RawHit]) -> AppResult<HashSet<Uuid>> {
-        let mut closed = HashSet::new();
-        for (kind, subject_type) in FOLLOWS_A_SOURCE {
-            let ids: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == *kind).map(|hit| hit.doc.id).collect();
-            // Not registered: this process does not serve that domain.
-            if ids.is_empty() || !self.core.subjects.is_registered(*subject_type) {
-                continue;
-            }
-            let open = self.core.subjects.open_among(*subject_type, &ids).await?;
-            closed.extend(ids.into_iter().filter(|id| !open.contains(id)));
+    /// Of `matched` (IDs by kind), those made from something else that are not shown to `caller`
+    /// today: not everyone may open them, or their source is kept from the
+    /// caller. The owner of such a hit is whoever cut or posted it; whose
+    /// content it shows, and whether that is open, only its domain can say:
+    /// asked once per kind for all of them (`SubjectResolver::open_among`,
+    /// `SubjectResolver::withheld_by_source`). A kind this process does not
+    /// serve has nobody to ask.
+    async fn withheld_by_source(
+        &self,
+        matched: &HashMap<&str, Vec<Uuid>>,
+        caller: Option<Uuid>,
+    ) -> AppResult<HashSet<Uuid>> {
+        let mut withheld = HashSet::new();
+        for subject_type in self.core.subjects.following_a_source() {
+            let Some(kind) = kinds::by_subject_type(subject_type as i32) else { continue };
+            let Some(ids) = matched.get(kind.name).filter(|ids| !ids.is_empty()) else { continue };
+            let open = self.core.subjects.open_among(subject_type, ids).await?;
+            let asked = ids.iter().map(|id| (subject_type as i32, *id));
+            withheld.extend(self.core.subjects.withheld_by_source(asked, caller).await?);
+            withheld.extend(ids.iter().filter(|id| !open.contains(id)));
         }
-        Ok(closed)
+        Ok(withheld)
     }
 
     /// What the hits of [`SHOWS_A_SOURCE`] show of others' content, as the
@@ -501,6 +585,15 @@ mod tests {
         assert_eq!(owner_filter(&[], Some(a), false).unwrap(), "owner_id = \"00000000-0000-0000-0000-000000000001\"");
         let both = owner_filter(&[b], Some(a), false).unwrap();
         assert!(both.starts_with("owner_id = ") && both.contains(" AND owner_id NOT IN ["));
+    }
+
+    #[test]
+    fn what_is_kept_from_the_caller_joins_the_filter() {
+        let a = Uuid::from_u128(1);
+        let kept = "id NOT IN [\"00000000-0000-0000-0000-000000000001\"]";
+        assert_eq!(without(None, &[]), None);
+        assert_eq!(without(None, &[a]).unwrap(), kept);
+        assert_eq!(without(Some("x = 1".into()), &[a]).unwrap(), format!("x = 1 AND {kept}"));
     }
 
     #[test]

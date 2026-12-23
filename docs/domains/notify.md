@@ -1,6 +1,6 @@
 # notify — 通知
 
-Crate `tokuly-notify`, migration `1200_notify.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
+Crate `tokuly-notify`, migration `1200_notify.sql`, `1204_notify_subject_type_index.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
 `PushService`), realtime `NotifyEvent`. Depends on `identity`.
 
 The one place every notification passes through: other domains request one (`notify.requested`), notify stores an
@@ -63,6 +63,12 @@ of `data`, including events folded into it while unread.
 - Audience narrowed (`visible_to` events): withdrawn from everyone but the owner and `visible_to` for entries up to
   `changed_at`; the latest change per ID is remembered, so an older change does nothing and a request or push from
   before it is dropped for everyone it left out.
+- Kept from the recipient by what it was made from (a short from a clip whose source closed or became
+  age-restricted, `Subjects::withheld_by_source`): the entry is in no list, count, event, push or export while that
+  lasts, as if it had never come, and it is there again afterwards. Nothing is removed (`inbox::Withheld`): every read
+  asks, naming such an entry finds nothing, and marking all read or clearing the inbox passes it by. One that arrives
+  meanwhile is stored unseen and pushes nothing, and a push already queued is asked about when it is sent. Whoever
+  was told of a mention can still report the short itself.
 - `system` entries are never withdrawn (the takedown notice refers to the content taken down). Delivered pushes
   cannot be recalled.
 

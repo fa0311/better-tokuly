@@ -128,7 +128,19 @@ impl SubjectResolver for ClipSubjects {
     }
 
     async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-        clips::open_among(&self.core, ids).await
+        clips::open_among(&self.core, &Viewer::anonymous(), ids).await
+    }
+
+    fn follows_a_source(&self) -> bool {
+        true
+    }
+
+    /// The audience of the source. Its age restriction leaves the card, as it
+    /// leaves the video's own: what is withheld is the playback.
+    async fn withheld_by_source(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let open = clips::open_among(&self.core, &viewer, ids).await?;
+        Ok(ids.iter().filter(|id| !open.contains(id)).copied().collect())
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

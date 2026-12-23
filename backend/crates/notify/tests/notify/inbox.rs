@@ -1,8 +1,20 @@
 //! `InboxService`: reading the inbox (list, filters, unread counts).
-use std::time::Duration;
+use std::{
+    collections::HashSet,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
+use tokuly_core::{
+    AppResult,
+    subject::{SubjectInfo, SubjectResolver},
+};
+use tokuly_notify::consumer::{PushDecision, PushSkip, RequestOutcome};
 use tokuly_proto::{
-    common::PageRequest,
+    common::{PageRequest, SubjectType},
     notify::{mark_read_request::Target, *},
 };
 use tokuly_testkit::TestUser;
@@ -201,4 +213,100 @@ async fn bulk_changes_tell_other_devices_to_refetch() {
     )
     .await;
     assert_eq!(big.notifications.len(), 100);
+}
+
+/// Stands in for the shorts domain: while `kept`, every short is kept from one account.
+pub struct KeptFrom {
+    pub user: Uuid,
+    pub kept: AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl SubjectResolver for KeptFrom {
+    async fn resolve(&self, _id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        Ok(None)
+    }
+
+    fn follows_a_source(&self) -> bool {
+        true
+    }
+
+    async fn withheld_by_source(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let kept = self.kept.load(Ordering::Relaxed) && viewer == Some(self.user);
+        Ok(ids.iter().filter(|_| kept).copied().collect())
+    }
+}
+
+/// A short from a clip shows the clip's source: once that is kept from someone,
+/// what they were told about the short is nowhere, as if it had never come, and
+/// it is back when the source opens.
+#[tokio::test]
+async fn an_entry_about_what_is_kept_from_the_recipient_today_is_nowhere() {
+    let ctx = start().await;
+    let (adult, minor) = (ctx.app.user("adult").await, ctx.app.user("minor").await);
+    let shorts = Arc::new(KeptFrom { user: minor.id, kept: AtomicBool::new(false) });
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, shorts.clone());
+    let short = Uuid::now_v7();
+    let about = |user: &TestUser| {
+        notice(user, "shorts.mention", "チャンネル")
+            .subject(SubjectType::SUBJECT_TYPE_SHORT, short)
+            .image("https://media.example/cover.webp")
+    };
+    let mut entries = Vec::new();
+    for user in [&adult, &minor] {
+        ctx.deliver_to_inbox(&notice(user, "notes.mention", "ノート")).await;
+        entries.push(ctx.deliver_to_inbox(&about(user)).await);
+    }
+    let hidden = entries[1].clone();
+    let seen = async |user: &TestUser| {
+        let inbox = ctx.inbox(user).await;
+        let count: GetUnreadCountResponse =
+            ctx.app.call(INBOX_UNREAD, Some(user), &GetUnreadCountRequest::default()).await.unwrap();
+        assert_eq!(count.unread.as_option(), inbox.unread.as_option());
+        let exporters = ctx.app.core.exporters.all();
+        let export =
+            exporters.iter().find(|exporter| exporter.name() == "notify").unwrap().export(user.id).await.unwrap();
+        assert_eq!(export["notifications"].as_array().unwrap().len(), inbox.notifications.len());
+        (titles(&inbox).into_iter().map(str::to_owned).collect::<Vec<_>>(), inbox.unread.total)
+    };
+    let both = (vec!["チャンネル".to_owned(), "ノート".to_owned()], 2);
+    assert_eq!(seen(&minor).await, both);
+
+    shorts.kept.store(true, Ordering::Relaxed);
+    assert_eq!(seen(&minor).await, (vec!["ノート".to_owned()], 1));
+    assert_eq!(seen(&adult).await, both);
+
+    // What names it finds nothing, as for an entry that never was; what acts on
+    // the whole inbox neither touches nor counts it.
+    let mark = async |target: Target| {
+        let request = MarkReadRequest { target: Some(target), ..Default::default() };
+        ctx.app.call::<_, MarkReadResponse>(INBOX_MARK_READ, Some(&minor), &request).await
+    };
+    let ids = |id: &str| Target::from(NotificationIds { ids: vec![id.to_owned()], ..Default::default() });
+    let unknown = Uuid::now_v7().to_string();
+    assert_eq!(mark(ids(&hidden)).await.unwrap(), mark(ids(&unknown)).await.unwrap());
+    let (named, never) = (mark(Target::UpToId(hidden.clone())).await, mark(Target::UpToId(unknown.clone())).await);
+    assert_eq!(named.unwrap_err().reason, never.unwrap_err().reason);
+    let delete = async |id: &str| {
+        let request = DeleteNotificationsRequest { notification_ids: vec![id.to_owned()], ..Default::default() };
+        let done: DeleteNotificationsResponse = ctx.app.call(INBOX_DELETE, Some(&minor), &request).await.unwrap();
+        done
+    };
+    assert_eq!(delete(&hidden).await, delete(&unknown).await);
+    assert_eq!(mark(Target::All(true)).await.unwrap().marked_count, 1);
+    let cleared: ClearNotificationsResponse =
+        ctx.app.call(INBOX_CLEAR, Some(&minor), &ClearNotificationsRequest::default()).await.unwrap();
+    assert_eq!((cleared.deleted_count, cleared.unread.total), (1, 0));
+
+    // One that comes in meanwhile waits unseen as well, and pushes nothing.
+    match ctx.deliver(&about(&minor).collapse("another")).await {
+        RequestOutcome::Handled { notification_id: Some(_), push: PushDecision::Skipped(skip) } => {
+            assert!(matches!(skip, PushSkip::Withheld | PushSkip::NoDevices), "{skip:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(seen(&minor).await, (Vec::new(), 0));
+
+    shorts.kept.store(false, Ordering::Relaxed);
+    assert_eq!(seen(&minor).await, (vec!["チャンネル".to_owned(), "チャンネル".to_owned()], 2));
 }

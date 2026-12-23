@@ -14,8 +14,8 @@
 //! ```
 //!
 //! Every one of those is a read of the same table that decides what the
-//! reader may see when they ask (audience, the author's hidden kinds, blocks
-//! — see [`activity`]). Nothing is fanned out to followers, so a friendship
+//! reader may see when they ask (audience, the author's hidden kinds, blocks,
+//! what an entry's content was made from — see [`activity`]). Nothing is fanned out to followers, so a friendship
 //! that ends or a block needs no clean-up.
 //!
 //! News is independent of activities: RSS/Atom sources are fetched on a

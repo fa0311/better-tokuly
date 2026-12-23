@@ -140,9 +140,8 @@ impl Context {
     }
 
     /// Of `user_ids`, those besides the owner who may be told about `row` as
-    /// it is now: they can open it and play it (what [`shorts::can_watch_now`]
-    /// and the clip's age restriction answer them). Whoever is told about a
-    /// short is asked about here.
+    /// it is now: they can open it (what [`shorts::can_watch_now`] answers
+    /// them). Whoever is told about a short is asked about here.
     pub async fn reached_among(
         &self,
         conn: &mut sqlx::PgConnection,
@@ -161,7 +160,9 @@ impl Context {
     }
 
     fn opens_for(&self, row: &ShortRow, user_id: Uuid) -> bool {
-        if self.clip.only.as_ref().is_some_and(|reached| !reached.contains(&user_id)) {
+        if self.clip.hidden.contains(&user_id)
+            || self.clip.only.as_ref().is_some_and(|reached| !reached.contains(&user_id))
+        {
             return false;
         }
         if row.status != access::PUBLISHED || row.suspended || self.hidden.contains(&user_id) {

@@ -304,6 +304,33 @@ pub async fn served_ids(core: &Core, user_id: Uuid) -> AppResult<HashSet<Uuid>> 
     Ok(members.iter().filter_map(|member| Uuid::parse_str(member).ok()).collect())
 }
 
+/// Whether `viewer` had the short in front of them: they watched it, the
+/// for-you feed returned it to them, or they liked or saved it.
+pub(crate) async fn was_shown(core: &Core, viewer: &Viewer, short_id: Uuid) -> AppResult<bool> {
+    let Some(user_id) = viewer.user_id else { return Ok(false) };
+    let member = short_id.simple().to_string();
+    let (seen, served): (Option<f64>, Option<f64>) = redis::pipe()
+        .cmd("ZSCORE")
+        .arg(seen_key(user_id))
+        .arg(&member)
+        .cmd("ZSCORE")
+        .arg(served_key(user_id))
+        .arg(&member)
+        .query_async(&mut core.cache.conn())
+        .await?;
+    if seen.is_some() || served.is_some() {
+        return Ok(true);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM short_likes WHERE user_id = $1 AND short_id = $2)
+             OR EXISTS (SELECT 1 FROM short_saves WHERE user_id = $1 AND short_id = $2)",
+    )
+    .bind(user_id)
+    .bind(short_id)
+    .fetch_one(&core.db)
+    .await?)
+}
+
 /// Records that the for-you feed returned `ids` to `user_id`. The list is
 /// capped like the seen list and forgets entries after a few hours, so a
 /// short that was prefetched and never watched gets another chance.
@@ -404,11 +431,9 @@ impl Shorts {
             .collect();
         viewer.drop_closed(core, &mut reports, |report| report.short.lock_facts()).await?;
         let clips = self.clip_directory();
-        let closed =
-            hydrate::closed_clips(clips.as_deref(), viewer, reports.iter().map(|report| &report.short)).await?;
-        reports.retain(|report| {
-            viewer.is(report.short.owner_id) || !report.short.clip_played().is_some_and(|clip| closed.contains(&clip))
-        });
+        let withheld =
+            hydrate::withheld_by_clip(clips.as_deref(), viewer, reports.iter().map(|report| &report.short)).await?;
+        reports.retain(|report| !withheld.contains(&report.short.id));
         let (own, reports): (Vec<Report>, Vec<Report>) =
             reports.into_iter().partition(|report| viewer.is(report.short.owner_id));
         if let (Some(user_id), false) = (viewer.user_id, own.is_empty()) {

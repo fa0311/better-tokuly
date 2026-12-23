@@ -5,7 +5,7 @@ use tokuly_proto::notify::{mark_read_request::Target, notify_event::Event as Not
 
 use crate::{
     Notify, categories,
-    inbox::{self, NotificationRow, notification_columns},
+    inbox::{self, NotificationRow, Withheld, not_withheld, notification_columns},
 };
 
 const MAX_PAGE_SIZE: i64 = 100;
@@ -74,6 +74,7 @@ impl InboxService for Notify {
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             // Keyset: the sort position of the last entry of the previous page.
             let after: Option<(Time, Uuid)> = page.decode()?;
+            let withheld = Withheld::of(&self.core, user_id).await?;
             let mut rows: Vec<NotificationRow> = sqlx::query_as(concat!(
                 "SELECT ",
                 notification_columns!(),
@@ -81,8 +82,9 @@ impl InboxService for Notify {
                  WHERE user_id = $1
                    AND ($2::text IS NULL OR category = $2)
                    AND (NOT $3 OR read_at IS NULL)
-                   AND ($4::timestamptz IS NULL OR (occurred_at, id) < ($4, $5))
-                 ORDER BY occurred_at DESC, id DESC
+                   AND ($4::timestamptz IS NULL OR (occurred_at, id) < ($4, $5))",
+                not_withheld!("$7"),
+                "ORDER BY occurred_at DESC, id DESC
                  LIMIT $6"
             ))
             .bind(user_id)
@@ -91,6 +93,7 @@ impl InboxService for Notify {
             .bind(after.map(|(occurred_at, _)| occurred_at))
             .bind(after.map(|(_, id)| id))
             .bind(page.fetch())
+            .bind(withheld.ids())
             .fetch_all(&self.core.db)
             .await?;
             let info = page.finish(&mut rows, |r| (r.occurred_at, r.id));
@@ -98,7 +101,7 @@ impl InboxService for Notify {
             ok(ListNotificationsResponse {
                 notifications: inbox::to_protos(&self.core, &rows, &locale).await?,
                 page: info.into(),
-                unread: inbox::unread_count(&self.core.db, user_id).await?.into(),
+                unread: inbox::unread_count(&self.core.db, user_id, &withheld).await?.into(),
                 ..Default::default()
             })
         })
@@ -113,7 +116,7 @@ impl InboxService for Notify {
         handle(async {
             let user_id = ctx.user_id()?;
             ok(GetUnreadCountResponse {
-                unread: inbox::unread_count(&self.core.db, user_id).await?.into(),
+                unread: inbox::unread_now(&self.core, user_id).await?.into(),
                 ..Default::default()
             })
         })
@@ -130,41 +133,67 @@ impl InboxService for Notify {
             let request = request.to_owned_message();
             let category = category_filter(&request.category)?;
             let db = &self.core.db;
+            let withheld = Withheld::of_unread(&self.core, user_id, None).await?;
             let marked: Vec<Uuid> = match request.target {
                 Some(Target::Ids(ids)) => {
-                    sqlx::query_scalar("UPDATE notifications SET read_at = now() WHERE user_id = $1 AND id = ANY($2) AND read_at IS NULL RETURNING id")
+                    sqlx::query_scalar(concat!(
+                        "UPDATE notifications SET read_at = now() WHERE user_id = $1 AND id = ANY($2) AND read_at IS NULL",
+                        not_withheld!("$3"),
+                        "RETURNING id"
+                    ))
                         .bind(user_id)
                         .bind(parse_ids(&ids.ids)?)
+                        .bind(withheld.ids())
                         .fetch_all(db)
                         .await?
                 }
                 Some(Target::UpToId(id)) => {
                     let pivot_id = parse_id(&id)?;
-                    let pivot: Option<Time> =
-                        sqlx::query_scalar("SELECT occurred_at FROM notifications WHERE id = $1 AND user_id = $2").bind(pivot_id).bind(user_id).fetch_optional(db).await?;
-                    let pivot = pivot.or_not_found("NOTIFICATION_NOT_FOUND", "notification not found")?;
-                    sqlx::query_scalar(
-                        "UPDATE notifications SET read_at = now()
-                         WHERE user_id = $1 AND read_at IS NULL AND (occurred_at, id) <= ($2, $3) AND ($4::text IS NULL OR category = $4)
-                         RETURNING id",
+                    // The entry may have been read: its subject is asked about for itself.
+                    let pivot: Option<(Time, Option<i32>, Option<Uuid>)> = sqlx::query_as(
+                        "SELECT occurred_at, subject_type, subject_id FROM notifications WHERE id = $1 AND user_id = $2",
                     )
+                    .bind(pivot_id)
+                    .bind(user_id)
+                    .fetch_optional(db)
+                    .await?;
+                    let pivot = match pivot {
+                        Some((at, kind, id)) => {
+                            let kept = self.core.subjects.withheld_by_source(kind.zip(id), Some(user_id)).await?;
+                            kept.is_empty().then_some(at)
+                        }
+                        None => None,
+                    };
+                    let pivot = pivot.or_not_found("NOTIFICATION_NOT_FOUND", "notification not found")?;
+                    sqlx::query_scalar(concat!(
+                        "UPDATE notifications SET read_at = now()
+                         WHERE user_id = $1 AND read_at IS NULL AND (occurred_at, id) <= ($2, $3) AND ($4::text IS NULL OR category = $4)",
+                        not_withheld!("$5"),
+                        "RETURNING id"
+                    ))
                     .bind(user_id)
                     .bind(pivot)
                     .bind(pivot_id)
                     .bind(category)
+                    .bind(withheld.ids())
                     .fetch_all(db)
                     .await?
                 }
                 Some(Target::All(true)) => {
-                    sqlx::query_scalar("UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND ($2::text IS NULL OR category = $2) RETURNING id")
+                    sqlx::query_scalar(concat!(
+                        "UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND ($2::text IS NULL OR category = $2)",
+                        not_withheld!("$3"),
+                        "RETURNING id"
+                    ))
                         .bind(user_id)
                         .bind(category)
+                        .bind(withheld.ids())
                         .fetch_all(db)
                         .await?
                 }
                 Some(Target::All(false)) | None => bail!(invalid, "TARGET_REQUIRED", "say which notifications to mark as read"),
             };
-            let unread = inbox::unread_count(db, user_id).await?;
+            let unread = inbox::unread_count(db, user_id, &withheld).await?;
             self.publish_read(user_id, &marked, &unread).await;
             ok(MarkReadResponse { marked_count: count_of(&marked), unread: unread.into(), ..Default::default() })
         })
@@ -180,13 +209,18 @@ impl InboxService for Notify {
             let user_id = ctx.user_id()?;
             let request = request.to_owned_message();
             // Scoped to the caller: someone else's IDs simply match nothing.
-            let deleted: Vec<Uuid> =
-                sqlx::query_scalar("DELETE FROM notifications WHERE user_id = $1 AND id = ANY($2) RETURNING id")
-                    .bind(user_id)
-                    .bind(parse_ids(&request.notification_ids)?)
-                    .fetch_all(&self.core.db)
-                    .await?;
-            let unread = inbox::unread_count(&self.core.db, user_id).await?;
+            let withheld = Withheld::of(&self.core, user_id).await?;
+            let deleted: Vec<Uuid> = sqlx::query_scalar(concat!(
+                "DELETE FROM notifications WHERE user_id = $1 AND id = ANY($2)",
+                not_withheld!("$3"),
+                "RETURNING id"
+            ))
+            .bind(user_id)
+            .bind(parse_ids(&request.notification_ids)?)
+            .bind(withheld.ids())
+            .fetch_all(&self.core.db)
+            .await?;
+            let unread = inbox::unread_count(&self.core.db, user_id, &withheld).await?;
             self.publish_removed(user_id, &deleted, &unread).await;
             ok(DeleteNotificationsResponse {
                 deleted_count: count_of(&deleted),
@@ -205,17 +239,20 @@ impl InboxService for Notify {
         handle(async {
             let user_id = ctx.user_id()?;
             let category = category_filter(request.category)?;
-            let deleted: Vec<Uuid> = sqlx::query_scalar(
+            let withheld = Withheld::of(&self.core, user_id).await?;
+            let deleted: Vec<Uuid> = sqlx::query_scalar(concat!(
                 "DELETE FROM notifications
-                 WHERE user_id = $1 AND ($2::text IS NULL OR category = $2) AND (NOT $3 OR read_at IS NOT NULL)
-                 RETURNING id",
-            )
+                 WHERE user_id = $1 AND ($2::text IS NULL OR category = $2) AND (NOT $3 OR read_at IS NOT NULL)",
+                not_withheld!("$4"),
+                "RETURNING id"
+            ))
             .bind(user_id)
             .bind(category)
             .bind(request.read_only)
+            .bind(withheld.ids())
             .fetch_all(&self.core.db)
             .await?;
-            let unread = inbox::unread_count(&self.core.db, user_id).await?;
+            let unread = inbox::unread_count(&self.core.db, user_id, &withheld).await?;
             self.publish_removed(user_id, &deleted, &unread).await;
             ok(ClearNotificationsResponse {
                 deleted_count: count_of(&deleted),

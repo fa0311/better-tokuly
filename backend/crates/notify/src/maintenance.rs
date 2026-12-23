@@ -15,6 +15,7 @@ use crate::{
     consumer::{CONSUMER_NAME, TOPICS},
     delivery::{Push, PushJob, SERVE, UrgentPush},
     devices,
+    inbox::{Withheld, not_withheld},
 };
 
 /// Removes what is past its keep-by date, every hour.
@@ -269,15 +270,19 @@ impl DataExporter for NotifyExporter {
 
     async fn export(&self, user_id: Uuid) -> AppResult<serde_json::Value> {
         let core = &self.core;
-        let notifications = json(
-            core,
+        // As the inbox shows it: what is kept from the user is in neither.
+        let withheld = Withheld::of(core, user_id).await?;
+        let notifications: serde_json::Value = sqlx::query_scalar(concat!(
             "SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY n.occurred_at DESC), '[]'::jsonb) FROM (
                  SELECT id, kind, category, CASE WHEN actor_unnamed THEN NULL ELSE actor_id END AS actor_id, title_ja, title_en, body_ja, body_en, image_url, path,
                         collapse_key, data, urgent, group_count, read_at, occurred_at
-                 FROM notifications WHERE user_id = $1
-             ) n",
-            user_id,
-        )
+                 FROM notifications WHERE user_id = $1",
+            not_withheld!("$2"),
+            ") n"
+        ))
+        .bind(user_id)
+        .bind(withheld.ids())
+        .fetch_one(&core.db)
         .await?;
         let settings = json(
             core,
