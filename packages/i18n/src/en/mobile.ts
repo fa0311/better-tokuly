@@ -422,8 +422,6 @@ export default {
   stamps: {
     pick: "Stamp",
     coins: "{{count}} coins",
-    personalOnWeb: "Your own stamps",
-    personalOnWebHint: "Made on the web",
     remove: "Remove the stamp",
   },
   emoji: {

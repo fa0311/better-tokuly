@@ -1,0 +1,22 @@
+{
+  "name": "@tokuly/cutout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The canvas of the cut-out editor (cutting a picture out of its background), for the web and for the page the phone app runs it in; the apps draw the controls around it.",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./page": "./src/page.ts",
+    "./protocol": "./src/protocol.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -114,6 +114,9 @@ there). Two features can be built side by side without touching the same file.
   `pnpm --filter @tokuly/mobile seams`. A file that carries a seam's name but would not be listed
   (deeper than the feature's folder, not `.ts(x)`, no default export) stops the generator, because
   a `lifecycle.ts` left out would be a privacy hook that never runs.
+- The page of the cut-out editor (`src/generated/cutout-page.ts`) is bundled by
+  `scripts/cutout-page.js` out of `packages/cutout`, and not checked in either. After changing that
+  package while Metro runs: `pnpm --filter @tokuly/mobile cutout-page`.
 
 ## Rules
 

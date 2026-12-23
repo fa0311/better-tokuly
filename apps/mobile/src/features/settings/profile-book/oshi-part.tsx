@@ -212,10 +212,10 @@ function OshiImage({
       onUploading(true);
       try {
         const file = await fitToFrame(image, AVATAR_FRAME);
-        const asset = await uploadAndProcess(
-          { ...file, name: "oshi.jpg" },
-          { purpose: media.AssetPurpose.AVATAR, api: account.api },
-        );
+        const asset = await uploadAndProcess(file, {
+          purpose: media.AssetPurpose.AVATAR,
+          api: account.api,
+        });
         if (isActive(account)) onUploaded(asset);
       } catch (error) {
         if (isActive(account)) toast.error(errorMessage(error, { namespace: NS }));

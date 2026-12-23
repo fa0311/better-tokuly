@@ -353,8 +353,9 @@ the editor, which turns and cuts to the frame, and the trimmer, given the surfac
 account that opened the sheet and dropping what comes back after another account took over; what is not media
 (an import) comes through `pickFile`. いまの瞬間 and its realmoji keep their own camera and use
 `pickFromLibrary`. Importing `expo-image-picker` or `expo-document-picker` anywhere else in `features/` fails
-the lint (`apps/mobile/lint/no-media-picker.grit`). The app's editor has no cut-out yet: it has no way to read
-a picture's pixels.
+the lint (`apps/mobile/lint/no-media-picker.grit`). The cut-out draws on the same canvas on both (`packages/cutout`), in
+the app inside a web view, because the phone's own JavaScript reads no pixels: the page is bundled into the
+app (`apps/mobile/scripts/cutout-page.js`) and has no network, and the controls around it are native.
 
 ## Permissions and the first run
 

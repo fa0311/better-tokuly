@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
-import { packChanged, STAMP_META_FIELDS, stampTextChanges } from "@tokuly/core/stamps";
-import { stampEmojiRule, stampKeywordsRule, stampNameRule } from "@tokuly/core/stamps/rules";
+import { packChanged, stampTextChanges } from "@tokuly/core/stamps";
 import { Crown, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,17 +8,13 @@ import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { refusal, ruleProblem } from "#/lib/field-error";
 import { useTheme } from "#/lib/theme";
 import { NS } from "../data";
+import { useStampMeta } from "../meta-form";
 import { StampImage } from "../stamp-image";
 import { useStudioWrite } from "./data";
-
-type MetaField = (typeof STAMP_META_FIELDS)[keyof typeof STAMP_META_FIELDS];
-const RULES = { name: stampNameRule, emoji: stampEmojiRule, keywords: stampKeywordsRule };
 
 /** One stamp of a pack in a sheet: its name and search words, whether it is the cover, or its end. */
 export function StampEditor({
@@ -56,9 +51,8 @@ export function StampEditor({
     emoji: item.emoji,
     keywords: item.keywords.join(" "),
   });
-  const [meta, setMeta] = useState(opened);
-  const changes = stampTextChanges(opened, meta);
-  const [refused, setRefused] = useState<{ field: MetaField; message: string }>();
+  const form = useStampMeta(opened);
+  const changes = stampTextChanges(opened, form.meta);
   const stampId = ref?.id ?? "";
   const failed = (error: unknown) => {
     toast.error(errorMessage(error, { namespace: NS }));
@@ -81,9 +75,8 @@ export function StampEditor({
       toast.success(t("toast.renamed"));
     },
     onError: (error) => {
-      const { field, message } = refusal(error, STAMP_META_FIELDS, NS);
-      if (field) setRefused({ field, message });
-      else toast.error(message);
+      const message = form.refuse(error);
+      if (message) toast.error(message);
     },
   });
   const changed = (said: string, close: boolean) => (answer: { pack?: stamp.Pack } | undefined) => {
@@ -117,23 +110,6 @@ export function StampEditor({
     });
 
   const busy = save.isPending || cover.isPending || remove.isPending;
-  const field = (name: MetaField) => ({
-    testID: `stamp-${name}`,
-    label: t(`meta.${name}`),
-    value: meta[name],
-    // Nothing is typed while an answer is awaited: the sheet closes with it.
-    editable: !busy,
-    onChangeText: (text: string) => {
-      if (refused?.field === name) setRefused(undefined);
-      setMeta((current) => ({ ...current, [name]: text }));
-    },
-    error:
-      ruleProblem(RULES[name], meta[name], NS) ??
-      (refused?.field === name ? refused.message : undefined),
-  });
-  const wrong = (Object.keys(RULES) as MetaField[]).some((name) =>
-    ruleProblem(RULES[name], meta[name], NS),
-  );
 
   return (
     <Sheet visible onClose={onClose} dismissible={!busy} testID="stamp-editor">
@@ -159,19 +135,8 @@ export function StampEditor({
             {t(locked ? "studio.pack.lockedInReview" : "studio.pack.lockedKept")}
           </Text>
         )}
-        {!locked && !fixed && (
-          <>
-            <TextField {...field("name")} placeholder={t("meta.namePlaceholder")} />
-            <TextField {...field("emoji")} placeholder="😆" maxLength={16} />
-            <TextField
-              {...field("keywords")}
-              placeholder={t("meta.keywordsPlaceholder")}
-              maxLength={200}
-              autoCapitalize="none"
-              hint={t("meta.hint")}
-            />
-          </>
-        )}
+        {/* Nothing is typed while an answer is awaited: the sheet closes with it. */}
+        {!locked && !fixed && form.fields(!busy)}
         {!locked && (
           <View className="flex-row flex-wrap justify-center gap-2">
             {!fixed && (
@@ -205,7 +170,7 @@ export function StampEditor({
           <Button
             testID="stamp-save"
             block
-            disabled={wrong || busy}
+            disabled={form.wrong || busy}
             loading={save.isPending}
             onPress={() => save.mutate()}
           >

@@ -1,8 +1,12 @@
+const { execFileSync } = require("node:child_process");
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
 
 // The seam registries (which feature plugs in where) are written before anything is bundled.
 require("./scripts/seams").writeRegistries();
+// So is the page the cut-out editor draws in (a process of its own: the bundler has no
+// synchronous call).
+execFileSync(process.execPath, [require.resolve("./scripts/cutout-page.js")], { stdio: "inherit" });
 
 const config = getDefaultConfig(__dirname);
 

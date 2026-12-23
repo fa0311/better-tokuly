@@ -426,8 +426,6 @@ export default {
   stamps: {
     pick: "スタンプ",
     coins: "{{count}}コイン",
-    personalOnWeb: "じぶんのスタンプ",
-    personalOnWebHint: "Web の画面でつくれるよ",
     remove: "スタンプをはずす",
   },
   emoji: {

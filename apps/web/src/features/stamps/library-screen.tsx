@@ -281,23 +281,11 @@ function InstalledPacks() {
 
 // ───────────────────────────── Personal stamps ─────────────────────────────
 
-/** Reordering needs the whole list, so this loads every page (the server caps personal stamps at a few hundred). */
-async function allPersonalStamps(): Promise<stamp.Stamp[]> {
-  const stamps: stamp.Stamp[] = [];
-  let cursor = "";
-  do {
-    const page = await libraryClient().listPersonalStamps({ page: { limit: 100, cursor } });
-    stamps.push(...page.stamps);
-    cursor = page.page?.nextCursor ?? "";
-  } while (cursor);
-  return stamps;
-}
-
 function PersonalStamps({ onOpen }: { onOpen: OpenStamp }) {
   const { t } = useTranslation("stamps");
   const queryClient = useQueryClient();
   const [making, setMaking] = useState(false);
-  const personal = useQuery({ queryKey: stampKeys.personal, queryFn: allPersonalStamps });
+  const personal = useQuery(stampQueries.personal(libraryClient));
 
   const reorder = useMutation({
     mutationFn: (ordered: stamp.Stamp[]) =>

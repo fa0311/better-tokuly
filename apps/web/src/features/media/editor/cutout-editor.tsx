@@ -1,4 +1,15 @@
-import { errorReason } from "@tokuly/api";
+import { errorReason, media } from "@tokuly/api";
+import {
+  BRUSH,
+  type CutoutFrame,
+  type CutoutSettings,
+  CutoutStage,
+  type CutoutState,
+  type CutoutTool,
+  STAMP_SIZE,
+  TOLERANCE,
+  ZOOM_STEP,
+} from "@tokuly/cutout";
 import {
   Eraser,
   Hand,
@@ -12,97 +23,18 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { type ComponentType, type PointerEvent, useEffect, useRef, useState } from "react";
+import { type ComponentType, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Slider } from "#/components/ui/slider";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
+import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useHotkeys } from "#/lib/hotkeys";
 import { useTranslation } from "#/lib/use-translation";
-import {
-  addOutline,
-  applyMask,
-  contentBounds,
-  cornerSeeds,
-  type FrameSize,
-  fitPlacement,
-  fitWithin,
-  floodErase,
-  fullMask,
-  History,
-  keepSubject,
-  type Placement,
-  type Point,
-  paintMask,
-  type Rect,
-  STAMP_SIZE,
-  toPicture,
-  zoomPlacement,
-} from "./image-ops";
-import { findSubject } from "./subject";
-
-type Tool = "move" | "erase" | "restore" | "wand";
-
-/** Longest edge of the picture while it is being edited; larger pictures are scaled down first. */
-const WORK_LIMIT = 1024;
-/** Thickness of the white sticker outline, in pixels of the exported stamp. */
-const OUTLINE = 10;
-/** Room left around the subject when it is fitted to the frame (the outline needs some). */
-const FIT_MARGIN = 30;
-const HISTORY_STEPS = 20;
-
-/** Everything about the picture being edited that is not React state. */
-interface Session {
-  /** The picture, scaled to the working size. Never changes. */
-  source: ImageData;
-  /** What is kept (255) and cut away (0). */
-  mask: Uint8Array;
-  history: History<Uint8Array>;
-  /** The mask before the last magic removal, while its tolerance can still be adjusted. */
-  magicBase: Uint8Array | null;
-  /** The cut-out picture at working size. */
-  cut: HTMLCanvasElement;
-  cutContext: CanvasRenderingContext2D;
-  cutPixels: ImageData;
-  /** Where the picture sits in the square frame. */
-  placement: Placement;
-  /** Scale at which the whole picture fits the frame: the reference for zoom limits. */
-  baseScale: number;
-  outline: boolean;
-  frame: number;
-  /** The frame's size: the stamp's square, or the picture's own working size. */
-  size: FrameSize;
-}
-
-interface Gesture {
-  kind: "pan" | "stroke" | "tap" | "pinch" | "idle";
-  last: Point;
-  /** Fingers apart, for a pinch. */
-  spread: number;
-  /** The mask before the stroke, to take it back if the stroke turns into a pinch. */
-  before: Uint8Array | null;
-}
-
-async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
-  try {
-    return await createImageBitmap(file, { imageOrientation: "from-image" });
-  } catch {
-    // Formats the bitmap decoder refuses (some SVGs) may still load as an <img>.
-    const image = new Image();
-    const url = URL.createObjectURL(file);
-    try {
-      image.src = url;
-      await image.decode();
-      return image;
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  }
-}
 
 /**
  * The cut-out: removes a picture's background by the server's model, by brush or by colour, and
@@ -119,183 +51,56 @@ export function CutoutEditor({
   doneLabel,
 }: {
   file: Blob;
-  frame: "stamp" | "picture";
+  frame: CutoutFrame;
   onBack(): void;
   backLabel: string;
   onDone(image: Blob): void;
   doneLabel: string;
 }) {
   const { t } = useTranslation("media");
-  const stamp = frame === "stamp";
-  /** Room left around the subject when it is fitted to the frame. */
-  const margin = stamp ? FIT_MARGIN : 0;
-  const stageRef = useRef<HTMLCanvasElement>(null);
-  const session = useRef<Session | null>(null);
-  const pointers = useRef(new Map<number, Point>());
-  const gesture = useRef<Gesture | null>(null);
-
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<CutoutStage | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
-  const [tool, setTool] = useState<Tool>("move");
-  const [brush, setBrush] = useState(44);
-  const [tolerance, setTolerance] = useState(36);
-  const [outline, setOutline] = useState(stamp);
-  const [size, setSize] = useState<FrameSize>({ width: STAMP_SIZE, height: STAMP_SIZE });
-  const [steps, setSteps] = useState({ undo: false, redo: false });
-  const [cursor, setCursor] = useState<Point | null>(null);
+  const [settings, setSettings] = useState<CutoutSettings>({
+    tool: "move",
+    brush: BRUSH.start,
+    tolerance: TOLERANCE.start,
+    outline: frame === "stamp",
+  });
+  const { tool, brush, tolerance, outline } = settings;
+  const change = (part: Partial<CutoutSettings>) => setSettings({ ...settings, ...part });
+  const [state, setState] = useState<CutoutState>({
+    width: STAMP_SIZE,
+    height: STAMP_SIZE,
+    canUndo: false,
+    canRedo: false,
+  });
+  const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [finding, setFinding] = useState(false);
 
-  // ── Drawing ──
-
-  const draw = () => {
-    const current = session.current;
-    const context = stageRef.current?.getContext("2d", { willReadFrequently: true });
-    if (!current || !context) return;
-    const { placement, size: frameSize } = current;
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.clearRect(0, 0, frameSize.width, frameSize.height);
-    context.imageSmoothingQuality = "high";
-    context.setTransform(placement.scale, 0, 0, placement.scale, placement.x, placement.y);
-    context.drawImage(current.cut, 0, 0);
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    if (current.outline) {
-      const pixels = context.getImageData(0, 0, frameSize.width, frameSize.height);
-      addOutline(pixels, OUTLINE);
-      context.putImageData(pixels, 0, 0);
-    }
-  };
-
-  const requestDraw = () => {
-    const current = session.current;
-    if (!current) return;
-    cancelAnimationFrame(current.frame);
-    current.frame = requestAnimationFrame(draw);
-  };
-
-  /** Brings the cut-out canvas in line with the mask, everywhere or in `area`. */
-  const refreshCut = (area?: Rect) => {
-    const current = session.current;
-    if (!current) return;
-    applyMask(current.source, current.mask, current.cutPixels.data, area);
-    if (area)
-      current.cutContext.putImageData(
-        current.cutPixels,
-        0,
-        0,
-        area.x,
-        area.y,
-        area.width,
-        area.height,
-      );
-    else current.cutContext.putImageData(current.cutPixels, 0, 0);
-    requestDraw();
-  };
-
-  const syncSteps = () => {
-    const history = session.current?.history;
-    if (history) setSteps({ undo: history.canUndo, redo: history.canRedo });
-  };
-
-  /** Records the mask as a new undo step. */
-  const commit = () => {
-    const current = session.current;
-    if (!current) return;
-    current.history.push(current.mask.slice());
-    current.magicBase = null;
-    syncSteps();
-  };
-
-  const fit = () => {
-    const current = session.current;
-    if (!current) return;
-    const whole = { x: 0, y: 0, width: current.source.width, height: current.source.height };
-    current.placement = fitPlacement(
-      stamp ? (contentBounds(current.source, current.mask) ?? whole) : whole,
-      current.size,
-      margin,
-    );
-    requestDraw();
-  };
-
-  // ── Loading the picture ──
-
   useEffect(() => {
-    let cancelled = false;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
     setStatus("loading");
-    void (async () => {
-      try {
-        const picture = await decode(file);
-        if (cancelled) return;
-        const size = fitWithin(picture.width, picture.height, WORK_LIMIT);
-        const cut = document.createElement("canvas");
-        cut.width = size.width;
-        cut.height = size.height;
-        const cutContext = cut.getContext("2d", { willReadFrequently: true });
-        if (!cutContext) throw new Error("no canvas");
-        cutContext.imageSmoothingQuality = "high";
-        cutContext.drawImage(picture, 0, 0, size.width, size.height);
-        const source = cutContext.getImageData(0, 0, size.width, size.height);
-        const mask = fullMask(size.width, size.height);
-        const frameSize = stamp ? { width: STAMP_SIZE, height: STAMP_SIZE } : size;
-        const placement = fitPlacement(
-          { x: 0, y: 0, width: size.width, height: size.height },
-          frameSize,
-          margin,
-        );
-        session.current = {
-          source,
-          mask,
-          history: new History(mask.slice(), HISTORY_STEPS),
-          magicBase: null,
-          cut,
-          cutContext,
-          cutPixels: cutContext.createImageData(size.width, size.height),
-          placement,
-          baseScale: placement.scale,
-          outline: stamp,
-          frame: 0,
-          size: frameSize,
-        };
-        setSize(frameSize);
-        setStatus("ready");
-      } catch {
-        if (!cancelled) setStatus("failed");
-      }
-    })();
+    const current = new CutoutStage(canvas, {
+      frame,
+      settings,
+      onState: setState,
+      onCursor: setCursor,
+    });
+    stage.current = current;
+    current.load(file).then(
+      () => stage.current === current && setStatus("ready"),
+      () => stage.current === current && setStatus("failed"),
+    );
     return () => {
-      cancelled = true;
-      if (session.current) cancelAnimationFrame(session.current.frame);
-      session.current = null;
+      current.dispose();
+      stage.current = null;
     };
-  }, [file]);
+  }, [file, frame]);
 
-  // The stage exists only once the picture is ready: draw the first frame then, and after the outline toggles.
-  useEffect(() => {
-    if (status !== "ready" || !session.current) return;
-    session.current.outline = outline;
-    refreshCut();
-  }, [status, outline]);
-
-  // ── Actions ──
-
-  const undo = (redo: boolean) => {
-    const current = session.current;
-    const state = redo ? current?.history.redo() : current?.history.undo();
-    if (!current || !state) return;
-    current.mask.set(state);
-    current.magicBase = null;
-    syncSteps();
-    refreshCut();
-  };
-
-  const reset = () => {
-    const current = session.current;
-    if (!current) return;
-    current.mask.fill(255);
-    commit();
-    refreshCut();
-    fit();
-  };
+  useEffect(() => stage.current?.set(settings), [settings]);
 
   /**
    * Removes the background: the server's model finds the subject. Where this
@@ -303,250 +108,43 @@ export function CutoutEditor({
    * and the 範囲 slider tunes it.
    */
   const removeBackground = async () => {
-    const current = session.current;
+    const current = stage.current;
     if (!current) return;
     setFinding(true);
     try {
-      const subject = await findSubject(current.source);
-      if (session.current !== current) return;
-      const next = current.mask.slice();
-      if (keepSubject(next, subject) === 0) {
-        toast(t("editor.cutout.magicNothing"));
-        return;
-      }
-      current.mask.set(next);
-      commit();
-      refreshCut();
-      fit();
+      const found = await cutOutSubject(current).catch((error: unknown) => {
+        if (errorReason(error) !== "CUTOUT_UNAVAILABLE") throw error;
+        return stage.current !== current || current.cutColour();
+      });
+      if (!found) toast(t("editor.cutout.magicNothing"));
     } catch (error) {
-      if (session.current !== current) return;
-      if (errorReason(error) === "CUTOUT_UNAVAILABLE") magic(tolerance, false);
-      else toast.error(errorMessage(error, { namespace: "media" }));
+      if (stage.current === current) toast.error(errorMessage(error, { namespace: "media" }));
     } finally {
       setFinding(false);
     }
   };
 
-  /** Magic removal from the corners. With `adjust`, it redoes the last removal with a new tolerance. */
-  const magic = (value: number, adjust: boolean) => {
-    const current = session.current;
-    if (!current) return;
-    const base = adjust && current.magicBase ? current.magicBase : current.mask.slice();
-    const next = base.slice();
-    const erased = floodErase(
-      current.source,
-      next,
-      cornerSeeds(current.source.width, current.source.height),
-      value,
-    );
-    if (!adjust && erased === 0) {
-      toast(t("editor.cutout.magicNothing"));
-      return;
-    }
-    current.mask.set(next);
-    if (adjust && current.magicBase) {
-      current.history.amend(next);
-    } else {
-      current.history.push(next);
-      current.magicBase = base;
-      syncSteps();
-    }
-    refreshCut();
-    fit();
-  };
-
-  const zoom = (factor: number, focus?: Point) => {
-    const current = session.current;
-    if (!current) return;
-    const around = focus ?? { x: current.size.width / 2, y: current.size.height / 2 };
-    current.placement = zoomPlacement(
-      current.placement,
-      factor,
-      around,
-      current.baseScale * 0.25,
-      current.baseScale * 10,
-    );
-    requestDraw();
-  };
-
   const finish = async () => {
-    const stage = stageRef.current;
-    const context = stage?.getContext("2d", { willReadFrequently: true });
-    if (!stage || !context || !session.current) return;
-    const current = session.current;
-    cancelAnimationFrame(current.frame);
-    if (!contentBounds(current.source, current.mask)) {
-      toast.error(t("editor.cutout.nothingLeft"));
-      return;
-    }
-    // A stamp is the frame as shown; a picture is the whole cut-out, however it is zoomed.
-    let exported = stage;
-    if (stamp) draw();
-    else {
-      exported = document.createElement("canvas");
-      exported.width = current.cut.width;
-      exported.height = current.cut.height;
-      const exportContext = exported.getContext("2d");
-      exportContext?.drawImage(current.cut, 0, 0);
-      if (exportContext && current.outline) {
-        const pixels = exportContext.getImageData(0, 0, exported.width, exported.height);
-        addOutline(pixels, OUTLINE);
-        exportContext.putImageData(pixels, 0, 0);
-      }
-    }
+    const current = stage.current;
+    if (!current) return;
     setExporting(true);
-    // WebP keeps the transparency at a fraction of a PNG's size; browsers that cannot write it fall back to PNG.
-    const image = await new Promise<Blob | null>((resolve) =>
-      exported.toBlob(resolve, "image/webp", 0.92),
-    );
-    setExporting(false);
-    if (image) onDone(image);
-    else toast.error(t("editor.exportFailed"));
+    try {
+      const image = await current.export();
+      if (image) onDone(image);
+      else toast.error(t("editor.cutout.nothingLeft"));
+    } catch {
+      toast.error(t("editor.exportFailed"));
+    } finally {
+      setExporting(false);
+    }
   };
 
   // Undo and redo from the keyboard (not in a text field, whose own undo it is).
-  useHotkeys("mod+z, mod+shift+z", (_event, { shift }) => undo(Boolean(shift)), {
-    preventDefault: true,
-  });
-
-  // Scrolling over the stage zooms (a native listener: React's wheel events cannot stop the page from scrolling).
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || status !== "ready") return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const box = stage.getBoundingClientRect();
-      zoom(Math.exp(-event.deltaY * 0.0015), {
-        x: ((event.clientX - box.left) * stage.width) / box.width,
-        y: ((event.clientY - box.top) * stage.height) / box.height,
-      });
-    };
-    stage.addEventListener("wheel", onWheel, { passive: false });
-    return () => stage.removeEventListener("wheel", onWheel);
-  });
-
-  // ── Pointer input ──
-
-  /** A pointer position in pixels of the frame. */
-  const framePoint = (event: PointerEvent<HTMLCanvasElement>): Point => {
-    const box = event.currentTarget.getBoundingClientRect();
-    return {
-      x: ((event.clientX - box.left) * event.currentTarget.width) / box.width,
-      y: ((event.clientY - box.top) * event.currentTarget.height) / box.height,
-    };
-  };
-
-  const stroke = (from: Point, to: Point) => {
-    const current = session.current;
-    if (!current || (tool !== "erase" && tool !== "restore")) return;
-    const { source, mask, placement } = current;
-    // The brush size is in frame pixels, the mask in picture pixels.
-    refreshCut(
-      paintMask(
-        mask,
-        source.width,
-        source.height,
-        toPicture(placement, from),
-        toPicture(placement, to),
-        brush / 2 / placement.scale,
-        tool,
-      ),
-    );
-  };
-
-  const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    const current = session.current;
-    if (!current) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const point = framePoint(event);
-    pointers.current.set(event.pointerId, point);
-
-    if (pointers.current.size === 2) {
-      // A second finger: whatever the first one started becomes a pinch.
-      const active = gesture.current;
-      if (active?.kind === "stroke" && active.before) {
-        current.mask.set(active.before);
-        refreshCut();
-      }
-      const [a, b] = [...pointers.current.values()] as [Point, Point];
-      gesture.current = {
-        kind: "pinch",
-        last: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-        spread: Math.hypot(a.x - b.x, a.y - b.y),
-        before: null,
-      };
-    } else if (pointers.current.size === 1) {
-      if (tool === "move") gesture.current = { kind: "pan", last: point, spread: 0, before: null };
-      else if (tool === "wand")
-        gesture.current = { kind: "tap", last: point, spread: 0, before: null };
-      else {
-        gesture.current = { kind: "stroke", last: point, spread: 0, before: current.mask.slice() };
-        stroke(point, point);
-      }
-    }
-  };
-
-  const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
-    const current = session.current;
-    const point = framePoint(event);
-    if (event.pointerType !== "touch" || pointers.current.has(event.pointerId)) setCursor(point);
-    const active = gesture.current;
-    if (!current || !active || !pointers.current.has(event.pointerId)) return;
-    pointers.current.set(event.pointerId, point);
-
-    if (active.kind === "pinch" && pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()] as [Point, Point];
-      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const spread = Math.hypot(a.x - b.x, a.y - b.y);
-      current.placement = {
-        ...current.placement,
-        x: current.placement.x + middle.x - active.last.x,
-        y: current.placement.y + middle.y - active.last.y,
-      };
-      if (active.spread > 0) zoom(spread / active.spread, middle);
-      active.last = middle;
-      active.spread = spread;
-      requestDraw();
-    } else if (active.kind === "pan") {
-      current.placement = {
-        ...current.placement,
-        x: current.placement.x + point.x - active.last.x,
-        y: current.placement.y + point.y - active.last.y,
-      };
-      active.last = point;
-      requestDraw();
-    } else if (active.kind === "stroke") {
-      stroke(active.last, point);
-      active.last = point;
-    }
-  };
-
-  const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
-    const current = session.current;
-    const active = gesture.current;
-    if (!pointers.current.delete(event.pointerId) || !current || !active) return;
-    if (event.pointerType === "touch") setCursor(null);
-
-    if (active.kind === "stroke") commit();
-    if (active.kind === "tap" && event.type === "pointerup") {
-      // Magic wand: clears the area of similar colour around the tapped spot.
-      const erased = floodErase(
-        current.source,
-        current.mask,
-        [toPicture(current.placement, framePoint(event))],
-        tolerance,
-      );
-      if (erased > 0) {
-        commit();
-        refreshCut();
-      }
-    }
-    // After a pinch, the finger that is still down does nothing more.
-    gesture.current =
-      pointers.current.size === 0
-        ? null
-        : { kind: "idle", last: active.last, spread: 0, before: null };
-  };
+  useHotkeys(
+    "mod+z, mod+shift+z",
+    (_event, { shift }) => (shift ? stage.current?.redo() : stage.current?.undo()),
+    { preventDefault: true },
+  );
 
   // ── UI ──
 
@@ -569,8 +167,8 @@ export function CutoutEditor({
       <div
         className="relative mx-auto w-full"
         style={{
-          aspectRatio: `${size.width} / ${size.height}`,
-          maxWidth: `min(26rem, calc(max(11rem, calc(92dvh - 26.5rem)) * ${size.width / size.height}))`,
+          aspectRatio: `${state.width} / ${state.height}`,
+          maxWidth: `min(26rem, calc(max(11rem, calc(92dvh - 26.5rem)) * ${state.width / state.height}))`,
         }}
       >
         {/* The checkerboard shows what is transparent. */}
@@ -582,40 +180,31 @@ export function CutoutEditor({
             backgroundSize: "24px 24px",
           }}
         >
-          {status === "loading" ? (
-            <PaneSpinner />
-          ) : (
-            <canvas
-              ref={stageRef}
-              width={size.width}
-              height={size.height}
-              role="img"
-              aria-label={t("editor.cutout.stage")}
-              data-testid="cutout-stage"
-              className={cn(
-                "size-full touch-none select-none",
-                tool === "move"
-                  ? "cursor-grab active:cursor-grabbing"
-                  : brushing
-                    ? "cursor-none"
-                    : "cursor-crosshair",
-              )}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-              onPointerLeave={() => pointers.current.size === 0 && setCursor(null)}
-            />
-          )}
+          {status === "loading" && <PaneSpinner />}
+          <canvas
+            ref={canvasRef}
+            role="img"
+            aria-label={t("editor.cutout.stage")}
+            data-testid="cutout-stage"
+            className={cn(
+              "absolute inset-0 size-full touch-none select-none",
+              status === "loading" && "invisible",
+              tool === "move"
+                ? "cursor-grab active:cursor-grabbing"
+                : brushing
+                  ? "cursor-none"
+                  : "cursor-crosshair",
+            )}
+          />
           {brushing && cursor && (
             <span
               aria-hidden
               className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_0_1.5px_rgb(23_18_43)]"
               style={{
-                left: `${(cursor.x / size.width) * 100}%`,
-                top: `${(cursor.y / size.height) * 100}%`,
-                width: `${(brush / size.width) * 100}%`,
-                height: `${(brush / size.height) * 100}%`,
+                left: `${(cursor.x / state.width) * 100}%`,
+                top: `${(cursor.y / state.height) * 100}%`,
+                width: `${(brush / state.width) * 100}%`,
+                height: `${(brush / state.height) * 100}%`,
               }}
             />
           )}
@@ -626,7 +215,7 @@ export function CutoutEditor({
         <ChoiceGroup
           label={t("editor.cutout.tools")}
           value={tool}
-          onChange={setTool}
+          onChange={(value) => change({ tool: value })}
           className="inline-flex gap-1 rounded-full bg-surface-2 p-1"
         >
           <ToolButton
@@ -659,8 +248,8 @@ export function CutoutEditor({
             size="icon-sm"
             variant="ghost"
             aria-label={t("editor.cutout.undo")}
-            disabled={!steps.undo}
-            onClick={() => undo(false)}
+            disabled={!state.canUndo}
+            onClick={() => stage.current?.undo()}
           >
             <Undo2 className="size-5" />
           </Button>
@@ -668,8 +257,8 @@ export function CutoutEditor({
             size="icon-sm"
             variant="ghost"
             aria-label={t("editor.cutout.redo")}
-            disabled={!steps.redo}
-            onClick={() => undo(true)}
+            disabled={!state.canRedo}
+            onClick={() => stage.current?.redo()}
           >
             <Redo2 className="size-5" />
           </Button>
@@ -679,7 +268,7 @@ export function CutoutEditor({
             aria-label={t("editor.cutout.reset")}
             title={t("editor.cutout.reset")}
             disabled={status !== "ready"}
-            onClick={reset}
+            onClick={() => stage.current?.reset()}
           >
             <RotateCcw className="size-5" />
           </Button>
@@ -696,7 +285,7 @@ export function CutoutEditor({
               size="icon-sm"
               variant="ghost"
               aria-label={t("editor.cutout.zoomOut")}
-              onClick={() => zoom(1 / 1.25)}
+              onClick={() => stage.current?.zoom(1 / ZOOM_STEP)}
             >
               <ZoomOut className="size-5" />
             </Button>
@@ -704,7 +293,7 @@ export function CutoutEditor({
               size="icon-sm"
               variant="ghost"
               aria-label={t("editor.cutout.zoomIn")}
-              onClick={() => zoom(1.25)}
+              onClick={() => stage.current?.zoom(ZOOM_STEP)}
             >
               <ZoomIn className="size-5" />
             </Button>
@@ -712,7 +301,7 @@ export function CutoutEditor({
               size="icon-sm"
               variant="ghost"
               aria-label={t("editor.cutout.fit")}
-              onClick={fit}
+              onClick={() => stage.current?.fit()}
             >
               <Maximize className="size-5" />
             </Button>
@@ -720,10 +309,10 @@ export function CutoutEditor({
         ) : brushing ? (
           <LabelledSlider
             label={t("editor.cutout.brushSize")}
-            min={8}
-            max={140}
+            min={BRUSH.min}
+            max={BRUSH.max}
             value={brush}
-            onChange={setBrush}
+            onChange={(value) => change({ brush: value })}
           />
         ) : (
           <p className="min-w-0 flex-1 text-sm font-bold text-ink-soft">
@@ -746,30 +335,46 @@ export function CutoutEditor({
         </Button>
         <LabelledSlider
           label={t("editor.cutout.tolerance")}
-          min={4}
-          max={120}
+          min={TOLERANCE.min}
+          max={TOLERANCE.max}
           value={tolerance}
-          onChange={(value) => {
-            setTolerance(value);
-            // Still on the magic removal: the slider tunes it live.
-            if (session.current?.magicBase) magic(value, true);
-          }}
+          onChange={(value) => change({ tolerance: value })}
         />
       </div>
       <div className="rounded-2xl border-2 border-line">
-        <SwitchRow label={t("editor.cutout.outline")} checked={outline} onChange={setOutline} />
+        <SwitchRow
+          label={t("editor.cutout.outline")}
+          checked={outline}
+          onChange={(value) => change({ outline: value })}
+        />
       </div>
 
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onBack} disabled={exporting}>
           {backLabel}
         </Button>
-        <Button onClick={finish} loading={exporting} disabled={status !== "ready" || finding}>
+        <Button
+          onClick={() => void finish()}
+          loading={exporting}
+          disabled={status !== "ready" || finding}
+        >
           {doneLabel}
         </Button>
       </div>
     </div>
   );
+}
+
+/**
+ * Cuts the picture on `stage` out by the server's model: its working picture goes there as a
+ * JPEG, the mask that comes back is applied. False when the model found no background.
+ */
+async function cutOutSubject(stage: CutoutStage): Promise<boolean> {
+  const jpeg = await stage.jpeg();
+  const { mask } = await api()
+    .service(media.MediaService)
+    .cutOutSubject({ image: new Uint8Array(await jpeg.arrayBuffer()) });
+  return stage.cutSubject(new Blob([mask as BlobPart], { type: "image/png" }));
 }
 
 function ToolButton({
@@ -778,8 +383,8 @@ function ToolButton({
   icon: Icon,
   label,
 }: {
-  current: Tool;
-  value: Tool;
+  current: CutoutTool;
+  value: CutoutTool;
   icon: ComponentType<{ className?: string }>;
   label: string;
 }) {

@@ -18,7 +18,7 @@ import {
   readQueue,
   writeQueue,
 } from "#/platform/transfer";
-import { type UploadState, uploadFile } from "./upload";
+import { type UploadOptions, type UploadState, uploadFile } from "./upload";
 
 /** A photo or video picked from the library or taken with the camera. */
 export interface LocalMedia {
@@ -56,6 +56,11 @@ export interface ShortDraft {
   notifySubscribers?: boolean;
   /** Where its sound comes from; unset is the video's own audio as an original sound. */
   sound?: ShortSoundDraft;
+  /**
+   * What stands for it; unset is the frame the server picks. `image`: the post's second file is
+   * the picture.
+   */
+  cover?: { kind: "frame"; offsetMs: number } | { kind: "image" };
   /** The short it builds on. */
   remix?: { shortId: string; kind: "remix" | "duet" };
 }
@@ -174,6 +179,19 @@ const PURPOSE = {
   videoFile: media.AssetPurpose.VIDEO,
 } as const;
 
+/** What a file of the post is uploaded as, and how far its upload has to be before it is attached. */
+function uploadOf(
+  post: Post,
+  index: number,
+): Pick<UploadOptions, "until"> & { purpose: media.AssetPurpose } {
+  // Its cover: attached with the short, so it has to be there by then.
+  if (post.kind === "short" && index > 0)
+    return { purpose: media.AssetPurpose.THUMBNAIL, until: "ready" };
+  // A short goes live by itself once its upload is processed, a video is a draft whose
+  // processing the editor shows; a story needs it ready.
+  return { purpose: PURPOSE[post.kind], until: post.kind === "story" ? "ready" : "stored" };
+}
+
 /** The strings of the post kind's own domain, for the server's reasons. */
 const NAMESPACE = {
   story: "stories",
@@ -275,6 +293,12 @@ async function publish(
         allowDuet: draft.allowDuet,
         notifySubscribers: draft.notifySubscribers,
         sound: draft.sound && { sound: draft.sound },
+        cover: draft.cover && {
+          cover:
+            draft.cover.kind === "frame"
+              ? { case: "offsetMs", value: draft.cover.offsetMs }
+              : { case: "assetId", value: assetIds[1] ?? "" },
+        },
         remix: draft.remix && {
           shortId: draft.remix.shortId,
           kind: draft.remix.kind === "duet" ? shorts.RemixKind.DUET : shorts.RemixKind.REMIX,
@@ -304,10 +328,9 @@ async function work(account: Account, id: string, signal: AbortSignal): Promise<
       assetIds.push(item.assetId);
       continue;
     }
-    const asset = await uploadFile(account, PURPOSE[post.kind], item.upload, {
-      // A short goes live by itself once its upload is processed, a video is a draft whose
-      // processing the editor shows; a story needs it ready.
-      until: post.kind === "story" ? "ready" : "stored",
+    const { purpose, until } = uploadOf(post, index);
+    const asset = await uploadFile(account, purpose, item.upload, {
+      until,
       signal,
       save: (upload) =>
         edit(id, (current) => ({

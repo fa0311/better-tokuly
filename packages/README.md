@@ -8,6 +8,7 @@ the pnpm workspace (`"@tokuly/core": "workspace:*"`).
 | `@tokuly/api` | the generated API (Protobuf + Connect RPC), the session and its token refresh, errors |
 | `@tokuly/realtime` | the realtime connection (WebTransport, WebSocket fallback) and its frames |
 | `@tokuly/webrtc` | WebRTC against the media server (WHIP, WHEP) and the capture a broadcast starts from; apps that run in a browser engine (web, studio) |
+| `@tokuly/cutout` | the canvas of the cut-out editor (cutting a picture out of its background): runs in a browser engine, on the web and in the page the phone app keeps in a web view (`/page`, driven by `/protocol`); the controls are each app's |
 | `@tokuly/i18n` | the strings of the areas every app has (ja first, en), the language rules |
 | `@tokuly/core` | app logic without UI or platform: one entry point per area |
 | `@tokuly/miniapp` | the mini-app bridge: its messages (`/protocol`) and the SDK mini apps run ([`docs/develop/miniapps.md`](../docs/develop/miniapps.md)) |

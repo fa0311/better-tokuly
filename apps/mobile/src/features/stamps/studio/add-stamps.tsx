@@ -1,9 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { media, stamp } from "@tokuly/api";
 import { isStampFile, nameFromFile, packChanged, STAMP_ADD_BATCH } from "@tokuly/core/stamps";
-import { router, useFocusEffect } from "expo-router";
 import { FilePlus2, Images, Scissors } from "lucide-react-native";
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
@@ -12,11 +11,11 @@ import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { pickFiles } from "#/features/media/files";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { type LocalFile, uploadAndProcess } from "#/lib/upload";
 import { NS } from "../data";
+import { useStampMaker } from "../maker";
 
 /** What the server calls a dotLottie animation: Android and iOS have no type for the file. */
 const LOTTIE = "application/zip+dotlottie";
@@ -30,7 +29,7 @@ interface NewStamp {
 /**
  * The ways stamps get into a pack: photos of the library (through the picture editor), and
  * finished files as they are (PNG, WebP, GIF, APNG, dotLottie). They are sent one after another
- * and what made it is added. Cutting something out of its background is the web's editor.
+ * and what made it is added. A stamp is also made here, cut out of a picture.
  */
 export function AddStamps({
   packId,
@@ -52,19 +51,17 @@ export function AddStamps({
   const [choosing, setChoosing] = useState(false);
   const [upload, setUpload] = useState<{ done: number; total: number }>();
 
-  // What was made in the web's editor is in the pack when the person comes back from it.
-  const onWeb = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (!onWeb.current) return;
-      onWeb.current = false;
-      void packChanged(queryClient, undefined);
-    }, [queryClient]),
-  );
-  const cutOut = () => {
-    onWeb.current = true;
-    router.push(webScreenHref(`/stamps/studio/${packId}`));
-  };
+  const maker = useStampMaker({
+    title: t("studio.pack.makeTitle"),
+    submitLabel: t("studio.pack.makeSubmit"),
+    send: async (account, made) =>
+      (await account.api.service(stamp.StampStudioService).addStamps({ packId, stamps: [made] }))
+        .pack,
+    done: (pack) => {
+      void packChanged(queryClient, pack, openAs);
+      toast.success(t("toast.stampsAdded", { count: 1 }));
+    },
+  });
 
   const add = async (chosen: NewStamp[], account: Account) => {
     const accepted = chosen.slice(0, room);
@@ -164,7 +161,7 @@ export function AddStamps({
         variant="secondary"
         icon={<Scissors size={16} color={colors.ink} />}
         disabled={closed}
-        onPress={cutOut}
+        onPress={maker.open}
       >
         {t("studio.pack.makeStamp")}
       </Button>
@@ -188,6 +185,7 @@ export function AddStamps({
         ]}
       />
       {photos.node}
+      {maker.node}
     </View>
   );
 }

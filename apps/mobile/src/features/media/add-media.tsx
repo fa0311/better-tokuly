@@ -42,7 +42,7 @@ type EditorAnswer = LocalMedia | "skip" | "skipRest" | null;
  * The one way to add media on every surface of the app, as on the web (docs/develop/ui.md,
  * "Adding media"): a sheet offering 撮る (the camera, with zoom) and ライブラリから選ぶ, with the
  * surface's limits shown before choosing; pictures go through the editor (turn, cut to the
- * frame; skippable), videos longer than the limit through the trimmer, then to `onAdd`.
+ * frame, cut out of the background; skippable), videos longer than the limit through the trimmer, then to `onAdd`.
  */
 export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
   const { t, i18n } = useTranslation("media");
@@ -52,6 +52,7 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
   const [camera, setCamera] = useState(false);
   const [editing, setEditing] = useState<{
     picture: LocalMedia;
+    cutout: boolean;
     index: number;
     count: number;
     resolve(answer: EditorAnswer): void;
@@ -72,8 +73,8 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
   };
   const stillHere = (owner: Account) => !closed.current && isActive(owner);
 
-  const edit = (picture: LocalMedia, index: number, count: number) =>
-    new Promise<EditorAnswer>((resolve) => setEditing({ picture, index, count, resolve }));
+  const edit = (picture: LocalMedia, cutout: boolean, index: number, count: number) =>
+    new Promise<EditorAnswer>((resolve) => setEditing({ picture, cutout, index, count, resolve }));
   const answer = (value: EditorAnswer) => {
     editing?.resolve(value);
     setEditing(null);
@@ -111,7 +112,7 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
         done.push(media);
         continue;
       }
-      const edited = await edit(media, index, kept.length);
+      const edited = await edit(media, tools.includes("cutout"), index, kept.length);
       if (edited === null) return;
       if (edited === "skipRest") editRest = false;
       done.push(typeof edited === "string" ? media : edited);
@@ -183,6 +184,7 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
             key={`${editing.index}-${editing.picture.uri}`}
             picture={editing.picture}
             aspect={rules.aspect}
+            cutout={editing.cutout}
             index={editing.index}
             count={editing.count}
             onDone={(edited) => answer(edited)}

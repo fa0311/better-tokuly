@@ -449,3 +449,6 @@ jest.mock("react-native-vision-camera", () => {
     useVideoOutput: () => ({ createRecorder: async () => ({}) }),
   };
 });
+
+// The web view is native code. A test that needs a page in it says what the page does.
+jest.mock("react-native-webview", () => ({ WebView: () => null }));

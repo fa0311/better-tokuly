@@ -41,7 +41,8 @@ export function CoverPicker({
 }: {
   /** The video to take frames from. */
   src: string;
-  duration: number;
+  /** Its length in seconds; without one it is read from the video. */
+  duration?: number;
   value: CoverChoice | SavedImage;
   onChange(value: CoverChoice): void;
 }) {
@@ -100,7 +101,7 @@ export function CoverPicker({
         <FramePicker
           src={src}
           duration={duration}
-          seconds={Math.min(duration, value.seconds)}
+          seconds={value.seconds}
           onChange={(seconds) => onChange({ kind: "frame", seconds })}
         />
       )}
@@ -112,17 +113,19 @@ export function CoverPicker({
 /** The chosen moment itself, the filmstrip, and the slider between its frames. */
 function FramePicker({
   src,
-  duration,
-  seconds,
+  duration: told,
+  seconds: chosen,
   onChange,
 }: {
   src: string;
-  duration: number;
+  duration?: number;
   seconds: number;
   onChange(seconds: number): void;
 }) {
   const { t } = useTranslation("shorts");
-  const length = Math.max(0.1, duration);
+  const [read, setRead] = useState(0);
+  const length = Math.max(0.1, told || read);
+  const seconds = Math.min(length, chosen);
   const step = length / FRAMES;
   const [frames, setFrames] = useState<VideoThumbnail[]>([]);
   const player = useVideoPlayer(src, (made) => {
@@ -138,7 +141,10 @@ function FramePicker({
     if (status === "readyToPlay" && Math.abs(player.currentTime - seconds) > 0.05)
       player.currentTime = seconds;
   });
+  useEventListener(player, "sourceLoad", ({ duration }) => setRead(duration));
+  const measured = Boolean(told || read);
   useEffect(() => {
+    if (!measured) return;
     let gone = false;
     const times = Array.from({ length: FRAMES }, (_, index) => step * (index + 0.5));
     player.generateThumbnailsAsync(times, { maxWidth: FRAME_WIDTH }).then(
@@ -151,7 +157,7 @@ function FramePicker({
     return () => {
       gone = true;
     };
-  }, [player, step]);
+  }, [player, step, measured]);
 
   return (
     <View className="flex-row gap-3">
