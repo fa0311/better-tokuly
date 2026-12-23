@@ -981,6 +981,38 @@ test("a friend's SOS shows as a banner that leads to them", async ({ page, me, r
   ).toBeVisible();
 });
 
+test("an SOS notification opens the map on the person in need, and says so when it is over", async ({
+  page,
+  me,
+  request,
+}) => {
+  // Two friends in one spot: the pin of the one in need is never inside the stack.
+  const aoi = await friendAt(request, me, "Aoi", 0.02, 0.02);
+  await friendAt(request, me, "Mio", 0.02, 0.02);
+  await rpc(request, "tokuly.geo.v1.SafetyService/TriggerSos", { message: "たすけて" }, aoi);
+  const { friends } = await rpc<{ friends: { id: string }[] }>(
+    request,
+    "tokuly.geo.v1.SafetyService/GetActiveSos",
+    {},
+    me,
+  );
+  const path = `/map?sos=${friends[0]?.id}`;
+  await openMap(page, path);
+  await expect(
+    page.getByTestId("friend-sheet").getByRole("heading", { name: "Aoi", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator(`[data-testid="friend-pin"][data-user-id="${aoi.userId}"]`),
+  ).toBeInViewport();
+  await expect(page).toHaveURL(/\/map$/);
+
+  await rpc(request, "tokuly.geo.v1.SafetyService/ResolveSos", { sosId: friends[0]?.id }, aoi);
+  await expect(page.getByTestId("sos-friend")).toHaveCount(0);
+  await openMap(page, path);
+  await expect(page.getByText("いまはマップで見られないよ")).toBeVisible();
+  await expect(page.getByTestId("friend-sheet")).toHaveCount(0);
+});
+
 /**
  * Stands between the page and the realtime gateway and holds back everything
  * the page sends (its Hello first) until `release()`: until then the gateway
