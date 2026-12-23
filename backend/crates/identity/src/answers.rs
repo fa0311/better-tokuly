@@ -15,6 +15,10 @@
 //!   asked for their account to be deleted: they still can change it, but who
 //!   is leaving is not taken to agree to more. The answer is not void: it
 //!   holds again with the account.
+//!
+//! What a person asked for themselves and is done later, by a job, asks
+//! [`Answers::may_act`] instead: nothing is done for somebody who is shut out by
+//! then, while who is leaving still uses the app.
 use std::collections::HashMap;
 
 use chrono::{NaiveDate, Utc};
@@ -30,7 +34,8 @@ use crate::{
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Answers {
     since: Since,
-    in_force: bool,
+    may_act: bool,
+    leaving: bool,
 }
 
 /// From when on answers count.
@@ -57,7 +62,14 @@ impl Answers {
     /// Whether something may be done by their answer today, or an answer be
     /// asked of them: they can change it, and are not leaving.
     pub fn in_force(&self) -> bool {
-        self.in_force
+        self.may_act && !self.leaving
+    }
+
+    /// Whether they can use the app today: not too young, suspended, held for
+    /// an unconfirmed address or gone. For what they asked for and a job does
+    /// later, without a session that would be refused.
+    pub fn may_act(&self) -> bool {
+        self.may_act
     }
 }
 
@@ -92,14 +104,15 @@ impl Identity {
             created_at: Time,
             answers_void_before: Option<Time>,
             confirmed: bool,
-            stays: bool,
+            banned: bool,
+            leaving: bool,
         }
         if user_ids.is_empty() {
             return Ok(HashMap::new());
         }
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT id, birthdate, time_zone, created_at, answers_void_before, email_verified_at IS NOT NULL AS confirmed,
-                    banned_at IS NULL AND deletion_scheduled_at IS NULL AS stays
+                    banned_at IS NOT NULL AS banned, deletion_scheduled_at IS NOT NULL AS leaving
              FROM users WHERE id = ANY($1) AND deleted_at IS NULL AND NOT bot",
         )
         .bind(user_ids)
@@ -113,13 +126,19 @@ impl Identity {
                     row.birthdate.map(|born| start_of_day(old_enough_on(born, self.cfg.min_age), &row.time_zone));
                 let answers = Answers {
                     since: since(old_enough.max(row.answers_void_before), row.created_at),
-                    in_force: row.stays
+                    may_act: !row.banned
                         && old_enough.is_none_or(|from| from <= now)
                         && !self.held_for_email(row.confirmed),
+                    leaving: row.leaving,
                 };
                 (row.id, answers)
             })
             .collect())
+    }
+
+    /// [`Self::answers_of`] one account; nothing counts of one that is not there.
+    pub async fn answers_by(&self, user_id: Uuid) -> AppResult<Answers> {
+        Ok(self.answers_of(&[user_id]).await?.remove(&user_id).unwrap_or_default())
     }
 }
 
@@ -137,7 +156,7 @@ mod tests {
     fn an_answer_counts_from_the_day_the_person_was_old_enough() {
         let created = at("2026-01-01T00:00:00Z");
         let birthday = at("2026-06-01T00:00:00Z");
-        let answers = |from| Answers { since: since(from, created), in_force: true };
+        let answers = |from| Answers { since: since(from, created), may_act: true, leaving: false };
         let turned = answers(Some(birthday));
         assert!(turned.counts(Some(birthday)) && !turned.counts(Some(birthday - Duration::milliseconds(1))));
         assert!(!turned.counts(None), "a time nobody kept may be before it");

@@ -680,6 +680,71 @@ async fn a_moderator_corrects_a_birthdate_and_the_account_is_of_that_age_from_th
     assert!(audit.iter().all(|entry| entry.before_json.is_empty() && entry.after_json.is_empty()));
 }
 
+/// Migration 1604: the corrections from before `users.answers_void_before` are read from the audit log. It only
+/// ever raises the mark of accounts with such an entry, so it runs beside the other tests.
+#[tokio::test]
+async fn what_was_answered_while_too_young_is_void_after_the_corrections_already_in_the_log_too() {
+    let (app, _admin) = start().await;
+    let at = |time: &str| time.parse::<chrono::DateTime<chrono::Utc>>().unwrap();
+    // The date a correction of 2026-12-01 replaced, the zone, whether it is about a birthdate, and the mark.
+    let cases = [
+        ("found_too_young", serde_json::json!("2016-05-05"), "Asia/Tokyo", Some("2026-12-01T00:00:00Z")),
+        ("birthday_since", serde_json::json!("2013-06-01"), "Asia/Tokyo", Some("2026-05-31T15:00:00Z")),
+        ("leap_day", serde_json::json!("2012-02-29"), "No/Such_Zone", Some("2025-03-01T00:00:00Z")),
+        ("never", serde_json::json!("2000-01-01"), "Asia/Tokyo", None),
+        ("no_date", serde_json::Value::Null, "Asia/Tokyo", None),
+    ];
+    let mut users = Vec::new();
+    for (name, replaced, zone, mark) in cases {
+        let user = app.user(name).await;
+        sqlx::query("UPDATE users SET created_at = '2025-01-01T00:00:00Z', time_zone = $2 WHERE id = $1")
+            .bind(user.id)
+            .bind(zone)
+            .execute(&app.core.db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO admin_audit_log (action, target_user_id, before, created_at)
+             VALUES ('user.birthdate_changed', $1, $2, '2026-12-01T00:00:00Z'), ('user.suspended', $1, NULL, now())",
+        )
+        .bind(user.id)
+        .bind(serde_json::json!({ "birthdate": replaced }))
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+        users.push((name, user.id, mark.map(at)));
+    }
+    let marks = async || {
+        let mut marks = Vec::new();
+        for (name, id, _) in &users {
+            let mark: Option<chrono::DateTime<chrono::Utc>> =
+                sqlx::query_scalar("SELECT answers_void_before FROM users WHERE id = $1")
+                    .bind(id)
+                    .fetch_one(&app.core.db)
+                    .await
+                    .unwrap();
+            marks.push((*name, mark));
+        }
+        marks
+    };
+    let migrate = async || {
+        let sql = include_str!("../../../../migrations/1604_admin_answers_void_before.sql");
+        sqlx::raw_sql(sql).execute(&app.core.db).await.unwrap();
+    };
+    migrate().await;
+    assert_eq!(marks().await, users.iter().map(|(name, _, mark)| (*name, *mark)).collect::<Vec<_>>());
+    // A later mark, from a correction since, stays.
+    let later = at("2026-12-10T00:00:00Z");
+    sqlx::query("UPDATE users SET answers_void_before = $2 WHERE id = $1")
+        .bind(users[0].1)
+        .bind(later)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    migrate().await;
+    assert_eq!(marks().await[0].1, Some(later));
+}
+
 #[tokio::test]
 async fn moderators_cannot_verify_themselves_or_other_staff() {
     let (app, _admin) = start().await;

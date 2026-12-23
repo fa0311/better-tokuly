@@ -99,7 +99,8 @@ Every feature, in every app and every domain, follows these.
   whoever used the AI learns that messages were left out, never whose or how many, and a block reads the same.
   A yes is used only while the person can take it back (not while the account is too young, suspended or waiting for
   its address to be confirmed) and means to stay (not once its deletion is scheduled); nobody is asked then either. What somebody answered while
-  under the minimum age never counts, also after the 13th birthday or a corrected birthdate: they are asked anew. What
+  under the minimum age never counts, also after the 13th birthday or a corrected birthdate: they are asked anew. The
+  same holds for what they agreed to for their own talk with Tokuly Bot, which answers nobody who is shut out. What
   an AI provider was already sent cannot be taken back.
 - **Coins in store builds.** Whether store builds sell coins (store billing, or no purchase entry) is decided before
   the first store release; no store build sells them without that decision.

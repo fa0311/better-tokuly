@@ -57,7 +57,7 @@ async fn an_unconfirmed_account_reaches_its_confirmation_and_itself_until_the_li
     let account = auth.me.as_option().unwrap();
     assert!(!account.email_verified && account.email_verification_required);
     let held = session_of(&auth);
-    let in_force = async || ext.identity.answers_of(&[held.id]).await.unwrap()[&held.id].in_force();
+    let in_force = async || ext.identity.answers_by(held.id).await.unwrap().in_force();
     assert!(!in_force().await, "no say over what they answered before the server asked for this");
 
     // Nothing of the app: the same answer whatever is asked.

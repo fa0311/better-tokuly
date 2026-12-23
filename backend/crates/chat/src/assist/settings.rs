@@ -605,7 +605,7 @@ impl Chat {
                 "INSERT INTO chat_bot_agreements AS a (user_id, provider, name, own_key, wording)
                  VALUES ($1, $2, $3, $4, $5)
                  ON CONFLICT (user_id, provider, name, own_key) DO UPDATE
-                    SET wording = EXCLUDED.wording, agreed_at = now() WHERE a.wording <> EXCLUDED.wording",
+                    SET wording = EXCLUDED.wording, agreed_at = EXCLUDED.agreed_at",
             )
             .bind(user_id)
             .bind(agreed.provider.to_i32() as i16)
@@ -620,17 +620,20 @@ impl Chat {
     }
 
     /// The recipients `user_id` agreed to for what they ask Tokuly Bot, in the wording of today.
+    /// What they agreed to while too young is void (`tokuly_identity::answers`).
     pub(crate) async fn bot_agreements(&self, user_id: Uuid) -> AppResult<Vec<pb::AssistRecipient>> {
-        let rows: Vec<(i16, String, bool)> = sqlx::query_as(
-            "SELECT provider, name, own_key FROM chat_bot_agreements WHERE user_id = $1 AND wording = $2",
+        let rows: Vec<(i16, String, bool, Time)> = sqlx::query_as(
+            "SELECT provider, name, own_key, agreed_at FROM chat_bot_agreements WHERE user_id = $1 AND wording = $2",
         )
         .bind(user_id)
         .bind(BOT_AGREEMENT_WORDING)
         .fetch_all(&self.core.db)
         .await?;
+        let answers = self.identity.answers_by(user_id).await?;
         Ok(rows
             .into_iter()
-            .filter_map(|(provider, name, own_key)| {
+            .filter(|(.., agreed_at)| answers.counts(Some(*agreed_at)))
+            .filter_map(|(provider, name, own_key, _)| {
                 let provider = provider_from(provider)?.into();
                 Some(pb::AssistRecipient { provider, name, own_key, ..Default::default() })
             })

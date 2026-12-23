@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1603_admin_screening.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1604_admin_answers_void_before.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
 `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 

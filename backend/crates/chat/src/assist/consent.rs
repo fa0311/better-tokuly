@@ -42,6 +42,13 @@ pub(crate) struct MessageUseAnswer {
     in_force: bool,
 }
 
+impl MessageUseAnswer {
+    /// Never answered, and may be asked.
+    fn open(self) -> bool {
+        self.in_force && self.said.is_none()
+    }
+}
+
 /// The answers of `people`, each as far as it counts: the one reader of what
 /// [`Chat::save_ai_consent`] stores. Whoever is missing has no account, or is a bot.
 pub(crate) async fn message_use_answers(
@@ -146,11 +153,16 @@ impl Chat {
         }
         let others: Vec<Uuid> = others.into_iter().collect();
         let answers = message_use_answers(&self.core, &self.identity, &others).await?;
-        let who = |said| {
-            answers.iter().filter(|(_, answer)| answer.in_force && answer.said == said).map(|(id, _)| *id).collect()
+        let who = |is: fn(&MessageUseAnswer) -> bool| {
+            answers.iter().filter(|(_, answer)| is(answer)).map(|(id, _)| *id).collect()
         };
         let blocked = graph::blocked_ids_either(&self.core, asker).await?.into_iter().collect();
-        Ok(MessageUse { asker, allowed: who(Some(true)), unasked: who(None), blocked })
+        Ok(MessageUse {
+            asker,
+            allowed: who(|a| a.in_force && a.said == Some(true)),
+            unasked: who(|a| a.open()),
+            blocked,
+        })
     }
 
     /// Stores `user_id`'s answer with the `wording` they were shown (an app
@@ -183,6 +195,12 @@ impl Chat {
     pub(crate) async fn ai_message_use_answer(&self, user_id: Uuid) -> AppResult<Option<bool>> {
         let answers = message_use_answers(&self.core, &self.identity, &[user_id]).await?;
         Ok(answers.get(&user_id).and_then(|answer| answer.said))
+    }
+
+    /// Whether `user_id` is asked where [`question_open`]: they never answered and may be asked today.
+    pub(crate) async fn ai_question_due(&self, user_id: Uuid) -> AppResult<bool> {
+        let answers = message_use_answers(&self.core, &self.identity, &[user_id]).await?;
+        Ok(answers.get(&user_id).is_some_and(|answer| answer.open()))
     }
 
     /// An AI was asked in a conversation and words of `people` were left out

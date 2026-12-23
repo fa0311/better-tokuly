@@ -1110,3 +1110,64 @@ async fn the_bot_leaves_out_who_was_found_too_young() {
     assert!(!stub.last_prompt().contains("こどもの秘密"));
     assert!(is_asked(&ctx, child, &group.id).await);
 }
+
+/// A question waits for its job: nothing is sent for somebody who was shut out meanwhile.
+#[tokio::test]
+async fn the_bot_does_not_answer_who_was_shut_out_since_they_asked() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let taro = ctx.app.user("taro").await;
+    let bot = bot_id(&ctx, &taro).await;
+    let direct = open_bot(&ctx, &taro).await;
+    let set = async |change: &str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE users SET {change} WHERE id = $1")))
+            .bind(taro.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    let born = |years: u32| (chrono::Utc::now().date_naive() - chrono::Months::new(12 * years)).to_string();
+    for (held, let_go) in [
+        (format!("birthdate = '{}'", born(10)), format!("birthdate = '{}'", born(20))),
+        ("banned_at = now()".to_owned(), "banned_at = NULL".to_owned()),
+        ("deleted_at = now()".to_owned(), "deleted_at = NULL".to_owned()),
+    ] {
+        let queued = ctx.text(&taro, &direct.id, "ひみつの話").await;
+        set(&held).await;
+        ctx.chat.answer_as_bot(queued.id.parse().unwrap()).await.unwrap();
+        set(&let_go).await;
+        assert_eq!(stub.count(), 0, "{held}");
+        assert!(answers(&ctx, &taro, &direct.id, bot).await.is_empty(), "{held}: silent, no fixed text either");
+    }
+    // Who is leaving still uses the app: what they ask is answered.
+    set("deletion_scheduled_at = now() + interval '30 days'").await;
+    ask(&ctx, &taro, &direct.id, "さいごにひとつ").await;
+    assert_eq!(stub.count(), 1);
+}
+
+/// What somebody agreed to for Tokuly Bot while too young is as void as their answer about others' AI.
+#[tokio::test]
+async fn an_agreement_to_the_bot_given_under_a_wrong_age_does_not_count_again() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let taro = ctx.app.user("taro").await;
+    ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![plan("カラオケ", "渋谷駅", &[&taro], true)])));
+    let direct = open_bot(&ctx, &taro).await;
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_PLANS, true).await;
+    ask(&ctx, &taro, &direct.id, "PLANS 集合どこ？").await;
+    let before = stub.count();
+    assert!(stub.last_body().to_string().contains("カラオケ"));
+
+    ctx.correct_age(&taro, 10).await;
+    ctx.correct_age(&taro, 20).await;
+    let settings = settings_of(&ctx, &taro).await;
+    assert!(!settings.bot_recipient_agreed && settings.bot_tools_allowed.is_empty());
+    ask(&ctx, &taro, &direct.id, "PLANS もう一回").await;
+    assert_eq!(stub.count(), before);
+
+    // Agreed anew, to the same recipient and tool as before: each counts, and each by itself.
+    assert!(agree(&ctx, &taro).await.bot_tools_allowed.is_empty());
+    ask(&ctx, &taro, &direct.id, "PLANS もう一回").await;
+    assert!(!offered_tools(&stub));
+    assert_eq!(set_tool(&ctx, &taro, BotTool::BOT_TOOL_PLANS, true).await.bot_tools_allowed.len(), 1);
+    ask(&ctx, &taro, &direct.id, "PLANS もう一回").await;
+    assert!(offered_tools(&stub));
+}

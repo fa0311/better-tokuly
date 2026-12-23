@@ -183,9 +183,11 @@ beside rotating refresh tokens.
   ([what a session may do](#what-a-session-may-do)).
 - **Answers a person gave** (`answers`): a domain that keeps a consent asks `Identity::answers_of(ids)` before it acts
   on one. `counts(answered_at)`: not given while under the minimum age, by the birthdate stored now or by one a
-  correction replaced (`users.answers_void_before`, written with the correction). `in_force()`: it may be used, and
+  correction replaced (`users.answers_void_before`, written with the correction; for corrections from before the column,
+  migration `1604` took it from the audit log). `in_force()`: it may be used, and
   they may be asked: not while they cannot change it (too young, suspended, held for an unconfirmed address), nor once
-  they asked for their account to be deleted, though they can still sign in and cancel that.
+  they asked for their account to be deleted, though they can still sign in and cancel that. `may_act()`: they can use
+  the app; a job that does later what somebody asked for looks at it, since no session is refused there.
 - **Bots** (`bots`): `create_bot_account(tx, owner, handle, display_name, bio)`,
   `set_bot_owner`, `forget_deleted_bot_owners(tx, bots)` (only bots whose
   account is deleted or due for deletion), `service_bot(core, handle, display_name, bio)` (an ownerless

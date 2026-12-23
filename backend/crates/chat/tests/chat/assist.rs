@@ -1303,6 +1303,17 @@ async fn a_yes_rests_while_the_account_is_suspended_or_about_to_be_deleted() {
     }
     assert_withheld(&ctx, &stub, &taro, &other.id, &unanswered.id).await;
     assert!(ctx.noted_to_ask(&silent, &other.id).await);
+    // Noted before they asked for the deletion: the question rests as well.
+    let asked = async || conversation(&ctx, &silent, &other.id).await.viewer.ask_ai_message_use;
+    assert!(asked().await);
+    for (scheduled, asks) in [("now() + interval '30 days'", false), ("NULL", true)] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE users SET deletion_scheduled_at = {scheduled} WHERE id = $1")))
+            .bind(silent.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(asked().await, asks, "{scheduled}");
+    }
     // Erased: the message is still there, the yes is not, also before chat has heard of it.
     sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
         .bind(hanako.id)

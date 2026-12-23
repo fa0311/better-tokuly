@@ -450,7 +450,7 @@ async fn an_answer_given_while_too_young_stays_void_after_a_correction() {
     assert!(answers().await.counts(Some(first)) && answers().await.counts(None), "never too young");
 
     correct(born(10), true).await;
-    assert!(!answers().await.in_force() && !answers().await.counts(Some(Utc::now())));
+    assert!(!answers().await.in_force() && !answers().await.may_act() && !answers().await.counts(Some(Utc::now())));
     correct(born(20), false).await;
     assert!(!answers().await.in_force(), "nothing of a correction that did not commit");
     correct(born(20), true).await;
