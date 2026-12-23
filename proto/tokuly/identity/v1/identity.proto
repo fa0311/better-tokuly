@@ -502,6 +502,10 @@ message ListDeviceAccountsRequest {
   // Native clients: the refresh tokens of the parked accounts they hold.
   // Web: empty (the cookie is read).
   repeated string refresh_tokens = 1;
+  // The `state` of a third-party connection that FinishConnection refused with
+  // CONNECTION_OF_ANOTHER_ACCOUNT: the account that began it is marked
+  // (`DeviceAccount.began_connection`) when it is signed in on this device.
+  string connection_state = 2 [(buf.validate.field).string.max_len = 128];
 }
 
 // An account signed in on this device.
@@ -515,6 +519,10 @@ message DeviceAccount {
   bool active = 3;
   // Switching to it will ask for its second factor.
   bool mfa_required = 4;
+  // It began the connection of `ListDeviceAccountsRequest.connection_state`.
+  // No account marked: the connection expired, or began with an account that
+  // is not signed in on this device, which is never named.
+  bool began_connection = 5;
 }
 
 message ListDeviceAccountsResponse {
@@ -655,9 +663,13 @@ service AccountService {
   rpc ListConnections(ListConnectionsRequest) returns (ListConnectionsResponse);
   // Errors: REDIRECT_INVALID (`redirect_uri` is not of this server).
   rpc BeginConnection(BeginConnectionRequest) returns (BeginConnectionResponse);
-  // Errors: CONNECTION_EXPIRED (no pending request for `state`),
-  // PROVIDER_UNAVAILABLE (the provider did not answer), FORBIDDEN (the request
-  // belongs to another account).
+  // Only the account that began the connection finishes it, once. Errors:
+  // CONNECTION_OF_ANOTHER_ACCOUNT (another account began it; the request
+  // stays usable by that one, for the time it had left. Whether it is signed in
+  // on this device: `ListDeviceAccountsRequest.connection_state`),
+  // CONNECTION_EXPIRED (no pending request for `state` and `provider`, or it
+  // was finished already), PROVIDER_UNAVAILABLE (the provider did not answer;
+  // the connection is begun anew).
   rpc FinishConnection(FinishConnectionRequest) returns (FinishConnectionResponse);
   rpc DeleteConnection(DeleteConnectionRequest) returns (DeleteConnectionResponse);
 

@@ -65,6 +65,9 @@ pub struct IdentityConfig {
     /// Base URL of the Spotify Web API (a test double in tests).
     #[arg(long, env = "TOKULY_SPOTIFY_API_URL", default_value = "https://api.spotify.com")]
     pub spotify_api_url: String,
+    /// Spotify's sign-in and token host (overridable for testing).
+    #[arg(long, env = "TOKULY_SPOTIFY_ACCOUNTS_URL", default_value = "https://accounts.spotify.com")]
+    pub spotify_accounts_url: String,
 
     /// How many accounts one device may hold for quick switching.
     #[arg(long, env = "TOKULY_DEVICE_ACCOUNT_LIMIT", default_value_t = 5)]
@@ -129,6 +132,7 @@ impl Default for IdentityConfig {
             spotify_client_id: String::new(),
             spotify_client_secret: String::new(),
             spotify_api_url: "https://api.spotify.com".to_owned(),
+            spotify_accounts_url: "https://accounts.spotify.com".to_owned(),
             device_account_limit: 5,
             switch_mfa_hours: 12,
             terms_version: 0,

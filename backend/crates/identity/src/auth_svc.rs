@@ -1122,7 +1122,15 @@ impl AuthService for Identity {
             let meta = ctx.client();
             let current = ctx.maybe_auth().ok().flatten().filter(|a| a.api_token.is_none()).map(|a| a.session_id);
             let native: Vec<String> = request.refresh_tokens.iter().map(|t| t.to_string()).collect();
-            let (accounts, cookie) = self.device_accounts(&meta, current, &native).await?;
+            let (mut accounts, cookie) = self.device_accounts(&meta, current, &native).await?;
+            if !request.connection_state.is_empty()
+                && let Some(owner) = self.connection_begun_by(request.connection_state).await?
+            {
+                let owner = owner.to_string();
+                for account in &mut accounts {
+                    account.began_connection = account.user.as_option().is_some_and(|user| user.id == owner);
+                }
+            }
             let response = Response::new(ListDeviceAccountsResponse {
                 accounts,
                 limit: self.cfg.device_account_limit,

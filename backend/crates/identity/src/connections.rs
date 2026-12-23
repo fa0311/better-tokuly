@@ -13,8 +13,11 @@ use crate::Identity;
 
 const SPOTIFY: &str = "spotify";
 const SPOTIFY_SCOPES: &str = "user-read-currently-playing user-read-playback-state";
+/// How long someone may stay at the provider.
+const PENDING_TTL: Duration = Duration::from_secs(600);
 const NOW_PLAYING_TTL: Duration = Duration::from_secs(15);
 
+/// A connection begun and not yet finished, kept under [`pending_key`] for [`PENDING_TTL`].
 #[derive(Serialize, Deserialize)]
 struct PendingConnection {
     user_id: Uuid,
@@ -36,6 +39,10 @@ struct TokenResponse {
 /// Cached "nothing playing" marker so idle users do not hit the provider on every profile view.
 #[derive(Serialize, Deserialize)]
 struct CachedNowPlaying(Option<serde_json::Value>);
+
+fn pending_key(state: &str) -> String {
+    format!("id:conn:{state}")
+}
 
 fn provider_err(e: impl std::fmt::Display) -> AppError {
     AppError::unavailable("PROVIDER_UNAVAILABLE", format!("music provider request failed: {e}"))
@@ -139,12 +146,12 @@ impl Identity {
         self.core
             .cache
             .set_json(
-                &format!("id:conn:{state}"),
+                &pending_key(&state),
                 &PendingConnection { user_id, provider: provider.to_owned(), redirect_uri: redirect_uri.to_owned() },
-                Some(Duration::from_secs(600)),
+                Some(PENDING_TTL),
             )
             .await?;
-        let mut url = url::Url::parse("https://accounts.spotify.com/authorize").expect("static url");
+        let mut url = url::Url::parse(&self.spotify_accounts("/authorize"))?;
         url.query_pairs_mut()
             .append_pair("client_id", &self.cfg.spotify_client_id)
             .append_pair("response_type", "code")
@@ -152,6 +159,17 @@ impl Identity {
             .append_pair("scope", SPOTIFY_SCOPES)
             .append_pair("state", &state);
         Ok((url.to_string(), state))
+    }
+
+    /// The account that began the pending connection `state`. Told to nobody but a device that
+    /// account is signed in on (`ListDeviceAccounts`).
+    pub(crate) async fn connection_begun_by(&self, state: &str) -> AppResult<Option<Uuid>> {
+        let pending: Option<PendingConnection> = self.core.cache.get_json(&pending_key(state)).await?;
+        Ok(pending.map(|pending| pending.user_id))
+    }
+
+    fn spotify_accounts(&self, path: &str) -> String {
+        format!("{}{path}", self.cfg.spotify_accounts_url.trim_end_matches('/'))
     }
 
     pub(crate) async fn finish_provider_connection(
@@ -162,20 +180,24 @@ impl Identity {
         state: &str,
     ) -> AppResult<Connection> {
         self.require_provider(provider)?;
-        let pending: PendingConnection =
-            self.core.cache.take_json(&format!("id:conn:{state}")).await?.ok_or_else(|| {
-                AppError::precondition("CONNECTION_EXPIRED", "the connection request expired, try again")
-            })?;
+        let expired = || AppError::precondition("CONNECTION_EXPIRED", "the connection request expired, try again");
+        // Whose it is comes first: a refusal leaves the request, and the time it has left, to the
+        // account that began it.
+        let key = pending_key(state);
+        let pending: PendingConnection = self.core.cache.get_json(&key).await?.ok_or_else(expired)?;
         ensure!(
-            pending.user_id == user_id && pending.provider == provider,
+            pending.user_id == user_id,
             denied,
-            "FORBIDDEN",
-            "this connection request belongs to another account"
+            "CONNECTION_OF_ANOTHER_ACCOUNT",
+            "this connection was begun with another account"
         );
+        ensure!(pending.provider == provider, precondition, "CONNECTION_EXPIRED", "no request for this provider");
+        // Used once: of two finishes at the same time one gets it.
+        let pending: PendingConnection = self.core.cache.take_json(&key).await?.ok_or_else(expired)?;
         let tokens: TokenResponse = self
             .core
             .http
-            .post("https://accounts.spotify.com/api/token")
+            .post(self.spotify_accounts("/api/token"))
             .basic_auth(&self.cfg.spotify_client_id, Some(&self.cfg.spotify_client_secret))
             .form(&[
                 ("grant_type", "authorization_code"),
@@ -261,7 +283,7 @@ impl Identity {
         let tokens: TokenResponse = self
             .core
             .http
-            .post("https://accounts.spotify.com/api/token")
+            .post(self.spotify_accounts("/api/token"))
             .basic_auth(&self.cfg.spotify_client_id, Some(&self.cfg.spotify_client_secret))
             .form(&[("grant_type", "refresh_token"), ("refresh_token", refresh_token.as_str())])
             .send()

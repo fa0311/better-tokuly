@@ -2,6 +2,7 @@
 //! streams, buckets, indexes); a file that needs the whole process to itself stays next to this directory and says why.
 mod challenge;
 mod common;
+mod connections;
 mod device_accounts;
 mod handoff;
 mod identity;

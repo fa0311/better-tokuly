@@ -10,6 +10,7 @@ import { FEATURE_SECURE_KEYS, runBeforeEnd, runBeforeLeave, runForget } from "#/
 import { currentAccount } from "./account";
 import { forgetKept, rememberedAccount, rememberSession, sweepKept } from "./kept";
 import { withParkedTokens } from "./parked";
+import { usePendingLink } from "./routing";
 import { useSessionStore } from "./store";
 import {
   activeTokenStore,
@@ -134,14 +135,16 @@ function activeSessionId(): string | null {
 
 /**
  * Enters the account a sign-in or sign-up answered with. Signed in already
- * (`add_account`), the account in use is parked beside it.
+ * (`add_account`), the account in use is parked beside it. The app starts over at `next`, a path
+ * of its own, when given.
  */
-export async function enterAccount(response: identity.AuthResponse): Promise<void> {
+export async function enterAccount(response: identity.AuthResponse, next?: string): Promise<void> {
   const current = activeSessionId();
   if (current) {
     await leave();
     await withParkedTokens(() => park(current));
   }
+  if (next) usePendingLink.getState().remember(next);
   await startOver(response);
 }
 
@@ -149,13 +152,22 @@ export type SwitchResult = "switched" | "needsCode";
 
 /**
  * Makes a parked account the active one. An account with two-factor
- * authentication may answer `needsCode`: ask for it and call again.
+ * authentication may answer `needsCode`: ask for it and call again. Switched, the app starts
+ * over at `next`, a path of its own, when given.
  */
-export function switchAccount(sessionId: string, totpCode = ""): Promise<SwitchResult> {
-  return withParkedTokens(() => switchTo(sessionId, totpCode));
+export function switchAccount(
+  sessionId: string,
+  totpCode = "",
+  next?: string,
+): Promise<SwitchResult> {
+  return withParkedTokens(() => switchTo(sessionId, totpCode, next));
 }
 
-async function switchTo(sessionId: string, totpCode: string): Promise<SwitchResult> {
+async function switchTo(
+  sessionId: string,
+  totpCode: string,
+  next: string | undefined,
+): Promise<SwitchResult> {
   const token = (await parkedTokens())[sessionId];
   if (!token) {
     await forgetParked(sessionId);
@@ -177,6 +189,7 @@ async function switchTo(sessionId: string, totpCode: string): Promise<SwitchResu
     await park(current);
   }
   await forgetParked(sessionId);
+  if (next) usePendingLink.getState().remember(next);
   await startOver(response);
   return "switched";
 }

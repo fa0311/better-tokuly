@@ -1,4 +1,4 @@
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { identity } from "@tokuly/api";
 import { expect as baseExpect, createAccount, PASSWORD, test } from "./support";
 
@@ -137,53 +137,57 @@ test("signing every account out of a shared computer leaves none on it", async (
   expect(me.handle).toBeTruthy();
 });
 
+/** The server's refusal of a connection that another account began. */
+const beganElsewhere = {
+  status: 403,
+  contentType: "application/json",
+  headers: { "x-tokuly-error": "CONNECTION_OF_ANOTHER_ACCOUNT" },
+  body: JSON.stringify({ code: "permission_denied", message: "" }),
+};
+const proto = (body: Uint8Array) => ({
+  contentType: "application/proto",
+  body: Buffer.from(body),
+});
+
 test("a connection begun with another account waits for it: the callback offers to switch", async ({
   page,
   me,
   request,
 }) => {
   const second = await createAccount(request, "other");
-  // The provider, which sends the person back with a code, and the server's two ends of it.
-  const proto = (body: Uint8Array) => ({
-    contentType: "application/proto",
-    body: Buffer.from(body),
-  });
-  const list = create(identity.ListConnectionsResponseSchema, { availableProviders: ["spotify"] });
-  const begun = create(identity.BeginConnectionResponseSchema, {
-    authorizationUrl: "/settings/accounts",
-    state: "s1",
-  });
-  const done = create(identity.FinishConnectionResponseSchema, {
-    connection: { provider: "spotify", accountName: "mio" },
-  });
-  await page.route("**/ListConnections", (route) =>
-    route.fulfill(proto(toBinary(identity.ListConnectionsResponseSchema, list))),
-  );
-  await page.route("**/BeginConnection", (route) =>
-    route.fulfill(proto(toBinary(identity.BeginConnectionResponseSchema, begun))),
-  );
-  let finished = 0;
-  await page.route("**/FinishConnection", (route) => {
-    finished++;
-    return route.fulfill(proto(toBinary(identity.FinishConnectionResponseSchema, done)));
-  });
-  const callback = "/settings/connections/callback/spotify?code=c1&state=s1";
-
-  await page.goto("/settings/connections");
-  await page.getByTestId("connection-spotify").getByRole("button").click();
-  await page.waitForURL("**/settings/accounts");
-
+  await page.goto("/settings/accounts");
   // Another account is added, and is the one in use when the provider sends the person back.
   await page.getByRole("link", { name: "アカウントを追加" }).click();
   await page.getByLabel("メールアドレス または ハンドル").fill(second.handle);
   await page.getByLabel("パスワード").fill(PASSWORD);
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page).toHaveURL(/\/map$/);
-  await page.goto(callback);
+
+  // No provider is set up here: its part of the server's answers stands in.
+  let switched = false;
+  let finished = 0;
+  await page.route("**/FinishConnection", (route) => {
+    if (!switched) return route.fulfill(beganElsewhere);
+    finished++;
+    const done = create(identity.FinishConnectionResponseSchema, {
+      connection: { provider: "spotify", accountName: "mio" },
+    });
+    return route.fulfill(proto(toBinary(identity.FinishConnectionResponseSchema, done)));
+  });
+  await page.route("**/ListDeviceAccounts", async (route) => {
+    const list = fromBinary(
+      identity.ListDeviceAccountsResponseSchema,
+      await (await route.fetch()).body(),
+    );
+    for (const account of list.accounts)
+      account.beganConnection = account.user?.handle === me.handle;
+    return route.fulfill(proto(toBinary(identity.ListDeviceAccountsResponseSchema, list)));
+  });
+  await page.goto("/settings/connections/callback/spotify?code=c1&state=s1");
   await expect(page.getByText("べつのアカウントで始めた連携だよ")).toBeVisible();
   await expect(page.getByText(`@${me.handle}で始めた連携だよ`)).toBeVisible();
-  expect(finished).toBe(0);
 
+  switched = true;
   await page.getByRole("button", { name: `@${me.handle}に切り替える` }).click();
   await page.waitForURL("**/settings/connections");
   expect(finished).toBe(1);
@@ -193,17 +197,11 @@ test("a connection begun with another account waits for it: the callback offers 
   );
 });
 
-test("a connection begun with an account that left this browser asks to sign in to it", async ({
+test("a connection begun with an account that is not on this browser asks to sign in to it", async ({
   page,
   me: _me,
 }) => {
-  await page.goto("/settings/connections");
-  await page.evaluate(() =>
-    window.localStorage.setItem(
-      "tokuly.connections.pending",
-      JSON.stringify([{ state: "s2", userId: "someone-else", at: Date.now() }]),
-    ),
-  );
+  await page.route("**/FinishConnection", (route) => route.fulfill(beganElsewhere));
   await page.goto("/settings/connections/callback/spotify?code=c2&state=s2");
   await page.getByRole("link", { name: "ログインする" }).click();
   await expect(page).toHaveURL(/\/login\?add=true&redirect=.*callback/);

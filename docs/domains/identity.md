@@ -127,6 +127,10 @@ beside rotating refresh tokens.
   next check (30 s), their webhooks stay silent and an application they own is
   suspended for its users. Nothing is revoked: from the confirmation on
   everything works again.
+- **Connections** (`connections`, Spotify): the request begun with `BeginConnection` waits ten minutes for the
+  account that began it and is finished once. Another account's `FinishConnection` is refused
+  (`CONNECTION_OF_ANOTHER_ACCOUNT`) and uses nothing up. Which account began it is told only to a device that account
+  is signed in on (`ListDeviceAccounts` with `connection_state`), so the clients can offer to switch.
 - **Several accounts on one device** (main, 裏垢, creator; a limit of five):
   each is added by a full sign-in with `add_account` and keeps its own session;
   the others are parked (`RefreshToken` answers `SWITCH_REQUIRED` for a parked

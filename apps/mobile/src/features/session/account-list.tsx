@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { accountKeys } from "@tokuly/core/session";
 import { LogOut, ShieldCheck } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -11,8 +10,8 @@ import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { CodePrompt } from "./code-prompt";
-import { removeParkedAccount, switchAccount } from "./session";
+import { removeParkedAccount } from "./session";
+import { useSwitchAccount } from "./use-switch-account";
 
 /**
  * The accounts of this device with a way into each: the active one marked,
@@ -23,17 +22,8 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
   const { t } = useTranslation("accounts");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [asking, setAsking] = useState<identity.DeviceAccount | null>(null);
+  const { switchTo, isSwitching, question } = useSwitchAccount();
 
-  const switchTo = useMutation({
-    mutationFn: ({ account, code }: { account: identity.DeviceAccount; code?: string }) =>
-      switchAccount(account.sessionId, code),
-    onSuccess: (result, { account }) => setAsking(result === "needsCode" ? account : null),
-    onError: (error) => {
-      if (!asking) toast.error(errorMessage(error, { namespace: "accounts" }));
-      void queryClient.invalidateQueries({ queryKey: accountKeys.deviceAccounts });
-    },
-  });
   const remove = useMutation({
     mutationFn: (account: identity.DeviceAccount) => removeParkedAccount(account.sessionId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: accountKeys.deviceAccounts }),
@@ -78,10 +68,8 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
               <Button
                 size="sm"
                 testID={`switch-${account.user?.handle}`}
-                loading={switchTo.isPending && switchTo.variables?.account === account}
-                onPress={() =>
-                  account.mfaRequired ? setAsking(account) : switchTo.mutate({ account })
-                }
+                loading={isSwitching(account)}
+                onPress={() => switchTo(account)}
               >
                 {t("switch")}
               </Button>
@@ -98,18 +86,7 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
           )}
         </View>
       ))}
-      <CodePrompt
-        handle={asking?.user?.handle ?? null}
-        busy={switchTo.isPending}
-        error={
-          switchTo.error && asking ? errorMessage(switchTo.error, { namespace: "accounts" }) : null
-        }
-        onCancel={() => {
-          setAsking(null);
-          switchTo.reset();
-        }}
-        onSubmit={(code) => asking && switchTo.mutate({ account: asking, code })}
-      />
+      {question}
     </View>
   );
 }

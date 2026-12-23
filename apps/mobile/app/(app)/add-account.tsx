@@ -1,6 +1,8 @@
+import { useLocalSearchParams } from "expo-router";
 import { SignInScreen } from "#/features/session/sign-in-screen";
 
-/** Signs in to another account beside the one in use. */
+/** Signs in to another account beside the one in use, and goes on at `next` (a path of the app). */
 export default function AddAccount() {
-  return <SignInScreen add />;
+  const { next = "" } = useLocalSearchParams<{ next?: string }>();
+  return <SignInScreen add next={/^\/(?![/\\])/.test(next) ? next : undefined} />;
 }
