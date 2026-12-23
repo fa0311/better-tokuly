@@ -250,6 +250,57 @@ async fn someone_who_joined_later_does_not_find_what_was_said_before() {
 }
 
 #[tokio::test]
+async fn a_hit_quotes_nothing_from_before_its_reader_joined() {
+    let ctx = start().await;
+    let (group, owner, members) = ctx.group_of("引用", 1).await;
+    let old = ctx.text(&owner, &group.id, "引っこしの本当の理由").await;
+    let late = ctx.app.user("late").await;
+    ctx.befriend(&owner, &late).await;
+    let add = AddMembersRequest {
+        conversation_id: group.id.clone(),
+        user_ids: vec![late.id.to_string()],
+        ..Default::default()
+    };
+    let _: AddMembersResponse = ctx.call("Conversation", "AddMembers", &owner, &add).await.unwrap();
+    let reply = SendMessageRequest {
+        conversation_id: group.id.clone(),
+        client_id: client_id(),
+        text: "それは内緒だよ".into(),
+        reply_to_message_id: old.id.clone(),
+        ..Default::default()
+    };
+    ctx.send(&members[0], &reply).await.unwrap();
+
+    let seen = ctx.search_all(&members[0], &query("内緒")).await;
+    assert_eq!(seen.conversations[0].messages[0].reply_to.text, "引っこしの本当の理由");
+    let seen = ctx.search_all(&late, &query("内緒")).await;
+    let quote = &seen.conversations[0].messages[0].reply_to;
+    assert!(quote.unavailable && quote.text.is_empty(), "{quote:?}");
+    ctx.finds_nothing(&late, "本当の理由", "neither by the quoted words").await;
+}
+
+#[tokio::test]
+async fn a_group_is_not_searched_by_who_holds_its_invite_or_waits_to_be_let_in() {
+    let ctx = start().await;
+    let (group, owner, _) = ctx.group_of("招待", 1).await;
+    ctx.text(&owner, &group.id, "合宿の行き先").await;
+    let approval =
+        UpdateGroupRequest { conversation_id: group.id.clone(), join_approval: Some(true), ..Default::default() };
+    let _: UpdateGroupResponse = ctx.call("Conversation", "UpdateGroup", &owner, &approval).await.unwrap();
+    let make = CreateGroupInviteRequest { conversation_id: group.id.clone(), ..Default::default() };
+    let made: CreateGroupInviteResponse = ctx.call("GroupInvite", "CreateGroupInvite", &owner, &make).await.unwrap();
+    let guest = ctx.app.user("guest").await;
+
+    let look = PreviewGroupInviteRequest { code: made.invite.code.clone(), ..Default::default() };
+    let _: PreviewGroupInviteResponse = ctx.call("GroupInvite", "PreviewGroupInvite", &guest, &look).await.unwrap();
+    ctx.finds_nothing(&guest, "合宿", "they looked at the invite").await;
+    let join = JoinGroupByInviteRequest { code: made.invite.code.clone(), ..Default::default() };
+    let asked: JoinGroupByInviteResponse = ctx.call("GroupInvite", "JoinGroupByInvite", &guest, &join).await.unwrap();
+    assert_eq!(asked.standing, GroupInviteStanding::GROUP_INVITE_STANDING_REQUESTED);
+    ctx.finds_nothing(&guest, "合宿", "they wait to be let in").await;
+}
+
+#[tokio::test]
 async fn someone_who_left_or_was_removed_finds_nothing_of_the_group() {
     let ctx = start().await;
     let (group, owner, members) = ctx.group_of("元メンバー", 2).await;

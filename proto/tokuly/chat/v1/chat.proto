@@ -577,7 +577,7 @@ service MessageService {
   // Finds messages of one conversation whose text contains the query
   // (case-insensitive substring match), newest first.
   // Errors: CONVERSATION_NOT_FOUND, QUERY_INVALID (empty or longer than 100
-  // characters), RATE_LIMITED.
+  // characters), RATE_LIMITED, SEARCH_TIMED_OUT.
   rpc SearchMessages(SearchMessagesRequest) returns (SearchMessagesResponse);
   // Finds the caller's conversations in which a message contains the query,
   // matched as in SearchMessages, the one with the newest such message first.
@@ -586,7 +586,8 @@ service MessageService {
   // read. A message sent after the first page was read is not on later pages.
   // Errors: QUERY_INVALID (empty or longer than 100 characters),
   // QUERY_TOO_SHORT (a single character that is no word by itself: a letter,
-  // a digit, a kana or a punctuation mark), INVALID_CURSOR, RATE_LIMITED.
+  // a digit, a kana or a punctuation mark), INVALID_CURSOR, RATE_LIMITED,
+  // SEARCH_TIMED_OUT.
   rpc SearchAllMessages(SearchAllMessagesRequest) returns (SearchAllMessagesResponse);
   // Copies up to 10 messages into up to 10 conversations, marked as
   // forwarded. Text, stamp, media and location messages can be forwarded

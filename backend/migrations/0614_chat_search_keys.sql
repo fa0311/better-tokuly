@@ -10,7 +10,10 @@
 -- With `singles`, also the characters that are a word by themselves: everything but ASCII, kana and
 -- Japanese or full-width punctuation. The index holds them; a query needs them only when it is one character long.
 --
--- Two different pairs may share a key: whoever reads by it compares the text and the conversation too.
+-- A pair is one of 4096 within its conversation. The rare ones, most of them, then share an entry instead
+-- of each having its own, which is what makes the index small; and as a conversation's messages are few, only
+-- a few of them are found that do not hold the pair. Whoever reads by a key compares the text and the
+-- conversation too.
 CREATE FUNCTION chat_search_keys(conversation uuid, body text, singles boolean) RETURNS bigint[]
     LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS
 $$
@@ -24,11 +27,11 @@ BEGIN
         IF singles THEN
             code := ascii(letters[i]);
             IF code > 127 AND code NOT BETWEEN 12288 AND 12543 AND code NOT BETWEEN 65280 AND 65519 THEN
-                keys := keys || (upper_half | (hashtext(letters[i])::bigint & 4294967295));
+                keys := keys || (upper_half | (hashtext(letters[i]) & 4095));
             END IF;
         END IF;
         IF i < array_length(letters, 1) THEN
-            keys := keys || (upper_half | (hashtext(letters[i] || letters[i + 1])::bigint & 4294967295));
+            keys := keys || (upper_half | (hashtext(letters[i] || letters[i + 1]) & 4095));
         END IF;
     END LOOP;
     RETURN keys;

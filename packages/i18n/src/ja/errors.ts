@@ -276,6 +276,7 @@ export default {
   QUERY_TOO_SHORT: "1文字だけだと多すぎるから、2文字以上で検索してね",
   REPLY_NOT_FOUND: "返信先が見つからないよ",
   REQUEST_PENDING: "相手に承認されるまで、これはできないよ",
+  SEARCH_TIMED_OUT: "さがすのに時間がかかりすぎたよ。もう少し長いことばでためしてね",
   SENDER_DISALLOWS_AI:
     "書いた人がAIに見せるのをOKしてないから、送らなかったよ。OKしてくれたら使えるよ",
   STAMP_NOT_USABLE: "このスタンプは使えないよ",

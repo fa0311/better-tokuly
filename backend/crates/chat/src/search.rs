@@ -40,6 +40,21 @@ const NEAR_COUNTED: i64 = 320;
 /// The same for a page of one conversation's hits.
 const NEAR_LISTED: i64 = 1000;
 
+/// How long one of the queries may take. The slowest seen is a tenth of a second for a member of 300
+/// conversations and a third for one of 5,000; what needs longer holds a connection others wait for.
+const TIME_LIMIT: &str = "SET LOCAL statement_timeout = '3s'";
+
+/// `SEARCH_TIMED_OUT` for a query [`TIME_LIMIT`] ended.
+fn timed_out(error: sqlx::Error) -> AppError {
+    const QUERY_CANCELED: &str = "57014";
+    match error.as_database_error().and_then(|error| error.code()) {
+        Some(code) if code == QUERY_CANCELED => {
+            AppError::unavailable("SEARCH_TIMED_OUT", "the search took too long; try again or a longer query")
+        }
+        _ => error.into(),
+    }
+}
+
 /// Where to look in one conversation: the messages with `after < seq < before`.
 struct Span {
     conversation_id: Uuid,
@@ -93,7 +108,9 @@ impl Chat {
         // planner from merging it) that names nothing but the key: with the
         // conversation or `seq` beside it, the planner also reads the whole
         // conversation from the other index.
-        Ok(sqlx::query_as(
+        let mut tx = self.core.db.begin().await?;
+        sqlx::query(TIME_LIMIT).execute(&mut *tx).await?;
+        let hits = sqlx::query_as(
             "SELECT s.conversation_id, hit.id, hit.seq, hit.created_at
              FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS s (conversation_id, after, before)
              CROSS JOIN LATERAL (
@@ -129,8 +146,11 @@ impl Chat {
         .bind(want)
         .bind(near)
         .bind(query.text())
-        .fetch_all(&self.core.db)
-        .await?)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(timed_out)?;
+        tx.commit().await?;
+        Ok(hits)
     }
 
     /// The messages of `hits`, in their order; one deleted meanwhile is left out.

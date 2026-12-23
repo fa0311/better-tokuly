@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0616`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0617`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -51,12 +51,15 @@ writing assistant and Tokuly Bot.
   with its three newest and a count up to "more than nine").
   - What may be found is what `ListMessages` shows, by the same `Access`: the conversations the caller is in now,
     also hidden, archived and requested ones, after the point where they joined or cleared the history. A deleted
-    message, a POV answer that ran out and a secret talk are not found; of a link or card, only the message's own text.
+    message, a POV answer that ran out and a secret talk are not found; of a link or card, only the message's own
+    text; the names of files are not searched.
   - It is a query on `chat_messages`, not an index outside the domain: messages never enter the shared search. The
     newest messages of each conversation are read as they are, and the rest is looked up in
     `chat_messages_search`, whose keys are pairs of neighbouring characters together with the conversation
-    (`chat_search_keys`). So two characters are enough, and what a search costs follows from the caller's own
+    (`chat_search_keys`), one of 4096 per conversation: with a key for every pair the index is two thirds larger and
+    no faster. So two characters are enough, and what a search costs follows from the caller's own
     messages, not from everybody's.
+    A query that takes longer than three seconds is ended (`SEARCH_TIMED_OUT`).
   - Searching every conversation takes two characters, or one that is a word by itself (an ideograph, an emoji);
     a single letter or kana is refused (`QUERY_TOO_SHORT`). In one conversation it is read through instead.
 - A member can mark a conversation as unread. The mark (`chat_members.marked_unread`, beside `read_seq`) counts as
