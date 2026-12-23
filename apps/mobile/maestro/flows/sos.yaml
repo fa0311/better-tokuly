@@ -1,0 +1,84 @@
+appId: app.tokuly.mobile
+name: SOS - a friend's on the map, from its notification and once it is over; one's own sent and ended
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/sos.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# The line under the title leads to the person, with the ways to answer.
+- extendedWaitUntil:
+    visible: { id: "sos-friend" }
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: sos-01-map
+- tapOn: { id: "sos-friend" }
+- extendedWaitUntil:
+    visible: { id: "sos-answer" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: sos-02-answer
+- tapOn: { id: "sos-chat" }
+- extendedWaitUntil:
+    visible: { id: "composer-input" }
+    timeout: 20000
+- runFlow: ../subflows/back.yaml
+- tapOn: { id: "map-sheet-close" }
+
+# The notification: from the inbox, over whatever is open.
+- tapOn: { id: "notifications-bell" }
+- extendedWaitUntil:
+    visible: ".*SOS.*"
+    timeout: 20000
+- tapOn: ".*SOS.*"
+- extendedWaitUntil:
+    visible: { id: "sos-answer" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: sos-03-from-notification
+
+# Over: the line goes, the card says so, and the same address says that there is nothing to see.
+- runScript:
+    file: ../scripts/sos-over.js
+    env:
+      SOS: ${output.sosId}
+      TOKEN: ${output.friendToken}
+- extendedWaitUntil:
+    notVisible: { id: "sos-friend" }
+    timeout: 20000
+- takeScreenshot: sos-04-over
+- tapOn: { id: "map-sheet-close" }
+- openLink: "tokuly://map?sos=${output.sosId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: "(You can't see that on the map right now|いまはマップで見られないよ)"
+    timeout: 15000
+- assertNotVisible: { id: "map-sheet" }
+
+# One's own: held, counted down, taken back; then sent and ended.
+- tapOn: { id: "map-more" }
+- tapOn: { id: "map-sos" }
+- waitForAnimationToEnd
+# Taken back at once: the countdown is five seconds, and a slow machine takes some of them to tap.
+- longPressOn: { id: "sos-hold" }
+- tapOn: { id: "sos-cancel" }
+- assertNotVisible: { id: "sos-countdown-sheet" }
+- assertVisible: { id: "sos-hold" }
+# Left alone, it goes out by itself.
+- longPressOn: { id: "sos-hold" }
+- takeScreenshot: sos-05-countdown
+- extendedWaitUntil:
+    visible: { id: "sos-mine" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: sos-06-mine
+- tapOn: { id: "sos-resolve" }
+- extendedWaitUntil:
+    notVisible: { id: "sos-mine" }
+    timeout: 20000

@@ -2,7 +2,7 @@
  * Map logic every app shares: query keys, the rules of a friend's pin (live,
  * stale, moving, blurred, ghost mode), screen clustering and fanning,
  * polylines and distances, the edits that keep live locations current, the
- * rules of reporting the device's own fixes and the map style. The map view,
+ * rules of reporting the device's own fixes, SOS, what a link to the map is about and the map style. The map view,
  * the camera and reading the device's position stay in each app.
  */
 
@@ -70,6 +70,19 @@ export {
   withReport,
 } from "./reporting";
 export {
+  type ActiveSos,
+  activeSosQuery,
+  findSos,
+  SOS_COUNTDOWN_SECONDS,
+  SOS_HOLD_MS,
+  SOS_TIMEOUT_MS,
+  type SosClient,
+  sosEnded,
+  sosTold,
+  sosUserIds,
+  withSos,
+} from "./sos";
+export {
   openStack,
   type PinStack,
   pinStacks,
@@ -79,3 +92,4 @@ export {
   screenStacks,
 } from "./stacks";
 export { buildMapStyle, type MapStyleId, type TileConfig } from "./style";
+export { type MapSubject, mapSubject } from "./subject";

@@ -369,6 +369,7 @@ export default {
     firedArrived: "{{name}} arrived at {{place}}!",
     firedLeft: "{{name}} left {{place}}!",
   },
+  subject: { gone: "You can't see that on the map right now" },
   sos: {
     failedTitle: "The SOS was not sent",
     failedBody: "Nobody has been alerted yet. Send it again.",

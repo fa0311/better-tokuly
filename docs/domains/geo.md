@@ -41,7 +41,11 @@ their ghost rule.
 - Gatherings: friends within a short distance for a short time ("N人が集合中!"). Trips: a destination, ETA and
   optional arrival notice, shared with chosen friends or all friends. Place alerts: a one-time or recurring alert
   about a friend arriving at or leaving a place, needing the subject's approval when recurring. SOS: the people
-  alerted get the precise live pin whatever the rules say, until it is resolved or times out.
+  alerted get the precise live pin whatever the rules say, until it is resolved or times out. Both apps read the running
+  ones through `@tokuly/core/map` (`sosTold`: a pushed one shows from what was pushed, without a second request) and
+  give an SOS the first place: its own line on the map, a pin that is never stacked and says nothing else. Its push
+  opens `/map?sos=<id>`, which asks the server again (`findSos`); one that is over and one that is not this account's
+  to see read the same.
 - Without ClickHouse everything but raw history works: `GetDay` returns the day without its path, `GetRoute` and
   `DeleteHistory` fail with `HISTORY_UNAVAILABLE` and points wait in a buffer. Without region seed data footprints
   still count cells, with no regions or percentages.
