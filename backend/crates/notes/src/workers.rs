@@ -30,6 +30,30 @@ impl Kind for RemoteRetention {
     const KIND: JobKind = JobKind::worker("notes.remote_retention");
 }
 
+/// Closes the polls and posts the scheduled notes whose time has come, every `schedule_interval_seconds`.
+struct Due;
+
+impl Kind for Due {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("notes.due");
+}
+
+/// Moves the stories that are over to the archive, every `story_expiry_interval_seconds`.
+struct ExpireStories;
+
+impl Kind for ExpireStories {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("notes.expire_stories");
+}
+
+/// Ranks the hashtags, every `trend_interval_seconds`.
+struct Trends;
+
+impl Kind for Trends {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("notes.trends");
+}
+
 impl Notes {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
@@ -67,13 +91,45 @@ impl Notes {
                 Ok(())
             }
         });
+
+        let notes = self.clone();
+        // Run again: a poll is closed once, and a draft that was posted is gone.
+        self.core.jobs.every(Due, Schedule::about(self.cfg.schedule_interval_seconds, 0), move || {
+            let notes = notes.clone();
+            async move {
+                let closed = notes.close_polls().await?;
+                let posted = notes.publish_due_drafts().await?;
+                if closed + posted > 0 {
+                    tracing::info!(closed, posted, "polls closed and scheduled notes posted");
+                }
+                Ok(())
+            }
+        });
+
+        let notes = self.clone();
+        // Run again: they are in the archive.
+        self.core.jobs.every(ExpireStories, Schedule::about(self.cfg.story_expiry_interval_seconds, 1), move || {
+            let notes = notes.clone();
+            async move {
+                match notes.expire_stories().await? {
+                    0 => {}
+                    expired => tracing::info!(expired, "stories moved to the archive"),
+                }
+                Ok(())
+            }
+        });
+
+        let notes = self.clone();
+        // Run again: the same ranking is written.
+        self.core.jobs.every(Trends, Schedule::about(self.cfg.trend_interval_seconds, 21), move || {
+            let notes = notes.clone();
+            async move { notes.refresh_trends().await.map(drop) }
+        });
     }
 
-    /// Starts the notes workers (worker processes only):
-    /// - the consumer of `identity.user.deleted`, `social.user.blocked`,
-    ///   `media.asset.deleted` and `admin.content.removed`;
-    /// - the story expiry pass, every `story_expiry_interval_seconds`;
-    /// - the trending hashtags refresh, every `trend_interval_seconds`.
+    /// Starts the notes workers (worker processes only): the consumer of
+    /// `identity.user.deleted`, `social.user.blocked`, `media.asset.deleted`
+    /// and `admin.content.removed`.
     pub fn spawn_workers(&self) {
         let notes = self.clone();
         tokio::spawn(async move {
@@ -91,58 +147,6 @@ impl Notes {
                 },
             )
             .await;
-        });
-
-        self.spawn_periodic(
-            "polls and scheduled notes",
-            Duration::from_secs(self.cfg.schedule_interval_seconds),
-            |notes| async move {
-                let closed = notes.close_polls().await?;
-                let posted = notes.publish_due_drafts().await?;
-                if closed + posted > 0 {
-                    tracing::info!(closed, posted, "polls closed and scheduled notes posted");
-                }
-                Ok(())
-            },
-        );
-        self.spawn_periodic(
-            "story expiry",
-            Duration::from_secs(self.cfg.story_expiry_interval_seconds),
-            |notes| async move {
-                match notes.expire_stories().await? {
-                    0 => {}
-                    expired => tracing::info!(expired, "stories moved to the archive"),
-                }
-                Ok(())
-            },
-        );
-        self.spawn_periodic(
-            "trending hashtags",
-            Duration::from_secs(self.cfg.trend_interval_seconds),
-            |notes| async move { notes.refresh_trends().await.map(|_| ()) },
-        );
-    }
-
-    /// Runs `job` every `every` until shutdown, logging failures.
-    fn spawn_periodic<F, Fut>(&self, name: &'static str, every: Duration, job: F)
-    where
-        F: Fn(Notes) -> Fut + Send + 'static,
-        Fut: Future<Output = AppResult<()>> + Send,
-    {
-        let notes = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(every);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = notes.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(e) = job(notes.clone()).await {
-                            tracing::error!(job = name, error = %e, "periodic job failed");
-                        }
-                    }
-                }
-            }
         });
     }
 

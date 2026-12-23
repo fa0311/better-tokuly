@@ -1,12 +1,10 @@
 //! Reactions to other domains' events, periodic pruning and the personal
 //! data export.
-use std::time::Duration;
-
 use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     export::DataExporter,
-    jobs::{self, EnqueueOptions},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Tick},
     prelude::*,
 };
 use tokuly_identity::maintenance::{BirthdateGiven, UserCreated, UserRef};
@@ -38,8 +36,22 @@ struct MuteChanged {
     muted: bool,
 }
 
-/// How often [`Social::prune`] runs.
-pub(crate) const PRUNE_INTERVAL: Duration = Duration::from_secs(300);
+/// Scores the friendships that saw something since the last run, every `ranking_interval_seconds`.
+pub(crate) struct Ranking;
+
+impl Kind for Ranking {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("social.ranking");
+}
+
+/// Deletes what ran out ([`Social::prune`]), every five minutes.
+pub(crate) struct Prune;
+
+impl Kind for Prune {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("social.prune");
+}
+
 /// Day buckets are kept a little longer than the scoring window needs.
 const INTERACTION_RETENTION_DAYS: i64 = ranking::WINDOW_DAYS + 15;
 /// A declined request keeps looking pending to its sender for this long;

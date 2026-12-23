@@ -1,14 +1,14 @@
-//! Background work: the event consumer and the maintenance timer.
+//! Background work: the event consumer and the maintenance, two jobs by the
+//! clock.
 //!
 //! The wallet listens to its own `wallet.balance.changed` events. The ledger
 //! is called from many places (this crate, live gifts, stamp sales) and only
 //! records the movement; turning a movement into a realtime push and, where
 //! it makes sense, a "coins received" notification happens here, once, for
 //! all of them.
-use std::time::Duration;
-
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
+    jobs::{JobKind, Kind, Schedule, Tick},
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -26,12 +26,42 @@ use crate::{
 const DESTINATION_RETENTION_DAYS: i32 = 90;
 /// Days a "notification sent" marker is kept; far longer than any event redelivery.
 const NOTICE_RETENTION_DAYS: i32 = 30;
-/// The maintenance timer fires every minute; housekeeping that is not urgent
-/// runs on every this-many-th tick.
-const HOUSEKEEPING_EVERY_TICKS: u64 = 60;
+
+/// Closes overdue purchases and voids their checkouts, every minute.
+struct Checkouts;
+
+impl Kind for Checkouts {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("wallet.checkouts");
+}
+
+/// Erases old payout destinations and notification markers, every hour.
+struct Housekeeping;
+
+impl Kind for Housekeeping {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("wallet.housekeeping");
+}
 
 impl Wallet {
-    /// Starts the wallet's workers: the event consumer and the maintenance timer.
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let wallet = self.clone();
+        // Again after success: a purchase is closed once, a voided checkout is marked.
+        self.core.jobs.every(Checkouts, Schedule::EveryMinutes(1, 0), move || {
+            let wallet = wallet.clone();
+            async move { wallet.close_checkouts().await }
+        });
+
+        let wallet = self.clone();
+        // Again after success: what was old enough is gone.
+        self.core.jobs.every(Housekeeping, Schedule::HourlyAt(43), move || {
+            let wallet = wallet.clone();
+            async move { wallet.run_housekeeping().await }
+        });
+    }
+
+    /// Starts the wallet's worker: the event consumer.
     pub fn spawn_workers(&self) {
         let wallet = self.clone();
         tokio::spawn(async move {
@@ -49,21 +79,6 @@ impl Wallet {
             )
             .await;
         });
-
-        let wallet = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(60));
-            let mut ticks: u64 = 0;
-            loop {
-                tokio::select! {
-                    _ = wallet.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        wallet.run_maintenance(ticks.is_multiple_of(HOUSEKEEPING_EVERY_TICKS)).await;
-                        ticks += 1;
-                    }
-                }
-            }
-        });
     }
 
     /// Handles one consumed event. Events are delivered at least once, so
@@ -76,29 +91,28 @@ impl Wallet {
         }
     }
 
-    /// One round of periodic work. Failures are logged and retried next round.
-    pub async fn run_maintenance(&self, housekeeping: bool) {
-        match self.expire_due_purchases().await {
-            Ok(0) => {}
-            Ok(count) => tracing::info!(count, "closed overdue purchases"),
-            Err(e) => tracing::error!(error = %e, "closing overdue purchases failed"),
+    /// Closes the purchases nobody paid in time and voids their checkouts at
+    /// the payment provider, each whether or not the other works.
+    pub async fn close_checkouts(&self) -> AppResult<()> {
+        let closed = self.expire_due_purchases().await;
+        let voided = self.void_closed_checkouts().await;
+        let (closed, voided) = (closed?, voided?);
+        if closed > 0 || voided > 0 {
+            tracing::info!(closed, voided, "closed overdue purchases and voided unpaid checkouts");
         }
-        match self.void_closed_checkouts().await {
-            Ok(0) => {}
-            Ok(count) => tracing::info!(count, "voided the checkouts of unpaid purchases"),
-            Err(e) => tracing::error!(error = %e, "voiding the checkouts of unpaid purchases failed"),
+        Ok(())
+    }
+
+    /// Forgets what is past its time: where long-closed payouts went, and the
+    /// markers of notifications.
+    pub async fn run_housekeeping(&self) -> AppResult<()> {
+        let erased = self.erase_old_destinations(DESTINATION_RETENTION_DAYS).await;
+        self.prune_notices(NOTICE_RETENTION_DAYS).await?;
+        match erased? {
+            0 => {}
+            count => tracing::info!(count, "erased payout destinations of long-closed requests"),
         }
-        if !housekeeping {
-            return;
-        }
-        match self.erase_old_destinations(DESTINATION_RETENTION_DAYS).await {
-            Ok(0) => {}
-            Ok(count) => tracing::info!(count, "erased payout destinations of long-closed requests"),
-            Err(e) => tracing::error!(error = %e, "erasing old payout destinations failed"),
-        }
-        if let Err(e) = self.prune_notices(NOTICE_RETENTION_DAYS).await {
-            tracing::error!(error = %e, "pruning notification markers failed");
-        }
+        Ok(())
     }
 
     /// A balance changed: push it to the user's devices and, when someone

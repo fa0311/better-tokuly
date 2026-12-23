@@ -16,6 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chrono::Utc;
 use futures::future::BoxFuture;
 use graphile_worker::{
     Job, JobFail, JobPermanentlyFail, TaskHandler, WorkerContext, WorkerOptions, WorkerRecoveryConfig, WorkerStart,
@@ -25,7 +26,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
 
-use super::{Jobs, Kind, NOT_FOUND_TRIES, Retries, Schedule, ServeOptions, Taking, count_run, failed};
+use super::{
+    Jobs, Kind, NOT_FOUND_TRIES, Retries, Schedule, ServeOptions, Taking, count_run, failed, schedule::next_time,
+};
 use crate::error::AppResult;
 
 const POLL_EVERY: Duration = Duration::from_secs(60);
@@ -43,8 +46,11 @@ struct Served<K: Kind> {
     handler: Handler<K>,
     time_limit: Duration,
     retries: Retries,
+    schedule: Option<Schedule>,
+    /// The process stops.
+    stopping: CancellationToken,
     /// How the runs failed that the library is about to write down.
-    failures: Arc<Mutex<HashMap<i64, Failure>>>,
+    failures: Arc<Mutex<HashMap<i64, Unfinished>>>,
 }
 
 impl<K: Kind> Clone for Served<K> {
@@ -53,6 +59,8 @@ impl<K: Kind> Clone for Served<K> {
             handler: self.handler.clone(),
             time_limit: self.time_limit,
             retries: self.retries,
+            schedule: self.schedule,
+            stopping: self.stopping.clone(),
             failures: self.failures.clone(),
         }
     }
@@ -62,6 +70,14 @@ impl<K: Kind> fmt::Debug for Served<K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Served").field("kind", &K::KIND).finish_non_exhaustive()
     }
+}
+
+#[derive(Debug)]
+enum Unfinished {
+    Failed(Failure),
+    /// Between two times of its minute the process was told to stop: another
+    /// one goes on. That is no try.
+    HandedOver,
 }
 
 #[derive(Debug)]
@@ -129,8 +145,8 @@ impl<K: Kind> TaskHandler for Task<K> {
                 tracing::debug!(job = Self::IDENTIFIER, elapsed_ms = started.elapsed().as_millis() as u64, "job done");
                 Ok(())
             }
-            Err(failure) => {
-                served.failures.lock().insert(*ctx.job().id(), failure);
+            Err(unfinished) => {
+                served.failures.lock().insert(*ctx.job().id(), unfinished);
                 Err("failed")
             }
         }
@@ -138,7 +154,36 @@ impl<K: Kind> TaskHandler for Task<K> {
 }
 
 impl<K: Kind> Served<K> {
-    async fn run(&self, payload: serde_json::Value) -> Result<(), Failure> {
+    /// One run: the work, or for a kind faster than the clock's minute the work
+    /// at each time of this one. A time that fails does not keep the next one
+    /// from coming; a minute in which none worked is given up on, which shows
+    /// it, and the next minute's run takes its place.
+    async fn run(&self, payload: serde_json::Value) -> Result<(), Unfinished> {
+        let began = Utc::now();
+        let Some(every) = self.schedule.and_then(Schedule::within_the_minute) else {
+            return self.work(payload).await.map_err(Unfinished::Failed);
+        };
+        let mut worked = false;
+        loop {
+            let failure = self.work(payload.clone()).await.err();
+            worked |= failure.is_none();
+            let wait = next_time(every, began, Utc::now());
+            if let Some(failure) = failure {
+                if wait.is_none() && !worked {
+                    return Err(Unfinished::Failed(Failure { cure: Cure::None, ..failure }));
+                }
+                count_run(K::KIND.name(), "retry");
+                tracing::warn!(job = K::KIND.name(), error = failure.error, "job failed; its next time comes");
+            }
+            let Some(wait) = wait else { return Ok(()) };
+            tokio::select! {
+                _ = self.stopping.cancelled() => return Err(Unfinished::HandedOver),
+                _ = tokio::time::sleep(wait) => {}
+            }
+        }
+    }
+
+    async fn work(&self, payload: serde_json::Value) -> Result<(), Failure> {
         let payload: K::Payload = serde_json::from_value(payload)
             .map_err(|e| Failure { error: format!("undecodable job: {e}"), cure: Cure::None })?;
         match tokio::time::timeout(self.time_limit, (self.handler)(payload)).await {
@@ -150,8 +195,18 @@ impl<K: Kind> Served<K> {
     /// After the library wrote down that a run failed: decides whether and
     /// when there is another one.
     async fn failed(self, db: PgPool, job: Arc<Job>, error: String) {
-        // No entry: the handler panicked.
-        let failure = self.failures.lock().remove(job.id()).unwrap_or_else(|| Failure::passing(error));
+        let failure = match self.failures.lock().remove(job.id()) {
+            Some(Unfinished::Failed(failure)) => Some(failure),
+            Some(Unfinished::HandedOver) => None,
+            // The handler panicked.
+            None => Some(Failure::passing(error)),
+        };
+        let Some(failure) = failure else {
+            if let Err(e) = failed::hand_over(&db, *job.id()).await {
+                tracing::warn!(job = K::KIND.name(), error = %e, "a job could not be handed over; its next minute goes on");
+            }
+            return;
+        };
         let (name, attempt) = (K::KIND.name(), *job.attempts());
         let tries = tries(self.retries, attempt, failure.cure);
         let error = failure.error;
@@ -191,6 +246,7 @@ pub(super) async fn work<K: Kind>(
     options: ServeOptions,
     retries: Retries,
     schedule: Option<Schedule>,
+    urgent: bool,
     handler: Handler<K>,
     cancel: CancellationToken,
 ) {
@@ -198,9 +254,16 @@ pub(super) async fn work<K: Kind>(
     if K::WAS_ON_THE_BUS {
         tokio::spawn(jobs.clone().carry_over_from_bus::<K>(cancel.clone()));
     }
-    let served = Served::<K> { handler, time_limit: options.time_limit, retries, failures: Default::default() };
+    let served = Served::<K> {
+        handler,
+        time_limit: options.time_limit,
+        retries,
+        schedule,
+        stopping: cancel.clone(),
+        failures: Default::default(),
+    };
     while !cancel.is_cancelled() {
-        if let Err(e) = work_once(&jobs, options, schedule, &served, &cancel).await {
+        if let Err(e) = work_once(&jobs, options, urgent, &served, &cancel).await {
             tracing::error!(job = name, error = %e, "job worker failed; starting it again");
         }
         tokio::select! {
@@ -214,7 +277,7 @@ pub(super) async fn work<K: Kind>(
 async fn work_once<K: Kind>(
     jobs: &Jobs,
     options: ServeOptions,
-    schedule: Option<Schedule>,
+    urgent: bool,
     served: &Served<K>,
     cancel: &CancellationToken,
 ) -> anyhow::Result<()> {
@@ -235,7 +298,7 @@ async fn work_once<K: Kind>(
         .shutdown_interrupted_job_retry_delay(GIVEN_BACK_FOR)
         .add_extension(served.clone())
         .define_job::<Task<K>>()
-        .with_crons(schedule.map(|schedule| schedule.entry(name, served.retries.tries)))
+        .with_crons(served.schedule.map(|schedule| schedule.entry(name, served.retries.tries)))
         .on(JobFail, move |failed| {
             let (db, served) = on_fail.clone();
             served.failed(db, failed.job, failed.error)
@@ -247,7 +310,7 @@ async fn work_once<K: Kind>(
         .on(WorkerStart, move |started| {
             let (jobs, living) = (of_started.clone(), entered.clone());
             async move {
-                let entered = jobs.alive.enter(&jobs, started.worker_id, K::URGENT).await;
+                let entered = jobs.alive.enter(&jobs, started.worker_id, urgent).await;
                 *living.lock() = Some(entered);
             }
         })

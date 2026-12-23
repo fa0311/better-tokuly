@@ -260,11 +260,11 @@ impl AccountService for Identity {
             if let Some(handle) = &handle {
                 // Before the commit, so nobody can grab the old one in between.
                 users::hold_handle(core, &current.handle, user_id).await?;
+                // Verified links pointed at the old profile URL.
+                self.check_links_again(&mut tx, user_id).await?;
                 tx.commit().await?;
                 // Taking a held handle back ends its hold.
                 core.cache.del(&users::held_handle_key(handle)).await?;
-                // Verified links pointed at the old profile URL.
-                self.links_moved(user_id).await?;
             } else {
                 tx.commit().await?;
             }
@@ -881,12 +881,9 @@ impl AccountService for Identity {
         handle(async {
             let user_id = ctx.user_id()?;
             self.core.cache.rate_limit(&format!("link-recheck:{user_id}"), 5, Duration::from_secs(3600)).await?;
-            sqlx::query("UPDATE profile_links SET checked_at = NULL WHERE user_id = $1")
-                .bind(user_id)
-                .execute(&self.core.db)
-                .await
-                .map_err(AppError::from)?;
-            self.enqueue_link_check(user_id).await;
+            let mut tx = self.core.db.begin().await.map_err(AppError::from)?;
+            self.check_links_again(&mut tx, user_id).await?;
+            tx.commit().await.map_err(AppError::from)?;
             ok(RecheckProfileLinksResponse::default())
         })
         .await

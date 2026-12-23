@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     events::{self as bus, ConsumeOptions, Event},
     export::DataExporter,
+    jobs::{JobKind, Kind, Tick},
     outbound::{self, ActivityAudience, ActivityEntry, NotificationRequest},
     prelude::*,
 };
@@ -38,6 +39,14 @@ struct ContentRemoved {
     #[serde(default)]
     subject_type: i32,
     subject_id: Uuid,
+}
+
+/// Sends whatever has become due ([`Plans::run_due_work`]), every `worker_interval_seconds`.
+pub(crate) struct Due;
+
+impl Kind for Due {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("plans.due");
 }
 
 /// What one pass of the worker did (see [`Plans::run_due_work`]).

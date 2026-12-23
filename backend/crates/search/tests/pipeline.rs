@@ -29,7 +29,9 @@ async fn eventually(what: &str, mut check: impl AsyncFnMut() -> bool) {
 async fn documents_published_by_other_domains_become_searchable_through_the_workers() {
     let ctx = start_with(|cfg| {
         cfg.index_interval_ms = 50;
-        cfg.trending_refresh_seconds = 1;
+        // `eventually` asks twenty times a second.
+        cfg.rate_per_minute = 10_000;
+        cfg.anonymous_rate_per_minute = 10_000;
     })
     .await;
     let core = &ctx.app.core;
@@ -123,6 +125,7 @@ async fn documents_published_by_other_domains_become_searchable_through_the_work
         let user = ctx.app.user(&format!("searcher{n}")).await;
         ctx.find(Some(&user), &known).await;
     }
+    ctx.app.tick("search.trending").await;
     eventually("the query to trend", async || ctx.trending(None).await.contains(&known)).await;
 
     core.shutdown.cancel();

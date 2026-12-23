@@ -327,10 +327,12 @@ impl Jobs {
     {
         let handler: worker::Handler<K> = Arc::new(move |payload| handler(payload).boxed());
         let retries = schedule.map_or(K::RETRIES, |schedule| K::RETRIES.within(schedule.period()));
+        // Whoever is waited for every few seconds is missed as quickly.
+        let urgent = K::URGENT || schedule.is_some_and(|schedule| schedule.within_the_minute().is_some());
         let run = move |jobs: Jobs, cancel: CancellationToken| {
-            worker::work::<K>(jobs, options, retries, schedule, handler.clone(), cancel).boxed()
+            worker::work::<K>(jobs, options, retries, schedule, urgent, handler.clone(), cancel).boxed()
         };
-        self.declare(K::KIND, Some(retries), K::URGENT, Arc::new(run));
+        self.declare(K::KIND, Some(retries), urgent, Arc::new(run));
     }
 
     fn declare(&self, kind: JobKind, retries: Option<Retries>, urgent: bool, run: Run) {

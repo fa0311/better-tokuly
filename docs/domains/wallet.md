@@ -153,13 +153,13 @@ produce no `wallet.received`.
 
 ## Background work
 
-`Wallet::spawn_workers` runs the consumer and timers; there are no named jobs.
+`Wallet::spawn_workers` runs the consumer and two timers.
 
-- Every minute — purchases past their expiry: ask the provider one last time,
+- `wallet.checkouts`, every minute — purchases past their expiry: ask the provider one last time,
   then complete, fail or expire them (an unreachable provider is retried for a
   day first); then void the checkouts of unpaid purchases the provider could not
   void when they closed.
-- Hourly — erase the encrypted destination of payout requests closed long ago;
+- `wallet.housekeeping`, hourly — erase the encrypted destination of payout requests closed long ago;
   prune the notice markers.
 
 ## Registrations

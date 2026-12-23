@@ -166,7 +166,7 @@ an unreadable payload is logged and acknowledged):
   deployment to make existing accounts searchable.
 - Job `search.synonyms.apply` — applies the stored synonym groups to every
   index; queued by `SaveSynonymGroup` / `DeleteSynonymGroup`.
-- Trending refresh — folds the window (recent hours weigh more) into
+- Timer `search.trending` — folds the window (recent hours weigh more) into
   `search_popular_queries`.
 - Retention (hourly) — tombstones the engine has seen and popular queries
   that have not qualified for a month.

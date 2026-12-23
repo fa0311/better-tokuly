@@ -145,12 +145,12 @@ down or deleted.
 
 ## Background work
 
-`Stamp::spawn_workers` (no jobs):
+`Stamp::spawn_workers`, three timers:
 
-- Ranking refresh — recomputes each active pack's popularity (sends, installs
+- `stamp.rankings` — recomputes each active pack's popularity (sends, installs
   and sales weighted, decaying by age) and its send counter.
-- Pruning (hourly) — usage log rows older than the retention period.
-- Unfinished purchases — `Stamp::settle_unfinished_purchases()` takes old
+- `stamp.prune` (hourly) — usage log rows older than the retention period.
+- `stamp.settle_purchases` — `Stamp::settle_unfinished_purchases()` takes old
   orders under a lease and asks the ledger whether each order's key paid: paid
   orders are recorded at their price (refunded if the pack was taken down),
   unpaid ones end. An order that cannot be settled waits out its lease, so

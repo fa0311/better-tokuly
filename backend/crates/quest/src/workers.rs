@@ -4,13 +4,13 @@
 //! |---|---|---|
 //! | event consumer `quest` | on events | `Quest::handle_event` for every topic of the rule table and the housekeeping topics |
 //! | analytics consumer `quest` | on analytics events | `Quest::handle_analytics` for the analytics names of the rule table |
-//! | flush | every 500 ms | `Quest::flush_due`: Valkey counters whose delay is over → PostgreSQL |
-//! | streak sweep | every minute | `Quest::sweep_streaks`: ends overdue streaks, sends "expires soon" reminders |
-//! | payouts | every minute | `Quest::pay_stragglers`, `Quest::reward_stragglers`, `Quest::settle_pending_restores`: coins a stopped process left unpaid, restores it left unfinished |
-//! | seasons | every 10 minutes | `Quest::finalize_due_seasons` |
-//! | rarity | every `TOKULY_QUEST_RARITY_INTERVAL_SECONDS` | `Quest::recompute_rarity` |
-//! | pruning | every 6 hours | old missions, old per-day metric rows |
-use std::time::Duration;
+//! | job `quest.flush` | every second | `Quest::flush_due`: Valkey counters whose delay is over → PostgreSQL |
+//! | job `quest.streaks` | every minute | `Quest::sweep_streaks`: ends overdue streaks, sends "expires soon" reminders |
+//! | job `quest.payouts` | every minute | `Quest::pay_stragglers`, `Quest::reward_stragglers`, `Quest::settle_pending_restores`: coins a stopped process left unpaid, restores it left unfinished |
+//! | job `quest.seasons` | every 10 minutes | `Quest::finalize_due_seasons` |
+//! | job `quest.rarity` | every `TOKULY_QUEST_RARITY_INTERVAL_SECONDS` | `Quest::recompute_rarity` |
+//! | job `quest.prune` | every 6 hours | old missions, old per-day metric rows |
+use std::time::{Duration, Instant};
 
 use async_nats::jetstream::AckKind;
 use futures::StreamExt as _;
@@ -18,6 +18,7 @@ use tokuly_core::{
     analytics::AnalyticsEvent,
     bus::{STREAM_ANALYTICS, StartAt},
     events::{self, ConsumeOptions},
+    jobs::{JobKind, Kind, Schedule, Tick},
     prelude::*,
 };
 
@@ -35,7 +36,117 @@ const ANALYTICS_CONCURRENCY: usize = 16;
 /// season) plus the time its results stay open.
 const METRIC_DAYS_KEPT: i64 = 70;
 
+/// Writes the counters whose delay is over to PostgreSQL ([`Quest::flush_due`]), every second.
+struct Flush;
+
+impl Kind for Flush {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("quest.flush");
+}
+
+/// Ends overdue streaks and reminds of those that end soon, every minute.
+struct Streaks;
+
+impl Kind for Streaks {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("quest.streaks");
+}
+
+/// Pays and restores what a stopped process left undone, every minute.
+struct Payouts;
+
+impl Kind for Payouts {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("quest.payouts");
+}
+
+/// Takes the final snapshot of the months that are over, every ten minutes.
+struct Seasons;
+
+impl Kind for Seasons {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("quest.seasons");
+}
+
+/// Recomputes how rare each badge is, every `rarity_interval_seconds`.
+struct Rarity;
+
+impl Kind for Rarity {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("quest.rarity");
+}
+
+/// Deletes what nothing reads any more, every six hours.
+struct Prune;
+
+impl Kind for Prune {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("quest.prune");
+}
+
 impl Quest {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let quest = self.clone();
+        // Again after success: the counters are absolute, only the difference is applied.
+        self.core.jobs.every(Flush, Schedule::EverySeconds(1), move || {
+            let quest = quest.clone();
+            async move {
+                // Keep going while there is a backlog.
+                while quest.flush_due().await? > 0 && !quest.core.shutdown.is_cancelled() {}
+                Ok(())
+            }
+        });
+
+        let quest = self.clone();
+        // Right after a start the grace is waited out, so events that queued up
+        // while the workers were down are handled before any streak ends.
+        let started = Instant::now();
+        let grace = Duration::from_secs(self.cfg.streak_grace_minutes.max(0) as u64 * 60);
+        // Again after success: a streak ends once, a reminder is marked.
+        self.core.jobs.every(Streaks, Schedule::EveryMinutes(1, 0), move || {
+            let quest = quest.clone();
+            async move {
+                if started.elapsed() < grace {
+                    return Ok(());
+                }
+                quest.sweep_streaks().await.map(drop)
+            }
+        });
+
+        let quest = self.clone();
+        // Again after success: a payment has its key, and is made once.
+        self.core.jobs.every(Payouts, Schedule::EveryMinutes(1, 0), move || {
+            let quest = quest.clone();
+            async move {
+                quest.pay_stragglers().await?;
+                quest.settle_pending_restores().await?;
+                quest.reward_stragglers().await.map(drop)
+            }
+        });
+
+        let quest = self.clone();
+        // Again after success: the season is final.
+        self.core.jobs.every(Seasons, Schedule::EveryMinutes(10, 6), move || {
+            let quest = quest.clone();
+            async move { quest.finalize_due_seasons().await.map(drop) }
+        });
+
+        let quest = self.clone();
+        // Again after success: the same numbers.
+        self.core.jobs.every(Rarity, Schedule::about(self.cfg.rarity_interval_seconds, 29), move || {
+            let quest = quest.clone();
+            async move { quest.recompute_rarity().await }
+        });
+
+        let quest = self.clone();
+        // Again after success: the rows are gone.
+        self.core.jobs.every(Prune, Schedule::EveryHours(6, 51), move || {
+            let quest = quest.clone();
+            async move { quest.prune().await }
+        });
+    }
+
     /// Starts the quest workers (worker processes only).
     pub fn spawn_workers(&self) {
         let quest = self.clone();
@@ -58,59 +169,6 @@ impl Quest {
 
         let quest = self.clone();
         tokio::spawn(async move { quest.run_analytics_consumer().await });
-
-        self.every("flush", Duration::from_millis(500), Duration::ZERO, |quest| async move {
-            // Keep going while there is a backlog.
-            while quest.flush_due().await? > 0 && !quest.core.shutdown.is_cancelled() {}
-            Ok(())
-        });
-        // The sweep waits out the grace after a start, so events that queued
-        // up while the workers were down are handled before any streak ends.
-        let grace = Duration::from_secs(self.cfg.streak_grace_minutes.max(0) as u64 * 60);
-        self.every("streak sweep", Duration::from_secs(60), grace, |quest| async move {
-            quest.sweep_streaks().await.map(|_| ())
-        });
-        self.every("payouts", Duration::from_secs(60), Duration::from_secs(30), |quest| async move {
-            quest.pay_stragglers().await?;
-            quest.settle_pending_restores().await?;
-            quest.reward_stragglers().await.map(|_| ())
-        });
-        self.every("seasons", Duration::from_secs(600), Duration::from_secs(20), |quest| async move {
-            quest.finalize_due_seasons().await.map(|_| ())
-        });
-        self.every(
-            "badge rarity",
-            Duration::from_secs(self.cfg.rarity_interval_seconds),
-            Duration::from_secs(10),
-            |quest| async move { quest.recompute_rarity().await },
-        );
-        self.every("pruning", Duration::from_secs(6 * 3600), Duration::from_secs(120), |quest| async move {
-            quest.prune().await
-        });
-    }
-
-    /// Runs `job` every `period` (first after `delay`) until shutdown,
-    /// logging failures.
-    fn every<F, Fut>(&self, name: &'static str, period: Duration, delay: Duration, job: F)
-    where
-        F: Fn(Quest) -> Fut + Send + 'static,
-        Fut: Future<Output = AppResult<()>> + Send,
-    {
-        let quest = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + delay, period);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = quest.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(e) = job(quest.clone()).await {
-                            tracing::error!(job = name, error = %e, "quest: periodic job failed");
-                        }
-                    }
-                }
-            }
-        });
     }
 
     /// Consumes the analytics events the rule table names, until shutdown.

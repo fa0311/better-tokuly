@@ -5,14 +5,15 @@
 //! |---|---|---|
 //! | event consumer `video` | — | [`Video::handle_event`] |
 //! | job `video.announce` | — | [`Video::announce`]: one batch of subscriber notifications |
-//! | publishing | `publish_interval_seconds` | publishes scheduled videos that are due; every 20th run catches up videos and replacements whose processing result was missed, and deletes files replaced more than [`replace::RETIRED_GRACE`] ago |
-//! | trending | `trending_interval_seconds` | recomputes trending scores |
-//! | parties | 10 s | drops silent members, ends over-long parties, purges old ones |
+//! | job `video.publish` | `publish_interval_seconds` | publishes scheduled videos that are due |
+//! | job `video.catch_up` | 5 min | catches up videos and replacements whose processing result was missed, and deletes files replaced more than [`replace::RETIRED_GRACE`] ago |
+//! | job `video.trending` | `trending_interval_seconds` | recomputes trending scores |
+//! | job `video.parties` | 10 s | drops silent members, ends over-long parties, purges old ones |
 use std::time::Duration;
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
-    jobs::{self, EnqueueOptions, ServeOptions},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
     outbound,
     prelude::*,
 };
@@ -32,14 +33,42 @@ use crate::{
     videos::{self, VideoRow, video_columns},
 };
 
-/// How often the party worker runs.
-const PARTY_SWEEP_INTERVAL: Duration = Duration::from_secs(10);
-/// Every this many publishing runs, missed processing results are caught up.
-const RECONCILE_EVERY: u64 = 20;
 /// A subscriber "keeps watching" a channel if they watched it this recently.
 const ENGAGED_WINDOW: &str = "30 days";
 /// `announce_cursor` of a video whose subscribers have all been told.
 const ANNOUNCE_FINISHED: Uuid = Uuid::max();
+
+/// Publishes the scheduled videos that are due, every `publish_interval_seconds`.
+struct Publish;
+
+impl Kind for Publish {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("video.publish");
+}
+
+/// Catches up what was missed of processed uploads, and deletes replaced files, every five minutes.
+struct CatchUp;
+
+impl Kind for CatchUp {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("video.catch_up");
+}
+
+/// Recomputes the trending scores, every `trending_interval_seconds`.
+struct Trending;
+
+impl Kind for Trending {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("video.trending");
+}
+
+/// Looks after watch parties ([`party::sweep`]), every ten seconds.
+struct Parties;
+
+impl Kind for Parties {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("video.parties");
+}
 
 impl Video {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
@@ -50,6 +79,40 @@ impl Video {
         self.core.jobs.serve(Announce, ServeOptions::default(), move |job: AnnounceJob| {
             let video = video.clone();
             async move { video.announce(job).await.map(drop) }
+        });
+
+        let video = self.clone();
+        // Run again: a video is published once.
+        self.core.jobs.every(Publish, Schedule::about(self.cfg.publish_interval_seconds, 0), move || {
+            let video = video.clone();
+            async move {
+                match videos::publish_due(&video.core).await? {
+                    0 => {}
+                    count => tracing::info!(count, "published scheduled videos"),
+                }
+                Ok(())
+            }
+        });
+
+        let video = self.clone();
+        // Run again: nothing is left to catch up with.
+        self.core.jobs.every(CatchUp, Schedule::EveryMinutes(5, 2), move || {
+            let video = video.clone();
+            async move { video.catch_up().await }
+        });
+
+        let video = self.clone();
+        // Run again: the same scores.
+        self.core.jobs.every(Trending, Schedule::about(self.cfg.trending_interval_seconds.max(10), 49), move || {
+            let video = video.clone();
+            async move { feeds::refresh_trending(&video.core, video.cfg.trending_half_life_hours).await.map(drop) }
+        });
+
+        let video = self.clone();
+        // Run again: whoever fell silent is out.
+        self.core.jobs.every(Parties, Schedule::EverySeconds(10), move || {
+            let video = video.clone();
+            async move { video.look_after_parties().await }
         });
     }
 
@@ -84,81 +147,34 @@ impl Video {
             )
             .await;
         });
+    }
 
-        let video = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(video.cfg.publish_interval_seconds.max(1)));
-            let mut runs = 0u64;
-            loop {
-                tokio::select! {
-                    _ = video.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        match videos::publish_due(&video.core).await {
-                            Ok(0) => {}
-                            Ok(count) => tracing::info!(count, "published scheduled videos"),
-                            Err(error) => tracing::error!(%error, "publishing scheduled videos failed"),
-                        }
-                        runs += 1;
-                        if runs.is_multiple_of(RECONCILE_EVERY) {
-                            match videos::reconcile_processing(&video.core).await {
-                                Ok(0) => {}
-                                Ok(count) => tracing::info!(count, "caught up videos with their processed uploads"),
-                                Err(error) => tracing::error!(%error, "catching up processed uploads failed"),
-                            }
-                            match replace::reconcile(&video.core).await {
-                                Ok(0) => {}
-                                Ok(count) => tracing::info!(count, "caught up video replacements with their uploads"),
-                                Err(error) => tracing::error!(%error, "catching up video replacements failed"),
-                            }
-                            match replace::delete_retired(&video.core).await {
-                                Ok(0) => {}
-                                Ok(count) => tracing::info!(count, "deleted replaced video files"),
-                                Err(error) => tracing::error!(%error, "deleting replaced video files failed"),
-                            }
-                        }
-                    }
-                }
-            }
-        });
+    /// Moves the videos and replacements whose processing result was missed,
+    /// and deletes the files replaced long enough ago; each whether or not the
+    /// others work.
+    async fn catch_up(&self) -> AppResult<()> {
+        let videos = videos::reconcile_processing(&self.core).await;
+        let replacements = replace::reconcile(&self.core).await;
+        let retired = replace::delete_retired(&self.core).await;
+        let (videos, replacements, retired) = (videos?, replacements?, retired?);
+        if videos + replacements + retired > 0 {
+            tracing::info!(videos, replacements, retired, "caught up with processed uploads, deleted replaced files");
+        }
+        Ok(())
+    }
 
-        let video = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(video.cfg.trending_interval_seconds.max(10)));
-            loop {
-                tokio::select! {
-                    _ = video.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(error) = feeds::refresh_trending(&video.core, video.cfg.trending_half_life_hours).await {
-                            tracing::error!(%error, "trending refresh failed");
-                        }
-                    }
-                }
+    async fn look_after_parties(&self) -> AppResult<()> {
+        let sweep = party::sweep(&self.core, self.cfg.party_member_timeout_seconds, self.cfg.party_max_hours).await?;
+        if sweep == party::Sweep::default() {
+            return Ok(());
+        }
+        tracing::debug!(?sweep, "watch party sweep");
+        for party_id in sweep.closed_to_guests {
+            if let Err(error) = self.push_party_updated(party_id).await {
+                tracing::warn!(%party_id, %error, "could not tell a watch party that guests cannot join");
             }
-        });
-
-        let video = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(PARTY_SWEEP_INTERVAL);
-            loop {
-                tokio::select! {
-                    _ = video.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        match party::sweep(&video.core, video.cfg.party_member_timeout_seconds, video.cfg.party_max_hours).await {
-                            Ok(sweep) if sweep == party::Sweep::default() => {}
-                            Ok(sweep) => {
-                                tracing::debug!(?sweep, "watch party sweep");
-                                for party_id in sweep.closed_to_guests {
-                                    if let Err(error) = video.push_party_updated(party_id).await {
-                                        tracing::warn!(%party_id, %error, "could not tell a watch party that guests cannot join");
-                                    }
-                                }
-                            }
-                            Err(error) => tracing::error!(%error, "watch party sweep failed"),
-                        }
-                    }
-                }
-            }
-        });
+        }
+        Ok(())
     }
 
     /// Dispatches a consumed event. Every reaction is idempotent. Public so

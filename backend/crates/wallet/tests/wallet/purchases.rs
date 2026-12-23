@@ -305,7 +305,7 @@ async fn overdue_purchases_expire_after_a_last_look_at_the_provider() {
     overdue(unpaid.id.clone()).await;
     overdue(paid_silently.id.clone()).await;
 
-    wallet.run_maintenance(false).await;
+    wallet.close_checkouts().await.unwrap();
     assert_eq!(get(&app, &buyer, &unpaid.id).await.status.as_known(), Some(PurchaseStatus::PURCHASE_STATUS_EXPIRED));
     assert_eq!(
         get(&app, &buyer, &paid_silently.id).await.status.as_known(),
@@ -322,12 +322,12 @@ async fn overdue_purchases_expire_after_a_last_look_at_the_provider() {
     // While the provider cannot be asked, an overdue purchase waits rather than being written off.
     *fakepay.down.lock().unwrap() = true;
     overdue(unreachable.id.clone()).await;
-    wallet.run_maintenance(false).await;
+    wallet.close_checkouts().await.unwrap();
     assert_eq!(get(&app, &buyer, &unreachable.id).await.status.as_known(), PENDING);
     let err = confirm(&app, &buyer, &unreachable.id).await.unwrap_err();
     assert_eq!((err.code.as_str(), err.reason.as_str()), ("unavailable", "PAYMENT_PROVIDER_ERROR"));
     *fakepay.down.lock().unwrap() = false;
-    wallet.run_maintenance(false).await;
+    wallet.close_checkouts().await.unwrap();
     assert_eq!(
         get(&app, &buyer, &unreachable.id).await.status.as_known(),
         Some(PurchaseStatus::PURCHASE_STATUS_EXPIRED)
