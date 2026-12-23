@@ -77,7 +77,7 @@ async fn a_received_gift_is_pushed_and_announced_once() {
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0]["actor_id"], fan.id.to_string());
     assert_eq!(notices[0]["title"]["ja"], "コインを受け取ったよ！");
-    assert_eq!(notices[0]["body"]["ja"], "ファンさんから +210コイン（ライブギフトを受け取りました）");
+    assert_eq!(notices[0]["body"]["ja"], "ファンさんから +210コイン（ライブギフトを受け取ったよ）");
     assert_eq!(notices[0]["body"]["en"], "+210 coins from ファン (Received a live gift)");
     assert_eq!(notices[0]["data"]["coins"], 210);
 
