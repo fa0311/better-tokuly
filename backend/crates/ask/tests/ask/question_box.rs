@@ -183,7 +183,7 @@ async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
 }
 
 #[tokio::test]
-async fn an_unknown_adult_finds_a_minor_s_open_box_closed() {
+async fn an_unknown_adult_finds_a_minor_s_open_box_for_friends() {
     let ctx = start().await;
     let minor = ctx.user("Minor").await;
     let classmates = [ctx.user("ClassmateA").await, ctx.user("ClassmateB").await, ctx.user("ClassmateC").await];
@@ -196,13 +196,48 @@ async fn an_unknown_adult_finds_a_minor_s_open_box_closed() {
     ctx.befriend(&bridge, &fof).await;
     ctx.open_box(&minor, true).await;
 
-    // An adult stranger: the box reads as closed and a question, signed or
-    // not, is refused as for a closed box, saying nothing of the reason.
-    let seen = get_box(&ctx, Some(&adult), &minor.handle).await.unwrap();
-    assert!(!seen.open && !seen.can_ask && !seen.anonymous_available);
-    for signed in [false, true] {
-        assert_eq!(ctx.try_ask(&adult, &minor, "こんにちは", signed).await.unwrap_err().reason, "BOX_CLOSED");
+    // An adult stranger, and someone signed out: the box reads, on its page
+    // and on the profile, as an adult's that is for friends only, and a
+    // question, signed or not, is refused with the same words.
+    let grown_up = ctx.user("Minor").await;
+    let grown_up_bridge = ctx.user("Bridge").await;
+    ctx.befriend(&grown_up, &grown_up_bridge).await;
+    ctx.open_box(&grown_up, false).await;
+    // Nor do they let strangers find them, as a minor is never found by one
+    // (someone signed out does not see the profile then).
+    sqlx::query("UPDATE users SET privacy = jsonb_build_object('discoverableTo', 'AUDIENCE_NOBODY') WHERE id = $1")
+        .bind(grown_up.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let mut told = Vec::new();
+    for owner in [&minor, &grown_up] {
+        let mut of_owner = Vec::new();
+        for viewer in [Some(&adult), None] {
+            for (procedure, request) in [
+                ("tokuly.ask.v1.QuestionBoxService/GetBox", serde_json::json!({ "user": owner.handle })),
+                ("tokuly.identity.v1.ProfileService/GetProfile", serde_json::json!({ "handle": owner.handle })),
+                (
+                    "tokuly.ask.v1.QuestionBoxService/AskQuestion",
+                    serde_json::json!({ "user": owner.handle, "text": "？" }),
+                ),
+                (
+                    "tokuly.ask.v1.QuestionBoxService/AskQuestion",
+                    serde_json::json!({ "user": owner.handle, "text": "？", "signed": true }),
+                ),
+            ] {
+                of_owner.push(ctx.app.told(procedure, viewer, &request, &[&owner.handle]).await);
+            }
+        }
+        told.push(of_owner);
     }
+    assert_eq!(told[0], told[1]);
+    assert!(told[0][2].contains("FRIENDS_ONLY"), "{}", told[0][2]);
+    let seen = get_box(&ctx, Some(&adult), &minor.handle).await.unwrap();
+    assert!(seen.open && !seen.can_ask && !seen.anonymous_available);
+    assert_eq!(seen.audience, AskerAudience::ASKER_AUDIENCE_FRIENDS);
+    // Signed in or not, the same box: signing out shows nothing else.
+    assert_eq!(get_box(&ctx, None, &minor.handle).await.unwrap(), seen);
 
     // Another minor, a stranger: within the box's audience, anonymously too
     // (every minor could have asked).
@@ -226,7 +261,8 @@ async fn an_unknown_adult_finds_a_minor_s_open_box_closed() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    assert!(!get_box(&ctx, Some(&adult), &minor.handle).await.unwrap().open);
+    let seen = get_box(&ctx, Some(&adult), &minor.handle).await.unwrap();
+    assert!(!seen.can_ask && seen.audience == AskerAudience::ASKER_AUDIENCE_FRIENDS);
 }
 
 #[tokio::test]

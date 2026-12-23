@@ -30,8 +30,9 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
 - **Unknown adults do not reach a minor's box.** Who may put a question into a box is the reach policy's
   (`tokuly_social::reach`, action `AskQuestion`) before the box's own audience: a box open to everyone takes
   questions from any minor and from adults who are friends or friends of friends of a minor owner (an account
-  without a birthdate counts as one); to anyone else `GetBox` reports it closed (`open` false, `can_ask` false) and
-  `AskQuestion` answers `BOX_CLOSED`, as for a closed box, so the refusal names no age. Prompts and polls are for
+  without a birthdate counts as one); to anyone else, and to someone signed out, it is a box for friends only, as most
+  are (`Ask::box_for`, which the box page, the profile's card and `AskQuestion` all read; `FRIENDS_ONLY`), so nothing
+  tells an age. Prompts and polls are for
   friends only and unaffected.
 - **Anonymity needs a crowd.** Where only friends can send (friends-only box, prompt, poll), the recipient needs
   three friends before anything anonymous is accepted (`AUDIENCE_TOO_SMALL`; a signed item is accepted;

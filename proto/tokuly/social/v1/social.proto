@@ -687,14 +687,15 @@ message GetMapViewsResponse {
 // blocked the caller looks like one that does not exist (USER_NOT_FOUND), and
 // a block ends follows and follow requests in both directions.
 service FollowService {
-  // Follows a user, or asks to when their account is locked. Following
-  // someone already followed (or asking again) returns the current state.
+  // Follows a user, or asks to when their account is locked. A locked account
+  // never refuses: a request it does not take looks like one that waits.
+  // Following someone already followed (or asking again) returns the current
+  // state.
   // Errors: MISSING_TARGET, USER_NOT_FOUND, CANNOT_FOLLOW_SELF, USER_BLOCKED
   // (the caller blocked the target), FOLLOW_NOT_ALLOWED (this person takes no
-  // follow from the caller: their `follows_from` setting or the reach policy,
-  // which of the two is not told, nor beforehand that it would be refused: it
-  // would say who is a minor), FOLLOW_LIMIT_REACHED (following plus pending
-  // requests), RATE_LIMITED (refused attempts count).
+  // follow from the caller, and nothing says so beforehand or why),
+  // FOLLOW_LIMIT_REACHED (following plus pending requests), RATE_LIMITED
+  // (refused attempts count).
   rpc Follow(FollowRequest) returns (FollowResponse);
   // Stops following a user, or withdraws a pending request to them.
   // Succeeds when there was nothing to undo.

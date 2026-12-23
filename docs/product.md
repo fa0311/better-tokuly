@@ -49,9 +49,9 @@ Every feature, in every app and every domain, follows these.
   | Added by QR code, invite link, bump, nearby (in person) | always (strangers nearby or bumping: minors meet minors only) | same |
   | Found by search and friend suggestions; friend requests, direct messages, direct notes, calls | from any minor, within their own settings; from adults only as friends of friends | same |
   | Address-book matching, follow suggestions | minors only | same |
-  | Following, follow requests | from any minor, within their own settings; from adults only as friends or friends of friends, locked account or not (a follower reads what is posted for followers, the audience the band limits a minor to); follows made before the rule stay for the minor to remove | same |
-  | Mentions in notes, shorts and comments | from any minor; from adults only as friends or friends of friends (otherwise the `@handle` stays plain text and nobody is told, a reply in the minor's own thread included) | same |
-  | Question box open to everyone | any minor; adults only as friends or friends of friends (to other adults it reads as closed): an anonymous question is a message all the same | same |
+  | Following, follow requests | from any minor, within their own settings; from adults only as friends or friends of friends, locked account or not (a follower reads what is posted for followers, the audience the band limits a minor to); follows made before the rule stay for the minor to remove. A locked account does not refuse: the request looks like one nobody answers yet and never reaches the minor | same |
+  | Mentions in notes, shorts and comments | from any minor; from adults only as friends or friends of friends: another adult's `@handle` links like any other and does not reach the minor (they are not told and it is not among their mentions, a reply in their own thread included) | same |
+  | Question box open to everyone | any minor; adults only as friends or friends of friends (to other adults, and signed out, it reads as a box for friends only): an anonymous question is a message all the same | same |
   | Locked account | by default (can turn off) | not by default |
   | Notes | for followers at most (a public note is posted for followers, so never listed in timelines, search, trends or recommendations); what was posted before keeps its audience, but the timelines for everyone, hashtag pages and trending notes show it to followers and friends only | for followers by default; may post publicly and be listed |
   | Shorts, videos, live streams | for followers at most (public, no-feed and unlisted are posted for followers, so never listed; a friends' video is not opened to whoever has its link); what was open to everyone before reaches followers and friends only, by its link and on the channel too, read each time (so it opens again by itself at 16), and trending, recommendations, hashtag and sound pages and the directories of live streams leave it out. What waits for its time (a scheduled note, a scheduled video, an upload still processing, a planned stream) is settled again when it goes out | may post publicly and be listed |
@@ -74,9 +74,11 @@ Every feature, in every app and every domain, follows these.
   The bands decide nothing else: comments, and joining audio rooms, study rooms and communities, follow their own
   audiences, the locked account and blocks, the same for every age.
 
-  **Nobody is told who is a minor.** A refusal because of someone's age reads exactly as one by their own setting, on
-  every screen and in the API, and nothing announces it beforehand. A new limit for minors therefore needs a setting
-  anyone may use to the same effect.
+  **Nobody is told who is a minor.** What an adult is kept from because of someone's age looks exactly like
+  something adults do every day, on every screen and in the API, and nothing announces it beforehand. A new limit for
+  minors therefore says nothing at all where it can (a mention that links and tells nobody, a follow request that
+  waits), else it reads as what most adults have chosen (a question box for friends only), else as a setting anyone may
+  use to the same effect (who can follow you).
 
   Defaults are decided from the age on the day the birthdate is given and stored, never recomputed: turning 16 or 18
   unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. A

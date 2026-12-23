@@ -322,7 +322,7 @@ async fn mentions_are_linked_and_announced_to_those_who_can_see_the_subject() {
 }
 
 #[tokio::test]
-async fn an_unknown_adult_s_mention_of_a_minor_in_a_comment_stays_plain_text() {
+async fn an_unknown_adult_s_mention_of_a_minor_in_a_comment_links_and_does_not_reach_them() {
     let ctx = start().await;
     let (owner, minor, classmate, adult, bridge, fof) = (
         ctx.app.user("Owner").await,
@@ -350,8 +350,31 @@ async fn an_unknown_adult_s_mention_of_a_minor_in_a_comment_stays_plain_text() {
     let video = ctx.video(&owner, "everyone");
     let named = |comment: &Comment| comment.mentions.iter().map(|user| user.id.clone()).collect::<Vec<_>>();
 
+    // An adult stranger's links like any other, also in an edit.
     let comment = ctx.comment(&adult, &video, &format!("@{} みてる？", minor.handle)).await;
-    assert!(named(&comment).is_empty(), "an adult stranger names nobody");
+    assert_eq!(named(&comment), vec![minor.id.to_string()], "a handle left as text would tell who is a minor");
+    let edit = UpdateCommentRequest {
+        comment_id: comment.id.clone(),
+        text: format!("@{} @{} みてる？", minor.handle, bridge.handle),
+        ..Default::default()
+    };
+    let edited: UpdateCommentResponse =
+        ctx.app.call("tokuly.engagement.v1.CommentService/UpdateComment", Some(&adult), &edit).await.unwrap();
+    assert_eq!(named(&edited.comment).len(), 2);
+    assert_eq!(ctx.notifications(bridge.id, "engagement.mention").await.len(), 1);
+    let grown_up = ctx.app.user("Minor").await;
+    let mut told = Vec::new();
+    for person in [&minor, &grown_up] {
+        let request = serde_json::json!({ "subject": video.subject_ref(), "text": format!("@{} きて", person.handle) });
+        let procedure = "tokuly.engagement.v1.CommentService/CreateComment";
+        told.push(ctx.app.told(procedure, Some(&adult), &request, &[&person.handle]).await);
+    }
+    assert_eq!(told[0], told[1]);
+    assert_eq!(ctx.notifications(grown_up.id, "engagement.mention").await.len(), 1);
+    // On a minor's own video they hear of the comment, as of any.
+    let own = ctx.video(&minor, "everyone");
+    ctx.comment(&adult, &own, &format!("@{} いいね", minor.handle)).await;
+    assert_eq!(ctx.notifications(minor.id, "engagement.comment").await.len(), 1);
     assert!(ctx.notifications(minor.id, "engagement.mention").await.is_empty());
     for author in [&classmate, &fof] {
         let comment = ctx.comment(author, &video, &format!("@{} みて！", minor.handle)).await;

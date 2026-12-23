@@ -156,12 +156,14 @@ async fn an_unknown_adult_neither_follows_a_minor_nor_asks_to() {
     ctx.befriend(&teen, &bridge).await;
     ctx.befriend(&bridge, &fof).await;
 
-    // An adult stranger: not an unlocked 16-year-old, not a locked 14-year-old
-    // (no request, so nothing reaches them).
-    for minor in [&teen, &child] {
-        let refused = ctx.follows::<_, FollowResponse>("Follow", &adult, &follow_request(minor.id)).await;
-        assert_eq!(refused.unwrap_err().reason, "FOLLOW_NOT_ALLOWED");
-    }
+    // An adult stranger: an unlocked 16-year-old takes no follow. A locked
+    // 14-year-old's page says what every locked page says, and the request
+    // never reaches them, whatever they do next.
+    let refused = ctx.follows::<_, FollowResponse>("Follow", &adult, &follow_request(teen.id)).await;
+    assert_eq!(refused.unwrap_err().reason, "FOLLOW_NOT_ALLOWED");
+    assert_eq!(state(&ctx.follow(&adult, &child).await), FollowState::FOLLOW_STATE_REQUESTED);
+    let received = requests(&ctx, &child, FollowRequestDirection::FOLLOW_REQUEST_DIRECTION_INCOMING).await;
+    assert!(received.requests.is_empty() && received.incoming_count == 0);
     assert!(ctx.notifications_for(child.id, "social.follow_request").await.is_empty());
     assert!(ctx.notifications_for(teen.id, "social.new_follower").await.is_empty());
     assert!(!graph::follows(core, adult.id, teen.id).await.unwrap());
@@ -221,41 +223,38 @@ async fn told_about(ctx: &Ctx, viewer: &TestUser, owner: &TestUser, host: &TestU
     ];
     let mut told = Vec::new();
     for (procedure, request) in calls {
-        let (status, headers, body) = ctx.app.raw(procedure, Some(viewer), &request).await;
-        // Written again in one order: that of a map's keys changes from answer to answer.
-        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
-        let answer = format!("{procedure} {status} {headers:?} {body}");
-        let answer = answer.replace(&id, "<id>").replace(&owner.handle, "<handle>");
-        // Every string that is a moment reads the same.
-        let same_time =
-            |part: &str| if chrono::DateTime::parse_from_rfc3339(part).is_ok() { "<time>" } else { part }.to_owned();
-        told.push(answer.split('"').map(same_time).collect::<Vec<_>>().join("\""));
+        told.push(ctx.app.told(procedure, Some(viewer), &request, &[&owner.handle, &viewer.handle]).await);
     }
     told
 }
 
 /// The answer to "who is a minor?" is nowhere: a minor and an adult who takes
-/// no follow and no friend request read the same to an unknown adult.
+/// no follow and no friend request read the same to an unknown adult; and a
+/// locked minor reads as a locked adult who takes follow requests and has not
+/// answered this one.
 #[tokio::test]
 async fn an_unknown_adult_is_told_the_same_of_a_minor_and_of_an_adult_who_refuses() {
     let ctx = start().await;
     let host = ctx.app.user("host").await;
     for (years, locked) in [(14, true), (17, false)] {
         // The same name, so that nothing but the age and the settings differs.
-        let (minor, closed) = (ctx.app.user("aoi").await, ctx.app.user("aoi").await);
+        let (minor, closed, waiting) =
+            (ctx.app.user("aoi").await, ctx.app.user("aoi").await, ctx.app.user("aoi").await);
         sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
             .bind(minor.id)
             .bind(years)
             .execute(&ctx.app.core.db)
             .await
             .unwrap();
-        ctx.set_privacy(&closed, |p| {
-            p.follows_from = Some(Audience::AUDIENCE_NOBODY.into());
-            p.friend_requests_from = Some(Audience::AUDIENCE_NOBODY.into());
-            p.discoverable_to = Some(Audience::AUDIENCE_NOBODY.into());
-        })
-        .await;
-        for person in [&minor, &closed] {
+        for (person, follows_from) in [(&closed, Audience::AUDIENCE_NOBODY), (&waiting, Audience::AUDIENCE_EVERYONE)] {
+            ctx.set_privacy(person, |p| {
+                p.follows_from = Some(follows_from.into());
+                p.friend_requests_from = Some(Audience::AUDIENCE_NOBODY.into());
+                p.discoverable_to = Some(Audience::AUDIENCE_NOBODY.into());
+            })
+            .await;
+        }
+        for person in [&minor, &closed, &waiting] {
             ctx.set_locked(person, locked).await;
             ctx.follow(person, &host).await;
         }
@@ -264,9 +263,15 @@ async fn an_unknown_adult_is_told_the_same_of_a_minor_and_of_an_adult_who_refuse
         let of_minor = told_about(&ctx, &one, &minor, &host).await;
         let of_closed = told_about(&ctx, &other, &closed, &host).await;
         assert_eq!(of_minor, of_closed);
-        assert!(of_minor[0].contains("403") && of_minor[0].contains("FOLLOW_NOT_ALLOWED"), "{}", of_minor[0]);
+        if locked {
+            let third = ctx.app.user("adult").await;
+            assert_eq!(of_minor, told_about(&ctx, &third, &waiting, &host).await);
+            assert!(of_minor[0].contains("FOLLOW_STATE_REQUESTED"), "{}", of_minor[0]);
+        } else {
+            assert!(of_minor[0].contains("403") && of_minor[0].contains("FOLLOW_NOT_ALLOWED"), "{}", of_minor[0]);
+        }
         assert!(of_minor[2].contains("FRIEND_REQUESTS_RESTRICTED"), "{}", of_minor[2]);
-        assert!(of_minor[5].contains("<handle>"), "the list has them: {}", of_minor[5]);
+        assert!(of_minor[5].contains("<name>"), "the list has them: {}", of_minor[5]);
         // Nobody is told that someone tried.
         for person in [&minor, &closed] {
             let told: i64 = sqlx::query_scalar(
@@ -304,6 +309,14 @@ async fn a_person_chooses_who_may_follow_them() {
     assert_eq!(state(&ctx.follow(&fof, &picky).await), FollowState::FOLLOW_STATE_FOLLOWING);
     ctx.set_privacy(&picky, |p| p.follows_from = Some(Audience::AUDIENCE_NOBODY.into())).await;
     assert_eq!(refused(&friend).await, "FOLLOW_NOT_ALLOWED");
+    // A locked account does not say so: the request waits, unseen.
+    ctx.set_locked(&picky, true).await;
+    assert_eq!(state(&ctx.follow(&friend, &picky).await), FollowState::FOLLOW_STATE_REQUESTED);
+    assert_eq!(waiting(&ctx, picky.id).await, 0);
+    assert!(ctx.notifications_for(picky.id, "social.follow_request").await.is_empty());
+    // Unlocking lets nobody in who was refused.
+    ctx.unlock(&picky).await;
+    assert!(!graph::follows(&ctx.app.core, friend.id, picky.id).await.unwrap());
     // Who followed before stays.
     assert!(graph::follows(&ctx.app.core, fan.id, picky.id).await.unwrap());
     assert_eq!(state(&ctx.follow(&fan, &picky).await), FollowState::FOLLOW_STATE_FOLLOWING);

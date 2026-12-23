@@ -71,9 +71,10 @@ struct Draft {
 }
 
 impl Engagement {
-    /// The users a text mentions, as far as the author may mention them:
-    /// active accounts, not the author, nobody in a block with the author.
-    /// `TOO_MANY_MENTIONS` beyond [`text::MAX_MENTIONS`].
+    /// The users a text mentions: active accounts, not the author, nobody in
+    /// a block with the author. `TOO_MANY_MENTIONS` beyond
+    /// [`text::MAX_MENTIONS`]. Whom the mention reaches is
+    /// [`Self::reached_by_mention`]'s.
     pub(crate) async fn mentioned_users(&self, author_id: Uuid, text: &str) -> AppResult<Vec<Uuid>> {
         let handles = text::mention_handles(text);
         if handles.is_empty() {
@@ -93,11 +94,16 @@ impl Engagement {
             text::MAX_MENTIONS
         );
         let hidden = self.hidden_from(Some(author_id)).await?;
-        // Who may be named is the reach policy's (an unknown adult does not
-        // reach a minor by a mention, a reply in their thread included); the
-        // others stay plain text.
-        let reachable = reach::may_many(&self.core, Some(author_id), &found, reach::Action::Mention).await?;
-        Ok(found.into_iter().filter(|id| *id != author_id && !hidden.contains(id) && reachable.contains(id)).collect())
+        Ok(found.into_iter().filter(|id| *id != author_id && !hidden.contains(id)).collect())
+    }
+
+    /// Those of `mentioned` a mention by `author_id` reaches, by the reach
+    /// policy: an unknown adult's does not reach a minor, a reply in their
+    /// thread included. It links all the same: a handle that stayed text would
+    /// tell the author who is a minor.
+    pub(crate) async fn reached_by_mention(&self, author_id: Uuid, mentioned: &[Uuid]) -> AppResult<Vec<Uuid>> {
+        let reached = reach::may_many(&self.core, Some(author_id), mentioned, reach::Action::Mention).await?;
+        Ok(mentioned.iter().copied().filter(|id| reached.contains(id)).collect())
     }
 
     /// Writes a comment or a reply (`CommentService.CreateComment`).
@@ -370,6 +376,7 @@ impl Engagement {
             Vec::new()
         };
         let sender = self.sender_of(user_id, found.row.channel_id).await?;
+        let reached = self.reached_by_mention(user_id, &mentioned).await?;
 
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
@@ -420,7 +427,7 @@ impl Engagement {
         let edited = CommentEdited {
             comment: comment_event(&row),
             body: announce::body_of(&row),
-            mentioned: mentioned.clone(),
+            mentioned: reached,
             owner_notice,
             edited_at,
         };

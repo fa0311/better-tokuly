@@ -29,16 +29,17 @@ impl Ask {
         self.visible_user(reference, viewer).await?.or_not_found("BOX_NOT_FOUND", "question box not found")
     }
 
-    /// Whether the reach policy lets `viewer` put a question to `owner`
-    /// ([`reach::Action::AskQuestion`]): unknown adults do not reach a
-    /// minor's box. A guest is not refused here: they are asked to sign in.
-    async fn may_reach_box(&self, viewer: Option<Uuid>, owner: Uuid) -> AppResult<bool> {
-        match viewer {
-            Some(viewer) if viewer != owner => {
-                reach::may(&self.core, Some(viewer), owner, reach::Action::AskQuestion).await
-            }
-            _ => Ok(true),
-        }
+    /// The box of `owner` as it is for `viewer`: what every reader of
+    /// someone's box goes by. A box open to everyone is, for whoever the reach
+    /// policy keeps from its owner ([`reach::Action::AskQuestion`]: an unknown
+    /// adult and a minor), one for friends, as most boxes are: nothing tells
+    /// that it was the policy. Someone without an account counts as a stranger
+    /// of unknown age, so signing out shows nothing else.
+    pub(crate) async fn box_for(&self, viewer: Option<Uuid>, owner: Uuid) -> AppResult<settings::SettingsRow> {
+        let settings = settings::load(&self.core.db, owner).await?;
+        let reachable =
+            viewer == Some(owner) || reach::may(&self.core, viewer, owner, reach::Action::AskQuestion).await?;
+        Ok(if reachable { settings } else { settings.for_friends() })
     }
 
     /// Whether an anonymous question to `owner`'s box has a crowd to hide
@@ -146,10 +147,8 @@ impl QuestionBoxService for Ask {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
             let owner = self.box_owner(request.user, viewer).await?;
-            let settings = settings::load(&self.core.db, owner.id).await?;
-            // A box the reach policy keeps the viewer from reads as closed to
-            // them, without saying why.
-            let open = settings.box_open && self.may_reach_box(viewer, owner.id).await?;
+            let settings = self.box_for(viewer, owner.id).await?;
+            let open = settings.box_open;
             let can_ask = match viewer {
                 Some(viewer) if viewer != owner.id && open => {
                     !settings.friends_only() || graph::are_friends(&self.core, owner.id, viewer).await?
@@ -190,13 +189,8 @@ impl QuestionBoxService for Ask {
             let sender = ctx.user_id()?;
             let owner = self.box_owner(request.user, Some(sender)).await?;
             ensure!(owner.id != sender, invalid, "CANNOT_ASK_SELF", "you cannot put a question into your own box");
-            let settings = settings::load(&self.core.db, owner.id).await?;
-            ensure!(
-                settings.box_open && self.may_reach_box(Some(sender), owner.id).await?,
-                precondition,
-                "BOX_CLOSED",
-                "this question box is closed"
-            );
+            let settings = self.box_for(Some(sender), owner.id).await?;
+            ensure!(settings.box_open, precondition, "BOX_CLOSED", "this question box is closed");
             if settings.friends_only() {
                 ensure!(
                     graph::are_friends(&self.core, owner.id, sender).await?,

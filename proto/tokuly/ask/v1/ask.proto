@@ -195,11 +195,10 @@ message UpdateSettingsResponse {
 // A question box as someone other than its owner sees it.
 message QuestionBox {
   tokuly.common.v1.UserSummary owner = 1;
-  // False also when the reach policy keeps the caller from the owner (an
-  // adult who is no friend or friend of a friend of a minor owner): the box
-  // reads as closed to them.
   bool open = 2;
   string prompt = 3;
+  // Who may ask, as far as the caller is concerned: a box the reach policy
+  // keeps the caller from is one for friends.
   AskerAudience audience = 4;
   bool allow_signed = 5;
   bool allow_images = 6;

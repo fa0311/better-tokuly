@@ -96,7 +96,7 @@ pub struct CommentEdited {
     /// The body notifications about the comment carry, as engagement writes
     /// it for the new text (an excerpt, or a description of a stamp or image).
     pub body: Localized,
-    /// The users the new text mentions.
+    /// The users the new text mentions, those the mention reaches.
     pub mentioned: Vec<Uuid>,
     /// For a top-level comment: what the subject owner's notification about
     /// it becomes when the new text no longer mentions them. Engagement

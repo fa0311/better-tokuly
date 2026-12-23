@@ -185,8 +185,8 @@ impl Engagement {
     }
 
     /// Who is to be told about a comment of `author_id` on `subject`.
-    /// People mentioned in a comment on something they cannot see are left
-    /// out.
+    /// People a mention does not reach ([`Self::reached_by_mention`]), or
+    /// mentioned in a comment on something they cannot see, are left out.
     pub(crate) async fn comment_audience(
         &self,
         author_id: Uuid,
@@ -194,8 +194,12 @@ impl Engagement {
         subject: &Subject,
     ) -> AppResult<Vec<(Uuid, Reason)>> {
         let excluded = self.hidden_from(Some(author_id)).await?;
+        // Before the first reason of each is taken: the owner of the subject
+        // hears of a comment that names them as of any other.
+        let mentioned = self.reached_by_mention(author_id, &concerned.mentioned).await?;
+        let concerned = Concerned { mentioned, ..concerned.clone() };
         let mut told = Vec::new();
-        for (user_id, reason) in audience(author_id, concerned, &excluded) {
+        for (user_id, reason) in audience(author_id, &concerned, &excluded) {
             if reason == Reason::Mention {
                 match self.subject(subject.key.subject_type(), &subject.key.id.to_string(), Some(user_id)).await {
                     Ok(_) => {}

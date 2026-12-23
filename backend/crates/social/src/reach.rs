@@ -59,11 +59,13 @@ pub enum Action {
     /// Putting a question, anonymous or signed, into someone's question box.
     /// The box's own audience (everyone, friends) is the ask domain's.
     AskQuestion,
-    /// Naming someone with an `@handle` in a note, a short or a comment, which
-    /// links them and notifies them. Where denied the handle stays text.
+    /// Reaching someone with an `@handle` in a note, a short or a comment: they
+    /// are told. The handle links either way, so that the author does not
+    /// learn that it was denied.
     Mention,
     /// Following someone, or asking to when their account is locked (the
-    /// request notifies them).
+    /// request notifies them). Where denied, a locked account's request looks
+    /// like one that waits.
     Follow,
 }
 
