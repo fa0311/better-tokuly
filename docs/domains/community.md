@@ -34,6 +34,8 @@ community's own safety tools. Discovery by category, tag, trend, and from friend
   post was written (fresh accounts cannot gang up on a post). At the community's threshold (or the server default) the
   post is hidden pending review, exactly once. Not counted: outsiders, the author. Never hidden: named posts of the
   staff and posts the staff already restored. Nobody reviews their own post (`CONFLICT_OF_INTEREST`).
+- **Muted words change one at a time** (`AddMutedWord`, `RemoveMutedWord`), under the lock of the community's row: two
+  moderators editing at once lose nothing of each other's. The log names each word; what changes nothing is not logged.
 - **Staff exemptions.** In named channels the staff's posts skip slow mode, the word filter and auto-hide; in
   anonymous channels they do not, since a post that sails past the filter would be known to be the staff's.
 

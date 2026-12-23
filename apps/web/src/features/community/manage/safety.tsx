@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import {
   AUTO_HIDE_REPORTS,
-  changeMutedWords,
   communityKeys,
   MUTED_WORD_LENGTH,
   offeredWith,
@@ -32,13 +31,16 @@ export function SafetySection({ community: c }: { community: community.Community
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
   const update = useMutation({
-    mutationFn: async (
+    mutationFn: (
       change: { add: string } | { remove: string } | { autoHideReports: number },
-    ) =>
-      "autoHideReports" in change
-        ? (await moderationClient().updateSafetySettings({ communityId: c.id, ...change })).settings
-        : changeMutedWords(moderationClient, c.id, change),
-    onSuccess: (settings) => {
+    ): Promise<{ settings?: community.SafetySettings }> => {
+      const moderation = moderationClient();
+      if ("add" in change) return moderation.addMutedWord({ communityId: c.id, word: change.add });
+      if ("remove" in change)
+        return moderation.removeMutedWord({ communityId: c.id, word: change.remove });
+      return moderation.updateSafetySettings({ communityId: c.id, ...change });
+    },
+    onSuccess: ({ settings }) => {
       queryClient.setQueryData(communityKeys.safety(c.id), settings);
       toast.success(t("saved"));
     },

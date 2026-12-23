@@ -1,6 +1,5 @@
 import { community } from "@tokuly/api";
 import * as v from "valibot";
-import type { ClientSource } from "../query";
 import {
   type CommunityDraft,
   draftFields,
@@ -44,27 +43,6 @@ export function durationParts(seconds: number): { key: string; count: number } {
   if (seconds < 3600) return { key: "minutes", count: Math.round(seconds / 60) };
   if (seconds < 86_400) return { key: "hours", count: Math.round(seconds / 3600) };
   return { key: "days", count: Math.round(seconds / 86_400) };
-}
-
-/**
- * Adds or removes one muted word and returns the settings as stored. The server replaces the whole
- * list, so it is read right before: a list that was never read, or that another member of the staff
- * has changed since, must not take the other words with it. Nothing is written when the list is
- * already as asked.
- */
-export async function changeMutedWords(
-  moderation: ClientSource<typeof community.CommunityModerationService>,
-  communityId: string,
-  change: { add: string } | { remove: string },
-): Promise<community.SafetySettings | undefined> {
-  const client = moderation();
-  const { settings } = await client.getSafetySettings({ communityId });
-  const words = settings?.mutedWords ?? [];
-  if ("add" in change ? words.includes(change.add) : !words.includes(change.remove))
-    return settings;
-  const values =
-    "add" in change ? [...words, change.add] : words.filter((word) => word !== change.remove);
-  return (await client.updateSafetySettings({ communityId, mutedWords: { values } })).settings;
 }
 
 /**

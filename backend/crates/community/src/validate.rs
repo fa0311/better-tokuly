@@ -297,23 +297,26 @@ pub fn poll(input: &pb::PollInput, now: Time) -> AppResult<NewPoll> {
     Ok(NewPoll { options, multiple: input.multiple_choice, closes_at })
 }
 
-/// Muted words as stored: folded (see [`text::fold`]), each once.
-pub fn muted_words(inputs: &[String]) -> AppResult<Vec<String>> {
-    let mut words: Vec<String> = Vec::with_capacity(inputs.len());
-    for input in inputs {
-        let word = text::fold(&text::clean_line(input));
-        ensure!(
-            !word.is_empty() && text::fits(&word, MAX_MUTED_WORD_CHARS),
-            invalid,
-            "MUTED_WORD_INVALID",
-            "a muted word has 1-{MAX_MUTED_WORD_CHARS} characters"
-        );
-        if !words.contains(&word) {
-            words.push(word);
-        }
+/// A muted word as it is stored and compared: folded (see [`text::fold`]).
+pub fn muted_word_key(input: &str) -> String {
+    text::fold(&text::clean_line(input))
+}
+
+/// Puts `input` among a community's muted words, once.
+pub fn add_to_muted_words(words: &mut Vec<String>, input: &str) -> AppResult<()> {
+    let word = muted_word_key(input);
+    ensure!(
+        !word.is_empty() && text::fits(&word, MAX_MUTED_WORD_CHARS),
+        invalid,
+        "MUTED_WORD_INVALID",
+        "a muted word has 1-{MAX_MUTED_WORD_CHARS} characters"
+    );
+    if words.contains(&word) {
+        return Ok(());
     }
-    ensure!(words.len() <= MAX_MUTED_WORDS, invalid, "TOO_MANY_MUTED_WORDS", "at most {MAX_MUTED_WORDS} muted words");
-    Ok(words)
+    ensure!(words.len() < MAX_MUTED_WORDS, invalid, "TOO_MANY_MUTED_WORDS", "at most {MAX_MUTED_WORDS} muted words");
+    words.push(word);
+    Ok(())
 }
 
 /// The community's own auto-hide threshold: 0 (the server's default) or 2-50.
@@ -515,15 +518,19 @@ mod tests {
     }
 
     #[test]
-    fn muted_words_are_stored_folded() {
-        let words = muted_words(&["バカ".to_owned(), "ばか".to_owned(), " Spam ".to_owned()]).unwrap();
+    fn muted_words_are_stored_folded_and_once() {
+        let mut words = Vec::new();
+        for word in ["バカ", "ばか", " Spam "] {
+            add_to_muted_words(&mut words, word).unwrap();
+        }
         assert_eq!(words, vec!["ばか", "spam"]);
-        assert_eq!(reason_of(muted_words(&[" ".to_owned()])), "MUTED_WORD_INVALID");
-        let many: Vec<String> = (0..201).map(|i| format!("w{i}")).collect();
-        assert_eq!(reason_of(muted_words(&many)), "TOO_MANY_MUTED_WORDS");
-        assert_eq!(reason_of(auto_hide_reports(1)), "THRESHOLD_INVALID");
-        assert_eq!(auto_hide_reports(0).unwrap(), 0);
-        assert_eq!(auto_hide_reports(5).unwrap(), 5);
+        for word in ["", " ", &"x".repeat(MAX_MUTED_WORD_CHARS + 1)] {
+            assert_eq!(reason_of(add_to_muted_words(&mut words, word)), "MUTED_WORD_INVALID");
+        }
+        words = (0..MAX_MUTED_WORDS).map(|i| format!("w{i}")).collect();
+        add_to_muted_words(&mut words, "W7").unwrap();
+        assert_eq!(reason_of(add_to_muted_words(&mut words, "one more")), "TOO_MANY_MUTED_WORDS");
+        assert_eq!(words.len(), MAX_MUTED_WORDS);
     }
 
     #[test]

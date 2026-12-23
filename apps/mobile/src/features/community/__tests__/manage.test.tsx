@@ -229,24 +229,36 @@ describe("the staff's pages of a community", () => {
     expect(revokeInvite).toHaveBeenCalledTimes(1);
   });
 
-  it("adds a word its list still shows, since it may have been removed elsewhere", async () => {
+  it("adds and removes one muted word at a time, and shows what the server has then", async () => {
     let stored = ["spam"];
-    const updateSafetySettings = jest.fn(async (request: { mutedWords: { values: string[] } }) => {
-      stored = request.mutedWords.values;
-      return { settings: { mutedWords: stored } };
+    const answer = () => ({ settings: { mutedWords: stored } });
+    const addMutedWord = jest.fn(async ({ word }: { word: string }) => {
+      stored = [...stored, word];
+      return answer();
+    });
+    const removeMutedWord = jest.fn(async ({ word }: { word: string }) => {
+      stored = stored.filter((each) => each !== word);
+      return answer();
     });
     server({
-      getSafetySettings: async () => ({ settings: { mutedWords: stored } }),
+      getSafetySettings: async () => answer(),
       listChannels: async () => ({ channels: [] }),
-      updateSafetySettings,
+      addMutedWord,
+      removeMutedWord,
     });
     await show("safety");
     const field = await screen.findByTestId("muted-word");
+    // Another moderator changed the list since: a word it still shows can be added again.
     stored = ["other"];
     await fireEvent.changeText(field, "spam");
     await fireEvent.press(screen.getByTestId("muted-word-add"));
-    await waitFor(() => expect(stored).toEqual(["other", "spam"]));
+    await screen.findByTestId("muted-word-remove-other");
+    expect(addMutedWord).toHaveBeenCalledWith({ communityId: "c1", word: "spam" });
     await waitFor(() => expect(screen.getByTestId("muted-word").props.value).toBe(""));
+    await fireEvent.press(screen.getByTestId("muted-word-remove-other"));
+    await waitFor(() => expect(screen.queryByTestId("muted-word-remove-other")).toBeNull());
+    expect(removeMutedWord).toHaveBeenCalledWith({ communityId: "c1", word: "other" });
+    expect(stored).toEqual(["spam"]);
   });
 
   it("does not change the anonymity of a channel that has threads, and asks before deleting", async () => {

@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import {
   AUTO_HIDE_REPORTS,
-  changeMutedWords,
   communityKeys,
   MUTED_WORD_LENGTH,
   MUTED_WORDS_MAX,
@@ -37,13 +36,14 @@ export function SafetySection({ community: c }: { community: community.Community
 
   const update = useStaffWrite(
     `safety-${c.id}`,
-    async (account, change: Change) => {
-      const moderation = () => account.api.service(community.CommunityModerationService);
-      return "autoHideReports" in change
-        ? (await moderation().updateSafetySettings({ communityId: c.id, ...change })).settings
-        : changeMutedWords(moderation, c.id, change);
+    (account, change: Change): Promise<{ settings?: community.SafetySettings }> => {
+      const moderation = account.api.service(community.CommunityModerationService);
+      if ("add" in change) return moderation.addMutedWord({ communityId: c.id, word: change.add });
+      if ("remove" in change)
+        return moderation.removeMutedWord({ communityId: c.id, word: change.remove });
+      return moderation.updateSafetySettings({ communityId: c.id, ...change });
     },
-    (settings, change) => {
+    ({ settings }, change) => {
       queryClient.setQueryData(communityKeys.safety(c.id), settings);
       // A word typed while this one was stored stays.
       if ("add" in change) setWord((typed) => (typed.trim() === change.add ? "" : typed));

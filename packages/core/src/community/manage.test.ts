@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { draftOf } from "./draft";
 import {
   AUTO_HIDE_REPORTS,
-  changeMutedWords,
   channelChanges,
   draftChanges,
   draftRowProblems,
@@ -75,35 +74,6 @@ it("sends only what was changed of a channel", () => {
     emoji: "",
     anonymous: false,
   });
-});
-
-it("changes one muted word of what the server has now", async () => {
-  let stored = ["ばか", "elsewhere"];
-  const client = {
-    getSafetySettings: async () => ({ settings: { mutedWords: stored } }),
-    updateSafetySettings: async ({ mutedWords }: { mutedWords: { values: string[] } }) => {
-      stored = mutedWords.values;
-      return { settings: { mutedWords: stored } };
-    },
-  };
-  const change = (each: { add: string } | { remove: string }) =>
-    changeMutedWords(() => client as never, "c1", each);
-  await change({ add: "あほ" });
-  expect(stored).toEqual(["ばか", "elsewhere", "あほ"]);
-  expect((await change({ remove: "ばか" }))?.mutedWords).toEqual(["elsewhere", "あほ"]);
-  // Already so on the server: nothing to write, and no line in the log.
-  const { updateSafetySettings } = client;
-  client.updateSafetySettings = async () => {
-    throw new Error("written");
-  };
-  expect((await change({ add: "あほ" }))?.mutedWords).toEqual(stored);
-  expect((await change({ remove: "ばか" }))?.mutedWords).toEqual(stored);
-  client.updateSafetySettings = updateSafetySettings;
-  client.getSafetySettings = async () => {
-    throw new Error("offline");
-  };
-  await expect(change({ add: "x" })).rejects.toThrow("offline");
-  expect(stored).toEqual(["elsewhere", "あほ"]);
 });
 
 it("offers a value another client stored, and names what a log line is about", () => {
