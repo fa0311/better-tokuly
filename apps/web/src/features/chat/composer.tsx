@@ -520,6 +520,7 @@ export function Composer({
           <>
             {!secret && (
               <Menu
+                title={t("composer.more")}
                 align="start"
                 actions={more}
                 trigger={

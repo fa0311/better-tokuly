@@ -259,6 +259,7 @@ export function VideoCard({
           <p className="truncate text-xs text-ink-soft sm:text-sm">{videoMeta(summary, t)}</p>
         </div>
         <Menu
+          title={summary.title}
           trigger={
             <button
               type="button"

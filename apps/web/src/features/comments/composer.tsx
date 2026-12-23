@@ -368,6 +368,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
               )}
               {(identities.data?.length ?? 0) > 0 && (
                 <Menu
+                  title={t("composer.identity")}
                   align="start"
                   trigger={
                     <Button

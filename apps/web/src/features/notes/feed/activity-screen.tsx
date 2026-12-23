@@ -53,6 +53,7 @@ export function ActivityScreen({
       actions={
         tab === "mine" && (
           <Menu
+            title={t("activity.menu")}
             trigger={
               <Button variant="ghost" size="icon-sm" aria-label={t("activity.menu")}>
                 <Ellipsis className="size-5" />

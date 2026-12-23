@@ -126,6 +126,7 @@ export function FeedScreen({
             </BaseTabs.List>
           </BaseTabs.Root>
           <Menu
+            title={t("bar.more")}
             trigger={
               <HeaderButton tone="media" className="pointer-events-auto" label={t("bar.more")}>
                 <LayoutGrid className="size-5" />

@@ -128,6 +128,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
               </div>
               {actions.length > 0 && (
                 <Menu
+                  title={member.name}
                   trigger={
                     <button
                       type="button"

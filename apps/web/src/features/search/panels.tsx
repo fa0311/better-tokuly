@@ -48,6 +48,7 @@ export function RecentPanel({ className }: { className?: string }) {
           )}
         </h2>
         <Menu
+          title={t("recent.title")}
           trigger={
             <Button variant="ghost" size="icon-sm" aria-label={t("recent.menu")}>
               <MoreHorizontal className="size-5" />

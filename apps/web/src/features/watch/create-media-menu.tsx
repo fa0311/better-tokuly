@@ -8,6 +8,7 @@ export function CreateMediaMenu() {
   const navigate = useNavigate();
   return (
     <Menu
+      title={t("common:actions.createMedia")}
       trigger={
         <button
           type="button"

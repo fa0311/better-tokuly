@@ -261,6 +261,7 @@ function StaffMenu({ article }: { article: feed.NewsArticle }) {
   return (
     <>
       <Menu
+        title={article.title}
         trigger={
           <Button variant="ghost" size="icon-sm" aria-label={t("staff.menu")}>
             <MoreHorizontal className="size-5" />

@@ -88,7 +88,7 @@ export function CommunityProfile({
       secondary={membership.secondary}
       more={
         <>
-          <ProfileMoreButton actions={membership.more} />
+          <ProfileMoreButton about={c.name} actions={membership.more} />
           {membership.dialogs}
         </>
       }
@@ -220,6 +220,7 @@ export function useMembership(c: community.Community): {
     status === S.BANNED ? null : (
       <RelationButton
         kind="join"
+        about={c.name}
         state={status === S.MEMBER ? "active" : status === S.REQUESTED ? "requested" : "none"}
         reverse={c.visibility !== V.PUBLIC}
         size="sm"

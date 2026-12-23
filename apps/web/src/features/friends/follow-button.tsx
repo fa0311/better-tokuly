@@ -100,6 +100,7 @@ export function FollowButton({
     <>
       <RelationButton
         kind="follow"
+        about={nameOf({ user })}
         state={
           following ? (relation.followsYou ? "mutual" : "active") : requested ? "requested" : "none"
         }

@@ -521,6 +521,7 @@ function CreatorMenu({ creator }: { creator: common.UserSummary }) {
   return (
     <>
       <Menu
+        title={nameOf({ user: creator })}
         onOpenChange={(open) => open && setOpened(true)}
         trigger={
           <Button

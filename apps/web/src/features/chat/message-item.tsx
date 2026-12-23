@@ -41,6 +41,7 @@ import {
   ReplyQuote,
   TextMessage,
 } from "./message-content";
+import { MessageLine } from "./message-line";
 import { useMessageActions } from "./messages";
 import { CallCard, SystemLine } from "./notice-rows";
 import { discard, retry, send, useOutgoing } from "./outbox";
@@ -239,6 +240,11 @@ function BubbleRow({
       }
     : undefined;
 
+  const about = {
+    title: own ? t("people.you") : nameOf({ user: message.sender }),
+    description: <MessageLine message={message} />,
+  };
+
   return (
     <div
       className={cn(
@@ -275,7 +281,7 @@ function BubbleRow({
             own && "flex-row-reverse",
           )}
         >
-          <ContextActions actions={menu} quick={quick}>
+          <ContextActions {...about} actions={menu} quick={quick}>
             <div className="min-w-0 max-w-full">
               <Bubble
                 message={message}
@@ -337,6 +343,7 @@ function BubbleRow({
               )}
               {menu.length > 0 && (
                 <Menu
+                  {...about}
                   align={own ? "end" : "start"}
                   actions={menu}
                   trigger={

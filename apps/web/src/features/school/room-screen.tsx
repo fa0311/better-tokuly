@@ -254,6 +254,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
       wide
       actions={
         <Menu
+          title={room.title}
           trigger={
             <Button size="icon-sm" variant="ghost" aria-label={t("rooms.menu")}>
               <MoreHorizontal className="size-5" />

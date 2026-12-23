@@ -209,7 +209,7 @@ function ConversationRow({
 
   return (
     <div className="group relative">
-      <ContextActions actions={menu}>
+      <ContextActions title={title} actions={menu}>
         <Link
           to="/chat/$conversationId"
           params={{ conversationId: conversation.id }}
@@ -285,6 +285,7 @@ function ConversationRow({
         // Hidden but laid out, and kept while its menu is open: the menu is placed at its button.
         <div className="absolute top-1.5 right-2 hidden md:invisible md:block md:group-focus-within:visible md:group-hover:visible md:has-[[data-popup-open]]:visible">
           <Menu
+            title={title}
             actions={menu}
             trigger={
               <button

@@ -210,7 +210,7 @@ function PersonProfile({
       secondary={secondary}
       more={
         <>
-          <ProfileMoreButton actions={more} />
+          <ProfileMoreButton about={nameOf({ user })} actions={more} />
           {share.dialogs}
           {report.dialogs}
           {friend.dialogs}

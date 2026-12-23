@@ -151,6 +151,8 @@ export function RemoteAccountCard({
   ) : (
     <RelationButton
       kind="follow"
+      // biome-ignore lint/plugin: an account elsewhere is no person or channel of this server.
+      about={account.displayName || account.address}
       state={
         state === federation.RemoteFollowState.PENDING
           ? "requested"

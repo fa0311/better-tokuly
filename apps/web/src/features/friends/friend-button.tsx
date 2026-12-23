@@ -106,6 +106,7 @@ export function FriendButton({
     <>
       <RelationButton
         kind="friend"
+        about={nameOf({ user })}
         state={state}
         reverse={current === identity.Relationship.REQUEST_RECEIVED}
         size={size}

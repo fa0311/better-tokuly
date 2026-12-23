@@ -297,6 +297,7 @@ function MemberRow({
         }
       >
         <Menu
+          title={name}
           trigger={
             <Button variant="ghost" size="icon-sm" aria-label={t("members.more", { name })}>
               <MoreHorizontal className="size-5" />

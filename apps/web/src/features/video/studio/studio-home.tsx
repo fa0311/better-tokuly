@@ -347,6 +347,7 @@ function VideoList({ channelId }: { channelId: string }) {
                   </p>
                 </div>
                 <Menu
+                  title={summary.title}
                   trigger={
                     <button
                       type="button"

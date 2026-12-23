@@ -296,6 +296,7 @@ function MyShortRow({ short }: { short: shorts.Short }) {
         )}
       </div>
       <Menu
+        title={short.caption || t("studio.rowMore")}
         trigger={
           <button
             type="button"

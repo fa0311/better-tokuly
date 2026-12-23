@@ -419,6 +419,7 @@ function Members() {
                 )}
                 {menu.length > 0 && (
                   <Menu
+                    title={nameOf({ user: member.user })}
                     actions={menu}
                     trigger={
                       <button

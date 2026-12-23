@@ -28,6 +28,8 @@ void i18n
     defaultNS: "common",
     interpolation: { escapeValue: false },
     returnNull: false,
+    // A text empty on purpose (a word one language does without) is an answer, not a missing key.
+    returnEmptyString: true,
     initAsync: false,
   });
 

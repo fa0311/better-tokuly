@@ -216,6 +216,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
       wide
       actions={
         <Menu
+          title={pack.summary?.name ?? t("studio.pack.menu")}
           trigger={
             <Button size="icon-sm" variant="ghost" aria-label={t("studio.pack.menu")}>
               <MoreHorizontal className="size-5" />

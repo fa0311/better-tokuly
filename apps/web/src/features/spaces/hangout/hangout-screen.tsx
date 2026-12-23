@@ -215,6 +215,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
       back="/spaces"
       actions={
         <Menu
+          title={hangout.name}
           trigger={
             <Button variant="ghost" size="icon-sm" aria-label={t("room.more")}>
               <MoreHorizontal className="size-5" />
@@ -534,6 +535,7 @@ function MemberRow({
       <UserRow user={user} outlined hideHandle={!!note} detail={note} className="flex-1" />
       {actions.length > 0 && (
         <Menu
+          title={nameOf({ user })}
           trigger={
             <Button
               variant="ghost"

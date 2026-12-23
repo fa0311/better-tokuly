@@ -257,6 +257,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
       wide
       actions={
         <Menu
+          title={poll.title}
           actions={actions}
           trigger={
             <Button variant="ghost" size="icon" aria-label={t("poll.menu.label")}>

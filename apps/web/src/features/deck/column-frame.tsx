@@ -202,6 +202,7 @@ export function ColumnFrame({
           </span>
           <h2 className="min-w-0 flex-1 truncate font-black">{title}</h2>
           <Menu
+            title={title}
             trigger={
               <Button
                 variant="ghost"

@@ -91,6 +91,7 @@ export function NoteActions({ note, className }: { note: notes.Note; className?:
         onClick={() => openCompose({ replyTo: note })}
       />
       <Menu
+        title={t("share.title", { handle: note.author?.handle ?? "" })}
         align="start"
         trigger={
           <ActionButton
@@ -236,6 +237,7 @@ export function NoteMenu({
   return (
     <>
       <Menu
+        title={t("share.title", { handle: note.author?.handle ?? "" })}
         trigger={
           <button
             type="button"

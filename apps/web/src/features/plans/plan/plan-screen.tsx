@@ -200,6 +200,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
       wide
       actions={
         <Menu
+          title={plan.title}
           actions={actions}
           trigger={
             <Button variant="ghost" size="icon" aria-label={t("plan.menu.label")}>

@@ -263,11 +263,19 @@ export function ProfileCount({
 }
 
 /** The more menu of a profile: one round button, everything but the main actions. */
-export function ProfileMoreButton({ actions }: { actions: MenuAction[] }) {
+export function ProfileMoreButton({
+  about,
+  actions,
+}: {
+  /** Whose profile it is, over the entries on a phone. */
+  about: string;
+  actions: MenuAction[];
+}) {
   const { t } = useTranslation("common");
   if (actions.length === 0) return null;
   return (
     <Menu
+      title={about}
       trigger={
         <button
           type="button"

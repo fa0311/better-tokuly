@@ -593,6 +593,7 @@ function EventActions({ event }: { event: community.CalendarEvent }) {
   return (
     <>
       <Menu
+        title={event.title}
         trigger={
           <Button variant="ghost" size="icon-sm" aria-label={t("event.more")}>
             <MoreHorizontal className="size-5" />

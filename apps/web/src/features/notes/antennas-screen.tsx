@@ -197,6 +197,7 @@ function AntennaMenu({ antenna }: { antenna: notes.Antenna }) {
   return (
     <>
       <Menu
+        title={antenna.name}
         trigger={
           <Button size="icon-sm" variant="ghost" aria-label={t("antennas.edit")}>
             <MoreHorizontal className="size-5" />

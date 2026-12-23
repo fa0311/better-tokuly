@@ -134,6 +134,7 @@ export function ChannelPage({ channelId }: { channelId: string }) {
               <div className="mt-3 flex flex-wrap gap-2">
                 <RelationButton
                   kind="follow"
+                  about={data.name}
                   state={data.following ? "active" : "none"}
                   size="sm"
                   loading={follow.isPending}

@@ -407,6 +407,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
   return (
     <>
       <Menu
+        title={list.name}
         trigger={
           <Button size="icon-sm" variant="ghost" aria-label={t("list.edit")}>
             <MoreHorizontal className="size-5" />

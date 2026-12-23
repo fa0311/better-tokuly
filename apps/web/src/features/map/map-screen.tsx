@@ -808,6 +808,7 @@ function MapButtons() {
         <Ghost className="size-5" />
       </RoundButton>
       <Menu
+        title={t("controls.more")}
         trigger={
           <button
             type="button"

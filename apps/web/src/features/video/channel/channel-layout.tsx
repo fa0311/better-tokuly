@@ -138,7 +138,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
       }
       more={
         <>
-          <ProfileMoreButton actions={more.actions} />
+          <ProfileMoreButton about={summary.name} actions={more.actions} />
           {more.dialogs}
         </>
       }
