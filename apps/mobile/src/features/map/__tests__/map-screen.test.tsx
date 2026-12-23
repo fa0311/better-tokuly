@@ -9,7 +9,6 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { testQueryClient } from "#/testing/query";
 import { useFriendsById } from "../data";
 import { clearHappenings, useHappenings } from "../happenings";
-import { useSprites } from "../happenings/sprites";
 import lifecycle from "../lifecycle";
 import { useLocations } from "../locations-store";
 import { MapScreen } from "../map-screen";
@@ -31,9 +30,9 @@ jest.mock("@maplibre/maplibre-react-native", () => {
     }),
     GeoJSONSource: ({ id, children, ...props }: { id: string; children?: ReactNode }) =>
       require("react").createElement(View, { testID: id, ...props }, children),
-    Images: () => null,
     Layer: ({ id }: { id: string }) => require("react").createElement(View, { testID: id }),
-    Marker: Stub,
+    Marker: ({ id, children }: { id: string; children?: ReactNode }) =>
+      require("react").createElement(View, { testID: id }, children),
   };
 });
 jest.mock("expo-router", () => ({
@@ -84,7 +83,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSources.mockReturnValue(NOTHING);
   clearHappenings();
-  useSprites.setState({}, true);
   useLocations.getState().clear();
   jest.mocked(useFriendsById).mockReturnValue({});
   useSharing.setState({
@@ -256,10 +254,9 @@ describe("the happenings layer", () => {
     useLocations.getState().upsert(location);
     jest.advanceTimersByTime(16);
   };
-  const layers = () =>
-    screen.queryAllByTestId(/^happening (pin|place):/).map((layer) => layer.props.testID);
+  /** The stickers on the map, by the pin or place they stand at. */
   const drawn = () =>
-    screen.getByTestId("happenings").props.data.features.map((f: GeoJSON.Feature) => f.properties);
+    screen.queryAllByTestId(/^happening-(pin|place):/).map(({ props }) => props.testID);
 
   beforeEach(() => {
     jest.useFakeTimers({ now: 1_800_000_000_000 });
@@ -275,33 +272,13 @@ describe("the happenings layer", () => {
       nativeEvent: { layout: { width: 390, height: 844 } },
     });
   }
-  /** The engine's pictures are the device's: every look has one here. */
-  async function draw() {
-    await act(() => {
-      const state = useHappenings.getState().layer.shown;
-      const all = new Proxy(
-        {},
-        {
-          get: (_t, look) => ({ name: String(look), uri: "data:", scale: 1, done: true }),
-          has: () => true,
-        },
-      );
-      expect(state).toBeDefined();
-      useSprites.setState(all, true);
-    });
-  }
-
   it("draws what a friend did at their pin, and opens it", async () => {
     const now = Date.now();
     mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
     arrives(pin(now - 30_000));
     await map();
-    await draw();
-    expect(drawn()).toEqual([expect.objectContaining({ key: "pin:aoi" })]);
-    await fireEvent(screen.getByTestId("happenings"), "press", {
-      stopPropagation() {},
-      nativeEvent: { features: [{ properties: { key: "pin:aoi" } }] },
-    });
+    expect(drawn()).toEqual(["happening-pin:aoi"]);
+    await fireEvent.press(screen.getByTestId("happening"));
     expect(router.push).toHaveBeenCalledWith("/notes/1");
   });
 
@@ -310,7 +287,6 @@ describe("the happenings layer", () => {
     arrives(pin(now - 60_000));
     mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 30_000)] });
     await map();
-    await draw();
     expect(drawn()).toEqual([]);
   });
 
@@ -319,37 +295,28 @@ describe("the happenings layer", () => {
     arrives(pin(now - 60_000));
     mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 30_000)] });
     await map();
-    await draw();
     await act(() => arrives(pin(now - 1_000)));
     await act(() => jest.advanceTimersByTime(10));
     expect(screen.getByTestId("happening-pop")).toBeOnTheScreen();
-    expect(layers()).toHaveLength(1);
+    expect(drawn()).toHaveLength(1);
     await act(() => arrives(pin(now, geo.GhostMode.BLURRED)));
     expect(screen.queryByTestId("happening-pop")).toBeNull();
     expect(drawn()).toEqual([]);
-    // The engine draws new data half a second later; a layer that is gone, not at all.
-    expect(layers()).toEqual([]);
     expect(useHappenings.getState().layer.people).toEqual({});
   });
 
-  it("takes the picture of what was taken back away at once, while the pin keeps its others", async () => {
+  it("puts a ring around who has a story, and takes it away with what was taken back", async () => {
     const now = Date.now();
     const story = { ...note(now - 50_000, "story:1"), kind: "story", emoji: "📸" };
     const happenings = [note(now - 60_000), story];
     mockSources.mockReturnValue({ ...NOTHING, happenings });
     arrives(pin(now - 30_000));
     await map();
-    await draw();
-    const [before] = layers();
-    expect(before).toMatch(/^happening pin:aoi /);
+    expect(screen.getByTestId("ring-story")).toBeOnTheScreen();
     mockSources.mockReturnValue({ ...NOTHING, happenings, withdrawn: new Set(["story:1"]) });
     await act(() => arrives(pin(now - 20_000)));
-    expect(layers()).toHaveLength(1);
-    expect(layers()).not.toContain(before);
-    // A new position changes nothing of what is drawn: the layer stays.
-    const [after] = layers();
-    await act(() => arrives(pin(now - 10_000)));
-    expect(layers()).toEqual([after]);
+    expect(screen.queryByTestId("ring-story")).toBeNull();
+    expect(drawn()).toEqual(["happening-pin:aoi"]);
   });
 
   it("plays nothing again that was there before every feature had answered", async () => {
@@ -369,7 +336,6 @@ describe("the happenings layer", () => {
     const now = Date.now();
     arrives(pin(now - 60_000));
     await map();
-    await draw();
     const posts = [
       { ...note(now - 30_000, "activity:1"), title: "いち" },
       { ...note(now - 20_000, "activity:2"), title: "に", path: "/notes/2" },
@@ -396,11 +362,7 @@ describe("the happenings layer", () => {
     mockSources.mockReturnValue({ ...NOTHING, happenings: [visit] });
     arrives(pin(now - 30_000));
     await map();
-    await draw();
-    await fireEvent(screen.getByTestId("happenings"), "press", {
-      stopPropagation() {},
-      nativeEvent: { features: [{ properties: { key: "pin:aoi" } }] },
-    });
+    await fireEvent.press(screen.getByTestId("happening"));
     expect(await screen.findByTestId("reel-item")).toBeOnTheScreen();
     expect(screen.getByText("渋谷カフェにいた")).toBeOnTheScreen();
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.7, 35.66] }));
@@ -417,11 +379,7 @@ describe("the happenings layer", () => {
     mockSources.mockReturnValue({ ...NOTHING, happenings: [visit] });
     arrives(pin(now - 30_000));
     await map();
-    await draw();
-    await fireEvent(screen.getByTestId("happenings"), "press", {
-      stopPropagation() {},
-      nativeEvent: { features: [{ properties: { key: "pin:aoi" } }] },
-    });
+    await fireEvent.press(screen.getByTestId("happening"));
     expect(await screen.findByTestId("reel-item")).toBeOnTheScreen();
     await act(() => arrives(pin(now, geo.GhostMode.BLURRED)));
     expect(screen.queryByTestId("map-sheet")).toBeNull();
@@ -434,7 +392,6 @@ describe("the happenings layer", () => {
     mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
     arrives(pin(now - 30_000));
     await map();
-    await draw();
     await fireEvent.press(screen.getByTestId("happenings-list"));
     expect(screen.getByTestId("happening-post")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("map-calm"));

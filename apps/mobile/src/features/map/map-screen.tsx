@@ -44,11 +44,11 @@ import {
   HappeningsLayer,
   HappeningsPanel,
   HappeningsSync,
+  LAYERS,
   middleOf,
   openDrawn,
   PlayingPin,
   ReelPanel,
-  SpriteStudio,
   useHappenings,
 } from "./happenings";
 import { useLocations } from "./locations-store";
@@ -274,12 +274,17 @@ export function MapScreen() {
           }
         />
         {own && (
-          <Marker id="own" lngLat={[own.lng, own.lat]}>
+          <Marker id="own" lngLat={[own.lng, own.lat]} style={{ zIndex: LAYERS.pin }}>
             <OwnDot />
           </Marker>
         )}
         {crowds.map((crowd) => (
-          <Marker key={crowd.key} id={`crowd-${crowd.key}`} lngLat={[crowd.lng, crowd.lat]}>
+          <Marker
+            key={crowd.key}
+            id={`crowd-${crowd.key}`}
+            lngLat={[crowd.lng, crowd.lat]}
+            style={{ zIndex: LAYERS.pin }}
+          >
             <CrowdPin
               members={crowd.members.map((member) => friends[member.userId])}
               label={t("cluster.label", { count: crowd.members.length })}
@@ -293,6 +298,7 @@ export function MapScreen() {
             id={`friend-${location.userId}`}
             lngLat={[location.position?.lng ?? 0, location.position?.lat ?? 0]}
             anchor="bottom"
+            style={{ zIndex: LAYERS.pin }}
           >
             <FriendPin
               friend={friends[location.userId]}
@@ -308,7 +314,6 @@ export function MapScreen() {
         <HappeningPops width={mapSize.width} onReel={openReel} />
       </MapLibre>
       <HappeningsSync />
-      <SpriteStudio />
 
       <View
         pointerEvents="box-none"

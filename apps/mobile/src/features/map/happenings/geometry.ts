@@ -19,6 +19,9 @@ export interface Host extends PinHost {
   spot: Spot;
 }
 
+/** What lies over what: the rings under the faces they go around, the stickers over them, what bursts out on top. */
+export const LAYERS = { ring: 0, pin: 1, sticker: 2, pop: 3 };
+
 /** The width of a face on a pin (`UserFace` `md`). */
 export const FACE_POINTS = 44;
 const OWN_POINTS = 28;
@@ -109,7 +112,7 @@ export function hostsOf({
   return hosts;
 }
 
-/** A thing of the layout tied to the ground: the engine keeps it there while the camera moves. */
+/** A thing of the layout tied to the ground: the map keeps it there while the camera moves. */
 export interface Placed {
   entry: Drawn;
   spot: Spot;
@@ -118,9 +121,6 @@ export interface Placed {
   /** From the spot to the middle of the face, for its ring. */
   face?: [number, number];
 }
-
-/** A badge looks out from behind its face: the pins are the system's views and lie over the engine. */
-const BADGE_OUT = 9;
 
 export function placed(
   drawn: readonly Drawn[],
@@ -132,12 +132,11 @@ export function placed(
     const spot = entry.ground ?? host?.spot;
     if (!spot) return [];
     const foot = project(spot);
-    const out = entry.form === "badge" && host ? BADGE_OUT : 0;
     return [
       {
         entry,
         spot,
-        offset: [entry.x - foot.x + out, entry.y - foot.y],
+        offset: [entry.x - foot.x, entry.y - foot.y],
         face: host && [host.x - foot.x, host.y - foot.y],
       },
     ];

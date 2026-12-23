@@ -1,14 +1,19 @@
-import {
-  type FilterSpecification,
-  GeoJSONSource,
-  Images,
-  Layer,
-  type SymbolLayerSpecification,
-} from "@maplibre/maplibre-react-native";
+import { GeoJSONSource, Layer, Marker } from "@maplibre/maplibre-react-native";
 import { arrivals, type Drawn, layOut, nextLayer } from "@tokuly/core/happenings";
 import type { FeatureCollection } from "geojson";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useReducedMotion } from "react-native-reanimated";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  type SharedValue,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
+import { create } from "zustand";
 import { useMe } from "#/features/session/store";
 import { useAppInFront } from "#/lib/app-state";
 import { useNow } from "#/lib/clock";
@@ -21,6 +26,7 @@ import {
   along,
   gatheredLines,
   hostsOf,
+  LAYERS,
   type Line,
   type MapView,
   type Placed,
@@ -31,7 +37,7 @@ import {
 import { openHappening } from "./open";
 import { Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
-import { lookOf, ringLook, type Sprite, useDrawnNow, useSpriteOf, useSprites } from "./sprites";
+import { EDGE, Ring, Sticker } from "./stickers";
 import { popped, useHappenings } from "./store";
 
 /** One swing of what bobs, one beat of what is live. */
@@ -40,22 +46,7 @@ const VOICES_EVERY_MS = 66;
 /** So many things burst out in a row; the rest is simply there. */
 const POPS = 6;
 const POP_AFTER_MS = 450;
-/** By then a picture is decoded: at once on most phones, later on a busy one. */
-const DECODED_MS = [200, 800, 2_500];
-/** So long a replaced picture stays with the map. */
-const REPLACED_MS = 6_000;
 const NO_SOS: ReadonlySet<string> = new Set();
-
-/** Layers that draw nothing: what goes under and over what, whichever of it came first. */
-const ABOVE_LINES = "happening-above-lines";
-const ABOVE_RINGS = "happening-above-rings";
-const NOTHING: FilterSpecification = ["==", ["get", "key"], ""];
-const ICON: SymbolLayerSpecification["layout"] = {
-  "icon-image": ["get", "image"],
-  "icon-offset": ["get", "offset"],
-  "icon-allow-overlap": true,
-  "icon-ignore-placement": true,
-};
 
 /** Whether the map is what the person looks at: nothing on it moves or asks otherwise. */
 function useWatched(): boolean {
@@ -130,20 +121,22 @@ function useDrawn({ pins, crowds, own, view, size, pinHeight }: Ground): {
   };
 }
 
+/** What the layer draws now: what bursts out is one of it. */
+const useDrawnNow = create<{ things: readonly Placed[] }>(() => ({ things: [] }));
+
 /**
- * What friends do, drawn by the map engine at their pin or at the place
- * (`@tokuly/core/happenings`, the web's model): rings and lines below the
- * pins, bubbles beside them. The engine keeps them on the ground while the
- * camera moves; JavaScript speaks to it only when something changes. What has
- * just happened bursts out as a view of its own for a moment (`Pop`).
+ * What friends do, at their pin or at the place (`@tokuly/core/happenings`, the
+ * web's model): rings around the faces, bubbles and badges beside them, lines
+ * between those who talk. What has just happened bursts out for a moment
+ * (`Pop`).
  *
- * **Each thing is a layer of the engine's own.** New data reaches the screen
- * only when the engine has laid its tiles out again, half a second or more
- * later; a layer that is taken out is not in its next frame. So what a person
- * did leaves the map in the same commit as their pin, which is a view.
+ * **All that tells what somebody did is a view, as their pin is**: one commit
+ * takes both away. The map engine draws what it is told only some time later
+ * (new data once its tiles are laid out again, a second or more on a busy
+ * phone), so what a friend who just hid had done would outlive their pin.
  *
  * The layout is worked out in here, not in the screen: what happens draws the
- * layer again and leaves the pins, views each, alone.
+ * layer again and leaves the pins alone.
  */
 export function HappeningsLayer({
   onOpen,
@@ -156,104 +149,118 @@ export function HappeningsLayer({
     useDrawnNow.setState({ things });
   }, [things]);
   useEffect(() => () => useDrawnNow.setState({ things: [] }), []);
-  return <Engine things={things} lines={lines} onOpen={onOpen} />;
-}
-
-function Engine({
-  things,
-  lines,
-  onOpen,
-}: {
-  things: readonly Placed[];
-  lines: readonly Line[];
-  onOpen(entry: Drawn): void;
-}) {
-  const { colors } = useTheme();
   const calm = useHappenings((state) => state.calm);
   const still = useReducedMotion();
   const lively = useWatched() && !calm && !still;
-  const pictures = useKeptPictures();
-  const laid = useLaidOut();
-  const spriteOf = useSpriteOf();
-  const swing = useSwing(lively && things.length > 0);
-  const layers = useLayers(things);
-
-  // A bubble stays under the card that pops: the engine shows it a moment after it is told to.
-  const bubbles = featuresOf(things, laid, ({ entry }) => spriteOf(lookOf(entry))?.name);
-  const rings = ringsOf(things, laid, (ring) => spriteOf(ringLook(ring))?.name);
-  const beating = rings.features.filter((ring) => ring.properties?.kind === "live");
-  const faceLift = beating[0]?.properties?.offset?.[1] ?? 0;
-  const keysOf = (features: typeof beating) =>
-    features.map((ring) => String(ring.properties?.key)).sort();
-  const [beats, ringed] = [keysOf(beating), keysOf(rings.features)];
-
+  const swing = useBeat(SWING_MS, lively && things.length > 0, true);
+  const beat = useBeat(SWING_MS * 2, lively && things.some(({ entry }) => entry.ring === "live"));
   return (
     <>
-      {pictures.map(({ name, uri, scale }) => (
-        <Images key={name} images={{ [name]: { source: { uri, scale } } }} />
-      ))}
       {lines.map((line) => (
         <Rope key={line.id} line={line} running={lively} />
       ))}
-      <GeoJSONSource id="happening-rings" data={rings}>
-        <Layer id={ABOVE_LINES} type="circle" filter={NOTHING} />
-        {beats.map((key) => (
-          <Layer
-            key={`beat ${key}`}
-            id={`happening-beat ${key}`}
-            beforeId={ABOVE_RINGS}
-            type="circle"
-            filter={["==", ["get", "key"], key]}
-            paint={{
-              "circle-color": colors.danger,
-              "circle-translate": [0, faceLift],
-              "circle-radius": swing ? 52 : 28,
-              "circle-opacity": !lively || swing ? 0 : 0.5,
-              // Out slowly, back at once and unseen.
-              "circle-radius-transition": { duration: swing ? SWING_MS : 0, delay: 0 },
-              "circle-opacity-transition": { duration: swing ? SWING_MS : 0, delay: 0 },
-            }}
-          />
-        ))}
-        {ringed.map((key) => (
-          <Layer
-            key={`ring ${key}`}
-            id={`happening-ring ${key}`}
-            beforeId={ABOVE_RINGS}
-            type="symbol"
-            filter={["==", ["get", "key"], key]}
-            layout={ICON}
-          />
-        ))}
-      </GeoJSONSource>
-      <GeoJSONSource
-        id="happenings"
-        data={bubbles}
-        onPress={(event) => {
-          event.stopPropagation();
-          const key = event.nativeEvent.features[0]?.properties?.key;
-          const hit = things.find(({ entry }) => entry.key === key);
-          if (hit) onOpen(hit.entry);
-        }}
-      >
-        <Layer id={ABOVE_RINGS} type="circle" filter={NOTHING} />
-        {layers.map(({ id, key }) => (
-          <Layer
-            key={id}
-            id={`happening ${id}`}
-            type="symbol"
-            filter={["==", ["get", "key"], key]}
-            layout={ICON}
-            paint={{
-              "icon-translate": [0, lively ? (swing ? -2.5 : 1.5) : 0],
-              // Calm: at rest at once, not at the end of the swing.
-              "icon-translate-transition": { duration: lively ? SWING_MS : 0, delay: 0 },
-            }}
-          />
-        ))}
-      </GeoJSONSource>
+      {things.map(
+        ({ entry: { key, ring }, spot, face }) =>
+          ring &&
+          face && (
+            <Marker
+              key={`ring ${key}`}
+              id={`ring-${key}`}
+              lngLat={[spot.lng, spot.lat]}
+              offset={face}
+              style={{ zIndex: LAYERS.ring }}
+            >
+              <View testID={`ring-${ring}`} pointerEvents="none" style={RING_BOX}>
+                {ring === "live" && lively && <Beat beat={beat} />}
+                <Ring ring={ring} />
+              </View>
+            </Marker>
+          ),
+      )}
+      {things.map(({ entry, spot, offset }) => (
+        <Marker
+          key={entry.key}
+          id={`happening-${entry.key}`}
+          lngLat={[spot.lng, spot.lat]}
+          offset={offset}
+          style={{ zIndex: LAYERS.sticker }}
+        >
+          <Swinging swing={swing}>
+            <Sticker entry={entry} />
+            <Pressable
+              testID="happening"
+              // The screen reader has all of it as a list (`HappeningsPanel`), in one place.
+              accessible={false}
+              onPress={() => onOpen(entry)}
+              style={{ position: "absolute", top: EDGE, right: EDGE, bottom: EDGE, left: EDGE }}
+            />
+          </Swinging>
+        </Marker>
+      ))}
     </>
   );
+}
+
+const BEAT_POINTS = 104;
+const RING_BOX = {
+  width: BEAT_POINTS,
+  height: BEAT_POINTS,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+
+/** Up and down, all together. */
+function Swinging({ swing, children }: { swing: SharedValue<number>; children: ReactNode }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: 1.5 - swing.value * 4 }] }));
+  return (
+    <Animated.View pointerEvents="box-none" style={style}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Waves that go out from who is live. */
+function Beat({ beat }: { beat: SharedValue<number> }) {
+  const { colors } = useTheme();
+  const style = useAnimatedStyle(() => ({
+    opacity: 0.5 * (1 - beat.value),
+    transform: [{ scale: 0.54 + 0.46 * beat.value }],
+  }));
+  return (
+    <Animated.View
+      style={[
+        style,
+        {
+          position: "absolute",
+          width: BEAT_POINTS,
+          height: BEAT_POINTS,
+          borderRadius: BEAT_POINTS / 2,
+          backgroundColor: colors.danger,
+        },
+      ]}
+    />
+  );
+}
+
+/** From 0 to 1 over and over (`back`: and back again) while the layer is lively; at rest at once when it is not. */
+function useBeat(ms: number, lively: boolean, back = false): SharedValue<number> {
+  const beat = useSharedValue(0);
+  useEffect(() => {
+    if (!lively) return;
+    beat.value = withRepeat(
+      withTiming(1, {
+        duration: ms,
+        easing: back ? Easing.inOut(Easing.sin) : Easing.out(Easing.quad),
+      }),
+      -1,
+      back,
+    );
+    return () => {
+      cancelAnimation(beat);
+      beat.value = 0;
+    };
+  }, [beat, ms, lively, back]);
+  return beat;
 }
 
 /**
@@ -317,37 +324,6 @@ const collection = (features: FeatureCollection["features"]): FeatureCollection 
 
 const at = ({ lng, lat }: Spot) => ({ type: "Point" as const, coordinates: [lng, lat] });
 
-function featuresOf(
-  things: readonly Placed[],
-  laid: number,
-  imageOf: (thing: Placed) => string | undefined,
-): FeatureCollection {
-  return collection(
-    things.flatMap((thing) => {
-      const image = imageOf(thing);
-      if (!image) return [];
-      const { entry, spot, offset } = thing;
-      const properties = { key: entry.key, image, offset, laid };
-      return [{ type: "Feature" as const, id: entry.key, properties, geometry: at(spot) }];
-    }),
-  );
-}
-
-function ringsOf(
-  things: readonly Placed[],
-  laid: number,
-  imageOf: (ring: "live" | "story") => string | undefined,
-): FeatureCollection {
-  return collection(
-    things.flatMap(({ entry: { ring, key }, spot, face }) => {
-      const image = ring && imageOf(ring);
-      if (!image || !face) return [];
-      const properties = { key, kind: ring, image, offset: face, laid };
-      return [{ type: "Feature" as const, id: key, properties, geometry: at(spot) }];
-    }),
-  );
-}
-
 /** The line to one person, and the voices that run along it while the two talk. */
 function Rope({ line: { id, spots }, running }: { line: Line; running: boolean }) {
   const { colors } = useTheme();
@@ -378,14 +354,12 @@ function Rope({ line: { id, spots }, running }: { line: Line; running: boolean }
       <GeoJSONSource id={`happening-line ${id}`} data={collection([rope])}>
         <Layer
           id={`happening-line-ink ${id}`}
-          beforeId={ABOVE_LINES}
           type="line"
           layout={round}
           paint={{ "line-color": colors.ink, "line-width": 8 }}
         />
         <Layer
           id={`happening-line-fill ${id}`}
-          beforeId={ABOVE_LINES}
           type="line"
           layout={round}
           paint={{ "line-color": colors.mint, "line-width": 4 }}
@@ -394,7 +368,6 @@ function Rope({ line: { id, spots }, running }: { line: Line; running: boolean }
       <GeoJSONSource id={`happening-voices ${id}`} data={collection(voices)}>
         <Layer
           id={`happening-voices-dots ${id}`}
-          beforeId={ABOVE_LINES}
           type="circle"
           paint={{
             "circle-radius": 5,
@@ -406,112 +379,6 @@ function Rope({ line: { id, spots }, running }: { line: Line; running: boolean }
       </GeoJSONSource>
     </>
   );
-}
-
-/**
- * A layer for each thing drawn. It is another one when what it showed has left
- * the map while its pin or place stays (one of a crowd hid): the picture of it
- * goes at once too, instead of when the engine has laid out what took its
- * place. In one order for good: a layer that moved among the others would be
- * taken out and put back.
- */
-function useLayers(things: readonly Placed[]): { id: string; key: string }[] {
-  const shown = useHappenings((state) => state.layer.shown);
-  const [known, setKnown] = useState<Readonly<Record<string, { top: string; turn: number }>>>({});
-  const there = new Set(shown.map(({ id }) => id));
-  const next = Object.fromEntries(
-    things.map(({ entry: { key, top } }) => {
-      const before = known[key];
-      const turn = before ? before.turn + (there.has(before.top) ? 0 : 1) : 0;
-      return [key, { top: top.id, turn }];
-    }),
-  );
-  const same =
-    Object.keys(next).length === Object.keys(known).length &&
-    Object.entries(next).every(([key, { top }]) => known[key]?.top === top);
-  if (!same) setKnown(next);
-  return Object.entries(same ? known : next)
-    .map(([key, { turn }]) => ({ id: `${key} ${turn}`, key }))
-    .sort((a, b) => (a.id < b.id ? -1 : 1));
-}
-
-/**
- * The pictures the map holds: those there are, and for a moment those they
- * took the place of. The engine lays a bubble out with its new picture some
- * time after it is told to; without the old one it would be empty until then.
- * A picture no feature names is never seen. They keep their order: one that
- * moved among the map's children would be taken out of the style and put back.
- */
-function useKeptPictures(): readonly Sprite[] {
-  const sprites = useSprites();
-  const [kept, setKept] = useState<readonly Sprite[]>([]);
-  useEffect(() => {
-    const there = Object.values(sprites);
-    const names = new Set(there.map(({ name }) => name));
-    setKept((before) => withNew(before, there));
-    const timer = setTimeout(
-      () => setKept((before) => before.filter(({ name }) => names.has(name))),
-      REPLACED_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [sprites]);
-  return withNew(kept, Object.values(sprites));
-}
-
-/**
- * Counts up after new pictures came, and the features carry the count. The
- * library puts an empty picture in the style until it has decoded the real
- * one, and the engine does not lay out again when that takes its place: what
- * was laid out in between would stay empty. It tells nobody when it is done.
- * Each wait runs to its end, however many pictures follow: a busy phone would
- * otherwise wait for the last of them before it shows the first.
- */
-function useLaidOut(): number {
-  const [laid, setLaid] = useState(0);
-  useEffect(() => {
-    const waits = DECODED_MS.map((ms) => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let more = false;
-      const wait = () => {
-        if (timer) {
-          more = true;
-          return;
-        }
-        timer = setTimeout(() => {
-          timer = undefined;
-          setLaid((count) => count + 1);
-          if (more) wait();
-          more = false;
-        }, ms);
-      };
-      return { wait, stop: () => clearTimeout(timer) };
-    });
-    const off = useSprites.subscribe((next, before) => {
-      if (Object.entries(next).every(([look, { name }]) => before[look]?.name === name)) return;
-      for (const { wait } of waits) wait();
-    });
-    return () => {
-      off();
-      for (const { stop } of waits) stop();
-    };
-  }, []);
-  return laid;
-}
-
-function withNew(before: readonly Sprite[], there: readonly Sprite[]): readonly Sprite[] {
-  const names = new Set(before.map(({ name }) => name));
-  return [...before, ...there.filter(({ name }) => !names.has(name))];
-}
-
-/** Back and forth while the layer is lively; the engine moves smoothly from one side to the other. */
-function useSwing(lively: boolean): boolean {
-  const [side, setSide] = useState(false);
-  useEffect(() => {
-    if (!lively) return;
-    const timer = setInterval(() => setSide((now) => !now), SWING_MS);
-    return () => clearInterval(timer);
-  }, [lively]);
-  return lively && side;
 }
 
 /** Lets things burst out: they were just posted, and somebody looks at the map. */

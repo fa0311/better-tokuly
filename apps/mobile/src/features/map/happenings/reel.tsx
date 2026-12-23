@@ -16,6 +16,7 @@ import { api } from "#/lib/api";
 import { mediaUrl } from "#/lib/config";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { sticker, useTheme } from "#/lib/theme";
+import { LAYERS } from "./geometry";
 import { useHappenings, useSeen } from "./store";
 
 /** How long one item stays up before the reel moves on. */
@@ -193,7 +194,7 @@ export function PlayingPin() {
   if (!playing || !there) return null;
   const { user, lat, lng, label } = playing;
   return (
-    <Marker id="playing" lngLat={[lng, lat]} anchor="bottom">
+    <Marker id="playing" lngLat={[lng, lat]} anchor="bottom" style={{ zIndex: LAYERS.pop }}>
       <View pointerEvents="none" className="items-center">
         <UserFace link={false} user={user} size="md" outlined />
         {label !== "" && (

@@ -14,8 +14,8 @@ import Animated, {
 import { useHaptics } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
-import type { Placed } from "./geometry";
-import { tint } from "./sprites";
+import { LAYERS, type Placed } from "./geometry";
+import { tint } from "./stickers";
 
 /** How long what was just posted is read out before it settles into its bubble. */
 const SPEECH_MS = 4_500;
@@ -39,8 +39,8 @@ function aside(x: number, title: string, width: number): number {
 
 /**
  * What just happened, for the moment it happens: it springs out of the pin
- * with sparks and says its words, then draws together into the bubble the
- * engine keeps. The only moving views of the layer, a few at a time.
+ * with sparks and says its words, then draws together into the bubble that
+ * stays.
  */
 export function Pop({
   placed: { entry, spot, offset },
@@ -79,6 +79,7 @@ export function Pop({
       lngLat={[spot.lng, spot.lat]}
       anchor="bottom"
       offset={[offset[0], offset[1] + BUBBLE_POINTS / 2 + 10]}
+      style={{ zIndex: LAYERS.pop }}
     >
       <View
         pointerEvents="box-none"
