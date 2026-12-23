@@ -46,7 +46,8 @@ describe("community strings", () => {
   });
 
   it("has every key the screens ask for", () => {
-    const known = new Set(paths(ja));
+    // A plural key (`memberCount`) is defined as its forms (`memberCount_one`, `memberCount_other`).
+    const known = new Set(paths(ja).flatMap((path) => [path, path.replace(/_(one|other)$/, "")]));
     const here = dirname(fileURLToPath(import.meta.url));
     const missing = sources(here).flatMap((file) =>
       [...readFileSync(file, "utf8").matchAll(/\bt\(\s*"([A-Za-z0-9_.]+)"/g)]
