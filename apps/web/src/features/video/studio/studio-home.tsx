@@ -318,7 +318,7 @@ function VideoList({ channelId }: { channelId: string }) {
                   tabIndex={-1}
                   aria-hidden
                 >
-                  <Thumbnail video={summary} sizes={160} />
+                  <Thumbnail video={summary} sizes={160} mine />
                 </Link>
                 <div className="min-w-0 flex-1">
                   <Link

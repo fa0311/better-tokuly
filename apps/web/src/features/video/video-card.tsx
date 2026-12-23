@@ -6,6 +6,7 @@ import type { TFunction } from "i18next";
 import { Clock3, ListPlus, MoreVertical, Radio } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { BeingChecked } from "#/components/being-checked";
 import { UserFace, UserName } from "#/components/identity";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
@@ -13,6 +14,7 @@ import { useSubjectMenu } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useOwnPicture } from "#/lib/withheld";
 import { playlistClient, useMyChannels, videoKeys } from "./api";
 import { formatAge, formatClock, formatCount } from "./format";
 import { visibilityOption } from "./labels";
@@ -34,8 +36,11 @@ export function Thumbnail({
   video: summary,
   className,
   sizes = 360,
+  mine = false,
 }: {
   video: video.VideoSummary;
+  /** The viewer's own video, in the studio: a withheld picture says so. */
+  mine?: boolean;
   className?: string /** Displayed width in CSS pixels, to pick a rendition. */;
   sizes?: number;
 }) {
@@ -45,6 +50,7 @@ export function Thumbnail({
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const url = imageUrl(summary.thumbnail, sizes);
+  const { withheld, onError } = useOwnPicture(summary.thumbnail, mine);
   const canPreview = Boolean(summary.previewUrl) && !summary.ageRestricted;
   const start = () => {
     if (!canPreview) return;
@@ -80,10 +86,13 @@ export function Thumbnail({
       onPointerUp={(event) => event.pointerType !== "mouse" && stop()}
       onPointerCancel={stop}
     >
-      {url ? (
+      {withheld ? (
+        <BeingChecked />
+      ) : url ? (
         <img
           src={url}
           alt=""
+          onError={onError}
           loading="lazy"
           decoding="async"
           draggable={false}

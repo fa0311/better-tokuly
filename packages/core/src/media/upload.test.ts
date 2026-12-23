@@ -1,7 +1,8 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { create, type MessageInitShape, media } from "@tokuly/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AssetFailedError } from "../errors";
-import { processed, uploadBytes } from "./upload";
+import { processed, uploadBytes, waitForAsset } from "./upload";
 
 /** Bytes as a string stands for them: its length is the size. */
 class Text {
@@ -94,6 +95,38 @@ describe("processing", () => {
     ]);
     const ready = await processed(client, asset(media.AssetStatus.PROCESSING));
     expect(ready.status).toBe(media.AssetStatus.READY);
+  });
+
+  it("goes on waiting when the connection ends or breaks meanwhile", async () => {
+    vi.useFakeTimers();
+    const streams = [
+      [asset(media.AssetStatus.PROCESSING)],
+      new ConnectError("gone", Code.Unavailable),
+      [asset(media.AssetStatus.READY)],
+    ];
+    const client = {
+      async *watchAsset() {
+        const next = streams.shift();
+        if (next instanceof ConnectError) throw next;
+        for (const update of next ?? []) yield { asset: update };
+      },
+    };
+    const ready = waitForAsset(() => client as never, "a1");
+    await vi.runAllTimersAsync();
+    expect((await ready).status).toBe(media.AssetStatus.READY);
+    vi.useRealTimers();
+  });
+
+  it("does not wait for an asset that is gone", async () => {
+    const client = {
+      // biome-ignore lint/correctness/useYield: it is refused before anything comes.
+      async *watchAsset() {
+        throw new ConnectError("asset not found", Code.NotFound);
+      },
+    };
+    await expect(waitForAsset(() => client as never, "a1")).rejects.toMatchObject({
+      code: Code.NotFound,
+    });
   });
 
   it("says why the server refused the asset", async () => {

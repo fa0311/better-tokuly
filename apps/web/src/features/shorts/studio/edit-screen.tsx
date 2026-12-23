@@ -12,16 +12,19 @@ import {
 import { BarChart3, Music2, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { BeingChecked } from "#/components/being-checked";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { SoundLink } from "#/components/named-links";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useOwnPicture, useTakesLong } from "#/lib/withheld";
 import {
   patchShortEverywhere,
   removeShortEverywhere,
@@ -42,7 +45,7 @@ export function EditScreen({ shortId }: { shortId: string }) {
   const { t } = useTranslation("shorts");
   const query = useShort(shortId);
   const short = query.data;
-  useProcessingWatch(short);
+  const checking = useProcessingWatch(short);
   return (
     <Page title={t("edit.title")} back="/shorts/studio">
       {query.isPending ? (
@@ -55,14 +58,23 @@ export function EditScreen({ shortId }: { shortId: string }) {
           <EmptyState emoji="🫥" title={t("edit.missing")} />
         )
       ) : (
-        <EditForm key={short.id} short={short} />
+        <EditForm key={short.id} short={short} checking={checking} />
       )}
     </Page>
   );
 }
 
-function EditForm({ short }: { short: shorts.Short }) {
-  const { t } = useTranslation("shorts");
+function EditForm({
+  short,
+  checking,
+}: {
+  short: shorts.Short;
+  /** Its upload is made and only being checked. */
+  checking: boolean;
+}) {
+  const { t } = useTranslation(["shorts", "media"]);
+  const long = useTakesLong(checking);
+  const picture = useOwnPicture(short.cover, true);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [form, setForm] = useState(() => shortForm(short));
@@ -142,25 +154,52 @@ function EditForm({ short }: { short: shorts.Short }) {
           className="relative block aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-ink bg-surface-3"
           style={short.cover?.dominantColor ? { background: short.cover.dominantColor } : undefined}
         >
-          {coverUrl && <img src={coverUrl} alt="" className="size-full object-cover" />}
+          {picture.withheld ? (
+            <BeingChecked />
+          ) : (
+            coverUrl && (
+              <img
+                src={coverUrl}
+                alt=""
+                onError={picture.onError}
+                className="size-full object-cover"
+              />
+            )
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-black" data-testid="edit-status">
-            {published
-              ? t("edit.live")
-              : short.status === ShortStatus.FAILED
-                ? t("edit.failed")
-                : t("edit.processing")}
+            {published ? (
+              t("edit.live")
+            ) : short.status === ShortStatus.FAILED ? (
+              t("edit.failed")
+            ) : (
+              <SteadyText others={[t("edit.processing"), t("media:check.title")]}>
+                {checking ? t("media:check.title") : t("edit.processing")}
+              </SteadyText>
+            )}
           </p>
           <p className="mt-0.5 text-sm text-ink-soft">
-            {short.status === ShortStatus.FAILED
-              ? (reasonText(short.studio?.processingError ?? "", { namespace: "shorts" }) ??
-                t("errors:PROCESSING_FAILED"))
-              : published
-                ? short.studio?.coverPending
-                  ? t("edit.coverPending")
-                  : t("edit.liveBody")
-                : t("edit.processingBody")}
+            {short.status === ShortStatus.FAILED ? (
+              (reasonText(short.studio?.processingError ?? "", { namespace: "shorts" }) ??
+              t("errors:PROCESSING_FAILED"))
+            ) : published ? (
+              short.studio?.coverPending ? (
+                t("edit.coverPending")
+              ) : (
+                t("edit.liveBody")
+              )
+            ) : (
+              <SteadyText
+                others={[t("edit.processingBody"), t("media:check.hidden"), t("media:check.leave")]}
+              >
+                {long
+                  ? t("media:check.leave")
+                  : checking
+                    ? t("media:check.hidden")
+                    : t("edit.processingBody")}
+              </SteadyText>
+            )}
           </p>
           {published && (
             <div className="mt-2 flex flex-wrap gap-2">

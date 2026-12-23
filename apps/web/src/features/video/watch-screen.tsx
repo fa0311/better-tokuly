@@ -29,6 +29,7 @@ import {
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useBeingChecked } from "#/lib/withheld";
 import { feedClient, playlistClient, useVideo, videoClient, videoKeys } from "./api";
 import { audienceNote, Description } from "./description";
 import { formatCount } from "./format";
@@ -74,6 +75,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
     () => typeof window !== "undefined" && window.localStorage.getItem(THEATRE_KEY) === "1",
   );
   const [commentsOf, setCommentsOf] = useState<string>();
+  const checking = useBeingChecked(item?.studio?.assetId, Boolean(item?.studio));
   const [partyOpen, setPartyOpen] = useState(false);
   const [source] = useState(takeTrafficSource);
   const currentTime = useCurrentTime(player);
@@ -177,7 +179,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
             theatre && "lg:col-span-2 lg:-mx-6 lg:-mt-4",
           )}
         >
-          {item.playback ? (
+          {item.playback && !checking ? (
             <VideoPlayer
               // A replaced file is a new source: the player starts again, where it was.
               key={`${summary.id}:${replacedAt}`}
@@ -204,7 +206,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
               {...playback}
             />
           ) : (
-            <Blocked item={item} />
+            <Blocked item={item} checking={checking} />
           )}
         </div>
 
@@ -370,13 +372,22 @@ function WatchSkeleton() {
   );
 }
 
-/** What stands in for the player when the video may not be played: age restriction, or an upload that is not ready. */
-function Blocked({ item }: { item: video.Video }) {
-  const { t } = useTranslation("video");
+/** What stands in for the player when the video may not be played: age restriction, or an upload that is not ready or being checked. */
+function Blocked({
+  item,
+  checking,
+}: {
+  item: video.Video;
+  /** The viewer's own upload, being looked at before others may see it. */
+  checking: boolean;
+}) {
+  const { t } = useTranslation(["video", "media"]);
   const summary = item.summary;
   const poster = imageUrl(summary?.thumbnail, 640);
   const kind = blockKind(item);
-  const [title, body] = [t(`watch.blocked.${kind}Title`), t(`watch.blocked.${kind}Body`)];
+  const [title, body] = checking
+    ? [t("media:check.title"), t("media:check.hidden")]
+    : [t(`watch.blocked.${kind}Title`), t(`watch.blocked.${kind}Body`)];
   return (
     <div
       data-testid="video-blocked"
@@ -391,7 +402,7 @@ function Blocked({ item }: { item: video.Video }) {
       )}
       <div className="relative max-w-md p-6">
         <p className="text-4xl" aria-hidden>
-          {kind === "age" ? "🔞" : kind === "failed" ? "😢" : "⏳"}
+          {checking || kind === "processing" ? "⏳" : kind === "age" ? "🔞" : "😢"}
         </p>
         <p className="mt-3 text-lg font-black">{title}</p>
         <p className="mt-1 text-sm leading-relaxed text-white/80">{body}</p>

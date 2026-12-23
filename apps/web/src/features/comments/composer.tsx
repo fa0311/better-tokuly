@@ -6,14 +6,15 @@ import {
   commentLength,
   commentRefusal,
 } from "@tokuly/core/engagement/rules";
+import { beingChecked } from "@tokuly/core/media";
 import { ChevronDown, Clock, ImagePlus, SendHorizontal, Smile, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UploadVeil } from "#/components/being-checked";
 import { nameOf, UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
-import { Spinner } from "#/components/ui/spinner";
 import { EmojiSuggestBar } from "#/features/emoji";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { StampImage, StampPicker } from "#/features/stamps";
@@ -61,6 +62,8 @@ interface ImageDraft {
   previewUrl: string;
   /** Set once the upload is ready to attach. */
   assetId?: string;
+  /** Processed, and being looked at before it can be attached. */
+  checking?: boolean;
   progress: number;
 }
 
@@ -173,6 +176,12 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
         onProgress: (progress) =>
           setImage((current) =>
             current?.previewUrl === draft.previewUrl ? { ...current, progress } : current,
+          ),
+        onUpdate: (asset) =>
+          setImage((current) =>
+            current?.previewUrl === draft.previewUrl
+              ? { ...current, checking: beingChecked(asset) }
+              : current,
           ),
       });
       setImage((current) =>
@@ -297,15 +306,17 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                     className="h-20 max-w-40 rounded-xl object-cover"
                   />
                   {!image.assetId && (
-                    <span
-                      className="absolute inset-0 grid place-items-center rounded-xl bg-overlay text-white"
-                      role="status"
-                      aria-label={t("composer.uploading", {
-                        percent: Math.round(image.progress * 100),
-                      })}
-                    >
-                      <Spinner className="size-6" />
-                    </span>
+                    <UploadVeil
+                      stage={
+                        image.checking
+                          ? "checking"
+                          : image.progress < 1
+                            ? "uploading"
+                            : "processing"
+                      }
+                      progress={image.progress}
+                      className="rounded-xl"
+                    />
                   )}
                 </Attachment>
               )}

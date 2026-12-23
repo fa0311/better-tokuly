@@ -1,12 +1,13 @@
 import { ask, type common, media } from "@tokuly/api";
 import { charCount } from "@tokuly/core/ask";
+import { beingChecked } from "@tokuly/core/media";
 import { ImagePlus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UploadVeil } from "#/components/being-checked";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Segmented as PillChoice } from "#/components/ui/choice-chips";
-import { Spinner } from "#/components/ui/spinner";
 import { TextLinkCard } from "#/features/engagement";
 import { useAddMedia } from "#/features/media";
 import { ImageViewer } from "#/features/notes";
@@ -191,6 +192,8 @@ export interface ImageAttachment {
   /** Set once the upload can be attached. */
   assetId: string | undefined;
   busy: boolean;
+  /** Processed, and being looked at before it can be attached. */
+  checking: boolean;
   pick(file: File): void;
   clear(): void;
 }
@@ -202,7 +205,11 @@ export interface ImageAttachment {
  */
 export function useImageAttachment(): ImageAttachment {
   const { t } = useTranslation("ask");
-  const [state, setState] = useState<{ previewUrl: string; assetId?: string } | null>(null);
+  const [state, setState] = useState<{
+    previewUrl: string;
+    assetId?: string;
+    checking?: boolean;
+  } | null>(null);
   const controller = useRef<AbortController | null>(null);
   const preview = useRef<string | null>(null);
 
@@ -227,7 +234,12 @@ export function useImageAttachment(): ImageAttachment {
     const previewUrl = URL.createObjectURL(file);
     preview.current = previewUrl;
     setState({ previewUrl });
-    uploadAndProcess(file, { purpose: media.AssetPurpose.NOTE_IMAGE, signal: abort.signal }).then(
+    uploadAndProcess(file, {
+      purpose: media.AssetPurpose.NOTE_IMAGE,
+      signal: abort.signal,
+      onUpdate: (asset) =>
+        !abort.signal.aborted && setState({ previewUrl, checking: beingChecked(asset) }),
+    }).then(
       (asset) => !abort.signal.aborted && setState({ previewUrl, assetId: asset.id }),
       (error) => {
         if (abort.signal.aborted) return;
@@ -241,6 +253,7 @@ export function useImageAttachment(): ImageAttachment {
     previewUrl: state?.previewUrl,
     assetId: state?.assetId,
     busy: state !== null && !state.assetId,
+    checking: state?.checking ?? false,
     pick,
     clear,
   };
@@ -269,15 +282,13 @@ export function ImageAttachmentField({
           <img
             src={attachment.previewUrl}
             alt=""
-            className={cn(
-              "size-20 rounded-2xl border-2 border-ink object-cover",
-              attachment.busy && "opacity-50",
-            )}
+            className="size-20 rounded-2xl border-2 border-ink object-cover"
           />
           {attachment.busy && (
-            <span className="absolute inset-0 grid place-items-center">
-              <Spinner className="size-6" />
-            </span>
+            <UploadVeil
+              stage={attachment.checking ? "checking" : "processing"}
+              className="rounded-2xl"
+            />
           )}
           <button
             type="button"

@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type identity, media } from "@tokuly/api";
+import { beingChecked } from "@tokuly/core/media";
 import { profileKeys } from "@tokuly/core/profile";
 import { Camera, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { BeingChecked, type UploadStage, UploadVeil } from "#/components/being-checked";
 import { UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -11,8 +13,10 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useOwnPicture } from "#/lib/withheld";
 import { adoptMe } from "../data";
 
 type Slot = "avatar" | "banner";
@@ -46,9 +50,20 @@ export function ProfileImages({ me }: { me: identity.Me }) {
     void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
   };
 
+  const [stage, setStage] = useState<UploadStage>("uploading");
+  const [progress, setProgress] = useState(0);
   const upload = useMutation({
     mutationFn: async ({ slot, image }: { slot: Slot; image: File }) => {
-      const asset = await uploadAndProcess(image, { purpose: SLOTS[slot].purpose });
+      setStage("uploading");
+      setProgress(0);
+      const asset = await uploadAndProcess(image, {
+        purpose: SLOTS[slot].purpose,
+        onProgress: (sent) => {
+          setProgress(sent);
+          if (sent === 1) setStage("processing");
+        },
+        onUpdate: (update) => setStage(beingChecked(update) ? "checking" : "processing"),
+      });
       return accountClient().updateProfile(
         slot === "avatar" ? { avatarAssetId: asset.id } : { bannerAssetId: asset.id },
       );
@@ -91,6 +106,8 @@ export function ProfileImages({ me }: { me: identity.Me }) {
   const user = me.user;
   const banner = me.banner?.url;
   const hasAvatar = Boolean(user?.avatar?.url);
+  const avatarPicture = useOwnPicture(user?.avatar, true, pictureUrl(user?.avatar, 96));
+  const bannerPicture = useOwnPicture(me.banner, true, banner);
 
   return (
     <div className="sticker overflow-hidden rounded-card bg-surface" data-testid="profile-images">
@@ -104,6 +121,11 @@ export function ProfileImages({ me }: { me: identity.Me }) {
             : { background: user?.avatar?.dominantColor ?? "var(--brand)" }
         }
       >
+        {uploading === "banner" ? (
+          <UploadVeil stage={stage} progress={progress} />
+        ) : (
+          bannerPicture.withheld && <BeingChecked />
+        )}
         <div className="absolute top-3 right-3 flex gap-2">
           {banner && (
             <Button
@@ -129,7 +151,14 @@ export function ProfileImages({ me }: { me: identity.Me }) {
       <div className="px-4 pb-4">
         <div className="flex items-end gap-3">
           <div className="relative -mt-10 shrink-0">
-            <Avatar user={user} size="xl" outlined />
+            <Avatar key={String(avatarPicture.withheld)} user={user} size="xl" outlined />
+            {uploading === "avatar" ? (
+              <UploadVeil stage={stage} progress={progress} className="rounded-[1.6rem]" />
+            ) : (
+              avatarPicture.withheld && (
+                <BeingChecked className="rounded-[1.6rem] border-2 border-ink" />
+              )
+            )}
             <button
               type="button"
               aria-label={t("profile.avatar.change")}

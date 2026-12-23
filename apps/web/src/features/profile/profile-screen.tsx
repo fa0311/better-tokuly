@@ -3,6 +3,7 @@ import { common, identity, isNotFound, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { MessageCircle, Music, Pencil } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
+import { BeingChecked } from "#/components/being-checked";
 import { BotMark, handleOf, nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
 import {
   ProfileActionLink,
@@ -24,7 +25,9 @@ import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/fri
 import { useFormatDistance } from "#/features/settings/preferences";
 import { StoryRing } from "#/features/stories";
 import { profileClient } from "#/lib/api";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
+import { useOwnPicture } from "#/lib/withheld";
 import {
   type ProfileSectionProps,
   ProfileSlotView,
@@ -79,6 +82,8 @@ function PersonProfile({
   const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("profile");
   const { isSelf, isFriend } = relationshipOf(profile);
+  const avatarPicture = useOwnPicture(user.avatar, isSelf, pictureUrl(user.avatar, 96));
+  const bannerPicture = useOwnPicture(profile.banner, isSelf, profile.banner?.url);
   const blocked = profile.relationship === identity.Relationship.BLOCKED;
   // What every feature's profile section is handed (`src/features/<area>/profile.tsx`).
   const section: ProfileSectionProps = { profile, user, isSelf, isFriend };
@@ -133,18 +138,26 @@ function PersonProfile({
     isSelf || blocked ? null : <ProfileFollowButton profile={profile} user={user} />;
   // While the person has stories to show, their face is ringed and plays them.
   const avatar = (
-    <Avatar
-      user={user}
-      size="xl"
-      outlined
-      className="block [&>span]:size-28 [&>span]:rounded-[2rem]"
-    />
+    <span className="relative block w-fit">
+      <Avatar
+        key={String(avatarPicture.withheld)}
+        user={user}
+        size="xl"
+        outlined
+        className="block [&>span]:size-28 [&>span]:rounded-[2rem]"
+      />
+      {avatarPicture.withheld && <BeingChecked className="rounded-[2rem] border-2 border-ink" />}
+    </span>
   );
 
   return (
     <ProfileLayout
       testId="profile-page"
-      banner={{ url: profile.banner?.url, color: user.avatar?.dominantColor }}
+      banner={{
+        url: profile.banner?.url,
+        color: user.avatar?.dominantColor,
+        over: bannerPicture.withheld && <BeingChecked />,
+      }}
       face={
         hub ? (
           // On じぶん the face and the name lead to the full profile.

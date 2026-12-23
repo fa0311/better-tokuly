@@ -1,9 +1,10 @@
 import type { media } from "@tokuly/api";
 import { AssetFailedError } from "@tokuly/core/errors";
+import { beingChecked } from "@tokuly/core/media";
 import { Film, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Spinner } from "#/components/ui/spinner";
+import { type UploadStage, UploadVeil } from "#/components/being-checked";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -18,7 +19,9 @@ export interface Upload {
   previewUrl: string;
   /** 0..1 while the bytes go up. */
   progress: number;
-  status: "uploading" | "processing" | "ready";
+  status: UploadStage | "ready";
+  /** It can be attached, but is withheld from others until it was checked. */
+  withheld?: boolean;
   /** Set once the asset can be attached. */
   assetId?: string;
 }
@@ -76,8 +79,12 @@ export function useUploads(rules: UploadRules) {
         onProgress: (progress) => patch(upload.key, { progress }),
       });
       patch(upload.key, { status: "processing", progress: 1 });
-      const ready = await waitForAsset(asset.id, undefined, controller.signal);
-      patch(upload.key, { status: "ready", assetId: ready.id });
+      const ready = await waitForAsset(
+        asset.id,
+        (update) => patch(upload.key, { status: beingChecked(update) ? "checking" : "processing" }),
+        controller.signal,
+      );
+      patch(upload.key, { status: "ready", assetId: ready.id, withheld: ready.held });
     } catch (error) {
       if (controller.signal.aborted) return;
       remove(upload.key);
@@ -159,8 +166,7 @@ export function UploadTile({
   onRemove(): void;
   className?: string;
 }) {
-  const { t } = useTranslation("notes");
-  const pending = upload.status !== "ready";
+  const { t } = useTranslation(["notes", "media"]);
   return (
     <div
       className={cn(
@@ -186,23 +192,15 @@ export function UploadTile({
       ) : (
         <img src={upload.previewUrl} alt="" className="size-full object-cover" />
       )}
-      {pending && (
-        <div
-          className="absolute inset-0 grid place-items-center bg-black/45 text-white"
-          role="status"
-          aria-label={
-            upload.status === "uploading" ? t("uploads.uploading") : t("uploads.processing")
-          }
-        >
-          <div className="flex flex-col items-center gap-1.5">
-            <Spinner className="size-6" />
-            <span className="text-xs font-black tabular-nums">
-              {upload.status === "uploading"
-                ? `${Math.round(upload.progress * 100)}%`
-                : t("uploads.processing")}
-            </span>
-          </div>
-        </div>
+      {upload.status !== "ready" ? (
+        <UploadVeil stage={upload.status} progress={upload.progress} />
+      ) : (
+        // It can be posted already, and nobody else sees it before the check is done.
+        upload.withheld && (
+          <span className="absolute inset-x-0 bottom-0 bg-black/65 py-0.5 text-center text-[11px] font-black text-white">
+            {t("media:check.short")}
+          </span>
+        )
       )}
       <button
         type="button"

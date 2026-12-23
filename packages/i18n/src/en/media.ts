@@ -96,6 +96,16 @@ export default {
       working: "Trimming…",
     },
   },
+  /** An upload on its way, up to the check before others may see it: the same words whatever the reason. */
+  check: {
+    uploading: "Uploading {{percent}}",
+    processing: "Processing…",
+    short: "Being checked",
+    title: "Being checked",
+    hidden: "Nobody else can see it until that is done.",
+    leave: "This is taking longer than usual. You can leave this screen!",
+    long: "Taking longer than usual",
+  },
   errors: {
     CUTOUT_UNAVAILABLE: "Background removal is not available right now — use the brush",
   },

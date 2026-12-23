@@ -9,14 +9,15 @@ import {
   safeColor,
   splitMentions,
 } from "@tokuly/core/community";
+import { beingChecked } from "@tokuly/core/media";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { EyeOff, ImagePlus, Lock, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UploadVeil } from "#/components/being-checked";
 import { UserByline, UserLink } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
-import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
 import { useAddMedia } from "#/features/media";
@@ -419,6 +420,8 @@ export interface PendingImage {
   preview: string;
   /** Set once the upload finished. */
   assetId?: string;
+  /** Processed, and being looked at before it can be attached. */
+  checking?: boolean;
 }
 
 /**
@@ -449,7 +452,16 @@ export function useImageAttachments(max: number) {
       const abort = new AbortController();
       aborts.current.set(key, abort);
       setImages((current) => [...current, { key, preview }]);
-      uploadAndProcess(file, { purpose: media.AssetPurpose.NOTE_IMAGE, signal: abort.signal })
+      uploadAndProcess(file, {
+        purpose: media.AssetPurpose.NOTE_IMAGE,
+        signal: abort.signal,
+        onUpdate: (asset) =>
+          setImages((current) =>
+            current.map((image) =>
+              image.key === key ? { ...image, checking: beingChecked(asset) } : image,
+            ),
+          ),
+      })
         .then((asset) =>
           setImages((current) =>
             current.map((image) => (image.key === key ? { ...image, assetId: asset.id } : image)),
@@ -495,15 +507,13 @@ export function ImageAttachmentRow({
           <img
             src={image.preview}
             alt=""
-            className={cn(
-              "size-20 rounded-2xl border-2 border-line object-cover",
-              !image.assetId && "opacity-50",
-            )}
+            className="size-20 rounded-2xl border-2 border-line object-cover"
           />
           {!image.assetId && (
-            <span className="absolute inset-0 grid place-items-center">
-              <Spinner className="size-6" />
-            </span>
+            <UploadVeil
+              stage={image.checking ? "checking" : "processing"}
+              className="rounded-2xl"
+            />
           )}
           <button
             type="button"

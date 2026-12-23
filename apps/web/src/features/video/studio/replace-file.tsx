@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { media, toMillis, video } from "@tokuly/api";
+import { beingChecked } from "@tokuly/core/media";
 import { FileVideo, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import { errorMessage } from "#/lib/errors";
 import { uploadFile, waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient } from "../api";
+import { ProcessingProgress, ProgressBar } from "./shared";
 
 const { ProcessingState } = video;
 
@@ -153,7 +155,7 @@ export function ReplaceFile({
           <p className="text-sm font-bold">
             {t("studio.replace.uploading", { percent: Math.round(step.progress * 100) })}
           </p>
-          <Bar value={step.progress * 100} label={t("studio.replace.title")} />
+          <ProgressBar value={step.progress * 100} label={t("studio.replace.title")} />
           <Button
             size="sm"
             variant="ghost"
@@ -207,39 +209,24 @@ function ReplacementProgress({
   onCancel(): void;
 }) {
   const { t } = useTranslation("video");
-  const [progress, setProgress] = useState(0);
+  const [asset, setAsset] = useState<media.Asset>();
   useEffect(() => {
     const abort = new AbortController();
     // The switch itself is pushed to the owner (`video_updated`); this only shows how far it is.
-    waitForAsset(assetId, (asset) => setProgress(asset.progress), abort.signal).catch(() => {});
+    waitForAsset(assetId, setAsset, abort.signal).catch(() => {});
     return () => abort.abort();
   }, [assetId]);
   return (
     <div aria-live="polite" data-testid="replace-processing">
-      <p className="font-black">⏳ {t("studio.replace.processing")}</p>
-      <p className="mt-0.5 text-sm text-ink-soft">{t("studio.replace.processingLead")}</p>
-      <Bar value={progress} label={t("studio.replace.processing")} />
+      <ProcessingProgress
+        title={`⏳ ${t("studio.replace.processing")}`}
+        lead={t("studio.replace.processingLead")}
+        progress={asset?.progress ?? 0}
+        checking={beingChecked(asset)}
+      />
       <Button size="sm" variant="ghost" className="mt-2" loading={cancelling} onClick={onCancel}>
         {t("studio.replace.cancel")}
       </Button>
-    </div>
-  );
-}
-
-function Bar({ value, label }: { value: number; label: string }) {
-  return (
-    <div
-      className="mt-2 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(value)}
-    >
-      <div
-        className="h-full bg-lime transition-[width] duration-300"
-        style={{ width: `${Math.max(4, value)}%` }}
-      />
     </div>
   );
 }

@@ -165,6 +165,8 @@ sent anywhere.
   held picture appears as one that does not load.
 - **What the owner is told**: that it is being checked, then that it is shown again or was removed
   ([admin](admin.md#notifications)); never a score, a category or that a hash matched. A minor reads the same.
+  On the screen it is one state, `beingChecked` of `@tokuly/core/media`: `held`, or `PROCESSING` with `progress`
+  99, which is where an upload stands once its files are made and only the screening is left.
 - **Once decided**, screening does not bring the same upload up again, unless a hash is known later that was not
   known then.
 - **Existing uploads** are not looked at by themselves: `tokuly screening backfill` does, in batches behind new

@@ -250,6 +250,7 @@ export function NoteBody({
   className?: string;
 }) {
   const { t } = useTranslation("notes");
+  const me = useMe();
   const [revealed, setRevealed] = useState(false);
   const [stampOpen, setStampOpen] = useState(false);
 
@@ -280,6 +281,7 @@ export function NoteBody({
     );
   }
 
+  const mine = note.author?.id !== undefined && note.author.id === me?.user?.id;
   const video = note.attachments.find(isVideo);
   const images = note.attachments.filter((attachment) => !isVideo(attachment));
   return (
@@ -294,9 +296,9 @@ export function NoteBody({
       {embedded ? (
         <EmbeddedMedia attachments={note.attachments} />
       ) : video ? (
-        <NoteVideo attachment={video} />
+        <NoteVideo attachment={video} mine={mine} />
       ) : (
-        <ImageGrid attachments={images} details={note.attachmentDetails} />
+        <ImageGrid attachments={images} details={note.attachmentDetails} mine={mine} />
       )}
       {note.poll && <NotePoll note={note} poll={note.poll} disabled={embedded} />}
       {note.stamp && (

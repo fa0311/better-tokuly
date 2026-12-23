@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, fromDate, isNotFound, toMillis, video } from "@tokuly/api";
+import { common, fromDate, isNotFound, type media, toMillis, video } from "@tokuly/api";
+import { beingChecked } from "@tokuly/core/media";
 import {
   type DetailsDraft,
   draftFrom,
@@ -13,6 +14,7 @@ import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react";
 import pRetry from "p-retry";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { BeingChecked } from "#/components/being-checked";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -25,6 +27,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useBeingChecked } from "#/lib/withheld";
 import {
   patchVideoEverywhere,
   removeVideoEverywhere,
@@ -38,7 +41,7 @@ import { type RangeDays, RangePicker, VideoAnalytics } from "./analytics";
 import { type Audience, AudienceFields, useFirstAudience } from "./audience-fields";
 import { DetailsForm } from "./details-form";
 import { ReplaceFile } from "./replace-file";
-import { FormSection, VideoStateChips } from "./shared";
+import { FormSection, ProcessingProgress, VideoStateChips } from "./shared";
 import { SubtitlesTab } from "./subtitles";
 import { ThumbnailField } from "./thumbnail-field";
 import type { EditorTab } from "./video-editor-search";
@@ -113,6 +116,8 @@ function Editor({
   const queryClient = useQueryClient();
   const player = useRef<PlayerHandle>(null);
   const summary = item.summary as video.VideoSummary;
+  const [asset, setAsset] = useState<media.Asset>();
+  const checking = useBeingChecked(item.studio?.assetId, Boolean(item.playback));
   const [draft, setDraft] = useState<DetailsDraft>(() => draftFrom(item));
   // What the server holds, in the draft's shape: the form is "changed" while it differs.
   const [saved, setSaved] = useState<DetailsDraft>(() => draftFrom(item));
@@ -156,6 +161,7 @@ function Editor({
         <aside className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1">
           <StatusCard
             item={item}
+            checking={beingChecked(asset)}
             videoKey={videoKey}
             draft={draft}
             dirty={dirty}
@@ -164,7 +170,11 @@ function Editor({
             onStored={storePublished}
             leave={guard.leave}
           />
-          {item.playback ? (
+          {item.playback && checking ? (
+            <div className="sticker relative aspect-video overflow-hidden rounded-card">
+              <BeingChecked />
+            </div>
+          ) : item.playback ? (
             <VideoPlayer
               // A replaced file is a new source.
               key={item.replacedAt ? toMillis(item.replacedAt) : 0}
@@ -175,7 +185,7 @@ function Editor({
               className="sticker rounded-card"
             />
           ) : (
-            <ProcessingCard item={item} videoKey={videoKey} />
+            <ProcessingCard item={item} videoKey={videoKey} asset={asset} onAsset={setAsset} />
           )}
           <FormSection title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
             <ThumbnailField video={item} videoKey={videoKey} />
@@ -249,10 +259,20 @@ function Editor({
 }
 
 /** While the upload is being processed: how far it is, live, and what happens next. */
-function ProcessingCard({ item, videoKey }: { item: video.Video; videoKey: string }) {
+function ProcessingCard({
+  item,
+  videoKey,
+  asset,
+  onAsset,
+}: {
+  item: video.Video;
+  videoKey: string;
+  /** How the upload is, as last told. */
+  asset: media.Asset | undefined;
+  onAsset(asset: media.Asset): void;
+}) {
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
-  const [progress, setProgress] = useState(0);
   const assetId = item.studio?.assetId;
   const processing = item.summary?.processing === ProcessingState.PROCESSING;
 
@@ -272,12 +292,9 @@ function ProcessingCard({ item, videoKey }: { item: video.Video; videoKey: strin
         },
         { retries: 4, minTimeout: 1500, factor: 1.5, signal: abort.signal },
       ).catch(() => {});
-    waitForAsset(assetId, (asset) => setProgress(asset.progress), abort.signal).then(
-      reread,
-      reread,
-    );
+    waitForAsset(assetId, onAsset, abort.signal).then(reread, reread);
     return () => abort.abort();
-  }, [processing, assetId, queryClient, videoKey]);
+  }, [processing, assetId, queryClient, videoKey, onAsset]);
 
   const failed = item.summary?.processing === ProcessingState.FAILED;
   return (
@@ -289,28 +306,22 @@ function ProcessingCard({ item, videoKey }: { item: video.Video; videoKey: strin
       <p className="text-3xl" aria-hidden>
         {failed ? "😢" : "⏳"}
       </p>
-      <h2 className="mt-1 font-black">
-        {failed ? t("studio.processing.failedTitle") : t("studio.processing.title")}
-      </h2>
-      <p className="mt-0.5 text-sm leading-relaxed text-ink-soft">
-        {failed
-          ? t(`studio.processing.reasons.${item.studio?.processingError || "PROCESSING_FAILED"}`, {
+      {failed ? (
+        <>
+          <h2 className="mt-1 font-black">{t("studio.processing.failedTitle")}</h2>
+          <p className="mt-0.5 text-sm leading-relaxed text-ink-soft">
+            {t(`studio.processing.reasons.${item.studio?.processingError || "PROCESSING_FAILED"}`, {
               defaultValue: t("studio.processing.reasons.PROCESSING_FAILED"),
-            })
-          : t("studio.processing.lead")}
-      </p>
-      {!failed && (
-        <div
-          className="mt-3 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-          role="progressbar"
-          aria-label={t("studio.processing.title")}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress}
-        >
-          <div
-            className="h-full bg-lime transition-[width] duration-300"
-            style={{ width: `${Math.max(4, progress)}%` }}
+            })}
+          </p>
+        </>
+      ) : (
+        <div className="mt-1">
+          <ProcessingProgress
+            title={t("studio.processing.title")}
+            lead={t("studio.processing.lead")}
+            progress={asset?.progress ?? 0}
+            checking={beingChecked(asset)}
           />
         </div>
       )}
@@ -321,6 +332,7 @@ function ProcessingCard({ item, videoKey }: { item: video.Video; videoKey: strin
 /** Where the video stands and the step that comes next: publish, schedule, take back, delete. */
 function StatusCard({
   item,
+  checking,
   videoKey,
   draft,
   dirty,
@@ -330,6 +342,8 @@ function StatusCard({
   leave,
 }: {
   item: video.Video;
+  /** The upload is made and only being checked. */
+  checking: boolean;
   videoKey: string;
   draft: DetailsDraft;
   dirty: boolean;
@@ -395,7 +409,7 @@ function StatusCard({
       data-testid="video-status"
       aria-label={t("studio.status.title")}
     >
-      <VideoStateChips summary={summary} />
+      <VideoStateChips summary={summary} checking={checking} />
       <p className="mt-2 text-sm leading-relaxed text-ink-soft">{lead}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {summary.status === VideoStatus.DRAFT ? (

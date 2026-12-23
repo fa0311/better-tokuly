@@ -1,12 +1,21 @@
 import { type common, media, type notes } from "@tokuly/api";
 import { ChevronLeft, ChevronRight, Play, Volume2, VolumeX, X } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type ImgHTMLAttributes,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { BeingChecked } from "#/components/being-checked";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { useAutoplay } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { attachVideo } from "#/lib/hls";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
+import { useOwnPicture } from "#/lib/withheld";
 
 /** The picture of an attachment: the image itself, or a video's poster. */
 export function attachmentImage(attachment: media.Attachment): common.Image | undefined {
@@ -58,9 +67,12 @@ const GRID_MANY = "grid-cols-3";
 export function ImageGrid({
   attachments,
   details = [],
+  mine = false,
   className,
 }: {
   attachments: media.Attachment[];
+  /** The viewer posted them: one that is withheld says so. */
+  mine?: boolean;
   /** Alt text and sensitive marks by asset ID. */
   details?: notes.AttachmentDetails[];
   className?: string;
@@ -116,13 +128,14 @@ export function ImageGrid({
               )}
               style={{ background: attachment.image?.dominantColor || undefined }}
             >
-              <img
+              <OwnedPicture
+                image={attachment.image}
+                mine={mine}
                 src={pictureUrl(attachment.image, images.length === 1 ? 640 : 320)}
                 alt={about?.altText ?? ""}
                 title={about?.altText || undefined}
                 loading="lazy"
                 decoding="async"
-                draggable={false}
                 className={cn("size-full object-cover", hidden && "scale-110 blur-xl")}
               />
               {hidden && (
@@ -143,6 +156,7 @@ export function ImageGrid({
         <ImageViewer
           images={images.map((attachment) => attachment.image)}
           start={viewing}
+          mine={mine}
           onClose={() => setViewing(undefined)}
         />
       )}
@@ -150,14 +164,33 @@ export function ImageGrid({
   );
 }
 
+/** An `<img>` of the note, or in its place that it is being checked, where the viewer posted it. */
+function OwnedPicture({
+  image,
+  mine,
+  checkedClassName,
+  ...props
+}: ImgHTMLAttributes<HTMLImageElement> & {
+  image: common.Image | undefined;
+  mine: boolean;
+  checkedClassName?: string;
+}) {
+  const { withheld, onError } = useOwnPicture(image, mine);
+  if (withheld) return <BeingChecked className={checkedClassName} />;
+  return <img draggable={false} onError={onError} {...props} alt={props.alt} />;
+}
+
 /** Pictures full screen: swipe or use the arrows to move between them, Escape or the cross to leave. */
 export function ImageViewer({
   images,
   start,
+  mine = false,
   onClose,
 }: {
   images: (common.Image | undefined)[];
   start: number;
+  /** The viewer posted them: one that is withheld says so. */
+  mine?: boolean;
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
@@ -213,13 +246,15 @@ export function ImageViewer({
           // A tap beside the picture closes the viewer, like tapping the backdrop of a dialog.
           <div
             key={position}
-            className="grid size-full shrink-0 snap-center place-items-center p-2"
+            className="relative grid size-full shrink-0 snap-center place-items-center p-2"
             onClick={(event) => event.target === event.currentTarget && onClose()}
           >
-            <img
+            <OwnedPicture
+              image={image}
+              mine={mine}
+              checkedClassName="bg-transparent text-white/80"
               src={image?.url}
               alt=""
-              draggable={false}
               className="max-h-full max-w-full rounded-lg object-contain"
             />
           </div>
@@ -299,9 +334,12 @@ export function useVideoSource(
  */
 export function NoteVideo({
   attachment,
+  mine = false,
   className,
 }: {
   attachment: media.Attachment;
+  /** The viewer posted it: while it is withheld it says so. */
+  mine?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation("notes");
@@ -330,6 +368,7 @@ export function NoteVideo({
       ? Math.min(16 / 9, Math.max(0.75, video.width / video.height))
       : 16 / 9;
   const poster = pictureUrl(video?.poster, 640);
+  const { withheld } = useOwnPicture(video?.poster, mine, seen ? poster : undefined);
   return (
     <div
       ref={box}
@@ -356,14 +395,15 @@ export function NoteVideo({
         }}
         className="size-full object-contain"
       />
-      {!playing && !takenOver && (
+      {withheld && <BeingChecked />}
+      {!withheld && !playing && !takenOver && (
         <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
           <span className="grid size-14 place-items-center rounded-full border-2 border-ink bg-white/90 text-[#17122b]">
             <Play className="size-6 translate-x-0.5 fill-current" />
           </span>
         </span>
       )}
-      {!takenOver && (
+      {!withheld && !takenOver && (
         <button
           type="button"
           aria-label={muted ? t("media.unmute") : t("media.mute")}

@@ -1,6 +1,6 @@
 import { media } from "@tokuly/api";
 import { AssetFailedError } from "../errors";
-import type { ClientSource } from "../query";
+import { type ClientSource, retryDelay, shouldRetry } from "../query";
 import { learnRecordingLimit } from "./limits";
 
 type MediaClient = ClientSource<typeof media.MediaService>;
@@ -108,9 +108,14 @@ async function putParts<B extends Bytes<B>>(
   await Promise.all(Array.from({ length: Math.min(PARALLEL_PARTS, created.partCount) }, worker));
 }
 
+/** Connections lost one after the other, without word of the asset, before the wait gives up. */
+const RECONNECTS = 5;
+
 /**
  * Resolves once the asset finished processing (READY) and rejects if it
- * failed. `onUpdate` receives progress while it is being processed.
+ * failed. `onUpdate` receives how it goes meanwhile. An upload can wait for
+ * its check for hours, longer than a connection lasts: a stream that ends or
+ * breaks before the asset is settled is opened again.
  */
 export async function waitForAsset(
   client: MediaClient,
@@ -118,24 +123,41 @@ export async function waitForAsset(
   onUpdate?: (asset: media.Asset) => void,
   signal?: AbortSignal,
 ): Promise<media.Asset> {
-  for await (const update of client().watchAsset({ assetId }, { signal })) {
-    const asset = update.asset;
-    if (!asset) continue;
-    onUpdate?.(asset);
-    if (asset.status === media.AssetStatus.READY) return asset;
-    if (asset.status === media.AssetStatus.FAILED)
-      throw new AssetFailedError(asset.error || "PROCESSING_FAILED", asset.maxDurationSeconds);
+  for (let lost = 0; ; lost++) {
+    let broken: unknown;
+    try {
+      for await (const update of client().watchAsset({ assetId }, { signal })) {
+        const asset = update.asset;
+        if (!asset) continue;
+        lost = 0;
+        onUpdate?.(asset);
+        if (asset.status === media.AssetStatus.READY) return asset;
+        if (asset.status === media.AssetStatus.FAILED)
+          throw new AssetFailedError(asset.error || "PROCESSING_FAILED", asset.maxDurationSeconds);
+      }
+    } catch (error) {
+      if (error instanceof AssetFailedError || signal?.aborted || !shouldRetry(0, error))
+        throw error;
+      broken = error;
+    }
+    signal?.throwIfAborted();
+    if (lost >= RECONNECTS) throw broken ?? new AssetFailedError("PROCESSING_FAILED");
+    await new Promise((resolve) => setTimeout(resolve, retryDelay(lost, broken)));
+    signal?.throwIfAborted();
   }
-  throw new AssetFailedError("PROCESSING_FAILED");
 }
 
-/** The asset once it is usable: at once when it is READY already, after its processing otherwise. */
+/**
+ * The asset once it is usable: at once when it is READY already, after its processing otherwise.
+ * `onUpdate` receives how it goes meanwhile.
+ */
 export function processed(
   client: MediaClient,
   asset: media.Asset,
   signal?: AbortSignal,
+  onUpdate?: (asset: media.Asset) => void,
 ): Promise<media.Asset> {
   return asset.status === media.AssetStatus.READY
     ? Promise.resolve(asset)
-    : waitForAsset(client, asset.id, undefined, signal);
+    : waitForAsset(client, asset.id, onUpdate, signal);
 }

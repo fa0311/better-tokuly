@@ -26,7 +26,6 @@ export default {
     removeImage: "Remove the image",
     removeTime: "Remove the time",
     addTime: "Add the current moment ({{time}})",
-    uploading: "Uploading {{percent}}%",
     identity: "Who to comment as",
     asMyself: "Myself",
     mentions: "People to mention",
