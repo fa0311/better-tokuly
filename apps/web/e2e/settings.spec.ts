@@ -853,6 +853,26 @@ test("an audience is chosen from options that each say what they mean", async ({
   );
 });
 
+test("who can follow is chosen, saved and shown again", async ({ page, me, request }) => {
+  const stranger = await createAccount(request, "stranger");
+  await page.goto("/settings/privacy");
+  const follows = page.getByRole("combobox", { name: "フォローできる人" });
+  await expect(follows).toContainText("だれでも");
+  await follows.click();
+  await page.getByRole("option", { name: /新しいフォローを受け取らないよ/ }).click();
+  await expect
+    .poll(async () => (await getSettings(page.request, me)).privacy.followsFrom)
+    .toBe("AUDIENCE_NOBODY");
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "フォローできる人" })).toContainText("だれにも");
+
+  await signInAs(page, stranger);
+  await page.goto(`/u/${me.handle}`);
+  await page.getByTestId("follow-button").click();
+  await expect(page.getByText("この人はフォローできないよ")).toBeVisible();
+  await expect(page.getByTestId("follow-button")).toContainText("フォロー");
+});
+
 // Adults reach a minor only as a friend of a friend whatever the minor chose (the reach policy,
 // docs/product.md "Minors"): the settings offer every audience and say so.
 test("a minor is told adults reach them only through friends of friends", async ({
@@ -866,10 +886,14 @@ test("a minor is told adults reach them only through friends of friends", async 
   await page.goto("/settings/privacy");
   await expect(
     page.getByText(
-      "18歳になるまでは「だれでも」にしても、大人から見つかったりリクエストが来たりするのは「ともだちのともだち」だけだよ。同年代のクラスメイトとはすぐつながれる！",
+      "18歳になるまでは「だれでも」にしても、大人から見つかったり、リクエストやフォローが来たりするのは「ともだちのともだち」までだよ。同年代のクラスメイトとはすぐつながれる！",
     ),
   ).toBeVisible();
-  for (const name of ["あなたを見つけられる人", "ともだちリクエストを送れる人"]) {
+  for (const name of [
+    "あなたを見つけられる人",
+    "ともだちリクエストを送れる人",
+    "フォローできる人",
+  ]) {
     const select = page.getByRole("combobox", { name });
     await expect(select).toContainText("だれでも");
     await select.click();

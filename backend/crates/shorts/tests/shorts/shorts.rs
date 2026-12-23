@@ -583,10 +583,10 @@ async fn mentions_are_told_once_they_can_see_the_short() {
 }
 
 #[tokio::test]
-async fn an_unknown_adult_s_caption_names_no_minor() {
+async fn an_unknown_adult_s_caption_links_a_minor_and_does_not_reach_them() {
     let ctx = start().await;
     let adult = ctx.app.user("adult").await;
-    let minor = ctx.app.user("minor").await;
+    let (minor, grown_up) = (ctx.app.user("minor").await, ctx.app.user("grown_up").await);
     let classmate = ctx.app.user("classmate").await;
     for user in [&minor, &classmate] {
         sqlx::query("UPDATE users SET birthdate = current_date - interval '17 years' WHERE id = $1")
@@ -597,8 +597,16 @@ async fn an_unknown_adult_s_caption_names_no_minor() {
     }
     let channel = ctx.channel(&adult, "ch").await;
     let short = ctx.short_with(&adult, &channel, &format!("@{} みて", minor.handle), |_| {}).await;
-    assert!(short.mentions.is_empty(), "the handle stays text");
+    assert_eq!(short.mentions.len(), 1, "a handle left as text would tell who is a minor");
     assert!(ctx.notified(minor.id).await.is_empty());
+    let told = ctx.short_with(&adult, &channel, &format!("@{} みて", grown_up.handle), |_| {}).await;
+    let mut read = Vec::new();
+    for (short, person) in [(&short, &minor), (&told, &grown_up)] {
+        let (request, names) = (serde_json::json!({ "shortId": short.short_id }), [&*short.short_id, &*person.handle]);
+        read.push(ctx.app.told("tokuly.shorts.v1.ShortService/GetShort", Some(&adult), &request, &names).await);
+    }
+    assert_eq!(read[0], read[1]);
+    assert_eq!(ctx.notified(grown_up.id).await.len(), 1);
     let channel = ctx.channel(&classmate, "ch2").await;
     let short = ctx.short_with(&classmate, &channel, &format!("@{} みて", minor.handle), |_| {}).await;
     assert_eq!(short.mentions.len(), 1, "a minor names a minor");

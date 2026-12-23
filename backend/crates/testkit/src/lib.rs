@@ -329,6 +329,51 @@ impl TestApp {
         self.unary(self.request(procedure, user, "application/proto", Bytes::copy_from_slice(request))).await
     }
 
+    /// [`Self::call`] with the whole answer as it goes out, error or not:
+    /// status, headers and body. For tests that two answers are the same.
+    pub async fn raw<Req: Serialize>(
+        &self,
+        procedure: &str,
+        user: Option<&TestUser>,
+        request: &Req,
+    ) -> (u16, http::HeaderMap, String) {
+        let body = serde_json::to_vec(request).expect("testkit: encode request");
+        let request = self.request(procedure, user, "application/json", Bytes::from(body));
+        let response = self.router.clone().oneshot(request).await.expect("router is infallible");
+        let (parts, body) = response.into_parts();
+        let bytes = body.collect().await.expect("testkit: read body").to_bytes();
+        (parts.status.as_u16(), parts.headers, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// [`Self::raw`] as one text that is the same for two answers which tell
+    /// the same: IDs, moments and each of `names` (a handle, a short ID) are
+    /// replaced, and the keys of maps, whose order changes from answer to
+    /// answer, are put in one order.
+    pub async fn told<Req: Serialize>(
+        &self,
+        procedure: &str,
+        user: Option<&TestUser>,
+        request: &Req,
+        names: &[&str],
+    ) -> String {
+        let (status, headers, body) = self.raw(procedure, user, request).await;
+        let body: serde_json::Value = serde_json::from_str(&body).expect("testkit: a JSON answer");
+        let mut answer = format!("{procedure} {status} {headers:?} {body}");
+        for name in names {
+            answer = answer.replace(name, "<name>");
+        }
+        let is_moment = |part: &str| part.contains('T') && chrono::DateTime::parse_from_rfc3339(part).is_ok();
+        let parts: Vec<&str> = answer.split('"').map(|part| if is_moment(part) { "<time>" } else { part }).collect();
+        let answer = parts.join("\"");
+        answer
+            .split_inclusive(|c: char| !c.is_ascii_hexdigit() && c != '-')
+            .map(|part| {
+                let word = part.trim_end_matches(|c: char| !c.is_ascii_hexdigit() && c != '-');
+                if uuid::Uuid::parse_str(word).is_ok() { part.replace(word, "<id>") } else { part.to_owned() }
+            })
+            .collect()
+    }
+
     async fn unary(&self, request: http::Request<Body>) -> Result<Bytes, RpcError> {
         let response = self.router.clone().oneshot(request).await.expect("router is infallible");
         let status = response.status().as_u16();

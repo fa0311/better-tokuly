@@ -63,7 +63,6 @@ const FOLLOW_CARD = {
     following_count: "4",
     following: "NONE",
     follows_you: "false",
-    may_follow: "true",
   },
 };
 
@@ -220,20 +219,6 @@ describe("the one profile layout", () => {
     await waitFor(() => expect(sent.map((each) => each.name)).toEqual(["sendFriendRequest"]));
     expect(await screen.findByText("申請中")).toBeOnTheScreen();
     expect(said).toHaveBeenCalled();
-  });
-
-  it("looks the same to a stranger whom the server will refuse: nothing tells who is a minor", async () => {
-    const profile = profileOf(identity.Relationship.NONE);
-    profile.cards = [
-      create(identity.ProfileCardSchema, {
-        ...FOLLOW_CARD,
-        data: { ...FOLLOW_CARD.data, may_follow: "false" },
-      }),
-    ];
-    serve(profile);
-    await show(<ProfileScreen handle="hana" />);
-    expect(await screen.findByTestId("friend-button")).toHaveAccessibleName("ともだちになる");
-    expect(screen.getByTestId("follow-button")).toHaveAccessibleName("フォロー");
   });
 
   it("makes メッセージ a friend's main action, and asks before removing them", async () => {
