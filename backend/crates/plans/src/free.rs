@@ -257,7 +257,7 @@ impl Plans {
             ends_at,
             audience: audience as i32,
         };
-        bus::emit(&mut *tx, FREE_SET, Some(user_id), &set).await?;
+        bus::emit(&mut *tx, FREE_SET, Key::of("user", user_id), Some(user_id), &set).await?;
 
         // Of the friends who asked to be told and may see this status, the
         // ones who have not heard about this window yet (and not about

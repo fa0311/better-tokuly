@@ -350,7 +350,7 @@ impl Live {
             .await?;
         let archived =
             StreamArchived { stream_id: stream.id, video_id, channel_id: stream.channel_id, owner_id: stream.owner_id };
-        core_events::emit(&mut *tx, STREAM_ARCHIVED, None, &archived).await?;
+        core_events::emit(&mut *tx, STREAM_ARCHIVED, Key::of("stream", stream.id), None, &archived).await?;
         tx.commit().await?;
         self.finish_archive(stream, video_id).await
     }

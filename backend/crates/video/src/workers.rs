@@ -75,7 +75,7 @@ impl Video {
                     VIDEO_PUBLISHED,
                 ],
                 // Deleting a creator's whole catalogue takes a while.
-                ConsumeOptions { ack_wait: Duration::from_secs(300), ..Default::default() },
+                ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
                 video.core.shutdown.clone(),
                 move |event| {
                     let video = handler.clone();

@@ -191,7 +191,7 @@ impl School {
         .execute(&mut **tx)
         .await?;
         let event = RoomClosed { room_id: room.id, host_id: room.host_id, reason: reason as i32 };
-        events::emit(&mut **tx, ROOM_CLOSED, Some(room.host_id), &event).await?;
+        events::emit(&mut **tx, ROOM_CLOSED, Key::of("study_room", room.id), Some(room.host_id), &event).await?;
         Ok(ended)
     }
 
@@ -426,7 +426,7 @@ impl School {
             audience: room.audience as i32,
             title: room.title.clone(),
         };
-        events::emit(&mut *tx, ROOM_OPENED, Some(user_id), &opened).await?;
+        events::emit(&mut *tx, ROOM_OPENED, Key::of("study_room", room.id), Some(user_id), &opened).await?;
         tx.commit().await?;
 
         if let Some((old, ended)) = &made_way {

@@ -229,7 +229,7 @@ impl Media {
                 "media-user-deleted",
                 &["identity.user.deleted"],
                 // Removing a heavy user's objects takes a while.
-                ConsumeOptions { ack_wait: Duration::from_secs(600), concurrency: 2, ..Default::default() },
+                ConsumeOptions { time_limit: Duration::from_secs(30 * 60), ..Default::default() },
                 media.core.shutdown.clone(),
                 move |event| {
                     let media = handler.clone();

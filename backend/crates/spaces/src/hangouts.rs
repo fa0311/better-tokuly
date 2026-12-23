@@ -713,7 +713,7 @@ impl Spaces {
             if entered {
                 let first = hangout.inside_count == 1;
                 let joined = HangoutJoined { hangout_id, user_id, first, inside_count: hangout.inside_count };
-                events::emit(&mut *tx, HANGOUT_JOINED, Some(user_id), &joined).await?;
+                events::emit(&mut *tx, HANGOUT_JOINED, Key::of("hangout", hangout_id), Some(user_id), &joined).await?;
                 let quiet_until = hangout
                     .last_announced_at
                     .map(|at| at + chrono::Duration::seconds(self.cfg.hangout_announce_seconds));

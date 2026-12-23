@@ -133,7 +133,7 @@ impl Shorts {
                     SHORT_PUBLISHED,
                 ],
                 // Deleting a creator's whole catalogue takes a while.
-                ConsumeOptions { ack_wait: Duration::from_secs(300), ..Default::default() },
+                ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
                 shorts.core.shutdown.clone(),
                 move |event| {
                     let shorts = handler.clone();

@@ -576,7 +576,7 @@ impl Live {
             net_coins: receipt.net,
             tier: gift.tier,
         };
-        core_events::emit(&mut *tx, GIFT_SENT, Some(sender_id), &event).await?;
+        core_events::emit(&mut *tx, GIFT_SENT, Key::of("gift", gift.id), Some(sender_id), &event).await?;
         tx.commit().await?;
 
         if let (Some(stream), Some(line)) = (&stream, &line) {
@@ -651,7 +651,7 @@ impl Live {
                         net_coins: gift.coins - gift.fee,
                         tier: gift.tier,
                     };
-                    core_events::emit(&mut *tx, GIFT_SENT, Some(sender_id), &event).await?;
+                    core_events::emit(&mut *tx, GIFT_SENT, Key::of("gift", gift.id), Some(sender_id), &event).await?;
                 }
                 tx.commit().await?;
                 find_by_id(core, gift.id).await?.ok_or_else(gone)

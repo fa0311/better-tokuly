@@ -315,14 +315,7 @@ async fn workers_consume_events_from_the_stream_and_seed_at_startup() {
 
     // Published the way the outbox relay does it, the event reaches the durable consumer.
     let deleted = event("identity.user.deleted", serde_json::json!({ "user_id": leaver.id }));
-    core.bus
-        .publish_durable(
-            format!("evt.{}", deleted.topic),
-            serde_json::to_vec(&deleted).unwrap(),
-            Some(&deleted.id.to_string()),
-        )
-        .await
-        .unwrap();
+    tokuly_core::events::publish(&core.bus, tokuly_core::events::Key::of("user", leaver.id), &deleted).await.unwrap();
     eventually("the deleted user's stamps are gone", || async {
         let left: i64 = sqlx::query_scalar("SELECT count(*) FROM stamps WHERE owner_id = $1")
             .bind(leaver.id)

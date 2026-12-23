@@ -86,7 +86,7 @@ pub async fn send_to_review(tx: &mut Transaction<'_, Postgres>, pack: &PackRow, 
         .bind(status::IN_REVIEW)
         .execute(&mut **tx)
         .await?;
-    events::emit(&mut **tx, PACK_SUBMITTED, Some(actor_id), &pack_event(pack)).await
+    events::emit(&mut **tx, PACK_SUBMITTED, Key::of("stamp_pack", pack.id), Some(actor_id), &pack_event(pack)).await
 }
 
 /// Publishes the pack: every stamp it has counts as reviewed from now on,
@@ -126,7 +126,8 @@ pub async fn publish(
     }
     let published = packs::refresh_derived(tx, pack.id).await?;
     packs::index(tx, &published).await?;
-    events::emit(&mut **tx, PACK_PUBLISHED, actor_id, &pack_event(&published)).await?;
+    events::emit(&mut **tx, PACK_PUBLISHED, Key::of("stamp_pack", published.id), actor_id, &pack_event(&published))
+        .await?;
 
     let Some(creator_id) = published.creator_id else { return Ok(published) };
     if first_publication {
@@ -181,7 +182,7 @@ pub async fn reject(
         moderator_id: Some(moderator_id),
         reason: reason.to_owned(),
     };
-    events::emit(&mut **tx, PACK_REJECTED, Some(moderator_id), &decision).await?;
+    events::emit(&mut **tx, PACK_REJECTED, Key::of("stamp_pack", pack.id), Some(moderator_id), &decision).await?;
     if let Some(creator_id) = pack.creator_id {
         let notice = creator_notice(
             pack,
@@ -210,7 +211,7 @@ pub async fn unpublish(tx: &mut Transaction<'_, Postgres>, pack: &PackRow, actor
     if pack.is_published() {
         packs::unindex(tx, pack.id).await?;
     }
-    events::emit(&mut **tx, PACK_UNPUBLISHED, actor_id, &pack_event(pack)).await
+    events::emit(&mut **tx, PACK_UNPUBLISHED, Key::of("stamp_pack", pack.id), actor_id, &pack_event(pack)).await
 }
 
 /// Takes a pack down for breaking the rules. Its stamps stop resolving and
@@ -236,7 +237,7 @@ pub async fn take_down(
     packs::unindex(tx, pack.id).await?;
     let decision =
         PackDecision { pack_id: pack.id, creator_id: pack.creator_id, moderator_id, reason: reason.to_owned() };
-    events::emit(&mut **tx, PACK_REMOVED, moderator_id, &decision).await?;
+    events::emit(&mut **tx, PACK_REMOVED, Key::of("stamp_pack", pack.id), moderator_id, &decision).await?;
     if let Some(creator_id) = pack.creator_id {
         let notice = creator_notice(
             pack,

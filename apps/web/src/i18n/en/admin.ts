@@ -179,6 +179,9 @@ export default {
       pending: "Pending",
       ackPending: "Unacked",
       redelivered: "Redelivered",
+      oldest: "Oldest",
+      blocked:
+        "Partition {{partition}} waits for the event {{event}} ({{topic}}), which fails: {{age}} old",
     },
   },
   moderation: {

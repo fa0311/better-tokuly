@@ -184,7 +184,7 @@ async fn hidden(conn: &mut PgConnection, row: &CommentRow, actor: Option<Uuid>) 
         visible_to: still_visible_to(row),
         changed_at,
     };
-    events::emit(&mut *conn, COMMENT_HIDDEN, actor, &payload).await
+    events::emit(&mut *conn, COMMENT_HIDDEN, Key::of("comment", row.id), actor, &payload).await
 }
 
 /// Deletes a comment and, for a top-level comment, its replies: releases

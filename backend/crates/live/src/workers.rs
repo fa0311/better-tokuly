@@ -108,7 +108,7 @@ impl Live {
                     STREAM_STARTED,
                     STREAM_ENDED,
                 ],
-                ConsumeOptions { ack_wait: Duration::from_secs(120), ..Default::default() },
+                ConsumeOptions::default(),
                 live.core.shutdown.clone(),
                 move |event| {
                     let live = handler.clone();

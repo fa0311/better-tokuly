@@ -120,13 +120,21 @@ pub(crate) async fn store_birthdate_on(
     events::emit(
         &mut *conn,
         "identity.user.birthdate_given",
+        Key::of("user", user_id),
         Some(user_id),
         &BirthdateGiven { user_id, minor, band: Some(band), replaces },
     )
     .await?;
     // What applies changed either way: a minor got the defaults, an
     // adult is out of the limits an account without a birthdate has.
-    events::emit(&mut *conn, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
+    events::emit(
+        &mut *conn,
+        "identity.user.privacy_changed",
+        Key::of("user", user_id),
+        Some(user_id),
+        &UserRef { user_id },
+    )
+    .await?;
     Ok(StoredBirthdate { previous, changed: AccountChanged::of(user_id) })
 }
 
@@ -152,7 +160,7 @@ pub async fn set_banned_on(conn: &mut PgConnection, user_id: Uuid, reason: Optio
     };
     ensure!(done.rows_affected() == 1, not_found, "USER_NOT_FOUND", "user not found");
     let topic = if reason.is_some() { "identity.user.banned" } else { "identity.user.unbanned" };
-    events::emit(&mut *conn, topic, None, &UserRef { user_id }).await?;
+    events::emit(&mut *conn, topic, Key::of("user", user_id), None, &UserRef { user_id }).await?;
     Ok(AccountChanged::of(user_id))
 }
 
@@ -191,6 +199,6 @@ pub async fn set_verified_on(conn: &mut PgConnection, user_id: Uuid, verified: b
         .bind(verified)
         .execute(&mut *conn)
         .await?;
-    events::emit(&mut *conn, "identity.user.updated", None, &UserRef { user_id }).await?;
+    events::emit(&mut *conn, "identity.user.updated", Key::of("user", user_id), None, &UserRef { user_id }).await?;
     Ok(before)
 }

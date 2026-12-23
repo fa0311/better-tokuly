@@ -325,6 +325,7 @@ impl Ask {
         events::emit(
             &mut **tx,
             ANSWER_DELETED,
+            Key::of("question", answered.id),
             actor,
             &AnswerDeleted { question_id: answered.id, owner_id: answered.owner_id },
         )
@@ -351,7 +352,8 @@ impl Ask {
                 audience: i32::from(answer.answer_audience),
                 first,
             };
-            events::emit(&mut **tx, ANSWER_PUBLISHED, Some(answer.owner_id), &event).await?;
+            events::emit(&mut **tx, ANSWER_PUBLISHED, Key::of("question", answer.id), Some(answer.owner_id), &event)
+                .await?;
         }
         if answer.is_public() {
             outbound::index(&mut **tx, search_doc(answer)).await?;

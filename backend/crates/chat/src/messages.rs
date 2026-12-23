@@ -486,7 +486,7 @@ impl Chat {
             deleted_by,
             moderated,
         };
-        events::emit(&mut *tx, MESSAGE_DELETED, deleted_by, &deleted).await?;
+        events::emit(&mut *tx, MESSAGE_DELETED, Key::of("message", message_id), deleted_by, &deleted).await?;
         // The message stays reportable by those who received it (the report
         // resolves from what this domain kept); what the generic domains
         // attached to it — saves, share counts — has nothing left to show.

@@ -181,7 +181,14 @@ impl Live {
             let visible_to = core_events::bounded_audience(followers.unwrap_or_default(), None);
             streams::emit_visibility_changed_in(&mut tx, &stream, Some(visible_to)).await?;
         }
-        core_events::emit(&mut *tx, STREAM_STARTED, Some(stream.owner_id), &stream.event()).await?;
+        core_events::emit(
+            &mut *tx,
+            STREAM_STARTED,
+            Key::of("stream", stream.id),
+            Some(stream.owner_id),
+            &stream.event(),
+        )
+        .await?;
         if matches!(stream.visibility, PUBLIC | FRIENDS | access::FOLLOWERS | access::CLOSE_FRIENDS | access::CIRCLE)
             && !stream.suspended
         {
@@ -313,7 +320,7 @@ impl Live {
             .await?;
         let closed_polls = polls::close_open_in(tx, stream.id).await?;
         let ended = streams::lock(tx, stream_id).await?.ok_or_else(streams::not_found)?;
-        core_events::emit(&mut **tx, STREAM_ENDED, actor, &ended.event()).await?;
+        core_events::emit(&mut **tx, STREAM_ENDED, Key::of("stream", ended.id), actor, &ended.event()).await?;
         // An ended stream is not searchable: this only removes its document.
         search::sync_stream(tx, &ended, None).await?;
         Ok(Some(Finished { stream: ended, closed_polls }))

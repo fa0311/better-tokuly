@@ -81,6 +81,15 @@ impl AppError {
         }
     }
 
+    /// Whether doing the same again fails the same way: the input is wrong,
+    /// or what it is about is not there (any more). Decides whether a failed
+    /// event is retried ([`crate::events::consume`]). Everything else may
+    /// pass: a dependency comes back, a limit runs out, a setting is changed,
+    /// a bug is fixed by the next deployment.
+    pub fn is_permanent(&self) -> bool {
+        matches!(self.code, ErrorCode::InvalidArgument | ErrorCode::NotFound)
+    }
+
     pub fn is_not_found(&self) -> bool {
         self.code == ErrorCode::NotFound
     }

@@ -440,7 +440,7 @@ impl TestApp {
     /// `topic_prefix` (no relay runs in tests, so they stay there).
     pub async fn events(&self, topic_prefix: &str) -> Vec<Event> {
         let rows: Vec<(Uuid, String, Option<Uuid>, serde_json::Value, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-            "SELECT id, topic, actor_id, data, occurred_at FROM outbox WHERE topic LIKE $1 || '%' ORDER BY id",
+            "SELECT id, topic, actor_id, data, occurred_at FROM outbox WHERE topic LIKE $1 || '%' ORDER BY seq",
         )
         .bind(topic_prefix)
         .fetch_all(&self.core.db)

@@ -303,7 +303,7 @@ impl Plans {
             .await?;
         let started =
             AnniversaryStarted { anniversary_id: row.id, kind: row.kind as i32, user_ids: [row.user_lo, row.user_hi] };
-        bus::emit(&mut *conn, ANNIVERSARY_STARTED, Some(actor), &started).await
+        bus::emit(&mut *conn, ANNIVERSARY_STARTED, Key::of("anniversary", row.id), Some(actor), &started).await
     }
 
     /// Starts a "days since we became friends" counter with a friend.

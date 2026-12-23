@@ -441,7 +441,7 @@ impl Dev {
         let mut tx = self.core.db.begin().await?;
         let event =
             AuthorizationEvent { app_id: app.id, user_id, scopes: scopes.as_slice().to_vec(), reason: String::new() };
-        events::emit(&mut *tx, "dev.authorization.granted", Some(user_id), &event).await?;
+        events::emit(&mut *tx, "dev.authorization.granted", Key::of("user", user_id), Some(user_id), &event).await?;
         let first = sqlx::query(
             "UPDATE dev_oauth_consents SET noticed_at = now() WHERE consent_id = $1 AND noticed_at IS NULL",
         )
@@ -700,6 +700,7 @@ impl Dev {
         events::emit(
             &mut *tx,
             "dev.authorization.revoked",
+            Key::of("user", user_id),
             actor,
             &AuthorizationEvent { app_id, user_id, scopes, reason: reason.to_owned() },
         )

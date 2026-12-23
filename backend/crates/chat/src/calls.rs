@@ -421,7 +421,7 @@ impl Chat {
                 .bind(posted.row.id)
                 .fetch_one(&mut *tx)
                 .await?;
-            events::emit(&mut *tx, CALL_STARTED, Some(user_id), &CallStarted { call_id, conversation_id, started_by: user_id, video }).await?;
+            events::emit(&mut *tx, CALL_STARTED, Key::of("call", call_id), Some(user_id), &CallStarted { call_id, conversation_id, started_by: user_id, video }).await?;
             for (callee, muted) in &callees {
                 // A direct call always rings through. In a group, members who
                 // muted it see the call in the app but get no push.
@@ -660,7 +660,7 @@ impl Chat {
             duration_seconds: ended.duration_seconds(),
             participant_ids,
         };
-        events::emit(&mut **tx, CALL_ENDED, call.started_by, &payload).await?;
+        events::emit(&mut **tx, CALL_ENDED, Key::of("call", call.id), call.started_by, &payload).await?;
         Ok(CallChange::new(ended, true))
     }
 

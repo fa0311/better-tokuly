@@ -88,7 +88,8 @@ impl Ask {
             assets::attach(&mut *tx, *asset_id, &question_holder(question.id)).await?;
         }
         // No actor: the event stream must not say who asked.
-        events::emit(&mut *tx, QUESTION_STORED, None, &Stored { id: question.id }).await?;
+        events::emit(&mut *tx, QUESTION_STORED, Key::of("question", question.id), None, &Stored { id: question.id })
+            .await?;
         tx.commit().await?;
         Ok(question)
     }

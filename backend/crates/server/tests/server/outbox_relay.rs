@@ -1,10 +1,10 @@
 //! The outbox relay of the worker process, against the dev infrastructure.
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use tokuly_core::{
-    bus::{STREAM_EVENTS, StartAt},
-    events::{self, Event},
+    bus::{Bus, STREAM_EVENTS, StartAt},
+    events::{self, Event, Key},
 };
 use tokuly_testkit::TestApp;
 use uuid::Uuid;
@@ -18,7 +18,7 @@ async fn the_relay_moves_batches_in_order_and_drops_only_what_the_bus_cannot_tak
         .durable_consumer(
             STREAM_EVENTS,
             "relay-test",
-            vec!["evt.relaytest.>".to_owned()],
+            vec!["evt.*.relaytest.>".to_owned()],
             Duration::from_secs(30),
             1,
             StartAt::All,
@@ -27,13 +27,16 @@ async fn the_relay_moves_batches_in_order_and_drops_only_what_the_bus_cannot_tak
         .unwrap();
 
     // More than two batches, with one event too large for the bus in the middle.
+    let thing = Key::of("thing", Uuid::now_v7());
     let max_payload = core.bus.client.server_info().max_payload;
     for n in 0..450 {
         if n == 250 {
             let huge = "x".repeat(max_payload);
-            events::emit(&core.db, "relaytest.thing.huge", None, &serde_json::json!({ "huge": huge })).await.unwrap();
+            events::emit(&core.db, "relaytest.thing.huge", thing, None, &serde_json::json!({ "huge": huge }))
+                .await
+                .unwrap();
         }
-        events::emit(&core.db, "relaytest.thing.created", None, &serde_json::json!({ "n": n })).await.unwrap();
+        events::emit(&core.db, "relaytest.thing.created", thing, None, &serde_json::json!({ "n": n })).await.unwrap();
     }
     tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
 
@@ -68,4 +71,119 @@ async fn the_relay_moves_batches_in_order_and_drops_only_what_the_bus_cannot_tak
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     core.shutdown.cancel();
+}
+
+/// The first `count` or more events of `topic` on the stream, in the order they
+/// were stored. The tests of this binary share the stream.
+async fn stored(bus: &Bus, topic: &str, count: usize) -> Vec<Event> {
+    let mut stream = bus.js.get_stream(bus.stream_name(STREAM_EVENTS)).await.unwrap();
+    let started = Instant::now();
+    let mut found: Vec<Event> = Vec::new();
+    let mut next = 1;
+    loop {
+        let state = stream.info().await.unwrap().state.clone();
+        for sequence in next.max(state.first_sequence)..=state.last_sequence {
+            let message = stream.get_raw_message(sequence).await.unwrap();
+            // Other tests put things on the stream that are no events.
+            if let Ok(event) = serde_json::from_slice::<Event>(&message.payload)
+                && event.topic == topic
+            {
+                found.push(event);
+            }
+        }
+        next = next.max(state.last_sequence + 1);
+        if found.len() >= count {
+            return found;
+        }
+        assert!(started.elapsed() < Duration::from_secs(30), "only {} events arrived", found.len());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// The backends that hold the relay's lock in this test's database.
+async fn relays_at_work(db: &sqlx::PgPool) -> Vec<i32> {
+    sqlx::query_scalar(
+        "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 1
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+             AND (classid::bigint << 32 | objid::bigint) = hashtextextended('core:outbox-relay', 0)",
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_relay_works_while_the_others_stand_by_and_one_takes_over_when_it_goes() {
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let core = &app.core;
+    let relay = || {
+        let stop = core.shutdown.child_token();
+        (stop.clone(), tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), stop)))
+    };
+    let relays = [relay(), relay()];
+    let keys: Vec<Uuid> = (0..5).map(|_| Uuid::now_v7()).collect();
+    const EVENTS: i64 = 1_500;
+    const TOPIC: &str = "takeovertest.thing.changed";
+    for n in 0..EVENTS {
+        let key = Key::of("thing", keys[(n % 5) as usize]);
+        events::emit(&core.db, TOPIC, key, None, &serde_json::json!({ "n": n })).await.unwrap();
+        if n == 100 {
+            assert_eq!(relays_at_work(&core.db).await.len(), 1);
+        }
+        if n == 600 {
+            // The connection of the one at work is cut in the middle of it.
+            let at_work = relays_at_work(&core.db).await;
+            for pid in at_work {
+                sqlx::query("SELECT pg_terminate_backend($1)").bind(pid).execute(&core.db).await.unwrap();
+            }
+        }
+        if n == 1_200 {
+            // Leaves of its own accord, whichever it is: the other goes on.
+            relays[0].0.cancel();
+        }
+    }
+    let found = stored(&core.bus, TOPIC, EVENTS as usize).await;
+    assert_eq!(found.len(), EVENTS as usize, "each once");
+    for key in 0..5 {
+        let of_key: Vec<i64> =
+            found.iter().map(|event| event.data["n"].as_i64().unwrap()).filter(|n| n % 5 == key).collect();
+        assert!(of_key.is_sorted(), "the events of a key are stored in the order they were emitted: {of_key:?}");
+    }
+    assert_eq!(relays_at_work(&core.db).await.len(), 1, "the other holds the lock");
+    core.shutdown.cancel();
+    for (_, relay) in relays {
+        relay.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn rows_waiting_during_the_upgrade_keep_their_order_and_old_writers_fit_in() {
+    let app = TestApp::start(&["0001"], |_, _, router| router).await;
+    let mut tx = app.core.db.begin().await.unwrap();
+    // The table as the release before has it, with rows whose order on disk is not that of their IDs.
+    sqlx::raw_sql(
+        "CREATE SCHEMA before; SET LOCAL search_path = before, public;
+         CREATE TABLE outbox (id uuid PRIMARY KEY DEFAULT uuidv7(), topic text NOT NULL, actor_id uuid,
+                              data jsonb NOT NULL, occurred_at timestamptz NOT NULL DEFAULT now());",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for n in [3_u128, 1, 2] {
+        sqlx::query("INSERT INTO outbox (id, topic, data) VALUES ($1, 'relaytest.thing.changed', '{}')")
+            .bind(Uuid::from_u128(n))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(include_str!("../../../../migrations/0002_core_outbox_order.sql")).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO outbox (id, topic, data) VALUES ($1, 'relaytest.thing.changed', '{}')")
+        .bind(Uuid::from_u128(0))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let rows: Vec<(i64, Uuid, Option<Uuid>)> =
+        sqlx::query_as("SELECT seq, id, key FROM outbox ORDER BY seq").fetch_all(&mut *tx).await.unwrap();
+    let expected = [(1, 1), (2, 2), (3, 3), (4, 0)].map(|(seq, id)| (seq, Uuid::from_u128(id), None));
+    assert_eq!(rows, expected);
 }

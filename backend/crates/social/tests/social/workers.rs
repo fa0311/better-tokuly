@@ -47,6 +47,7 @@ async fn workers_fan_out_presence_and_consume_identity_events() {
     let code = invite.invite.into_option().unwrap().code;
     core.emit(
         "identity.user.created",
+        Key::of("user", newcomer.id),
         Some(newcomer.id),
         &serde_json::json!({ "user_id": newcomer.id, "handle": newcomer.handle, "invite_code": code }),
     )

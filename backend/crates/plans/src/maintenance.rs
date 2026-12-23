@@ -260,7 +260,7 @@ impl Plans {
                     host_id: plan.host_id,
                     attendee_ids: attendees.clone(),
                 };
-                bus::emit(&mut *tx, PLAN_ATTENDED, Some(*user_id), &attended).await?;
+                bus::emit(&mut *tx, PLAN_ATTENDED, Key::of("plan", plan.id), Some(*user_id), &attended).await?;
                 // One entry per person, in their own log, naming the others:
                 // together the entries are visible to the participants and nobody else.
                 let mut entry = ActivityEntry::new(

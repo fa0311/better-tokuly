@@ -200,7 +200,14 @@ impl AccountService for Identity {
                     assets::attach(&mut *tx, parse_id(asset_id)?, &holder).await?;
                 }
             }
-            events::emit(&mut *tx, "identity.user.updated", Some(user_id), &UserRef { user_id }).await?;
+            events::emit(
+                &mut *tx,
+                "identity.user.updated",
+                Key::of("user", user_id),
+                Some(user_id),
+                &UserRef { user_id },
+            )
+            .await?;
             if let Some(handle) = &handle {
                 // Before the commit, so nobody can grab the old one in between.
                 users::hold_handle(core, &current.handle, user_id).await?;
@@ -244,7 +251,7 @@ impl AccountService for Identity {
             .execute(&mut *tx)
             .await
             .map_err(AppError::from)?;
-        events::emit(&mut *tx, "identity.user.status_changed", Some(user_id), &UserRef { user_id }).await?;
+        events::emit(&mut *tx, "identity.user.status_changed", Key::of("user", user_id), Some(user_id), &UserRef { user_id }).await?;
         tx.commit().await.map_err(AppError::from)?;
         let status = users::status_of(emoji, text, Some(Utc::now()), expires_at);
         ok(SetStatusResponse { status: status.into(), ..Default::default() })
@@ -632,8 +639,14 @@ impl AccountService for Identity {
                 .execute(&mut *tx)
                 .await
                 .map_err(AppError::from)?;
-            events::emit(&mut *tx, "identity.user.deletion_requested", Some(user.id), &UserRef { user_id: user.id })
-                .await?;
+            events::emit(
+                &mut *tx,
+                "identity.user.deletion_requested",
+                Key::of("user", user.id),
+                Some(user.id),
+                &UserRef { user_id: user.id },
+            )
+            .await?;
             tx.commit().await.map_err(AppError::from)?;
             let reason: String = request.reason.chars().take(500).collect();
             self.log_security_event(

@@ -622,7 +622,14 @@ pub(crate) async fn emit_visibility_changed_in(
     let mut stream = row.event();
     stream.visibility = row.effective_visibility();
     let payload = crate::events::StreamVisibilityChanged { stream, visible_to, changed_at };
-    tokuly_core::events::emit(&mut **tx, crate::events::STREAM_VISIBILITY_CHANGED, Some(row.owner_id), &payload).await
+    tokuly_core::events::emit(
+        &mut **tx,
+        crate::events::STREAM_VISIBILITY_CHANGED,
+        Key::of("stream", row.id),
+        Some(row.owner_id),
+        &payload,
+    )
+    .await
 }
 
 /// Who besides the owner is in `audience` of `owner_id`'s streams (`None`:
@@ -825,7 +832,7 @@ pub async fn delete_in(
     .await?;
     outbound::unindex(&mut **tx, "live", stream.id).await?;
     let deleted = StreamEvent { taken_down, ..stream.event() };
-    core_events::emit(&mut **tx, STREAM_DELETED, actor, &deleted).await?;
+    core_events::emit(&mut **tx, STREAM_DELETED, Key::of("stream", stream.id), actor, &deleted).await?;
     aftermath.streams.push(stream.clone());
     Ok(aftermath)
 }

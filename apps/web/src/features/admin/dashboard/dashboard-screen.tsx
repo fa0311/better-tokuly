@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { admin, toDate } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { CircleAlert, CircleArrowUp, CircleCheck, RefreshCw } from "lucide-react";
+import { Fragment } from "react";
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -511,6 +512,12 @@ function QueuesBlock({ queues }: { queues?: admin.QueueStats }) {
   );
 }
 
+/** How long ago an event was published, or a dash when there is none. */
+function waited(since: Parameters<typeof toDate>[0]): string {
+  const at = toDate(since);
+  return at ? compactDuration(Date.now() - at.getTime()) : "—";
+}
+
 /** One event stream and how far each of its consumers is behind. */
 function StreamTable({ stream }: { stream: admin.StreamStats }) {
   const { t } = useTranslation("admin");
@@ -550,40 +557,60 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
               <th scope="col" className="px-2 py-1 text-right font-bold">
                 {t("dashboard.queues.ackPending")}
               </th>
-              <th scope="col" className="py-1 pr-4 pl-2 text-right font-bold">
+              <th scope="col" className="px-2 py-1 text-right font-bold">
                 {t("dashboard.queues.redelivered")}
+              </th>
+              <th scope="col" className="py-1 pr-4 pl-2 text-right font-bold">
+                {t("dashboard.queues.oldest")}
               </th>
             </tr>
           </thead>
           <tbody>
             {stream.consumers.map((consumer) => (
-              <tr key={consumer.name} className="hover:bg-surface-2">
-                <th
-                  scope="row"
-                  className="max-w-0 truncate px-4 py-1 text-left font-normal text-ink-soft"
-                >
-                  {consumer.name}
-                </th>
-                <td
-                  className={cn(
-                    "px-2 py-1 text-right tabular-nums",
-                    consumer.pending > 0n && "font-black",
-                  )}
-                >
-                  {formatCount(consumer.pending)}
-                </td>
-                <td className="px-2 py-1 text-right tabular-nums">
-                  {formatCount(consumer.ackPending)}
-                </td>
-                <td
-                  className={cn(
-                    "py-1 pr-4 pl-2 text-right tabular-nums",
-                    consumer.redelivered > 0n && "font-black text-danger",
-                  )}
-                >
-                  {formatCount(consumer.redelivered)}
-                </td>
-              </tr>
+              <Fragment key={consumer.name}>
+                <tr className="hover:bg-surface-2">
+                  <th
+                    scope="row"
+                    className="max-w-0 truncate px-4 py-1 text-left font-normal text-ink-soft"
+                  >
+                    {consumer.name}
+                  </th>
+                  <td
+                    className={cn(
+                      "px-2 py-1 text-right tabular-nums",
+                      consumer.pending > 0n && "font-black",
+                    )}
+                  >
+                    {formatCount(consumer.pending)}
+                  </td>
+                  <td className="px-2 py-1 text-right tabular-nums">
+                    {formatCount(consumer.ackPending)}
+                  </td>
+                  <td
+                    className={cn(
+                      "px-2 py-1 text-right tabular-nums",
+                      consumer.redelivered > 0n && "font-black text-danger",
+                    )}
+                  >
+                    {formatCount(consumer.redelivered)}
+                  </td>
+                  <td className="py-1 pr-4 pl-2 text-right tabular-nums">
+                    {waited(consumer.oldestAt)}
+                  </td>
+                </tr>
+                {consumer.blocked.map((blocked) => (
+                  <tr key={blocked.partition}>
+                    <td colSpan={5} className="px-4 pb-1 text-xs break-all text-danger">
+                      {t("dashboard.queues.blocked", {
+                        partition: blocked.partition,
+                        event: blocked.eventId,
+                        topic: blocked.topic,
+                        age: waited(blocked.since),
+                      })}
+                    </td>
+                  </tr>
+                ))}
+              </Fragment>
             ))}
           </tbody>
         </table>

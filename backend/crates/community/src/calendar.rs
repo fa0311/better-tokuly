@@ -389,6 +389,7 @@ impl Community {
         core_events::emit(
             &mut *tx,
             events::EVENT_CREATED,
+            Key::of("community_event", event.id),
             Some(organizer),
             &EventChanged {
                 community_id: community.id,
@@ -924,6 +925,7 @@ impl Community {
         core_events::emit(
             &mut **tx,
             events::EVENT_ATTENDED,
+            Key::of("community_event", event.id),
             Some(user_id),
             &EventAttended { community_id: community.id, event_id: event.id, user_id, public: community.is_public() },
         )

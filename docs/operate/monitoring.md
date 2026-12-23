@@ -68,6 +68,7 @@ people are affected now, `warning` that they will be unless someone acts.
 | `ApiErrorRate` | more than 5% of the API's requests answer 5xx for 10 minutes | critical |
 | `ApiSlow` | the API's 95th percentile is above 2 seconds for 15 minutes | warning |
 | `OutboxStuck` | the oldest event not yet published is older than 5 minutes | critical |
+| `EventBlocked` | an event more than 10 minutes old keeps failing in a consumer, and the later events of its partition wait for it | warning |
 | `QueueBacklog` | a consumer has more than 500 messages waiting and has not caught up for 30 minutes | warning |
 | `DeadLetters` | messages were given up on (until they are sent round again or removed) | warning |
 | `JobsUnserved` | no process does a kind of job for 5 minutes: a container of the backend is missing (the worker's log names it) | critical |

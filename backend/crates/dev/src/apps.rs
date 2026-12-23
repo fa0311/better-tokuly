@@ -267,7 +267,14 @@ impl Dev {
         self.release_mini_app_icons(&mut tx, app.id).await?;
         // Authorizations, tokens and the mini app go with the row.
         sqlx::query("DELETE FROM dev_apps WHERE id = $1").bind(app.id).execute(&mut *tx).await?;
-        events::emit(&mut *tx, "dev.app.deleted", actor, &AppEvent { app_id: app.id, owner_id: app.owner_id }).await?;
+        events::emit(
+            &mut *tx,
+            "dev.app.deleted",
+            Key::of("app", app.id),
+            actor,
+            &AppEvent { app_id: app.id, owner_id: app.owner_id },
+        )
+        .await?;
         outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_APP, app.id).await?;
         tx.commit().await?;
         Ok(())
@@ -318,7 +325,7 @@ impl AppService for Dev {
             if let Some(icon) = icon.apply(self, &mut tx, &app_icon_holder(app_id)).await? {
                 sqlx::query("UPDATE dev_apps SET icon = $2 WHERE id = $1").bind(app_id).bind(icon).execute(&mut *tx).await?;
             }
-            events::emit(&mut *tx, "dev.app.created", Some(owner), &AppEvent { app_id, owner_id: owner }).await?;
+            events::emit(&mut *tx, "dev.app.created", Key::of("app", app_id), Some(owner), &AppEvent { app_id, owner_id: owner }).await?;
             tx.commit().await?;
             let app = self.owned_app(app_id, owner).await?;
             ok(CreateAppResponse { app: app.to_proto().into(), client_secret: secret.unwrap_or_default(), ..Default::default() })
@@ -353,7 +360,7 @@ impl AppService for Dev {
             if let Some(icon) = icon.apply(self, &mut tx, &app_icon_holder(app.id)).await? {
                 sqlx::query("UPDATE dev_apps SET icon = $2 WHERE id = $1").bind(app.id).bind(icon).execute(&mut *tx).await?;
             }
-            events::emit(&mut *tx, "dev.app.updated", Some(owner), &AppEvent { app_id: app.id, owner_id: owner }).await?;
+            events::emit(&mut *tx, "dev.app.updated", Key::of("app", app.id), Some(owner), &AppEvent { app_id: app.id, owner_id: owner }).await?;
             tx.commit().await?;
             ok(UpdateAppResponse { app: self.owned_app(app.id, owner).await?.to_proto().into(), ..Default::default() })
         })

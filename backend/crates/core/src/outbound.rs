@@ -14,7 +14,10 @@ use sqlx::PgExecutor;
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
-use crate::{error::AppResult, events};
+use crate::{
+    error::AppResult,
+    events::{self, Key},
+};
 
 pub const NOTIFY_TOPIC: &str = "notify.requested";
 pub const ACTIVITY_TOPIC: &str = "activity.recorded";
@@ -194,12 +197,18 @@ impl NotificationRequest {
     }
 }
 
+/// The key of a request about a subject: what a domain asks for in the
+/// transaction that changes the subject stays in order with the change.
+fn about(subject: Option<(i32, Uuid)>) -> Key {
+    subject.map_or(Key::none(), |(_, id)| Key::of("subject", id))
+}
+
 /// Requests a notification. Skips notifying the actor about their own action.
 pub async fn notify<'e, E: PgExecutor<'e>>(executor: E, request: &NotificationRequest) -> AppResult<()> {
     if request.actor_id == Some(request.user_id) {
         return Ok(());
     }
-    events::emit(executor, NOTIFY_TOPIC, request.actor_id, request).await
+    events::emit(executor, NOTIFY_TOPIC, about(request.subject), request.actor_id, request).await
 }
 
 /// Who may see an activity entry in feeds.
@@ -290,7 +299,7 @@ impl ActivityEntry {
 
 /// Records an activity entry.
 pub async fn activity<'e, E: PgExecutor<'e>>(executor: E, entry: &ActivityEntry) -> AppResult<()> {
-    events::emit(executor, ACTIVITY_TOPIC, Some(entry.user_id), entry).await
+    events::emit(executor, ACTIVITY_TOPIC, about(entry.subject), Some(entry.user_id), entry).await
 }
 
 /// A searchable document. `kind` selects the index: `user`, `channel`, `note`,
@@ -337,12 +346,13 @@ pub struct SearchChange {
 /// Adds or updates a document in the search index (removes it when `doc.public` is false).
 pub async fn index<'e, E: PgExecutor<'e>>(executor: E, doc: SearchDoc) -> AppResult<()> {
     let change = SearchChange { kind: doc.kind.clone(), id: doc.id, doc: doc.public.then_some(doc) };
-    events::emit(executor, SEARCH_TOPIC, None, &change).await
+    events::emit(executor, SEARCH_TOPIC, Key::of("subject", change.id), None, &change).await
 }
 
 /// Removes a document from the search index.
 pub async fn unindex<'e, E: PgExecutor<'e>>(executor: E, kind: &str, id: Uuid) -> AppResult<()> {
-    events::emit(executor, SEARCH_TOPIC, None, &SearchChange { kind: kind.to_owned(), id, doc: None }).await
+    let change = SearchChange { kind: kind.to_owned(), id, doc: None };
+    events::emit(executor, SEARCH_TOPIC, Key::of("subject", id), None, &change).await
 }
 
 /// `subject.deleted`: a subject is gone for good, whoever deleted it (its
@@ -384,8 +394,8 @@ pub async fn subjects_deleted<'e, E: PgExecutor<'e>>(
         return Ok(());
     }
     sqlx::query(
-        "INSERT INTO outbox (topic, data)
-         SELECT $1, jsonb_build_object('subject_type', $2::integer, 'subject_id', subject_id)
+        "INSERT INTO outbox (topic, key, data)
+         SELECT $1, subject_id, jsonb_build_object('subject_type', $2::integer, 'subject_id', subject_id)
          FROM unnest($3::uuid[]) AS subject_id",
     )
     .bind(SUBJECT_DELETED_TOPIC)

@@ -228,7 +228,7 @@ impl Dev {
         }
         sqlx::query("DELETE FROM dev_webhooks WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
         let event = BotTransferEvent { bot_id, from_id, to_id: user_id };
-        events::emit(&mut *tx, "dev.bot.transferred", Some(user_id), &event).await?;
+        events::emit(&mut *tx, "dev.bot.transferred", Key::of("bot", bot_id), Some(user_id), &event).await?;
         tx.commit().await?;
         self.subscribed.invalidate();
         // The bot now carries the new owner's blocks instead of the old owner's.

@@ -75,7 +75,7 @@ impl Notes {
                 "notes",
                 &[USER_DELETED, USER_BLOCKED, FOLLOW_SETTINGS_CHANGED, BIRTHDATE_GIVEN, ASSET_DELETED, CONTENT_REMOVED],
                 // Erasing a prolific account takes a while.
-                ConsumeOptions { ack_wait: Duration::from_secs(300), ..Default::default() },
+                ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
                 notes.core.shutdown.clone(),
                 move |event| {
                     let notes = handler.clone();
@@ -189,8 +189,14 @@ impl Notes {
             .fetch_all(&mut *tx)
             .await?;
             for (story_id, owner_id) in &expired {
-                events::emit(&mut *tx, STORY_EXPIRED, None, &StoryExpired { story_id: *story_id, owner_id: *owner_id })
-                    .await?;
+                events::emit(
+                    &mut *tx,
+                    STORY_EXPIRED,
+                    Key::of("story", *story_id),
+                    None,
+                    &StoryExpired { story_id: *story_id, owner_id: *owner_id },
+                )
+                .await?;
             }
             tx.commit().await?;
             total += expired.len() as u64;

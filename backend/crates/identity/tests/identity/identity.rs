@@ -2083,7 +2083,7 @@ async fn an_erased_account_leaves_no_dead_letters() {
         tokuly_core::dead_letters::bury(
             bus,
             "notify-events",
-            "evt.notes.note.created",
+            "evt.3.notes.note.created",
             payload.as_bytes(),
             "no luck",
             12,

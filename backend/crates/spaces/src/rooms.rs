@@ -352,7 +352,7 @@ impl Spaces {
             audience: i32::from(space.audience),
             scheduled,
         };
-        events::emit(&mut **tx, ROOM_STARTED, Some(host_id), &started).await?;
+        events::emit(&mut **tx, ROOM_STARTED, Key::of("space", space_id), Some(host_id), &started).await?;
         if space.is_public() {
             outbound::activity(&mut **tx, &notices::started_activity(&space)).await?;
             outbound::index(&mut **tx, notices::search_doc(&space)).await?;
@@ -698,7 +698,7 @@ impl Spaces {
             peak_listeners: ended.peak_listeners,
             total_listeners: ended.total_listeners,
         };
-        events::emit(&mut **tx, ROOM_ENDED, Some(ended.host_id), &event).await?;
+        events::emit(&mut **tx, ROOM_ENDED, Key::of("space", ended.id), Some(ended.host_id), &event).await?;
         if ended.is_public() {
             outbound::unindex(&mut **tx, notices::SEARCH_KIND, ended.id).await?;
         }

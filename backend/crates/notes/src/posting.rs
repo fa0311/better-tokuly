@@ -738,6 +738,7 @@ impl Notes {
         events::emit(
             &mut *tx,
             NOTE_CREATED,
+            Key::of("note", note.id),
             Some(author),
             &NoteCreated {
                 note_id: note.id,
@@ -947,6 +948,7 @@ impl Notes {
             events::emit(
                 &mut **tx,
                 NOTE_DELETED,
+                Key::of("note", note.id),
                 actor,
                 &NoteDeleted { note_id: note.id, author_id: note.author_id, reason },
             )
@@ -1048,6 +1050,7 @@ impl Notes {
         events::emit(
             &mut *tx,
             NOTE_VISIBILITY_CHANGED,
+            Key::of("note", updated.id),
             Some(user_id),
             &NoteVisibilityChanged {
                 note_id: updated.id,

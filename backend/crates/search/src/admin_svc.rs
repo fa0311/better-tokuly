@@ -192,6 +192,7 @@ impl SearchAdminService for Search {
             events::emit(
                 &mut *tx,
                 REINDEX_REQUESTED_TOPIC,
+                Key::none(),
                 Some(admin),
                 &ReindexRequested { kind: kind.name.to_owned(), requested_by: Some(admin) },
             )

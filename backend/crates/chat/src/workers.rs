@@ -96,7 +96,7 @@ impl Chat {
                     CONTENT_REMOVED,
                 ],
                 // Removing a member of many groups takes a moment.
-                ConsumeOptions { ack_wait: Duration::from_secs(120), ..Default::default() },
+                ConsumeOptions::default(),
                 chat.core.shutdown.clone(),
                 move |event| {
                     let chat = handler.clone();

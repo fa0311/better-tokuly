@@ -178,6 +178,9 @@ export default {
       pending: "未配信",
       ackPending: "確認待ち",
       redelivered: "再配信",
+      oldest: "最古",
+      blocked:
+        "パーティション {{partition}} は、失敗しているイベント {{event}}（{{topic}}）を待っているよ：{{age}}経過",
     },
   },
   moderation: {

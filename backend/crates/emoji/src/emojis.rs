@@ -391,7 +391,7 @@ async fn joined_catalog(
 ) -> AppResult<()> {
     fx.catalog.upsert(emoji.id);
     let added = EmojiAdded { emoji_id: emoji.id, name: emoji.name.clone(), author_id: emoji.author_id, via };
-    events::emit(&mut **tx, EMOJI_ADDED, actor_id, &added).await?;
+    events::emit(&mut **tx, EMOJI_ADDED, Key::of("emoji", emoji.id), actor_id, &added).await?;
     outbound::index(&mut **tx, search_doc(emoji)).await?;
     // Friends hear that someone made an emoji when that person submitted it
     // and it becomes usable. A credit a moderator gave (or an emoji switched
@@ -428,7 +428,7 @@ async fn left_catalog(
     fx.catalog.remove(emoji.id);
     outbound::unindex(&mut **tx, SEARCH_KIND, emoji.id).await?;
     let removed = EmojiRemoved { emoji_id: emoji.id, name: emoji.name.clone(), author_id: emoji.author_id, because };
-    events::emit(&mut **tx, EMOJI_REMOVED, actor_id, &removed).await
+    events::emit(&mut **tx, EMOJI_REMOVED, Key::of("emoji", emoji.id), actor_id, &removed).await
 }
 
 /// Moves an emoji to another state. `decided` marks a moderator's decision.
@@ -515,7 +515,7 @@ pub async fn create(
         Admission::Review => {
             record(tx, emoji.id, actor_id, action::SUBMITTED, "").await?;
             let submitted = EmojiRef { emoji_id: emoji.id, name: emoji.name.clone(), author_id: emoji.author_id };
-            events::emit(&mut **tx, EMOJI_SUBMITTED, actor_id, &submitted).await?;
+            events::emit(&mut **tx, EMOJI_SUBMITTED, Key::of("emoji", emoji.id), actor_id, &submitted).await?;
         }
         Admission::Catalog(via) => {
             let entered = match via {
@@ -587,7 +587,7 @@ pub async fn reject(
         moderator_id,
         reason: reason.to_owned(),
     };
-    events::emit(&mut **tx, EMOJI_REJECTED, Some(moderator_id), &decision).await?;
+    events::emit(&mut **tx, EMOJI_REJECTED, Key::of("emoji", rejected.id), Some(moderator_id), &decision).await?;
     notify_author(
         tx,
         &rejected,
@@ -672,7 +672,7 @@ pub async fn resubmit(
     }
     let pending = set_state(tx, emoji.id, state::PENDING, "", false).await?;
     let submitted = EmojiRef { emoji_id: pending.id, name: pending.name.clone(), author_id: pending.author_id };
-    events::emit(&mut **tx, EMOJI_SUBMITTED, Some(author_id), &submitted).await?;
+    events::emit(&mut **tx, EMOJI_SUBMITTED, Key::of("emoji", pending.id), Some(author_id), &submitted).await?;
     Ok(pending)
 }
 
@@ -789,7 +789,7 @@ pub async fn edit(
             name: updated.name.clone(),
             previous_name: renamed.then(|| emoji.name.clone()),
         };
-        events::emit(&mut **tx, EMOJI_UPDATED, None, &change).await?;
+        events::emit(&mut **tx, EMOJI_UPDATED, Key::of("emoji", updated.id), None, &change).await?;
     }
     Ok((updated, changed))
 }

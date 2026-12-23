@@ -59,8 +59,14 @@ impl Notify {
         let mut tx = self.core.db.begin().await?;
         let changed = set_mute_state(&mut *tx, user_id, muted_user_id, muted, now()).await?;
         if changed {
-            events::emit(&mut *tx, MUTE_CHANGED_TOPIC, Some(user_id), &MuteChanged { user_id, muted_user_id, muted })
-                .await?;
+            events::emit(
+                &mut *tx,
+                MUTE_CHANGED_TOPIC,
+                Key::of("user", user_id),
+                Some(user_id),
+                &MuteChanged { user_id, muted_user_id, muted },
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(())

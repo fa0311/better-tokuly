@@ -328,7 +328,8 @@ impl Admin {
             reason: removal.reason.to_owned(),
             moderator_id: staff.id,
         };
-        core_events::emit(&mut *conn, CONTENT_REMOVED, Some(staff.id), &event).await?;
+        core_events::emit(&mut *conn, CONTENT_REMOVED, Key::of("subject", removal.subject_id), Some(staff.id), &event)
+            .await?;
         if let Some(owner_id) = removal.owner_id {
             let notice = notices::content_removed(
                 owner_id,
@@ -380,7 +381,7 @@ impl Admin {
         }
         let settled =
             ReportResolved { report_ids: reports.into_iter().map(|(report_id, _)| report_id).collect(), action_taken };
-        core_events::emit(&mut *conn, REPORT_RESOLVED, Some(staff.id), &settled).await?;
+        core_events::emit(&mut *conn, REPORT_RESOLVED, Key::of("case", case_id), Some(staff.id), &settled).await?;
         Ok(())
     }
 

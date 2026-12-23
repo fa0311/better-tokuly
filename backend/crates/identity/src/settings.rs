@@ -205,7 +205,14 @@ pub(crate) async fn update(
             .execute(&mut *tx)
             .await?;
         // Location visibility, history retention etc. depend on these.
-        events::emit(&mut *tx, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
+        events::emit(
+            &mut *tx,
+            "identity.user.privacy_changed",
+            Key::of("user", user_id),
+            Some(user_id),
+            &UserRef { user_id },
+        )
+        .await?;
     }
     if after.appearance != before.appearance {
         sqlx::query("UPDATE users SET appearance = $2 WHERE id = $1")

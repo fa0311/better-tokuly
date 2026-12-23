@@ -90,7 +90,14 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.consumer }} has {{ $value }} messages waiting and does not catch up"
-          description: "The backlog of this consumer has not shrunk for half an hour: its work is slower than what arrives, or it is stuck on one message."
+          description: "The backlog of this consumer has not shrunk for half an hour: its work is slower than what arrives, or it does not run."
+      - alert: EventBlocked
+        expr: max by (consumer, partition, topic, event) (tokuly_consumer_blocked_age_seconds) > 600
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.consumer }} is held up by the event {{ $labels.event }} ({{ $labels.topic }})"
+          description: "This event fails and is tried again; every later event of partition {{ $labels.partition }} of this consumer waits for it. The worker's log has the error. After about twenty minutes of retries it goes to the dead letters and the rest moves on."
       - alert: DeadLetters
         expr: max(tokuly_dead_letters) > 0
         for: 10m

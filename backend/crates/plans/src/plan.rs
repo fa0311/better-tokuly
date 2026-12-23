@@ -851,7 +851,7 @@ impl Plans {
             starts_at: row.sort_at,
             poll_id: row.poll_id,
         };
-        bus::emit(&mut *conn, PLAN_CREATED, Some(host), &created).await?;
+        bus::emit(&mut *conn, PLAN_CREATED, Key::of("plan", row.id), Some(host), &created).await?;
         // Only the host sees the entry (in their own log): a plan is nobody else's business.
         let mut entry = ActivityEntry::new(
             host,
@@ -1055,7 +1055,14 @@ impl Plans {
         .bind(&reason)
         .fetch_one(&mut *tx)
         .await?;
-        bus::emit(&mut *tx, PLAN_CANCELLED, Some(user_id), &PlanCancelled { plan_id, host_id: user_id }).await?;
+        bus::emit(
+            &mut *tx,
+            PLAN_CANCELLED,
+            Key::of("plan", plan_id),
+            Some(user_id),
+            &PlanCancelled { plan_id, host_id: user_id },
+        )
+        .await?;
 
         let text = copy::plan_cancelled(&row.name(), &reason);
         for participant in participants_to_tell(&mut tx, plan_id, user_id, &hidden).await? {

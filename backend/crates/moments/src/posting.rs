@@ -83,7 +83,7 @@ impl Moments {
             late_seconds,
             audience: i32::from(audience),
         };
-        events::emit(&mut *tx, MOMENT_POSTED, Some(user_id), &posted).await?;
+        events::emit(&mut *tx, MOMENT_POSTED, Key::of("moment", moment_id), Some(user_id), &posted).await?;
         tx.commit().await?;
 
         let moment = self.find_moment(moment_id).await?.or_not_found("MOMENT_NOT_FOUND", "moment not found")?;
@@ -120,7 +120,7 @@ impl Moments {
         .await?;
         let Some((owner_id, audience)) = withdrawn else { return Ok(()) };
         let deleted = MomentDeleted { moment_id, owner_id, reason: reason.to_owned() };
-        events::emit(&mut *tx, MOMENT_DELETED, actor, &deleted).await?;
+        events::emit(&mut *tx, MOMENT_DELETED, Key::of("moment", moment_id), actor, &deleted).await?;
         tx.commit().await?;
         let mut told = self.audience_ids(owner_id, audience).await?;
         told.push(owner_id);

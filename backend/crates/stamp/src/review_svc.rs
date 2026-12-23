@@ -193,6 +193,7 @@ impl StampReviewService for Stamp {
                 events::emit(
                     &mut *tx,
                     CREATOR_TRUST_CHANGED,
+                    Key::of("user", user_id),
                     Some(moderator_id),
                     &CreatorTrust { user_id, trusted, moderator_id },
                 )

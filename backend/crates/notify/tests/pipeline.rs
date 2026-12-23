@@ -61,6 +61,7 @@ async fn a_notification_requested_by_another_domain_reaches_the_inbox_and_the_br
     // The consumer also follows the social domain's friend preferences.
     core.emit(
         FRIEND_PREFS_CHANGED_TOPIC,
+        Key::pair(alice.id, carol.id),
         Some(alice.id),
         &FriendPrefsChanged { user_id: alice.id, friend_id: carol.id, muted: true },
     )

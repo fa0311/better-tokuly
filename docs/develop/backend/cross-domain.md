@@ -189,7 +189,7 @@ person under 16 gets instead.
 
 | Need | Use |
 |---|---|
-| Tell other domains something happened | `events::emit(&mut *tx, "domain.entity.verb", Some(actor), &payload)`; payload structs live in the crate's public `events` module |
+| Tell other domains something happened | `events::emit(&mut *tx, "domain.entity.verb", Key::of("entity", id), Some(actor), &payload)` ([keys](#keys-and-order)); payload structs live in the crate's public `events` module |
 | React to another domain | `events::consume(bus, "durable-name", &["identity.user.deleted"], opts, cancel, handler)` in `spawn_workers` |
 | Notify a user (inbox and push) | `outbound::notify(&mut *tx, &NotificationRequest::new(user, "chat.message", title, body, path).actor(me))` |
 | Activity log, friends feed | `outbound::activity(&mut *tx, &ActivityEntry::new(…))` |
@@ -211,14 +211,122 @@ Events go through a transactional outbox into the `EVENTS` JetStream stream (`to
 event is published exactly when its transaction commits. Topics are `<domain>.<entity>.<verb>`; payloads
 are JSON.
 
-- Delivery is at least once and not always in order: a consumer gives the same result when an event
-  arrives twice, late, or after the row it names is gone.
+- Delivery is at least once, and in order for events with the same [key](#keys-and-order): a consumer gives
+  the same result when an event arrives twice, or after the row it names is gone.
 - A new consumer starts with the events published from when its worker started; one that needs the
   stream's history asks for `StartAt::All`. An existing consumer keeps its place.
 - Keep events small: the relay drops and logs an event too large for the bus. `visible_to` lists are
   bounded by `events::MAX_VISIBLE_TO` (`events::bounded_audience`).
-- Return an error from a handler only for something a retry can fix. An event that can never be handled
-  (the row is gone, the payload makes no sense) is logged and answered `Ok(())`.
+- A handler's error decides what happens to the event (`AppError::is_permanent`): "invalid argument" and "not
+  found" bury it at once, everything else is retried ([dead letters](#dead-letters)). An event there is nothing
+  to do about (the row is gone) is answered `Ok(())`; it does not belong among the dead letters.
+- A handler has a time limit (`ConsumeOptions::time_limit`, five minutes), after which the try has failed.
+
+### Keys and order
+
+Events with the same key are handed to each consumer in the order their transactions committed, one at a time,
+across every instance of the consumer. The key is the entity whose row the emitting transaction locks or updates:
+`Key::of("note", note.id)`, or `Key::pair(a, b)` for a relation between two users. `Key::none()` is for an event
+about nothing in particular, or whose transaction serializes on nothing. Events with different keys have no order
+with each other, also when one transaction emits them.
+
+The order is exactly as good as the lock: two transactions that do not wait for each other have none, whatever
+key they name. It also ends for an event that was buried and redriven, which arrives after everything that came
+later. A handler that must be right even then compares what the event says with what it knows (a version, the
+producer's clock, the row itself).
+
+How it is kept (`tokuly_core::events`):
+
+- The outbox numbers its rows (`seq`), and one relay in the deployment moves them, in that order; the relays of
+  other workers stand by.
+- The subject is `evt.<partition>.<topic>`, with one of 16 partitions by the key. A durable consumer is 16
+  JetStream consumers (`<durable>-p<partition>`), each with one event in flight, so it handles at most 16 events
+  at a time.
+- A failing event holds its partition, and with it a sixteenth of the consumer's other keys, until it succeeds or
+  is buried. `tokuly.consumer.blocked_age` and the staff console name it.
+
+An event written by SQL instead of `emit` (a statement that changes many rows, a migration) sets `outbox.key` itself.
+
+Every producer of a topic uses the same kind of key; `crates/server/tests/server/event_keys.rs` compares the calls
+with this table. The last column is what the emitting transaction locks, and so what the order rests on; "new"
+is an entity the transaction creates.
+
+<!-- event-keys:start -->
+
+| Topics | Key | Serialized by |
+|---|---|---|
+| `activity.recorded` | `subject` or `none` | what the entry is about; in order for a producer that locks it |
+| `admin.content.removed` | `subject` | nothing: the subject is another domain's row |
+| `admin.report.resolved` | `case` | the case |
+| `admin.server_setting.changed` | `none` | — |
+| `ask.answer.deleted`, `ask.answer.published`, `ask.question.stored` | `question` | the question |
+| `ask.flame.stored` | `flame` | new |
+| `ask.prompt.opened` | `prompt` | new |
+| `ask.response.stored` | `prompt_response` | new |
+| `ask.round.completed` | `round` | the round |
+| `chat.assist.default_changed`, `chat.assist.provider_updated` | `none` | — |
+| `chat.call.ended`, `chat.call.started` | `call` | the call |
+| `chat.conversation.created`, `chat.member.joined`, `chat.member.left` | `conversation` | the conversation |
+| `chat.message.deleted` | `message` | the message |
+| `community.created`, `community.deleted`, `community.updated`, `community.member.joined`, `community.member.left` | `community` | the community |
+| `community.event.attended`, `community.event.created` | `community_event` | the event |
+| `community.reply.created`, `community.thread.created`, `community.thread.deleted` | `thread` | the thread |
+| `dev.app.created`, `dev.app.deleted`, `dev.app.disabled`, `dev.app.updated` | `app` | the application |
+| `dev.authorization.granted`, `dev.authorization.revoked` | `user` | nothing: the consent changes in a transaction before |
+| `dev.bot.created`, `dev.bot.deleted`, `dev.bot.transferred`, `dev.bot.updated` | `bot` | the bot's account |
+| `dev.token.created`, `dev.token.revoked` | `token` | the token |
+| `dev.webhook.disabled` | `webhook` | the webhook |
+| `emoji.emoji.added`, `emoji.emoji.rejected`, `emoji.emoji.removed`, `emoji.emoji.submitted`, `emoji.emoji.updated` | `emoji` | the emoji |
+| `emoji.submitter.trust_changed` | `user` | the submitter |
+| `engagement.bookmark.changed` | `user` | the user's default collection |
+| `engagement.comment.deleted`, `engagement.comment.edited`, `engagement.comment.hidden`, `engagement.comment.published` | `comment` | the comment (after its thread) |
+| `engagement.reaction.changed`, `engagement.share.recorded` | `subject` | the statistics row of the subject |
+| `engagement.report.created` | `report` | new |
+| `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
+| `identity.export.ready` | `export` | the export |
+| `identity.profile.updated` | `user` | the account's `profile_extras` |
+| `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
+| `live.clip.deleted`, `live.clip.ready` | `clip` | the clip |
+| `live.gift.sent` | `gift` | the gift |
+| `live.stream.archived`, `live.stream.deleted`, `live.stream.ended`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
+| `live.stream.viewed` | `none` | — |
+| `media.asset.deleted`, `media.asset.failed`, `media.asset.ready` | `asset` | the asset |
+| `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
+| `moments.prompt.sent` | `moment_day` | the day |
+| `moments.vlog.deleted`, `moments.vlog.posted` | `vlog` | the vlog |
+| `notes.note.created`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
+| `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
+| `notify.mute.changed` | `user` | the mute of that pair |
+| `notify.requested` | `subject` or `none` | what the notification is about; in order for a producer that locks it |
+| `plans.anniversary.started` | `anniversary` | the anniversary |
+| `plans.free.set` | `user` | a lock per user |
+| `plans.plan.attended`, `plans.plan.cancelled`, `plans.plan.created`, `plans.plan.rsvp_changed` | `plan` | the plan |
+| `plans.poll.created`, `plans.poll.finalized` | `poll` | the poll |
+| `school.room.closed`, `school.room.opened` | `study_room` | the room |
+| `school.study.goal_reached` | `user` | the session that reached it |
+| `school.study.session_ended` | `study_session` | the session |
+| `search.changed` | `subject` | what the document is about, for a producer that locks it; nothing in jobs that rewrite documents from what they read |
+| `search.reindex.requested` | `none` | — |
+| `shorts.short.created`, `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |
+| `shorts.short.viewed` | `none` | — |
+| `social.bump.created`, `social.follow.created`, `social.follow.prefs_changed`, `social.follow.removed`, `social.follow.request_withdrawn`, `social.follow.requested`, `social.friend.accepted`, `social.friend.prefs_changed`, `social.friend.removed`, `social.friend.requested`, `social.user.blocked`, `social.user.unblocked` | `pair` | the pair (`graph::lock_pair`); only the relation's own row in an unblock, a change of preferences, the approval of follow requests in bulk and the erasure of an account |
+| `social.circle.created`, `social.circle.deleted`, `social.circle.members_changed`, `social.circle.updated` | `circle` | the circle; only the memberships when a tie between two people ends |
+| `social.follow.settings_changed` | `user` | the user's follow settings |
+| `social.intro.created` | `user` | new, one per invited user |
+| `spaces.hangout.joined` | `hangout` | the hangout |
+| `spaces.room.ended`, `spaces.room.joined`, `spaces.room.started` | `space` | the room |
+| `stamp.creator.trust_changed` | `user` | the creator |
+| `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.purchased`, `stamp.pack.rejected`, `stamp.pack.removed`, `stamp.pack.submitted`, `stamp.pack.uninstalled`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
+| `subject.deleted` | `subject` | the subject's row, deleted |
+| `video.channel.created`, `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed`, `video.channel.updated` | `channel` | the channel |
+| `video.playlist.deleted` | `playlist` | the playlist |
+| `video.video.created`, `video.video.deleted`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
+| `wallet.balance.changed` | `user` | the wallet |
+
+<!-- event-keys:end -->
+
+Jobs, product analytics and location samples travel on streams of their own (`JOBS`, `ANALYTICS`, `LOCATIONS`)
+and have no keys and no order.
 
 ## Jobs
 
@@ -260,8 +368,8 @@ stop the API or the worker (`tokuly_core::model_calls`).
 
 ## Dead letters
 
-A failing event is retried with a growing delay, a job up to its `max_deliver`; then it is buried on the
-`DEAD` stream with its payload, the consumer it failed in and the last error, for
+A failing event is retried with a growing delay for about twenty minutes (not at all for an error no retry
+cures), a job up to its `max_deliver`; then it is buried on the `DEAD` stream with its payload, the consumer it failed in and the last error, for
 `TOKULY_DEAD_LETTER_RETENTION_DAYS`. Once the cause is fixed:
 
 ```sh
@@ -271,12 +379,13 @@ tokuly dead-letters redrive notify   # only what failed in consumers whose name 
 ```
 
 The staff console shows the same to admins, without payloads. A redriven event reaches only the consumer it
-failed in (header `Tokuly-Redrive-For`). When an account is erased, identity removes every letter that
+failed in (header `Tokuly-Redrive-For`), out of order with what came after it. When an account is erased, identity removes every letter that
 mentions it except `identity.user.deleted` itself, which holds only the ID: redriving it is how a consumer
 that failed still erases its part.
 
 Each worker reports the backlog as OTLP metrics (`tokuly.outbox.oldest_age`, `tokuly.consumer.pending`,
-`tokuly.consumer.unacknowledged`, `tokuly.dead_letters`; `tokuly_core::backlog`) and is healthy while its
+`tokuly.consumer.unacknowledged`, `tokuly.consumer.oldest_age`, `tokuly.consumer.blocked_age`,
+`tokuly.dead_letters`; `tokuly_core::backlog`) and is healthy while its
 outbox relay runs (`TOKULY_WORKER_HEALTH_LISTEN`, `/healthz`).
 
 ## Changing a payload

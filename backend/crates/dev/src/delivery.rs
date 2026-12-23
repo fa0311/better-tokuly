@@ -526,6 +526,7 @@ impl Dev {
         events::emit(
             &mut *tx,
             "dev.webhook.disabled",
+            Key::of("webhook", webhook.id),
             None,
             &WebhookDisabled { webhook_id: webhook.id, account_id: webhook.account_id },
         )

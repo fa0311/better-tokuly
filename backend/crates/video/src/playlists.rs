@@ -296,7 +296,14 @@ pub(crate) async fn delete_in(
     let deleted = sqlx::query("DELETE FROM playlists WHERE id = $1").bind(playlist_id).execute(&mut **tx).await?;
     if deleted.rows_affected() == 1 {
         outbound::unindex(&mut **tx, "playlist", playlist_id).await?;
-        core_events::emit(&mut **tx, PLAYLIST_DELETED, actor, &PlaylistEvent { playlist_id, owner_id }).await?;
+        core_events::emit(
+            &mut **tx,
+            PLAYLIST_DELETED,
+            Key::of("playlist", playlist_id),
+            actor,
+            &PlaylistEvent { playlist_id, owner_id },
+        )
+        .await?;
         outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_PLAYLIST, playlist_id).await?;
     }
     Ok(())

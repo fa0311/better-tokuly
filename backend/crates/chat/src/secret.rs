@@ -215,7 +215,8 @@ impl Chat {
             .await?;
         let created =
             ConversationCreated { conversation_id, kind: i32::from(kind::SECRET), member_ids: vec![me, other] };
-        events::emit(&mut *tx, CONVERSATION_CREATED, Some(me), &created).await?;
+        events::emit(&mut *tx, CONVERSATION_CREATED, Key::of("conversation", conversation_id), Some(me), &created)
+            .await?;
         let sender = access::summary_in_tx(&mut tx, me).await?;
         outbound::notify(&mut *tx, &notices::secret_invitation(other, &sender, me, conversation_id)).await?;
         tx.commit().await?;

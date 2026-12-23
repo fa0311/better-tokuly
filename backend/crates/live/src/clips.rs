@@ -635,7 +635,7 @@ pub async fn delete_in(
     assets::detach_holder(&mut **tx, &holder(clip.id)).await?;
     sqlx::query("DELETE FROM live_clips WHERE id = $1").bind(clip.id).execute(&mut **tx).await?;
     outbound::unindex(&mut **tx, "clip", clip.id).await?;
-    core_events::emit(&mut **tx, CLIP_DELETED, actor, &clip.event(force)).await?;
+    core_events::emit(&mut **tx, CLIP_DELETED, Key::of("clip", clip.id), actor, &clip.event(force)).await?;
     outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_CLIP, clip.id).await?;
     Ok(clip
         .asset_id
@@ -974,7 +974,8 @@ impl Live {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(ready) = ready else { return Ok(()) };
-        core_events::emit(&mut *tx, CLIP_READY, Some(ready.creator_id), &ready.event(false)).await?;
+        core_events::emit(&mut *tx, CLIP_READY, Key::of("clip", ready.id), Some(ready.creator_id), &ready.event(false))
+            .await?;
         search::sync_clip(&mut tx, &ready, public).await?;
         tx.commit().await?;
         self.push_clip(&ready).await;

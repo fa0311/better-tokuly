@@ -47,6 +47,9 @@ what counts.
   For a server from before `models`: an `API_MEM_LIMIT` raised for the cut-out goes back to its default and the value
   moves to `MODELS_MEM_LIMIT`, the GPU of `compose.gpu.yaml` is reserved for `models` instead of `api`, and a
   directory of the news ranker mounted into `api` is mounted into `models`. The weights stay in their volume.
+- The first release with partitioned events: its worker also works off what the release before had published
+  (`drain_unpartitioned` in `backend/crates/core/src/events/drain.rs`), so all roles of the server are updated
+  together. The release after it removes that module and this line.
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
   job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 

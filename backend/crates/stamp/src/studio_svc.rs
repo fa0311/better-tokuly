@@ -276,7 +276,7 @@ impl StampStudioService for Stamp {
             );
             packs::delete(&mut tx, &pack).await?;
             let deleted = PackEvent { pack_id: pack.id, creator_id: pack.creator_id, official: pack.official };
-            events::emit(&mut *tx, PACK_DELETED, Some(user_id), &deleted).await?;
+            events::emit(&mut *tx, PACK_DELETED, Key::of("stamp_pack", pack.id), Some(user_id), &deleted).await?;
             tx.commit().await?;
             ok(DeletePackResponse::default())
         })

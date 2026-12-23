@@ -489,7 +489,8 @@ pub async fn create(core: &Core, owner_id: Uuid, max_channels: i64, edit: Channe
         assets::attach(&mut *tx, art.asset_id, &art_holder("banner", channel_id)).await?;
     }
     let channel = find_in(&mut tx, channel_id).await?.ok_or_else(not_found)?;
-    core_events::emit(&mut *tx, CHANNEL_CREATED, Some(owner_id), &channel.event()).await?;
+    core_events::emit(&mut *tx, CHANNEL_CREATED, Key::of("channel", channel.id), Some(owner_id), &channel.event())
+        .await?;
     search::index_channel(&mut tx, &channel).await?;
     tx.commit().await?;
     Ok(channel)
@@ -566,7 +567,8 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
             .await?;
     }
     let updated = find_in(&mut tx, channel.id).await?.ok_or_else(not_found)?;
-    core_events::emit(&mut *tx, CHANNEL_UPDATED, Some(owner_id), &updated.event()).await?;
+    core_events::emit(&mut *tx, CHANNEL_UPDATED, Key::of("channel", updated.id), Some(owner_id), &updated.event())
+        .await?;
     search::index_channel(&mut tx, &updated).await?;
     tx.commit().await?;
     Ok(updated)
@@ -631,7 +633,7 @@ pub async fn delete_in(
     }
     outbound::unindex(&mut **tx, "channel", channel.id).await?;
     let deleted = ChannelEvent { taken_down: force_assets, ..channel.event() };
-    core_events::emit(&mut **tx, CHANNEL_DELETED, actor, &deleted).await?;
+    core_events::emit(&mut **tx, CHANNEL_DELETED, Key::of("channel", channel.id), actor, &deleted).await?;
     outbound::subject_deleted(&mut **tx, tokuly_proto::common::SubjectType::SUBJECT_TYPE_CHANNEL, channel.id).await?;
     Ok(aftermath)
 }
@@ -681,7 +683,7 @@ pub async fn subscribe(
             .execute(&mut *tx)
             .await?;
         let event = SubscriptionEvent { channel_id: channel.id, owner_id: channel.owner_id, user_id };
-        core_events::emit(&mut *tx, CHANNEL_SUBSCRIBED, Some(user_id), &event).await?;
+        core_events::emit(&mut *tx, CHANNEL_SUBSCRIBED, Key::of("channel", channel.id), Some(user_id), &event).await?;
         let request = outbound::NotificationRequest::new(
             channel.owner_id,
             "video.subscribed",
@@ -731,7 +733,8 @@ pub(crate) async fn remove_subscription_in(
             .execute(&mut **tx)
             .await?;
         let event = SubscriptionEvent { channel_id, owner_id, user_id };
-        core_events::emit(&mut **tx, CHANNEL_UNSUBSCRIBED, Some(user_id), &event).await?;
+        core_events::emit(&mut **tx, CHANNEL_UNSUBSCRIBED, Key::of("channel", channel_id), Some(user_id), &event)
+            .await?;
     }
     Ok(removed)
 }

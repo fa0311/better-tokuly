@@ -88,7 +88,7 @@ impl Community {
                 "community",
                 &CONSUMED_TOPICS,
                 // Erasing a busy member takes a while.
-                ConsumeOptions { ack_wait: Duration::from_secs(120), ..Default::default() },
+                ConsumeOptions::default(),
                 community.core.shutdown.clone(),
                 move |event| {
                     let community = handler.clone();

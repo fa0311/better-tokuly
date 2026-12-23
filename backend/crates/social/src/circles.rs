@@ -163,7 +163,7 @@ async fn announce_exits(
     for (circle_id, removed) in by_circle {
         let owner_id = owner_of(circle_id);
         let event = CircleMembersChanged { circle_id, owner_id, added: Vec::new(), removed };
-        events::emit(&mut **tx, CIRCLE_MEMBERS_CHANGED, Some(owner_id), &event).await?;
+        events::emit(&mut **tx, CIRCLE_MEMBERS_CHANGED, Key::of("circle", circle_id), Some(owner_id), &event).await?;
     }
     Ok(exits)
 }
@@ -327,6 +327,7 @@ impl Social {
         events::emit(
             &mut *tx,
             CIRCLE_CREATED,
+            Key::of("circle", id),
             Some(owner),
             &CircleChanged { circle_id: id, owner_id: owner, kind: i32::from(CUSTOM) },
         )
@@ -371,6 +372,7 @@ impl Social {
         events::emit(
             &mut *tx,
             CIRCLE_UPDATED,
+            Key::of("circle", circle_id),
             Some(owner),
             &CircleChanged { circle_id, owner_id: owner, kind: i32::from(current.kind) },
         )
@@ -400,6 +402,7 @@ impl Social {
         events::emit(
             &mut *tx,
             CIRCLE_DELETED,
+            Key::of("circle", circle_id),
             Some(owner),
             &CircleDeleted { circle_id, owner_id: owner, member_ids: members.clone() },
         )
@@ -497,7 +500,7 @@ impl Social {
         .await?;
         if !added.is_empty() {
             let event = CircleMembersChanged { circle_id, owner_id: owner, added: added.clone(), removed: Vec::new() };
-            events::emit(&mut *tx, CIRCLE_MEMBERS_CHANGED, Some(owner), &event).await?;
+            events::emit(&mut *tx, CIRCLE_MEMBERS_CHANGED, Key::of("circle", circle_id), Some(owner), &event).await?;
             sqlx::query("UPDATE circles SET updated_at = now() WHERE id = $1")
                 .bind(circle_id)
                 .execute(&mut *tx)
@@ -532,7 +535,7 @@ impl Social {
         if !removed.is_empty() {
             let event =
                 CircleMembersChanged { circle_id, owner_id: owner, added: Vec::new(), removed: removed.clone() };
-            events::emit(&mut *tx, CIRCLE_MEMBERS_CHANGED, Some(owner), &event).await?;
+            events::emit(&mut *tx, CIRCLE_MEMBERS_CHANGED, Key::of("circle", circle_id), Some(owner), &event).await?;
             sqlx::query("UPDATE circles SET updated_at = now() WHERE id = $1")
                 .bind(circle_id)
                 .execute(&mut *tx)

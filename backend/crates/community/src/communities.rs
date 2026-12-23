@@ -269,10 +269,18 @@ impl Community {
         if let Some(id) = banner_id {
             assets::attach(&mut *tx, id, &banner_holder(community.id)).await?;
         }
-        core_events::emit(&mut *tx, events::COMMUNITY_CREATED, Some(user_id), &changed(&community)).await?;
+        core_events::emit(
+            &mut *tx,
+            events::COMMUNITY_CREATED,
+            Key::of("community", community.id),
+            Some(user_id),
+            &changed(&community),
+        )
+        .await?;
         core_events::emit(
             &mut *tx,
             events::MEMBER_JOINED,
+            Key::of("community", community.id),
             Some(user_id),
             &events::MemberChanged {
                 community_id: community.id,
@@ -445,7 +453,14 @@ impl Community {
                 }
             }
             modlog::record(&mut *tx, &entry).await?;
-            core_events::emit(&mut *tx, events::COMMUNITY_UPDATED, Some(actor), &changed(&updated)).await?;
+            core_events::emit(
+                &mut *tx,
+                events::COMMUNITY_UPDATED,
+                Key::of("community", updated.id),
+                Some(actor),
+                &changed(&updated),
+            )
+            .await?;
             outbound::index(&mut *tx, search_doc(&updated)).await?;
         }
         tx.commit().await?;
@@ -495,7 +510,14 @@ impl Community {
         // is over (`purge_removed`): closing is not a way to destroy what
         // was reported.
         outbound::unindex(&mut **tx, "community", community.id).await?;
-        core_events::emit(&mut **tx, events::COMMUNITY_DELETED, actor, &changed(community)).await?;
+        core_events::emit(
+            &mut **tx,
+            events::COMMUNITY_DELETED,
+            Key::of("community", community.id),
+            actor,
+            &changed(community),
+        )
+        .await?;
         Ok(true)
     }
 
@@ -565,7 +587,14 @@ impl Community {
         .bind(visibility::HIDDEN)
         .fetch_one(&mut **tx)
         .await?;
-        core_events::emit(&mut **tx, events::COMMUNITY_UPDATED, Some(new_owner), &changed(&updated)).await?;
+        core_events::emit(
+            &mut **tx,
+            events::COMMUNITY_UPDATED,
+            Key::of("community", updated.id),
+            Some(new_owner),
+            &changed(&updated),
+        )
+        .await?;
         // Names the new owner; one that is hidden leaves the index.
         outbound::index(&mut **tx, search_doc(&updated)).await?;
         Ok(updated)

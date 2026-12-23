@@ -117,7 +117,7 @@ impl Engagement {
             subject_owner_id: subject.info.owner_id,
             target: target as i32,
         };
-        events::emit(&mut *tx, SHARE_RECORDED, user_id, &event).await?;
+        events::emit(&mut *tx, SHARE_RECORDED, Key::of("subject", key.id), user_id, &event).await?;
         tx.commit().await?;
         self.apply(effects).await;
 

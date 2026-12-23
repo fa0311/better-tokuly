@@ -33,7 +33,7 @@ impl Spaces {
                 "spaces",
                 &[USER_DELETED, USER_BANNED, USER_BLOCKED, FRIEND_REMOVED, CONTENT_REMOVED, ROOM_STARTED],
                 // Telling a thousand friends that a room started takes a moment.
-                ConsumeOptions { ack_wait: Duration::from_secs(120), ..Default::default() },
+                ConsumeOptions::default(),
                 spaces.core.shutdown.clone(),
                 move |event| {
                     let spaces = handler.clone();

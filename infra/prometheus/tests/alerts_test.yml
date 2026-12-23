@@ -166,6 +166,9 @@ tests:
         values: "0 2x60"
       - series: 'tokuly_consumer_pending{consumer="notify",stream="EVENTS"}'
         values: "600+10x90"
+      # An event that fails until it is buried after twenty minutes.
+      - series: 'tokuly_consumer_blocked_age_seconds{consumer="notify",partition="5",topic="notes.note.created",event="0197a3b2-0000-7000-8000-000000000005"}'
+        values: "0+60x20 stale"
       # A large backlog that shrinks is someone catching up.
       - series: 'tokuly_consumer_pending{consumer="search",stream="EVENTS"}'
         values: "90000-100x90"
@@ -184,6 +187,20 @@ tests:
       - series: 'tokuly_models_unserved{model="cutout",job="tokuly-api"}'
         values: "0 1x20 0x70"
     alert_rule_test:
+      - { eval_time: 5m, alertname: EventBlocked, exp_alerts: [] }
+      - eval_time: 18m
+        alertname: EventBlocked
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              consumer: notify
+              partition: "5"
+              topic: notes.note.created
+              event: 0197a3b2-0000-7000-8000-000000000005
+            exp_annotations:
+              summary: "notify is held up by the event 0197a3b2-0000-7000-8000-000000000005 (notes.note.created)"
+              description: "This event fails and is tried again; every later event of partition 5 of this consumer waits for it. The worker's log has the error. After about twenty minutes of retries it goes to the dead letters and the rest moves on."
+      - { eval_time: 40m, alertname: EventBlocked, exp_alerts: [] }
       - eval_time: 10m
         alertname: JobsUnserved
         exp_alerts:
@@ -224,7 +241,7 @@ tests:
           - exp_labels: { severity: warning, consumer: notify }
             exp_annotations:
               summary: "notify has 1400 messages waiting and does not catch up"
-              description: "The backlog of this consumer has not shrunk for half an hour: its work is slower than what arrives, or it is stuck on one message."
+              description: "The backlog of this consumer has not shrunk for half an hour: its work is slower than what arrives, or it does not run."
       - eval_time: 20m
         alertname: TranscodesFailing
         exp_alerts:

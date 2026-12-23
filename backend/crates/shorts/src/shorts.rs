@@ -606,7 +606,8 @@ impl Shorts {
             assets::attach(&mut *tx, asset_id, &holder(short_id)).await?;
         }
         let row = find_in(&mut tx, short_id).await?.ok_or_else(not_found)?;
-        core_events::emit(&mut *tx, SHORT_CREATED, Some(owner_id), &row.event(false, "")).await?;
+        core_events::emit(&mut *tx, SHORT_CREATED, Key::of("short", row.id), Some(owner_id), &row.event(false, ""))
+            .await?;
         let first_on_channel: bool =
             sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM shorts WHERE channel_id = $1 AND id <> $2)")
                 .bind(new.channel.id)
@@ -1236,7 +1237,14 @@ pub async fn delete_in(
     }
     // A withdrawn short was announced as deleted when it was withdrawn.
     if !short.is_withdrawn() {
-        core_events::emit(&mut **tx, SHORT_DELETED, actor, &short.event(false, removal.reason())).await?;
+        core_events::emit(
+            &mut **tx,
+            SHORT_DELETED,
+            Key::of("short", short.id),
+            actor,
+            &short.event(false, removal.reason()),
+        )
+        .await?;
     }
     // Only now, also for a withdrawn short: until its row goes, what was
     // written on it stays with it for the moderators.
@@ -1299,7 +1307,14 @@ async fn withdraw_in(tx: &mut Tx<'_>, short: &ShortRow, actor: Option<Uuid>, rem
         .bind(short.id)
         .execute(&mut **tx)
         .await?;
-    core_events::emit(&mut **tx, SHORT_DELETED, actor, &short.event(false, removal.reason())).await
+    core_events::emit(
+        &mut **tx,
+        SHORT_DELETED,
+        Key::of("short", short.id),
+        actor,
+        &short.event(false, removal.reason()),
+    )
+    .await
 }
 
 /// Deletes for good the shorts that were withdrawn more than

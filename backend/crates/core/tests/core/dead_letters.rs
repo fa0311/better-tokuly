@@ -13,7 +13,7 @@ use tokuly_core::{
     AppError,
     bus::{Bus, STREAM_ANALYTICS, STREAM_DEAD, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
     dead_letters,
-    events::{self, ConsumeOptions, Event},
+    events::{self, ConsumeOptions, Event, Key},
     jobs::{JobKind, JobOptions, Jobs},
 };
 use uuid::Uuid;
@@ -51,7 +51,7 @@ async fn an_event_its_consumer_gives_up_on_is_buried_and_can_be_sent_round_again
         let (bus, stop, broken, handled) = (bus.clone(), stop.clone(), broken.clone(), handled.clone());
         tokio::spawn(async move {
             // One delivery, so the test does not wait out the retries.
-            let options = ConsumeOptions { max_deliver: 1, ..Default::default() };
+            let options = ConsumeOptions { tries: 1, ..Default::default() };
             events::consume(bus, "purger", &["identity.user.deleted"], options, stop, move |_event: Event| {
                 let (broken, handled) = (broken.clone(), handled.clone());
                 async move {
@@ -94,9 +94,7 @@ async fn an_event_its_consumer_gives_up_on_is_buried_and_can_be_sent_round_again
         occurred_at: chrono::Utc::now(),
         data: serde_json::json!({ "user_id": Uuid::now_v7() }),
     };
-    bus.publish_durable("evt.identity.user.deleted", serde_json::to_vec(&event).unwrap(), Some(&event.id.to_string()))
-        .await
-        .unwrap();
+    events::publish(&bus, Key::of("user", Uuid::from_u128(7)), &event).await.unwrap();
 
     // The handler fails; the event is kept with where and why it died.
     until("the event is buried", async || !dead_letters::list(&bus, None, 10).await.unwrap().is_empty()).await;
@@ -105,7 +103,7 @@ async fn an_event_its_consumer_gives_up_on_is_buried_and_can_be_sent_round_again
     let letter = &buried[0].letter;
     assert_eq!(
         (letter.consumer.as_str(), letter.subject.as_str(), letter.deliveries),
-        ("purger", "evt.identity.user.deleted", 1)
+        ("purger", "evt.7.identity.user.deleted", 1)
     );
     assert!(letter.error.contains("the database is restarting"), "{}", letter.error);
     assert_eq!(serde_json::from_value::<Event>(letter.payload.clone()).unwrap().id, event.id);

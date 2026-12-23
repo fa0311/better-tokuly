@@ -2,5 +2,7 @@
 //! streams, buckets, indexes); a file that needs the whole process to itself stays next to this directory and says why.
 mod backlog;
 mod config_file;
+mod event_keys;
+mod events_throughput;
 mod frozen_migrations;
 mod outbox_relay;

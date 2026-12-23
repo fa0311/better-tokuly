@@ -238,6 +238,7 @@ pub async fn count_view(
             events::emit(
                 &mut *tx,
                 VIDEO_VIEWED,
+                Key::of("video", session.video_id),
                 Some(viewer_id),
                 &VideoViewed { video_id: session.video_id, owner_id: session.owner_id, viewer_id },
             )

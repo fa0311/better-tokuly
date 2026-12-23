@@ -7,14 +7,14 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
-use futures::StreamExt as _;
 use tokuly_core::{
+    backlog::{self, ConsumerBacklog},
     bus::{ConnectionState, STREAM_ANALYTICS, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
     prelude::*,
 };
 use tokuly_proto::admin::{
-    ConsumerStats, ContentCount, DependencyStatus, GetServerStatsResponse, ModerationStats, QueueStats, SignupDay,
-    StreamStats, UserStats,
+    BlockedPartition, ConsumerStats, ContentCount, DependencyStatus, GetServerStatsResponse, ModerationStats,
+    QueueStats, SignupDay, StreamStats, UserStats,
 };
 
 use crate::Admin;
@@ -271,22 +271,11 @@ impl Admin {
         tokio::time::timeout(PROBE_TIMEOUT, listing).await.unwrap_or_default()
     }
 
-    async fn one_stream(&self, name: &str) -> Result<StreamStats, String> {
+    async fn one_stream(&self, name: &'static str) -> Result<StreamStats, String> {
         let stream = self.core.bus.js.get_stream(self.core.bus.stream_name(name)).await.map_err(|e| e.to_string())?;
         let state = &stream.cached_info().state;
-        let mut consumers = Vec::new();
-        let mut listing = std::pin::pin!(stream.consumers());
-        while let Some(consumer) = listing.next().await {
-            let info = consumer.map_err(|e| e.to_string())?;
-            consumers.push(ConsumerStats {
-                name: info.name,
-                pending: info.num_pending as i64,
-                ack_pending: info.num_ack_pending as i64,
-                redelivered: info.num_redelivered as i64,
-                ..Default::default()
-            });
-        }
-        consumers.sort_by(|a, b| a.name.cmp(&b.name));
+        let consumers = backlog::consumers(&self.core.bus, name).await.map_err(|e| e.to_string())?;
+        let consumers = consumers.into_iter().map(consumer_to_proto).collect();
         Ok(StreamStats {
             name: name.to_owned(),
             messages: state.messages as i64,
@@ -322,6 +311,28 @@ impl Admin {
         let (postgres, valkey, nats, clickhouse, meilisearch) =
             tokio::join!(postgres, valkey, nats, clickhouse, meilisearch);
         vec![postgres, valkey, nats, clickhouse, meilisearch]
+    }
+}
+
+fn consumer_to_proto(consumer: ConsumerBacklog) -> ConsumerStats {
+    ConsumerStats {
+        pending: consumer.pending as i64,
+        ack_pending: consumer.unacknowledged as i64,
+        redelivered: consumer.redelivered as i64,
+        oldest_at: opt_ts(consumer.oldest),
+        blocked: consumer
+            .blocked
+            .into_iter()
+            .map(|blocked| BlockedPartition {
+                partition: i32::from(blocked.partition),
+                event_id: blocked.event_id.to_string(),
+                topic: blocked.topic,
+                since: ts(blocked.since),
+                ..Default::default()
+            })
+            .collect(),
+        name: consumer.consumer,
+        ..Default::default()
     }
 }
 

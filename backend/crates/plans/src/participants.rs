@@ -227,7 +227,7 @@ impl Plans {
 
         if outcome != previous {
             let changed = RsvpChangedEvent { plan_id, user_id, rsvp: outcome as i32, previous: previous as i32 };
-            bus::emit(&mut *tx, PLAN_RSVP_CHANGED, Some(user_id), &changed).await?;
+            bus::emit(&mut *tx, PLAN_RSVP_CHANGED, Key::of("plan", plan_id), Some(user_id), &changed).await?;
         }
         let news = outcome != previous || comment != access.me.comment;
         // (If the plan was handed over in the meantime, the new host simply sees the answer in the plan.)
@@ -303,7 +303,7 @@ impl Plans {
                 rsvp: Rsvp::RSVP_GOING as i32,
                 previous: Rsvp::RSVP_WAITLISTED as i32,
             };
-            bus::emit(&mut *conn, PLAN_RSVP_CHANGED, Some(*user_id), &changed).await?;
+            bus::emit(&mut *conn, PLAN_RSVP_CHANGED, Key::of("plan", plan.id), Some(*user_id), &changed).await?;
             let request = NotificationRequest::new(
                 *user_id,
                 "plans.promoted",

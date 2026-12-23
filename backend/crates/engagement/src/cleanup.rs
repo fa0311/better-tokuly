@@ -107,7 +107,14 @@ impl Engagement {
             // Already gone (or the event came twice): nothing to delete.
             if let Some((row, mut parent)) = lock_thread(&mut tx, key.id).await? {
                 lifecycle::delete(&mut tx, &mut effects, &row, parent.as_mut()).await?;
-                events::emit(&mut *tx, COMMENT_DELETED, removed.moderator_id, &comment_event(&row)).await?;
+                events::emit(
+                    &mut *tx,
+                    COMMENT_DELETED,
+                    Key::of("comment", row.id),
+                    removed.moderator_id,
+                    &comment_event(&row),
+                )
+                .await?;
             }
             // What its author had removed goes too, also when they deleted
             // the comment before the moderators got to it.
@@ -235,7 +242,7 @@ impl Engagement {
             }
             if row.text.is_empty() {
                 lifecycle::delete(&mut tx, &mut effects, &row, parent.as_mut()).await?;
-                events::emit(&mut *tx, COMMENT_DELETED, None, &comment_event(&row)).await?;
+                events::emit(&mut *tx, COMMENT_DELETED, Key::of("comment", row.id), None, &comment_event(&row)).await?;
             } else {
                 sqlx::query("UPDATE comments SET image = NULL, image_asset_id = NULL WHERE id = $1")
                     .bind(row.id)

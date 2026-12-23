@@ -379,7 +379,7 @@ pub(crate) async fn finish(core: &Core, asset_id: Uuid, processed: Processed) ->
     .fetch_optional(&mut *tx)
     .await?;
     let Some(mut row) = row else { return Ok(None) };
-    events::emit(&mut *tx, ASSET_READY, Some(row.owner_id), &AssetEvent::of(&row)).await?;
+    events::emit(&mut *tx, ASSET_READY, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(&row)).await?;
     tx.commit().await?;
     row.sign_private_url(core).await?;
     push_update(core, &row).await;
@@ -402,7 +402,7 @@ pub(crate) async fn fail(core: &Core, asset_id: Uuid, reason: &str) -> AppResult
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else { return Ok(None) };
-    events::emit(&mut *tx, ASSET_FAILED, Some(row.owner_id), &AssetEvent::of(&row)).await?;
+    events::emit(&mut *tx, ASSET_FAILED, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(&row)).await?;
     tx.commit().await?;
     push_update(core, &row).await;
     if let Err(e) = remove_objects(core, &row).await {
@@ -481,7 +481,8 @@ async fn remove(core: &Core, asset_id: Uuid, owner_id: Option<Uuid>, held: Held)
     // An upload that never completed and that nothing held was never
     // visible to other domains.
     if !row.has_status(AssetStatus::ASSET_STATUS_UPLOADING) || row.is_attached() {
-        events::emit(&mut *tx, ASSET_DELETED, Some(row.owner_id), &AssetEvent::of(&row)).await?;
+        events::emit(&mut *tx, ASSET_DELETED, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(&row))
+            .await?;
     }
     tx.commit().await?;
     if let Err(e) = purge(core, &row).await {

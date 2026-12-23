@@ -703,7 +703,14 @@ impl Community {
                         outbound::index(&mut *tx, threads::search_doc(community, &visible)).await?;
                         if first_appearance {
                             let (event_actor, event) = threads::created_event(community, thread);
-                            core_events::emit(&mut *tx, events::THREAD_CREATED, event_actor, &event).await?;
+                            core_events::emit(
+                                &mut *tx,
+                                events::THREAD_CREATED,
+                                Key::of("thread", thread.id),
+                                event_actor,
+                                &event,
+                            )
+                            .await?;
                         }
                     }
                     restored
@@ -722,7 +729,14 @@ impl Community {
                         count_reply(&mut tx, reply.thread_id, 1).await?;
                         if let Some(thread) = &reply_thread {
                             let (event_actor, event) = replies::created_event(community, thread, reply);
-                            core_events::emit(&mut *tx, events::REPLY_CREATED, event_actor, &event).await?;
+                            core_events::emit(
+                                &mut *tx,
+                                events::REPLY_CREATED,
+                                Key::of("thread", thread.id),
+                                event_actor,
+                                &event,
+                            )
+                            .await?;
                         }
                     }
                     restored

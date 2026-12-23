@@ -247,6 +247,7 @@ impl Notes {
                     events::emit(
                         &mut *tx,
                         NOTE_VIEWED,
+                        Key::of("note", *note_id),
                         Some(viewer_id),
                         &NoteViewed { note_id: *note_id, author_id: *author_id, viewer_id },
                     )
