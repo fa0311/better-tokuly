@@ -24,7 +24,7 @@ function signUp(prefix) {
 }
 
 // `me`, signed up with a channel of their own: the account that goes live from the phone. The stack
-// has no camera, so the flow makes a stream, opens its control room and cancels it before it starts.
+// has no camera, so the flow makes a stream for streaming software and calls it off before it starts.
 const me = signUp("me");
 call(
   "tokuly.video.v1.ChannelService/CreateChannel",

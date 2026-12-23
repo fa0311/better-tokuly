@@ -34,7 +34,8 @@ export function CreateMediaMenu() {
         {
           label: t("live:browse.goLive"),
           icon: <Radio />,
-          onSelect: () => void navigate({ to: "/studio/live/new" }),
+          onSelect: () =>
+            void navigate({ to: "/studio/live/$streamId", params: { streamId: "new" } }),
         },
       ]}
     />

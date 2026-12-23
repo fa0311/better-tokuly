@@ -18,7 +18,7 @@ export function afterChannelCreation({ resume, ...shorts }: NewChannelSearch) {
     case "shorts":
       return { to: "/shorts/new", search: shorts } as const;
     case "live":
-      return { to: "/studio/live/new" } as const;
+      return { to: "/studio/live/$streamId", params: { streamId: "new" } } as const;
     default:
       return { to: "/studio" } as const;
   }

@@ -14,6 +14,8 @@ export const liveKeys = {
   subscribed: ["live", "list", "subscribed"] as const,
   channelStreams: (channelId: string, status: live.StreamStatus) =>
     ["live", "list", "channel", channelId, status] as const,
+  /** The channel's newest stream, for the settings the next one starts with. */
+  lastStream: (channelId: string) => ["live", "list", "channel", channelId, "last"] as const,
   stream: (streamId: string) => ["live", "stream", streamId] as const,
   streams: ["live", "stream"] as const,
   /** The stream key and the addresses that carry it: secrets, held only while they are shown. */

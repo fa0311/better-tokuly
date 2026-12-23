@@ -300,13 +300,11 @@ export const WEB_SCREENS: Record<string, Entry> = {
       params: (w) => ({ channelId: w.video.channel }),
     }),
     "_app/studio.live.index.tsx": owner(),
-    "_app/studio.live.new.tsx": owner(),
     "_app/studio.live.moderation.tsx": owner(),
     "_app/studio.live.overlays.tsx": owner(),
     "_app/studio.live.$streamId.index.tsx": owner({
       params: (w) => ({ streamId: w.live.stream }),
     }),
-    "_app/studio.live.$streamId.edit.tsx": owner({ params: (w) => ({ streamId: w.live.stream }) }),
     "_app/studio.live.$streamId.analytics.tsx": owner({
       params: (w) => ({ streamId: w.live.stream }),
     }),

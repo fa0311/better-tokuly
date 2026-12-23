@@ -100,7 +100,6 @@ const OPENED_FROM: Record<string, string> = {
   "/studio/analytics": "/studio/videos",
   "/studio/channels/new": "/studio",
   "/studio/live/moderation": "/studio/live",
-  "/studio/live/new": "/watch",
   "/studio/live/overlays": "/studio/live",
   "/studio/upload": "/watch",
   "/wallet/buy": "/wallet",

@@ -57,3 +57,18 @@ export function TextInput({
     />
   );
 }
+
+/**
+ * Written in a sheet whose choices count once a button is pressed: while `changed`, the sheet asks
+ * before it closes over them, as over typed words.
+ */
+export function UnsentChoices({ changed }: { changed: boolean }) {
+  const sheet = useContext(SheetTexts);
+  const id = useId();
+  useEffect(() => {
+    if (!sheet || !changed) return;
+    sheet.set(id, () => {});
+    return () => void sheet.delete(id);
+  }, [sheet, changed, id]);
+  return null;
+}

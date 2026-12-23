@@ -1,5 +1,6 @@
-import { NewStreamScreen } from "#/features/live/studio/stream-form";
+import { ControlRoomScreen } from "#/features/live/studio/control-room-screen";
 
-export default function NewStream() {
-  return <NewStreamScreen />;
+/** Going live: the control room before its stream exists. */
+export default function GoLive() {
+  return <ControlRoomScreen />;
 }
