@@ -39,15 +39,16 @@ export function useAssistSettings() {
   });
 }
 
-/** A mutation of the caller's settings that stores what the server answers. */
+/** A mutation of the caller's settings that stores what the server answers; no answer: nothing was changed. */
 export function useAssistSettingsChange<T>(
-  change: (input: T) => Promise<{ settings?: chat.AssistSettings }>,
+  change: (input: T) => Promise<{ settings?: chat.AssistSettings } | undefined>,
   done?: string,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: change,
     onSuccess: (response) => {
+      if (!response) return;
       queryClient.setQueryData(aiKeys.settings, response.settings);
       void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
       if (done) toast.success(done);

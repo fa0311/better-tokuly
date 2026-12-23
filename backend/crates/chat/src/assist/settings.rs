@@ -249,8 +249,7 @@ pub(crate) struct Route {
 
 impl Route {
     /// Who receives what is sent over this route: what the settings show the
-    /// user, and what their requests must name as agreed to
-    /// ([`super::Assistant::new`]).
+    /// user, and what they must have agreed to ([`ensure_agreed`]).
     pub fn recipient(&self) -> pb::AssistRecipient {
         pb::AssistRecipient {
             provider: self.settings.provider.into(),
@@ -259,6 +258,17 @@ impl Route {
             ..Default::default()
         }
     }
+}
+
+/// Refuses (`AI_RECIPIENT_NOT_AGREED`) a route to anyone but one of `agreed`.
+pub(crate) fn ensure_agreed(route: &Route, agreed: &[pb::AssistRecipient]) -> AppResult<()> {
+    ensure!(
+        agreed.contains(&route.recipient()),
+        precondition,
+        "AI_RECIPIENT_NOT_AGREED",
+        "the text would go to a recipient you did not agree to; read the settings again and ask"
+    );
+    Ok(())
 }
 
 /// Why a user has no provider.
@@ -581,16 +591,63 @@ impl Chat {
         Ok(())
     }
 
-    pub(crate) async fn save_bot_enabled(&self, user_id: Uuid, enabled: bool) -> AppResult<()> {
+    /// Stores 「Tokuly Bot と話す」. Switched on with `agreed`, the recipient the person was shown,
+    /// it is also agreed to; refused, with nothing stored, when their text would go to any other
+    /// one. Switched off, every agreement is taken back.
+    pub(crate) async fn save_bot_enabled(
+        &self,
+        user_id: Uuid,
+        enabled: bool,
+        agreed: Option<&pb::AssistRecipient>,
+    ) -> AppResult<()> {
+        let agreed = agreed.filter(|_| enabled);
+        if let Some(agreed) = agreed {
+            let user = self.ai_user_settings(user_id).await?;
+            let route = route(&self.ai_instance().await?, &user, &self.ai_own_keys(user_id).await?)?;
+            ensure_agreed(&route, std::slice::from_ref(agreed))?;
+        }
+        let mut tx = self.core.db.begin().await?;
         sqlx::query(
             "INSERT INTO chat_ai_user_settings (user_id, bot_enabled, bot_chosen) VALUES ($1, $2, true)
              ON CONFLICT (user_id) DO UPDATE SET bot_enabled = EXCLUDED.bot_enabled, bot_chosen = true, updated_at = now()",
         )
         .bind(user_id)
         .bind(enabled)
-        .execute(&self.core.db)
+        .execute(&mut *tx)
         .await?;
+        if !enabled {
+            sqlx::query("DELETE FROM chat_bot_agreements WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
+        }
+        if let Some(agreed) = agreed {
+            sqlx::query(
+                "INSERT INTO chat_bot_agreements (user_id, provider, name, own_key) VALUES ($1, $2, $3, $4)
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(user_id)
+            .bind(agreed.provider.to_i32() as i16)
+            .bind(&agreed.name)
+            .bind(agreed.own_key)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(())
+    }
+
+    /// The recipients `user_id` agreed to for what they ask Tokuly Bot.
+    pub(crate) async fn bot_agreements(&self, user_id: Uuid) -> AppResult<Vec<pb::AssistRecipient>> {
+        let rows: Vec<(i16, String, bool)> =
+            sqlx::query_as("SELECT provider, name, own_key FROM chat_bot_agreements WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_all(&self.core.db)
+                .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(provider, name, own_key)| {
+                let provider = provider_from(provider)?.into();
+                Some(pb::AssistRecipient { provider, name, own_key, ..Default::default() })
+            })
+            .collect())
     }
 
     pub(crate) async fn save_own_key(&self, user_id: Uuid, provider: AiProvider, key: &str) -> AppResult<()> {
@@ -731,6 +788,10 @@ impl Chat {
             })
             .collect();
         let recipient = route(&instance, &user, &own_keys).ok().map(|route| route.recipient());
+        let bot_recipient_agreed = match &recipient {
+            Some(recipient) => self.bot_agreements(user_id).await?.contains(recipient),
+            None => false,
+        };
         let bot_enabled = match user.bot_enabled {
             Some(enabled) => enabled,
             None => self.bot_enabled_for(user_id).await?,
@@ -760,6 +821,7 @@ impl Chat {
             bot_enabled_is_default: !user.bot_chosen,
             bot_tools_allowed: self.bot_tools_allowed(user_id).await?.into_iter().map(Into::into).collect(),
             recipient: recipient.into(),
+            bot_recipient_agreed,
             ..Default::default()
         })
     }

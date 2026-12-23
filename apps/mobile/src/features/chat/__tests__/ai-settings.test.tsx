@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { chat, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { api } from "#/lib/api";
-import { said } from "#/testing/overlays";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AiSettingsScreen } from "../ai-settings-screen";
 
@@ -66,9 +66,13 @@ beforeEach(() => {
               }),
         }),
       ),
-      setBotEnabled: change("bot", ({ enabled }: { enabled: boolean }) => ({
-        botEnabled: enabled,
-      })),
+      setBotEnabled: change(
+        "bot",
+        (request: { enabled: boolean; agreedRecipient?: chat.AssistRecipient }) => ({
+          botEnabled: request.enabled,
+          botRecipientAgreed: request.agreedRecipient?.name === settings.recipient?.name,
+        }),
+      ),
       setBotToolAllowed: change(
         "plans",
         ({ tool, allowed }: { tool: chat.BotTool; allowed: boolean }) => ({
@@ -145,6 +149,7 @@ it("lets the bot look at plans and be talked to only while it is on", async () =
   await screen.findByTestId("ai-bot");
   expect(screen.getByTestId("ai-bot-plans").props.disabled).toBe(true);
   await flip("ai-bot", true);
+  await answerNextConfirm(true);
   await waitFor(() => expect(screen.getByTestId("ai-bot-plans").props.disabled).toBe(false));
   await flip("ai-bot-plans", true);
   await waitFor(() => expect(settings.botToolsAllowed).toEqual([chat.BotTool.PLANS]));
@@ -152,6 +157,24 @@ it("lets the bot look at plans and be talked to only while it is on", async () =
   await waitFor(() =>
     expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "c-bot" } }),
   );
+});
+
+it("asks who may receive what the bot is asked, for a switch that was on before too", async () => {
+  settings = { ...settings, botEnabled: true };
+  await show();
+  await screen.findByTestId("ai-bot-confirm");
+  await press("ai-bot-confirm");
+  await answerNextConfirm(false);
+  expect(asked).toEqual([]);
+  await waitFor(() => expect(screen.getByTestId("ai-bot-confirm")).toBeEnabled());
+  await press("ai-bot-confirm");
+  await answerNextConfirm(true);
+  await waitFor(() => expect(screen.queryByTestId("ai-bot-confirm")).toBeNull());
+  expect(asked).toEqual(["bot"]);
+  // Another recipient is asked about again.
+  await press("ai-provider-OPENAI");
+  settings = { ...settings, botRecipientAgreed: false };
+  await waitFor(() => expect(asked).toEqual(["bot", "choose"]));
 });
 
 it("says when the server offers no AI, and when the settings could not be read", async () => {

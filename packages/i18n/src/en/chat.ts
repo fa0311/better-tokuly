@@ -569,6 +569,20 @@ export default {
       "Your AI assistant is off, so Tokuly Bot won't answer you (only you see this)",
     openAiSettings: "Open AI settings",
     mentionOff: "Tokuly Bot is off for you, so it won't answer you (only you see this)",
+    mentionNotAgreed:
+      "Tokuly Bot won't answer you until you check which AI your messages go to (only you see this)",
+    confirm: "Check",
+    notAgreedTitle: "Check before you talk to it",
+    notAgreedBody: "Say OK to which AI your messages go to, and it answers you",
+    consent: {
+      title: "Before you talk to Tokuly Bot",
+      lead: "What you ask Tokuly Bot is sent to the AI service “{{recipient}}”, never with names or IDs.",
+      conversation:
+        "Your message and the conversation before it (from other people, only those who allow it)",
+      plans: "Your plans, when you ask in your DM and “Let it see my plans” is on",
+      takeBack: "Turning Tokuly Bot off takes this OK back",
+      agree: "Got it, talk to it",
+    },
   },
   aiAdmin: {
     nav: "AI assist",

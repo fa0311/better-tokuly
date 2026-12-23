@@ -140,7 +140,26 @@ async fn settings_of(ctx: &Ctx, user: &TestUser) -> AssistSettings {
     response.settings.into_option().expect("settings")
 }
 
+/// Agrees, as the clients ask, to the bot sending what `user` asks it where it would go now.
+async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
+    let request = SetBotEnabledRequest {
+        enabled: true,
+        agreed_recipient: settings_of(ctx, user).await.recipient,
+        ..Default::default()
+    };
+    let response: SetBotEnabledResponse = ctx.call("Assist", "SetBotEnabled", user, &request).await.unwrap();
+    let settings = response.settings.into_option().unwrap();
+    assert!(settings.bot_enabled && settings.bot_recipient_agreed);
+    settings
+}
+
+/// The bot's conversation with `user`, who agreed to where it sends it.
 async fn open_bot(ctx: &Ctx, user: &TestUser) -> Conversation {
+    agree(ctx, user).await;
+    open_bot_unasked(ctx, user).await
+}
+
+async fn open_bot_unasked(ctx: &Ctx, user: &TestUser) -> Conversation {
     let response: OpenBotConversationResponse =
         ctx.call("Assist", "OpenBotConversation", user, &OpenBotConversationRequest::default()).await.unwrap();
     response.conversation.into_option().expect("conversation")
@@ -305,6 +324,10 @@ async fn in_a_group_the_bot_answers_mentions_with_the_messages_of_people_who_all
     make_minor(&ctx, minor).await;
     let bot = bot_id(&ctx, &owner).await;
 
+    for user in [&owner, adult] {
+        agree(&ctx, user).await;
+    }
+
     // Anyone whose bot is on may bring it in, without being its friend.
     add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
     let listed: ListMembersResponse = ctx
@@ -361,7 +384,7 @@ async fn in_a_group_the_bot_answers_mentions_with_the_messages_of_people_who_all
     // Once they switch it on it answers them, but their consent is still
     // off: neither their question nor the answer to it goes into anyone
     // else's request.
-    set_bot_enabled(&ctx, minor, true).await;
+    agree(&ctx, minor).await;
     ask(&ctx, minor, &group.id, "@tokuly_bot わたしの秘密を覚えてて").await;
     assert_eq!(stub.count(), 3);
     assert_eq!(answers(&ctx, &owner, &group.id, bot).await.len(), 3);
@@ -382,6 +405,8 @@ async fn a_bot_answer_keeps_the_consent_and_blocks_of_everyone_it_read() {
     let (friend, author) = (&members[0], &members[1]);
     let bot = bot_id(&ctx, &owner).await;
     add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
+    agree(&ctx, &owner).await;
+    agree(&ctx, friend).await;
 
     // The answer to `friend` was written with `author`'s words in its prompt.
     ctx.text(author, &group.id, "ふたりだけの秘密").await;
@@ -419,6 +444,7 @@ async fn a_forwarded_message_follows_its_original_author_in_the_bots_context() {
     let (forwarder, author) = (&members[0], &members[1]);
     let bot = bot_id(&ctx, &owner).await;
     add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
+    agree(&ctx, &owner).await;
     ctx.befriend(forwarder, author).await;
     let source = ctx.direct(forwarder, author).await;
 
@@ -553,6 +579,92 @@ async fn limits_refusals_and_a_switched_off_assistant_get_a_fixed_answer() {
     ask(&ctx, &hanako, &group.id, "@tokuly_bot いる？").await;
     assert_eq!(stub.count(), 2);
     assert!(answers(&ctx, &friend, &group.id, bot).await.is_empty());
+}
+
+#[tokio::test]
+async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
+    let (ctx, stub) = start_with_stub(|cfg| {
+        cfg.openai_base_url = format!("{}/v1", cfg.anthropic_base_url.trim_end_matches('/'));
+        cfg.openai_api_key = "sk-test-key".into();
+    })
+    .await;
+    let (taro, friend) = ctx.friends("taro", "friend").await;
+    let bot = bot_id(&ctx, &taro).await;
+    let direct = open_bot_unasked(&ctx, &taro).await;
+    let last_answer = async || answers(&ctx, &taro, &direct.id, bot).await.pop().expect("an answer").text;
+
+    // On by default for an adult, but they were never asked who receives it.
+    let settings = settings_of(&ctx, &taro).await;
+    assert!(settings.bot_enabled && !settings.bot_recipient_agreed);
+    ask(&ctx, &taro, &direct.id, "こんにちは").await;
+    assert_eq!(stub.count(), 0);
+    assert!(last_answer().await.contains("どの AI に届くか"), "{}", last_answer().await);
+
+    // An agreement names who would receive it now, exactly; switching on alone is none.
+    let shown = settings.recipient.as_option().unwrap().clone();
+    let name = |agreed: AssistRecipient| SetBotEnabledRequest {
+        enabled: true,
+        agreed_recipient: agreed.into(),
+        ..Default::default()
+    };
+    for other in [
+        AssistRecipient { name: "elsewhere.example".into(), ..shown.clone() },
+        AssistRecipient { own_key: true, ..shown.clone() },
+        AssistRecipient { provider: AiProvider::AI_PROVIDER_OPENAI.into(), ..shown.clone() },
+        AssistRecipient::default(),
+    ] {
+        assert_eq!(ctx.reason("Assist", "SetBotEnabled", &taro, &name(other)).await, "AI_RECIPIENT_NOT_AGREED");
+    }
+    let settings = set_bot_enabled(&ctx, &taro, true).await;
+    assert!(settings.bot_enabled && !settings.bot_recipient_agreed);
+    agree(&ctx, &taro).await;
+    ask(&ctx, &taro, &direct.id, "こんにちは").await;
+    assert_eq!((stub.count(), last_answer().await.as_str()), (1, ANSWER));
+
+    // In a group the bot is silent for a member who did not agree, and nobody learns why.
+    let group = ctx.group(&taro, "放課後", &[&friend]).await;
+    add_members(&ctx, &taro, &group.id, &[bot]).await.unwrap();
+    ask(&ctx, &friend, &group.id, "@tokuly_bot いる？").await;
+    assert_eq!(stub.count(), 1);
+    assert!(answers(&ctx, &taro, &group.id, bot).await.is_empty());
+
+    // The recipient changes between the message and its job: their own key now, another provider next.
+    let queued = ctx.text(&taro, &direct.id, "ひみつの話").await;
+    let key = SetOwnApiKeyRequest {
+        provider: AiProvider::AI_PROVIDER_ANTHROPIC.into(),
+        api_key: "sk-ant-own-key".into(),
+        ..Default::default()
+    };
+    let _: SetOwnApiKeyResponse = ctx.call("Assist", "SetOwnApiKey", &taro, &key).await.unwrap();
+    ctx.chat.answer_as_bot(queued.id.parse().unwrap()).await.unwrap();
+    assert_eq!(stub.count(), 1);
+    assert!(last_answer().await.contains("どの AI に届くか"));
+    agree(&ctx, &taro).await;
+    let choose = ChooseAssistProviderRequest { provider: AiProvider::AI_PROVIDER_OPENAI.into(), ..Default::default() };
+    let changed: ChooseAssistProviderResponse =
+        ctx.call("Assist", "ChooseAssistProvider", &taro, &choose).await.unwrap();
+    assert!(!changed.settings.as_option().unwrap().bot_recipient_agreed);
+    ask(&ctx, &taro, &direct.id, "ひみつの話").await;
+    assert_eq!(stub.count(), 1);
+
+    // Back to a recipient agreed to before: no need to ask again, until its address changes.
+    let back = ChooseAssistProviderRequest::default();
+    let changed: ChooseAssistProviderResponse = ctx.call("Assist", "ChooseAssistProvider", &taro, &back).await.unwrap();
+    assert!(changed.settings.as_option().unwrap().bot_recipient_agreed);
+    ask(&ctx, &taro, &direct.id, "ただいま").await;
+    assert_eq!(stub.count(), 2);
+    sqlx::query("UPDATE chat_bot_agreements SET name = 'former.example' WHERE user_id = $1")
+        .bind(taro.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ask(&ctx, &taro, &direct.id, "ひみつの話").await;
+    assert_eq!(stub.count(), 2);
+
+    // Switching the bot off takes the agreements back.
+    agree(&ctx, &taro).await;
+    assert!(!set_bot_enabled(&ctx, &taro, false).await.bot_recipient_agreed);
+    assert!(!set_bot_enabled(&ctx, &taro, true).await.bot_recipient_agreed);
 }
 
 #[tokio::test]
@@ -722,6 +834,7 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
     // In a group the answer would show everyone the asker's plans: no tool there.
     let (group, owner, _members) = ctx.group_of("遊びの相談", 2).await;
     set_tool(&ctx, &owner, BotTool::BOT_TOOL_PLANS, true).await;
+    agree(&ctx, &owner).await;
     add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
     let before = stub.count();
     ask(&ctx, &owner, &group.id, "@tokuly_bot PLANS 集合どこ？").await;

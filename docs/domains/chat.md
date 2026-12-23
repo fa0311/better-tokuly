@@ -69,8 +69,11 @@ writing assistant and Tokuly Bot.
   minors). In its direct conversation, with the person's leave tool by tool, it reads their own plans through the
   plans domain's read API for assistants (never in a group). It stays silent for bots, an asker who switched it
   off, blocks, suspended bots and read-only conversations, and answers each message once.
-  Its requests name no agreed recipient: a job answers a chat message, and what the person was told
-  (「Tokuly Bot と話す」) is that the text goes to wherever their AI assistant sends.
+  A job answers a chat message, so no request can name the agreed recipient: the agreement for the bot is given once
+  per recipient (`SetBotEnabled` with `agreed_recipient`), kept with the account (`chat_bot_agreements`) and compared
+  with the route right before anything is sent. Without one the bot sends nothing: it says so in its direct
+  conversation and stays silent in a group. Switching the bot off takes the agreements back. The bot's agreement is not
+  the assistant's: the bot sends the conversation and what it may look at, not one text the person pressed a button for.
 
 ## Secret talk
 

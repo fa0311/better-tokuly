@@ -564,6 +564,20 @@ export default {
       "AIアシストがオフだから、Tokuly Bot はあなたに答えないよ（ほかの人には見えないよ）",
     openAiSettings: "AI設定をひらく",
     mentionOff: "Tokuly Bot がオフだから、あなたが話しかけても答えないよ（ほかの人には見えないよ）",
+    mentionNotAgreed:
+      "どのAIに届くか確認するまで、Tokuly Bot はあなたに答えないよ（ほかの人には見えないよ）",
+    confirm: "確認する",
+    notAgreedTitle: "話しかける前に確認してね",
+    notAgreedBody: "メッセージがどのAIに届くか、OKしてくれたら答えるよ",
+    consent: {
+      title: "Tokuly Bot と話す前に",
+      lead: "Tokuly Bot に話しかけると、テキストがAIサービス「{{recipient}}」に送られるよ。なまえやIDは送られないよ。",
+      conversation:
+        "話しかけたメッセージと、その前の会話（ほかの人のぶんは、使ってもいいって言ってる人だけ）",
+      plans: "「自分の予定を見ていい」をオンにしたら、DMで聞いたときのあなたの予定",
+      takeBack: "Tokuly Bot をオフにすると、このOKは取り消されるよ",
+      agree: "わかった、話す",
+    },
   },
   aiAdmin: {
     nav: "AIアシスト",

@@ -10,7 +10,7 @@ import { EmptyState, LoadFailed, Page, Row, Section, Skeleton } from "#/componen
 import { TextField } from "#/components/text-field";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { assistClient, useAssistSettings, useAssistSettingsChange } from "./ai-settings";
-import { useOpenBot } from "./bot";
+import { useEnableBot, useOpenBot } from "./bot";
 
 /**
  * `/settings/chat-ai`: which AI the assistant sends text to (among the providers the operator
@@ -177,9 +177,10 @@ function ProviderChoice({
 function BotSection({ settings }: { settings: chat.AssistSettings }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const bot = useOpenBot((id) => router.push({ pathname: "/chat/[id]", params: { id } }));
-  const enable = useAssistSettingsChange((enabled: boolean) =>
-    assistClient().setBotEnabled({ enabled }),
+  const bot = useOpenBot(settings, (id) => router.push({ pathname: "/chat/[id]", params: { id } }));
+  const on = useEnableBot();
+  const off = useAssistSettingsChange((_: undefined) =>
+    assistClient().setBotEnabled({ enabled: false }),
   );
   const plans = useAssistSettingsChange((allowed: boolean) =>
     assistClient().setBotToolAllowed({ tool: chat.BotTool.PLANS, allowed }),
@@ -194,10 +195,25 @@ function BotSection({ settings }: { settings: chat.AssistSettings }) {
             ? `${t("bot.enabledHint")} ${t("bot.defaultNote")}`
             : t("bot.enabledHint")
         }
-        value={enable.isPending ? enable.variables : settings.botEnabled}
-        disabled={enable.isPending}
-        onChange={(enabled) => enable.mutate(enabled)}
+        value={settings.botEnabled ? !off.isPending : on.isPending}
+        disabled={on.isPending || off.isPending}
+        onChange={(enabled) => (enabled ? on : off).mutate(undefined)}
       />
+      {settings.botEnabled && settings.recipient && !settings.botRecipientAgreed && (
+        <View className="flex-row items-center gap-3 px-4 py-3">
+          <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
+            {t("bot.notAgreedBody")}
+          </Text>
+          <Button
+            testID="ai-bot-confirm"
+            size="sm"
+            loading={on.isPending}
+            onPress={() => on.mutate(undefined)}
+          >
+            {t("bot.confirm")}
+          </Button>
+        </View>
+      )}
       <SwitchRow
         testID="ai-bot-plans"
         label={t("bot.plansTool")}

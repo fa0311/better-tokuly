@@ -1,6 +1,6 @@
-import { chat, create } from "@tokuly/api";
+import { Code, ConnectError, chat, create } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { botHint, mentionsBot } from "./bot";
+import { botAgreementPoints, botHint, enableBot, mentionsBot } from "./bot";
 
 describe("mentionsBot", () => {
   it("finds the handle as a mention only", () => {
@@ -18,6 +18,7 @@ describe("botHint", () => {
       bot: { id: "bot", handle: "tokuly_bot", displayName: "Tokuly Bot", bot: true },
       botEnabled: true,
       recipient: { provider: chat.AiProvider.ANTHROPIC, name: "Anthropic" },
+      botRecipientAgreed: true,
     }),
     ...change,
   });
@@ -26,8 +27,70 @@ describe("botHint", () => {
     expect(botHint(settings({}), "@tokuly_bot やっほー")).toBeNull();
     expect(botHint(settings({ botEnabled: false }), "@tokuly_bot やっほー")).toBe("botOff");
     expect(botHint(settings({ recipient: undefined }), "@tokuly_bot やっほー")).toBe("assistOff");
+    expect(botHint(settings({ botRecipientAgreed: false }), "@tokuly_bot やっほー")).toBe(
+      "notAgreed",
+    );
     expect(botHint(settings({ botEnabled: false }), "やっほー")).toBeNull();
     expect(botHint(settings({ bot: undefined }), "@tokuly_bot やっほー")).toBeNull();
     expect(botHint(undefined, "@tokuly_bot")).toBeNull();
+  });
+});
+
+describe("enableBot", () => {
+  const to = (name: string, ownKey = false) =>
+    create(chat.AssistRecipientSchema, { provider: chat.AiProvider.ANTHROPIC, name, ownKey });
+  /** A server that sends to `route`, and a person who answers `yes`. */
+  const world = (route: chat.AssistRecipient | undefined, yes: boolean, agreed = false) => {
+    const state = { route, asked: [] as string[], enabled: [] as (string | undefined)[] };
+    const run = () =>
+      enableBot(
+        {
+          read: async () =>
+            create(chat.AssistSettingsSchema, {
+              recipient: state.route,
+              botRecipientAgreed: agreed,
+            }),
+          ask: async (recipient) => {
+            state.asked.push(recipient.name);
+            // The operator moves the provider while the question is open.
+            if (recipient.name === "old.example") state.route = to("new.example");
+            return yes;
+          },
+        },
+        async (recipient) => {
+          if (recipient?.name !== state.route?.name)
+            throw new ConnectError("", Code.FailedPrecondition, {
+              "x-tokuly-error": "AI_RECIPIENT_NOT_AGREED",
+            });
+          state.enabled.push(recipient?.name);
+          return "on";
+        },
+      );
+    return { state, run };
+  };
+
+  it("names the recipient the person agreed to, and asks again when it changed meanwhile", async () => {
+    const { state, run } = world(to("old.example"), true);
+    expect(await run()).toBe("on");
+    expect(state.asked).toEqual(["old.example", "new.example"]);
+    expect(state.enabled).toEqual(["new.example"]);
+  });
+
+  it("changes nothing without a yes", async () => {
+    const { state, run } = world(to("Anthropic"), false);
+    expect(await run()).toBeUndefined();
+    expect(state.enabled).toEqual([]);
+  });
+
+  it("asks nothing when it was agreed to, or when nobody would receive it", async () => {
+    for (const { state, run } of [world(to("Anthropic"), false, true), world(undefined, false)]) {
+      expect(await run()).toBe("on");
+      expect(state.asked).toEqual([]);
+    }
+  });
+
+  it("says when the person's own key is used", () => {
+    expect(botAgreementPoints(to("Anthropic"))).not.toContain("assist.consent.ownKey");
+    expect(botAgreementPoints(to("Anthropic", true))).toContain("assist.consent.ownKey");
   });
 });
