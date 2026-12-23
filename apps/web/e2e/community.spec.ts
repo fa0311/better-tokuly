@@ -532,7 +532,11 @@ test("an organiser creates an event from the calendar tab", async ({ page, me, r
   await form.getByLabel("場所のなまえ").fill("駅前のねこカフェ");
   await form.getByLabel("定員").fill("5");
   await form.getByRole("button", { name: "イベントをつくる" }).click();
-  await expect(page.getByText("イベントをつくったよ！")).toBeVisible();
+  // It opens on its page, which offers to tell others.
+  const made = page.locator("[data-sonner-toast]").filter({ hasText: "イベントをつくったよ！" });
+  await expect(made.getByRole("button", { name: "シェア" })).toBeVisible();
+  await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+  await page.goto(`/g/${community.handle}?tab=events`);
   const card = page.getByRole("link", { name: /ねこカフェオフ会/ });
   await expect(card.getByText("駅前のねこカフェ")).toBeVisible();
   await expect(card.getByText("1/5人")).toBeVisible();

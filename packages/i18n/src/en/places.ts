@@ -58,6 +58,7 @@ export default {
     register: "Add as a place",
     friendsVisited: "{{count}} friends have been here",
   },
+  pick: { title: "Choose a place", none: "No places yet. Try searching by name" },
   checkIn: {
     title: "Check in",
     lead: "Tell your friends “I'm here!”",

@@ -64,6 +64,7 @@ const viewer = (status: community.MembershipStatus, more: object = {}) =>
     ],
     ...more,
   });
+const PUBLIC = community.CommunityVisibility.PUBLIC;
 const MEMBER = viewer(community.MembershipStatus.MEMBER);
 
 /** Each subject with everything it can have, and answers that allow as much as they can. */
@@ -79,9 +80,18 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
   },
   event: {
     subject: { id: "e1", community: "cats", at: HERE },
-    said: { cancelled: false, endsAt: timestampFromMs(NOW + 1000), viewer: MEMBER, now: NOW },
+    said: {
+      cancelled: false,
+      endsAt: timestampFromMs(NOW + 1000),
+      viewer: MEMBER,
+      visibility: PUBLIC,
+      now: NOW,
+    },
   },
-  community: { subject: { handle: "cats" }, said: { viewer: MEMBER, now: NOW } },
+  community: {
+    subject: { handle: "cats" },
+    said: { viewer: MEMBER, visibility: PUBLIC, now: NOW },
+  },
   group: { subject: { conversationId: "c1", friendIds: ["u1", "u2"] }, said: { readOnly: false } },
   gathering: { subject: { id: "g1", memberIds: ["u1", "u2"] }, said: {} },
   ownPin: { subject: {}, said: {} },
@@ -174,7 +184,7 @@ describe("what waits", () => {
       for (const { waits, subject, action } of leads(client))
         if (waits !== undefined)
           expect(
-            [2140, 2141, 2212, 2223, 2224, 2225, 2226, 2227, 2228, 2229],
+            [2140, 2141, 2212, 2223, 2224, 2225, 2226, 2228, 2229],
             `${subject} ${action}`,
           ).toContain(waits);
   });
@@ -324,7 +334,7 @@ describe("offers", () => {
     const ids = (status: community.MembershipStatus) =>
       all("community", "page", "web", {
         subject: { handle: "cats" },
-        said: { viewer: viewer(status), now: NOW },
+        said: { viewer: viewer(status), visibility: PUBLIC, now: NOW },
       }).slots.map((slot) => slot.id);
     expect(ids(community.MembershipStatus.MEMBER)).toEqual([
       "thread",
@@ -333,8 +343,41 @@ describe("offers", () => {
       "share",
       "report",
     ]);
-    expect(ids(community.MembershipStatus.NONE)).toEqual(["joinCommunity", "share", "report"]);
+    expect(ids(community.MembershipStatus.NONE)).toEqual(["share", "report", "joinCommunity"]);
     expect(ids(community.MembershipStatus.BANNED)).toEqual(["share", "report"]);
+  });
+
+  it("shares nothing of a hidden community", () => {
+    const hidden = community.CommunityVisibility.HIDDEN;
+    for (const kind of ["community", "event"] as const) {
+      const full = FULL[kind];
+      const { slots } = all<typeof kind>(kind, "page", "web", {
+        ...full,
+        said: { ...full.said, visibility: hidden } as Said[typeof kind],
+      });
+      expect(slots.map((slot) => slot.id)).not.toContain("share");
+    }
+  });
+
+  it("puts a plan's and an event's actions on their page and their cards alike", () => {
+    for (const client of CLIENTS) {
+      const plan = { page: all("plan", "page", client), row: all("plan", "row", client) };
+      expect(plan.page.own.map((slot) => slot.id)).toEqual(["join"]);
+      expect(plan.page.front.map((slot) => slot.id)).toEqual(["wayThere", "comments", "share"]);
+      expect(plan.row.front.map((slot) => slot.id)).toEqual(["join"]);
+      expect(plan.row.more.map((slot) => slot.id)).toEqual(["wayThere", "comments", "share"]);
+      const event = all("event", "page", client);
+      expect(event.own.map((slot) => slot.id)).toEqual(["join"]);
+      expect(event.front.map((slot) => slot.id)).toEqual(["wayThere", "comments", "share"]);
+    }
+  });
+
+  it("offers no plan at a place that may not be named to others", () => {
+    const { slots } = all("place", "page", "web", {
+      subject: { id: "s1" },
+      said: { named: false },
+    });
+    expect(slots.map((slot) => slot.id)).not.toContain("plan");
   });
 
   it("dims a member's actions while they are timed out", () => {
@@ -344,6 +387,7 @@ describe("offers", () => {
         viewer: viewer(community.MembershipStatus.MEMBER, {
           timeoutUntil: timestampFromMs(NOW + 1000),
         }),
+        visibility: PUBLIC,
         now: NOW,
       },
     });

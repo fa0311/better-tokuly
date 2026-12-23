@@ -43,7 +43,14 @@ export {
   type ViewerReaction,
 } from "@tokuly/core/engagement";
 export { ActionIcon } from "./action-icon";
-export { type ActionRuns, ActionTiles, useReason, useSlotMenu } from "./action-tiles";
+export {
+  ActionRow,
+  type ActionRuns,
+  ActionTiles,
+  linkTo,
+  useReason,
+  useSlotMenu,
+} from "./action-tiles";
 export {
   loadEngagement,
   prefetchEngagement,
@@ -91,3 +98,4 @@ export {
 export { GenericSubjectCard, registerSubjectCard, type SubjectCardProps } from "./subject-card";
 export { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";
 export { LinkCard, LinkCardPending, TextLinkCard } from "./text-link-card";
+export { useWayThere } from "./way-there";

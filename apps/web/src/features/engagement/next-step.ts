@@ -1,8 +1,9 @@
-import { ACTIONS, type ActionId, nextStep, type Steps, type Subjects } from "@tokuly/core/actions";
+import { ACTIONS, nextStep, type Steps, type Subjects } from "@tokuly/core/actions";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { namespacesOf } from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
+import type { ActionRuns } from "./action-tiles";
 import { useOpenPath } from "./open-path";
 
 /**
@@ -12,17 +13,18 @@ import { useOpenPath } from "./open-path";
  *   const next = useNextStep(AFTER.friendAccepted);
  *   toast.success(t("toast.accepted"), next({ friend: user }));
  *
- * `runs` are the steps that are no address. Nothing when none can be taken.
+ * `runs` are the steps that are no address; of a choice (the ways to share) it is the first. Nothing when none can be taken.
  */
 export function useNextStep(
   steps: Steps,
-  runs: Partial<Record<ActionId, () => void>> = {},
+  runs: ActionRuns = {},
 ): (things: Partial<Subjects>) => { action: { label: string; onClick(): void } } | undefined {
   const { t } = useTranslation(namespacesOf(steps.map(({ action }) => ACTIONS[action].label)));
   const openPath = useOpenPath();
   return (things) => {
     const slot = nextStep(steps, things, "web");
-    const run = slot && runs[slot.id];
+    const way = slot && runs[slot.id];
+    const run = Array.isArray(way) ? way[0]?.onSelect : way;
     if (!slot || !(slot.path || run)) return undefined;
     return {
       action: {
@@ -48,6 +50,9 @@ export function useJustMade(
   const latest = useRef({ message, next });
   latest.current = { message, next };
   useEffect(() => {
-    if (made.delete(id)) toast.success(latest.current.message, latest.current.next());
-  }, [id]);
+    const step = latest.current.next();
+    // Its name may still be on its way: said once it is there.
+    if (step?.action.label === "") return;
+    if (made.delete(id)) toast.success(latest.current.message, step);
+  });
 }

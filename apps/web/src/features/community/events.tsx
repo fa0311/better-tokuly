@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { community, media } from "@tokuly/api";
 import {
   can,
@@ -25,6 +25,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { EmojiText } from "#/features/emoji";
+import { noteMade } from "#/features/engagement/next-step";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { useAccountTimeZone, zonedTime } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -32,6 +33,7 @@ import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useEvents } from "./api";
+import { EventActionRow } from "./event-actions";
 import { useWhen } from "./parts";
 import type { LatLng } from "./place-picker";
 
@@ -41,6 +43,10 @@ const COVER: MediaRules = { kinds: ["image"], max: 1, aspect: 3 };
 const PlacePicker = onDemand(
   () => import("./place-picker").then((module) => module.default),
   "notice",
+);
+const PickPlaceDialog = onDemand(
+  () => import("#/features/places").then((module) => module.PickPlaceDialog),
+  "toast",
 );
 const A = community.AttendanceStatus;
 
@@ -64,16 +70,19 @@ export function MyAnswerChip({ event }: { event: community.CalendarEvent }) {
   }
 }
 
-/** An event in a list: the date as a tear-off calendar leaf, then what, where and how full. */
+/** An event in a list: the date as a tear-off calendar leaf, then what, where and how full, and what can be done with it. */
 export function EventCard({
   event,
   handle,
-  communityName,
+  community: c,
+  named,
 }: {
   event: community.CalendarEvent;
   handle: string;
-  /** Shown in lists that mix communities. */
-  communityName?: string;
+  /** The event's community, which decides what the viewer can do; a list may not hold it yet. */
+  community?: community.Community;
+  /** Says which community it is, in lists that mix them. */
+  named?: boolean;
 }) {
   const { t, i18n } = useTranslation(NS);
   const when = useWhen();
@@ -87,54 +96,63 @@ export function EventCard({
       ...options,
     }).format(start);
   return (
-    <Link
-      to="/g/$handle/events/$eventId"
-      params={{ handle, eventId: event.id }}
-      className={cn(
-        "flex gap-3 rounded-card bg-surface p-4 transition-colors hover:bg-surface-2",
-        event.cancelled && "opacity-70",
-      )}
-    >
-      <div className="sticker-sm grid h-16 w-14 shrink-0 place-items-center rounded-2xl bg-surface text-center leading-none">
-        <div>
-          <div className="text-[11px] font-black text-pink">{part({ month: "short" })}</div>
-          <div className="text-2xl font-black">{part({ day: "numeric" }).replace(/\D+$/, "")}</div>
-          <div className="text-[11px] font-bold text-ink-soft">{part({ weekday: "short" })}</div>
-        </div>
-      </div>
-      <div className="min-w-0 flex-1">
-        {communityName && (
-          <p className="truncate text-xs font-black text-brand">
-            <EmojiText text={communityName} />
-          </p>
+    <div className="rounded-card bg-surface">
+      <Link
+        to="/g/$handle/events/$eventId"
+        params={{ handle, eventId: event.id }}
+        className={cn(
+          "flex gap-3 rounded-card p-4 transition-colors hover:bg-surface-2",
+          event.cancelled && "opacity-70",
         )}
-        <p className={cn("break-words font-black leading-snug", event.cancelled && "line-through")}>
-          <EmojiText text={event.title} />
-        </p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
-          <span>{when(startMs, { date: false })}</span>
-          <span className="inline-flex min-w-0 items-center gap-1">
-            {event.online ? <Video className="size-3.5" /> : <MapPin className="size-3.5" />}
-            <span className="truncate">{event.online ? t("event.online") : event.place?.name}</span>
-          </span>
-        </p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {event.cancelled ? (
-            <Chip className="bg-coral text-white">{t("event.cancelled")}</Chip>
-          ) : (
-            <>
-              <MyAnswerChip event={event} />
-              <Chip>
-                {event.capacity > 0
-                  ? t("event.goingOf", { count: event.goingCount, capacity: event.capacity })
-                  : t("event.going", { count: event.goingCount })}
-              </Chip>
-              {left === 0 && <Chip className="bg-sun text-[#17122b]">{t("event.full")}</Chip>}
-            </>
-          )}
+      >
+        <div className="sticker-sm grid h-16 w-14 shrink-0 place-items-center rounded-2xl bg-surface text-center leading-none">
+          <div>
+            <div className="text-[11px] font-black text-pink">{part({ month: "short" })}</div>
+            <div className="text-2xl font-black">
+              {part({ day: "numeric" }).replace(/\D+$/, "")}
+            </div>
+            <div className="text-[11px] font-bold text-ink-soft">{part({ weekday: "short" })}</div>
+          </div>
         </div>
-      </div>
-    </Link>
+        <div className="min-w-0 flex-1">
+          {named && c && (
+            <p className="truncate text-xs font-black text-brand">
+              <EmojiText text={c.name} />
+            </p>
+          )}
+          <p
+            className={cn("break-words font-black leading-snug", event.cancelled && "line-through")}
+          >
+            <EmojiText text={event.title} />
+          </p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+            <span>{when(startMs, { date: false })}</span>
+            <span className="inline-flex min-w-0 items-center gap-1">
+              {event.online ? <Video className="size-3.5" /> : <MapPin className="size-3.5" />}
+              <span className="truncate">
+                {event.online ? t("event.online") : event.place?.name}
+              </span>
+            </span>
+          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {event.cancelled ? (
+              <Chip className="bg-coral text-white">{t("event.cancelled")}</Chip>
+            ) : (
+              <>
+                <MyAnswerChip event={event} />
+                <Chip>
+                  {event.capacity > 0
+                    ? t("event.goingOf", { count: event.goingCount, capacity: event.capacity })
+                    : t("event.going", { count: event.goingCount })}
+                </Chip>
+                {left === 0 && <Chip className="bg-sun text-[#17122b]">{t("event.full")}</Chip>}
+              </>
+            )}
+          </div>
+        </div>
+      </Link>
+      {c && <EventActionRow event={event} community={c} className="px-4 pb-4" />}
+    </div>
   );
 }
 
@@ -178,7 +196,7 @@ export function EventsTab({ community: c }: { community: community.Community }) 
         ) : (
           <>
             {events.items?.map((event) => (
-              <EventCard key={event.id} event={event} handle={c.handle} />
+              <EventCard key={event.id} event={event} handle={c.handle} community={c} />
             ))}
             <LoadMore query={events} />
           </>
@@ -204,6 +222,7 @@ export function EventFormDialog({
 }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const zone = useAccountTimeZone();
   const initialStart = event?.startsAt
     ? zonedTime(Number(event.startsAt.seconds) * 1000, zone)
@@ -229,6 +248,8 @@ export function EventFormDialog({
       : undefined,
   );
   const [pinning, setPinning] = useState(Boolean(event?.place?.location));
+  const [picked, setPicked] = useState<EventDraft["picked"]>(event?.place);
+  const [picking, setPicking] = useState(false);
   const [capacity, setCapacity] = useState(event?.capacity ? String(event.capacity) : "");
   const [cover, setCover] = useState<{ assetId: string; preview: string } | null | undefined>();
   const [uploading, setUploading] = useState(false);
@@ -245,6 +266,8 @@ export function EventFormDialog({
     onlineUrl,
     placeName,
     address,
+    // The place is where its pin is: moved, or taken off, it is a spot of its own.
+    picked: picked && pinning && same(pin, picked.location) ? picked : undefined,
     capacity,
   };
   const ready = eventDraftReady(draft, zone) && !uploading;
@@ -291,8 +314,14 @@ export function EventFormDialog({
       if (saved) queryClient.setQueryData(communityKeys.event(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: communityKeys.eventLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
-      toast.success(event ? t("saved") : t("event.created"));
       onClose();
+      if (event) return void toast.success(t("saved"));
+      if (!saved) return;
+      noteMade(saved.id);
+      void navigate({
+        to: "/g/$handle/events/$eventId",
+        params: { handle: c.handle, eventId: saved.id },
+      });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
@@ -369,6 +398,15 @@ export function EventFormDialog({
               placeholder={t("event.form.placePlaceholder")}
               onChange={(e) => setPlaceName(e.target.value)}
             />
+            <Button
+              variant="secondary"
+              size="sm"
+              className="-mt-2 self-start"
+              icon={<MapPin className="size-4" />}
+              onClick={() => setPicking(true)}
+            >
+              {t("event.form.pickPlace")}
+            </Button>
             <TextField
               label={t("event.form.address")}
               value={address}
@@ -421,6 +459,23 @@ export function EventFormDialog({
           </div>
         </div>
       </div>
+      {picking && (
+        <Suspense fallback={null}>
+          <PickPlaceDialog
+            onClose={() => setPicking(false)}
+            onPick={(place) => {
+              setPlaceName(place.name);
+              setAddress(place.address);
+              setPicked(place);
+              setPin(place.location);
+              setPinning(Boolean(place.location));
+            }}
+          />
+        </Suspense>
+      )}
     </Dialog>
   );
 }
+
+const same = (a: LatLng | undefined, b: LatLng | undefined) =>
+  a?.lat === b?.lat && a?.lng === b?.lng;

@@ -108,6 +108,10 @@ export default {
     title: "Plan",
     new: "Make a plan",
     newTitle: "New plan",
+    start: {
+      spot: "This spot",
+      placeLeftOut: "A place only friends can see can't go in a plan. Write where to meet instead.",
+    },
     create: "Send the invites!",
     created: "Plan created!",
     editTitle: "Edit the plan",

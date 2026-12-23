@@ -3,7 +3,7 @@ import { community, toMillis } from "@tokuly/api";
 import { isStaff, refreshMembership, storeCommunity } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { Bell } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -28,6 +28,78 @@ const LEVELS = [
 /** Shows a refusal of the server in the app's language. */
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
+/** One write as the caller, and what follows from its answer while they are still signed in. */
+function useWrite(c: community.Community) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const run = async <T,>(send: () => Promise<T>, then?: (answer: T) => void) => {
+    setBusy(true);
+    try {
+      const answer = await asAccount(send);
+      if (answer !== undefined) then?.(answer);
+    } catch (error) {
+      complain(error);
+    } finally {
+      setBusy(false);
+      refreshMembership(queryClient, c.id);
+    }
+  };
+  return { busy, run };
+}
+
+/**
+ * Joining a community, wherever it is offered (its page, an event of it): one press joins an open
+ * one, asks to join the others, and takes a request back (asked first). Render `sheet` once.
+ */
+export function useJoin(c: community.Community): {
+  press(): void;
+  busy: boolean;
+  sheet: ReactNode;
+} {
+  const { t } = useTranslation(NS);
+  const queryClient = useQueryClient();
+  const { busy, run } = useWrite(c);
+  const [asking, setAsking] = useState(false);
+  const join = (answers: string[] = []) =>
+    run(
+      () => communityClient().joinCommunity({ communityId: c.id, answers }),
+      ({ status: now, community: joined }) => {
+        if (joined) storeCommunity(queryClient, joined);
+        setAsking(false);
+        toast(now === S.MEMBER ? t("join.welcome") : t("join.requested"));
+      },
+    );
+  const takeBack = () =>
+    void confirm({
+      title: t("join.cancelTitle"),
+      description: t("join.cancelBody", { name: c.name }),
+      confirmLabel: t("join.cancelConfirm"),
+      cancelLabel: t("cancel"),
+      onConfirm: () =>
+        void run(
+          () => communityClient().cancelJoinRequest({ communityId: c.id }),
+          () => toast(t("join.cancelled")),
+        ),
+    });
+  return {
+    busy,
+    press: () => {
+      if (c.viewer?.status === S.REQUESTED) takeBack();
+      else if (c.visibility === community.CommunityVisibility.PUBLIC) void join();
+      else setAsking(true);
+    },
+    sheet: (
+      <JoinRequestSheet
+        community={c}
+        visible={asking}
+        busy={busy}
+        onSend={(answers) => void join(answers)}
+        onClose={() => setAsking(false)}
+      />
+    ),
+  };
+}
+
 /**
  * 参加 / 参加を申請 / 申請中 / 参加中, the shared `RelationButton`: join (or
  * ask to), take a request back (asked first), or, once in, choose what one is
@@ -43,34 +115,9 @@ export function MembershipButton({
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const { busy, run } = useWrite(c);
+  const joining = useJoin(c);
   const status = c.viewer?.status ?? S.NONE;
-
-  /** One write as the caller, and what follows from its answer while they are still signed in. */
-  const run = async <T,>(send: () => Promise<T>, then?: (answer: T) => void) => {
-    setBusy(true);
-    try {
-      const answer = await asAccount(send);
-      if (answer !== undefined) then?.(answer);
-    } catch (error) {
-      complain(error);
-    } finally {
-      setBusy(false);
-      refreshMembership(queryClient, c.id);
-    }
-  };
-
-  const join = (answers: string[] = []) =>
-    run(
-      () => communityClient().joinCommunity({ communityId: c.id, answers }),
-      ({ status: now, community: joined }) => {
-        if (joined) storeCommunity(queryClient, joined);
-        setAsking(false);
-        toast(now === S.MEMBER ? t("join.welcome") : t("join.requested"));
-      },
-    );
 
   const setLevel = (level: community.NotificationLevel) =>
     run(() => communityClient().updateMembership({ communityId: c.id, notificationLevel: level }));
@@ -114,20 +161,8 @@ export function MembershipButton({
         kind="join"
         state="requested"
         block={block}
-        loading={busy}
-        onPress={() =>
-          void confirm({
-            title: t("join.cancelTitle"),
-            description: t("join.cancelBody", { name: c.name }),
-            confirmLabel: t("join.cancelConfirm"),
-            cancelLabel: t("cancel"),
-            onConfirm: () =>
-              void run(
-                () => communityClient().cancelJoinRequest({ communityId: c.id }),
-                () => toast(t("join.cancelled")),
-              ),
-          })
-        }
+        loading={joining.busy}
+        onPress={joining.press}
       />
     );
 
@@ -141,16 +176,10 @@ export function MembershipButton({
           state="none"
           reverse={!open}
           block={block}
-          loading={busy}
-          onPress={() => (open ? void join() : setAsking(true))}
+          loading={joining.busy}
+          onPress={joining.press}
         />
-        <JoinRequestSheet
-          community={c}
-          visible={asking}
-          busy={busy}
-          onSend={(answers) => void join(answers)}
-          onClose={() => setAsking(false)}
-        />
+        {joining.sheet}
       </>
     );
   }

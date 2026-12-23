@@ -1,0 +1,74 @@
+appId: app.tokuly.mobile
+name: A plan started from a friend and from a place opens filled in; a plan and an event are answered from their cards in a chat
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/plan-actions.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# From a friend: they are asked along already.
+- openLink: "tokuly://plans/new?invite=${output.friendId}&handle=${output.friend}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "plan-form-title" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Haruto"
+- waitForAnimationToEnd
+- takeScreenshot: plan-actions-01-from-friend
+- runFlow: ../subflows/back.yaml
+
+# From a place: it is where the plan is.
+- openLink: "tokuly://places/${output.placeId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "place-address" }
+    timeout: 15000
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: place-plan }
+- extendedWaitUntil:
+    visible: { id: "plan-form-title" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*${output.placeName}.*"
+    timeout: 5000
+- takeScreenshot: plan-actions-02-from-place
+- tapOn: { id: "plan-form-title" }
+- inputText: "Tako party"
+- hideKeyboard
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: plan-create }
+
+# Its page says it was made, with the way there as the next step.
+- extendedWaitUntil:
+    visible: { id: "plan-screen" }
+    timeout: 15000
+- takeScreenshot: plan-actions-03-plan
+- assertVisible: { id: "action-wayThere" }
+- assertVisible: { id: "action-share" }
+
+# In the talk, the plan's card is answered in place; the event's asks to join its community first.
+- openLink: "tokuly://chat/${output.talkId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "action-join" }
+    timeout: 20000
+- assertVisible: { id: "action-joinCommunity" }
+- waitForAnimationToEnd
+- takeScreenshot: plan-actions-04-chat
+- tapOn: { id: "action-join" }
+- tapOn: { id: "sheet-rsvp-going" }
+- waitForAnimationToEnd
+- tapOn: { id: "action-joinCommunity" }
+- extendedWaitUntil:
+    notVisible: { id: "action-joinCommunity" }
+    timeout: 15000
+- takeScreenshot: plan-actions-05-answered

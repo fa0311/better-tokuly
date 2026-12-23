@@ -21,6 +21,8 @@
  * `useHeldCount()` is the number of comments waiting for the signed-in
  * person's review (for a badge next to a link to `/settings/comments`).
  */
+
+export { commentsAt, commentsPart, showComments, useCommentsInAddress } from "./anchor";
 export { useHeldCount } from "./api";
 export { CommentsSheet, type CommentsSheetProps } from "./sheet";
 export { CommentThread, type CommentThreadProps } from "./thread";

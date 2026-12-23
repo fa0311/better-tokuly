@@ -82,6 +82,10 @@
  * A friend's actions are one hook for every surface (#2223), and its dialogs (the way there, an
  * alert, a hangout) load with the first one opened anywhere: what the map shares with them is in
  * files of its own now, which pack less well. The map is at 1072.5 kB, its budget at 1076 kB.
+ * The actions of plans and events (#2227) are drawn by the feature the map draws its own cards with:
+ * the row for a list and the choices of an action. The map is at 1078.0 kB, its budget at 1082 kB; a
+ * signed-in page is at 208.0 kB, just over its 208 kB, and gets 210 kB. The link finder, which a
+ * card's row had pulled in for one function, is out again (`links/own.ts`: 10 kB).
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

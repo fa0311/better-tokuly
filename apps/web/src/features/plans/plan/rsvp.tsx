@@ -1,22 +1,14 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import { type ReactNode, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
+import { useReason } from "#/features/engagement";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
-import { answerPlan, keys, planClient } from "../api";
-
-const CHOICES = [
-  { rsvp: plans.Rsvp.GOING, key: "going", emoji: "🙌", tone: "bg-lime text-[#17122b]" },
-  { rsvp: plans.Rsvp.MAYBE, key: "maybe", emoji: "🤔", tone: "bg-sun text-[#17122b]" },
-  { rsvp: plans.Rsvp.DECLINED, key: "declined", emoji: "🙏", tone: "bg-surface-3 text-ink" },
-] as const;
+import { planOffers } from "./actions";
+import { RSVP_CHOICES, useMyPart, useRespond } from "./respond";
 
 /**
  * The caller's answer to a plan: going, maybe or no in one tap (shown at
@@ -24,57 +16,17 @@ const CHOICES = [
  */
 export function RsvpCard({ plan }: { plan: plans.Plan }) {
   const { t } = useTranslation("plans");
-  const me = useMe();
-  const queryClient = useQueryClient();
-  const mine = plan.participants.find((participant) => participant.user?.id === me?.user?.id);
+  const mine = useMyPart(plan);
   const [comment, setComment] = useState<string | null>(null);
   const text = comment ?? mine?.comment ?? "";
   const isHost = plan.myRole === plans.PlanRole.HOST;
+  // A plan that is off or over keeps its card: nobody answers any more, and it says why.
   const closed = plan.status !== plans.PlanStatus.ACTIVE || plan.over;
+  const answer = planOffers(plan, "page").own;
+  const reasonOf = useReason(answer);
+  const refused = answer.map(reasonOf).find(Boolean);
+  const respond = useRespond(plan, () => setComment(null));
 
-  const respond = useMutation({
-    mutationFn: (rsvp: plans.Rsvp) =>
-      answerPlan(
-        queryClient,
-        plan.id,
-        planClient().respondToPlan({ planId: plan.id, rsvp, comment: text.trim() }),
-      ),
-    onMutate: async (rsvp) => {
-      // A read that is on its way would put the old answer back over this one.
-      await queryClient.cancelQueries({ queryKey: keys.plan(plan.id) });
-      const before = queryClient.getQueryData<plans.Plan | null>(keys.plan(plan.id))?.myRsvp;
-      queryClient.setQueryData<plans.Plan | null>(
-        keys.plan(plan.id),
-        (current) => current && { ...current, myRsvp: rsvp },
-      );
-      return { before };
-    },
-    onSuccess: (response, asked) => {
-      void queryClient.invalidateQueries({ queryKey: keys.split(plan.id) });
-      setComment(null);
-      if (asked === plans.Rsvp.GOING && response.rsvp === plans.Rsvp.WAITLISTED)
-        toast(t("rsvp.waitlistedToast"));
-      else
-        toast.success(
-          t(
-            `rsvp.toast.${asked === plans.Rsvp.GOING ? "going" : asked === plans.Rsvp.MAYBE ? "maybe" : "declined"}`,
-          ),
-        );
-    },
-    onError: (error, _rsvp, context) => {
-      // Only the answer goes back: whatever else arrived meanwhile (a new item, someone else's answer) stays.
-      const before = context?.before;
-      if (before !== undefined)
-        queryClient.setQueryData<plans.Plan | null>(
-          keys.plan(plan.id),
-          (current) => current && { ...current, myRsvp: before },
-        );
-      void queryClient.invalidateQueries({ queryKey: keys.plan(plan.id) });
-      toast.error(errorMessage(error, { namespace: "plans" }));
-    },
-  });
-
-  if (closed) return null;
   const current = plan.myRsvp === plans.Rsvp.WAITLISTED ? plans.Rsvp.GOING : plan.myRsvp;
   const counts: Record<number, number> = {
     [plans.Rsvp.GOING]: plan.counts?.going ?? 0,
@@ -85,8 +37,8 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
   const answered = plan.myRsvp !== plans.Rsvp.INVITED && plan.myRsvp !== plans.Rsvp.UNSPECIFIED;
 
   return (
-    <Card className={cn(!answered && "bg-brand-soft")}>
-      <p className="text-lg font-black">{answered ? t("rsvp.title") : t("rsvp.ask")}</p>
+    <Card className={cn(!answered && !closed && "bg-brand-soft")}>
+      <p className="text-lg font-black">{answered || closed ? t("rsvp.title") : t("rsvp.ask")}</p>
       {plan.myRsvp === plans.Rsvp.WAITLISTED && (
         <p className="mt-1 text-sm font-bold text-ink-soft">
           {t("rsvp.waitlisted", { position: mine?.waitlistPosition ?? 1 })}
@@ -100,11 +52,11 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
       <ChoiceGroup
         label={t("rsvp.title")}
         value={current}
-        onChange={(rsvp) => respond.mutate(rsvp)}
-        disabled={respond.isPending}
+        onChange={(rsvp) => respond.mutate({ rsvp, comment: text })}
+        disabled={respond.isPending || closed}
         className="mt-3 grid grid-cols-3 gap-2"
       >
-        {CHOICES.map((choice) => (
+        {RSVP_CHOICES.map((choice) => (
           <RsvpChoice
             key={choice.key}
             rsvp={choice.rsvp}
@@ -117,16 +69,20 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
           </RsvpChoice>
         ))}
       </ChoiceGroup>
-      {isHost && <p className="mt-2 text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</p>}
+      {refused && <p className="mt-2 text-sm font-bold text-ink-soft">{refused}</p>}
+      {isHost && !closed && (
+        <p className="mt-2 text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</p>
+      )}
       {answered && (
         <form
           className="mt-3 flex items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (commentChanged)
-              respond.mutate(
-                plan.myRsvp === plans.Rsvp.WAITLISTED ? plans.Rsvp.GOING : plan.myRsvp,
-              );
+              respond.mutate({
+                rsvp: plan.myRsvp === plans.Rsvp.WAITLISTED ? plans.Rsvp.GOING : plan.myRsvp,
+                comment: text,
+              });
           }}
         >
           <TextField
@@ -135,6 +91,7 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
             placeholder={t("rsvp.commentPlaceholder")}
             value={text}
             maxLength={140}
+            disabled={closed}
             onChange={(event) => setComment(event.target.value)}
           />
           {commentChanged && (

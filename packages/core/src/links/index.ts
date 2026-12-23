@@ -1,5 +1,7 @@
 import { find } from "linkifyjs";
 
+export { ownLinkPath } from "./own";
+
 /**
  * Web addresses in text, found by linkify (trailing punctuation, brackets
  * the link opened, `xhttps://` not a link), for every app and every kind of
@@ -44,16 +46,6 @@ export function isOwnLink(url: string, origin: string): boolean {
     );
   } catch {
     return false;
-  }
-}
-
-/** The path of an address of this instance, for the app's router (`/watch/abc?t=10`). */
-export function ownLinkPath(url: string): string {
-  try {
-    const link = new URL(url);
-    return link.pathname + link.search + link.hash;
-  } catch {
-    return "";
   }
 }
 

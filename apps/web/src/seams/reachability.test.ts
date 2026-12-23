@@ -199,7 +199,11 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     const [pathname = "", query] = path.split("?");
     const route = routeOf(pathname);
     expect(route).toBeDefined();
+    const page = FILES.get(route ?? "") ?? "";
+    // The form of a new plan hands all it is given to `planStart`, whose test reads the values.
+    const read = (key: string) =>
+      page.includes("planStart(search)") ? `"${key}"` : `search.${key}`;
     for (const key of new URLSearchParams(query).keys())
-      if (!HINTS.includes(key)) expect(FILES.get(route ?? "")).toContain(`search.${key}`);
+      if (!HINTS.includes(key)) expect(page).toContain(read(key));
   });
 });

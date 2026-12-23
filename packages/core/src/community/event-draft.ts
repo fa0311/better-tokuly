@@ -18,6 +18,8 @@ export interface EventDraft {
   onlineUrl: string;
   placeName: string;
   address: string;
+  /** Kept from a place chosen by itself, while its name stays. */
+  picked?: { name: string; placeId: string; location?: { lat: number; lng: number } };
   /** Empty: as many as come. */
   capacity: string;
 }
@@ -65,6 +67,8 @@ export function eventDraftReady(draft: EventDraft, zone: string): boolean {
 
 /** What `CreateEvent` takes of a draft (and `UpdateEvent`, with the event's ID). */
 export function eventFields(draft: EventDraft, zone: string) {
+  const name = draft.placeName.trim();
+  const picked = draft.picked?.name === name ? draft.picked : undefined;
   const end = eventMoment(draft.endDate, draft.endTime, zone);
   return {
     title: draft.title.trim(),
@@ -73,7 +77,12 @@ export function eventFields(draft: EventDraft, zone: string) {
     endsAt: end ? fromDate(new Date(end)) : undefined,
     place: draft.online
       ? undefined
-      : { name: draft.placeName.trim(), address: draft.address.trim() },
+      : {
+          name,
+          address: draft.address.trim(),
+          placeId: picked?.placeId ?? "",
+          location: picked?.location,
+        },
     onlineUrl: draft.online ? draft.onlineUrl.trim() : "",
     capacity: Math.max(0, Math.floor(Number(draft.capacity) || 0)),
   };

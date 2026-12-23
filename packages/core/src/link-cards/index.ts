@@ -8,6 +8,7 @@
  * makes the words, `textInLine` puts them in place of the address. A card on
  * screen keeps up with its thing through `linkCardTopic` and `changedLinkTarget`.
  */
+export { type ActedKind, actedLink } from "./actions";
 export { type NamedLink, namedLink, ownLinkAlone, textInLine } from "./line";
 export { changedLinkTarget, linkCardTopic, linkStateKey } from "./live";
 export {

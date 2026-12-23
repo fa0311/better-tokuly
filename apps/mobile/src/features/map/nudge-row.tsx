@@ -200,6 +200,7 @@ export function NudgeRow({
         const reason = reasonOf(slot);
         const refusal = reason && `${t(`map:${rule}`)} ${reason}`;
         const Icon = ACTION_ICONS[slot.icon];
+        const run = runs[id];
         return (
           <View key={id} className="flex-1">
             <Pressable
@@ -210,7 +211,7 @@ export function NudgeRow({
               onPress={() => {
                 if (refusal) toast(refusal);
                 else if (id === "knock") stackKnock();
-                else runs[id]?.();
+                else if (typeof run === "function") run();
               }}
               className={`h-20 items-center justify-center gap-1 rounded-control bg-surface px-1 active:opacity-70 ${refusal ? "opacity-55" : ""}`}
               style={sticker(colors, "sm")}

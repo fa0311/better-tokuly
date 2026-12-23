@@ -12,8 +12,8 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
 import { ACTION_ICONS } from "./action-icons";
 
-/** What an action without an address does here. */
-export type ActionRuns = Partial<Record<ActionId, () => void>>;
+/** What an action without an address does here; a list is a choice first (the answers to a plan). */
+export type ActionRuns = Partial<Record<ActionId, (() => void) | SheetAction[]>>;
 
 /** Why a slot is refused right now, in words. */
 export function useReason(): (slot: Slot) => string | undefined {
@@ -23,34 +23,66 @@ export function useReason(): (slot: Slot) => string | undefined {
     dimmed && t(dimmed.key, { distance: formatDistance(dimmed.distanceMeters ?? 0) });
 }
 
-/** What a press on a slot does: why not, the screen it leads to, or the app's own function. */
-export function useSlotPress(runs: ActionRuns): (slot: Slot) => void {
+/**
+ * Pressing slots: `press` says why not, leads to the screen, or does the app's own thing; `sheet`
+ * shows a slot's choices, headed by what they are `about`. Render it once.
+ */
+function usePress(runs: ActionRuns, about?: string) {
+  const { t } = useTranslation();
   const reasonOf = useReason();
-  return (slot) => {
+  const [choosing, setChoosing] = useState<Slot>();
+  const [open, setOpen] = useState(false);
+  const press = (slot: Slot) => {
     const reason = reasonOf(slot);
+    const run = runs[slot.id];
     if (reason) toast(reason);
     else if (slot.path) router.push(hrefOf(slot.path) as Href);
-    else runs[slot.id]?.();
+    else if (Array.isArray(run)) {
+      setChoosing(slot);
+      setOpen(true);
+    } else run?.();
+  };
+  const choices = choosing && runs[choosing.id];
+  return {
+    reasonOf,
+    press,
+    sheet: Array.isArray(choices) && (
+      <ActionSheet
+        visible={open}
+        title={choosing && t(choosing.label)}
+        description={about}
+        onClose={() => setOpen(false)}
+        actions={choices}
+      />
+    ),
   };
 }
 
-/** What is behind a "more", as the choices of an `ActionSheet`. */
+/** What is behind a "more", as the entries of an `ActionSheet`; a list of choices stands in it open. */
 export function useSlotActions(slots: readonly Slot[], runs: ActionRuns): SheetAction[] {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const reasonOf = useReason();
-  const press = useSlotPress(runs);
-  return slots.map((slot) => {
+  return slots.flatMap((slot): SheetAction[] => {
     const Icon = ACTION_ICONS[slot.icon];
     const destructive = slot.id === "report";
-    return {
-      key: slot.id,
-      label: t(slot.label),
-      icon: <Icon size={20} color={destructive ? colors.danger : colors.ink} />,
-      destructive,
-      refused: reasonOf(slot),
-      onPress: () => press(slot),
-    };
+    const refused = reasonOf(slot);
+    const run = runs[slot.id];
+    if (!refused && Array.isArray(run)) return run;
+    return [
+      {
+        key: slot.id,
+        label: t(slot.label),
+        icon: <Icon size={20} color={destructive ? colors.danger : colors.ink} />,
+        destructive,
+        refused,
+        onPress: () => {
+          if (refused) toast(refused);
+          else if (slot.path) router.push(hrefOf(slot.path) as Href);
+          else if (typeof run === "function") run();
+        },
+      },
+    ];
   });
 }
 
@@ -77,9 +109,8 @@ export function ActionButtons({
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const reasonOf = useReason();
-  const press = useSlotPress(runs);
-  return slots.map((slot) => {
+  const { reasonOf, press, sheet } = usePress(runs);
+  const buttons = slots.map((slot) => {
     const Icon = ACTION_ICONS[slot.icon];
     const reason = reasonOf(slot);
     const joining = joins?.[slot.id];
@@ -101,13 +132,19 @@ export function ActionButtons({
       </Pressable>
     );
   });
+  return (
+    <>
+      {buttons}
+      {sheet}
+    </>
+  );
 }
 
 /** The first action of a page about something, as its one main button. */
 export function ActionMain({ slot, runs }: { slot: Slot; runs: ActionRuns }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const press = useSlotPress(runs);
+  const { press, sheet } = usePress(runs);
   const Icon = ACTION_ICONS[slot.icon];
   return (
     <View className={slot.dimmed ? "opacity-55" : undefined}>
@@ -119,6 +156,7 @@ export function ActionMain({ slot, runs }: { slot: Slot; runs: ActionRuns }) {
       >
         {t(slot.label)}
       </Button>
+      {sheet}
     </View>
   );
 }
@@ -140,8 +178,7 @@ export function ActionTiles({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const reasonOf = useReason();
-  const press = useSlotPress(runs);
+  const { reasonOf, press, sheet } = usePress(runs, about);
 
   const tiles = [
     ...front.map((slot) => ({
@@ -185,6 +222,73 @@ export function ActionTiles({
         onClose={() => setOpen(false)}
         actions={useSlotActions(more, runs)}
       />
+      {sheet}
+    </View>
+  );
+}
+
+/**
+ * The same slots at the foot of one line of a list, as the web's `ActionRow`: the first as a button
+ * with its name, the rest behind 「もっと見る」.
+ */
+export function ActionRow({
+  offers: { front, more },
+  about,
+  runs,
+  testID,
+}: {
+  offers: Offers;
+  about: string;
+  runs: ActionRuns;
+  testID?: string;
+}) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
+  const { reasonOf, press, sheet } = usePress(runs, about);
+  return (
+    <View testID={testID ?? "action-row"} className="min-h-11 flex-row items-center gap-2">
+      {front.map((slot) => {
+        const Icon = ACTION_ICONS[slot.icon];
+        const reason = reasonOf(slot);
+        return (
+          <Pressable
+            key={slot.id}
+            testID={`action-${slot.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={t(slot.label)}
+            accessibilityHint={reason}
+            onPress={() => press(slot)}
+            className={`min-h-11 shrink flex-row items-center gap-1.5 rounded-full border-2 border-line bg-surface px-4 active:bg-surface-2 ${reason ? "opacity-55" : ""}`}
+          >
+            <Icon size={16} color={colors.ink} />
+            <Text numberOfLines={1} className="shrink text-sm font-black text-ink">
+              {t(slot.label)}
+            </Text>
+          </Pressable>
+        );
+      })}
+      {more.length > 0 && (
+        <>
+          <View className="flex-1" />
+          <Pressable
+            testID="action-more"
+            accessibilityRole="button"
+            accessibilityLabel={t("common:actions.more")}
+            onPress={() => setOpen(true)}
+            className="size-11 items-center justify-center rounded-full border-2 border-line bg-surface active:bg-surface-2"
+          >
+            <Ellipsis size={20} color={colors.ink} />
+          </Pressable>
+        </>
+      )}
+      <ActionSheet
+        visible={open}
+        title={about}
+        onClose={() => setOpen(false)}
+        actions={useSlotActions(more, runs)}
+      />
+      {sheet}
     </View>
   );
 }

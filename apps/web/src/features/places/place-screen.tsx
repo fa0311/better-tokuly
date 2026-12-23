@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, geo, isNotFound, toDate, toMillis } from "@tokuly/api";
-import { labelMeta, placeQueries, visibilityKey } from "@tokuly/core/places";
+import { offers } from "@tokuly/core/actions";
+import { labelMeta, mayNamePlace, placeQueries, visibilityKey } from "@tokuly/core/places";
 import {
   Bookmark,
   BookmarkCheck,
@@ -23,7 +24,9 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import {
+  ActionIcon,
   ContentActions,
+  linkTo,
   MoreAction,
   ReactionBar,
   SaveAction,
@@ -57,7 +60,7 @@ const KNOWN_BADGES = ["GOOD_FOR_GROUPS", "BEST_FRIENDS_HANG_HERE", "LOYAL_REGULA
 
 /** `/places/<id>`: everything about one place, as far as the viewer may know it. */
 export function PlaceScreen({ placeId }: { placeId: string }) {
-  const { t, i18n } = useTranslation("places");
+  const { t, i18n } = useTranslation(["places", "plans"]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const me = useMe();
@@ -136,6 +139,14 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   }
 
   const subject = { type: common.SubjectType.PLACE, id: place.id };
+  // The page has buttons of its own for the rest.
+  const { front, more } = offers(
+    "place",
+    { id: place.id },
+    { named: mayNamePlace(place, me?.user?.id) },
+    { surface: "page", client: "web" },
+  );
+  const plan = [...front, ...more].find(({ id }) => id === "plan");
   const meta = labelMeta(place.label);
   const areaName = [area.data?.result?.name, area.data?.result?.region]
     .filter((part, index, all) => part && all.indexOf(part) === index)
@@ -256,6 +267,15 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 <Navigation className="size-4" />
                 {t("place.directions")}
               </a>
+              {plan?.path && (
+                <Link
+                  {...linkTo(plan.path)}
+                  className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-bold"
+                >
+                  <ActionIcon name={plan.icon} className="size-4" />
+                  {t(plan.label)}
+                </Link>
+              )}
               {mine && (
                 <Link
                   to="/places/$placeId/edit"

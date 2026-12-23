@@ -507,6 +507,7 @@ export default {
       place: "場所のなまえ",
       placePlaceholder: "第2体育館、駅前のカフェ…",
       address: "住所（なくてもOK）",
+      pickPlace: "場所からえらぶ",
       pin: "地図にピンを立てる",
       pinHint: "地図をタップするか、ピンを動かして場所を決めてね",
       pinRemove: "ピンをはずす",
