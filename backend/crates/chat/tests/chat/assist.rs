@@ -1172,6 +1172,146 @@ async fn no_age_says_yes_for_anybody() {
     assert_eq!(stub.count(), 0);
 }
 
+/// What `asker` gets out of the others' words: refused and left out, with nothing sent.
+async fn assert_withheld(ctx: &Ctx, stub: &Stub, asker: &TestUser, conversation_id: &str, message_id: &str) {
+    let before = stub.count();
+    assert_eq!(
+        ctx.reason("Assist", "TranslateMessage", asker, &translate(message_id, "en")).await,
+        "SENDER_DISALLOWS_AI"
+    );
+    let suggested: SuggestRepliesResponse =
+        ctx.call("Assist", "SuggestReplies", asker, &suggest(conversation_id)).await.unwrap();
+    assert!(suggested.replies.is_empty() && suggested.messages_left_out);
+    assert_eq!(stub.count(), before);
+}
+
+async fn assert_sent(ctx: &Ctx, asker: &TestUser, conversation_id: &str, message_id: &str) {
+    let _: TranslateMessageResponse =
+        ctx.call("Assist", "TranslateMessage", asker, &translate(message_id, "en")).await.unwrap();
+    let suggested: SuggestRepliesResponse =
+        ctx.call("Assist", "SuggestReplies", asker, &suggest(conversation_id)).await.unwrap();
+    assert!(!suggested.messages_left_out);
+}
+
+/// #2174: a yes from somebody found to be too young for an account is not used, they are not
+/// asked, and once their age is put right they are asked anew: the old answer never comes back.
+#[tokio::test]
+async fn a_yes_given_under_a_wrong_age_does_not_count_again() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let message = ctx.text(&hanako, &direct.id, "ひみつだよ").await;
+    consent(&ctx, &hanako, true).await;
+    assert_sent(&ctx, &taro, &direct.id, &message.id).await;
+
+    // The translation is in the cache by now: not from there either.
+    ctx.correct_age(&hanako, 10).await;
+    assert_withheld(&ctx, &stub, &taro, &direct.id, &message.id).await;
+    assert!(!ctx.noted_to_ask(&hanako, &direct.id).await, "they could not answer");
+
+    ctx.correct_age(&hanako, 20).await;
+    let settings = settings_of(&ctx, &hanako).await;
+    assert!(!settings.allow_message_use && !settings.message_use_answered);
+    assert_withheld(&ctx, &stub, &taro, &direct.id, &message.id).await;
+    assert!(conversation(&ctx, &hanako, &direct.id).await.viewer.ask_ai_message_use, "the ordinary question");
+    let stored: bool = sqlx::query_scalar("SELECT allow_message_use FROM chat_ai_user_settings WHERE user_id = $1")
+        .bind(hanako.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert!(stored, "what they had answered is not rewritten");
+
+    // Their new answer counts, whatever is corrected later among the ages that may have an account.
+    consent(&ctx, &hanako, true).await;
+    ctx.correct_age(&hanako, 14).await;
+    assert!(settings_of(&ctx, &hanako).await.allow_message_use);
+    assert_sent(&ctx, &taro, &direct.id, &message.id).await;
+}
+
+/// The 13th birthday lets the account in, not the answer from before it; nor does a later correction.
+#[tokio::test]
+async fn a_yes_from_before_the_thirteenth_birthday_does_not_count_after_it() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let message = ctx.text(&hanako, &direct.id, "ひみつだよ").await;
+    consent(&ctx, &hanako, true).await;
+    // An account of thirty days that turned 13 ten days ago and had answered before that.
+    let birthdate = (chrono::Utc::now() - chrono::Duration::days(10)).date_naive() - chrono::Months::new(12 * 13);
+    set_birthdate(&ctx, &hanako, &birthdate.to_string()).await;
+    let answered = async |days: Option<i32>| {
+        sqlx::query("UPDATE users SET created_at = now() - interval '30 days' WHERE id = $1")
+            .bind(hanako.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE chat_ai_user_settings SET message_use_answered_at = now() - make_interval(days => $2)
+             WHERE user_id = $1",
+        )
+        .bind(hanako.id)
+        .bind(days)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    };
+    // Twenty days ago, and at a time nobody recorded (an answer from before they were).
+    for days in [Some(20), None] {
+        answered(days).await;
+        assert!(!settings_of(&ctx, &hanako).await.message_use_answered, "{days:?}");
+        assert_withheld(&ctx, &stub, &taro, &direct.id, &message.id).await;
+    }
+    assert!(conversation(&ctx, &hanako, &direct.id).await.viewer.ask_ai_message_use);
+    answered(Some(5)).await;
+    assert!(settings_of(&ctx, &hanako).await.allow_message_use, "answered since the birthday");
+
+    ctx.correct_age(&hanako, 30).await;
+    assert!(settings_of(&ctx, &hanako).await.allow_message_use);
+    answered(Some(20)).await;
+    assert!(!settings_of(&ctx, &hanako).await.message_use_answered, "void for good");
+}
+
+/// Nobody's yes is used while they have no say over it; it holds again with the account.
+#[tokio::test]
+async fn a_yes_rests_while_the_account_is_suspended_or_about_to_be_deleted() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let silent = ctx.app.user("silent").await;
+    ctx.befriend(&taro, &silent).await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let message = ctx.text(&hanako, &direct.id, "ひみつだよ").await;
+    let other = ctx.direct(&taro, &silent).await;
+    let unanswered = ctx.text(&silent, &other.id, "まだないしょ").await;
+    consent(&ctx, &hanako, true).await;
+    for (held, let_go) in [
+        ("banned_at = now()", "banned_at = NULL"),
+        ("deletion_scheduled_at = now() + interval '30 days'", "deletion_scheduled_at = NULL"),
+    ] {
+        let set = async |change: &str| {
+            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE users SET {change} WHERE id = ANY($1)")))
+                .bind([hanako.id, silent.id])
+                .execute(&ctx.app.core.db)
+                .await
+                .unwrap();
+        };
+        set(held).await;
+        assert_withheld(&ctx, &stub, &taro, &direct.id, &message.id).await;
+        assert_withheld(&ctx, &stub, &taro, &other.id, &unanswered.id).await;
+        assert!(!ctx.noted_to_ask(&silent, &other.id).await, "{held}: nobody to ask");
+        set(let_go).await;
+        assert_sent(&ctx, &taro, &direct.id, &message.id).await;
+    }
+    assert_withheld(&ctx, &stub, &taro, &other.id, &unanswered.id).await;
+    assert!(ctx.noted_to_ask(&silent, &other.id).await);
+    // Erased: the message is still there, the yes is not, also before chat has heard of it.
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(hanako.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_withheld(&ctx, &stub, &taro, &direct.id, &message.id).await;
+}
+
 /// The answer is kept with its time and the wording it was given to; one in a wording that no
 /// longer counts is no answer, and a yes to another than today's is not taken.
 #[tokio::test]

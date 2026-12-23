@@ -14,7 +14,8 @@
 //! - [`extras`] — the プロフ帳 (profile extras, their audiences, prompts,
 //!   search terms) and [`link_check`] — verifying profile links by a link back;
 //! - [`age`] — who counts as a minor, for every domain; [`birthdays`] — who
-//!   sees a birthday;
+//!   sees a birthday; [`answers`] — whether what a person once answered (a
+//!   consent) may be gone by today;
 //! - [`bots`] — which accounts are bots and whose, and [`bots::humans_only`];
 //! - [`settings`], `passkeys`, `totp`, `connections` (Spotify), [`moderation`],
 //!   [`maintenance`] (workers, purge, export, event payloads).
@@ -28,6 +29,7 @@ use webauthn_rs::{Webauthn, WebauthnBuilder};
 
 mod account_svc;
 pub mod age;
+pub mod answers;
 mod auth_svc;
 pub mod birthdays;
 pub mod bots;

@@ -12,7 +12,7 @@ use crate::{
     Identity,
     mailer::SecurityNotice,
     maintenance::{EXPORT_JOB, EXPORT_LINK_LIFETIME, ExportJob, UserRef},
-    moderation::{self, BirthdateFrom},
+    moderation::BirthdateFrom,
     session_source::AccountChanged,
     settings, totp,
     users::{self, UserRow},
@@ -348,7 +348,7 @@ impl AccountService for Identity {
             // is then too young, and cannot answer again.
             let birthdate = users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
             let mut tx = core.db.begin().await?;
-            let stored = moderation::store_birthdate_on(&mut tx, user_id, birthdate, BirthdateFrom::Owner).await?;
+            let stored = self.store_birthdate_on(&mut tx, user_id, birthdate, BirthdateFrom::Owner).await?;
             tx.commit().await?;
             self.account_changed(stored.changed).await;
             let user = users::get(core, user_id).await?;

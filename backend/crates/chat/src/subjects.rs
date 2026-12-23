@@ -8,10 +8,13 @@ use tokuly_core::{
     prelude::*,
     subject::{SubjectInfo, SubjectResolver},
 };
+use tokuly_identity::Identity;
 use tokuly_proto::common::SubjectType;
 
 use crate::{
-    Chat, access, content,
+    Chat, access,
+    assist::consent::message_use_answers,
+    content,
     model::{MessageRow, msg, removed, request},
     notices, render,
 };
@@ -42,9 +45,9 @@ pub async fn hold_message_media(conn: &mut sqlx::PgConnection, message_id: Uuid,
 }
 
 /// Registers the chat subject resolver and data exporter.
-pub(crate) fn register(core: &Core) {
+pub(crate) fn register(core: &Core, identity: &Identity) {
     core.subjects.register(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, Arc::new(MessageSubjects { core: core.clone() }));
-    core.exporters.register(Arc::new(ChatExporter { core: core.clone() }));
+    core.exporters.register(Arc::new(ChatExporter { core: core.clone(), identity: identity.clone() }));
 }
 
 /// `SUBJECT_TYPE_CHAT_MESSAGE`: a message resolves only for members of its
@@ -189,6 +192,7 @@ impl Chat {
 
 struct ChatExporter {
     core: Core,
+    identity: Identity,
 }
 
 #[async_trait]
@@ -203,6 +207,8 @@ impl DataExporter for ChatExporter {
             let rows: Vec<serde_json::Value> = sqlx::query_scalar(sql).bind(user_id).fetch_all(db).await?;
             AppResult::Ok(serde_json::Value::Array(rows))
         };
+        let answer = message_use_answers(&self.core, &self.identity, &[user_id]).await?;
+        let answer = answer.get(&user_id).and_then(|answer| answer.said);
         Ok(serde_json::json!({
             "conversations": section(
                 "SELECT jsonb_build_object('id', c.id, 'kind', c.kind, 'name', c.name, 'role', m.role, 'request_state', m.request_state,
@@ -241,6 +247,9 @@ impl DataExporter for ChatExporter {
             ).await?,
             // AI assistant settings; of own API keys only which exist (the
             // keys themselves never leave the server).
+            // Whether an AI may read the user's messages, as it stands today;
+            // below, what is stored of the answer (one that no longer counts included).
+            "ai_message_use": { "answered": answer.is_some(), "allowed": answer == Some(true) },
             "ai_settings": section(
                 "SELECT jsonb_build_object('provider', provider, 'off', off, 'allow_message_use', message_use_chosen AND allow_message_use,
                         'message_use_answered', message_use_chosen, 'message_use_wording', message_use_wording,

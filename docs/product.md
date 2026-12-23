@@ -97,6 +97,10 @@ Every feature, in every app and every domain, follows these.
   messages in those conversations, through a provider that person chose. It is asked where it first matters (a
   conversation in which an AI was used and their messages were left out), once there, and in the AI settings;
   whoever used the AI learns that messages were left out, never whose or how many, and a block reads the same.
+  A yes is used only while the person can take it back (not while the account is too young, suspended or waiting for
+  its address to be confirmed) and means to stay (not once its deletion is scheduled); nobody is asked then either. What somebody answered while
+  under the minimum age never counts, also after the 13th birthday or a corrected birthdate: they are asked anew. What
+  an AI provider was already sent cannot be taken back.
 - **Coins in store builds.** Whether store builds sell coins (store billing, or no purchase entry) is decided before
   the first store release; no store build sells them without that decision.
 - **The app is the web made native.** Every user-facing feature the web has, the app has too, at the same level of

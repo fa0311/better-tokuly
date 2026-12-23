@@ -72,6 +72,12 @@ writing assistant and Tokuly Bot.
     (`Message.ai_messages_left_out`). Neither says whose or how many (in a group a number tells whose), and a block
     reads like a missing yes. An answer of the bot keeps everyone whose words it may repeat, the authors of the plans
     it looked at included (`chat_bot_replies.source_user_ids`), and is read again only while all of them say yes.
+  - Whose answer counts today is identity's to say (`Identity::answers_of`, read by `message_use_answers`, the one
+    reader of the stored answer): one given while the person was too young is void for good, and the person is asked
+    anew once let in; while an account is too young, suspended, scheduled for deletion or unconfirmed its yes rests
+    and it is not noted as somebody to ask. Nothing stored is rewritten: the data export shows the stored answer and,
+    in `ai_message_use`, what it is worth. An erased account's answer is deleted; its messages stay for the others and
+    go to no AI.
   - Asking those left out: a member whose messages were left out and who never answered is asked in that
     conversation (`ViewerState.ask_ai_message_use`), until they answer or say "not now"
     (`PutOffAiMessageQuestion`), which is for good there. That tells them that somebody there used an AI, not who (in

@@ -204,7 +204,7 @@ impl UserAdminService for Admin {
             // counts against the same limit.
             self.limit_sanctions(&staff).await?;
             let mut tx = self.core.db.begin().await?;
-            let stored = tokuly_identity::moderation::correct_birthdate_on(&mut tx, target.id, birthdate).await?;
+            let stored = self.identity.correct_birthdate_on(&mut tx, target.id, birthdate).await?;
             if stored.previous != Some(birthdate) {
                 // Both dates, so that a wrong correction can be put back; they
                 // go when the account is erased (`Admin::forget_user`).

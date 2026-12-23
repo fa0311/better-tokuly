@@ -1050,3 +1050,63 @@ async fn in_its_direct_conversation_the_bot_reads_a_forward_only_with_the_author
     assert!(stub.last_prompt().contains("はなのおすすめ"));
     assert!(!answers(&ctx, &taro, &direct.id, bot).await.last().unwrap().ai_messages_left_out);
 }
+
+/// #2174: Tokuly Bot reads nothing of somebody found to be too young, whatever they had answered:
+/// messages, forwards, plans, nor its own answers made from them.
+#[tokio::test]
+async fn the_bot_leaves_out_who_was_found_too_young() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (group, owner, members) = ctx.group_of("放課後", 2).await;
+    let (child, friend) = (&members[0], &members[1]);
+    let bot = bot_id(&ctx, &owner).await;
+    let direct = open_bot(&ctx, &owner).await;
+    add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
+    ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![plan("カラオケ", "渋谷駅", &[child], false)])));
+    set_tool(&ctx, &owner, BotTool::BOT_TOOL_PLANS, true).await;
+    consent(&ctx, child, true).await;
+    consent(&ctx, friend, true).await;
+    let original = ctx.text(child, &group.id, "こどもの秘密").await;
+    let forward = async |to: &str| {
+        let request = ForwardMessagesRequest {
+            message_ids: vec![original.id.clone()],
+            conversation_ids: vec![to.to_owned()],
+            client_id: client_id(),
+            ..Default::default()
+        };
+        let copies: ForwardMessagesResponse = ctx.call("Message", "ForwardMessages", &owner, &request).await.unwrap();
+        ctx.chat.answer_as_bot(copies.messages[0].id.parse().unwrap()).await.unwrap();
+    };
+
+    // While the yes counts, all of it goes, and the bot's answers carry who they were made from.
+    ask(&ctx, &owner, &group.id, "@tokuly_bot なんの話？").await;
+    assert!(stub.last_prompt().contains("こどもの秘密"));
+    forward(&direct.id).await;
+    assert!(stub.last_prompt().contains("こどもの秘密"));
+    ask(&ctx, &owner, &direct.id, "PLANS 集合どこ？").await;
+    assert!(stub.last_body().to_string().contains("カラオケ"));
+
+    ctx.correct_age(child, 10).await;
+    ctx.text(friend, &group.id, "ともだちの話").await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot もう一回").await;
+    let prompt = stub.last_prompt();
+    assert!(prompt.contains("ともだちの話") && !prompt.contains("こどもの秘密"), "{prompt}");
+    assert!(!prompt.contains(ANSWER), "its answer drew on the child's words: {prompt}");
+    assert!(answers(&ctx, &owner, &group.id, bot).await.last().unwrap().ai_messages_left_out);
+
+    let before = stub.count();
+    forward(&direct.id).await;
+    assert_eq!(stub.count(), before, "the forward is not sent");
+    ask(&ctx, &owner, &direct.id, "PLANS 集合どこだっけ？").await;
+    let sent = stub.last_body().to_string();
+    assert!(sent.contains("title_withheld") && sent.contains("place_withheld"), "{sent}");
+    for words in ["カラオケ", "渋谷駅", "こどもの秘密"] {
+        assert!(!sent.contains(words), "{words}: {sent}");
+    }
+    assert!(!ctx.noted_to_ask(child, &group.id).await);
+
+    // Let in again: asked like anybody who never answered, and still left out until then.
+    ctx.correct_age(child, 15).await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot さいご").await;
+    assert!(!stub.last_prompt().contains("こどもの秘密"));
+    assert!(is_asked(&ctx, child, &group.id).await);
+}
