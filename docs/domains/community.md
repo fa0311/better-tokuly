@@ -160,7 +160,8 @@ Requests to the generic domains:
 - `search.changed` — kind `community` for communities that are not hidden; kind `thread` for visible, listed threads
   of **public** communities (`owner_id` unset for anonymous threads). A visibility change re-indexes or removes the
   threads (job `community.sweep`).
-- `activity.recorded` — `community.created`; `community.joined` and `community.event_attended` (both private).
+- `activity.recorded` — `community.created`; `community.joined` and `community.event_attended` (both private); the last with
+  the venue as a named place ([`Where`](geo.md#where-things-happened)).
 
 Consumed (durable consumer `community`, `Community::handle_event`, every handler idempotent):
 

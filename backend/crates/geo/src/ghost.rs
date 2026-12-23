@@ -125,9 +125,13 @@ impl Geo {
         }
         let lock = self.lock_user(owner).await?;
         let hidden = self.hide_by_default(owner, at).await;
+        // Nor did they choose to put where they were on what they posted
+        // (identity turned the setting off with the correction).
+        let removed = self.forget_positions_before(owner, at).await;
         self.invalidate_ctx(&[owner]).await;
         self.unlock_user(lock).await;
         hidden?;
+        removed?;
         // Friends who are under that default now lose the pin they have.
         self.sight_changed(owner).await?;
         let ctx = self.ctx_of(owner).await?;
@@ -136,6 +140,12 @@ impl Geo {
         friends.retain(|friend| matches!(visibility::sight(&ctx, *friend, now), Sight::Frozen(None)));
         self.push_removed(&friends, owner).await;
         Ok(())
+    }
+
+    async fn forget_positions_before(&self, owner: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        self.forget_positions(&mut tx, owner, DateTime::UNIX_EPOCH, at).await?;
+        Ok(tx.commit().await?)
     }
 
     /// Stores the default a minor starts with for someone who was an adult

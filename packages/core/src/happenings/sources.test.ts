@@ -46,7 +46,7 @@ describe("activity", () => {
     const cards = [
       create(feed.ActivityCardSchema, {
         activity: entry("note.posted"),
-        more: [entry("short.published", { location: { lat: 1, lng: 2 } as never })],
+        more: [entry("short.published", { where: { point: { lat: 1, lng: 2 } } as never })],
       }),
     ];
     expect(activityHappenings(activityEntries(cards))).toMatchObject([
@@ -72,13 +72,16 @@ describe("activity", () => {
   });
 
   it("has no page of its own when its path is the map itself", () => {
-    const visit = entry("geo.visit", { path: "/map", location: { lat: 1, lng: 2 } as never });
+    const visit = entry("geo.visit", {
+      path: "/map",
+      where: { point: { lat: 1, lng: 2 } } as never,
+    });
     const reels = [create(feed.MapStoryReelSchema, { user: aoi, items: [{ activity: visit }] })];
     expect(mapStoryHappenings(reels)).toMatchObject([{ kind: "other", path: "" }]);
   });
 
   it("told by the map stories too, counts once", () => {
-    const located = entry("note.posted", { location: { lat: 1, lng: 2 } as never });
+    const located = entry("note.posted", { where: { point: { lat: 1, lng: 2 } } as never });
     const reels = [create(feed.MapStoryReelSchema, { user: aoi, items: [{ activity: located }] })];
     expect(merged(mapStoryHappenings(reels), activityHappenings([located]))).toHaveLength(1);
   });
@@ -108,13 +111,13 @@ it("a story is on the layer until watched; the viewer's own never", () => {
 it("a moment without a place is not on the map, a locked one shows no picture", () => {
   const moment = (id: string, more: object) =>
     create(moments.MomentSchema, { id, author: aoi, back: { url: "/p.jpg" }, ...more });
-  const location = { lat: 1, lng: 2 };
+  const where = { point: { lat: 1, lng: 2 } } as never;
   expect(
     momentHappenings([
-      moment("a", { location }),
+      moment("a", { where }),
       moment("b", {}),
-      moment("c", { location, locked: true }),
-      moment("d", { location, mine: true }),
+      moment("c", { where, locked: true }),
+      moment("d", { where, mine: true }),
     ]).map(({ id, picture }) => [id, picture]),
   ).toEqual([
     ["moment:a", "/p.jpg"],

@@ -30,6 +30,7 @@ use crate::{
     storage::Storage,
     subject::Subjects,
     view_events::ViewEvents,
+    wheres::Wheres,
 };
 
 /// How far ahead of the database's clock [`Core::sessions_cut_off`] cuts.
@@ -65,6 +66,8 @@ pub struct CoreInner {
     pub subjects: Subjects,
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
+    /// Where things happened, which the geo domain records and shows.
+    pub wheres: Wheres,
     pub flags: Flags,
     /// Whether a domain asked for per-view events (see [`crate::view_events`]).
     pub view_events: ViewEvents,
@@ -145,6 +148,7 @@ impl Core {
             flags: Flags::new(db.clone()),
             view_events: ViewEvents::default(),
             exporters: Exporters::default(),
+            wheres: Wheres::default(),
             topic_guards: TopicGuards::default(),
             cfg,
             keys,

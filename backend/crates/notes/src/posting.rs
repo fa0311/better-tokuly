@@ -19,6 +19,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
     outbound::{self, SearchDoc},
     prelude::*,
+    wheres::NamedPlace,
 };
 use tokuly_identity::settings;
 use tokuly_media::assets;
@@ -133,6 +134,9 @@ pub(crate) struct NewNote {
     pub channel_id: Option<Uuid>,
     /// Posted from this draft: at most one note per draft (`DRAFT_ALREADY_POSTED`).
     pub draft_id: Option<Uuid>,
+    /// Record where the author is (`tokuly_core::wheres`). A place they tag
+    /// is where the note is instead.
+    pub on_map: bool,
 }
 
 /// A place tag as stored.
@@ -731,6 +735,15 @@ impl Notes {
 
         let readers = assets::Audience::with_visibility(shared.visibility);
         let shown = assets::admit(core, &asset_ids, readers).await?;
+        let spot = match &place {
+            Some(place) => core.wheres.named(NamedPlace {
+                place_id: place.place_id,
+                name: place.name.clone(),
+                lat: place.lat,
+                lng: place.lng,
+            }),
+            None => core.wheres.here(author, now(), input.on_map).await?,
+        };
 
         let mut tx = core.db.begin().await?;
         // Listed or not is decided under the author's lock, from the copy no
@@ -821,7 +834,9 @@ impl Notes {
         if note.is_listed() {
             outbound::index(&mut *tx, search_doc(&note, &actor)).await?;
         }
-        outbound::activity(&mut *tx, &copy::note_activity(&note)).await?;
+        let subject = (SubjectType::SUBJECT_TYPE_NOTE as i32, note.id);
+        let where_id = core.wheres.record(&mut tx, author, Some(subject), spot).await?;
+        outbound::activity(&mut *tx, &copy::note_activity(&note).happened_at(where_id)).await?;
 
         // Notifications: the author of the note answered, then of the note
         // quoted, then everyone mentioned, then the people a direct note is

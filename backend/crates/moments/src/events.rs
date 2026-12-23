@@ -75,25 +75,9 @@ pub struct VlogDeleted {
 
 // ── consumed ──
 
-pub const USER_CREATED: &str = "identity.user.created";
-pub const BIRTHDATE_GIVEN: &str = "identity.user.birthdate_given";
 pub const USER_DELETED: &str = "identity.user.deleted";
 pub const CONTENT_REMOVED: &str = "admin.content.removed";
 pub const ASSET_DELETED: &str = "media.asset.deleted";
-
-/// `identity.user.created` / `identity.user.birthdate_given`: the age group
-/// the account's defaults are decided by (`None`: an old event; counted as
-/// a minor).
-#[derive(Debug, Clone, Deserialize)]
-pub struct AgeGroupKnown {
-    pub user_id: Uuid,
-    #[serde(default)]
-    pub minor: Option<bool>,
-    /// Set when a moderator corrected the birthdate
-    /// (`tokuly_identity::maintenance::BirthdateGiven::replaces`).
-    #[serde(default)]
-    pub replaces: Option<tokuly_identity::age::AgeBand>,
-}
 
 /// `identity.user.deleted`.
 #[derive(Debug, Clone, Deserialize)]

@@ -106,8 +106,8 @@ message Activity {
   string path = 9;
   // Optional preview image.
   string image_url = 10;
-  // Where it happened; unset when the entry has no location.
-  tokuly.common.v1.LatLng location = 11;
+  reserved 11;
+  reserved "location";
   // Extra structured data from the producing domain as a JSON document;
   // empty when there is none.
   string data_json = 12;
@@ -115,6 +115,8 @@ message Activity {
   // Only set in the caller's own log: the caller hid this kind, so nobody
   // else sees the entry whatever its audience.
   bool hidden_from_others = 14;
+  // Where it happened, as far as the caller may know right now.
+  tokuly.common.v1.Where where = 15;
 }
 
 // What a feed card is about, so clients can pick a layout and a link target
@@ -243,6 +245,62 @@ message SetActivityKindVisibilityRequest {
 message SetActivityKindVisibilityResponse {
   // The preferences after the change.
   repeated ActivityKindPreference kinds = 1;
+}
+
+// ───────────────────────────── The map ─────────────────────────────
+
+// What happened where: the layer of things on the map.
+service HappeningService {
+  // What the caller and their friends did somewhere in a time span, newest
+  // first (by `Activity.where.at`). Each item is an activity entry whose
+  // `where` the caller may have right now: a friend's position only while
+  // the caller sees that friend's precise, live position, a place they named
+  // whenever the caller may see the thing. What is left out is not
+  // mentioned. At most the 2000 newest candidates are looked at per page; a
+  // listing that gets that far ends there (narrow the span or the viewport
+  // to see more).
+  // Moments are not included: tokuly.moments.v1 has them, with their lock.
+  // New items arrive as FeedEvent.happened.
+  // Errors: INVALID_BOUNDS, INVALID_RANGE (longer than 31 days, or empty),
+  // USER_NOT_FOUND (`user_id` is neither the caller nor a friend).
+  rpc ListHappenings(ListHappeningsRequest) returns (ListHappeningsResponse);
+}
+
+message Happening {
+  // `where` is always set; `kind`, `subject` and `path` say which card it is.
+  Activity activity = 1;
+  // For a trip's recap (`geo.trip`): what its traveller posted on the way,
+  // oldest first, at most 20.
+  repeated Activity along = 2;
+}
+
+message ListHappeningsRequest {
+  // The viewport; unset = everywhere. West of the south-west corner may be
+  // east of the north-east one (across the antimeridian). A route counts
+  // when its extent touches the viewport.
+  tokuly.common.v1.BoundingBox bounds = 1;
+  // Unset = the last 48 hours; the span is at most 31 days.
+  google.protobuf.Timestamp from = 2;
+  // Unset = now.
+  google.protobuf.Timestamp to = 3;
+  // Only this friend's (or the caller's own); empty = everyone's.
+  string user_id = 4;
+  // At most 100 per page.
+  tokuly.common.v1.PageRequest page = 5;
+}
+
+message ListHappeningsResponse {
+  repeated Happening happenings = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+// Realtime events of this domain (inside tokuly.realtime.v1.Event).
+message FeedEvent {
+  oneof event {
+    // Something happened that ListHappenings would now return to the
+    // receiver. Whoever may not have the `where` gets no event.
+    Happening happened = 1;
+  }
 }
 
 // ───────────────────────────── Map stories ─────────────────────────────

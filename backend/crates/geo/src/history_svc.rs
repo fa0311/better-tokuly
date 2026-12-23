@@ -646,12 +646,18 @@ impl HistoryService for Geo {
                     .bind(to)
                     .execute(&mut *tx)
                     .await?;
-                sqlx::query("DELETE FROM geo_trips WHERE user_id = $1 AND status <> 1 AND started_at < $3 AND COALESCE(ended_at, started_at) >= $2")
-                    .bind(user_id)
-                    .bind(from)
-                    .bind(to)
-                    .execute(&mut *tx)
-                    .await?;
+                let trips: Vec<Uuid> = sqlx::query_scalar(
+                    "SELECT id FROM geo_trips WHERE user_id = $1 AND status <> 1 AND started_at < $3 AND COALESCE(ended_at, started_at) >= $2",
+                )
+                .bind(user_id)
+                .bind(from)
+                .bind(to)
+                .fetch_all(&mut *tx)
+                .await?;
+                self.forget_recaps(&mut tx, &trips).await?;
+                sqlx::query("DELETE FROM geo_trips WHERE id = ANY($1)").bind(&trips).execute(&mut *tx).await?;
+                // What was posted then stays, without where.
+                self.forget_positions(&mut tx, user_id, from, to).await?;
                 sqlx::query("DELETE FROM geo_activity_hours WHERE user_id = $1 AND hour >= date_trunc('hour', $2::timestamptz) AND hour < $3")
                     .bind(user_id)
                     .bind(from)
@@ -686,6 +692,7 @@ impl HistoryService for Geo {
                 }
                 state.odometer.take();
                 state.odometer.disconnect();
+                state.trail = None;
                 if include_footprints {
                     state.recent_cells.clear();
                 }

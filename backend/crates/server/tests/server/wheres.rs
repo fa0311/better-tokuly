@@ -1,0 +1,300 @@
+//! Every kind of thing that says where it happened, posted through its own
+//! domain's API: the friend who sees the author's precise, live position
+//! finds it on the map, the one who does not finds nothing, and no domain
+//! keeps or tells the position itself (`tokuly_core::wheres`).
+use chrono::{Duration, Utc};
+use serde_json::{Value, json};
+use tokuly_ask::{Ask, AskConfig};
+use tokuly_community::{Community, CommunityConfig};
+use tokuly_feed::{Feed, FeedConfig};
+use tokuly_geo::{Geo, GeoConfig};
+use tokuly_live::{Live, LiveConfig};
+use tokuly_media::{
+    Media, MediaConfig,
+    testing::{ready_image, ready_video},
+};
+use tokuly_notes::{Notes, NotesConfig};
+use tokuly_plans::{Plans, PlansConfig};
+use tokuly_proto::media::AssetPurpose;
+use tokuly_shorts::{Shorts, ShortsConfig};
+use tokuly_social::{Social, SocialConfig};
+use tokuly_testkit::{TestApp, TestUser};
+use tokuly_video::{Video, VideoConfig};
+use tokuly_wallet::{Wallet, WalletConfig};
+use uuid::Uuid;
+
+const MIGRATIONS: &[&str] = &[
+    "0001", "0100", "0200", "0300", "0400", "0500", "0700", "0800", "0900", "1000", "1300", "1400", "1700", "1800",
+    "2000", "2300",
+];
+/// Where the author is: in the middle of nowhere.
+const SPOT: (f64, f64) = (-41.234567, -120.345678);
+const VENUE: (f64, f64) = (-40.5, -121.5);
+
+struct World {
+    app: TestApp,
+    feed: Feed,
+    live: Live,
+    ask: Ask,
+    plans: Plans,
+    author: TestUser,
+    /// Sees the author's precise position.
+    near: TestUser,
+    /// The author is frozen for them.
+    far: TestUser,
+}
+
+impl World {
+    async fn start() -> Self {
+        let mut domains = None;
+        let app = TestApp::start(MIGRATIONS, |core, identity, mut router| {
+            let (c, i) = (|| core.clone(), || identity.clone());
+            let media = Media::new(c(), MediaConfig::default()).expect("media");
+            let social = Social::new(c(), i(), SocialConfig::default()).expect("social");
+            let geo = Geo::new(c(), i(), GeoConfig::default(), &social).expect("geo");
+            let wallet = Wallet::new(c(), i(), WalletConfig::default()).expect("wallet");
+            let feed = Feed::new(c(), i(), geo.clone(), FeedConfig::default()).expect("feed");
+            let notes = Notes::new(c(), i(), NotesConfig::default()).expect("notes");
+            let video = Video::new(c(), i(), VideoConfig::default()).expect("video");
+            let shorts = Shorts::new(c(), i(), ShortsConfig::default(), media.ffmpeg()).expect("shorts");
+            let live = Live::new(c(), i(), LiveConfig::default(), wallet, media.ffmpeg()).expect("live");
+            let ask = Ask::new(c(), i(), AskConfig::default()).expect("ask");
+            let plans = Plans::new(c(), i(), PlansConfig::default()).expect("plans");
+            let community = Community::new(c(), i(), CommunityConfig::default()).expect("community");
+            router = geo.register(social.register(identity.register(router)));
+            router = notes.register(feed.register(router));
+            router = shorts.register(video.register(router));
+            router = ask.register(live.register(router));
+            router = community.register(plans.register(router));
+            domains = Some((feed, live, ask, plans));
+            router
+        })
+        .await;
+        let (feed, live, ask, plans) = domains.expect("register ran");
+        let (author, near, far) = (app.user("author").await, app.user("near").await, app.user("far").await);
+        let world = Self { app, feed, live, ask, plans, author, near, far };
+        for friend in [&world.near, &world.far] {
+            for (from, to) in [(&world.author, friend), (friend, &world.author)] {
+                world.call(from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
+            }
+        }
+        let rules = world.call(&world.author, "notes.v1.NoteService/GetNoteRules", json!({})).await;
+        world
+            .call(&world.author, "notes.v1.NoteService/AgreeToNoteRules", json!({ "version": rules["version"] }))
+            .await;
+        let sample = json!({
+            "position": { "lat": SPOT.0, "lng": SPOT.1 },
+            "accuracyMeters": 8.0,
+            "recordedAt": Utc::now().to_rfc3339(),
+        });
+        world.call(&world.author, "geo.v1.LocationService/ReportLocations", json!({ "samples": [sample] })).await;
+        let freeze = json!({ "userIds": [world.far.id], "mode": "GHOST_MODE_FROZEN" });
+        world.call(&world.author, "geo.v1.LocationService/SetGhostMode", freeze).await;
+        world
+    }
+
+    async fn call(&self, user: &TestUser, path: &str, request: Value) -> Value {
+        self.app
+            .call(&format!("tokuly.{path}"), Some(user), &request)
+            .await
+            .unwrap_or_else(|error| panic!("{path}: {error}"))
+    }
+
+    async fn post(&self, path: &str, request: Value) -> Value {
+        self.call(&self.author, path, request).await
+    }
+
+    /// Hands the activity log what `user` did, and gives the subjects on
+    /// `viewer`'s map with where they are.
+    async fn map_of(&self, viewer: &TestUser) -> Vec<(String, Value)> {
+        for event in self.app.events_by("activity.recorded", self.author.id).await {
+            self.feed.handle_event(event).await.expect("the activity log takes an entry");
+        }
+        let listed = self.call(viewer, "feed.v1.HappeningService/ListHappenings", json!({})).await;
+        let happenings = listed["happenings"].as_array().cloned().unwrap_or_default();
+        happenings
+            .into_iter()
+            .map(|item| {
+                let activity = &item["activity"];
+                (activity["subject"]["id"].as_str().unwrap_or_default().to_owned(), activity["where"].clone())
+            })
+            .collect()
+    }
+
+    /// `subject` was just posted from where the author is.
+    async fn check_position(&self, what: &str, subject: &str) {
+        let near = self.map_of(&self.near).await;
+        let (_, place) = near.iter().find(|(id, _)| id == subject).unwrap_or_else(|| panic!("{what}: not on the map"));
+        assert_eq!(place["source"], "WHERE_SOURCE_OWN_POSITION", "{what}");
+        assert_eq!((place["point"]["lat"].as_f64(), place["point"]["lng"].as_f64()), (Some(SPOT.0), Some(SPOT.1)));
+        assert!(self.map_of(&self.far).await.is_empty(), "{what}: shown to a friend who does not see the author");
+    }
+
+    /// `subject` was posted without a position.
+    async fn check_nowhere(&self, what: &str, subject: &str) {
+        assert!(self.map_of(&self.author).await.iter().all(|(id, _)| id != subject), "{what}: recorded unasked");
+    }
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().unwrap_or_else(|| panic!("an ID in {value}")).to_owned()
+}
+
+/// Uploads of the author.
+async fn image(world: &World, purpose: AssetPurpose) -> Uuid {
+    ready_image(&world.app.core, world.author.id, purpose).await.expect("image").id
+}
+
+async fn video(world: &World, purpose: AssetPurpose) -> Uuid {
+    ready_video(&world.app.core, world.author.id, purpose).await.expect("video").id
+}
+
+#[tokio::test]
+async fn every_kind_is_on_the_map_of_those_who_see_its_author() {
+    let world = World::start().await;
+    let world = &world;
+    world.post("ask.v1.QuestionBoxService/UpdateSettings", json!({ "boxOpen": true })).await;
+    for on_map in [false, true] {
+        let mut posted: Vec<(&str, String)> = Vec::new();
+
+        let note = world.post("notes.v1.NoteService/CreateNote", json!({ "text": "いい天気", "onMap": on_map })).await;
+        posted.push(("note", text(&note["note"]["id"])));
+
+        let draft = json!({ "content": { "text": "下書き" } });
+        let draft = world.post("notes.v1.NoteDraftService/SaveDraft", draft).await;
+        let publish = json!({ "draftId": draft["draft"]["id"], "onMap": on_map });
+        let note = world.post("notes.v1.NoteDraftService/PublishDraft", publish).await;
+        posted.push(("draft", text(&note["note"]["id"])));
+
+        let items = json!([{ "assetId": image(world, AssetPurpose::ASSET_PURPOSE_STORY).await }]);
+        let story = json!({ "items": items, "audience": "STORY_AUDIENCE_FRIENDS", "onMap": on_map });
+        let story = world.post("notes.v1.StoryService/CreateStory", story).await;
+        posted.push(("story", text(&story["story"]["id"])));
+
+        let channel = format!("ch_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
+        let channel =
+            world.post("video.v1.ChannelService/CreateChannel", json!({ "handle": channel, "name": "散歩" })).await;
+        let channel_id = &channel["channel"]["summary"]["id"];
+
+        let short = json!({
+            "channelId": channel_id,
+            "assetId": video(world, AssetPurpose::ASSET_PURPOSE_SHORT).await,
+            "visibility": "VISIBILITY_FRIENDS",
+            "onMap": on_map,
+        });
+        let short = world.post("shorts.v1.ShortService/CreateShort", short).await;
+        posted.push(("short", text(&short["short"]["id"])));
+
+        // Where it was published from: said when uploading, or when publishing.
+        for (said_at_upload, what) in [(on_map, "video, said when uploading"), (false, "video, said when publishing")] {
+            let created = json!({
+                "channelId": channel_id,
+                "assetId": video(world, AssetPurpose::ASSET_PURPOSE_VIDEO).await,
+                "title": "散歩道",
+                "visibility": "VISIBILITY_FRIENDS",
+                "onMap": said_at_upload,
+            });
+            let created = world.post("video.v1.VideoService/CreateVideo", created).await;
+            let video_id = text(&created["video"]["summary"]["id"]);
+            world.check_nowhere("a video nobody can see yet", &video_id).await;
+            let publish = json!({ "videoId": video_id, "onMap": on_map && !said_at_upload });
+            world.post("video.v1.VideoService/PublishVideo", publish).await;
+            posted.push((what, video_id));
+        }
+
+        let stream =
+            json!({ "channelId": channel_id, "title": "配信", "visibility": "VISIBILITY_FRIENDS", "onMap": on_map });
+        let stream = world.post("live.v1.LiveStreamService/CreateStream", stream).await;
+        let stream_id = text(&stream["stream"]["summary"]["id"]);
+        world.check_nowhere("a stream that is not on air", &stream_id).await;
+        world.live.go_live(stream_id.parse().unwrap()).await.unwrap().expect("on air");
+        posted.push(("stream", stream_id));
+
+        let question = json!({ "user": world.author.id, "text": "好きな食べ物は？", "signed": true });
+        let question = world.call(&world.near, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+        let question_id = text(&question["question"]["id"]);
+        for event in world.app.events("ask.question.stored").await {
+            if event.data["id"] != question_id.as_str() {
+                continue;
+            }
+            world.ask.handle_event(event).await.expect("the question arrives");
+        }
+        let answer = json!({ "questionId": question_id, "text": "カレー", "audience": "ANSWER_AUDIENCE_FRIENDS", "onMap": on_map });
+        world.post("ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+        posted.push(("answer", question_id));
+
+        for (what, subject) in &posted {
+            if on_map {
+                world.check_position(what, subject).await;
+            } else {
+                world.check_nowhere(what, subject).await;
+            }
+        }
+    }
+
+    // Neither an event nor a table of another domain has the position.
+    for event in world.app.events_by("", world.author.id).await {
+        let data = event.data.to_string();
+        assert!(!data.contains("41.234") && !data.contains("120.345"), "{}: {data}", event.topic);
+    }
+}
+
+#[tokio::test]
+async fn a_venue_somebody_named_is_no_position_of_theirs() {
+    let world = World::start().await;
+    let world = &world;
+    let venue = json!({ "name": "公園", "location": { "lat": VENUE.0, "lng": VENUE.1 } });
+    let named = |place: &Value| {
+        assert_eq!(place["source"], "WHERE_SOURCE_NAMED_PLACE");
+        assert_eq!(place["placeName"], "公園");
+        assert_eq!(place["point"]["lat"].as_f64(), Some(VENUE.0));
+    };
+    // A note's place tag wins over where its author is, and reaches the
+    // friends the note reaches.
+    let note = json!({ "text": "ここ", "place": venue, "visibility": "VISIBILITY_FRIENDS", "onMap": true });
+    world.post("notes.v1.NoteService/CreateNote", note).await;
+    for viewer in [&world.near, &world.far] {
+        let map = world.map_of(viewer).await;
+        assert_eq!(map.len(), 1);
+        named(&map[0].1);
+    }
+
+    // Plans and events are in one's own log only.
+    let starts = Utc::now() + Duration::minutes(30);
+    let plan = json!({
+        "title": "ピクニック",
+        "time": { "startAt": starts.to_rfc3339(), "timeZone": "Asia/Tokyo" },
+        "place": venue,
+        "inviteeIds": [world.near.id],
+    });
+    let plan = world.post("plans.v1.PlanService/CreatePlan", plan).await;
+    let plan_id = text(&plan["plan"]["id"]);
+    named(&world.map_of(&world.author).await.iter().find(|(id, _)| *id == plan_id).expect("the plan").1);
+    sqlx::query("UPDATE plans SET attended_due_at = now() - interval '1 second' WHERE id = $1::uuid")
+        .bind(&plan_id)
+        .execute(&world.app.core.db)
+        .await
+        .unwrap();
+    assert!(world.plans.run_due_work().await.unwrap().plans_attended >= 1);
+    let both = world.map_of(&world.author).await;
+    assert_eq!(both.iter().filter(|(id, _)| *id == plan_id).count(), 2, "planned, and been to");
+
+    let handle = format!("c_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
+    let community = json!({ "name": "散歩部", "handle": handle, "category": "COMMUNITY_CATEGORY_CLUB", "visibility": "COMMUNITY_VISIBILITY_PUBLIC" });
+    let community = world.post("community.v1.CommunityService/CreateCommunity", community).await;
+    let event = json!({
+        "communityId": community["community"]["id"],
+        "title": "朝の散歩",
+        "startsAt": starts.to_rfc3339(),
+        "place": venue,
+    });
+    let event = world.post("community.v1.CommunityEventService/CreateEvent", event).await;
+    let event_id = text(&event["event"]["id"]);
+    let going = json!({ "eventId": event_id, "answer": "RSVP_ANSWER_GOING" });
+    world.post("community.v1.CommunityEventService/Rsvp", going).await;
+    let code = world.post("community.v1.CommunityEventService/GetCheckInCode", json!({ "eventId": event_id })).await;
+    let check_in = json!({ "eventId": event_id, "code": code["code"] });
+    world.post("community.v1.CommunityEventService/CheckIn", check_in).await;
+    named(&world.map_of(&world.author).await.iter().find(|(id, _)| *id == event_id).expect("the event").1);
+    assert_eq!(world.map_of(&world.near).await.len(), 1, "nobody else's map has them");
+}

@@ -218,11 +218,24 @@ impl Geo {
             "DELETE FROM geo_live_shares WHERE ended_at < now() - interval '7 days'",
             "DELETE FROM geo_gatherings WHERE ended_at < now() - interval '365 days'",
             "DELETE FROM geo_sos WHERE resolved_at < now() - interval '365 days'",
-            "DELETE FROM geo_trips WHERE status <> 1 AND ended_at < now() - interval '365 days'",
         ] {
             sqlx::query(statement).execute(&self.core.db).await?;
         }
-        Ok(())
+        // A trip's recap is not kept longer than the trip.
+        loop {
+            let mut tx = self.core.db.begin().await?;
+            let trips: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM geo_trips WHERE status <> 1 AND ended_at < now() - interval '365 days' LIMIT 500",
+            )
+            .fetch_all(&mut *tx)
+            .await?;
+            self.forget_recaps(&mut tx, &trips).await?;
+            sqlx::query("DELETE FROM geo_trips WHERE id = ANY($1)").bind(&trips).execute(&mut *tx).await?;
+            tx.commit().await?;
+            if trips.len() < 500 {
+                return Ok(());
+            }
+        }
     }
 
     /// Consumes location samples forwarded by the realtime gateway until

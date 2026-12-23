@@ -1,6 +1,5 @@
 //! Posting: the day, lateness, one per day, validation, two posts at once.
 use tokuly_proto::{
-    common::LatLng,
     media::AssetPurpose,
     moments::{DeleteMomentRequest, DeleteMomentResponse, MomentsEvent, moments_event::Event as Push},
 };
@@ -15,10 +14,12 @@ async fn a_moment_belongs_to_the_current_day_once() {
     assert_eq!(ctx.try_post(&a).await.unwrap_err().reason, "NO_PROMPT_YET");
 
     ctx.prompt(&region).await;
+    // (A friend sees them on the map: otherwise nothing is recorded.)
+    ctx.report(&a, 0).await;
     let moment = ctx.post(&a).await;
     assert_eq!(moment.late_seconds, 0, "posted in the window");
     assert_eq!((moment.retakes, moment.caption.as_str(), moment.mine, moment.locked), (2, "放課後🍦", true, false));
-    assert!(moment.location.is_set(), "the owner sees their own location");
+    assert!(moment.r#where.is_set(), "the owner sees their own location");
     assert!(!moment.back.url.is_empty() && !moment.front.url.is_empty());
     assert_eq!(ctx.app.events_by("moments.moment.posted", a.id).await.len(), 1);
     assert_eq!(ctx.holders(&moment.back.asset_id).await, 1, "the pictures are held");
@@ -71,9 +72,6 @@ async fn what_a_moment_is_made_of_is_checked() {
     let mut retakes = ctx.pair(a).await;
     retakes.retakes = 100;
     assert_eq!(post(retakes).await, "INVALID_RETAKES");
-    let mut nowhere = ctx.pair(a).await;
-    nowhere.location = Some(LatLng { lat: 120.0, lng: 0.0, ..Default::default() }).into();
-    assert_eq!(post(nowhere).await, "INVALID_LOCATION");
     let mut theirs = ctx.pair(a).await;
     theirs.back_asset_id = ctx.picture(&b, AssetPurpose::ASSET_PURPOSE_MOMENT).await;
     assert_eq!(post(theirs).await, "ASSET_NOT_FOUND");

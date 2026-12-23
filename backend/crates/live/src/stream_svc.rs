@@ -197,6 +197,7 @@ impl LiveStreamService for Live {
                 auto_start: req.auto_start,
                 gifts_enabled: req.gifts_enabled,
                 chat: req.chat.into_option(),
+                on_map: req.on_map,
             };
             core.cache.rate_limit(&format!("live-create:{user_id}"), 30, Duration::from_secs(3600)).await?;
             let row = streams::create(core, &channel, self.cfg.max_open_streams, edit).await?;
@@ -252,6 +253,7 @@ impl LiveStreamService for Live {
                 auto_start: req.auto_start,
                 gifts_enabled: req.gifts_enabled,
                 chat: None,
+                on_map: false,
             };
             // Every edit is pushed to the stream's viewers and widgets.
             core.cache.rate_limit(&format!("live-update:{user_id}"), 60, Duration::from_secs(60)).await?;

@@ -540,6 +540,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetActivityPreferences", Read, SignedIn),
         ("SetActivityKindVisibility", Write, SignedIn),
     ]),
+    ("tokuly.feed.v1.HappeningService", &[("ListHappenings", With(&["feed:read", "geo:read"]), SignedIn)]),
     ("tokuly.feed.v1.MapStoryService", &[
         ("ListMapStories", With(&["feed:read", "geo:read"]), SignedIn),
         ("GetMapStoryTray", With(&["feed:read", "geo:read"]), SignedIn),
@@ -634,6 +635,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListActiveTrips", Read, SignedIn),
         ("GetDirections", Read, SignedIn),
     ]),
+    ("tokuly.geo.v1.WhereService", &[("RemoveWhere", Write, SignedIn)]),
     ("tokuly.geo.v1.SafetyService", &[
         ("CreatePlaceAlert", Write, SignedIn),
         ("RespondPlaceAlert", Write, SignedIn),

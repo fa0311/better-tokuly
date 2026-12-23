@@ -30,7 +30,6 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
@@ -38,10 +37,10 @@ import { pickFromLibrary } from "#/features/media/pick";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
+import { useSettings } from "#/features/settings/data";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
-import { currentPosition } from "#/platform/location";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useMomentToday } from "./data";
 
@@ -119,7 +118,7 @@ function MomentComposer() {
   const [audienceOverride, setAudienceOverride] = useState<
     { promptKey: string; value: MomentAudienceChoice } | undefined
   >();
-  const [locationChoice, setLocationChoice] = useState<boolean | undefined>();
+  const [locationChoice, setLocationChoice] = useState(true);
   const [cameraFor, setCameraFor] = useState<Side | null>(null);
   const [savingCapture, setSavingCapture] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -130,7 +129,9 @@ function MomentComposer() {
   const controller = useRef<AbortController | null>(null);
   const posting = useRef(false);
   const draftId = useRef(randomUUID()).current;
-  const includeLocation = locationChoice ?? today.data?.settings?.shareLocation ?? false;
+  // The setting for everything posted; while it is off no place is recorded.
+  const placesOn = useSettings().data?.privacy?.sharePostsOnMap ?? false;
+  const includeLocation = placesOn && locationChoice;
   const savedAudience =
     today.data?.settings?.audience === moments.MomentAudience.CLOSE_FRIENDS
       ? "closeFriends"
@@ -157,19 +158,6 @@ function MomentComposer() {
     },
     [draftId],
   );
-
-  const changeLocation = async (value: boolean) => {
-    if (!value) {
-      setLocationChoice(false);
-      return;
-    }
-    // Refused, the moment goes on without a place; `askPermission` offers the settings.
-    if (!(await askPermission("location", { reason: t("camera.locationHint") }))) {
-      setLocationChoice(false);
-      return;
-    }
-    setLocationChoice(true);
-  };
 
   const capture = async (side: Side, file: LocalMedia, account = currentAccount()) => {
     if (!account) return;
@@ -267,29 +255,6 @@ function MomentComposer() {
       const frontAssetId = await upload("front", account, abort.signal);
       ensureActive(account);
 
-      let location: { lat: number; lng: number } | undefined;
-      if (includeLocation) {
-        const allowed = await askPermission("location", { reason: t("camera.locationHint") });
-        ensureActive(account);
-        if (allowed) {
-          let position: Awaited<ReturnType<typeof currentPosition>> = null;
-          try {
-            position = await currentPosition();
-          } catch {
-            // A location failure should not block a photo-only Moment.
-          }
-          ensureActive(account);
-          if (position) location = { lat: position.lat, lng: position.lng };
-          else {
-            setLocationChoice(false);
-            toast.error(t("camera.locationFailed"));
-          }
-        } else {
-          setLocationChoice(false);
-          toast.error(t("camera.locationFailed"));
-        }
-      }
-
       const latestPromptKey = promptKey(
         queryClient.getQueryData<moments.GetTodayResponse>(momentKeys.today)?.day,
       );
@@ -305,7 +270,7 @@ function MomentComposer() {
           backAssetId,
           frontAssetId,
           caption: cleanedCaption,
-          location,
+          onMap: includeLocation,
           retakes,
           audience:
             audience === "closeFriends"
@@ -317,6 +282,7 @@ function MomentComposer() {
       ensureActive(account);
       setPosted(true);
       forgetFiles(draftId);
+      if (includeLocation && !response.moment?.where) toast(t("camera.locationFailed"));
       if (response.moment) rememberPostedMoment(queryClient, response.moment);
       else void queryClient.invalidateQueries({ queryKey: momentKeys.all });
     } catch (error) {
@@ -488,10 +454,10 @@ function MomentComposer() {
 
         <SwitchRow
           label={t("camera.location")}
-          hint={t("camera.locationHint")}
+          hint={placesOn ? t("camera.locationHint") : t("camera.locationOff")}
           value={includeLocation}
-          disabled={busy}
-          onChange={(value) => void changeLocation(value)}
+          disabled={busy || !placesOn}
+          onChange={setLocationChoice}
         />
 
         {busy && (

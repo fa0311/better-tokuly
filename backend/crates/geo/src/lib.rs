@@ -36,7 +36,9 @@
 //! own public API is small: [`Geo::ingest`] (feed a sample directly),
 //! [`Geo::seed_regions`] (load the bundled boundaries; call at startup),
 //! [`Geo::handle_event`], the check of positions claimed in the social
-//! domain (`claims`, plugged into social by [`Geo::new`]), and the
+//! domain (`claims`, plugged into social by [`Geo::new`]), where things
+//! happened ([`wheres`], for every domain through
+//! [`tokuly_core::wheres`]), and the
 //! maintenance entry points
 //! ([`Geo::sweep`], [`Geo::enforce_retention`], [`Geo::flush_history`]).
 use std::{ops::Deref, sync::Arc, time::Duration};
@@ -79,6 +81,7 @@ mod trips;
 pub mod visibility;
 mod visits;
 mod weather;
+pub mod wheres;
 mod workers;
 
 pub use config::GeoConfig;
@@ -137,6 +140,7 @@ impl Geo {
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLACE, Arc::new(hooks::PlaceSubjects(geo.clone())));
         core.exporters.register(Arc::new(hooks::GeoExporter(geo.clone())));
         social.set_position_check(Arc::new(geo.clone()));
+        core.wheres.plug_in(Arc::new(geo.clone()));
         // The gazetteer takes a moment to load: do it before the first request needs it.
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn_blocking(|| {
@@ -151,7 +155,7 @@ impl Geo {
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::geo::{
             FootprintServiceExt, HistoryServiceExt, ImportServiceExt, LocationServiceExt, PlaceServiceExt,
-            SafetyServiceExt, TripServiceExt,
+            SafetyServiceExt, TripServiceExt, WhereServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = LocationServiceExt::register(me.clone(), router);
@@ -160,6 +164,7 @@ impl Geo {
         let router = FootprintServiceExt::register(me.clone(), router);
         let router = TripServiceExt::register(me.clone(), router);
         let router = ImportServiceExt::register(me.clone(), router);
+        let router = WhereServiceExt::register(me.clone(), router);
         SafetyServiceExt::register(me, router)
     }
 }

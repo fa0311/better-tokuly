@@ -8,3 +8,4 @@ mod frozen_migrations;
 mod jobs;
 mod outbox_relay;
 mod video_poster_migrations;
+mod wheres;

@@ -208,6 +208,7 @@ pub(crate) async fn emit_visibility_changed_in(
 /// `went_live` says that this change published the short. Returns the row
 /// as it is now.
 pub(crate) async fn after_change_in(
+    core: &Core,
     tx: &mut Tx<'_>,
     short_id: Uuid,
     went_live: bool,
@@ -241,7 +242,9 @@ pub(crate) async fn after_change_in(
                 .fetch_one(&mut **tx)
                 .await?;
         row.announced_at = Some(at);
-        outbound::activity(&mut **tx, &activity_entry(&row, channel, context)).await?;
+        // Where it was posted from, when the owner chose to say so.
+        let where_id = core.wheres.recorded(tx, row.owner_id, (SubjectType::SUBJECT_TYPE_SHORT as i32, row.id)).await?;
+        outbound::activity(&mut **tx, &activity_entry(&row, channel, context).happened_at(where_id)).await?;
     }
     if went_live || announce {
         core_events::emit(

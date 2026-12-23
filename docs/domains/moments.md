@@ -3,7 +3,7 @@
 Crate `tokuly-moments`, migrations `2500_moments.sql`,
 `2501_moments_bands.sql`, `2502_moments_sent_by.sql`, API `tokuly.moments.v1`
 (`MomentService`, `MomentReactionService`, `VlogService`, `MomentAdminService`,
-realtime `MomentsEvent`), and `2503_moments_vlogs.sql`. Depends on `identity`,
+realtime `MomentsEvent`), `2503_moments_vlogs.sql` and `2506_moments_where.sql`. Depends on `identity`,
 `social` and `stamp`. Pictures are uploads of `ASSET_PURPOSE_MOMENT` (the pair)
 and `ASSET_PURPOSE_REALMOJI` (selfie reactions); a vlog is an upload of
 `ASSET_PURPOSE_VLOG`.
@@ -16,8 +16,8 @@ nobody can prepare, and you see your friends only once you shared yours.
 - Once a day per region, at a time drawn at random inside the daytime window
   the region shares, every account there is told 「いまの瞬間を撮ろう!」; the
   time stays secret until then. A moment is the back and the front camera taken
-  at once, an optional one-line caption, the location if the poster keeps it
-  on, and how often it was retaken (counted by the app). Posted within a short
+  at once, an optional one-line caption, where it was taken if the poster keeps it
+  on (the server's own reading, [`Where`](geo.md#where-things-happened)), and how often it was retaken (counted by the app). Posted within a short
   window it is on time, later it shows how late (「3時間遅れ」).
 - **Not stories, not POV.** Stories ([notes](notes.md)) are posts at any time
   for 24 hours to whoever the owner picks; a POV request ([chat](chat.md)) is
@@ -79,20 +79,21 @@ On time is up to the announcement plus the window (and an upload grace);
 | the owner | every own moment, every day, in full, with the location |
 | a friend (or close friend, by the moment's audience) | the owner's moment of the owner's day; never across a block, never of a suspended or deleted account; without the region, which says roughly where the owner is |
 | … without a live moment of their own day | the same, **locked**: pictures as ThumbHash and colour only, no caption, location or reactions; a deleted own moment locks again, and so does a prompt on its way to the viewer |
-| … unlocked | everything; the location only while they see the owner's precise live position (`tokuly_core::geoindex::sees_precisely`, `seen_precisely` for a list: recorded recently as geo counts it and no ghost rule hides it from them), judged now |
+| … unlocked | everything; the location only while they see the owner's precise live position, which [geo](geo.md#where-things-happened) judges now (`core.wheres.of_subjects`) |
 | anyone else | nothing (`MOMENT_NOT_FOUND`, as for a moment that does not exist) |
 
 Reactions are listed without people on either side of a block with the viewer
 and without suspended or deleted accounts. Unlocked moments shown to someone
-other than the owner are recorded for reports. The location starts off for
-accounts that began as minors.
+other than the owner are recorded for reports. Whether the switch starts
+on is the one setting for everything posted
+(`PrivacySettings.share_posts_on_map`), off for minors.
 
 ## The 2-second vlog
 
 Setlog's hourly clip, in the same domain: it shares a moment's uploads,
 audiences, evidence and cleanup, not its rows. A vlog is a video of at most two
 seconds (the media pipeline refuses a longer upload of its purpose), an optional
-one-line comment, the location if the poster sends it, and its audience. There
+one-line comment, where it was taken as for a moment, and its audience. There
 is no prompt and nothing is locked: any number a day, each belonging to the
 owner's date and hour when it was posted, so several of one hour stack.
 
@@ -144,10 +145,6 @@ Consumed (durable consumer `moments`; every handler gives the same result for
 a duplicate; blocks, unfriendings and suspensions need none, since every read
 asks the social graph and the account's state):
 
-- `identity.user.created`, `identity.user.birthdate_given` — store the defaults
-  of the age group: location on for adults, off for minors (no `minor` reads as
-  a minor's); never once the person set it themselves. A moderator's correction
-  (`replaces`) to an adult's age turns nothing on.
 - `identity.user.deleted` — its moments with every reaction on them, its
   reactions on others', its selfie reaction library, its vlogs, settings and
   deliveries go at once; uploads released.

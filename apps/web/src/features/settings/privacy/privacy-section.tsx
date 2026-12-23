@@ -32,6 +32,7 @@ type SwitchField =
   | "shareOnlineStatus"
   | "sharePlaceLabels"
   | "shareNowPlaying"
+  | "sharePostsOnMap"
   | "recordHistory"
   | "shareViews";
 
@@ -154,6 +155,7 @@ export function PrivacySection() {
         {toggle("shareActivity")}
         {toggle("sharePlaceLabels")}
         {toggle("shareNowPlaying")}
+        {toggle("sharePostsOnMap")}
       </Group>
 
       <Group

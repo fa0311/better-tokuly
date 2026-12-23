@@ -8,6 +8,7 @@
 //! ```text
 //! activity.recorded ─▶ consumer ─▶ activities ─┬─▶ my log / profile list   (activity_svc.rs)
 //! identity.user.created ("joined")             ├─▶ friends' feed, cards    (cards.rs)
+//!                                              ├─▶ the map                 (happenings.rs)
 //!                                              ├─▶ map stories             (stories.rs)
 //!                                              ├─▶ home feed               (home_svc.rs)
 //!                                              └─▶ recaps                  (recap.rs)
@@ -24,8 +25,8 @@
 //! Layout:
 //! - [`activity`]: entry storage, ingestion, conversion to API messages;
 //!   [`kinds`]: kind names, labels and card types.
-//! - `activity_svc`, `stories`, `home_svc`, `recap`, `news::svc`,
-//!   `news::sources`: the six RPC services.
+//! - `activity_svc`, `happenings`, `stories`, `home_svc`, `recap`,
+//!   `news::svc`, `news::sources`: the seven RPC services.
 //! - [`maintenance`]: the event consumer, workers, retention, account
 //!   deletion and data export.
 //! - [`withdrawals`]: entries about content that was deleted, narrowed or
@@ -33,6 +34,7 @@
 use std::{ops::Deref, sync::Arc, time::Duration};
 
 use tokuly_core::prelude::*;
+use tokuly_geo::Geo;
 use tokuly_identity::Identity;
 use tokuly_proto::common::SubjectType;
 
@@ -41,6 +43,7 @@ mod activity_svc;
 mod cards;
 pub mod config;
 pub mod events;
+mod happenings;
 mod home_svc;
 pub mod kinds;
 pub mod maintenance;
@@ -61,6 +64,8 @@ use crate::news::tagging::TagDictionary;
 
 pub struct FeedInner {
     pub core: Core,
+    /// Where things happened, and who may know.
+    pub(crate) geo: Geo,
     pub cfg: FeedConfig,
     /// What the news fetcher may reach.
     pub(crate) news_policy: Policy,
@@ -93,7 +98,7 @@ impl Feed {
     /// `_identity` is unused: user summaries come from
     /// `tokuly_identity::summaries`, which only needs the database. The
     /// parameter keeps the constructor shape every domain shares.
-    pub fn new(core: Core, _identity: Identity, cfg: FeedConfig) -> anyhow::Result<Self> {
+    pub fn new(core: Core, _identity: Identity, geo: Geo, cfg: FeedConfig) -> anyhow::Result<Self> {
         cfg.validate(core.cfg.is_production())?;
         let news_policy = Policy { allow_loopback: cfg.news_allow_loopback };
         let news_http = news::fetch::guarded_client(news_policy, Duration::from_secs(cfg.news_fetch_timeout_seconds))?;
@@ -106,7 +111,7 @@ impl Feed {
             SubjectType::SUBJECT_TYPE_NEWS_ARTICLE,
             Arc::new(news::articles::NewsSubjects { core: core.clone() }),
         );
-        let feed = Self(Arc::new(FeedInner { core, cfg, news_policy, news_http, dictionary, news_ranker }));
+        let feed = Self(Arc::new(FeedInner { core, geo, cfg, news_policy, news_http, dictionary, news_ranker }));
         feed.register_jobs();
         Ok(feed)
     }
@@ -114,11 +119,12 @@ impl Feed {
     /// Registers this domain's RPC services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::feed::{
-            ActivityServiceExt, HomeFeedServiceExt, MapStoryServiceExt, NewsAdminServiceExt, NewsServiceExt,
-            RecapServiceExt,
+            ActivityServiceExt, HappeningServiceExt, HomeFeedServiceExt, MapStoryServiceExt, NewsAdminServiceExt,
+            NewsServiceExt, RecapServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = ActivityServiceExt::register(me.clone(), router);
+        let router = HappeningServiceExt::register(me.clone(), router);
         let router = MapStoryServiceExt::register(me.clone(), router);
         let router = HomeFeedServiceExt::register(me.clone(), router);
         let router = NewsServiceExt::register(me.clone(), router);

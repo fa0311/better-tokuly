@@ -356,6 +356,7 @@ impl QuestionBoxService for Ask {
                     request.image_asset_id,
                     request.stamp_id,
                     request.audience,
+                    request.on_map,
                 )
                 .await?;
             ok(AnswerQuestionResponse {

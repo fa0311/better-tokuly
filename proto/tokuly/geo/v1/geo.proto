@@ -727,7 +727,10 @@ service HistoryService {
   rpc ListNights(ListNightsRequest) returns (ListNightsResponse);
   // Errors: INVALID_RANGE.
   rpc GetStats(GetStatsRequest) returns (GetStatsResponse);
-  // Permanently deletes raw history, visits and footprints in a time range.
+  // Permanently deletes raw history, visits and footprints in a time range,
+  // the trips of that time with their recaps, and the position recorded on
+  // whatever the caller posted then (the things themselves stay, and so do
+  // the places the caller named on them).
   // An unset end is open: no `from` and no `to` deletes everything. Distance
   // totals are kept per hour, so the hours the range touches lose theirs.
   // Errors: INVALID_RANGE, RATE_LIMITED, HISTORY_UNAVAILABLE (the raw
@@ -1562,3 +1565,28 @@ message FootprintProgress {
   // Set when a region was entered for the first time.
   Region new_region = 3;
 }
+
+// ───────────────────────────── Where things happened ─────────────────────────────
+
+// Where the caller's own things happened (tokuly.common.v1.Where). It is
+// recorded by posting, while `PrivacySettings.share_posts_on_map` is on and
+// the request says `on_map`; it is read with the things
+// (tokuly.feed.v1.HappeningService, tokuly.moments.v1).
+service WhereService {
+  // Deletes where one of the caller's things happened; the thing stays. A
+  // trip's recap goes with its route. Succeeds when there is nothing (left)
+  // to remove.
+  // Errors: MISSING_TARGET.
+  rpc RemoveWhere(RemoveWhereRequest) returns (RemoveWhereResponse);
+}
+
+message RemoveWhereRequest {
+  oneof target {
+    // `Where.id`.
+    string where_id = 1;
+    // The note, story, short, video, stream, moment...; only its UUID.
+    tokuly.common.v1.SubjectRef subject = 2;
+  }
+}
+
+message RemoveWhereResponse {}

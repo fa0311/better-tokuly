@@ -191,7 +191,7 @@ impl DataExporter for MomentsExporter {
             "moments": section(
                 "SELECT jsonb_build_object('id', m.id, 'date', d.date, 'region', d.region, 'posted_at', m.posted_at,
                         'late_seconds', m.late_seconds, 'retakes', m.retakes, 'caption', m.caption,
-                        'lat', m.lat, 'lng', m.lng, 'audience', m.audience, 'back', m.back, 'front', m.front,
+                        'audience', m.audience, 'back', m.back, 'front', m.front,
                         'deleted_at', m.deleted_at)
                  FROM moments m JOIN moment_days d ON d.id = m.day_id
                  WHERE m.user_id = $1 ORDER BY m.posted_at"
@@ -207,12 +207,12 @@ impl DataExporter for MomentsExporter {
             ).await?,
             "vlogs": section(
                 "SELECT jsonb_build_object('id', id, 'date', date, 'hour', hour, 'posted_at', posted_at,
-                        'caption', caption, 'lat', lat, 'lng', lng, 'audience', audience, 'circle_id', circle_id,
+                        'caption', caption, 'audience', audience, 'circle_id', circle_id,
                         'asset_id', asset_id, 'deleted_at', deleted_at)
                  FROM moment_vlogs WHERE user_id = $1 ORDER BY posted_at"
             ).await?,
             "settings": section(
-                "SELECT jsonb_build_object('share_location', share_location, 'audience', audience, 'prompts', prompts)
+                "SELECT jsonb_build_object('audience', audience, 'prompts', prompts)
                  FROM moment_settings WHERE user_id = $1"
             ).await?,
         }))

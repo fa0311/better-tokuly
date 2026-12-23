@@ -18,17 +18,16 @@ import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { Page, Spinner } from "#/components/page";
-import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
+import { useSettings } from "#/features/settings/data";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { currentPosition } from "#/platform/location";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 
 type Audience = "friends" | "closeFriends" | "circle";
@@ -57,7 +56,10 @@ export function VlogCaptureScreen() {
   const [caption, setCaption] = useState("");
   const [audience, setAudience] = useState<Audience>("friends");
   const [circleId, setCircleId] = useState("");
-  const [withPlace, setWithPlace] = useState(false);
+  // The setting for everything posted; while it is off no place is recorded.
+  const placesOn = useSettings().data?.privacy?.sharePostsOnMap ?? false;
+  const [placeChoice, setPlaceChoice] = useState(true);
+  const withPlace = placesOn && placeChoice;
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const controller = useRef<AbortController | null>(null);
@@ -126,33 +128,11 @@ export function VlogCaptureScreen() {
             ).id;
       ensureActive(account);
 
-      let location: { lat: number; lng: number } | undefined;
-      if (withPlace) {
-        const allowed = await askPermission("location", {
-          reason: t("vlog.review.locationHint"),
-        });
-        ensureActive(account);
-        let position: Awaited<ReturnType<typeof currentPosition>> = null;
-        if (allowed) {
-          try {
-            position = await currentPosition();
-          } catch {
-            // A place that cannot be read does not hold the clip back.
-          }
-          ensureActive(account);
-        }
-        if (position) location = { lat: position.lat, lng: position.lng };
-        else {
-          setWithPlace(false);
-          toast(t("vlog.review.locationFailed"));
-        }
-      }
-
-      await account.api.service(moments.VlogService).postVlog(
+      const { vlog } = await account.api.service(moments.VlogService).postVlog(
         {
           assetId,
           caption: cleanVlogCaption(caption),
-          location,
+          onMap: withPlace,
           audience: AUDIENCES[audience],
           circleId: audience === "circle" ? circleId : "",
         },
@@ -162,6 +142,7 @@ export function VlogCaptureScreen() {
       posted.current = true;
       vlogsChanged(queryClient);
       toast.success(t("vlog.review.posted"));
+      if (withPlace && !vlog?.where) toast(t("vlog.review.locationFailed"));
       if (router.canGoBack()) router.back();
       else router.replace("/vlog");
     } catch (error) {
@@ -231,10 +212,10 @@ export function VlogCaptureScreen() {
             <SwitchRow
               testID="vlog-place"
               label={t("vlog.review.location")}
-              hint={t("vlog.review.locationHint")}
+              hint={placesOn ? t("vlog.review.locationHint") : t("camera.locationOff")}
               value={withPlace}
-              disabled={busy}
-              onChange={setWithPlace}
+              disabled={busy || !placesOn}
+              onChange={setPlaceChoice}
             />
             <Button testID="vlog-post" block loading={busy} onPress={() => void post()}>
               {busy

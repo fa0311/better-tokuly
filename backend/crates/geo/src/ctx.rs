@@ -37,6 +37,8 @@ pub struct Privacy {
     pub history_days: i32,
     /// identity `Audience` number: who may see the scratch map in full.
     pub footprints_audience: i32,
+    /// Things they post carry where they were ([`crate::wheres`]).
+    pub share_posts_on_map: bool,
 }
 
 impl Default for Privacy {
@@ -55,6 +57,7 @@ impl From<&tokuly_proto::identity::PrivacySettings> for Privacy {
             record_history: p.record_history,
             history_days: p.location_history_days,
             footprints_audience: p.footprints_visible_to.to_i32(),
+            share_posts_on_map: p.share_posts_on_map,
         }
     }
 }

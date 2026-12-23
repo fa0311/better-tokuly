@@ -2,7 +2,7 @@
 //! owner's days, deleting, moderation, erased accounts and the purge.
 use serde_json::json;
 use tokuly_proto::{
-    common::{LatLng, SubjectType},
+    common::SubjectType,
     media::AssetPurpose,
     moments::{
         DeleteVlogRequest, DeleteVlogResponse, GetVlogCalendarRequest, GetVlogCalendarResponse, ListMyVlogsRequest,
@@ -107,8 +107,6 @@ async fn what_a_vlog_is_made_of_is_checked() {
 
     assert_eq!(post(PostVlogRequest { caption: "あ".repeat(101), ..clip().await }).await, "INVALID_CAPTION");
     assert_eq!(post(PostVlogRequest { caption: "二\n行".into(), ..clip().await }).await, "INVALID_CAPTION");
-    let nowhere = Some(LatLng { lat: 120.0, lng: 0.0, ..Default::default() }).into();
-    assert_eq!(post(PostVlogRequest { location: nowhere, ..clip().await }).await, "INVALID_LOCATION");
     assert_eq!(post(PostVlogRequest { asset_id: ctx.clip(&b).await, ..Default::default() }).await, "ASSET_NOT_FOUND");
     let picture = ctx.picture(a, AssetPurpose::ASSET_PURPOSE_MOMENT).await;
     assert_eq!(post(PostVlogRequest { asset_id: picture, ..Default::default() }).await, "ASSET_WRONG_PURPOSE");
@@ -214,16 +212,17 @@ async fn the_audience_blocks_and_the_clock_decide_who_sees_a_vlog() {
 async fn the_location_is_the_owners_unless_the_viewer_sees_them_live() {
     let ctx = start().await;
     let users = ctx.circle_of(&["あや", "べに"]).await;
-    let (a, b) = (&users[0], &users[1]);
-    let request = PostVlogRequest {
-        asset_id: ctx.clip(a).await,
-        location: Some(LatLng { lat: 35.6595, lng: 139.7005, ..Default::default() }).into(),
-        ..Default::default()
-    };
-    let vlog = ctx.try_vlog(a, request).await.unwrap();
-    assert!(vlog.location.is_set(), "the owner sees where they took it");
+    let (ctx, a, b) = (&ctx, &users[0], &users[1]);
+    ctx.report(a, 0).await;
+    let request = |on_map| async move { PostVlogRequest { asset_id: ctx.clip(a).await, on_map, ..Default::default() } };
+    let without = ctx.try_vlog(a, request(false).await).await.unwrap();
+    assert!(!without.r#where.is_set(), "left off when posting");
+    let vlog = ctx.try_vlog(a, request(true).await).await.unwrap();
+    assert!(vlog.r#where.is_set(), "the owner sees where they took it");
+    assert!(ctx.get_vlog(b, &vlog.id).await.unwrap().r#where.is_set(), "a friend who sees them live does too");
+    ctx.freeze(a, &[b]).await;
     assert!(
-        !ctx.get_vlog(b, &vlog.id).await.unwrap().location.is_set(),
+        !ctx.get_vlog(b, &vlog.id).await.unwrap().r#where.is_set(),
         "a friend who does not see them live gets none"
     );
 }

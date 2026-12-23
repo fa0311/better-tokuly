@@ -32,7 +32,7 @@
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use h3o::Resolution;
-use tokuly_core::prelude::*;
+use tokuly_core::{geoindex::LIVE_WINDOW, prelude::*};
 use tokuly_proto::geo::{Activity, FriendLocation, GhostMode, PlaceLabel};
 
 use crate::{
@@ -408,6 +408,22 @@ pub fn sees_precisely(ctx: &OwnerCtx, viewer: Uuid, now: DateTime<Utc>) -> bool 
     ctx.active && matches!(sight(ctx, viewer, now), Sight::Precise { .. })
 }
 
+/// Whether the pin says where its owner is now: they share it, and it is no
+/// older than the live window.
+pub fn is_live(pin: &Pin, now: DateTime<Utc>) -> bool {
+    pin.sharing && now.timestamp_millis() - pin.recorded_ms <= LIVE_WINDOW.num_milliseconds()
+}
+
+/// Whether `viewer` sees the subject's precise position live on their map
+/// this moment: the condition for being shown where the subject was when
+/// they posted something ([`crate::wheres`]). Stricter than
+/// [`sees_precisely`] by the pin's age: under FROZEN a person looks like one
+/// whose phone stopped reporting, so what is shown must not tell the two
+/// apart. Callers make sure the two are friends.
+pub fn sees_live(ctx: &OwnerCtx, pin: Option<&Pin>, viewer: Uuid, now: DateTime<Utc>) -> bool {
+    sees_precisely(ctx, viewer, now) && pin.is_some_and(|pin| is_live(pin, now))
+}
+
 /// The friends who see someone's true, live position at one moment: the
 /// only people who may be told anything derived from it.
 ///
@@ -466,6 +482,15 @@ impl Audience {
     /// something may be published to "friends" as a whole (an activity entry).
     pub fn is_all_friends(&self) -> bool {
         matches!(self, Self::Friends)
+    }
+
+    /// Reads the form [`Self::to_stored`] wrote.
+    pub fn from_stored(kind: i16, ids: &[Uuid]) -> Self {
+        match kind {
+            0 => Self::Friends,
+            1 => Self::FriendsExcept(ids.to_vec()),
+            _ => Self::Only(ids.to_vec()),
+        }
     }
 
     /// The stored form: a kind number and the IDs that go with it.

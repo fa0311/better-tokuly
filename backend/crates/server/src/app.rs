@@ -153,7 +153,7 @@ impl Domains {
         stamp.serve_cutout_with(media.clone());
         let notify = Notify::new(core.clone(), identity.clone(), cfg.notify)?;
         let admin = Admin::new(core.clone(), identity.clone(), cfg.admin)?;
-        let feed = Feed::new(core.clone(), identity.clone(), cfg.feed)?;
+        let feed = Feed::new(core.clone(), identity.clone(), geo.clone(), cfg.feed)?;
         let chat = Chat::new(core.clone(), identity.clone(), cfg.chat)?;
         let notes = Notes::new(core.clone(), identity.clone(), cfg.notes)?;
         let video = Video::new(core.clone(), identity.clone(), cfg.video)?;

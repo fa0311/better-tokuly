@@ -251,7 +251,8 @@ async fn notes_carry_media_a_stamp_a_place_and_a_content_warning() {
         assert!(tokuly_media::assets::is_attached(&ctx.app.core, id(image)).await.unwrap(), "a note holds its uploads");
     }
     let activity = &ctx.activities_of(alice.id, "note.posted").await[0];
-    assert_eq!(activity.data["location"], serde_json::json!([35.6595, 139.7005]));
+    // Where it was is the geo domain's, never in the event (the server's `wheres` tests read it).
+    assert!(!activity.data.to_string().contains("35.6595"), "{}", activity.data);
     assert!(activity.data["image_url"].is_null(), "sensitive pictures stay off feed cards");
 
     // One video, alone, from its first rendition on.

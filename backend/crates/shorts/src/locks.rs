@@ -60,7 +60,7 @@ impl Shorts {
                     .bind(context.locked)
                     .execute(&mut *tx)
                     .await?;
-                let after = listing::after_change_in(&mut tx, short_id, false, &context).await?;
+                let after = listing::after_change_in(core, &mut tx, short_id, false, &context).await?;
                 if after.is_published() && tokuly_video::access::is_open(after.visibility) {
                     let audience = after.audience(context.locked);
                     let visible_to = match audience {

@@ -110,7 +110,7 @@ impl MomentService for Moments {
             self.limit_reads(user_id).await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let after: Option<Cursor> = page.decode()?;
-            let mut rows = self.friend_moments(user_id, after, page.fetch(), false).await?;
+            let mut rows = self.friend_moments(user_id, after, page.fetch()).await?;
             let info = page.finish(&mut rows, |m| Cursor { posted_at: m.posted_at, id: m.id });
             let unlocked = self.unlocked(user_id).await?;
             ok(ListFriendMomentsResponse {
@@ -134,9 +134,8 @@ impl MomentService for Moments {
             if !self.unlocked(user_id).await? {
                 return ok(ListMapMomentsResponse::default());
             }
-            let rows = self.friend_moments(user_id, None, MAP_LIMIT, true).await?;
-            let moments =
-                self.render(user_id, true, &rows).await?.into_iter().filter(|m| m.location.is_set()).collect();
+            let rows = self.friend_moments(user_id, None, MAP_LIMIT).await?;
+            let moments = self.render(user_id, true, &rows).await?.into_iter().filter(|m| m.r#where.is_set()).collect();
             ok(ListMapMomentsResponse { moments, unlocked: true, ..Default::default() })
         })
         .await

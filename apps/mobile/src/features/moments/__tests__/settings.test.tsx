@@ -17,7 +17,6 @@ function service(onUpdate = () => {}) {
   const calls: unknown[] = [];
   let settings = {
     prompts: true,
-    shareLocation: false,
     audience: moments.MomentAudience.FRIENDS,
   };
   const object = {
@@ -63,10 +62,10 @@ describe("moment settings", () => {
     const calls = service(() => signIn("session-b"));
     await show();
 
-    fireEvent(await screen.findByTestId("moment-settings-location"), "valueChange", true);
+    fireEvent(await screen.findByTestId("moment-settings-prompts"), "valueChange", false);
 
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(screen.getByTestId("moment-settings-location").props.value).toBe(false);
+    expect(screen.getByTestId("moment-settings-prompts").props.value).toBe(true);
     expect(said).not.toHaveBeenCalled();
   });
 
@@ -76,7 +75,7 @@ describe("moment settings", () => {
       service: () => ({
         getMomentSettings: async () => {
           if (fail) throw new Error("offline");
-          return { settings: { prompts: true, shareLocation: true, audience: 1 } };
+          return { settings: { prompts: true, audience: 1 } };
         },
       }),
     } as never);

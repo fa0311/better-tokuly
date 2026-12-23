@@ -162,6 +162,7 @@ impl Live {
             Some(_) => None,
             None => streams::audience_members(core, known.owner_id, ContentAudience::Followers).await?,
         };
+        let spot = core.wheres.here(known.owner_id, now(), known.on_map).await?;
         let mut tx = core.db.begin().await?;
         let Some(scheduled) = streams::lock(&mut tx, stream_id).await? else { return Ok(None) };
         if !scheduled.is_upcoming() {
@@ -222,7 +223,11 @@ impl Live {
             if let Some(url) = stream.thumbnail_url() {
                 entry = entry.image(url);
             }
-            outbound::activity(&mut *tx, &entry).await?;
+            let where_id = core
+                .wheres
+                .record_ongoing(&mut tx, stream.owner_id, (streams::SUBJECT as i32, stream.id), spot)
+                .await?;
+            outbound::activity(&mut *tx, &entry.happened_at(where_id)).await?;
         }
         search::sync_stream(&mut tx, &stream, channel.as_ref()).await?;
         tx.commit().await?;
@@ -321,6 +326,8 @@ impl Live {
         let closed_polls = polls::close_open_in(tx, stream.id).await?;
         let ended = streams::lock(tx, stream_id).await?.ok_or_else(streams::not_found)?;
         core_events::emit(&mut **tx, STREAM_ENDED, Key::of("stream", ended.id), actor, &ended.event()).await?;
+        // On a trip, it happened along the way until here.
+        self.core.wheres.finish(tx, ended.owner_id, (streams::SUBJECT as i32, ended.id)).await?;
         // An ended stream is not searchable: this only removes its document.
         search::sync_stream(tx, &ended, None).await?;
         Ok(Some(Finished { stream: ended, closed_polls }))

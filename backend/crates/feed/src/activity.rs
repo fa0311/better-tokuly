@@ -15,8 +15,11 @@
 //!   the reader today, because of what it was made from: the entry quotes its
 //!   caption and cover, and its source closes or becomes age-restricted
 //!   without an event ([`Feed::learn_withheld`]);
-//! - the location of an entry everyone may see: only while its author may tag
-//!   a place publicly, from 18 ([`Context::location`]).
+//! - where it happened: the geo domain's answer for this reader at this
+//!   moment (`tokuly_geo::wheres`); a place named on an entry everyone may
+//!   see only while its author may tag one publicly, from 18;
+//! - an entry that itself says where its author was (`needs_where`: a trip's
+//!   recap): only while the reader may have that ([`push_place_known`]).
 //!
 //! Nothing is fanned out, so friendships, blocks and preferences that change
 //! later need no fix-up.
@@ -28,16 +31,19 @@ use tokuly_core::{
     events::Event,
     outbound::{ActivityAudience as EntryAudience, ActivityEntry, Localized},
     prelude::*,
+    wheres::Where,
 };
 use tokuly_identity::maintenance::UserCreated;
 use tokuly_proto::{
-    common::{LatLng, SubjectRef, SubjectType, UserSummary},
+    common::{SubjectRef, SubjectType, UserSummary},
     feed::{Activity, ActivityAudience},
 };
 use tokuly_social::reach;
 
 use crate::{
-    Feed, kinds,
+    Feed,
+    happenings::shown_on,
+    kinds,
     withdrawals::{self, Change},
 };
 
@@ -45,7 +51,7 @@ use crate::{
 macro_rules! activity_columns {
     () => {
         "a.id, a.user_id, a.kind, a.audience, a.subject_type, a.subject_id, a.with_user_ids, a.summary_ja, a.summary_en, \
-         a.path, a.image_url, a.lat, a.lng, a.data, a.occurred_at"
+         a.path, a.image_url, a.where_id, a.needs_where, a.data, a.occurred_at"
     };
 }
 pub(crate) use activity_columns;
@@ -103,8 +109,10 @@ pub struct ActivityRow {
     pub summary_en: String,
     pub path: String,
     pub image_url: Option<String>,
-    pub lat: Option<f64>,
-    pub lng: Option<f64>,
+    /// Where it happened (`tokuly_geo::wheres`); what a reader gets of it is
+    /// in [`Context::wheres`].
+    pub where_id: Option<Uuid>,
+    pub needs_where: bool,
     pub data: serde_json::Value,
     pub occurred_at: Time,
 }
@@ -117,12 +125,6 @@ impl ActivityRow {
 
     pub fn summary(&self) -> Localized {
         Localized::new(&self.summary_ja, &self.summary_en)
-    }
-
-    /// Where it happened, as stored; what a reader gets is
-    /// [`Context::location`].
-    pub fn location(&self) -> Option<LatLng> {
-        Some(LatLng { lat: self.lat?, lng: self.lng?, ..Default::default() })
     }
 
     /// Everyone the entry shows: the author and the people it names.
@@ -143,7 +145,8 @@ pub struct NewActivity {
     pub summary: Localized,
     pub path: String,
     pub image_url: Option<String>,
-    pub location: Option<(f64, f64)>,
+    pub where_id: Option<Uuid>,
+    pub needs_where: bool,
     pub data: serde_json::Value,
     pub occurred_at: Time,
 }
@@ -215,9 +218,6 @@ pub fn sanitize(entry: ActivityEntry, occurred_at: Time, now: Time) -> Option<Ne
         .filter(|id| *id != entry.user_id && !id.is_nil() && seen.insert(*id))
         .take(MAX_WITH_USERS)
         .collect();
-    let location = entry.location.filter(|(lat, lng)| {
-        lat.is_finite() && lng.is_finite() && (-90.0..=90.0).contains(lat) && (-180.0..=180.0).contains(lng)
-    });
     let data = if entry.data.is_null() || entry.data.to_string().len() <= MAX_DATA_BYTES {
         entry.data
     } else {
@@ -233,7 +233,8 @@ pub fn sanitize(entry: ActivityEntry, occurred_at: Time, now: Time) -> Option<Ne
         summary: Localized::new(ja, en),
         path: clean_path(&entry.path),
         image_url: entry.image_url.as_deref().and_then(clean_image_url),
-        location,
+        where_id: entry.where_id,
+        needs_where: entry.needs_where,
         data,
         // A clock that runs ahead must not pin an entry to the top of every list.
         occurred_at: occurred_at.min(now),
@@ -280,8 +281,11 @@ impl Feed {
     /// recorded in the same transaction, so a redelivery changes nothing and
     /// an entry its owner deleted does not come back.
     async fn ingest(&self, event: &Event, entry: ActivityEntry) -> AppResult<IngestOutcome> {
+        let where_id = entry.where_id;
         let Some(new) = sanitize(entry, event.occurred_at, now()) else {
             tracing::warn!(event = %event.id, topic = %event.topic, "dropping a malformed activity entry");
+            let mut conn = self.core.db.acquire().await?;
+            self.geo.forget_wheres(&mut conn, where_id.as_slice()).await?;
             return Ok(IngestOutcome::Dropped);
         };
         let mut tx = self.core.db.begin().await?;
@@ -297,6 +301,7 @@ impl Feed {
         let mut new = new;
         match withdrawals::remembered(&mut tx, new.subject, new.user_id).await? {
             Some(Change::Gone) => {
+                self.geo.forget_wheres(&mut tx, where_id.as_slice()).await?;
                 tx.commit().await?;
                 return Ok(IngestOutcome::Dropped);
             }
@@ -308,7 +313,7 @@ impl Feed {
         // tripping the foreign key (which would abort the transaction).
         let id: Option<Uuid> = sqlx::query_scalar(
             "INSERT INTO activities (user_id, kind, audience, subject_type, subject_id, with_user_ids, summary_ja, summary_en,
-                                     path, image_url, lat, lng, data, occurred_at)
+                                     path, image_url, where_id, needs_where, data, occurred_at)
              SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
              WHERE EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL)
              RETURNING id",
@@ -323,13 +328,23 @@ impl Feed {
         .bind(&new.summary.en)
         .bind(&new.path)
         .bind(&new.image_url)
-        .bind(new.location.map(|(lat, _)| lat))
-        .bind(new.location.map(|(_, lng)| lng))
+        .bind(new.where_id)
+        .bind(new.needs_where)
         .bind(&new.data)
         .bind(new.occurred_at)
         .fetch_optional(&mut *tx)
         .await?;
+        if id.is_none() {
+            self.geo.forget_wheres(&mut tx, where_id.as_slice()).await?;
+        }
         tx.commit().await?;
+        if let Some(id) = id
+            && where_id.is_some()
+            && let Err(error) = self.tell_happened(id).await
+        {
+            // The entry is stored; an open map finds it with its next read.
+            tracing::warn!(activity = %id, %error, "could not tell open maps what happened");
+        }
         Ok(id.map_or(IngestOutcome::Dropped, IngestOutcome::Stored))
     }
 }
@@ -386,26 +401,22 @@ pub(crate) fn push_kind_filter(query: &mut QueryBuilder<Postgres>, alias: &str, 
     }
 }
 
+/// Adds `AND <the entry aliased `alias` does not itself say where its author
+/// was, or the reader may know that>`. `recaps`: what
+/// `Geo::recaps_seen` answered for the reader.
+pub(crate) fn push_place_known(query: &mut QueryBuilder<Postgres>, alias: &str, recaps: &[Uuid]) {
+    query.push(format!(" AND (NOT {alias}.needs_where OR {alias}.where_id = ANY("));
+    query.push_bind(recaps.to_vec());
+    query.push("))");
+}
+
 /// What the entries of one response refer to.
 #[derive(Debug, Default)]
 pub(crate) struct Context {
     /// Everyone the entries show.
     pub people: HashMap<Uuid, UserSummary>,
-    /// Authors among them whose place everyone may see.
-    pub place_taggers: HashSet<Uuid>,
-}
-
-impl Context {
-    /// Where the entry happened, as the reader gets it: on an entry everyone
-    /// may see (a public note with a place tag) only while its author may tag
-    /// a place publicly (the reach policy, from 18); the author always sees
-    /// their own.
-    fn location(&self, row: &ActivityRow, reader: &Reader) -> Option<LatLng> {
-        let shown = row.audience != AUDIENCE_PUBLIC
-            || reader.viewer == Some(row.user_id)
-            || self.place_taggers.contains(&row.user_id);
-        row.location().filter(|_| shown)
-    }
+    /// Where they happened, as far as the reader may have it.
+    pub wheres: HashMap<Uuid, Where>,
 }
 
 impl Feed {
@@ -492,23 +503,35 @@ impl Feed {
         Ok(learned)
     }
 
-    /// What the rows refer to.
-    pub(crate) async fn context_of(&self, rows: &[&ActivityRow]) -> AppResult<Context> {
-        let mut ids: Vec<Uuid> = rows.iter().flat_map(|row| row.people()).collect();
+    /// Everyone the rows show.
+    pub(crate) async fn people_of(&self, rows: impl Iterator<Item = &ActivityRow>) -> AppResult<Context> {
+        let mut ids: Vec<Uuid> = rows.flat_map(|row| row.people()).collect();
         ids.sort_unstable();
         ids.dedup();
-        let mut located: Vec<Uuid> = rows
+        Ok(Context { people: tokuly_identity::summaries(&self.core, &ids).await?, ..Default::default() })
+    }
+
+    /// What the rows refer to, for this reader.
+    pub(crate) async fn context_of(&self, reader: &Reader, rows: &[&ActivityRow]) -> AppResult<Context> {
+        let mut context = self.people_of(rows.iter().copied()).await?;
+        let ids: Vec<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
+        let mut wheres = self.geo.seen_wheres(reader.viewer, &ids).await?;
+        let open: Vec<Uuid> = rows
             .iter()
-            .filter(|row| row.audience == AUDIENCE_PUBLIC && row.lat.is_some())
+            .filter(|row| row.audience == AUDIENCE_PUBLIC && row.where_id.is_some())
             .map(|row| row.user_id)
             .collect();
-        located.sort_unstable();
-        located.dedup();
-        let (people, place_taggers) = tokio::try_join!(
-            tokuly_identity::summaries(&self.core, &ids),
-            reach::public_place_taggers_among(&self.core, &located),
-        )?;
-        Ok(Context { people, place_taggers })
+        let taggers = reach::public_place_taggers_among(&self.core, &open).await?;
+        let viewer = reader.viewer.unwrap_or_default();
+        for row in rows {
+            if let Some(id) = row.where_id
+                && wheres.get(&id).is_some_and(|place| !shown_on(row, place, viewer, &taggers))
+            {
+                wheres.remove(&id);
+            }
+        }
+        context.wheres = wheres;
+        Ok(context)
     }
 
     /// Entries as API messages, in the reader's language. `own_hidden_kinds`
@@ -520,7 +543,7 @@ impl Feed {
         rows: &[ActivityRow],
         own_hidden_kinds: Option<&[String]>,
     ) -> AppResult<Vec<Activity>> {
-        let context = self.context_of(&rows.iter().collect::<Vec<_>>()).await?;
+        let context = self.context_of(reader, &rows.iter().collect::<Vec<_>>()).await?;
         Ok(rows.iter().map(|row| to_activity(row, reader, &context, own_hidden_kinds)).collect())
     }
 }
@@ -555,7 +578,7 @@ pub(crate) fn to_activity(
         summary: row.summary().pick(&reader.locale).to_owned(),
         path: row.path.clone(),
         image_url: row.image_url.clone().unwrap_or_default(),
-        location: context.location(row, reader).into(),
+        r#where: row.where_id.and_then(|id| context.wheres.get(&id)).map(Where::to_proto).into(),
         data_json: if row.data.is_null() { String::new() } else { row.data.to_string() },
         occurred_at: ts(row.occurred_at),
         hidden_from_others: own_hidden_kinds
@@ -596,12 +619,13 @@ mod tests {
     #[test]
     fn well_formed_entries_pass_through_unchanged() {
         let (subject, friend) = (Uuid::now_v7(), Uuid::now_v7());
+        let place = Uuid::now_v7();
         let original = entry("note.posted")
             .subject(SubjectType::SUBJECT_TYPE_NOTE, subject)
             .with([friend])
             .path("/notes/abc")
             .image("https://cdn.example/a.webp")
-            .at(35.6595, 139.7005)
+            .happened_at(Some(place))
             .data(serde_json::json!({ "likes": 3 }));
         let user_id = original.user_id;
         let stored = clean(original);
@@ -613,7 +637,7 @@ mod tests {
         assert_eq!((stored.summary.ja.as_str(), stored.summary.en.as_str()), ("ノートを投稿しました", "Posted a note"));
         assert_eq!(stored.path, "/notes/abc");
         assert_eq!(stored.image_url.as_deref(), Some("https://cdn.example/a.webp"));
-        assert_eq!(stored.location, Some((35.6595, 139.7005)));
+        assert_eq!(stored.where_id, Some(place));
         assert_eq!(stored.data, serde_json::json!({ "likes": 3 }));
     }
 
@@ -706,12 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn impossible_locations_subjects_and_oversized_data_are_discarded() {
-        for (lat, lng) in [(91.0, 0.0), (-91.0, 0.0), (0.0, 181.0), (f64::NAN, 0.0), (0.0, f64::INFINITY)] {
-            assert_eq!(clean(entry("geo.visit").at(lat, lng)).location, None, "{lat},{lng}");
-        }
-        assert_eq!(clean(entry("geo.visit").at(-90.0, 180.0)).location, Some((-90.0, 180.0)));
-
+    fn impossible_subjects_and_oversized_data_are_discarded() {
         let mut no_subject = entry("note.posted");
         no_subject.subject = Some((0, Uuid::now_v7()));
         assert_eq!(clean(no_subject).subject, None);
@@ -756,8 +775,8 @@ mod tests {
             summary_en: "Bumped".into(),
             path: "/u/x".into(),
             image_url: None,
-            lat: None,
-            lng: None,
+            where_id: None,
+            needs_where: false,
             data: serde_json::Value::Null,
             occurred_at: now(),
         }
@@ -778,18 +797,34 @@ mod tests {
         row.subject_type = Some(SubjectType::SUBJECT_TYPE_USER as i32);
         row.subject_id = Some(partner);
         row.with_user_ids = vec![partner];
-        row.lat = Some(35.0);
-        row.lng = Some(139.0);
+        let where_id = Uuid::now_v7();
+        row.where_id = Some(where_id);
         row.data = serde_json::json!({ "bump_id": "b1" });
         let people = HashMap::from([(row.user_id, summary(row.user_id, "alice")), (partner, summary(partner, "bob"))]);
+        // Without what the geo domain lets the reader have, there is no place.
         let context = Context { people, ..Default::default() };
+        assert!(!to_activity(&row, &reader("ja", vec![]), &context, None).r#where.is_set());
+        let place = Where {
+            id: where_id,
+            owner_id: row.user_id,
+            subject: None,
+            source: tokuly_core::wheres::Source::NamedPlace,
+            point: (35.0, 139.0),
+            place_id: None,
+            place_name: String::new(),
+            route: None,
+            trip_id: None,
+            recap: false,
+            at: now(),
+        };
+        let context = Context { wheres: HashMap::from([(where_id, place)]), ..context };
 
         let ja = to_activity(&row, &reader("ja", vec![]), &context, None);
         assert_eq!((ja.summary.as_str(), ja.kind_label.as_str()), ("バンプしました", "バンプ"));
         assert_eq!(ja.actor.as_option().unwrap().handle, "alice");
         assert_eq!(ja.with_users.len(), 1);
         assert_eq!(ja.subject.as_option().unwrap().id, partner.to_string());
-        assert_eq!(ja.location.as_option().unwrap().lat, 35.0);
+        assert_eq!(ja.r#where.as_option().unwrap().point.as_option().unwrap().lat, 35.0);
         assert_eq!(ja.data_json, r#"{"bump_id":"b1"}"#);
         assert_eq!(ja.audience, ActivityAudience::ACTIVITY_AUDIENCE_FRIENDS);
         assert!(!ja.hidden_from_others);

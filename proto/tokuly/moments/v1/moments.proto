@@ -53,14 +53,14 @@ service MomentService {
   // moments are unlocked.
   rpc GetToday(GetTodayRequest) returns (GetTodayResponse);
   // Posts the caller's moment of their current day: the back and front
-  // pictures (uploads of ASSET_PURPOSE_MOMENT, ready), an optional caption
-  // and location, and how many times the caller retook it.
+  // pictures (uploads of ASSET_PURPOSE_MOMENT, ready), an optional caption,
+  // whether to record where the caller is, and how many times the caller retook it.
   // Errors: NO_PROMPT_YET (no prompt has reached the caller yet), ALREADY_POSTED
   // (one moment per day, a deleted one included), ASSET_NOT_FOUND /
   // ASSET_WRONG_PURPOSE / ASSET_NOT_READY (the asset reasons of
   // `tokuly.media.v1`), SAME_PICTURE (front and back are one upload),
   // INVALID_CAPTION (more than 100 characters, or a line
-  // break), INVALID_LOCATION, INVALID_RETAKES (not 0–99), INVALID_AUDIENCE,
+  // break), INVALID_RETAKES (not 0–99), INVALID_AUDIENCE,
   // RATE_LIMITED.
   rpc PostMoment(PostMomentRequest) returns (PostMomentResponse);
   // Deletes one of the caller's moments. The day stays used: no second
@@ -152,12 +152,12 @@ service MomentAdminService {
 //   (tokuly.engagement.v1); a vlog is reported the same way.
 service VlogService {
   // Posts a vlog: a ready upload of ASSET_PURPOSE_VLOG (a video; the media
-  // pipeline refuses one longer than two seconds), an optional comment and
-  // location, and who sees it.
+  // pipeline refuses one longer than two seconds), an optional comment,
+  // whether to record where the caller is, and who sees it.
   // Errors: ASSET_NOT_FOUND / ASSET_WRONG_PURPOSE / ASSET_NOT_READY /
   // ASSET_FAILED (the asset reasons of `tokuly.media.v1`), ASSET_NOT_VIDEO,
   // ASSET_IN_USE (the upload is another vlog already), INVALID_CAPTION (more
-  // than 100 characters, or a line break), INVALID_LOCATION, INVALID_AUDIENCE
+  // than 100 characters, or a line break), INVALID_AUDIENCE
   // (unknown, or VLOG_AUDIENCE_CIRCLE without a circle), CIRCLE_NOT_FOUND
   // (not a circle of the caller), RATE_LIMITED.
   rpc PostVlog(PostVlogRequest) returns (PostVlogResponse);
@@ -228,9 +228,8 @@ message Moment {
   tokuly.common.v1.Image front = 8;
   // Empty when locked.
   string caption = 9;
-  // Where it was taken, only for viewers who see the owner's precise
-  // location right now (and never while locked).
-  tokuly.common.v1.LatLng location = 10;
+  reserved 10;
+  reserved "location";
   // The caller has not posted their own moment of their day yet.
   bool locked = 11;
   // Reactions the caller may see (0 while locked).
@@ -242,6 +241,9 @@ message Moment {
   bool mine = 15;
   // Only on the owner's own moments.
   MomentAudience audience = 16;
+  // Where it was taken, only for viewers who see the owner's precise
+  // location right now (and never while locked).
+  tokuly.common.v1.Where where = 17;
 }
 
 message MomentReaction {
@@ -260,9 +262,9 @@ message Realmoji {
 }
 
 message MomentSettings {
-  // Whether new moments carry the location by default (the camera's
-  // switch starts there). Off for accounts that started as minors.
-  bool share_location = 1;
+  // Now PrivacySettings.share_posts_on_map (tokuly.identity.v1).
+  reserved 1;
+  reserved "share_location";
   MomentAudience audience = 2;
   // Whether the daily prompt is sent to this account.
   bool prompts = 3;
@@ -287,11 +289,16 @@ message PostMomentRequest {
   string front_asset_id = 2;
   // ≤ 100 characters, one line.
   string caption = 3;
-  // Where it was taken; leave unset to post without.
-  tokuly.common.v1.LatLng location = 4;
+  reserved 4;
+  reserved "location";
   int32 retakes = 5;
   // Unset: the caller's settings.
   MomentAudience audience = 6;
+  // Record where the caller is (the server takes their phone's last
+  // position; see tokuly.common.v1.Where). The camera's switch, which starts
+  // where `PrivacySettings.share_posts_on_map` is; while that setting is off
+  // nothing is recorded either way.
+  bool on_map = 7;
 }
 
 message PostMomentResponse {
@@ -358,7 +365,8 @@ message GetMomentSettingsResponse {
 }
 
 message UpdateMomentSettingsRequest {
-  optional bool share_location = 1;
+  reserved 1;
+  reserved "share_location";
   MomentAudience audience = 2;
   optional bool prompts = 3;
 }
@@ -498,24 +506,31 @@ message Vlog {
   // clock when it was posted. Vlogs of one person, date and hour stack.
   string date = 6;
   int32 hour = 7;
-  // Where it was taken, if the viewer may see it (see the service).
-  tokuly.common.v1.LatLng location = 8;
+  reserved 8;
+  reserved "location";
   bool mine = 9;
   // Only on the caller's own.
   VlogAudience audience = 10;
   // With VLOG_AUDIENCE_CIRCLE, only on the caller's own.
   string circle_id = 11;
+  // Where it was taken, if the viewer may see it (see the service).
+  tokuly.common.v1.Where where = 12;
 }
 
 message PostVlogRequest {
   string asset_id = 1;
   string caption = 2;
-  // Where it was taken; leave unset to post without.
-  tokuly.common.v1.LatLng location = 3;
+  reserved 3;
+  reserved "location";
   // Unset: VLOG_AUDIENCE_FRIENDS.
   VlogAudience audience = 4;
   // With VLOG_AUDIENCE_CIRCLE: a circle of the caller.
   string circle_id = 5;
+  // Record where the caller is (the server takes their phone's last
+  // position; see tokuly.common.v1.Where). The camera's switch, which starts
+  // where `PrivacySettings.share_posts_on_map` is; while that setting is off
+  // nothing is recorded either way.
+  bool on_map = 6;
 }
 
 message PostVlogResponse {

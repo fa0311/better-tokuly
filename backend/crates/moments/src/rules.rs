@@ -115,16 +115,6 @@ pub fn retakes(count: i32) -> AppResult<i16> {
     Ok(count as i16)
 }
 
-pub fn location(lat: f64, lng: f64) -> AppResult<(f64, f64)> {
-    ensure!(
-        tokuly_core::geoindex::valid_coordinates(lat, lng),
-        invalid,
-        "INVALID_LOCATION",
-        "a valid location is required"
-    );
-    Ok((lat, lng))
-}
-
 /// The emoji a library entry can be kept for (all but ⚡).
 pub fn library_emoji(emoji: Option<RealmojiEmoji>) -> AppResult<RealmojiEmoji> {
     match emoji {
@@ -271,14 +261,11 @@ mod tests {
     }
 
     #[test]
-    fn retakes_and_locations_are_checked() {
+    fn retakes_are_checked() {
         assert_eq!(retakes(0).unwrap(), 0);
         assert_eq!(retakes(99).unwrap(), 99);
         assert_eq!(retakes(-1).unwrap_err().reason, "INVALID_RETAKES");
         assert_eq!(retakes(100).unwrap_err().reason, "INVALID_RETAKES");
-        assert!(location(35.68, 139.76).is_ok());
-        assert_eq!(location(f64::NAN, 0.0).unwrap_err().reason, "INVALID_LOCATION");
-        assert_eq!(location(91.0, 0.0).unwrap_err().reason, "INVALID_LOCATION");
     }
 
     #[test]

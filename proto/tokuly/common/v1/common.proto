@@ -51,6 +51,46 @@ message BoundingBox {
   LatLng north_east = 2;
 }
 
+// How a `Where` was obtained, which decides who gets it.
+enum WhereSource {
+  WHERE_SOURCE_UNSPECIFIED = 0;
+  // The person's own position at that time, taken by the server from what
+  // their phone last reported. Someone else gets it only while they see that
+  // person's precise, live position on the map.
+  WHERE_SOURCE_OWN_POSITION = 1;
+  // A place the person named (a venue, a place tag). It is not their
+  // position: whoever may see the thing gets it.
+  WHERE_SOURCE_NAMED_PLACE = 2;
+}
+
+// Where something happened: a point, or a route. Absent means only that the
+// caller gets none; there is no telling whether one was recorded.
+message Where {
+  // For WhereService.RemoveWhere.
+  string id = 1;
+  WhereSource source = 2;
+  // Always set. With a route, where it began.
+  LatLng point = 3;
+  // The place (tokuly.geo.v1.Place), when it is a known one.
+  string place_id = 4;
+  // Empty when there is none.
+  string place_name = 5;
+  // Set when it happened along a way (a trip's recap, a stream on the move).
+  WhereRoute route = 6;
+  // The trip it happened on, when the trip is shared with the caller.
+  string trip_id = 7;
+  // When the person was there.
+  google.protobuf.Timestamp at = 8;
+}
+
+// The way someone went, simplified: 2 to 200 points, in order. The points
+// left out lie within 20 meters of the line; on a long way, within more.
+message WhereRoute {
+  repeated LatLng points = 1;
+  google.protobuf.Timestamp started_at = 2;
+  google.protobuf.Timestamp ended_at = 3;
+}
+
 // A processed image with responsive variants.
 message Image {
   // Media asset ID (tokuly.media.v1). Empty for external images.

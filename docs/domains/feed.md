@@ -1,9 +1,10 @@
 # feed — ログ・マップストーリー・ニュース
 
-Crate `tokuly-feed`, migration `1300_feed.sql`, `1301_feed_news_training.sql`, `1302_feed_followers_index.sql`,
-API `tokuly.feed.v1` (`ActivityService`, `MapStoryService`, `HomeFeedService`,
-`NewsService`, `NewsAdminService`, `RecapService`; no realtime event).
-Depends on `identity`, `social` and `media` (the image proxy).
+Crate `tokuly-feed`, migration `1300_feed.sql`, `1301_feed_news_training.sql`, `1302_feed_followers_index.sql`, `1303_feed_wheres.sql`,
+API `tokuly.feed.v1` (`ActivityService`, `HappeningService`, `MapStoryService`, `HomeFeedService`,
+`NewsService`, `NewsAdminService`, `RecapService`; realtime
+`FeedEvent`). Depends on `identity`, `social`, `geo` (where things happened) and
+`media` (the image proxy).
 
 The activity log and everything read from it: a person's own log, the
 friends' feed, profile activity, map stories, the home feed and recaps; plus
@@ -28,11 +29,16 @@ read that decides **when it is read** what the reader may see.
 5. While the owner is under 16 or without a birthdate, the log on their profile is
    for friends only, `Public` entries included (`reach::public_posters_among`).
    Nothing is removed, so it opens again from 16.
-6. The location of an entry everyone may see (a public note with a place tag) is
-   shown to others only while its author is 18 or over
-   (`reach::public_place_taggers_among`); without it the entry is no map story.
-   Nothing is removed, so it shows again from 18.
-7. An entry about content **made from other content** (a short from a clip) is
+6. **Where** it happened is a row of the geo domain; the entry has its ID. Every
+   list asks `Geo::seen_wheres` with the reader, which applies
+   [ghost mode](geo.md#where-things-happened), and an entry shown without its
+   `where` does not say so. An entry that *is* a position (a trip's recap) is
+   shown only with it.
+7. A named place on an entry everyone may see (a public note with a place tag)
+   is shown to others only while its author is 18 or over
+   (`reach::public_place_taggers_among`). Nothing is removed, so it shows again
+   from 18.
+8. An entry about content **made from other content** (a short from a clip) is
    shown only to whom that content reaches now: its source can be closed,
    narrowed or age-restricted without an event about the content itself.
    `activity::Feed::learn_withheld` asks the domains once for the subjects in
@@ -42,7 +48,7 @@ read that decides **when it is read** what the reader may see.
    a page and joins no burst. The author keeps their own entries.
 
 A friendship that ends, a block or a changed preference therefore needs no
-clean-up. Apart from rule 7, what the *content* behind an entry became is not
+clean-up. Apart from rule 8, what the *content* behind an entry became is not
 known at read time, so the producing domains' events are followed (see [Events](#events)): entries
 about gone content are deleted, entries follow a changed audience or
 publication state and an expired story's entry becomes its owner's own
@@ -52,7 +58,15 @@ older change delivered after a newer one is ignored. The consumer is
 idempotent on the event ID, which also keeps an entry its owner deleted from
 coming back on a redelivery.
 
-- **Map stories** are recent entries of friends that carry a location,
+- **Happenings** (`HappeningService.ListHappenings`) are the map's read: what
+  the reader and their friends did in a viewport and a time span, newest first,
+  each an entry with the `where` this reader may have. Geo pages the candidates
+  of all friends in one query; the entries are read by `where_id`, in batches. A
+  page looks at a bounded number of candidates and the listing ends there, so a
+  gap never tells of hidden ones. `FeedEvent.happened` goes, when the entry is
+  stored, to the friends who pass the same rules at that moment. Moments are not
+  in it: they have a lock of their own ([moments](moments.md)).
+- **Map stories** are a reading of the same: recent happenings of friends,
   grouped per friend into reels with seen state. Viewing one is private:
   `MarkMapStorySeen` emits nothing and tells nobody.
 - **Home feed** mixes typed cards of friends' notes, stories, lives, videos
@@ -110,8 +124,8 @@ Record what happened with `outbound::activity`, in the transaction of the change
 
 The entry is stored as given, after sanitising: the kind must be dotted
 lowercase or the entry is dropped; summaries become single lines; `path` must
-be an in-app path; `image_url` http(s) or root-relative; impossible
-coordinates and oversized `data` are discarded. `occurred_at` is the event's
+be an in-app path; `image_url` http(s) or root-relative; oversized
+`data` is discarded. `occurred_at` is the event's
 time.
 
 | Field | Used for |
@@ -119,7 +133,7 @@ time.
 | `kind` | filters, labels, burst collapsing, card type |
 | `subject` | card type and link target; duplicate detection in the home feed; `admin.content.removed` |
 | `with_user_ids` | "with" avatars; block filtering; bump and new-friend statistics in recaps |
-| `location` | makes the entry a **map story** for its window; "areas" in recaps |
+| `where_id` (`Activity::happened_at`) | puts the entry on the map and in the map stories; "areas" in recaps |
 | `data.place_name` (or `data.name` on a place subject), `data.region_code`, `data.region_name` | place and region names in recaps |
 
 The card type (`ActivityCardType`) comes from the kind (`account.joined`,
@@ -148,6 +162,7 @@ Emitted:
 Consumed (durable consumer `feed`):
 
 - `activity.recorded` — stores the entry.
+- `geo.recap.deleted` — deletes the recap's entry.
 - `identity.user.created` — records `account.joined` (public, path
   `/u/<handle>`).
 - `identity.user.deleted` — deletes the user's entries, every entry naming or

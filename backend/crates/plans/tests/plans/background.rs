@@ -198,7 +198,8 @@ async fn attendance_is_announced_once_the_plan_is_over() {
         assert_eq!(logged[0].data["audience"], serde_json::json!("private"));
         assert_eq!(logged[0].data["with_user_ids"], serde_json::json!([other.id]));
         assert_eq!(logged[0].data["summary"]["ja"], serde_json::json!("「ボウリング」に参加したよ"));
-        assert_eq!(logged[0].data["location"], serde_json::json!([35.66, 139.7]));
+        // Where it was is the geo domain's, never in the event (the server's `wheres` tests read it).
+        assert!(!logged[0].data.to_string().contains("35.66"), "{}", logged[0].data);
     }
     assert!(ctx.app.events_by("plans.plan.attended", sota.id).await.is_empty());
     // Once.

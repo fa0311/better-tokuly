@@ -249,9 +249,14 @@ pub struct ActivityEntry {
     pub path: String,
     #[serde(default)]
     pub image_url: Option<String>,
-    /// Where it happened, when relevant for map stories: `(lat, lng)`.
+    /// Where it happened: the ID [`crate::wheres::Wheres::record`] returned
+    /// in the same transaction. The place itself never travels in an event.
     #[serde(default)]
-    pub location: Option<(f64, f64)>,
+    pub where_id: Option<Uuid>,
+    /// The entry itself says where its actor was (a trip's recap): others
+    /// are shown it only while they may have its `Where`.
+    #[serde(default)]
+    pub needs_where: bool,
     #[serde(default)]
     pub data: serde_json::Value,
 }
@@ -267,7 +272,8 @@ impl ActivityEntry {
             summary,
             path: String::new(),
             image_url: None,
-            location: None,
+            where_id: None,
+            needs_where: false,
             data: serde_json::Value::Null,
         }
     }
@@ -292,8 +298,15 @@ impl ActivityEntry {
         self
     }
 
-    pub fn at(mut self, lat: f64, lng: f64) -> Self {
-        self.location = Some((lat, lng));
+    pub fn happened_at(mut self, where_id: Option<Uuid>) -> Self {
+        self.where_id = where_id;
+        self
+    }
+
+    /// Marks an entry that itself says where its actor was (see
+    /// [`Self::needs_where`]).
+    pub fn needing_where(mut self) -> Self {
+        self.needs_where = true;
         self
     }
 

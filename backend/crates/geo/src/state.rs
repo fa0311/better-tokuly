@@ -202,6 +202,9 @@ pub struct LiveState {
     pub trip_pushed_ms: i64,
     #[serde(default)]
     pub trip_eta_ms: i64,
+    /// The way of the running trip as far as it was kept ([`crate::wheres`]).
+    #[serde(default)]
+    pub trail: Option<crate::wheres::TrailMark>,
     #[serde(default)]
     pub pushed: Option<Pushed>,
 }

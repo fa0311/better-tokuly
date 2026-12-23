@@ -125,6 +125,7 @@ impl NoteService for Notes {
                 attachment_details: request.attachment_details,
                 poll: request.poll.into_option(),
                 draft_id: None,
+                on_map: request.on_map,
             };
             let note = self.create_note_once(user_id, &request.idempotency_key, input).await?;
             ok(CreateNoteResponse { note: self.hydrate_one(&viewer, &note).await?.into(), ..Default::default() })

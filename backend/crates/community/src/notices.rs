@@ -482,7 +482,7 @@ pub fn joined_activity(user_id: Uuid, community: &CommunityRow, created: bool, s
 
 /// The activity entry of a check-in at an event: the member's own log only.
 pub fn attended_activity(user_id: Uuid, community: &CommunityRow, event: &EventRow) -> ActivityEntry {
-    let entry = ActivityEntry::new(
+    ActivityEntry::new(
         user_id,
         "community.event_attended",
         ActivityAudience::Private,
@@ -490,9 +490,5 @@ pub fn attended_activity(user_id: Uuid, community: &CommunityRow, event: &EventR
     )
     .subject(SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, event.id)
     .path(event.path(community))
-    .data(serde_json::json!({ "community_id": community.id, "event_id": event.id }));
-    match (event.place_lat, event.place_lng) {
-        (Some(lat), Some(lng)) => entry.at(lat, lng),
-        _ => entry,
-    }
+    .data(serde_json::json!({ "community_id": community.id, "event_id": event.id }))
 }

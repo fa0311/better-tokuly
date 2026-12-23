@@ -24,7 +24,7 @@
 //!   video on a channel.
 use std::collections::HashMap;
 
-use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*};
+use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*, wheres::Spot};
 use tokuly_identity::age::Everyone;
 use tokuly_media::assets::{self, AssetRow, image_from_json};
 use tokuly_proto::{
@@ -505,6 +505,9 @@ pub struct NewVideo {
     pub origin_id: Option<Uuid>,
     /// Publish as soon as the asset is ready instead of leaving a draft.
     pub publish: bool,
+    /// Record where the owner posts it from (`tokuly_core::wheres`); where it
+    /// was filmed is never read from the file.
+    pub on_map: bool,
 }
 
 impl NewVideo {
@@ -529,6 +532,7 @@ impl NewVideo {
             origin: VideoOrigin::VIDEO_ORIGIN_UPLOAD,
             origin_id: None,
             publish: false,
+            on_map: false,
         }
     }
 }
@@ -553,6 +557,7 @@ pub async fn create_from_asset(core: &Core, new: NewVideo) -> AppResult<Uuid> {
 
 /// A video that passed the checks of [`check_new`] and is not written yet.
 pub struct CheckedVideo {
+    core: Core,
     new: NewVideo,
     channel: ChannelRow,
     asset: AssetRow,
@@ -564,6 +569,8 @@ pub struct CheckedVideo {
     /// See [`publish_now_in`].
     proof: Option<Everyone>,
     shown: assets::Shown,
+    /// Where the owner posts it from, if it is recorded.
+    spot: Option<Spot>,
 }
 
 /// The first of the three steps of [`create_from_asset`], for a domain that
@@ -622,7 +629,9 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
     let proof = access::publishing_proof(core, channel.owner_id).await?;
     let uploads: Vec<Uuid> = std::iter::once(new.asset_id).chain(new.thumbnail_asset_id).collect();
     let shown = assets::admit(core, &uploads, assets::Audience::with_visibility(visibility)).await?;
+    let spot = core.wheres.here(channel.owner_id, now(), new.on_map).await?;
     Ok(CheckedVideo {
+        core: core.clone(),
         new: NewVideo { title, description, tags, game, allow_link, circle_id, ..new },
         channel,
         asset,
@@ -633,13 +642,16 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         owner_locked,
         proof,
         shown,
+        spot,
     })
 }
 
 impl CheckedVideo {
     /// Writes the video and everything that goes with it; returns its ID.
     pub async fn insert_in(self, tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> AppResult<Uuid> {
-        let Self { new, channel, asset, category, visibility, chapters, thumbnail, owner_locked, proof, shown } = self;
+        let Self { new, channel, asset, category, visibility, chapters, thumbnail, owner_locked, proof, shown, spot, core } =
+            self;
+        let core = &core;
         let ready = asset.is_ready();
         let duration = asset.video().map(|info| info.duration_seconds).unwrap_or(0.0);
         let video_id = new_id();
@@ -697,8 +709,11 @@ impl CheckedVideo {
             &row.event(false),
         )
         .await?;
+        core.wheres
+            .record(tx, channel.owner_id, Some((SubjectType::SUBJECT_TYPE_VIDEO as i32, video_id)), spot)
+            .await?;
         if new.publish {
-            request_publish_in(tx, &row, None, proof).await?;
+            request_publish_in(core, tx, &row, None, proof).await?;
         }
         Ok(video_id)
     }
@@ -731,6 +746,7 @@ pub(crate) fn chapters_json(chapters: &[Chapter]) -> AppResult<serde_json::Value
 /// `proof`: see [`publish_now_in`]; a scheduled video is settled again when
 /// it goes out.
 pub(crate) async fn request_publish_in(
+    core: &Core,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     video: &VideoRow,
     publish_at: Option<Time>,
@@ -749,7 +765,7 @@ pub(crate) async fn request_publish_in(
         "the publish time must be in the future, at most a year ahead"
     );
     if at <= current && video.is_ready() {
-        publish_now_in(tx, video.id, proof).await?;
+        publish_now_in(core, tx, video.id, proof).await?;
     } else {
         sqlx::query("UPDATE videos SET status = $2, scheduled_at = $3 WHERE id = $1")
             .bind(video.id)
@@ -770,6 +786,7 @@ pub(crate) async fn request_publish_in(
 /// ([`access::publishing_proof`], read before the transaction) an audience
 /// open to everyone becomes the followers.
 pub(crate) async fn publish_now_in(
+    core: &Core,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     video_id: Uuid,
     proof: Option<Everyone>,
@@ -789,7 +806,7 @@ pub(crate) async fn publish_now_in(
         return Ok(None);
     }
     let row = find_in(tx, video_id).await?.ok_or_else(not_found)?;
-    let row = after_visible_change_in(tx, false, row, true).await?;
+    let row = after_visible_change_in(core, tx, false, row, true).await?;
     Ok(Some(row))
 }
 
@@ -799,6 +816,7 @@ pub(crate) async fn publish_now_in(
 /// `was_public` is whether the video was public before the change;
 /// `went_live` whether this change is a publication.
 pub(crate) async fn after_visible_change_in(
+    core: &Core,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     was_public: bool,
     mut row: VideoRow,
@@ -815,7 +833,7 @@ pub(crate) async fn after_visible_change_in(
                 .fetch_one(&mut **tx)
                 .await?;
         row.announced_at = Some(at);
-        announce_activity_in(tx, &row, &channel).await?;
+        announce_activity_in(core, tx, &row, &channel).await?;
         if row.visibility == PUBLIC && !row.game.is_empty() {
             games::record_use_in(tx, &row.game).await?;
         }
@@ -839,6 +857,7 @@ pub(crate) async fn after_visible_change_in(
 /// followers and friends audiences; a close-friends or circle video's
 /// entry is the owner's own (the feed cannot tell who is in a circle).
 async fn announce_activity_in(
+    core: &Core,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     row: &VideoRow,
     channel: &ChannelRow,
@@ -869,7 +888,9 @@ async fn announce_activity_in(
     if let Some(url) = row.thumbnail_url() {
         entry = entry.image(url);
     }
-    outbound::activity(&mut **tx, &entry).await
+    // Where it was posted from, when the owner chose to say so.
+    let where_id = core.wheres.recorded(tx, row.owner_id, (SubjectType::SUBJECT_TYPE_VIDEO as i32, row.id)).await?;
+    outbound::activity(&mut **tx, &entry.happened_at(where_id)).await
 }
 
 /// Emits `video.video.visibility_changed` when a video that was and stays
@@ -1013,7 +1034,7 @@ pub async fn publish_due(core: &Core) -> AppResult<u64> {
     for (video_id, owner_id) in due {
         let proof = access::publishing_proof(core, owner_id).await?;
         let mut tx = core.db.begin().await?;
-        let row = publish_now_in(&mut tx, video_id, proof).await?;
+        let row = publish_now_in(core, &mut tx, video_id, proof).await?;
         tx.commit().await?;
         if let Some(row) = row {
             published += 1;
@@ -1086,7 +1107,7 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
     fit_chapters_in(&mut tx, video, duration).await?;
     let mut row = find_in(&mut tx, video.id).await?.ok_or_else(not_found)?;
     let due = row.status == SCHEDULED && row.scheduled_at.is_none_or(|at| at <= now());
-    if due && let Some(published) = publish_now_in(&mut tx, row.id, proof).await? {
+    if due && let Some(published) = publish_now_in(core, &mut tx, row.id, proof).await? {
         row = published;
     }
     let (ja, en) = if row.is_published() {

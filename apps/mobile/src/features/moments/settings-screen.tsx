@@ -7,11 +7,12 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { LoadFailed, Page, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { useChangeSettings, useSettings } from "#/features/settings/data";
 import { errorMessage } from "#/lib/errors";
 import { momentClient } from "./data";
 
 type Audience = "friends" | "close";
-type Change = { shareLocation?: boolean; prompts?: boolean; audience?: moments.MomentAudience };
+type Change = { prompts?: boolean; audience?: moments.MomentAudience };
 
 /**
  * The daily prompt on or off, and what a new moment starts with: its place and
@@ -43,6 +44,9 @@ export function MomentSettingsScreen() {
     }
   };
 
+  // One setting for everything posted, also on the privacy screen.
+  const privacy = useSettings().data?.privacy;
+  const change = useChangeSettings();
   const value = settings.data;
   if (!value) {
     return (
@@ -74,9 +78,9 @@ export function MomentSettingsScreen() {
           testID="moment-settings-location"
           label={t("settings.location")}
           hint={t("settings.locationHint")}
-          value={value.shareLocation}
-          disabled={saving}
-          onChange={(shareLocation) => void save({ shareLocation })}
+          value={privacy?.sharePostsOnMap ?? false}
+          disabled={!privacy}
+          onChange={(sharePostsOnMap) => change("privacy", { sharePostsOnMap })}
         />
         <SelectField<Audience>
           testID="moment-settings-audience"

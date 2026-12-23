@@ -4,6 +4,7 @@ use std::{collections::HashSet, time::Duration};
 use tokuly_core::{events, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{
+    common::SubjectType,
     media::AssetPurpose,
     moments::{MomentAudience, MomentRef, PostMomentRequest, moments_event::Event as Push},
 };
@@ -26,7 +27,6 @@ impl Moments {
         core.cache.rate_limit(&format!("moments-post:{user_id}"), 10, Duration::from_secs(3600)).await?;
         let caption = rules::caption(&request.caption)?;
         let retakes = rules::retakes(request.retakes)?;
-        let location = request.location.as_option().map(|at| rules::location(at.lat, at.lng)).transpose()?;
         let back_id = parse_id(&request.back_asset_id)?;
         let front_id = parse_id(&request.front_asset_id)?;
         ensure!(back_id != front_id, invalid, "SAME_PICTURE", "the back and the front are two pictures");
@@ -39,6 +39,8 @@ impl Moments {
         let back = assets::require_image_json(core, back_id, user_id, PICTURE).await?;
         let front = assets::require_image_json(core, front_id, user_id, PICTURE).await?;
 
+        let spot = core.wheres.here(user_id, now(), request.on_map).await?;
+
         let mut tx = core.db.begin().await?;
         let day = self
             .fix_today(&mut tx, user_id)
@@ -50,9 +52,9 @@ impl Moments {
             self.cfg.upload_grace_seconds,
         );
         let moment_id: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO moments (user_id, day_id, back, front, back_asset_id, front_asset_id, caption, lat, lng,
+            "INSERT INTO moments (user_id, day_id, back, front, back_asset_id, front_asset_id, caption,
                                   retakes, late_seconds, audience)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
              ON CONFLICT (user_id, day_id) DO NOTHING
              RETURNING id",
         )
@@ -63,8 +65,6 @@ impl Moments {
         .bind(back_id)
         .bind(front_id)
         .bind(&caption)
-        .bind(location.map(|(lat, _)| lat))
-        .bind(location.map(|(_, lng)| lng))
         .bind(retakes)
         .bind(late_seconds)
         .bind(audience)
@@ -75,6 +75,7 @@ impl Moments {
         for asset_id in [back_id, front_id] {
             assets::attach(&mut *tx, asset_id, &moment_holder(moment_id), assets::Shown::CHOSEN).await?;
         }
+        core.wheres.record(&mut tx, user_id, Some((SubjectType::SUBJECT_TYPE_MOMENT as i32, moment_id)), spot).await?;
         let posted = MomentPosted {
             moment_id,
             owner_id: user_id,
@@ -119,6 +120,7 @@ impl Moments {
         .fetch_optional(&mut *tx)
         .await?;
         let Some((owner_id, audience)) = withdrawn else { return Ok(()) };
+        self.core.wheres.forget(&mut tx, (SubjectType::SUBJECT_TYPE_MOMENT as i32, moment_id)).await?;
         let deleted = MomentDeleted { moment_id, owner_id, reason: reason.to_owned() };
         events::emit(&mut *tx, MOMENT_DELETED, Key::of("moment", moment_id), actor, &deleted).await?;
         tx.commit().await?;

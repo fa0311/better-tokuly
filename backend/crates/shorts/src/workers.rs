@@ -340,7 +340,7 @@ impl Shorts {
             .bind(asset_id)
             .execute(&mut *tx)
             .await?;
-            if after_change_if_present(&mut tx, short.id, &context).await? {
+            if after_change_if_present(core, &mut tx, short.id, &context).await? {
                 tx.commit().await?;
             }
         }
@@ -418,7 +418,7 @@ impl Shorts {
                 .bind(suspended)
                 .execute(&mut *tx)
                 .await?;
-            if after_change_if_present(&mut tx, short.id, &context).await? {
+            if after_change_if_present(core, &mut tx, short.id, &context).await? {
                 tx.commit().await?;
             }
         }
@@ -780,11 +780,12 @@ impl Shorts {
 /// Brings what is derived from a short up to date inside `tx`. Returns
 /// `false` (nothing to commit) when the short was deleted meanwhile.
 async fn after_change_if_present(
+    core: &Core,
     tx: &mut shorts::Tx<'_>,
     short_id: Uuid,
     context: &listing::Context,
 ) -> AppResult<bool> {
-    match listing::after_change_in(tx, short_id, false, context).await {
+    match listing::after_change_in(core, tx, short_id, false, context).await {
         Ok(_) => Ok(true),
         Err(error) if error.is_not_found() => Ok(false),
         Err(error) => Err(error),

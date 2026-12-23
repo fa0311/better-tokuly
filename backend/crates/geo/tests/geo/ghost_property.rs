@@ -7,9 +7,12 @@
 //! In one world Aoi then stays where her frozen pin is; in the other she
 //! goes somewhere chosen at random and does things there: stays, checks in
 //! and tags Ren, starts and ends trips, enters a new country, stands next to
-//! Ren or next to their common friend Kai. After every step, everything Ren
+//! Ren or next to their common friend Kai. Aoi also posts at every step, one
+//! kind of thing after the other: in one world nothing says where, in the
+//! other each carries her position (and her trips end in recaps). After every step, everything Ren
 //! can observe is collected — the answer of every RPC that could say
-//! something about someone else, every realtime push to his devices, every
+//! something about someone else, the lists, cards, counts and map stories
+//! the activity log makes of what she does, every realtime push to his devices, every
 //! notification addressed to him, every activity entry of Aoi's that
 //! friends may see — and must be the same in both worlds.
 use crate::common;
@@ -20,10 +23,28 @@ use chrono::{DateTime, Duration, Timelike as _, Utc};
 use common::*;
 use rand::{RngExt as _, SeedableRng as _, rngs::StdRng};
 use serde_json::{Value, json};
-use tokuly_proto::geo::{GhostMode, LocationSample};
+use tokuly_core::outbound::ActivityAudience;
+use tokuly_proto::{
+    common::SubjectType,
+    feed::FeedEvent,
+    geo::{GeoEvent, GhostMode, LocationSample},
+};
 use tokuly_testkit::{FrameListener, TestUser};
 use uuid::Uuid;
 
+/// What Aoi posts, one per step: every kind that carries a position, with
+/// the audience its domain gives it.
+const POSTS: &[(&str, SubjectType, ActivityAudience)] = &[
+    ("note.posted", SubjectType::SUBJECT_TYPE_NOTE, ActivityAudience::Friends),
+    ("note.posted", SubjectType::SUBJECT_TYPE_NOTE, ActivityAudience::Public),
+    ("note.replied", SubjectType::SUBJECT_TYPE_NOTE, ActivityAudience::Public),
+    ("story.posted", SubjectType::SUBJECT_TYPE_STORY, ActivityAudience::Friends),
+    ("short.published", SubjectType::SUBJECT_TYPE_SHORT, ActivityAudience::Friends),
+    ("video.published", SubjectType::SUBJECT_TYPE_VIDEO, ActivityAudience::Friends),
+    ("live.started", SubjectType::SUBJECT_TYPE_LIVE_STREAM, ActivityAudience::Friends),
+    ("ask.answered", SubjectType::SUBJECT_TYPE_QUESTION, ActivityAudience::Public),
+    ("story.posted", SubjectType::SUBJECT_TYPE_STORY, ActivityAudience::Private),
+];
 const STEPS: i64 = 11;
 const STEP_SECONDS: i64 = 35;
 
@@ -56,6 +77,8 @@ struct World {
     /// Aoi roams (true) or stays where her frozen pin is.
     roams: bool,
     seen_notifications: usize,
+    /// What Aoi posted.
+    posts: Vec<Uuid>,
 }
 
 /// What Aoi does in the roaming world, drawn from the seed.
@@ -147,7 +170,7 @@ impl World {
             ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
         }
         let rens_devices = ctx.open_app(&ren).await;
-        World { aoi, ren, kai, rens_devices, trap_id, roams, seen_notifications: 0 }
+        World { aoi, ren, kai, rens_devices, trap_id, roams, seen_notifications: 0, posts: Vec::new() }
     }
 
     /// One step of the script at sample time `at`.
@@ -171,6 +194,8 @@ impl World {
             .await;
             assert!(trip["error"].is_null(), "{trip}");
         }
+        let (kind, subject_type, audience) = POSTS[step as usize % POSTS.len()];
+        self.posts.push(ctx.act(&self.aoi, kind, subject_type, audience, self.roams).await);
         if !self.roams {
             return;
         }
@@ -205,9 +230,22 @@ impl World {
                 trips.iter().find(|trip| trip["user"]["id"] == json!(self.aoi.id)).map(|trip| trip["id"].clone())
             });
             if let Some(trip_id) = own {
+                // The way so far (the script's fixes are older than the trip).
+                sqlx::query(
+                    "INSERT INTO geo_trip_points (trip_id, at, lat, lng)
+                     SELECT t.id, t.started_at + make_interval(secs => i), $2 + i * 0.002, $3
+                     FROM geo_trips t, generate_series(1, 5) AS i WHERE t.id = $1::uuid",
+                )
+                .bind(trip_id.as_str().expect("an ID"))
+                .bind(aois.0)
+                .bind(aois.1)
+                .execute(&ctx.app.core.db)
+                .await
+                .expect("the way");
                 rpc(ctx, &self.aoi, "geo.v1.TripService/EndTrip", json!({ "tripId": trip_id })).await;
             }
         }
+        ctx.deliver_activity(self.aoi.id).await;
     }
 
     /// Everything Ren can observe right now, by name.
@@ -245,16 +283,35 @@ impl World {
             ("geo.v1.SafetyService/ListPlaceAlerts", json!({})),
             ("geo.v1.SafetyService/GetActiveSos", json!({})),
             ("identity.v1.ProfileService/GetProfile", json!({ "userId": aoi_id })),
+            ("feed.v1.HappeningService/ListHappenings", json!({})),
+            ("feed.v1.HappeningService/ListHappenings", json!({ "userId": aoi_id, "page": { "limit": 1 } })),
+            ("feed.v1.HappeningService/ListHappenings", json!({ "bounds": around(spots.abroad) })),
+            ("feed.v1.HappeningService/ListHappenings", json!({ "bounds": around(spots.trap) })),
+            ("feed.v1.ActivityService/ListUserActivity", json!({ "userId": aoi_id, "page": { "limit": 4 } })),
+            ("feed.v1.ActivityService/ListUserActivity", json!({ "userId": aoi_id, "page": { "limit": 100 } })),
+            ("feed.v1.ActivityService/ListFriendsActivity", json!({})),
+            ("feed.v1.HomeFeedService/ListHomeFeed", json!({})),
+            ("feed.v1.MapStoryService/ListMapStories", json!({})),
+            ("feed.v1.MapStoryService/ListMapStories", json!({ "userId": aoi_id })),
+            ("feed.v1.MapStoryService/GetMapStoryTray", json!({})),
+            ("feed.v1.MapStoryService/MarkMapStorySeen", json!({ "activityIds": self.entries(ctx).await })),
         ];
         let mut seen = Vec::new();
         for (index, (path, request)) in calls.into_iter().enumerate() {
             seen.push((format!("{path}#{index}"), rpc(ctx, &ren, path, request).await));
         }
         // Realtime: whatever reached his devices since the last look.
-        let frames: Vec<Value> = pushes(&mut self.rens_devices, std::time::Duration::from_millis(250))
+        let frames: Vec<Value> = self
+            .rens_devices
+            .drain(std::time::Duration::from_millis(250))
             .await
             .into_iter()
-            .map(|push| serde_json::to_value(push).expect("a push as JSON"))
+            .filter_map(|frame| {
+                let geo = frame.event::<GeoEvent>().map(|push| serde_json::to_value(push).expect("a push as JSON"));
+                geo.or_else(|| {
+                    frame.event::<FeedEvent>().map(|push| serde_json::to_value(push).expect("a push as JSON"))
+                })
+            })
             .collect();
         seen.push(("pushes".into(), Value::Array(frames)));
         // Notifications addressed to him.
@@ -263,17 +320,32 @@ impl World {
             all.iter().filter(|event| event.data["user_id"] == json!(ren.id)).map(|event| event.data.clone()).collect();
         seen.push(("notifications".into(), Value::Array(mine[self.seen_notifications.min(mine.len())..].to_vec())));
         self.seen_notifications = mine.len();
-        // Aoi's activity entries that friends may see.
+        // Aoi's activity entries that friends may see, but for those the
+        // log keeps from whoever may not know where she was, and the ID of
+        // the place, which it never tells.
         let stories: Vec<Value> = ctx
             .app
             .events_by("activity.recorded", self.aoi.id)
             .await
             .into_iter()
-            .filter(|event| event.data["audience"] != "private")
-            .map(|event| event.data)
+            .filter(|event| event.data["audience"] != "private" && event.data["needs_where"] != true)
+            .map(|event| {
+                let mut entry = event.data;
+                entry.as_object_mut().expect("an entry").remove("where_id");
+                entry
+            })
             .collect();
         seen.push(("activity".into(), Value::Array(stories)));
         seen
+    }
+
+    /// The IDs of the entries of what Aoi posted.
+    async fn entries(&self, ctx: &Ctx) -> Vec<Uuid> {
+        sqlx::query_scalar("SELECT id FROM activities WHERE subject_id = ANY($1) ORDER BY id")
+            .bind(&self.posts)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .expect("entries")
     }
 
     /// Replaces what differs between the worlds by construction: the three
@@ -293,6 +365,8 @@ impl World {
             "created_at",
             "joinedAt",
             "lastSeenAt",
+            "occurredAt",
+            "nextCursor",
         ];
         match value {
             Value::Object(fields) => {
@@ -397,6 +471,10 @@ async fn frozen_out_viewer_learns_nothing(seed: u64, by_default: bool) {
     let seen_by_kai =
         kais["locations"].as_array().unwrap().iter().find(|pin| pin["userId"] == json!(roaming.aoi.id)).unwrap();
     assert!((seen_by_kai["position"]["lat"].as_f64().unwrap() - truth.0).abs() < 1e-9);
+    let kais = ctx.happenings(&roaming.kai).await;
+    let posted = |item: &&_| subject_of(item).is_some_and(|subject| roaming.posts.contains(&subject));
+    assert!(kais.iter().filter(posted).count() >= 8, "Kai's map has what Aoi posted");
+    assert!(at(spot_of(kais.iter().find(posted).unwrap()), truth));
 }
 
 #[tokio::test]

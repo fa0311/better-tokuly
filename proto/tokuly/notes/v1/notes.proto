@@ -676,6 +676,11 @@ message CreateNoteRequest {
   // Posts the note into this channel (NoteChannelService). Channel notes are
   // PUBLIC; a reply to a channel note stays in its channel.
   string channel_id = 15;
+  // Record where the caller is (the server takes their phone's last
+  // position; see tokuly.common.v1.Where). The composer's switch, which starts
+  // where `PrivacySettings.share_posts_on_map` is; while that setting is off
+  // nothing is recorded either way.
+  bool on_map = 16;
 }
 
 message CreateNoteResponse {
@@ -1141,6 +1146,11 @@ message DeleteDraftResponse {}
 
 message PublishDraftRequest {
   string draft_id = 1;
+  // Record where the caller is (the server takes their phone's last
+  // position; see tokuly.common.v1.Where). The composer's switch, which starts
+  // where `PrivacySettings.share_posts_on_map` is; while that setting is off
+  // nothing is recorded either way.
+  bool on_map = 2;
 }
 
 message PublishDraftResponse {
@@ -2140,6 +2150,11 @@ message CreateStoryRequest {
     (buf.validate.field).string.max_bytes = 64,
     (tokuly.common.v1.reason) = "INVALID_IDEMPOTENCY_KEY"
   ];
+  // Record where the caller is (the server takes their phone's last
+  // position; see tokuly.common.v1.Where). The composer's switch, which starts
+  // where `PrivacySettings.share_posts_on_map` is; while that setting is off
+  // nothing is recorded either way.
+  bool on_map = 6;
 }
 
 message CreateStoryResponse {

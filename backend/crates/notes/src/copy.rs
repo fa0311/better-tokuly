@@ -159,9 +159,6 @@ pub fn note_activity(note: &NoteRow) -> ActivityEntry {
     if let Some(url) = note.image_url().filter(|_| !note.content_warning) {
         entry = entry.image(url);
     }
-    if let (Some(lat), Some(lng)) = (note.place_lat, note.place_lng) {
-        entry = entry.at(lat, lng);
-    }
     entry
 }
 

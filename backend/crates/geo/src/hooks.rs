@@ -149,6 +149,13 @@ impl DataExporter for GeoExporter {
                      'arrived_at', arrived_at, 'departed_at', departed_at, 'with_user_ids', with_user_ids, 'check_in', check_in, 'message', message,
                      'locality', locality) ORDER BY arrived_at), '[]'::jsonb)
                  FROM geo_visits WHERE user_id = $1", user_id).await?,
+            // Where the user's things happened: positions and the places named on them.
+            "wheres": self.list(
+                "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'source', CASE source WHEN 1 THEN 'own_position' ELSE 'named_place' END,
+                     'subject_type', subject_type, 'subject_id', subject_id, 'lat', lat, 'lng', lng, 'place_id', place_id,
+                     'place_name', place_name, 'trip_id', trip_id, 'recap', recap, 'route', route, 'route_started_at', route_started_at,
+                     'route_ended_at', route_ended_at, 'at', at) ORDER BY at), '[]'::jsonb)
+                 FROM geo_wheres WHERE owner_id = $1", user_id).await?,
             "nights": self.list(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('night', night, 'place_name', place_name, 'lat', lat, 'lng', lng, 'from', started_at,
                      'to', ended_at, 'with_user_ids', with_user_ids, 'at_home', at_home) ORDER BY night), '[]'::jsonb)

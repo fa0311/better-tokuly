@@ -142,8 +142,9 @@ person is limited per sender, invitations also per recipient.
 | `plans.milestone` | both people of a counter | 100/200/300/500 days, every 1000 days, half a year, every anniversary; on the morning of the day in the recipient's own time zone, once per milestone |
 
 Activity entries (`Private`, every person gets one in their own log naming the others, so visible to participants
-only): `plans.created` (the host; subject `SUBJECT_TYPE_PLAN`, invitees, the place's location) and `plans.attended`
-(everyone who was going, when the plan is over).
+only): `plans.created` (the host; subject `SUBJECT_TYPE_PLAN`, invitees) and `plans.attended`
+(everyone who was going, when the plan is over), both with the plan's place as a named place
+([`Where`](geo.md#where-things-happened)): nobody checked that they went.
 
 ## Background work
 

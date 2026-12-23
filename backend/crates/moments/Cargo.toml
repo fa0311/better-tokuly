@@ -34,7 +34,9 @@ rand.workspace = true
 
 [dev-dependencies]
 # API packages only the tests name.
-tokuly-proto = { workspace = true, features = ["social", "stamp"] }
+tokuly-proto = { workspace = true, features = ["geo", "social", "stamp"] }
+# Where a moment was taken is recorded and shown by the geo domain.
+tokuly-geo.workspace = true
 tokuly-testkit.workspace = true
 futures.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

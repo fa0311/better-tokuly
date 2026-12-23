@@ -56,9 +56,12 @@ zip.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
+# What happened on the map is read through the activity log, which depends on
+# this crate; the tests look at both.
+tokuly-feed.workspace = true
 # A gateway and a WebSocket client, to see subscriptions end.
 tokuly-realtime = { workspace = true, features = ["testing"] }
-tokuly-proto = { workspace = true, features = ["social"] }
+tokuly-proto = { workspace = true, features = ["feed", "social"] }
 tokuly-testkit.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 rand.workspace = true

@@ -6,6 +6,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
+import { useChangeSettings, useSettings } from "#/features/settings/data";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { momentClient, useMomentSettings } from "./api";
@@ -18,11 +19,8 @@ export function MomentSettingsDialog({ open, onClose }: { open: boolean; onClose
   const queryClient = useQueryClient();
   const settings = useMomentSettings();
   const update = useMutation({
-    mutationFn: (change: {
-      shareLocation?: boolean;
-      prompts?: boolean;
-      audience?: moments.MomentAudience;
-    }) => momentClient().updateMomentSettings(change),
+    mutationFn: (change: { prompts?: boolean; audience?: moments.MomentAudience }) =>
+      momentClient().updateMomentSettings(change),
     onSuccess: ({ settings: saved }) => {
       queryClient.setQueryData(momentKeys.settings, saved);
       void queryClient.invalidateQueries({ queryKey: momentKeys.today });
@@ -30,6 +28,9 @@ export function MomentSettingsDialog({ open, onClose }: { open: boolean; onClose
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+  // One setting for everything posted, also on the privacy screen.
+  const privacy = useSettings().data?.privacy;
+  const change = useChangeSettings();
   const value = settings.data;
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()} title={t("settings.title")}>
@@ -47,9 +48,9 @@ export function MomentSettingsDialog({ open, onClose }: { open: boolean; onClose
           <SwitchRow
             label={t("settings.location")}
             hint={t("settings.locationHint")}
-            checked={value.shareLocation}
-            disabled={update.isPending}
-            onChange={(shareLocation) => update.mutate({ shareLocation })}
+            checked={privacy?.sharePostsOnMap ?? false}
+            disabled={!privacy}
+            onChange={(sharePostsOnMap) => change("privacy", { sharePostsOnMap })}
           />
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-bold">{t("settings.audience")}</span>

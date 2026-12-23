@@ -1,5 +1,4 @@
 //! Who sees which moment, locked or not, and with which location.
-use tokuly_core::geoindex::{self, Sight, SightRule};
 use tokuly_proto::{
     common::SubjectType,
     moments::{
@@ -17,7 +16,7 @@ async fn friends_moments_stay_blurred_until_you_post() {
     let (a, b) = (&users[0], &users[1]);
     let region = ctx.region(&[a, b]).await;
     ctx.prompt(&region).await;
-    geoindex::set(&ctx.app.core.cache, b.id, 35.66, 139.70, chrono::Utc::now()).await.unwrap();
+    ctx.report(b, 0).await;
     let theirs = ctx.post(b).await;
 
     let locked = ctx.friend_moments(a).await;
@@ -27,7 +26,7 @@ async fn friends_moments_stay_blurred_until_you_post() {
     assert!(shown.locked);
     assert!(shown.back.url.is_empty() && shown.back.variants.is_empty() && shown.back.asset_id.is_empty());
     assert!(!shown.back.thumbhash.is_empty(), "a blurred placeholder");
-    assert!(shown.caption.is_empty() && !shown.location.is_set() && shown.reactions.is_empty());
+    assert!(shown.caption.is_empty() && !shown.r#where.is_set() && shown.reactions.is_empty());
     assert_eq!(shown.author.as_option().unwrap().id, b.id.to_string());
     let map: ListMapMomentsResponse = ctx.call("ListMapMoments", a, &ListMapMomentsRequest::default()).await.unwrap();
     assert!(map.moments.is_empty() && !map.unlocked);
@@ -37,7 +36,7 @@ async fn friends_moments_stay_blurred_until_you_post() {
     assert!(open.unlocked);
     let shown = &open.moments[0];
     assert!(!shown.locked && !shown.back.url.is_empty() && shown.caption == "放課後🍦");
-    assert!(shown.location.is_set(), "b shares their location with a");
+    assert!(shown.r#where.is_set(), "b shares their location with a");
     // The region would tell roughly where b is, ghost mode or not: b's own only.
     let day = shown.day.as_option().unwrap();
     assert!(day.region.is_empty() && !day.date.is_empty() && day.prompt_at.is_set());
@@ -61,44 +60,35 @@ async fn the_location_follows_the_ghost_rules_of_the_map() {
     ctx.befriend(b, c).await;
     let region = ctx.region(&[a, b, c]).await;
     ctx.prompt(&region).await;
-    ctx.post(b).await;
+    // b shares no location: nothing is recorded, not even for b.
+    assert!(!ctx.post(b).await.r#where.is_set());
+    ctx.report(a, 0).await;
+    ctx.report(c, 0).await;
     ctx.post(c).await;
     let moment = ctx.post(a).await;
-    let (ctx, cache) = (&ctx, &ctx.app.core.cache);
+    let ctx = &ctx;
     let seen_by = |viewer| {
         let moment_id = moment.id.clone();
-        async move { ctx.get(viewer, &moment_id).await.unwrap().location.is_set() }
+        async move { ctx.get(viewer, &moment_id).await.unwrap().r#where.is_set() }
     };
-
-    // Not sharing a location at all: nobody but the owner sees one.
-    assert!(!seen_by(b).await && !seen_by(c).await);
-    assert!(ctx.get(a, &moment.id).await.unwrap().location.is_set());
-
-    geoindex::set(cache, a.id, 35.66, 139.70, chrono::Utc::now()).await.unwrap();
     assert!(seen_by(b).await && seen_by(c).await);
 
-    // Blurred (or frozen) for b: b sees no location, c still does.
-    let rule = SightRule { precise: false, until_ms: None };
-    let sight = Sight { overrides: [(b.id, rule)].into_iter().collect(), ..Default::default() };
-    geoindex::set_sight(cache, a.id, &sight).await.unwrap();
+    // Frozen for b: b sees no location, c still does.
+    ctx.freeze(a, &[b]).await;
     assert!(!seen_by(b).await && seen_by(c).await);
 
     // Ghost for everyone: nobody.
-    let sight = Sight { everyone: Some(rule), ..Default::default() };
-    geoindex::set_sight(cache, a.id, &sight).await.unwrap();
+    ctx.freeze(a, &[]).await;
+    ctx.freeze(a, &[c]).await;
     assert!(!seen_by(b).await && !seen_by(c).await);
+    assert!(seen_by(a).await, "the owner keeps theirs");
     let listed = ctx.friend_moments(b).await;
-    assert!(listed.moments.iter().all(|m| !m.location.is_set()));
-    let map: ListMapMomentsResponse = ctx.call("ListMapMoments", b, &ListMapMomentsRequest::default()).await.unwrap();
-    assert!(map.moments.iter().all(|m| m.id != moment.id), "not on the map either");
+    assert!(listed.moments.iter().filter(|m| m.id == moment.id).all(|m| !m.r#where.is_set()));
 
     // One list, each owner judged on their own: c shares, a hides.
-    geoindex::set(cache, c.id, 35.67, 139.71, chrono::Utc::now()).await.unwrap();
     let map: ListMapMomentsResponse = ctx.call("ListMapMoments", b, &ListMapMomentsRequest::default()).await.unwrap();
     let authors: Vec<String> = map.moments.iter().map(|m| m.author.as_option().unwrap().id.clone()).collect();
     assert_eq!(authors, [c.id.to_string()]);
-    geoindex::remove(cache, a.id).await.unwrap();
-    geoindex::remove(cache, c.id).await.unwrap();
 }
 
 #[tokio::test]
@@ -242,17 +232,13 @@ async fn the_location_goes_once_the_live_position_is_old() {
     let region = ctx.region(&[a, b]).await;
     ctx.prompt(&region).await;
     ctx.post(b).await;
+    ctx.report(a, 4).await;
     let moment = ctx.post(a).await;
-    let cache = &ctx.app.core.cache;
-    let minutes_ago = |minutes| chrono::Utc::now() - chrono::Duration::minutes(minutes);
-
-    geoindex::set(cache, a.id, 35.66, 139.70, minutes_ago(4)).await.unwrap();
-    assert!(ctx.get(b, &moment.id).await.unwrap().location.is_set(), "four minutes old: still live");
+    assert!(ctx.get(b, &moment.id).await.unwrap().r#where.is_set(), "four minutes old: still live");
     // The phone stopped reporting: the pin is history now, and so is the place.
-    geoindex::set(cache, a.id, 35.66, 139.70, minutes_ago(6)).await.unwrap();
-    assert!(!ctx.get(b, &moment.id).await.unwrap().location.is_set());
+    ctx.age_report(a, 6).await;
+    assert!(!ctx.get(b, &moment.id).await.unwrap().r#where.is_set());
     let map: ListMapMomentsResponse = ctx.call("ListMapMoments", b, &ListMapMomentsRequest::default()).await.unwrap();
     assert!(map.moments.iter().all(|m| m.id != moment.id));
-    assert!(ctx.get(a, &moment.id).await.unwrap().location.is_set(), "the owner keeps theirs");
-    geoindex::remove(cache, a.id).await.unwrap();
+    assert!(ctx.get(a, &moment.id).await.unwrap().r#where.is_set(), "the owner keeps theirs");
 }

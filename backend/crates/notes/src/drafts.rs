@@ -326,13 +326,15 @@ impl Notes {
             poll: content.poll.as_option().cloned(),
             channel_id: parse_opt_id(&content.channel_id)?,
             draft_id: None,
+            on_map: false,
         })
     }
 
     /// Posts one of `author`'s drafts now and deletes it. A draft is posted
     /// once (`notes.draft_id` is unique): whoever comes second — the
     /// scheduler, a retry, a second device — gets the note posted first.
-    pub(crate) async fn publish_draft(&self, author: Uuid, draft_id: Uuid) -> AppResult<NoteRow> {
+    /// `on_map`: whether to record where the author is.
+    pub(crate) async fn publish_draft(&self, author: Uuid, draft_id: Uuid, on_map: bool) -> AppResult<NoteRow> {
         let row = match self.draft(author, draft_id).await {
             Ok(row) => row,
             // Posted (and deleted) a moment ago by someone else.
@@ -341,19 +343,20 @@ impl Notes {
             }
             Err(error) => return Err(error),
         };
-        let note = self.post_draft(&row).await?;
+        let note = self.post_draft(&row, on_map).await?;
         self.forget_draft(row.id).await?;
         Ok(note)
     }
 
     /// Posts a draft as its author would, once: the note gets an ID of its
     /// own (so it sorts and trends as posted now) and remembers the draft.
-    async fn post_draft(&self, row: &DraftRow) -> AppResult<NoteRow> {
+    async fn post_draft(&self, row: &DraftRow, on_map: bool) -> AppResult<NoteRow> {
         if let Some(note) = self.note_of_draft(row.id).await? {
             return Ok(note);
         }
         let mut input = Self::draft_note(&row.content())?;
         input.draft_id = Some(row.id);
+        input.on_map = on_map;
         match self.create_note(row.author_id, input).await {
             Ok(note) => Ok(note),
             // Lost a race with another poster of the same draft, or was
@@ -394,7 +397,8 @@ impl Notes {
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(PUBLISH_BATCH).fetch_all(&core.db).await?;
         let mut posted = 0;
         for row in due {
-            match self.post_draft(&row).await {
+            // A note that posts itself says nothing about where its author is.
+            match self.post_draft(&row, false).await {
                 Ok(_) => {
                     self.forget_draft(row.id).await?;
                     posted += 1;

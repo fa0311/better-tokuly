@@ -395,6 +395,11 @@ impl Geo {
                         self.leave_footprint(user_id, ctx, state, position, at_ms, previous, effects).await?;
                     }
                     self.record_night(user_id, ctx, state, from_millis(at_ms), false).await?;
+                    if !sample.mocked
+                        && let Some(trip) = &ctx.trip
+                    {
+                        self.leave_trail(trip, state, position, at_ms).await?;
+                    }
                 }
             }
         }

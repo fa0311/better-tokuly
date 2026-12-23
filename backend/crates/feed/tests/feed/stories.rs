@@ -110,7 +110,7 @@ async fn reels_group_friends_recent_located_activity() {
         "the reel sits where its newest item happened"
     );
     let first_item = anna_reel.items[0].activity.as_option().unwrap();
-    assert_eq!(first_item.location.as_option().map(|l| (l.lat, l.lng)), Some((35.66, 139.70)));
+    assert_eq!(point_of(first_item), Some((35.66, 139.70)));
     assert_eq!(first_item.image_url, "https://cdn.example/shibuya.webp");
     assert_eq!(item_ids(&response.reels[0]), vec![ben_only.to_string()]);
 

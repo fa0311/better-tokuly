@@ -104,7 +104,7 @@ pub(crate) fn eta_seconds(trip: &TripCtx, remaining_m: f64) -> f64 {
 
 impl TripRow {
     /// The destination's name for everyone but the traveller.
-    fn told_name(&self) -> &str {
+    pub(crate) fn told_name(&self) -> &str {
         self.dest_told_name.as_deref().unwrap_or(&self.dest_name)
     }
 
@@ -289,12 +289,20 @@ impl Geo {
     /// Ends a trip with `status` and tells everyone watching it. An arrival
     /// is announced (when asked for) in the same transaction, so it happens
     /// exactly once however often the arrival is detected.
-    async fn finish_trip(&self, trip_id: Uuid, status: i16) -> AppResult<Option<TripRow>> {
+    ///
+    /// `completed`: the traveller arrived or ended it themselves, so it gets
+    /// its recap ([`crate::wheres`]); one that was abandoned, replaced or cut
+    /// off with a friendship gets none.
+    async fn finish_trip(&self, trip_id: Uuid, status: i16, completed: bool) -> AppResult<Option<TripRow>> {
         // Who to tell, worked out before the transaction takes a connection.
         let mut announcement = None;
+        let before = self.trip_row(trip_id).await?.filter(|row| row.status == ACTIVE);
+        let recap = match &before {
+            Some(before) if completed => self.recap_audience(before).await?,
+            _ => None,
+        };
         if status == ARRIVED
-            && let Some(before) =
-                self.trip_row(trip_id).await?.filter(|row| row.status == ACTIVE && row.notify_on_arrival)
+            && let Some(before) = before.filter(|row| row.notify_on_arrival)
         {
             let name = tokuly_identity::summary(&self.core, before.user_id).await?.display_name;
             let destination = before.told_name();
@@ -332,6 +340,9 @@ impl Geo {
                 .data(serde_json::json!({ "trip_id": row.id }));
                 outbound::notify(&mut *tx, &notification).await?;
             }
+        }
+        if let Some(row) = &row {
+            self.close_trail(&mut tx, row, recap).await?;
         }
         tx.commit().await?;
         if let Some(row) = &row {
@@ -388,7 +399,7 @@ impl Geo {
 
     /// The traveller reached the destination.
     async fn arrive(&self, trip_id: Uuid) -> AppResult<()> {
-        self.finish_trip(trip_id, ARRIVED).await.map(|_| ())
+        self.finish_trip(trip_id, ARRIVED, true).await.map(|_| ())
     }
 
     /// Cancels trips that were abandoned: running for a day, or without
@@ -401,7 +412,7 @@ impl Geo {
         .await?;
         let mut ended = 0;
         for trip_id in stale {
-            if self.finish_trip(trip_id, CANCELLED).await?.is_some() {
+            if self.finish_trip(trip_id, CANCELLED, false).await?.is_some() {
                 ended += 1;
             }
         }
@@ -417,7 +428,7 @@ impl Geo {
             .fetch_all(&self.core.db)
             .await?;
         for trip_id in towards {
-            self.finish_trip(trip_id, CANCELLED).await?;
+            self.finish_trip(trip_id, CANCELLED, false).await?;
         }
         // A trip shared with nobody but the other ends: an empty list would mean "all friends".
         let only: Vec<Uuid> = sqlx::query_scalar(
@@ -428,7 +439,7 @@ impl Geo {
         .fetch_all(&self.core.db)
         .await?;
         for trip_id in only {
-            self.finish_trip(trip_id, CANCELLED).await?;
+            self.finish_trip(trip_id, CANCELLED, false).await?;
         }
         let unshared = sqlx::query(
             "UPDATE geo_trips SET shared_with = array_remove(array_remove(shared_with, $1), $2)
@@ -479,6 +490,9 @@ impl TripService for Geo {
             .bind(user_id)
             .fetch_optional(&mut *tx)
             .await?;
+            if let Some(replaced) = &replaced {
+                self.close_trail(&mut tx, replaced, None).await?;
+            }
             let row: TripRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO geo_trips
                      (user_id, dest_user_id, dest_place_id, dest_name, dest_lat, dest_lng, arrive_radius_m, dest_hidden, mode, eta,
@@ -549,7 +563,7 @@ impl TripService for Geo {
             let trip_id = parse_id(request.trip_id)?;
             let existing =
                 self.trip_row(trip_id).await?.filter(|row| row.user_id == user_id).ok_or_else(trip_not_found)?;
-            let row = match self.finish_trip(trip_id, CANCELLED).await? {
+            let row = match self.finish_trip(trip_id, CANCELLED, true).await? {
                 Some(row) => {
                     self.refresh_friends_live(user_id).await?;
                     row

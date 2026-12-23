@@ -1,66 +1,25 @@
-//! Defaults by age group, erased accounts, moderation, reports after a
+//! Settings, erased accounts, moderation, reports after a
 //! deletion, the purge and uploads that are gone.
 use serde_json::json;
 use tokuly_proto::{
     common::SubjectType,
     media::AssetPurpose,
     moments::{
-        DeleteMomentRequest, DeleteMomentResponse, GetMomentSettingsRequest, GetMomentSettingsResponse, ReactRequest,
-        ReactResponse, RealmojiEmoji, RemoveReactionRequest, RemoveReactionResponse, UpdateMomentSettingsRequest,
-        UpdateMomentSettingsResponse, react_request::Reaction,
+        DeleteMomentRequest, DeleteMomentResponse, ReactRequest, ReactResponse, RealmojiEmoji, RemoveReactionRequest,
+        RemoveReactionResponse, UpdateMomentSettingsResponse, react_request::Reaction,
     },
 };
 use tokuly_testkit::TestUser;
 
 use crate::common::*;
 
-async fn share_location(ctx: &Ctx, user: &TestUser) -> bool {
-    let got: GetMomentSettingsResponse =
-        ctx.call("GetMomentSettings", user, &GetMomentSettingsRequest::default()).await.unwrap();
-    got.settings.as_option().unwrap().share_location
-}
-
 #[tokio::test]
-async fn the_location_default_follows_the_age_group_until_chosen() {
+async fn an_unknown_audience_is_refused() {
     let ctx = start().await;
-    let (adult, minor, chooser, unknown) = (
-        ctx.app.user("おとな").await,
-        ctx.app.user("こども").await,
-        ctx.app.user("えらぶ").await,
-        ctx.app.user("なぞ").await,
-    );
-    assert!(!share_location(&ctx, &unknown).await, "no row reads as a minor's defaults");
-
-    ctx.deliver("identity.user.created", json!({ "user_id": adult.id, "minor": false })).await;
-    ctx.deliver("identity.user.created", json!({ "user_id": minor.id, "minor": true })).await;
-    // Delivered twice, the same.
-    ctx.deliver("identity.user.created", json!({ "user_id": adult.id, "minor": false })).await;
-    assert!(share_location(&ctx, &adult).await);
-    assert!(!share_location(&ctx, &minor).await);
-
-    // An older account gives its birthdate: the defaults of its group, once.
-    ctx.deliver("identity.user.birthdate_given", json!({ "user_id": unknown.id, "minor": false })).await;
-    assert!(share_location(&ctx, &unknown).await);
-    ctx.deliver("identity.user.created", json!({ "user_id": unknown.id })).await;
-    assert!(!share_location(&ctx, &unknown).await, "an event without the group counts as a minor's");
-
-    // A moderator's correction to an adult's age turns nothing on; one to a
-    // minor's turns off what was not chosen.
-    let corrected = |minor: bool, before: &str| json!({ "user_id": unknown.id, "minor": minor, "replaces": before });
-    ctx.deliver("identity.user.birthdate_given", corrected(false, "teen16_to17")).await;
-    assert!(!share_location(&ctx, &unknown).await);
-    ctx.deliver("identity.user.birthdate_given", json!({ "user_id": unknown.id, "minor": false })).await;
-    ctx.deliver("identity.user.birthdate_given", corrected(true, "adult")).await;
-    assert!(!share_location(&ctx, &unknown).await);
-
-    // Once chosen, no age default changes it.
-    let choose = UpdateMomentSettingsRequest { share_location: Some(true), ..Default::default() };
-    let _: UpdateMomentSettingsResponse = ctx.call("UpdateMomentSettings", &chooser, &choose).await.unwrap();
-    ctx.deliver("identity.user.birthdate_given", json!({ "user_id": chooser.id, "minor": true })).await;
-    assert!(share_location(&ctx, &chooser).await);
+    let user = ctx.app.user("えらぶ").await;
     let unknown_audience = json!({ "audience": 7 });
     assert_eq!(
-        ctx.call::<_, UpdateMomentSettingsResponse>("UpdateMomentSettings", &chooser, &unknown_audience)
+        ctx.call::<_, UpdateMomentSettingsResponse>("UpdateMomentSettings", &user, &unknown_audience)
             .await
             .unwrap_err()
             .reason,

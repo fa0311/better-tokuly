@@ -602,7 +602,7 @@ async fn a_check_in_tells_friends_who_see_the_pin() {
     assert_eq!(activity[0].data["data"]["place_name"], "カフェ モカ", "the name the feed's recaps show");
     assert_eq!(activity[0].data["with_user_ids"], serde_json::json!([ren.id]));
     assert_eq!(activity[0].data["subject"], serde_json::json!([SubjectType::SUBJECT_TYPE_PLACE as i32, cafe.id]));
-    assert!(activity[0].data["location"].is_array());
+    assert!(activity[0].data["where_id"].is_string());
     let event = pushes(&mut mios, QUIET)
         .await
         .into_iter()
@@ -663,7 +663,9 @@ async fn a_check_in_tells_friends_who_see_the_pin() {
     assert_eq!(ctx.notifications_for(ren.id, "geo.checkin_tagged").await.len(), 1, "no new notification");
     let activity = ctx.activities_of(aoi.id, "geo.visit").await;
     assert_eq!(activity[1].data["audience"], "private");
-    assert!(activity[1].data["location"].is_null());
+    ctx.deliver_activity(aoi.id).await;
+    assert_eq!(ctx.happenings(&aoi).await.len(), 2);
+    assert!(ctx.happenings(&mio).await.is_empty(), "nor is it on their map");
     assert!(pushes(&mut mios, QUIET).await.iter().all(|push| !matches!(push, Push::Visit(_))));
 }
 

@@ -273,7 +273,8 @@ User-scoped or widget topic: `chat_restriction_changed` (the restricted user), `
 The wallet also sends its own `wallet.received` for the transfer.
 
 Activity entry `live.started`: friends of the owner (the owner alone for close-friends and circle streams) when a PUBLIC
-stream or one shared with an audience goes on air.
+stream or one shared with an audience goes on air. With `on_map` it carries where the owner was at that moment and, on a
+trip, the way since then until the stream ends ([`Where`](geo.md#where-things-happened)).
 
 Search documents: `live` (PUBLIC, upcoming or on air, not suspended, owner not locked) and `clip` (READY and its source
 is public).
