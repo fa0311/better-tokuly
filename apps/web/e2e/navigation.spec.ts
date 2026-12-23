@@ -341,7 +341,7 @@ test("on a wide screen the rail holds the primary items, search and the bell, an
   await rail.getByRole("button", { name: "さがす" }).click();
   const palette = page.getByRole("dialog", { name: "クイック検索" });
   await palette.getByRole("combobox").fill("あしあと");
-  await palette.getByRole("option", { name: "あしあと", exact: true }).click();
+  await palette.getByRole("option", { name: "あしあと マップ" }).click();
   await expect(page).toHaveURL(/\/footprints$/);
   await expect(palette).toBeHidden();
   await expect(current(page)).toHaveAccessibleName("マップ");

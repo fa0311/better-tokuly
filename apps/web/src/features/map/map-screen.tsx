@@ -680,7 +680,7 @@ function MapTitle() {
   // stays where it is while the map is moved about.
   return (
     <div>
-      <div className="h-11 text-4xl leading-tight md:h-15 md:text-5xl">
+      <div className="h-7.5 text-2xl leading-tight md:h-15 md:text-5xl">
         {name && (
           <h1
             key={name}
