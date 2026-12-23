@@ -214,6 +214,9 @@ anyhow = "1"
 libc = "0.2"
 clap = { version = "4.6", features = ["derive", "env", "string"] }
 toml = "1.2"
+# Background jobs (`tokuly_core::jobs`). Exactly this version: the crate brings
+# a database schema, and a new one is released as docs/develop/backend/jobs.md says.
+graphile_worker = { version = "=0.15.0", default-features = false, features = ["runtime-tokio", "driver-sqlx"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tracing-opentelemetry = "0.34"

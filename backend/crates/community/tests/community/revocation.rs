@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use common::*;
 use pb::{CommunityEvent, RemoveMemberRequest, RemoveMemberResponse};
-use tokuly_community::{JOB_SWEEP, SweepJob};
-use tokuly_core::jobs::JobOptions;
+use tokuly_community::Sweep;
+use tokuly_core::jobs::Kind as _;
 use tokuly_realtime::testing::TestGateway;
 
 const PROMPTLY: Duration = Duration::from_secs(1);
@@ -107,14 +107,8 @@ async fn a_community_hidden_by_its_new_owners_age_lets_outsiders_and_search_go()
     assert_eq!(guest.unsubscribed(&topic, PROMPTLY).await.as_deref(), Some("TOPIC_FORBIDDEN"));
 
     // The sweep that takes its threads out of search was queued.
-    let (core, worker) = (ctx.app.core.clone(), ctx.community.clone());
-    let sweeps = tokio::spawn(async move {
-        let run = move |job: SweepJob| {
-            let worker = worker.clone();
-            async move { worker.run_sweep(job).await }
-        };
-        core.jobs.run(JOB_SWEEP, JobOptions::default(), core.shutdown.clone(), run).await;
-    });
+    let stop = ctx.app.core.shutdown.child_token();
+    ctx.app.core.jobs.start_kind(Sweep::KIND, &stop);
     let mut unlisted = false;
     for _ in 0..50 {
         unlisted = ctx.search_changes("thread", &thread.id).await.last().unwrap()["doc"].is_null();
@@ -123,6 +117,6 @@ async fn a_community_hidden_by_its_new_owners_age_lets_outsiders_and_search_go()
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    sweeps.abort();
+    stop.cancel();
     assert!(unlisted, "threads of a hidden community are not found");
 }

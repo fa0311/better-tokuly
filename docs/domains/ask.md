@@ -146,8 +146,8 @@ mute (it would reveal the sender).
 
 ## Background work
 
-`Ask::spawn_workers` starts the event consumer, a purge every 10 minutes (erases removed or dropped items past the
-retention, deleted prompts with what is left on them, rounds older than 30 days; releases their uploads) and a bank
+`Ask::spawn_workers` starts the event consumer and the timer `ask.purge`, every 10 minutes
+(erases removed or dropped items past the retention, deleted prompts with what is left on them, rounds older than 30 days; releases their uploads) and a bank
 loader at start (copies the built-in poll questions from `crates/ask/data/poll_questions.tsv` into
 `ask_poll_questions`: new ones enabled, known ones keep the `enabled` staff set, removed ones switched off; also
 runs before the first poll of a process).

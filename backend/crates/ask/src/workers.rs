@@ -3,10 +3,9 @@
 //! One durable consumer, `ask`, handles both this domain's own delivery
 //! events (see `delivery.rs`) and what other domains announce (see
 //! `cleanup.rs` and `friends.rs`).
-use std::time::Duration;
-
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
+    jobs::{JobKind, Kind, Schedule, Tick},
     prelude::*,
 };
 use tokuly_identity::maintenance::UserRef;
@@ -22,11 +21,32 @@ use crate::{
 
 /// Durable name of this domain's event consumer.
 const CONSUMER: &str = "ask";
-/// Pause between purges.
-const PURGE_INTERVAL: Duration = Duration::from_secs(600);
+
+/// Removes what expired, every ten minutes.
+struct Purge;
+
+impl Kind for Purge {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("ask.purge");
+}
 
 impl Ask {
-    /// Starts the workers: the event consumer and the purge timer. Also
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let ask = self.clone();
+        self.core.jobs.every(Purge, Schedule::EveryMinutes(10), move || {
+            let ask = ask.clone();
+            async move {
+                match ask.purge().await? {
+                    0 => {}
+                    rows => tracing::info!(rows, "purged expired ask data"),
+                }
+                Ok(())
+            }
+        });
+    }
+
+    /// Starts the event consumer. Also
     /// copies the built-in poll questions into the database.
     pub fn spawn_workers(&self) {
         let ask = self.clone();
@@ -51,22 +71,6 @@ impl Ask {
                 },
             )
             .await;
-        });
-
-        let ask = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(PURGE_INTERVAL);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = ask.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => match ask.purge().await {
-                        Ok(0) => {}
-                        Ok(rows) => tracing::info!(rows, "purged expired ask data"),
-                        Err(e) => tracing::error!(error = %e, "purging expired ask data failed"),
-                    },
-                }
-            }
         });
     }
 

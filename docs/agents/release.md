@@ -52,6 +52,11 @@ what counts.
 - The first release with partitioned events: its worker also works off what the release before had published
   (`drain_unpartitioned` in `backend/crates/core/src/events/drain.rs`), so all roles of the server are updated
   together. The release after it removes that module and this line.
+- The first release with jobs in PostgreSQL: its worker carries over what the release before queued on the bus
+  (`carry_over_from_bus` in `backend/crates/core/src/jobs/drain.rs`), and a trigger turns the webhook retries its
+  instances still schedule into jobs (`2407_dev_webhook_jobs.sql`). The release after it removes that module,
+  `WAS_ON_THE_BUS`, the durable consumers `job-<kind>` of those kinds, the trigger and the column
+  `next_attempt_at` (a new migration), and this line.
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
   job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 

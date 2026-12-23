@@ -1,7 +1,8 @@
 //! How far behind the event platform is: the age of the oldest outbox row,
 //! what each durable consumer has still to handle, which of its partitions
-//! are held by an event that fails, and how many messages are buried
-//! (`DEAD`). The worker reports it as metrics ([`report`]); the staff console
+//! are held by an event that fails, what the job queue in PostgreSQL holds by
+//! kind (shown as consumers of `JOBS`, where the kinds came from), and how much
+//! was given up on ([`crate::dead_letters`]). The worker reports it as metrics ([`report`]); the staff console
 //! shows it next to the dead letters.
 use std::{
     collections::BTreeMap,
@@ -22,9 +23,11 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    bus::{Bus, STREAM_ANALYTICS, STREAM_DEAD, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
+    bus::{Bus, STREAM_ANALYTICS, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
+    dead_letters,
     error::{AppError, AppResult},
     events::{self, Event},
+    jobs::{failed, queued},
 };
 
 /// The streams whose consumers are measured.
@@ -38,7 +41,7 @@ pub struct Backlog {
     /// How long the oldest row has waited in the outbox; `None` when it is empty.
     pub oldest_outbox_age: Option<Duration>,
     pub consumers: Vec<ConsumerBacklog>,
-    /// Messages on the `DEAD` stream.
+    /// What was given up on: messages on the `DEAD` stream, and jobs.
     pub dead_letters: u64,
 }
 
@@ -48,14 +51,16 @@ pub struct Backlog {
 pub struct ConsumerBacklog {
     pub stream: &'static str,
     pub consumer: String,
-    /// Messages it has not been given yet.
+    /// Messages it has not been given yet; of jobs in PostgreSQL those whose
+    /// time has come.
     pub pending: u64,
     /// Messages it was given and has not acknowledged.
     pub unacknowledged: u64,
     /// Those of them it was given more than once.
     pub redelivered: u64,
-    /// For events: when the oldest one it has not handled was published.
-    /// `None` when it has handled everything.
+    /// For events: when the oldest one it has not handled was published; for
+    /// jobs in PostgreSQL: when the oldest pending one could have started.
+    /// `None` when there is none.
     pub oldest: Option<DateTime<Utc>>,
     /// Its partitions that wait for an event that failed, by number.
     pub blocked: Vec<BlockedPartition>,
@@ -93,11 +98,10 @@ pub async fn measure(db: &PgPool, bus: &Bus) -> AppResult<Backlog> {
         sqlx::query_scalar("SELECT occurred_at FROM outbox ORDER BY seq LIMIT 1").fetch_optional(db).await?;
     let mut measured = Vec::new();
     for stream in CONSUMED {
-        measured.extend(consumers(bus, stream).await?);
+        measured.extend(consumers(db, bus, stream).await?);
     }
     measured.sort_by(|a, b| (a.stream, &a.consumer).cmp(&(b.stream, &b.consumer)));
-    let mut dead = bus.js.get_stream(bus.stream_name(STREAM_DEAD)).await.map_err(unavailable)?;
-    let dead_letters = dead.info().await.map_err(unavailable)?.state.messages;
+    let dead_letters = dead_letters::count(bus).await? + failed::count(db).await?;
     Ok(Backlog { oldest_outbox_age: oldest.map(|at| age(Some(at))), consumers: measured, dead_letters })
 }
 
@@ -106,8 +110,9 @@ const LOOKUPS: usize = 16;
 
 /// The consumers of one stream, by name. The JetStream consumers of the
 /// partitions of one durable consumer (and, during the move to partitions,
-/// the one it had before) are added up.
-pub async fn consumers(bus: &Bus, stream: &'static str) -> AppResult<Vec<ConsumerBacklog>> {
+/// the one it had before) are added up, and so are the two queues a kind of
+/// job may be on during its move.
+pub async fn consumers(db: &PgPool, bus: &Bus, stream: &'static str) -> AppResult<Vec<ConsumerBacklog>> {
     let handle = bus.js.get_stream(bus.stream_name(stream)).await.map_err(unavailable)?;
     let infos: Vec<Info> = handle.consumers().try_collect().await.map_err(unavailable)?;
     let mut found: BTreeMap<String, ConsumerBacklog> = BTreeMap::new();
@@ -148,11 +153,30 @@ pub async fn consumers(bus: &Bus, stream: &'static str) -> AppResult<Vec<Consume
         }
     }
     drop(looked_up);
+    if stream == STREAM_JOBS {
+        for kind in queued::by_kind(db).await? {
+            let consumer = format!("job-{}", kind.name.replace('.', "-"));
+            let row = found.entry(consumer.clone()).or_insert_with(|| ConsumerBacklog {
+                stream,
+                consumer,
+                ..Default::default()
+            });
+            row.pending += kind.ready.unsigned_abs();
+            row.unacknowledged += kind.running.unsigned_abs();
+            row.redelivered += kind.failed_before.unsigned_abs();
+            row.oldest = kind.oldest_ready;
+        }
+    }
     let mut rows: Vec<ConsumerBacklog> = found.into_values().collect();
     for row in &mut rows {
         row.blocked.sort_by_key(|blocked| blocked.partition);
     }
     Ok(rows)
+}
+
+/// How many jobs PostgreSQL holds: to be done now or later, or running.
+pub async fn queued_jobs(db: &PgPool) -> AppResult<u64> {
+    Ok(queued::by_kind(db).await?.iter().map(|kind| (kind.ready + kind.later + kind.running).unsigned_abs()).sum())
 }
 
 struct FirstUnhandled {
@@ -246,7 +270,8 @@ pub async fn report(db: PgPool, bus: Bus, cancel: CancellationToken) {
             }
         })
         .build();
-    let dead = meter.u64_gauge("tokuly.dead_letters").with_description("Messages on the DEAD stream").build();
+    let dead =
+        meter.u64_gauge("tokuly.dead_letters").with_description("Messages and jobs that were given up on").build();
     let mut every = tokio::time::interval(REPORT_EVERY);
     loop {
         tokio::select! {

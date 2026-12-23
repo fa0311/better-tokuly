@@ -305,7 +305,7 @@ Consumed:
   whoever banned does this right after the commit too, the event makes it at
   least once. Sessions made after the ban are left alone.
 - `identity.user.deleted` (`identity-sessions`) — dead letters mentioning the
-  account are removed (`tokuly_core::dead_letters::erase_users`,
+  account are removed (`Core::erase_dead_letters_about`,
   [dead letters](../develop/backend/cross-domain.md#dead-letters)).
 - `identity.user.recovery_codes_revoked` (durable `identity-mail`) — the
   account's address is told, with a link to the two-step settings, once per

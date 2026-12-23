@@ -189,8 +189,8 @@ Notify produces one kind itself: `system.test` (`PushService.SendTestPush`: push
 - Job `notify.push`: one per notification; sends the current text of a comment edited while it waited; dropped at
   delivery when its content was withdrawn, or when the recipient blocked, was blocked by or muted its actor
   meanwhile (not for `system`); up to 5 attempts.
-- Hourly retention sweep: inbox entries past `TOKULY_NOTIFY_RETENTION_DAYS`; handled-event markers, withdrawn-content
-  markers and remembered edits and audience changes after 8 days; push registrations of revoked or expired sessions.
+- Timer `notify.retention`, hourly: inbox entries past `TOKULY_NOTIFY_RETENTION_DAYS`; handled-event
+  markers, withdrawn-content markers and remembered edits and audience changes after 8 days; push registrations of revoked or expired sessions.
 
 ## Settings
 

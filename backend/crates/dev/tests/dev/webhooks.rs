@@ -11,13 +11,6 @@ use crate::common::*;
 
 type User = tokuly_testkit::TestUser;
 
-fn friend_request(to: &User, from: &User) -> tokuly_core::events::Event {
-    event(
-        "social.friend.requested",
-        serde_json::json!({ "request_id": Uuid::now_v7(), "from_user_id": from.id, "to_user_id": to.id, "source": 1 }),
-    )
-}
-
 async fn get(ctx: &Ctx, caller: &User, webhook_id: &str) -> Result<Webhook, tokuly_testkit::RpcError> {
     let got: GetWebhookResponse = ctx
         .app
@@ -28,22 +21,6 @@ async fn get(ctx: &Ctx, caller: &User, webhook_id: &str) -> Result<Webhook, toku
         )
         .await?;
     Ok(got.webhook.into_option().expect("webhook"))
-}
-
-async fn deliveries(ctx: &Ctx, caller: &User, webhook_id: &str) -> Vec<Delivery> {
-    let request = ListDeliveriesRequest { webhook_id: webhook_id.into(), ..Default::default() };
-    let listed: ListDeliveriesResponse =
-        ctx.app.call(&format!("{WEBHOOK_SERVICE}/ListDeliveries"), Some(caller), &request).await.unwrap();
-    listed.deliveries
-}
-
-/// Makes a waiting retry due now, as if its pause had passed.
-async fn make_due(ctx: &Ctx, webhook_id: &str) {
-    sqlx::query("UPDATE dev_webhook_deliveries SET next_attempt_at = now() - interval '1 second' WHERE webhook_id = $1 AND next_attempt_at IS NOT NULL")
-        .bind(Uuid::parse_str(webhook_id).unwrap())
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
@@ -396,14 +373,10 @@ async fn failed_deliveries_are_retried_with_growing_pauses_then_given_up() {
         (tokuly_core::time::from_ts(delivery.next_attempt_at.as_option().unwrap()) - chrono::Utc::now()).num_seconds()
     };
     assert!((50..=60).contains(&wait(&first)), "the first retry waits a minute");
-    // Not before its time.
-    assert_eq!(ctx.dev.queue_due_deliveries().await.unwrap(), 0);
+    let queued = jobs_of(&ctx, id).await;
+    assert!(queued.len() == 1 && (50..=60).contains(&queued[0]), "one job, at that time: {queued:?}");
     assert_eq!(get(&ctx, &alice, &webhook.id).await.unwrap().consecutive_failures, 1);
 
-    // The pause passes; the sweep queues the retry (the job runs it).
-    make_due(&ctx, &webhook.id).await;
-    assert_eq!(ctx.dev.queue_due_deliveries().await.unwrap(), 1);
-    assert_eq!(ctx.dev.queue_due_deliveries().await.unwrap(), 0, "queued once");
     let second = ctx.dev.deliver(id).await.unwrap().unwrap();
     assert_eq!((second.status.as_known(), second.attempt_count), (Some(DeliveryStatus::DELIVERY_STATUS_RETRYING), 2));
     assert!((230..=240).contains(&wait(&second)), "the second waits four times as long");
@@ -471,6 +444,56 @@ async fn failed_deliveries_are_retried_with_growing_pauses_then_given_up() {
         )
         .await;
     assert_eq!(not_theirs.unwrap_err().reason, "DELIVERY_NOT_FOUND");
+}
+
+/// What the release before writes while an upgrade is rolled out, and what it
+/// left (the migration writes the same column).
+#[tokio::test]
+async fn a_retry_the_release_before_scheduled_is_a_job() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let receiver = Receiver::start().await;
+    let (webhook, _) = create_webhook(&ctx, &alice, &receiver.url, &["friend.request_received"]).await;
+    let db = &ctx.app.core.db;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO dev_webhook_deliveries (webhook_id, event_id, event_type, payload, next_attempt_at)
+         VALUES ($1, $2, 'friend.request_received', '{}', now() + interval '2 minutes') RETURNING id",
+    )
+    .bind(Uuid::parse_str(&webhook.id).unwrap())
+    .bind(Uuid::now_v7())
+    .fetch_one(db)
+    .await
+    .unwrap();
+    assert_eq!(jobs_of(&ctx, id).await, [120]);
+    assert!(
+        deliveries(&ctx, &alice, &webhook.id).await[0].next_attempt_at.as_option().is_none(),
+        "the first is shown as pending"
+    );
+    sqlx::query("UPDATE dev_webhook_deliveries SET status = 'retrying', attempt_count = 1, next_attempt_at = now() + interval '4 minutes' WHERE id = $1")
+        .bind(id)
+        .execute(db)
+        .await
+        .unwrap();
+    assert_eq!(jobs_of(&ctx, id).await, [240], "one job, at the new time");
+    assert!(deliveries(&ctx, &alice, &webhook.id).await[0].next_attempt_at.as_option().is_some());
+    let due: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhook_deliveries WHERE next_attempt_at IS NOT NULL")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(due, 0, "its sweep finds nothing to queue a second time");
+    // The payload the trigger writes is the job's.
+    let payload: serde_json::Value =
+        sqlx::query_scalar("SELECT payload FROM graphile_worker._private_jobs WHERE key = $1")
+            .bind(format!("dev.webhook.deliver:{id}"))
+            .fetch_one(db)
+            .await
+            .unwrap();
+    assert_eq!(payload, serde_json::json!({ "delivery_id": id }));
+    let delivered = ctx.dev.deliver(id).await.unwrap().unwrap();
+    assert_eq!(
+        (delivered.status.as_known(), delivered.attempt_count),
+        (Some(DeliveryStatus::DELIVERY_STATUS_SUCCEEDED), 2)
+    );
 }
 
 #[tokio::test]

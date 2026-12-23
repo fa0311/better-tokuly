@@ -394,7 +394,7 @@ export default {
     },
     webhooks: {
       title: "Webhooks",
-      body: 'A webhook arrives as a `POST` with the JSON body `{ "id", "type", "time", "data" }`. In `Tokuly-Signature: t=<unix seconds>,v1=<hex>`, `v1` is the HMAC-SHA256 of `<t>.<body>` keyed with the signing secret. Check the signature and refuse old timestamps. Any 2xx counts as delivered; failures are retried with growing pauses.',
+      body: 'A webhook arrives as a `POST` with the JSON body `{ "id", "type", "time", "data" }`. In `Tokuly-Signature: t=<unix seconds>,v1=<hex>`, `v1` is the HMAC-SHA256 of `<t>.<body>` keyed with the signing secret. Check the signature and refuse old timestamps. Any 2xx counts as delivered; failures are retried with growing pauses. Deliveries are not in order and one may arrive twice: go by `time` and `id`.',
       events: "Event types",
     },
     method: {

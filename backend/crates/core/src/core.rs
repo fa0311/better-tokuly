@@ -20,7 +20,7 @@ use crate::{
     export::Exporters,
     flags::Flags,
     job_coverage,
-    jobs::Jobs,
+    jobs::{Jobs, failed},
     keys::Keys,
     livekit::LiveKit,
     mail::Mailer,
@@ -140,7 +140,7 @@ impl Core {
         let models = ModelCalls::new(&cfg.models_url, keys.clone())?;
         let core = Self(Arc::new(CoreInner {
             rt: Realtime::new(bus.clone()),
-            jobs: Jobs::new(bus.clone()),
+            jobs: Jobs::new(bus.clone(), db.clone(), &cfg.database_url),
             models,
             flags: Flags::new(db.clone()),
             view_events: ViewEvents::default(),
@@ -164,6 +164,7 @@ impl Core {
             settings,
             shutdown: CancellationToken::new(),
         }));
+        failed::register_pruning(&core);
         core.spawn_system_listeners().await?;
         Ok(core)
     }

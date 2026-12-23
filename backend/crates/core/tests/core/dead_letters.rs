@@ -131,7 +131,9 @@ async fn an_event_its_consumer_gives_up_on_is_buried_and_can_be_sent_round_again
 #[tokio::test]
 async fn a_job_that_failed_its_last_attempt_and_one_that_cannot_be_read_are_buried() {
     let bus = isolated_bus().await;
-    let jobs = Jobs::new(bus.clone());
+    // The bus alone: the database is never asked.
+    let db = sqlx::PgPool::connect_lazy("postgres://nobody@localhost/none").unwrap();
+    let jobs = Jobs::new(bus.clone(), db, "postgres://nobody@localhost/none");
     let stop = CancellationToken::new();
     let worker = {
         let (jobs, stop) = (jobs.clone(), stop.clone());

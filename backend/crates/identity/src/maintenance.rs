@@ -12,9 +12,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    dead_letters,
     events::{self, ConsumeOptions, Event},
-    jobs::{JobKind, JobOptions},
+    jobs::{JobKind, JobOptions, Kind, Retries, ServeOptions},
     prelude::*,
     storage::Bucket,
 };
@@ -74,8 +73,20 @@ pub struct UserRef {
 /// lifetime, and how long `ListDataExports` hands out new ones.
 pub(crate) const EXPORT_LINK_LIFETIME: Duration = Duration::from_secs(7 * 24 * 3600);
 
-/// Collects an account's data into the archive it can download ([`ExportJob`]).
-pub(crate) const EXPORT_JOB: JobKind = JobKind::worker("identity.export");
+/// Collects an account's data into the archive it can download.
+pub(crate) struct Export;
+
+impl Kind for Export {
+    type Payload = ExportJob;
+    const KIND: JobKind = JobKind::worker("identity.export");
+    /// Whoever asked waits for a mail, and is told when it failed: not for long.
+    const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(60) };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &ExportJob) -> Option<String> {
+        Some(job.export_id.to_string())
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExportJob {
@@ -104,7 +115,7 @@ impl Identity {
                 Ok(())
             }
             "identity.user.deleted" => {
-                dead_letters::erase_users(&self.core.bus, &[event.data::<UserRef>()?.user_id]).await?;
+                self.core.erase_dead_letters_about(&[event.data::<UserRef>()?.user_id]).await?;
                 Ok(())
             }
             _ => Ok(()),
@@ -114,14 +125,11 @@ impl Identity {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let identity = self.clone();
-        self.core.jobs.handle(
-            EXPORT_JOB,
-            JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 3 },
-            move |job: ExportJob| {
-                let identity = identity.clone();
-                async move { identity.run_export(job).await }
-            },
-        );
+        let options = ServeOptions { concurrency: 2, time_limit: Duration::from_secs(3600) };
+        self.core.jobs.serve(Export, options, move |job: ExportJob| {
+            let identity = identity.clone();
+            async move { identity.run_export(job).await }
+        });
 
         let identity = self.clone();
         self.core.jobs.handle(
@@ -302,12 +310,21 @@ impl Identity {
             .bind(LATE_LETTERS)
             .fetch_all(&self.core.db)
             .await?;
-        dead_letters::erase_users(&self.core.bus, &erased).await
+        self.core.erase_dead_letters_about(&erased).await
     }
 
     /// Builds the personal data archive and mails a download link.
     async fn run_export(&self, job: ExportJob) -> AppResult<()> {
         let core = &self.core;
+        // A job may run again after it was done: one archive, one mail.
+        let done: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM data_exports WHERE id = $1 AND status = 'ready')")
+                .bind(job.export_id)
+                .fetch_one(&core.db)
+                .await?;
+        if done {
+            return Ok(());
+        }
         let result: AppResult<(String, i64)> = async {
             let user = crate::users::get(core, job.user_id).await?;
             let me = self.me(&user).await?;
@@ -353,19 +370,22 @@ impl Identity {
         .await;
         match result {
             Ok((key, size)) => {
+                let mut tx = core.db.begin().await?;
                 sqlx::query("UPDATE data_exports SET status = 'ready', object_key = $2, size_bytes = $3, completed_at = now() WHERE id = $1")
                     .bind(job.export_id)
                     .bind(&key)
                     .bind(size)
-                    .execute(&core.db)
+                    .execute(&mut *tx)
                     .await?;
-                core.emit(
+                events::emit(
+                    &mut *tx,
                     "identity.export.ready",
                     Key::of("export", job.export_id),
                     Some(job.user_id),
                     &serde_json::json!({ "user_id": job.user_id, "export_id": job.export_id }),
                 )
                 .await?;
+                tx.commit().await?;
                 Ok(())
             }
             Err(e) => {

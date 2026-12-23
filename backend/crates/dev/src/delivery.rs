@@ -2,10 +2,12 @@
 //! private networks, retries, the delivery log and disabling dead endpoints.
 //!
 //! A delivery (`dev_webhook_deliveries`) is settled by attempts. Each
-//! attempt is one `dev.webhook.deliver` job; a failed one schedules the
-//! next (`next_attempt_at`, growing fourfold), and a periodic sweep queues
-//! whatever is due — so a retry survives restarts and a lost job only
-//! delays a delivery.
+//! attempt is one `dev.webhook.deliver` job ([`Deliver`]), queued in the
+//! transaction that stores the delivery or records the attempt before it; the
+//! pause between attempts grows fourfold. An endpoint that fails is not a job
+//! that fails: the attempt was made, and the next one is another job. A job
+//! fails when we could not make or record the attempt, and is then retried
+//! like any other.
 //!
 //! The URL is the owner's, so the request must not be usable to reach
 //! anything the owner could not reach themselves: only `https`, never a
@@ -23,7 +25,7 @@ use sha2::Sha256;
 use tokuly_core::{
     egress::{self, is_public},
     events,
-    jobs::JobKind,
+    jobs::{self, EnqueueOptions, JobKind, Kind},
     keys::secure_eq,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
@@ -36,7 +38,19 @@ use crate::{
     webhooks::{PING, WEBHOOK_COLUMNS, WebhookRow},
 };
 
-pub const DELIVER_JOB: JobKind = JobKind::worker("dev.webhook.deliver");
+/// The job that makes one attempt at a delivery. A delivery has one at a time.
+pub struct Deliver;
+
+impl Kind for Deliver {
+    type Payload = DeliverJob;
+    const KIND: JobKind = JobKind::worker("dev.webhook.deliver");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &DeliverJob) -> Option<String> {
+        Some(job.delivery_id.to_string())
+    }
+}
+
 /// The signature header of every delivery.
 pub const SIGNATURE_HEADER: &str = "tokuly-signature";
 /// How much of an endpoint's answer is kept in the log.
@@ -189,13 +203,13 @@ pub(crate) struct DeliveryRow {
     pub status: String,
     pub attempts: serde_json::Value,
     pub attempt_count: i32,
-    pub next_attempt_at: Option<Time>,
+    pub retry_at: Option<Time>,
     pub replay_of: Option<Uuid>,
     pub created_at: Time,
     pub completed_at: Option<Time>,
 }
 
-pub(crate) const DELIVERY_COLUMNS: &str = "id, webhook_id, event_id, event_type, payload, status, attempts, attempt_count, next_attempt_at, replay_of, created_at, completed_at";
+pub(crate) const DELIVERY_COLUMNS: &str = "id, webhook_id, event_id, event_type, payload, status, attempts, attempt_count, retry_at, replay_of, created_at, completed_at";
 
 impl DeliveryRow {
     fn attempts(&self) -> Vec<Attempt> {
@@ -221,8 +235,7 @@ impl DeliveryRow {
             status: status.into(),
             attempt_count: self.attempt_count,
             created_at: ts(self.created_at),
-            // While a delivery is waiting for its first attempt this is only the sweep's safety net.
-            next_attempt_at: opt_ts(self.next_attempt_at.filter(|_| self.status == "retrying")),
+            next_attempt_at: opt_ts(self.retry_at),
             completed_at: opt_ts(self.completed_at),
             replay_of: self.replay_of.map(|id| id.to_string()).unwrap_or_default(),
             attempts: shown.iter().map(Attempt::to_proto).collect(),
@@ -337,10 +350,9 @@ impl Dev {
         payload: &serde_json::Value,
         replay_of: Option<Uuid>,
     ) -> AppResult<Option<Uuid>> {
-        // `next_attempt_at` is the safety net: if the job below is lost, the sweep queues another.
+        let mut tx = self.core.db.begin().await?;
         let id: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO dev_webhook_deliveries (webhook_id, event_id, event_type, payload, replay_of, next_attempt_at)
-             VALUES ($1, $2, $3, $4, $5, now() + interval '2 minutes')
+            "INSERT INTO dev_webhook_deliveries (webhook_id, event_id, event_type, payload, replay_of) VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (webhook_id, event_id, event_type) WHERE replay_of IS NULL DO NOTHING RETURNING id",
         )
         .bind(webhook_id)
@@ -348,20 +360,20 @@ impl Dev {
         .bind(event_type)
         .bind(payload)
         .bind(replay_of)
-        .fetch_optional(&self.core.db)
+        .fetch_optional(&mut *tx)
         .await?;
-        if let Some(delivery_id) = id
-            && let Err(e) = self.core.jobs.enqueue(DELIVER_JOB, &DeliverJob { delivery_id }).await
-        {
-            tracing::warn!(%delivery_id, error = %e, "webhook delivery not queued; the sweep will pick it up");
+        if let Some(delivery_id) = id {
+            jobs::enqueue(&mut tx, Deliver, &DeliverJob { delivery_id }, EnqueueOptions::default()).await?;
         }
+        tx.commit().await?;
         Ok(id)
     }
 
-    /// Makes the next attempt at a delivery, if one is due and nobody else
-    /// is making it. This is the body of the `dev.webhook.deliver` job.
-    /// Returns the delivery as it stands afterwards, or `None` when there
-    /// was nothing to do.
+    /// Makes the next attempt at a delivery. This is the body of the
+    /// `dev.webhook.deliver` job. Returns the delivery as it stands
+    /// afterwards, or `None` when it is settled or gone. Fails when somebody
+    /// else is making the attempt, who may yet die of it: the job looks again
+    /// later.
     pub async fn deliver(&self, delivery_id: Uuid) -> AppResult<Option<Delivery>> {
         let claimed: Option<DeliveryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE dev_webhook_deliveries SET claimed_at = now()
@@ -371,7 +383,16 @@ impl Dev {
         .bind(delivery_id)
         .fetch_optional(&self.core.db)
         .await?;
-        let Some(delivery) = claimed else { return Ok(None) };
+        let Some(delivery) = claimed else {
+            let waits: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM dev_webhook_deliveries WHERE id = $1 AND status IN ('pending', 'retrying'))",
+            )
+            .bind(delivery_id)
+            .fetch_one(&self.core.db)
+            .await?;
+            ensure!(!waits, unavailable, "DELIVERY_CLAIMED", "another attempt at this delivery has not ended");
+            return Ok(None);
+        };
         let webhook: WebhookRow =
             sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {WEBHOOK_COLUMNS} FROM dev_webhooks WHERE id = $1")))
                 .bind(delivery.webhook_id)
@@ -451,13 +472,13 @@ impl Dev {
             || disabled
             || webhook_status != "active"
             || attempt_count >= self.cfg.webhook_max_attempts;
-        let (status, next_attempt_at) = match (succeeded, exhausted) {
+        let (status, retry_at) = match (succeeded, exhausted) {
             (true, _) => ("succeeded", None),
             (false, true) => ("failed", None),
             (false, false) => ("retrying", Some(Utc::now() + self.cfg.retry_delay(attempt_count))),
         };
         sqlx::query(
-            "UPDATE dev_webhook_deliveries SET status = $2, attempts = attempts || $3::jsonb, attempt_count = $4, next_attempt_at = $5, claimed_at = NULL,
+            "UPDATE dev_webhook_deliveries SET status = $2, attempts = attempts || $3::jsonb, attempt_count = $4, retry_at = $5, claimed_at = NULL,
                     completed_at = CASE WHEN $5::timestamptz IS NULL THEN now() END
              WHERE id = $1",
         )
@@ -465,9 +486,13 @@ impl Dev {
         .bind(status)
         .bind(serde_json::Value::Array(vec![attempt_json]))
         .bind(attempt_count)
-        .bind(next_attempt_at)
+        .bind(retry_at)
         .execute(&mut *tx)
         .await?;
+        if retry_at.is_some() {
+            let job = DeliverJob { delivery_id: delivery.id };
+            jobs::enqueue(&mut tx, Deliver, &job, EnqueueOptions { run_at: retry_at }).await?;
+        }
         if disabled {
             let reason =
                 format!("{} attempts in a row failed; the last error was: {}", failures + 1, attempt_summary(&attempt));
@@ -476,9 +501,9 @@ impl Dev {
                 .bind(&reason)
                 .execute(&mut *tx)
                 .await?;
-            // What is still waiting will not be sent. Attempts in flight settle themselves.
+            // What is still waiting will not be sent; its jobs find nothing to do. Attempts in flight settle themselves.
             sqlx::query(
-                "UPDATE dev_webhook_deliveries SET status = 'failed', next_attempt_at = NULL, completed_at = now()
+                "UPDATE dev_webhook_deliveries SET status = 'failed', retry_at = NULL, completed_at = now()
                  WHERE webhook_id = $1 AND status IN ('pending', 'retrying') AND claimed_at IS NULL",
             )
             .bind(webhook.id)
@@ -565,26 +590,9 @@ impl Dev {
         self.delivery(id).await
     }
 
-    /// Queues every delivery whose next attempt is due. Run periodically;
-    /// returns how many were queued.
-    pub async fn queue_due_deliveries(&self) -> AppResult<usize> {
-        // Moving the due time forward is the lease: a job that gets lost is queued again later.
-        let due: Vec<Uuid> = sqlx::query_scalar(
-            "UPDATE dev_webhook_deliveries SET next_attempt_at = now() + interval '5 minutes'
-             WHERE id IN (SELECT id FROM dev_webhook_deliveries WHERE next_attempt_at <= now() ORDER BY next_attempt_at LIMIT 500 FOR UPDATE SKIP LOCKED)
-             RETURNING id",
-        )
-        .fetch_all(&self.core.db)
-        .await?;
-        for delivery_id in &due {
-            self.core.jobs.enqueue(DELIVER_JOB, &DeliverJob { delivery_id: *delivery_id }).await?;
-        }
-        Ok(due.len())
-    }
-
     /// Drops log entries older than the retention.
     pub(crate) async fn purge_old_deliveries(&self) -> AppResult<u64> {
-        let done = sqlx::query("DELETE FROM dev_webhook_deliveries WHERE created_at < now() - make_interval(days => $1) AND next_attempt_at IS NULL")
+        let done = sqlx::query("DELETE FROM dev_webhook_deliveries WHERE created_at < now() - make_interval(days => $1) AND retry_at IS NULL")
             .bind(self.cfg.webhook_log_days as i32)
             .execute(&self.core.db)
             .await?;

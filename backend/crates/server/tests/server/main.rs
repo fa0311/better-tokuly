@@ -5,4 +5,5 @@ mod config_file;
 mod event_keys;
 mod events_throughput;
 mod frozen_migrations;
+mod jobs;
 mod outbox_relay;

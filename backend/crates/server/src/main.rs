@@ -23,7 +23,7 @@
 //! Settings come from the command line, the `TOKULY_*` environment, the
 //! `tokuly.toml` named by `TOKULY_CONFIG` and the staff console, in that
 //! order (see `settings.rs`); `tokuly config example` prints every one.
-use std::ffi::OsString;
+use std::{ffi::OsString, time::Duration};
 
 use clap::{Parser, Subcommand};
 use tokuly_core::{
@@ -251,16 +251,17 @@ async fn revoke_all(core: &Core, domains: &app::Domains) -> anyhow::Result<()> {
 const DEAD_LETTERS_PER_RUN: usize = 10_000;
 
 async fn dead_letters(core: &Core, action: DeadLettersAction) -> anyhow::Result<()> {
-    use tokuly_core::dead_letters::{list, redrive};
     match action {
         DeadLettersAction::List { consumer } => {
-            let buried =
-                list(&core.bus, consumer.as_deref(), DEAD_LETTERS_PER_RUN).await.map_err(|e| anyhow::anyhow!("{e}"))?;
-            for item in &buried {
+            let found = core
+                .dead_letters(consumer.as_deref(), DEAD_LETTERS_PER_RUN)
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            for item in &found {
                 let letter = &item.letter;
                 println!(
                     "{}\t{}\t{}\t{}\tafter {} deliveries: {}",
-                    item.sequence,
+                    item.id,
                     letter.died_at.format("%Y-%m-%dT%H:%M:%SZ"),
                     letter.consumer,
                     letter.subject,
@@ -268,10 +269,11 @@ async fn dead_letters(core: &Core, action: DeadLettersAction) -> anyhow::Result<
                     letter.error.replace(['\n', '\t'], " "),
                 );
             }
-            eprintln!("{} dead letter(s)", buried.len());
+            eprintln!("{} dead letter(s)", found.len());
         }
         DeadLettersAction::Redrive { consumer } => {
-            let done = redrive(&core.bus, consumer.as_deref(), DEAD_LETTERS_PER_RUN)
+            let done = core
+                .redrive_dead_letters(consumer.as_deref(), DEAD_LETTERS_PER_RUN)
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             println!("{} sent round again, {} could not be sent and stay buried", done.sent, done.failed);
@@ -440,6 +442,7 @@ async fn main() -> anyhow::Result<()> {
     };
     spawn_shutdown_listener(core.clone());
 
+    let jobs = core.jobs.clone();
     match cli.command {
         Command::Migrate => app::migrate(&core, &domains).await?,
         Command::PromoteAdmin { account } => {
@@ -505,8 +508,13 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Healthcheck { .. } | Command::Config { .. } | Command::Demo(_) => unreachable!("handled above"),
     }
+    jobs.stopped(JOBS_STOP_WITHIN).await;
     Ok(())
 }
+
+/// How long a process that was told to stop waits for its job workers, which
+/// give running jobs 5 s: less than the 10 s a container has before it is killed.
+const JOBS_STOP_WITHIN: Duration = Duration::from_secs(8);
 
 /// Every column a domain seals with the server secret.
 const SEALED: &[&[tokuly_core::rekey::Sealed]] = &[

@@ -24,11 +24,17 @@
 //! notify people again of what happened weeks ago. A redriven job goes back
 //! on its queue.
 //!
+//! A job on the PostgreSQL queue ([`crate::jobs`]) is not moved when it is
+//! given up on: its row stays where it is, for as long, and a redrive sets it
+//! to be tried again. Both kinds are one list to an operator: that is what
+//! the functions of [`Core`] here are, while those of this module that take
+//! the [`Bus`] know the stream only.
+//!
 //! A redriven event is late: events of the same key that came after it were
 //! handled meanwhile, so the order of [`crate::events`] does not hold for it.
 //!
 //! A letter keeps its payload, so it must not outlive an erased account:
-//! identity calls [`erase_users`] when it erases one.
+//! identity calls [`Core::erase_dead_letters_about`] when it erases one.
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -36,9 +42,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    Core,
     bus::{Bus, STREAM_DEAD},
     error::{AppError, AppResult},
     events::{self, redrive_subject},
+    jobs::failed,
 };
 
 /// The header naming the one consumer a redriven event is for.
@@ -58,7 +66,7 @@ pub const DEFAULT_RETENTION: Duration = Duration::from_secs(7 * 24 * 3600);
 const ERASURE_TOPIC: &str = "identity.user.deleted";
 
 /// The most text kept of the error a message died of.
-const MAX_ERROR_CHARS: usize = 2_000;
+pub(crate) const MAX_ERROR_CHARS: usize = 2_000;
 
 /// A message its handler gave up on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,6 +97,15 @@ pub struct Buried {
     pub letter: DeadLetter,
 }
 
+/// A dead letter wherever it lies.
+#[derive(Debug, Clone)]
+pub struct Found {
+    /// Its place: the sequence on the `DEAD` stream, or `job-` and the ID of
+    /// the job.
+    pub id: String,
+    pub letter: DeadLetter,
+}
+
 /// What a redrive did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Redriven {
@@ -96,6 +113,50 @@ pub struct Redriven {
     pub sent: usize,
     /// Messages that could not be sent and stay buried.
     pub failed: usize,
+}
+
+impl Core {
+    /// What was given up on, oldest first, at most `limit`; only what failed
+    /// in a consumer whose name starts with `consumer_prefix` when one is given.
+    pub async fn dead_letters(&self, consumer_prefix: Option<&str>, limit: usize) -> AppResult<Vec<Found>> {
+        let jobs = failed::list(&self.db, consumer_prefix, i64::try_from(limit).unwrap_or(i64::MAX)).await?;
+        let jobs = jobs.into_iter().map(|(id, letter)| Found { id: format!("job-{id}"), letter });
+        let buried = list(&self.bus, consumer_prefix, limit).await?;
+        let mut found: Vec<Found> =
+            buried.into_iter().map(|b| Found { id: b.sequence.to_string(), letter: b.letter }).chain(jobs).collect();
+        found.sort_by_key(|found| found.letter.died_at);
+        found.truncate(limit);
+        Ok(found)
+    }
+
+    /// How many dead letters there are.
+    pub async fn dead_letter_count(&self) -> AppResult<u64> {
+        Ok(count(&self.bus).await? + failed::count(&self.db).await?)
+    }
+
+    /// Sends dead letters round again ([`redrive`]); jobs of the PostgreSQL
+    /// queue are tried again from the start. At most `limit` of either.
+    pub async fn redrive_dead_letters(&self, consumer_prefix: Option<&str>, limit: usize) -> AppResult<Redriven> {
+        let mut done = redrive(&self.bus, consumer_prefix, limit).await?;
+        for (id, letter) in failed::list(&self.db, consumer_prefix, i64::try_from(limit).unwrap_or(i64::MAX)).await? {
+            let retries = self.jobs.retries_of(letter.subject.strip_prefix("job.").unwrap_or_default());
+            // Gone meanwhile (pruned, erased, redriven by another): nothing to send.
+            if failed::redrive(&self.db, id, retries.tries).await? {
+                done.sent += 1;
+            }
+        }
+        Ok(done)
+    }
+
+    /// Removes every dead letter that mentions one of `user_ids` (erased
+    /// accounts); see [`erase_users`]. Idempotent; returns how many.
+    pub async fn erase_dead_letters_about(&self, user_ids: &[Uuid]) -> AppResult<usize> {
+        if user_ids.is_empty() {
+            return Ok(0);
+        }
+        let jobs = failed::erase_mentioning(&self.db, &mentions(user_ids)).await?;
+        Ok(erase_users(&self.bus, user_ids).await? + usize::try_from(jobs).unwrap_or(usize::MAX))
+    }
 }
 
 /// The subject a message that died in `consumer` is buried under.
@@ -152,6 +213,13 @@ pub(crate) async fn bury_or_log(
             tracing::error!(consumer, subject, deliveries, error, bury_error = %e, "gave up on a message and could not bury it; lost")
         }
     }
+}
+
+/// How many messages are buried on the stream.
+pub(crate) async fn count(bus: &Bus) -> AppResult<u64> {
+    let unavailable = |e: String| AppError::unavailable("BUS_UNAVAILABLE", format!("dead letters cannot be read: {e}"));
+    let mut stream = bus.js.get_stream(bus.stream_name(STREAM_DEAD)).await.map_err(|e| unavailable(e.to_string()))?;
+    Ok(stream.info().await.map_err(|e| unavailable(e.to_string()))?.state.messages)
 }
 
 /// The buried messages, oldest first, at most `limit`; only those that
@@ -232,8 +300,7 @@ pub async fn erase_users(bus: &Bus, user_ids: &[Uuid]) -> AppResult<usize> {
     if state.messages == 0 {
         return Ok(0);
     }
-    let mentions: Vec<String> =
-        user_ids.iter().flat_map(|id| [id.hyphenated().to_string(), id.simple().to_string()]).collect();
+    let mentions = mentions(user_ids);
     let mut erased = 0;
     for sequence in state.first_sequence..=state.last_sequence {
         let Ok(message) = stream.get_raw_message(sequence).await else { continue };
@@ -244,6 +311,11 @@ pub async fn erase_users(bus: &Bus, user_ids: &[Uuid]) -> AppResult<usize> {
         erased += 1;
     }
     Ok(erased)
+}
+
+/// How an ID may be written, in lower case.
+fn mentions(user_ids: &[Uuid]) -> Vec<String> {
+    user_ids.iter().flat_map(|id| [id.hyphenated().to_string(), id.simple().to_string()]).collect()
 }
 
 fn is_erasure(subject: &str) -> bool {

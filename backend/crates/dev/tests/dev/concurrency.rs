@@ -260,7 +260,9 @@ async fn one_event_and_one_attempt_however_often_they_are_handled_at_once() {
     assert_eq!(ids.len(), 1);
     // The job for it runs more than once.
     let attempts = at_once(POOL_SIZE + 3, |_| ctx.dev.deliver(ids[0])).await;
-    assert_eq!(attempts.into_iter().filter(|attempt| attempt.as_ref().unwrap().is_some()).count(), 1);
+    assert_eq!(attempts.iter().filter(|attempt| matches!(attempt, Ok(Some(_)))).count(), 1);
+    // The others have nothing to do, or look again later: whoever is at it may die of it.
+    assert!(attempts.iter().all(|attempt| attempt.as_ref().err().is_none_or(|e| e.reason == "DELIVERY_CLAIMED")));
     assert_eq!(receiver.hits().len(), 1, "the endpoint was called once");
 }
 
@@ -298,11 +300,10 @@ async fn deliveries_failing_at_once_disable_the_webhook_exactly_once() {
         1
     );
     // Nothing is left to retry against a disabled endpoint: not what was waiting, not what was in flight.
-    let unsettled: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhook_deliveries WHERE webhook_id = $1 AND (status <> 'failed' OR next_attempt_at IS NOT NULL OR claimed_at IS NOT NULL)")
+    let unsettled: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhook_deliveries WHERE webhook_id = $1 AND (status <> 'failed' OR retry_at IS NOT NULL OR claimed_at IS NOT NULL)")
         .bind(Uuid::parse_str(&webhook.id).unwrap())
         .fetch_one(&ctx.app.core.db)
         .await
         .unwrap();
     assert_eq!(unsettled, 0);
-    assert_eq!(ctx.dev.queue_due_deliveries().await.unwrap(), 0);
 }

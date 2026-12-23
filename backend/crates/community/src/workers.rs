@@ -12,9 +12,10 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions},
-    jobs::{JobKind, JobOptions},
+    jobs::{self, EnqueueOptions, JobKind, JobOptions, Kind, ServeOptions},
     outbound,
     prelude::*,
 };
@@ -28,7 +29,6 @@ use crate::{
 };
 
 pub const JOB_ANNOUNCE: JobKind = JobKind::worker("community.announce");
-pub const JOB_SWEEP: JobKind = JobKind::worker("community.sweep");
 
 /// Members notified per transaction while an announcement goes out.
 const ANNOUNCE_CHUNK: i64 = 500;
@@ -60,6 +60,23 @@ pub struct SweepJob {
     pub channel_id: Option<Uuid>,
 }
 
+/// The job of a [`SweepJob`]. It goes by what is on file when it runs, so one
+/// that waits serves for every change until then.
+pub struct Sweep;
+
+impl Kind for Sweep {
+    type Payload = SweepJob;
+    const KIND: JobKind = JobKind::worker("community.sweep");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &SweepJob) -> Option<String> {
+        Some(match job.channel_id {
+            Some(channel_id) => format!("{}:{channel_id}", job.community_id),
+            None => job.community_id.to_string(),
+        })
+    }
+}
+
 impl Community {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
@@ -71,8 +88,8 @@ impl Community {
         });
 
         let community = self.clone();
-        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 5 };
-        self.core.jobs.handle(JOB_SWEEP, options, move |job: SweepJob| {
+        let options = ServeOptions { concurrency: 2, time_limit: Duration::from_secs(3600) };
+        self.core.jobs.serve(Sweep, options, move |job: SweepJob| {
             let community = community.clone();
             async move { community.run_sweep(job).await }
         });
@@ -147,17 +164,9 @@ impl Community {
         }
     }
 
-    /// Queues a sweep; if queueing fails the sweep runs in this process.
-    pub(crate) async fn queue_sweep(&self, job: SweepJob) {
-        if let Err(error) = self.core.jobs.enqueue(JOB_SWEEP, &job).await {
-            tracing::warn!(%error, community_id = %job.community_id, "queueing a sweep failed; running it here");
-            let community = self.clone();
-            tokio::spawn(async move {
-                if let Err(error) = community.run_sweep(job).await {
-                    tracing::error!(%error, "community sweep failed");
-                }
-            });
-        }
+    /// Queues a sweep in the transaction it follows from.
+    pub(crate) async fn queue_sweep(&self, tx: &mut Transaction<'_, Postgres>, job: SweepJob) -> AppResult<()> {
+        jobs::enqueue(tx, Sweep, &job, EnqueueOptions::default()).await
     }
 
     /// Notifies the members about an announcement: everyone whose level

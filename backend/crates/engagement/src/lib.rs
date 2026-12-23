@@ -154,6 +154,7 @@ impl Engagement {
             Self(Arc::new(EngagementInner { core, identity, cfg, multi_reaction_types, channels: RwLock::new(None) }));
         subjects::register(&engagement);
         export::register(&engagement.core);
+        engagement.register_jobs();
         Ok(engagement)
     }
 

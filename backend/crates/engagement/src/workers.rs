@@ -1,10 +1,9 @@
 //! Background work of the engagement domain: reacting to other domains'
 //! events, and forgetting the comment texts kept for reports once they are
 //! old enough. Counters are exact by construction and need no timer.
-use std::time::Duration;
-
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
+    jobs::{JobKind, Kind, Schedule, Tick},
     prelude::*,
 };
 use tokuly_identity::maintenance::UserRef;
@@ -18,33 +17,31 @@ use crate::{
     },
 };
 
-/// How often removed comment texts past their retention are forgotten.
-const REMOVED_TEXT_PURGE_INTERVAL: Duration = Duration::from_secs(3600);
+/// Forgets the removed comment texts past their retention, every hour.
+struct PurgeRemovedTexts;
+
+impl Kind for PurgeRemovedTexts {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("engagement.purge_removed_texts");
+}
 
 impl Engagement {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let engagement = self.clone();
+        self.core.jobs.every(PurgeRemovedTexts, Schedule::HourlyAt(7), move || {
+            let engagement = engagement.clone();
+            async move { engagement.purge_removed_comment_texts().await.map(drop) }
+        });
+    }
+
     /// Starts the engagement workers (worker processes only): the durable
     /// consumer `engagement` of `identity.user.deleted`,
     /// `social.user.blocked`, `social.friend.removed`,
     /// `social.friend.prefs_changed`, `notify.mute.changed`,
     /// `media.asset.deleted`, `admin.content.removed`, `subject.deleted`
-    /// and `admin.report.resolved`, and the hourly
-    /// purge of removed comment texts.
+    /// and `admin.report.resolved`.
     pub fn spawn_workers(&self) {
-        let purging = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(REMOVED_TEXT_PURGE_INTERVAL);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = purging.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(error) = purging.purge_removed_comment_texts().await {
-                            tracing::warn!(%error, "removed comment text purge failed");
-                        }
-                    }
-                }
-            }
-        });
         let engagement = self.clone();
         tokio::spawn(async move {
             let handler = engagement.clone();

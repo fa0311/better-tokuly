@@ -3,12 +3,7 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{
-    bus::STREAM_DEAD,
-    dead_letters::{self, Buried},
-    events,
-    prelude::*,
-};
+use tokuly_core::{dead_letters::Found, events, prelude::*};
 use tokuly_proto::admin::*;
 
 use crate::{
@@ -88,10 +83,10 @@ impl SystemService for Admin {
             let prefix = consumer_prefix(&request.consumer_prefix)?;
             let limit =
                 usize::try_from(request.limit).ok().filter(|n| (1..=LIST_LIMIT).contains(n)).unwrap_or(LIST_LIMIT);
-            let buried = dead_letters::list(&self.core.bus, prefix, limit).await?;
+            let found = self.core.dead_letters(prefix, limit).await?;
             ok(ListDeadLettersResponse {
-                letters: buried.into_iter().map(dead_letter_to_proto).collect(),
-                total: self.dead_letter_count().await?,
+                letters: found.into_iter().map(dead_letter_to_proto).collect(),
+                total: i64::try_from(self.core.dead_letter_count().await?).unwrap_or(i64::MAX),
                 ..Default::default()
             })
         })
@@ -111,7 +106,7 @@ impl SystemService for Admin {
                 .await?;
             let request = request.to_owned_message();
             let prefix = consumer_prefix(&request.consumer_prefix)?;
-            let done = dead_letters::redrive(&self.core.bus, prefix, REDRIVE_LIMIT).await?;
+            let done = self.core.redrive_dead_letters(prefix, REDRIVE_LIMIT).await?;
             Audit::by(&staff, "dead_letters.redriven")
                 .dead_letters(prefix.unwrap_or_default())
                 .after(serde_json::json!({ "sent": done.sent, "failed": done.failed }))
@@ -120,19 +115,6 @@ impl SystemService for Admin {
             ok(RedriveDeadLettersResponse { sent: done.sent as i64, failed: done.failed as i64, ..Default::default() })
         })
         .await
-    }
-}
-
-impl Admin {
-    /// Messages on the `DEAD` stream.
-    async fn dead_letter_count(&self) -> AppResult<i64> {
-        let unavailable =
-            |e: String| AppError::unavailable("BUS_UNAVAILABLE", format!("dead letters cannot be read: {e}"));
-        let bus = &self.core.bus;
-        let mut stream =
-            bus.js.get_stream(bus.stream_name(STREAM_DEAD)).await.map_err(|e| unavailable(e.to_string()))?;
-        let messages = stream.info().await.map_err(|e| unavailable(e.to_string()))?.state.messages;
-        Ok(i64::try_from(messages).unwrap_or(i64::MAX))
     }
 }
 
@@ -150,13 +132,13 @@ fn consumer_prefix(raw: &str) -> AppResult<Option<&str>> {
 
 /// A dead letter as staff see it: where and why, not what it carried. An
 /// event names its ID and time; a job nothing more.
-fn dead_letter_to_proto(Buried { sequence, letter }: Buried) -> DeadLetter {
+fn dead_letter_to_proto(Found { id, letter }: Found) -> DeadLetter {
     let event = events::parse_subject(&letter.subject)
         .is_some()
         .then(|| serde_json::from_value::<tokuly_core::events::Event>(letter.payload.clone()).ok())
         .flatten();
     DeadLetter {
-        sequence: i64::try_from(sequence).unwrap_or(i64::MAX),
+        id,
         consumer: letter.consumer,
         subject: letter.subject,
         error: letter.error,

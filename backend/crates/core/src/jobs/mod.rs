@@ -1,0 +1,418 @@
+//! Background jobs: work that a request, an event or the clock causes and
+//! nobody waits for. `docs/develop/backend/jobs.md` is the guide.
+//!
+//! A kind of job is a type ([`Kind`]): its name, the role whose processes do
+//! it, what it is about (the payload), when two jobs are the same one (the
+//! key) and how often it is tried. A domain says how its kinds are done while
+//! it is constructed ([`Jobs::serve`], [`Jobs::every`]), in every process; a
+//! process then starts the kinds of the roles it runs
+//! ([`crate::Core::start_jobs`]) and leaves the others to the processes of
+//! theirs. A kind nobody does is reported ([`crate::job_coverage`]).
+//!
+//! Jobs are rows in PostgreSQL, written by [`enqueue`] in the transaction that
+//! causes them: both are there or neither. A job that failed for the last time
+//! stays in its table, where the dead letters show it ([`crate::dead_letters`]).
+//!
+//! The table, its functions and the taking of jobs are the crate
+//! `graphile_worker`, which is named in this module and in [`crate::db`] only.
+//!
+//! Kinds that have not moved yet are on JetStream ([`JobOptions`],
+//! [`Jobs::handle`], [`Jobs::enqueue`]).
+use std::{
+    collections::BTreeSet,
+    future::Future,
+    sync::{Arc, LazyLock},
+    time::{Duration, Instant},
+};
+
+use chrono::{DateTime, Utc};
+use futures::{FutureExt as _, future::BoxFuture};
+use opentelemetry::{KeyValue, metrics::Counter};
+use parking_lot::Mutex;
+use serde::{Serialize, de::DeserializeOwned};
+use sqlx::{PgPool, Postgres, Transaction};
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
+
+use crate::{
+    bus::Bus,
+    error::{AppError, AppResult},
+    settings::Process,
+};
+
+mod bus_queue;
+mod drain;
+pub(crate) mod failed;
+pub(crate) mod queued;
+mod schedule;
+mod wake;
+mod worker;
+
+pub use bus_queue::JobOptions;
+pub use schedule::{Schedule, Tick};
+
+/// The roles whose processes do jobs. A new role is a variant of [`Process`],
+/// an entry here and a constructor of [`JobKind`].
+pub const JOB_ROLES: &[Process] = &[Process::Worker, Process::Media, Process::Models];
+
+/// A kind of job: its name on the queue, and which processes do it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct JobKind {
+    name: &'static str,
+    role: Process,
+}
+
+impl JobKind {
+    /// Done by `tokuly worker`, next to the outbox relay and the event
+    /// consumers: work that cannot take the process down with it. `name` is
+    /// a dotted lowercase identifier, e.g. `notes.link_preview`.
+    pub const fn worker(name: &'static str) -> Self {
+        Self { name, role: Process::Worker }
+    }
+
+    /// Done by `tokuly media`: work that runs ffmpeg or decodes media, whose
+    /// memory depends on what people upload.
+    pub const fn media(name: &'static str) -> Self {
+        Self { name, role: Process::Media }
+    }
+
+    /// Done by `tokuly models`: work that runs a model ([`crate::models`]) and
+    /// that nobody waits for in a request (those are [`crate::model_calls`]).
+    pub const fn models(name: &'static str) -> Self {
+        Self { name, role: Process::Models }
+    }
+
+    pub const fn name(self) -> &'static str {
+        self.name
+    }
+
+    pub const fn role(self) -> Process {
+        self.role
+    }
+}
+
+/// A kind of job on the PostgreSQL queue, implemented by a type that is only a
+/// name (`pub struct Deliver;`).
+pub trait Kind: Send + Sync + 'static {
+    /// What a job is about. Jobs written by the release before are read by
+    /// this one, and the other way round while it is rolled out: fields are
+    /// added with `#[serde(default)]`.
+    type Payload: Serialize + DeserializeOwned + Send + Sync + 'static;
+
+    const KIND: JobKind;
+
+    const RETRIES: Retries = Retries::DEFAULT;
+
+    /// Whether the release before queued this kind on the bus
+    /// ([`drain`]; goes with it).
+    const WAS_ON_THE_BUS: bool = false;
+
+    /// Jobs with the same key are one job: queueing it again replaces the one
+    /// that waits (its payload and its time), and one that is running now is
+    /// followed by the new one. `None`: every job is another one.
+    fn key(_payload: &Self::Payload) -> Option<String> {
+        None
+    }
+}
+
+/// How often a job is tried, and how long it waits in between: `first`,
+/// doubling up to `longest`. An error no retry cures
+/// ([`AppError::is_permanent`]) ends it at once, and "not found", which is
+/// often a race, after [`NOT_FOUND_TRIES`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Retries {
+    pub tries: i16,
+    pub first: Duration,
+    pub longest: Duration,
+}
+
+impl Retries {
+    /// About half an hour: as long as the bus tries an event.
+    pub const DEFAULT: Self = Self { tries: 12, first: Duration::from_secs(2), longest: Duration::from_secs(300) };
+
+    /// As many of these tries as fit into half of `period`. A kind that runs
+    /// by the clock is given up on, and reported, before its next time comes
+    /// and replaces it: one that always fails would otherwise never be.
+    fn within(self, period: Duration) -> Self {
+        let mut left = period / 2;
+        let mut tries = 1;
+        while tries < self.tries {
+            let Some(rest) = left.checked_sub(self.delay(tries)) else { break };
+            left = rest;
+            tries += 1;
+        }
+        Self { tries, ..self }
+    }
+
+    /// How long to wait after the `attempt`th try (from 1) failed.
+    fn delay(self, attempt: i16) -> Duration {
+        let doublings = u32::try_from(attempt.saturating_sub(1)).unwrap_or(0).min(20);
+        self.first.saturating_mul(1 << doublings).min(self.longest)
+    }
+}
+
+/// How often something that was not found is looked for, unless the kind gives
+/// up sooner.
+pub const NOT_FOUND_TRIES: i16 = 6;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EnqueueOptions {
+    /// Not before this time; at once by default.
+    pub run_at: Option<DateTime<Utc>>,
+}
+
+/// How a process does the jobs of a kind.
+#[derive(Debug, Clone, Copy)]
+pub struct ServeOptions {
+    /// Jobs of this kind done at a time by one process.
+    pub concurrency: usize,
+    /// A run that takes longer is stopped and counts as failed.
+    pub time_limit: Duration,
+}
+
+impl Default for ServeOptions {
+    fn default() -> Self {
+        Self { concurrency: 4, time_limit: Duration::from_secs(15 * 60) }
+    }
+}
+
+/// Queues a job in the transaction that causes it: it is there when `tx`
+/// commits, and never was when it does not.
+pub async fn enqueue<K: Kind>(
+    tx: &mut Transaction<'_, Postgres>,
+    _kind: K,
+    payload: &K::Payload,
+    options: EnqueueOptions,
+) -> AppResult<()> {
+    put::<K>(tx, payload, options).await
+}
+
+async fn put<K: Kind>(
+    tx: &mut Transaction<'_, Postgres>,
+    payload: &K::Payload,
+    options: EnqueueOptions,
+) -> AppResult<()> {
+    let name = K::KIND.name;
+    let body = serde_json::to_value(payload).map_err(|e| AppError::internal(anyhow::anyhow!("job encode: {e}")))?;
+    sqlx::query(
+        "SELECT graphile_worker.add_job($1, payload := $2::json, run_at := $3, max_attempts := $4, job_key := $5),
+                pg_notify($6, $1)",
+    )
+    .bind(name)
+    .bind(body)
+    .bind(options.run_at)
+    .bind(i32::from(K::RETRIES.tries))
+    // Keys are one namespace for all kinds.
+    .bind(K::key(payload).map(|key| format!("{name}:{key}")))
+    .bind(wake::CHANNEL)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+#[derive(Clone)]
+pub struct Jobs {
+    bus: Bus,
+    db: PgPool,
+    wakes: wake::Wakes,
+    declared: Arc<Mutex<Vec<Declared>>>,
+    /// The kinds this process takes jobs of right now.
+    taking: Arc<Mutex<BTreeSet<&'static str>>>,
+    /// When this process last took jobs of every kind it is meant to
+    /// ([`Self::running`]).
+    round_at: Arc<Mutex<Option<Instant>>>,
+    /// The workers of the PostgreSQL queue, which give back what they were
+    /// doing when they stop ([`Self::stopped`]).
+    workers: TaskTracker,
+}
+
+type Run = Arc<dyn Fn(Jobs, CancellationToken) -> BoxFuture<'static, ()> + Send + Sync>;
+
+/// A kind with what does it ([`Jobs::serve`], [`Jobs::handle`]).
+#[derive(Clone)]
+struct Declared {
+    kind: JobKind,
+    /// `None` for a kind that is still on the bus.
+    retries: Option<Retries>,
+    run: Run,
+}
+
+impl Jobs {
+    /// `database_url` is for the one connection that listens for new jobs
+    /// (LISTEN needs a session: not through a transaction pooler).
+    pub fn new(bus: Bus, db: PgPool, database_url: &str) -> Self {
+        Self {
+            bus,
+            db,
+            wakes: wake::Wakes::new(database_url),
+            declared: Default::default(),
+            taking: Default::default(),
+            round_at: Default::default(),
+            workers: TaskTracker::new(),
+        }
+    }
+
+    /// Says how jobs of kind `K` are done. Called while a domain is
+    /// constructed, in every process, so each one knows every kind; nothing
+    /// runs until [`crate::Core::start_jobs`].
+    ///
+    /// A job may run more than once (a process that died in the middle of it),
+    /// and two jobs of a kind may run in either order.
+    pub fn serve<K, F, Fut>(&self, _kind: K, options: ServeOptions, handler: F)
+    where
+        K: Kind,
+        F: Fn(K::Payload) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = AppResult<()>> + Send + 'static,
+    {
+        self.serve_with::<K, _, _>(options, None, handler);
+    }
+
+    /// Runs `handler` by the clock, once per time of `schedule` whatever the
+    /// number of processes, and never twice at a time. A time that passed
+    /// while no process was running is made up for once. The kind's retries end
+    /// before its next time ([`Retries::within`]).
+    pub fn every<K, F, Fut>(&self, _kind: K, schedule: Schedule, handler: F)
+    where
+        K: Kind<Payload = Tick>,
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = AppResult<()>> + Send + 'static,
+    {
+        let options = ServeOptions { concurrency: 1, time_limit: Duration::from_secs(3600) };
+        self.serve_with::<K, _, _>(options, Some(schedule), move |Tick {}| handler());
+    }
+
+    fn serve_with<K, F, Fut>(&self, options: ServeOptions, schedule: Option<Schedule>, handler: F)
+    where
+        K: Kind,
+        F: Fn(K::Payload) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = AppResult<()>> + Send + 'static,
+    {
+        let handler: worker::Handler<K> = Arc::new(move |payload| handler(payload).boxed());
+        let retries = schedule.map_or(K::RETRIES, |schedule| K::RETRIES.within(schedule.period()));
+        let run = move |jobs: Jobs, cancel: CancellationToken| {
+            worker::work::<K>(jobs, options, retries, schedule, handler.clone(), cancel).boxed()
+        };
+        self.declare(K::KIND, Some(retries), Arc::new(run));
+    }
+
+    fn declare(&self, kind: JobKind, retries: Option<Retries>, run: Run) {
+        self.declared.lock().push(Declared { kind, retries, run });
+    }
+
+    /// Every kind declared in this process, whoever does it.
+    pub fn declared(&self) -> Vec<JobKind> {
+        self.declared.lock().iter().map(|d| d.kind).collect()
+    }
+
+    /// How often jobs of the kind `name` on the PostgreSQL queue are tried;
+    /// the default for a kind this binary does not know.
+    pub(crate) fn retries_of(&self, name: &str) -> Retries {
+        self.declared.lock().iter().find(|d| d.kind.name == name).and_then(|d| d.retries).unwrap_or(Retries::DEFAULT)
+    }
+
+    /// Does the declared jobs of `roles`, and only those, until cancelled.
+    /// Returns their kinds. Processes call [`crate::Core::start_jobs`].
+    pub(crate) fn start(&self, roles: &[Process], cancel: &CancellationToken) -> Vec<JobKind> {
+        self.start_where(cancel, |kind| roles.contains(&kind.role))
+    }
+
+    /// Does the declared jobs of one kind until cancelled, whatever the role
+    /// of this process (for tests).
+    pub fn start_kind(&self, kind: JobKind, cancel: &CancellationToken) {
+        self.start_where(cancel, |declared| declared == kind);
+    }
+
+    fn start_where(&self, cancel: &CancellationToken, wanted: impl Fn(JobKind) -> bool) -> Vec<JobKind> {
+        let mine: Vec<Declared> = self.declared.lock().iter().filter(|d| wanted(d.kind)).cloned().collect();
+        for declared in &mine {
+            let work = (declared.run)(self.clone(), cancel.clone());
+            match declared.retries {
+                Some(_) => drop(self.workers.spawn(work)),
+                None => drop(tokio::spawn(work)),
+            }
+        }
+        if mine.iter().any(|d| d.retries.is_some()) {
+            self.wakes.listen(cancel);
+        }
+        mine.into_iter().map(|d| d.kind).collect()
+    }
+
+    /// Waits, at most `within`, until the workers that were told to stop have
+    /// finished or given back their jobs. A process that ends without it
+    /// leaves them locked until its silence is noticed ([`worker`]).
+    pub async fn stopped(&self, within: Duration) {
+        self.workers.close();
+        if tokio::time::timeout(within, self.workers.wait()).await.is_err() {
+            tracing::warn!("some job workers did not stop in time; their jobs are taken over when they are missed");
+        }
+    }
+
+    /// The names of the kinds this process takes jobs of right now: started,
+    /// and connected to their queue.
+    pub(crate) fn taking(&self) -> Vec<&'static str> {
+        self.taking.lock().iter().copied().collect()
+    }
+
+    /// Whether this process took jobs of every kind it started within
+    /// `within` (the health check of `tokuly media`).
+    pub fn running(&self, within: Duration) -> bool {
+        self.round_at.lock().is_some_and(|at| at.elapsed() <= within)
+    }
+
+    pub(crate) fn round_done(&self) {
+        *self.round_at.lock() = Some(Instant::now());
+    }
+}
+
+/// While it lives, this process takes jobs of the kind ([`Jobs::taking`]).
+struct Taking {
+    jobs: Jobs,
+    name: &'static str,
+}
+
+impl Taking {
+    fn new(jobs: &Jobs, name: &'static str) -> Self {
+        jobs.taking.lock().insert(name);
+        Self { jobs: jobs.clone(), name }
+    }
+}
+
+impl Drop for Taking {
+    fn drop(&mut self) {
+        self.jobs.taking.lock().remove(self.name);
+    }
+}
+
+/// `tokuly.jobs.runs`: every run of a job, by job (`tokuly.job`) and how it
+/// ended (`outcome`: ok; retry, failed with attempts left; buried, failed for
+/// the last time or undecodable, now a dead letter).
+fn count_run(name: &str, outcome: &'static str) {
+    static RUNS: LazyLock<Counter<u64>> = LazyLock::new(|| {
+        opentelemetry::global::meter("tokuly")
+            .u64_counter("tokuly.jobs.runs")
+            .with_description("Runs of background jobs, by job and outcome")
+            .build()
+    });
+    RUNS.add(1, &[KeyValue::new("tokuly.job", name.to_owned()), KeyValue::new("outcome", outcome)]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wait_doubles_up_to_the_longest() {
+        let retries = Retries::DEFAULT;
+        let waits: Vec<u64> = (1..=retries.tries).map(|attempt| retries.delay(attempt).as_secs()).collect();
+        assert_eq!(waits, [2, 4, 8, 16, 32, 64, 128, 256, 300, 300, 300, 300]);
+        assert_eq!(retries.delay(i16::MAX), retries.longest);
+        assert_eq!(retries.delay(0), retries.first);
+    }
+
+    #[test]
+    fn the_tries_of_a_timer_end_before_its_next_time() {
+        let tries = |minutes: u64| Retries::DEFAULT.within(Duration::from_secs(minutes * 60)).tries;
+        assert_eq!((tries(1), tries(10), tries(60), tries(24 * 60)), (5, 8, 12, 12));
+        let slow = Retries { first: Duration::from_secs(60), ..Retries::DEFAULT };
+        assert_eq!(slow.within(Duration::from_secs(60)).tries, 1);
+    }
+}
