@@ -1,5 +1,4 @@
 import { identity } from "@tokuly/api";
-import * as WebBrowser from "expo-web-browser";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -8,15 +7,8 @@ import { Button } from "#/components/button";
 import { ErrorNote, Page } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
-
-/** The operator's documents, by their page on the web and their name in `mobile:settings`. */
-const DOCUMENTS = [
-  ["terms", "/terms"],
-  ["privacyPolicy", "/privacy"],
-  ["rules", "/rules"],
-] as const;
+import { LEGAL_DOCUMENTS, openLegal } from "#/lib/legal";
 
 /**
  * When the operator has raised the terms' version since the account agreed
@@ -55,12 +47,12 @@ function TermsPrompt() {
         <Text className="pt-4 text-2xl font-black text-ink">{t("settings:terms.title")}</Text>
         <Text className="text-sm leading-relaxed text-ink-soft">{t("settings:terms.lead")}</Text>
         <View className="gap-1">
-          {DOCUMENTS.map(([key, path]) => (
+          {LEGAL_DOCUMENTS.map((key) => (
             <Pressable
               key={key}
               testID={`terms-${key}`}
               accessibilityRole="link"
-              onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}${path}`)}
+              onPress={() => openLegal(key)}
               className="min-h-11 justify-center"
             >
               <Text className="text-base font-bold text-ink underline">

@@ -101,10 +101,12 @@ env:
     visible: { id: "${'found-' + output.stranger}" }
     timeout: 15000
 - tapOn: { id: "friend-button" }
-# Sent: the button says so.
+# Sent: the button is on again once the server has answered.
 - extendedWaitUntil:
-    visible: "申請中"
+    visible: { id: "friend-button", enabled: true }
     timeout: 15000
 - runFlow: ../subflows/dismiss-sheet.yaml
 - tapOn: { id: "friends-tab-requests" }
-- assertVisible: { id: "${'person-' + output.stranger}" }
+- extendedWaitUntil:
+    visible: { id: "${'person-' + output.stranger}" }
+    timeout: 15000

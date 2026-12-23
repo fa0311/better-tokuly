@@ -1,19 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { identity } from "@tokuly/api";
-import { DISPLAY_NAME_MAX, displayNameRule } from "@tokuly/core/profile/rules";
+import { DISPLAY_NAME_MAX } from "@tokuly/core/profile/rules";
 import { withChallenge } from "@tokuly/core/session/challenge";
-import {
-  acceptTermsRule,
-  birthdateRule,
-  emailRule,
-  newPasswordRule,
-} from "@tokuly/core/session/rules";
+import { SIGN_UP_FIELD_OF_REASON, signUpRules } from "@tokuly/core/session/sign-up";
 import { format } from "date-fns";
 import { useState } from "react";
+import { Trans } from "react-i18next";
 import { AuthLayout } from "#/components/auth-layout";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { SharedThing } from "#/features/guest/shared-thing";
+import { LegalLink } from "#/features/legal";
 import {
   enterAccount,
   startFirstRun,
@@ -35,29 +32,13 @@ export const Route = createFileRoute("/signup")({
   component: SignUp,
 });
 
-/** Which field an API reason belongs under; any other refusal shows above the button. */
-const FIELD_OF_REASON = {
-  DISPLAY_NAME_INVALID: "displayName",
-  HANDLE_INVALID: "handle",
-  HANDLE_RESERVED: "handle",
-  HANDLE_TAKEN: "handle",
-  EMAIL_INVALID: "email",
-  EMAIL_TAKEN: "email",
-  PASSWORD_TOO_SHORT: "password",
-  PASSWORD_TOO_LONG: "password",
-  PASSWORD_TOO_WEAK: "password",
-  BIRTHDATE_INVALID: "birthdate",
-  AGE_RESTRICTED: "birthdate",
-  INVITE_REQUIRED: "inviteCode",
-} as const;
-
 function SignUp() {
   const { t } = useTranslation("auth");
   const navigate = useNavigate();
   const { invite, redirect, add } = Route.useSearch();
   const [error, setError] = useState<string>();
   const handle = useHandleValidators();
-  const today = format(new Date(), "yyyy-MM-dd");
+  const rules = signUpRules(format(new Date(), "yyyy-MM-dd"));
   // By invitation only: the code is asked for (the one of an invite link is already in).
   const registration = useRegistration();
   const capabilities = useAuthCapabilities();
@@ -97,7 +78,7 @@ function SignUp() {
         await api().session.adopt(response);
         await navigate({ to: redirect ?? "/map", replace: true });
       } catch (e) {
-        setError(refuseFields(form, e, FIELD_OF_REASON));
+        setError(refuseFields(form, e, SIGN_UP_FIELD_OF_REASON));
       }
     },
   });
@@ -144,7 +125,7 @@ function SignUp() {
               )}
             </form.AppField>
           )}
-          <form.AppField name="displayName" validators={{ onChange: displayNameRule }}>
+          <form.AppField name="displayName" validators={{ onChange: rules.displayName }}>
             {(field) => (
               <field.TextField
                 label={t("signUp.displayName")}
@@ -165,12 +146,17 @@ function SignUp() {
               />
             )}
           </form.AppField>
-          <form.AppField name="email" validators={{ onChange: emailRule }}>
+          <form.AppField name="email" validators={{ onChange: rules.email }}>
             {(field) => (
-              <field.TextField label={t("signUp.email")} type="email" autoComplete="email" />
+              <field.TextField
+                label={t("signUp.email")}
+                hint={t("signUp.emailHint")}
+                type="email"
+                autoComplete="email"
+              />
             )}
           </form.AppField>
-          <form.AppField name="password" validators={{ onChange: newPasswordRule }}>
+          <form.AppField name="password" validators={{ onChange: rules.password }}>
             {(field) => (
               <field.TextField
                 label={t("signUp.password")}
@@ -180,7 +166,7 @@ function SignUp() {
               />
             )}
           </form.AppField>
-          <form.AppField name="birthdate" validators={{ onChange: birthdateRule(today) }}>
+          <form.AppField name="birthdate" validators={{ onChange: rules.birthdate }}>
             {(field) => (
               <field.TextField
                 label={t("signUp.birthdate")}
@@ -190,8 +176,20 @@ function SignUp() {
               />
             )}
           </form.AppField>
-          <form.AppField name="acceptTerms" validators={{ onChange: acceptTermsRule }}>
-            {(field) => <field.Checkbox>{t("signUp.terms")}</field.Checkbox>}
+          <form.AppField name="acceptTerms" validators={{ onChange: rules.acceptTerms }}>
+            {(field) => (
+              <field.Checkbox>
+                {/* In a tab of their own, so nothing typed is lost. */}
+                <Trans
+                  t={t}
+                  i18nKey="signUp.terms"
+                  components={{
+                    terms: <LegalLink name="terms" />,
+                    rules: <LegalLink name="rules" />,
+                  }}
+                />
+              </field.Checkbox>
+            )}
           </form.AppField>
           <FormError error={error} />
           <form.SubmitButton size="lg" block>

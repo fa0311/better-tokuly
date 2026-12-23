@@ -7,6 +7,7 @@ import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { chooseBirthday } from "#/testing/birthday";
 import { testQueryClient } from "#/testing/query";
 import { BirthdateGate } from "../birthdate-gate";
 import { TooYoungGate } from "../too-young-gate";
@@ -83,7 +84,7 @@ describe("the too-young gate", () => {
     const { calls } = account();
     signIn({ birthdate: "" });
     await open();
-    await fireEvent.changeText(screen.getByTestId("birthdate-input"), "2016-05-05");
+    await chooseBirthday("birthdate-input", "2016-05-05");
     await fireEvent.press(screen.getByTestId("birthdate-submit"));
     await waitFor(() => expect(screen.getByTestId("too-young-screen")).toBeTruthy());
     expect(screen.getByText("ごめんね、Tokulyは13歳からなんだ")).toBeTruthy();

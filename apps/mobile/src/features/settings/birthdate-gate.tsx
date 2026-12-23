@@ -1,16 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
+import { todayYmd } from "@tokuly/core/plans";
 import { asksForBirthdateNow } from "@tokuly/core/session";
+import { birthdateRule } from "@tokuly/core/session/rules";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BirthdateField } from "#/components/birthdate-field";
 import { Button } from "#/components/button";
 import { ErrorNote, Page } from "#/components/page";
-import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { refusal, ruleProblem } from "#/lib/field-error";
+import { deviceZone } from "#/platform/device";
 import { settingsKeys } from "./data";
 
 /**
@@ -35,9 +38,11 @@ function BirthdatePrompt({ onLater }: { onLater: () => void }) {
   const query = useQueryClient();
   const [birthdate, setBirthdate] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ field?: "birthdate"; message: string } | null>(null);
 
   async function submit() {
+    const problem = ruleProblem(birthdateRule(todayYmd(deviceZone())), birthdate);
+    if (problem) return setError({ field: "birthdate", message: problem });
     const account = api();
     setBusy(true);
     setError(null);
@@ -48,7 +53,7 @@ function BirthdatePrompt({ onLater }: { onLater: () => void }) {
       // Under 13: the next token is one that reaches only what such an account may.
       if (response.me?.tooYoung) await account.session.refresh();
     } catch (e) {
-      setError(errorMessage(e, { namespace: "settings" }));
+      setError(refusal<"birthdate">(e, { BIRTHDATE_INVALID: "birthdate" }));
       setBusy(false);
     }
   }
@@ -59,17 +64,18 @@ function BirthdatePrompt({ onLater }: { onLater: () => void }) {
       <Page testID="birthdate-screen">
         <Text className="pt-4 text-2xl font-black text-ink">{t("birthdate.title")}</Text>
         <Text className="text-sm leading-relaxed text-ink-soft">{t("birthdate.lead")}</Text>
-        <TextField
+        <BirthdateField
           testID="birthdate-input"
           label={t("birthdate.label")}
           hint={t("birthdate.hint")}
-          placeholder="2009-04-01"
-          keyboardType="numbers-and-punctuation"
-          autoComplete="birthdate-full"
+          error={error?.field && error.message}
           value={birthdate}
-          onChangeText={setBirthdate}
+          onChange={(value) => {
+            setBirthdate(value);
+            setError(null);
+          }}
         />
-        {error && <ErrorNote>{error}</ErrorNote>}
+        {error && !error.field && <ErrorNote>{error.message}</ErrorNote>}
         <Button testID="birthdate-submit" size="lg" block loading={busy} onPress={submit}>
           {t("birthdate.submit")}
         </Button>

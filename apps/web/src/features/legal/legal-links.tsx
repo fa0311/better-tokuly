@@ -1,7 +1,25 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
 import { LEGAL_DOCUMENTS, LEGAL_PATHS, type LegalDocumentName } from "#/lib/legal";
 import { useTranslation } from "#/lib/use-translation";
+
+/**
+ * A document's name inside a form's sentence (`<Trans>` fills in the text): it opens in a tab of
+ * its own, so what was typed stays.
+ */
+export function LegalLink({ name, children }: { name: LegalDocumentName; children?: ReactNode }) {
+  return (
+    <Link
+      to={LEGAL_PATHS[name]}
+      target="_blank"
+      rel="noopener"
+      className="font-bold underline underline-offset-4"
+    >
+      {children}
+    </Link>
+  );
+}
 
 /**
  * The links to the operator's documents (terms, privacy policy, community rules), as one quiet

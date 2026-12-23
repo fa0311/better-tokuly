@@ -3,5 +3,6 @@
  * the links to them. What an operator provides is in `#/lib/legal`.
  *
  *   <LegalLinks />   the three links, as one quiet line
+ *   <LegalLink />    one name inside a form's sentence
  */
-export { LegalLinks } from "./legal-links";
+export { LegalLink, LegalLinks } from "./legal-links";

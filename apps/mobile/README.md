@@ -131,6 +131,8 @@ The soft keyboard goes through `#/components/keyboard` (react-native-keyboard-co
 provider in the root layout): `KeyboardAvoidingView` for a bar or composer at the foot of a screen,
 `KeyboardAwareScrollView` for a form (`Page` is one), `useKeyboardVisible`/`useKeyboardHeight` for the
 rest. No screen measures its header for an offset or listens to `Keyboard` itself.
+A long form scrolls to the first field that was refused with `Page`'s `ref` (`reveal`), and asks for a
+birthday with `#/components/birthdate-field`.
 
 ## Writes
 

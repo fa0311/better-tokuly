@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import {
   AtSign,
   BookOpen,
@@ -13,8 +12,8 @@ import {
   ShieldHalf,
   UserRound,
 } from "lucide-react-native";
-import { WEB_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
+import { openLegal } from "#/lib/legal";
 import type { SettingsRow } from "#/seams/settings";
 
 export default [
@@ -79,7 +78,7 @@ export default [
     order: 27,
     icon: FileText,
     label: () => i18n.t("mobile:settings.terms"),
-    onPress: () => void WebBrowser.openBrowserAsync(`${WEB_URL}/terms`),
+    onPress: () => openLegal("terms"),
   },
   {
     id: "privacy-policy",
@@ -87,7 +86,7 @@ export default [
     order: 28,
     icon: ShieldCheck,
     label: () => i18n.t("mobile:settings.privacyPolicy"),
-    onPress: () => void WebBrowser.openBrowserAsync(`${WEB_URL}/privacy`),
+    onPress: () => openLegal("privacyPolicy"),
   },
   {
     id: "rules",
@@ -95,7 +94,7 @@ export default [
     order: 29,
     icon: BookOpen,
     label: () => i18n.t("mobile:settings.rules"),
-    onPress: () => void WebBrowser.openBrowserAsync(`${WEB_URL}/rules`),
+    onPress: () => openLegal("rules"),
   },
   {
     id: "licenses",

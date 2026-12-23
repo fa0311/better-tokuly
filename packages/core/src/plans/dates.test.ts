@@ -85,6 +85,20 @@ describe("the zone given, not the device's", () => {
     expect(formatTime(instant, "ja", TOKYO)).toBe("0:30");
   });
 
+  it("reads a birthday picker's day, a UTC midnight, as that day on every device", () => {
+    const device = process.env.TZ;
+    try {
+      for (const zone of [TOKYO, LOS_ANGELES, "Pacific/Kiritimati", "Pacific/Pago_Pago", "UTC"]) {
+        process.env.TZ = zone;
+        for (const day of ["1900-01-01", "1950-05-07", "2000-02-29", "2013-01-01", "2013-12-31"])
+          expect(ymd(new Date(`${day}T00:00:00Z`), "UTC")).toBe(day);
+      }
+    } finally {
+      if (device === undefined) delete process.env.TZ;
+      else process.env.TZ = device;
+    }
+  });
+
   it("turns a day and a time into the instant the zone means", () => {
     expect(combine("2026-11-22", "18:00", TOKYO)?.toISOString()).toBe("2026-11-22T09:00:00.000Z");
     const at = combine("2026-11-22", "18:00", LOS_ANGELES)!;

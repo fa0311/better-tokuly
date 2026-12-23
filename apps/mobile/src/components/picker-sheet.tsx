@@ -1,12 +1,14 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { Sheet } from "./sheet";
 
 /**
  * A date or a time on the platform's own picker, in `zone`: on iOS a sheet
- * around the spinner and a confirm button, on Android the system dialog.
- * `testID` names its parts (`<testID>-date-picker`, `<testID>-picker-confirm`…).
+ * around the spinner and a confirm button, on Android the system dialog. `onSelect` hears only what
+ * was confirmed: a picker closed any other way changes nothing.
+ * `wheels` asks Android for wheels as well (the dialog is a month's grid otherwise), for a day
+ * years away such as a birthday. `testID` names its parts (`<testID>-date-picker`, `<testID>-picker-confirm`…).
  */
 export function PickerSheet({
   visible,
@@ -19,12 +21,14 @@ export function PickerSheet({
   confirmLabel,
   testID,
   minuteInterval = 5,
+  wheels = false,
   onSelect,
   onClose,
 }: {
   visible: boolean;
   testID: string;
   minuteInterval?: 1 | 5;
+  wheels?: boolean;
   title: string;
   value: Date;
   zone: string;
@@ -41,6 +45,7 @@ export function PickerSheet({
         visible={visible}
         testID={testID}
         minuteInterval={minuteInterval}
+        wheels={wheels}
         value={value}
         zone={zone}
         mode={mode}
@@ -74,6 +79,7 @@ function AndroidPicker({
   visible,
   testID,
   minuteInterval,
+  wheels,
   value,
   zone,
   mode,
@@ -85,6 +91,7 @@ function AndroidPicker({
   visible: boolean;
   testID: string;
   minuteInterval: 1 | 5;
+  wheels: boolean;
   value: Date;
   zone: string;
   mode: "date" | "time";
@@ -108,6 +115,7 @@ function AndroidPicker({
       mode,
       timeZoneName: zone,
       minuteInterval,
+      ...(wheels ? { display: "spinner" as const } : {}),
       ...(mode === "date" ? { minimumDate, maximumDate, testID: `${testID}-date-picker` } : {}),
       onValueChange: (_event, selectedDate) => {
         onSelect(selectedDate);
@@ -120,6 +128,7 @@ function AndroidPicker({
     visible,
     testID,
     minuteInterval,
+    wheels,
     value,
     zone,
     mode,
@@ -164,13 +173,15 @@ function IOSPickerSheet({
   onSelect(date: Date): void;
   onClose(): void;
 }) {
+  // Where the wheels stand, until it is confirmed.
+  const [turned, setTurned] = useState(value);
   return (
     <PickerFrame
       testID={testID}
       title={title}
       confirmLabel={confirmLabel}
       onConfirm={() => {
-        onSelect(value);
+        onSelect(turned);
         onClose();
       }}
       onClose={onClose}
@@ -179,12 +190,12 @@ function IOSPickerSheet({
         testID={`${testID}-${mode}-picker`}
         mode={mode}
         display="spinner"
-        value={value}
+        value={turned}
         timeZoneName={zone}
         minuteInterval={minuteInterval}
         minimumDate={minimumDate}
         maximumDate={maximumDate}
-        onValueChange={(_event, selectedDate) => onSelect(selectedDate)}
+        onValueChange={(_event, selectedDate) => setTurned(selectedDate)}
         style={{ width: "100%" }}
       />
     </PickerFrame>
