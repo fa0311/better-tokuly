@@ -23,6 +23,8 @@ export interface ReportCadence {
 export interface LastReport {
   at: number;
   position: OwnPosition;
+  /** Whether the server took it; unset while its answer is awaited. */
+  arrived?: boolean;
 }
 
 /**
@@ -43,6 +45,9 @@ export function isMovingFix(position: OwnPosition, last: LastReport | null): boo
  * - `send`: it is time (the first fix, a forced one, or the interval is up);
  * - `wait`: too soon after the last report, keep it until its turn comes;
  * - `same`: it is the fix already sent (a cached reading), it tells the server nothing.
+ *
+ * After a report the server did not take, the next one goes at the moving pace, also from a device
+ * that lies still, and may be the same fix again: friends are still shown the position before it.
  */
 export type ReportDecision = "send" | "wait" | "same";
 
@@ -54,9 +59,49 @@ export function reportDecision(
   force = false,
 ): ReportDecision {
   if (!last) return "send";
-  const seconds = isMovingFix(position, last) ? cadence.movingSeconds : cadence.stationarySeconds;
+  const lost = last.arrived === false;
+  const seconds =
+    lost || isMovingFix(position, last) ? cadence.movingSeconds : cadence.stationarySeconds;
   if (!force && now - last.at < seconds * 1000) return "wait";
-  return position.recordedAt <= last.position.recordedAt ? "same" : "send";
+  return !lost && position.recordedAt <= last.position.recordedAt ? "same" : "send";
+}
+
+/** Whether a device that gets no new readings (it lies still) should take one by itself now. */
+export function freshFixDue(last: LastReport, cadence: ReportCadence, now: number): boolean {
+  const seconds = last.arrived === false ? cadence.movingSeconds : cadence.stationarySeconds;
+  return now - last.at >= seconds * 1000;
+}
+
+/**
+ * What the server took of this device's reports since sharing started here. What a screen says about
+ * sharing follows this, never what was sent: "sharing" is a claim about what friends see.
+ */
+export interface Delivery {
+  /** When the server last took a position (epoch milliseconds). */
+  acceptedAt: number | null;
+  /** Reports in a row it did not take since. */
+  missed: number;
+}
+
+export const NOTHING_DELIVERED: Delivery = { acceptedAt: null, missed: 0 };
+
+/** One lost report is a passing gap: the next one is seconds away. */
+const MISSED_IN_A_ROW = 2;
+
+export function withReport(delivery: Delivery, arrived: boolean, now: number): Delivery {
+  return arrived ? { acceptedAt: now, missed: 0 } : { ...delivery, missed: delivery.missed + 1 };
+}
+
+/**
+ * - `waiting`: nothing was taken yet, and nothing says it will not be;
+ * - `arriving`: the server takes what this device sends;
+ * - `undelivered`: it does not: friends see an older position, or none.
+ */
+export type DeliveryState = "waiting" | "arriving" | "undelivered";
+
+export function deliveryState(delivery: Delivery): DeliveryState {
+  if (delivery.missed >= MISSED_IN_A_ROW) return "undelivered";
+  return delivery.acceptedAt === null ? "waiting" : "arriving";
 }
 
 /** A number the API can take: platforms give `NaN` (or -1) for the heading of a device that stands still. */

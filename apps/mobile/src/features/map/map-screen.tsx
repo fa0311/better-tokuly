@@ -40,7 +40,7 @@ import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
 import { useMapMoments } from "./moments-data";
 import { MomentMapPanel } from "./moments-layer";
-import { useSharing, useSharingState } from "./sharing";
+import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
 import { SharingCard } from "./sharing-card";
 
 /** Tokyo, until this device or a friend says where to look. */
@@ -676,6 +676,7 @@ function SharingStatus({ onPress }: { onPress(): void }) {
   const { colors } = useTheme();
   const state = useSharingState();
   const stopOwed = useSharing((s) => s.stopOwed);
+  const undelivered = useUndeliveredBody();
   if (state === "loading" || (!stopOwed && (state === "sharing" || state === "starting")))
     return null;
   const key = stopOwed ? "stopFailed" : state;
@@ -708,6 +709,12 @@ function SharingStatus({ onPress }: { onPress(): void }) {
       icon: "🚫",
       title: mobile("sharing.servicesOff.title"),
       body: mobile("sharing.servicesOff.body"),
+      action: null,
+    },
+    undelivered: {
+      icon: "📡",
+      title: t("sharing.undelivered.title"),
+      body: undelivered,
       action: null,
     },
     sharing: null,

@@ -119,7 +119,7 @@ export function SharesPanel() {
           >
             {t("shares.create")}
           </Button>
-          {sharing !== "sharing" && sharing !== "starting" && (
+          {sharing !== "sharing" && sharing !== "starting" && sharing !== "undelivered" && (
             <p className="mt-2 text-[11px] leading-relaxed font-bold text-danger">
               {t("shares.notSharing")}
             </p>

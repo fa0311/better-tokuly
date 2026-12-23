@@ -1,17 +1,23 @@
 import { fromDate, type geo } from "@tokuly/api";
 import {
+  type Delivery,
+  deliveryState,
   finiteOrUndefined,
+  freshFixDue,
   type LastReport,
   liftSharingDefault,
   locationSample,
+  NOTHING_DELIVERED,
   nextSequence,
   type OwnPosition,
   reportDecision,
+  withReport,
 } from "@tokuly/core/map";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { create as createStore } from "zustand";
 import { errorMessage } from "#/lib/errors";
+import { compactAge } from "#/lib/format";
 import i18n from "#/lib/i18n";
 import {
   currentPosition,
@@ -20,8 +26,10 @@ import {
   watchPosition,
 } from "#/lib/permissions";
 import { realtime } from "#/lib/realtime";
+import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { onBeforeSignOut, useMe } from "#/stores/session";
+import { serverNow, useNow } from "./clock";
 import { locationClient } from "./data";
 
 /** Other tabs hear about a stop through a storage event; give them this long before the server is told. */
@@ -143,6 +151,8 @@ interface SharingStore {
   stopFailed: boolean;
   /** The account signed out in another tab: this tab sends nothing more. */
   sessionEnded: boolean;
+  /** What the server took of this account's positions since it shares from this tab. */
+  delivery: Delivery;
   setUser(userId: string | null): void;
   setPermission(permission: SharingStore["permission"]): void;
   /** The account says yes (or tries again): sharing starts, and the browser may ask. */
@@ -204,6 +214,7 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
   attempt: 0,
   stopFailed: false,
   sessionEnded: false,
+  delivery: NOTHING_DELIVERED,
   setUser: (userId) => {
     if (userId === get().userId) return;
     set({
@@ -212,6 +223,7 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
       asked: false,
       stopFailed: userId !== null && readStored(stopOwedKey(userId)) === "1",
       sessionEnded: false,
+      delivery: NOTHING_DELIVERED,
     });
   },
   setPermission: (permission) => set({ permission }),
@@ -221,7 +233,13 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
     const kept = writeStored(choiceKey(userId), "on");
     writeStored(stopOwedKey(userId), null);
     useLocations.getState().setOwn(null);
-    set((state) => ({ choice: "on", asked: true, attempt: state.attempt + 1, stopFailed: false }));
+    set((state) => ({
+      choice: "on",
+      asked: true,
+      attempt: state.attempt + 1,
+      stopFailed: false,
+      delivery: NOTHING_DELIVERED,
+    }));
     // The yes is the consent a minor's account waits for: friends see them from now on.
     void liftSharingDefault(locationClient()).catch((error: unknown) =>
       toast.error(errorMessage(error, { namespace: "map" })),
@@ -235,7 +253,7 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
     const { userId } = get();
     if (!userId) return;
     writeStored(choiceKey(userId), "off");
-    set({ choice: "off" });
+    set({ choice: "off", delivery: NOTHING_DELIVERED });
     useLocations.getState().setOwn(null);
     // A sample another tab sends after the server heard "stopped" would start sharing again.
     await new Promise((resolve) => setTimeout(resolve, OTHER_TABS_MS));
@@ -251,6 +269,7 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
 /** Whether this device is sharing right now, and if not, why. */
 export type SharingState =
   | "sharing"
+  | "undelivered"
   | "starting"
   | "needsConsent"
   | "needsPermission"
@@ -261,7 +280,7 @@ export type SharingState =
   | "unavailable";
 
 export function useSharingState(): SharingState {
-  const { permission, asked, choice, sessionEnded } = useSharing();
+  const { permission, asked, choice, sessionEnded, delivery } = useSharing();
   const own = useLocations((state) => state.own);
   const error = useLocations((state) => state.ownError);
   if (sessionEnded) return "sessionEnded";
@@ -269,10 +288,22 @@ export function useSharingState(): SharingState {
   if (choice === null) return "needsConsent";
   if (choice === "off") return "stopped";
   if (permission === "denied" || error === "denied") return "blocked";
-  if (own) return "sharing";
+  // "Sharing" says what friends see: only once the server has a position from here.
+  const reports = deliveryState(delivery);
+  if (reports === "undelivered") return "undelivered";
+  if (own) return reports === "arriving" ? "sharing" : "starting";
   if (error === "unavailable") return "unavailable";
   if (permission !== "granted" && !asked) return "needsPermission";
   return "starting";
+}
+
+/** What friends see while the positions do not reach the server: when the last one did, if any. */
+export function useUndeliveredBody(): string {
+  const { t } = useTranslation("map");
+  const now = useNow(30_000);
+  const acceptedAt = useSharing((state) => state.delivery.acceptedAt);
+  if (acceptedAt === null) return t("sharing.undelivered.never");
+  return t("sharing.undelivered.body", { when: compactAge(acceptedAt, now) });
 }
 
 interface BatteryManager {
@@ -294,22 +325,22 @@ async function readBattery(): Promise<BatteryManager | null> {
 
 /**
  * Sends one fix. `stillSharing` is asked again after every wait: a stop (in
- * this tab or another) must not be followed by one more sample.
+ * this tab or another) must not be followed by one more sample. Answers
+ * whether the server took it; `null` when it was not to be sent.
  */
 async function report(
   position: OwnPosition,
   userId: string,
   stillSharing: () => boolean,
-): Promise<void> {
+): Promise<boolean | null> {
   const sample = await sampleOf(position, userId, stillSharing);
-  if (!sample) return;
+  if (!sample) return null;
   // Prefer the realtime connection; fall back to a plain RPC while it is down.
-  if (realtime().sendLocation(sample)) return;
-  try {
-    await locationClient().reportLocations({ samples: [sample] });
-  } catch {
-    // Dropping one sample is fine: the next one supersedes it.
-  }
+  const outcome = await realtime().sendLocation(sample);
+  if (!stillSharing()) return null;
+  if (outcome === "failed") return reportOverRpc(sample, userId, stillSharing);
+  noteReport(userId, outcome === "accepted");
+  return outcome === "accepted";
 }
 
 /** Sends one fix over the plain RPC and waits until the server has taken it. */
@@ -319,12 +350,31 @@ async function reportNow(
   stillSharing: () => boolean,
 ): Promise<void> {
   const sample = await sampleOf(position, userId, stillSharing);
-  if (!sample) return;
-  try {
-    await locationClient().reportLocations({ samples: [sample] });
-  } catch {
-    // The request that follows says so if the server has no fix.
-  }
+  // If the server has no fix afterwards, the request that follows says so.
+  if (sample) await reportOverRpc(sample, userId, stillSharing);
+}
+
+async function reportOverRpc(
+  sample: geo.LocationSample,
+  userId: string,
+  stillSharing: () => boolean,
+): Promise<boolean | null> {
+  const arrived = await locationClient()
+    .reportLocations({ samples: [sample] })
+    // Dropping one sample is fine: the next one supersedes it.
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!stillSharing()) return null;
+  noteReport(userId, arrived);
+  return arrived;
+}
+
+/** Notes whether the server took a position of `userId` (the state shown follows it). */
+function noteReport(userId: string, arrived: boolean): void {
+  if (useSharing.getState().userId !== userId) return;
+  useSharing.setState((state) => ({ delivery: withReport(state.delivery, arrived, serverNow()) }));
 }
 
 async function sampleOf(
@@ -524,8 +574,11 @@ export function useOwnLocationReporting(): void {
         lastReport.at = now;
         return;
       }
-      lastReport = { at: now, position };
-      void report(position, userId, stillSharing);
+      const sent: LastReport = { at: now, position };
+      lastReport = sent;
+      void report(position, userId, stillSharing).then((arrived) => {
+        if (arrived !== null) sent.arrived = arrived;
+      });
     };
 
     const accept = (result: GeolocationPosition, force = false) => {
@@ -563,7 +616,7 @@ export function useOwnLocationReporting(): void {
       flush();
       // Standing still produces no new readings: take one when the stationary interval is up.
       if (!lastReport || unsent) return;
-      if (Date.now() - lastReport.at < realtime().cadence.stationarySeconds * 1000) return;
+      if (!freshFixDue(lastReport, realtime().cadence, Date.now())) return;
       currentPosition({ enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 }).then(
         (result) => accept(result, true),
         () => undefined,

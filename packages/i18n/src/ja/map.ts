@@ -211,6 +211,12 @@ export default {
       title: "いまを共有中",
       body: "Tokulyを開いている間だけ、ともだちにいまの場所が見えるよ。",
     },
+    // Sharing is on, but the server does not take the positions (no connection, mostly).
+    undelivered: {
+      title: "いまの場所がとどいてないよ",
+      body: "ともだちに見えてるのは{{when}}の場所だよ。つながったら自動で送りなおすね。",
+      never: "ともだちのマップにはまだ出てないよ。つながったら自動で送りなおすね。",
+    },
     starting: { title: "現在地をさがしてるよ…", body: "すこしだけ待ってね。" },
     needsPermission: {
       title: "いまどこ？をシェアしよう！",

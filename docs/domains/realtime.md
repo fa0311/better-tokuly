@@ -29,7 +29,13 @@ that message, encoded.
 - Clients skip events whose type they do not know, so a server may send a
   new type before every client understands it.
 - Upwards, `ClientFrame.location` carries an encoded `tokuly.geo.v1.LocationSample`
-  as bytes.
+  as bytes. A client sends it with an ID and has at most one unanswered: until the
+  `Ack` or `Error` comes (or 10 s pass, which counts as lost) the next one is dropped.
+  That answer is the back-pressure on every transport and platform; what a socket
+  says about its own queue is not used (React Native's `WebSocket` never sets
+  `bufferedAmount`). `sendLocation` of `@tokuly/realtime` tells the caller
+  `accepted`, `busy` (dropped, the next one supersedes it) or `failed`, on which the
+  apps report the same sample with `LocationService.ReportLocations`.
 
 ### Frame delivery
 

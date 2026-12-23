@@ -10,6 +10,7 @@ import {
   turnOn,
   useSharing,
   useSharingState,
+  useUndeliveredBody,
 } from "./sharing";
 
 /**
@@ -85,14 +86,22 @@ export function SharingCard() {
           </Button>
         </>
       )}
-      {(state === "sharing" || state === "starting") && (
+      {(state === "sharing" || state === "starting" || state === "undelivered") && (
         <>
-          <Title
-            title={state === "sharing" ? t("sharing.sharing.title") : tm("sharing.starting.title")}
-            body={
-              access?.background ? t("sharing.sharing.background") : t("sharing.sharing.foreground")
-            }
-          />
+          {state === "undelivered" ? (
+            <Undelivered />
+          ) : (
+            <Title
+              title={
+                state === "sharing" ? t("sharing.sharing.title") : tm("sharing.starting.title")
+              }
+              body={
+                access?.background
+                  ? t("sharing.sharing.background")
+                  : t("sharing.sharing.foreground")
+              }
+            />
+          )}
           {access?.approximate && (
             <Text className="rounded-control bg-sun/30 px-3 py-2 text-xs font-bold text-ink">
               {t("sharing.approximate")}
@@ -115,6 +124,12 @@ export function SharingCard() {
       )}
     </View>
   );
+}
+
+/** Sharing is on, but the server does not get the positions: since when friends see the old one. */
+function Undelivered() {
+  const { t } = useTranslation("map");
+  return <Title title={t("sharing.undelivered.title")} body={useUndeliveredBody()} />;
 }
 
 function Title({ title, body }: { title: string; body: string }) {

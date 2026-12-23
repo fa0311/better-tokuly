@@ -1,11 +1,15 @@
 import { toMillis } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  deliveryState,
+  freshFixDue,
   type LastReport,
   locationSample,
+  NOTHING_DELIVERED,
   nextSequence,
   type OwnPosition,
   reportDecision,
+  withReport,
 } from "./reporting";
 
 const NOW = Date.UTC(2026, 10, 25, 9, 0, 0);
@@ -55,6 +59,45 @@ describe("reportDecision", () => {
 
   it("sends a forced new fix before its turn", () => {
     expect(reportDecision(fix(), sent(1), CADENCE, NOW, true)).toBe("send");
+  });
+});
+
+describe("a report the server did not take", () => {
+  const lost = (secondsAgo: number) => ({ ...sent(secondsAgo), arrived: false });
+
+  it("is followed at the moving pace, also from a device that lies still", () => {
+    expect(reportDecision(fix(), lost(2), CADENCE, NOW)).toBe("wait");
+    expect(reportDecision(fix(), lost(6), CADENCE, NOW)).toBe("send");
+    expect(freshFixDue(lost(6), CADENCE, NOW)).toBe(true);
+    expect(freshFixDue({ ...sent(6), arrived: true }, CADENCE, NOW)).toBe(false);
+    expect(freshFixDue(sent(61), CADENCE, NOW)).toBe(true);
+  });
+
+  it("may be repeated with the same fix", () => {
+    expect(reportDecision(lost(6).position, lost(6), CADENCE, NOW, true)).toBe("send");
+  });
+});
+
+describe("deliveryState", () => {
+  it("says 'arriving' only once the server took a position", () => {
+    expect(deliveryState(NOTHING_DELIVERED)).toBe("waiting");
+    expect(deliveryState(withReport(NOTHING_DELIVERED, true, NOW))).toBe("arriving");
+  });
+
+  it("says so when reports keep failing, and keeps when the last one arrived", () => {
+    const taken = withReport(NOTHING_DELIVERED, true, NOW);
+    const once = withReport(taken, false, NOW + 5_000);
+    expect(deliveryState(once)).toBe("arriving");
+    const twice = withReport(once, false, NOW + 10_000);
+    expect(deliveryState(twice)).toBe("undelivered");
+    expect(twice.acceptedAt).toBe(NOW);
+    expect(deliveryState(withReport(twice, true, NOW + 15_000))).toBe("arriving");
+  });
+
+  it("does not stay at 'waiting' when nothing ever arrived", () => {
+    const never = withReport(withReport(NOTHING_DELIVERED, false, NOW), false, NOW);
+    expect(deliveryState(never)).toBe("undelivered");
+    expect(never.acceptedAt).toBeNull();
   });
 });
 

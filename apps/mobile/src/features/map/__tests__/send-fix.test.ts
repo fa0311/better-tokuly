@@ -5,9 +5,11 @@ import { leaveSharing, sendFix, useSharing } from "../sharing";
 
 /** The server, at the edge: records each call and who made it. */
 const calls: string[] = [];
+let refuse = false;
 async function mockServer(input: string, init: { headers: Headers }): Promise<Response> {
   const method = new URL(input).pathname.split("/").pop() ?? "";
   calls.push(`${method} as ${new Headers(init.headers).get("authorization")}`);
+  if (refuse) return new Response(null, { status: 503 });
   return new Response(new Uint8Array(), {
     status: 200,
     headers: { "content-type": "application/proto" },
@@ -47,7 +49,14 @@ const FIX = {
 };
 
 const sharingAs = (userId: string) =>
-  useSharing.setState({ userId, loaded: true, choice: "on", leaving: false, stopOwed: false });
+  useSharing.setState({
+    userId,
+    loaded: true,
+    choice: "on",
+    leaving: false,
+    stopOwed: false,
+    delivery: { acceptedAt: null, missed: 0 },
+  });
 
 /** Lets the pending awaits run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -65,6 +74,20 @@ describe("sendFix", () => {
     releaseBattery();
     await sending;
     expect(calls).toEqual(["ReportLocations as Bearer access-alice"]);
+  });
+
+  it("counts a position as delivered only when the server took it", async () => {
+    refuse = true;
+    const failing = sendFix(FIX, "alice");
+    releaseBattery();
+    expect(await failing).toBe(false);
+    expect(useSharing.getState().delivery).toEqual({ acceptedAt: null, missed: 1 });
+    refuse = false;
+    const sending = sendFix(FIX, "alice");
+    releaseBattery();
+    expect(await sending).toBe(true);
+    expect(useSharing.getState().delivery).toMatchObject({ missed: 0 });
+    expect(useSharing.getState().delivery.acceptedAt).not.toBeNull();
   });
 
   it("never sends a fix taken before a switch as the next account", async () => {

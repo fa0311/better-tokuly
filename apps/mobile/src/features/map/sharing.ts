@@ -1,18 +1,26 @@
 import { type Api, fromDate, geo } from "@tokuly/api";
+import { compactAge } from "@tokuly/core/format";
 import {
+  type Delivery,
+  deliveryState,
+  freshFixDue,
   type LastReport,
   liftSharingDefault,
   locationSample,
+  NOTHING_DELIVERED,
   type OwnPosition,
   reportDecision,
+  withReport,
 } from "@tokuly/core/map";
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { AppState } from "react-native";
 import { create } from "zustand";
 import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
@@ -57,6 +65,8 @@ interface SharingStore {
   stopOwed: boolean;
   /** The account is leaving (signing out, another account taking over): nothing more goes out for it. */
   leaving: boolean;
+  /** What the server took of this account's positions since it shares from here. */
+  delivery: Delivery;
 }
 
 export const useSharing = create<SharingStore>(() => ({
@@ -66,7 +76,15 @@ export const useSharing = create<SharingStore>(() => ({
   access: null,
   stopOwed: false,
   leaving: false,
+  delivery: NOTHING_DELIVERED,
 }));
+
+/** Notes whether the server took a position of `userId`, unless it stopped or left meanwhile. */
+export function noteReport(userId: string, arrived: boolean): void {
+  const state = useSharing.getState();
+  if (state.userId !== userId || !state.loaded || state.choice !== "on" || state.leaving) return;
+  useSharing.setState({ delivery: withReport(state.delivery, arrived, Date.now()) });
+}
 
 /**
  * Whether `userId` still shares from here through `account`: the same API
@@ -157,7 +175,8 @@ function sharesNow({ choice, access, leaving }: SharingStore): boolean {
 
 async function setChoice(userId: string, choice: SharingChoice): Promise<void> {
   // In memory first: a fix already on its way checks the store, not the storage.
-  if (useSharing.getState().userId === userId) useSharing.setState({ choice });
+  if (useSharing.getState().userId === userId)
+    useSharing.setState({ choice, delivery: NOTHING_DELIVERED });
   await writeSecure(choiceKey(userId), choice);
 }
 
@@ -221,10 +240,17 @@ async function stopBackground(): Promise<void> {
 
 /** Whether this device is sharing right now, and if not, why. */
 export type SharingState =
-  "loading" | "needsConsent" | "stopped" | "servicesOff" | "blocked" | "starting" | "sharing";
+  | "loading"
+  | "needsConsent"
+  | "stopped"
+  | "servicesOff"
+  | "blocked"
+  | "starting"
+  | "sharing"
+  | "undelivered";
 
 export function useSharingState(): SharingState {
-  const { loaded, choice, access } = useSharing();
+  const { loaded, choice, access, delivery } = useSharing();
   const own = useLocations((state) => state.own);
   if (!loaded || !access) return "loading";
   if (choice === null) return "needsConsent";
@@ -233,32 +259,55 @@ export function useSharingState(): SharingState {
   // Never asked on this install (a reinstall keeps the account's yes, not the OS permission).
   if (access.foreground === "undetermined") return "needsConsent";
   if (access.foreground !== "granted") return "blocked";
-  return own ? "sharing" : "starting";
+  const reports = deliveryState(delivery);
+  if (reports === "undelivered") return "undelivered";
+  // "Sharing" says what friends see: only once the server has a position from here.
+  return own && reports === "arriving" ? "sharing" : "starting";
+}
+
+/** What friends see while the positions do not reach the server: when the last one did, if any. */
+export function useUndeliveredBody(): string {
+  const { t } = useTranslation("map");
+  const now = useNow();
+  const acceptedAt = useSharing((state) => state.delivery.acceptedAt);
+  if (acceptedAt === null) return t("sharing.undelivered.never");
+  return t("sharing.undelivered.body", { when: compactAge(i18n, acceptedAt, now) });
 }
 
 /**
  * Sends one fix for `userId`: over the realtime connection when it is up,
  * the plain RPC otherwise, both those of the account active when it started.
  * Nothing goes out once that account stopped, left or was switched away from.
+ * Answers whether the server took it; `null` when it was not to be sent.
  */
-export async function sendFix(position: OwnPosition, userId: string): Promise<void> {
+export async function sendFix(position: OwnPosition, userId: string): Promise<boolean | null> {
   const account = api();
   const connection = realtime();
-  if (!stillSharing(userId, account)) return;
+  if (!stillSharing(userId, account)) return null;
   const battery = await readBattery();
   await loadSequence(userId);
-  if (!stillSharing(userId, account)) return;
+  if (!stillSharing(userId, account)) return null;
   const sample = locationSample(position, {
     ...battery,
     foreground: true,
     sequence: takeSequence(userId),
   });
-  if (connection.sendLocation(sample)) return;
-  try {
-    await account.service(geo.LocationService).reportLocations({ samples: [sample] });
-  } catch {
-    // Dropping one sample is fine: the next one supersedes it.
+  const outcome = await connection.sendLocation(sample);
+  if (!stillSharing(userId, account)) return null;
+  let arrived = outcome === "accepted";
+  if (outcome === "failed") {
+    arrived = await account
+      .service(geo.LocationService)
+      .reportLocations({ samples: [sample] })
+      // Dropping one sample is fine: the next one supersedes it.
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!stillSharing(userId, account)) return null;
   }
+  noteReport(userId, arrived);
+  return arrived;
 }
 
 /**
@@ -309,8 +358,11 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
         if (last) last.at = now;
         return;
       }
-      last = { at: now, position };
-      void sendFix(position, userId);
+      const report: LastReport = { at: now, position };
+      last = report;
+      void sendFix(position, userId).then((arrived) => {
+        if (arrived !== null) report.arrived = arrived;
+      });
     };
     const accept = (position: OwnPosition, force = false) => {
       if (!sharing()) return;
@@ -338,7 +390,7 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
       if (AppState.currentState !== "active") return;
       flush();
       if (!last || unsent) return;
-      if (Date.now() - last.at < realtime().cadence.stationarySeconds * 1000) return;
+      if (!freshFixDue(last, realtime().cadence, Date.now())) return;
       void currentPosition().then((position) => position && accept(position, true));
     }, HEARTBEAT_MS);
 
@@ -402,6 +454,7 @@ export function useOwnLocationSharing(): void {
       choice: null,
       stopOwed: false,
       leaving: false,
+      delivery: NOTHING_DELIVERED,
     });
     if (!myId) return;
     const account = api();

@@ -110,6 +110,15 @@ interface TopicInterest {
   retry: { timer: ReturnType<typeof setTimeout> | null; attempts: number };
 }
 
+/**
+ * What became of a location sample given to {@link RealtimeClient.sendLocation}:
+ * - `accepted`: the server has it;
+ * - `busy`: dropped, because the one before it is still on its way or the
+ *   server asked for fewer. The next one supersedes it;
+ * - `failed`: there is no connection, it was refused, or no answer came.
+ */
+export type LocationOutcome = "accepted" | "busy" | "failed";
+
 interface Waiter {
   resolve(): void;
   reject(error: SubscriptionRefused): void;
@@ -143,6 +152,8 @@ const RETRIED_CODES: ReadonlySet<string> = new Set(["unavailable", "resource_exh
 const MAX_BACKOFF_MS = 30_000;
 /** Back in front, an open connection that does not answer a ping within this long is made anew. */
 const RESUME_PONG_WAIT_MS = 5_000;
+/** A location sample the server has not answered within this long counts as lost. */
+const LOCATION_ANSWER_WAIT_MS = 10_000;
 /** After a WebTransport failure, stay on WebSocket for this long before trying again. */
 const WEBTRANSPORT_RETRY_AFTER_MS = 5 * 60_000;
 
@@ -180,6 +191,8 @@ export class RealtimeClient {
   private readonly topics = new Map<string, TopicInterest>();
   /** `Subscribe` frames waiting for their answer: frame ID → the interest it asked for. */
   private readonly pendingSubscribes = new Map<bigint, TopicInterest>();
+  /** The location sample the server has not answered yet: at most one is on its way. */
+  private pendingLocation: { id: bigint; settle(outcome: LocationOutcome): void } | null = null;
   /** A Hello went out on the current connection: new topics are asked for with `Subscribe`. */
   private helloSent = false;
   /** The subscriptions named in the Hello that awaits its Welcome. */
@@ -262,6 +275,7 @@ export class RealtimeClient {
   stop(): void {
     this.wanted = false;
     this.generation++;
+    this.pendingLocation?.settle("failed");
     this.clearTimers();
     this.transport?.close();
     this.transport = null;
@@ -272,6 +286,7 @@ export class RealtimeClient {
   restart(): void {
     if (!this.wanted) return;
     this.generation++;
+    this.pendingLocation?.settle("failed");
     this.clearTimers();
     this.transport?.close();
     this.transport = null;
@@ -291,6 +306,7 @@ export class RealtimeClient {
     // Answers to frames of an earlier connection will not come, and nothing
     // is in effect on the next one until the server says so.
     this.pendingSubscribes.clear();
+    this.pendingLocation?.settle("failed");
     this.helloSent = false;
     this.helloInterests = null;
     for (const interest of this.topics.values()) {
@@ -373,6 +389,7 @@ export class RealtimeClient {
 
   private handleClose(): void {
     this.transport = null;
+    this.pendingLocation?.settle("failed");
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = null;
     if (this.wanted) this.scheduleReconnect();
@@ -401,10 +418,12 @@ export class RealtimeClient {
         break;
       case "error":
         this.onSubscribeRefused(frame.replyTo, frame.body.value);
+        this.onLocationAnswered(frame.replyTo, frame.body.value);
         void this.onServerError(frame.body.value);
         break;
       case "ack":
         this.onSubscribeAnswered(frame.replyTo);
+        this.onLocationAnswered(frame.replyTo);
         break;
       case "unsubscribed":
         this.revoke(frame.body.value.topic, frame.body.value.reason);
@@ -656,13 +675,38 @@ export class RealtimeClient {
     return { ready, release };
   }
 
-  /** Sends a location sample; dropped silently while disconnected. */
-  sendLocation(sample: geo.LocationSample): boolean {
-    if (!this.transport || this.status !== "connected") return false;
+  /**
+   * Sends a location sample and tells what became of it. One is on its way at
+   * a time: while the server has not answered it, the next is dropped
+   * (`busy`), so a slow connection is never filled with positions that are
+   * old by the time they arrive. The server's answer is the only measure
+   * every transport and platform has. Nothing dropped is sent later.
+   */
+  sendLocation(sample: geo.LocationSample): Promise<LocationOutcome> {
+    if (!this.transport || this.status !== "connected") return Promise.resolve("failed");
+    if (this.pendingLocation) return Promise.resolve("busy");
     // The frame carries the sample encoded: the gateway's protocol does not know the geo messages.
     const encoded = toBinary(geo.LocationSampleSchema, sample);
-    this.sendFrame({ case: "location", value: encoded }, false, true);
-    return true;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => pending.settle("failed"), LOCATION_ANSWER_WAIT_MS);
+      const pending = {
+        id: 0n,
+        settle: (outcome: LocationOutcome) => {
+          clearTimeout(timer);
+          if (this.pendingLocation === pending) this.pendingLocation = null;
+          resolve(outcome);
+        },
+      };
+      this.pendingLocation = pending;
+      pending.id = this.sendFrame({ case: "location", value: encoded }, true, true);
+    });
+  }
+
+  /** The server's `Ack` or `Error` for the location sample on its way. */
+  private onLocationAnswered(replyTo: bigint, error?: realtime.Error): void {
+    if (replyTo === 0n || this.pendingLocation?.id !== replyTo) return;
+    if (!error) this.pendingLocation.settle("accepted");
+    else this.pendingLocation.settle(error.code === "resource_exhausted" ? "busy" : "failed");
   }
 
   /**

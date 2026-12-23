@@ -63,7 +63,9 @@ jest.mock("#/platform/location", () => ({
 }));
 
 // No realtime connection: fixes go over the plain RPC.
-jest.mock("#/lib/realtime", () => ({ realtime: () => ({ sendLocation: () => false }) }));
+jest.mock("#/lib/realtime", () => ({
+  realtime: () => ({ sendLocation: async () => "failed" }),
+}));
 
 const OWED_KEY = "tokuly.map.stopOwed.alice";
 const settle = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
