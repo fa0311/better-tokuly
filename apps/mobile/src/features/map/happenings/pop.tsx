@@ -1,0 +1,159 @@
+import { Marker } from "@maplibre/maplibre-react-native";
+import { BUBBLE_POINTS } from "@tokuly/core/happenings";
+import { Image } from "expo-image";
+import { useEffect } from "react";
+import { Pressable, Text, View } from "react-native";
+import Animated, {
+  Easing,
+  type SharedValue,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { mediaUrl } from "#/lib/config";
+import { sticker, useTheme } from "#/lib/theme";
+import type { Placed } from "./geometry";
+import { tint } from "./sprites";
+
+/** How long what was just posted is read out before it settles into its bubble. */
+const SPEECH_MS = 4_500;
+/** Without words there is nothing to read. */
+const BURST_MS = 1_200;
+const SPARKS = 12;
+const WIDTH = 250;
+const HEIGHT = 150;
+
+/**
+ * What just happened, for the moment it happens: it springs out of the pin
+ * with sparks and says its words, then draws together into the bubble the
+ * engine keeps. The only moving views of the layer, a few at a time.
+ */
+export function Pop({
+  placed: { entry, spot, offset },
+  onOpen,
+  onDone,
+}: {
+  placed: Placed;
+  onOpen(): void;
+  onDone(id: string): void;
+}) {
+  const { colors } = useTheme();
+  const { top } = entry;
+  const scale = useSharedValue(0);
+  const burst = useSharedValue(0);
+  const lasts = top.title ? SPEECH_MS : BURST_MS;
+  useEffect(() => {
+    scale.value = withSpring(1, { damping: 9, stiffness: 190, mass: 0.7 });
+    burst.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
+    const settling = setTimeout(() => {
+      scale.value = withTiming(0.3, { duration: 200 });
+    }, lasts - 200);
+    const done = setTimeout(() => onDone(top.id), lasts);
+    return () => {
+      clearTimeout(settling);
+      clearTimeout(done);
+    };
+  }, [scale, burst, lasts, onDone, top.id]);
+  const card = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const picture = mediaUrl(top.picture);
+  return (
+    <Marker
+      id={`pop-${top.id}`}
+      lngLat={[spot.lng, spot.lat]}
+      anchor="bottom"
+      offset={[offset[0], offset[1] + BUBBLE_POINTS / 2 + 10]}
+    >
+      <View
+        pointerEvents="box-none"
+        style={{ width: WIDTH, height: HEIGHT }}
+        className="items-center justify-end"
+      >
+        {Array.from({ length: SPARKS }, (_, index) => (
+          <Spark
+            key={index}
+            index={index}
+            burst={burst}
+            color={
+              [colors.pink, colors.sun, colors.lime, colors.sky, colors.brand][index % 5] as string
+            }
+          />
+        ))}
+        <Animated.View style={[card, { transformOrigin: "bottom" }]} className="items-center">
+          <Pressable
+            testID="happening-pop"
+            accessibilityRole="button"
+            accessibilityLabel={top.title}
+            onPress={onOpen}
+            className="min-h-[52px] max-w-[230px] flex-row items-center gap-2 rounded-[18px] bg-surface p-1.5"
+            style={sticker(colors)}
+          >
+            {picture ? (
+              <Image
+                source={picture}
+                contentFit="cover"
+                style={{ width: 38, height: 38, borderRadius: 12 }}
+              />
+            ) : (
+              <View
+                className="size-[38px] items-center justify-center rounded-xl"
+                style={{ backgroundColor: tint(top.id, colors) }}
+              >
+                <Text allowFontScaling={false} className="text-2xl">
+                  {top.emoji}
+                </Text>
+              </View>
+            )}
+            {top.title !== "" && (
+              <Text
+                numberOfLines={2}
+                maxFontSizeMultiplier={1.5}
+                className="shrink pr-1.5 text-[13px] font-black text-ink"
+              >
+                {top.title}
+              </Text>
+            )}
+          </Pressable>
+          <View
+            className="-mt-[7px] size-3 rotate-45 border-r-2 border-b-2 bg-surface"
+            style={{ borderColor: colors.ink }}
+          />
+        </Animated.View>
+      </View>
+    </Marker>
+  );
+}
+
+function Spark({
+  index,
+  burst,
+  color,
+}: {
+  index: number;
+  burst: SharedValue<number>;
+  color: string;
+}) {
+  const angle = (index / SPARKS) * Math.PI * 2 + 0.3;
+  const reach = 40 + (index % 3) * 14;
+  const style = useAnimatedStyle(() => ({
+    opacity: 1 - burst.value,
+    transform: [
+      { translateX: Math.cos(angle) * (20 + burst.value * reach) },
+      {
+        translateY: Math.sin(angle) * (20 + burst.value * reach) + burst.value * burst.value * 18,
+      },
+      { scale: 1 - burst.value * 0.5 },
+    ],
+  }));
+  const size = index % 2 ? 9 : 6;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      className="absolute rounded-full"
+      style={[
+        style,
+        { width: size, height: size, bottom: 36, left: WIDTH / 2, backgroundColor: color },
+      ]}
+    />
+  );
+}

@@ -1,11 +1,16 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { create, geo, social } from "@tokuly/api";
+import { common, create, geo, social } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
+import { AccessibilityInfo } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { testQueryClient } from "#/testing/query";
 import { useFriendsById } from "../data";
+import { clearHappenings, useHappenings } from "../happenings";
+import { useSprites } from "../happenings/sprites";
+import lifecycle from "../lifecycle";
 import { useLocations } from "../locations-store";
 import { MapScreen } from "../map-screen";
 import { useSharing } from "../sharing";
@@ -24,7 +29,9 @@ jest.mock("@maplibre/maplibre-react-native", () => {
       React.useImperativeHandle(ref, () => ({ fitBounds: mockFitBounds, easeTo: mockEaseTo }));
       return null;
     }),
-    GeoJSONSource: Stub,
+    GeoJSONSource: ({ id, data, onPress }: { id: string; data: unknown; onPress?: unknown }) =>
+      require("react").createElement(View, { testID: id, data, onPress }),
+    Images: () => null,
     Layer: () => null,
     Marker: Stub,
   };
@@ -39,17 +46,15 @@ jest.mock("../data", () => ({
   useFriendsById: jest.fn(),
   useGhostSettings: () => ({ data: undefined }),
 }));
-jest.mock("../moments-data", () => ({
-  useMapMoments: () => ({
-    data: undefined,
-    isPending: true,
-    isFetching: false,
-    refetch: jest.fn(),
-  }),
-}));
+const mockSources = jest.fn();
+jest.mock("../happenings/sources", () => ({ useHappeningSources: () => mockSources() }));
+const NOTHING = { happenings: [], withdrawn: new Set(), viewerRooms: new Set() };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSources.mockReturnValue(NOTHING);
+  clearHappenings();
+  useSprites.setState({}, true);
   useLocations.getState().clear();
   jest.mocked(useFriendsById).mockReturnValue({});
   useSharing.setState({
@@ -92,15 +97,14 @@ describe("MapScreen", () => {
   it("says that positions do not get through below the other notices, so that none of them moves", async () => {
     const access = useSharing.getState().access;
     if (access) useSharing.setState({ access: { ...access, foreground: "granted" }, choice: "on" });
+    jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
     await renderMap();
-    await fireEvent.press(screen.getByTestId("map-more"));
-    await fireEvent.press(screen.getByTestId("map-layer-moments"));
     await act(() => useSharing.setState({ delivery: { acceptedAt: null, missed: 2 } }));
     const shown = JSON.stringify(screen.toJSON());
     expect(screen.getAllByTestId("sharing-status-undelivered")).toHaveLength(1);
-    expect(shown.indexOf('"moments-status"')).toBeGreaterThan(-1);
+    expect(shown.indexOf('"happenings-list"')).toBeGreaterThan(-1);
     expect(shown.indexOf('"sharing-status-undelivered"')).toBeGreaterThan(
-      shown.indexOf('"moments-status"'),
+      shown.indexOf('"happenings-list"'),
     );
   });
 
@@ -177,5 +181,120 @@ describe("MapScreen", () => {
       pathname: "/u/[handle]",
       params: { handle: "alice" },
     });
+  });
+});
+
+describe("the happenings layer", () => {
+  const aoi = { id: "aoi", handle: "aoi", displayName: "あおい" };
+  const pin = (recordedAt: number, precision = geo.GhostMode.PRECISE) =>
+    create(geo.FriendLocationSchema, {
+      userId: "aoi",
+      precision,
+      position: { lng: 139.7006, lat: 35.6595 },
+      recordedAt: timestampFromMs(recordedAt),
+    });
+  const note = (startedAt: number, id = "activity:1") => ({
+    id,
+    kind: "post",
+    user: create(common.UserSummarySchema, aoi),
+    at: "pin",
+    startedAt,
+    path: "/notes/1",
+    emoji: "📝",
+    title: "駅前のクレープ屋さん",
+  });
+  const drawn = () =>
+    screen.getByTestId("happenings").props.data.features.map((f: GeoJSON.Feature) => f.properties);
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: 1_800_000_000_000 });
+    jest.mocked(useFriendsById).mockReturnValue({
+      aoi: create(social.FriendSchema, { user: aoi }),
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  async function map() {
+    await renderMap();
+    await fireEvent(screen.getByTestId("map-screen"), "layout", {
+      nativeEvent: { layout: { width: 390, height: 844 } },
+    });
+  }
+  /** The engine's pictures are the device's: every look has one here. */
+  async function draw() {
+    await act(() => {
+      const state = useHappenings.getState().layer.shown;
+      const all = new Proxy(
+        {},
+        {
+          get: (_t, look) => ({ name: String(look), uri: "data:", scale: 1, done: true }),
+          has: () => true,
+        },
+      );
+      expect(state).toBeDefined();
+      useSprites.setState(all, true);
+    });
+  }
+
+  it("draws what a friend did at their pin, and opens it", async () => {
+    const now = Date.now();
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
+    useLocations.getState().upsert(pin(now - 30_000));
+    await map();
+    await draw();
+    expect(drawn()).toEqual([expect.objectContaining({ key: "pin:aoi", order: -0 })]);
+    await fireEvent(screen.getByTestId("happenings"), "press", {
+      stopPropagation() {},
+      nativeEvent: { features: [{ properties: { key: "pin:aoi" } }] },
+    });
+    expect(router.push).toHaveBeenCalledWith("/notes/1");
+  });
+
+  it("draws nothing they did after they were last seen: a frozen pin tells nothing", async () => {
+    const now = Date.now();
+    useLocations.getState().upsert(pin(now - 60_000));
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 30_000)] });
+    await map();
+    await draw();
+    expect(drawn()).toEqual([]);
+  });
+
+  it("takes everything of theirs away with the precise pin, in the middle of its burst too", async () => {
+    const now = Date.now();
+    useLocations.getState().upsert(pin(now - 60_000));
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 30_000)] });
+    await map();
+    await draw();
+    await act(() => useLocations.getState().upsert(pin(now - 1_000)));
+    await act(() => jest.advanceTimersByTime(10));
+    expect(screen.getByTestId("happening-pop")).toBeOnTheScreen();
+    await act(() => useLocations.getState().upsert(pin(now, geo.GhostMode.BLURRED)));
+    expect(screen.queryByTestId("happening-pop")).toBeNull();
+    expect(drawn()).toEqual([]);
+    expect(useHappenings.getState().layer.people).toEqual({});
+  });
+
+  it("is calm on request, and lists everything for a screen reader", async () => {
+    jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
+    const now = Date.now();
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
+    useLocations.getState().upsert(pin(now - 30_000));
+    await map();
+    await draw();
+    await fireEvent.press(screen.getByTestId("happenings-list"));
+    expect(screen.getByTestId("happening-post")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("map-calm"));
+    expect(drawn()).toEqual([]);
+    expect(useHappenings.getState().calm).toBe(true);
+  });
+
+  it("leaves with the account", async () => {
+    const now = Date.now();
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
+    useLocations.getState().upsert(pin(now - 30_000));
+    await map();
+    expect(useHappenings.getState().layer.shown).toHaveLength(1);
+    await act(() => lifecycle.forget());
+    expect(useHappenings.getState().layer.shown).toEqual([]);
   });
 });

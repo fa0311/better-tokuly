@@ -1,0 +1,182 @@
+import type { geo } from "@tokuly/api";
+import { type Drawn, gatheredRooms, type Happening, type PinHost } from "@tokuly/core/happenings";
+import type { Crowd } from "../crowds";
+
+/** What the camera shows, as the map reports it. */
+export interface MapView {
+  center: readonly [number, number];
+  zoom: number;
+  bearing: number;
+}
+
+export interface Spot {
+  lng: number;
+  lat: number;
+}
+
+/** A pin or stack where the engine anchors it, with its face for the layout. */
+export interface Host extends PinHost {
+  spot: Spot;
+}
+
+/** The width of a face on a pin (`UserFace` `md`). */
+export const FACE_POINTS = 44;
+const OWN_POINTS = 28;
+
+const mercator = ({ lng, lat }: Spot) => ({
+  x: (lng + 180) / 360,
+  y: 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI),
+});
+
+/**
+ * Where a coordinate is on the screen, in points: the layout is worked out in
+ * JavaScript, the engine then draws at the coordinate itself. A tilted map is
+ * taken as a flat one: only what gives way to what is decided by it.
+ */
+export function projector(view: MapView, width: number, height: number) {
+  const world = 512 * 2 ** view.zoom;
+  const middle = mercator({ lng: view.center[0], lat: view.center[1] });
+  const turn = (-view.bearing * Math.PI) / 180;
+  return (spot: Spot) => {
+    const at = mercator(spot);
+    const x = (at.x - middle.x) * world;
+    const y = (at.y - middle.y) * world;
+    return {
+      x: width / 2 + x * Math.cos(turn) - y * Math.sin(turn),
+      y: height / 2 + x * Math.sin(turn) + y * Math.cos(turn),
+    };
+  };
+}
+
+/** The pins, stacks and this device's dot as the layout's hosts. */
+export function hostsOf({
+  pins,
+  crowds,
+  own,
+  viewerId,
+  pinHeight,
+  project,
+}: {
+  /** The pins that stand alone. */
+  pins: readonly geo.FriendLocation[];
+  crowds: readonly Crowd[];
+  own: Spot | null;
+  viewerId: string;
+  /** From the top of the face to the point the pin stands on. */
+  pinHeight: number;
+  project(spot: Spot): { x: number; y: number };
+}): Host[] {
+  const hosts: Host[] = [];
+  if (own && viewerId)
+    hosts.push({
+      id: viewerId,
+      memberIds: [viewerId],
+      size: OWN_POINTS,
+      spot: own,
+      ...project(own),
+    });
+  for (const { key, lng, lat, members } of crowds)
+    hosts.push({
+      id: `crowd-${key}`,
+      memberIds: members.map((member) => member.userId),
+      size: FACE_POINTS,
+      spot: { lng, lat },
+      ...project({ lng, lat }),
+    });
+  for (const { userId, position } of pins) {
+    if (!position) continue;
+    const spot = { lng: position.lng, lat: position.lat };
+    const { x, y } = project(spot);
+    hosts.push({
+      id: userId,
+      memberIds: [userId],
+      size: FACE_POINTS,
+      spot,
+      x,
+      y: y - pinHeight + FACE_POINTS / 2,
+    });
+  }
+  return hosts;
+}
+
+/** A thing of the layout tied to the ground: the engine keeps it there while the camera moves. */
+export interface Placed {
+  entry: Drawn;
+  spot: Spot;
+  /** From the spot to the middle of the bubble or badge. */
+  offset: [number, number];
+  /** From the spot to the middle of the face, for its ring. */
+  face?: [number, number];
+}
+
+/** A badge looks out from behind its face: the pins are the system's views and lie over the engine. */
+const BADGE_OUT = 9;
+
+export function placed(
+  drawn: readonly Drawn[],
+  hosts: readonly Host[],
+  project: (spot: Spot) => { x: number; y: number },
+): Placed[] {
+  return drawn.flatMap((entry) => {
+    const host = hosts.find(({ id }) => entry.key === `pin:${id}`);
+    const spot = entry.ground ?? host?.spot;
+    if (!spot) return [];
+    const foot = project(spot);
+    const out = entry.form === "badge" && host ? BADGE_OUT : 0;
+    return [
+      {
+        entry,
+        spot,
+        offset: [entry.x - foot.x + out, entry.y - foot.y],
+        face: host && [host.x - foot.x, host.y - foot.y],
+      },
+    ];
+  });
+}
+
+/** One line between the viewer and somebody in a call or a room with them, bent like a thrown rope. */
+export function gatheredLines(
+  shown: readonly Happening[],
+  hosts: readonly Host[],
+  viewerId: string,
+): Spot[][] {
+  const hostOf = (id: string) => hosts.find((host) => host.memberIds.includes(id));
+  const mine = hostOf(viewerId);
+  if (!mine) return [];
+  return [...gatheredRooms(shown).values()].flat().flatMap((id) => {
+    const theirs = hostOf(id);
+    return theirs && theirs !== mine ? [bent(mine.spot, theirs.spot)] : [];
+  });
+}
+
+const STEPS = 24;
+
+function bent(from: Spot, to: Spot): Spot[] {
+  const dLng = to.lng - from.lng;
+  const dLat = to.lat - from.lat;
+  // Sideways, always to the north: a degree of longitude is shorter than one of latitude.
+  const narrow = Math.cos((from.lat * Math.PI) / 180);
+  const side = dLng < 0 ? -1 : 1;
+  const middle = {
+    lng: from.lng + dLng / 2 - ((side * dLat) / narrow) * 0.22,
+    lat: from.lat + dLat / 2 + side * dLng * narrow * 0.22,
+  };
+  return Array.from({ length: STEPS + 1 }, (_, step) => {
+    const t = step / STEPS;
+    const mix = (a: number, b: number, c: number) =>
+      (1 - t) ** 2 * a + 2 * (1 - t) * t * b + t * t * c;
+    return { lng: mix(from.lng, middle.lng, to.lng), lat: mix(from.lat, middle.lat, to.lat) };
+  });
+}
+
+/** The point `way` (0 to 1) along a line. */
+export function along(line: readonly Spot[], way: number): Spot {
+  const at = Math.min(line.length - 1, Math.max(0, way * (line.length - 1)));
+  const from = line[Math.floor(at)] as Spot;
+  const to = line[Math.ceil(at)] as Spot;
+  const part = at % 1;
+  return {
+    lng: from.lng + (to.lng - from.lng) * part,
+    lat: from.lat + (to.lat - from.lat) * part,
+  };
+}

@@ -35,8 +35,8 @@ export function useUpcomingSpaces() {
 }
 
 /** Friends who are inside a room or hangout the viewer could enter right now. */
-export function useFriendsInRooms() {
-  return useQuery(spacesQueries.friendsInRooms(spaceClient));
+export function useFriendsInRooms(enabled = true) {
+  return useQuery({ ...spacesQueries.friendsInRooms(spaceClient), enabled });
 }
 
 /**

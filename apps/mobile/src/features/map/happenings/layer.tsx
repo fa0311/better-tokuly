@@ -1,0 +1,379 @@
+import { GeoJSONSource, Images, Layer } from "@maplibre/maplibre-react-native";
+import { arrivals, type Drawn, layOut, nextLayer } from "@tokuly/core/happenings";
+import type { FeatureCollection } from "geojson";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useReducedMotion } from "react-native-reanimated";
+import { useMe } from "#/features/session/store";
+import { useHaptics } from "#/features/settings/preferences";
+import { useAppInFront } from "#/lib/app-state";
+import { useNow } from "#/lib/clock";
+import { useScreenInFront } from "#/lib/screen-in-front";
+import { useTheme } from "#/lib/theme";
+import type { Crowd } from "../crowds";
+import { useFriendsById } from "../data";
+import { useLocations } from "../locations-store";
+import {
+  along,
+  gatheredLines,
+  hostsOf,
+  type MapView,
+  type Placed,
+  placed,
+  projector,
+  type Spot,
+} from "./geometry";
+import { openHappening } from "./open";
+import { Pop } from "./pop";
+import { useHappeningSources } from "./sources";
+import { lookOf, ringLook, useSpriteOf, useSprites } from "./sprites";
+import { useHappenings } from "./store";
+
+/** One swing of what bobs, one beat of what is live. */
+const SWING_MS = 1_300;
+const VOICES_EVERY_MS = 66;
+/** So many things burst out in a row; the rest is simply there. */
+const POPS = 6;
+const POP_AFTER_MS = 450;
+const NO_SOS: ReadonlySet<string> = new Set();
+
+/** Whether the map is what the person looks at: nothing on it moves or asks otherwise. */
+function useWatched(): boolean {
+  const app = useAppInFront();
+  const screen = useScreenInFront();
+  return app && screen;
+}
+
+/** Keeps the layer in step with the pins, the friends and what the features tell. */
+export function HappeningsSync() {
+  const viewerId = useMe()?.user?.id ?? "";
+  const { happenings, withdrawn, viewerRooms } = useHappeningSources(viewerId, useWatched());
+  const pins = useLocations((state) => state.friends);
+  const friendIds = Object.keys(useFriendsById()).sort().join();
+  // Things run out and pins grow old by themselves.
+  const tick = useNow(10_000);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tick` is the clock that asks again.
+  useLayoutEffect(() => {
+    useHappenings.setState(({ layer }) => ({
+      layer: nextLayer(layer, {
+        viewerId,
+        now: Date.now(),
+        friendIds: new Set(friendIds.split(",")),
+        pins,
+        happenings,
+        withdrawn,
+        viewerRooms,
+      }),
+    }));
+  }, [viewerId, happenings, withdrawn, viewerRooms, pins, friendIds, tick]);
+  return null;
+}
+
+/** What the layer draws in this view of the map, and where. */
+export function useDrawnHappenings({
+  pins,
+  crowds,
+  own,
+  view,
+  size,
+  pinHeight,
+}: {
+  pins: Parameters<typeof hostsOf>[0]["pins"];
+  crowds: readonly Crowd[];
+  own: Spot | null;
+  view: MapView;
+  size: { width: number; height: number };
+  pinHeight: number;
+}): { things: Placed[]; lines: Spot[][] } {
+  const viewerId = useMe()?.user?.id ?? "";
+  const { layer, calm } = useHappenings();
+  if (size.width === 0) return { things: [], lines: [] };
+  const project = projector(view, size.width, size.height);
+  const hosts = hostsOf({ pins, crowds, own, viewerId, pinHeight, project });
+  const drawn = layOut({
+    shown: layer.shown,
+    hosts,
+    // The app draws no SOS on its pins yet, so nothing gives way to one.
+    sosIds: NO_SOS,
+    project,
+    zoom: view.zoom,
+    width: size.width,
+    height: size.height,
+    calm,
+  });
+  return {
+    things: placed(drawn, hosts, project),
+    lines: gatheredLines(layer.shown, hosts, viewerId),
+  };
+}
+
+/**
+ * What friends do, drawn by the map engine at their pin or at the place
+ * (`@tokuly/core/happenings`, the web's model): rings and lines below the
+ * pins, bubbles beside them. The engine keeps them on the ground while the
+ * camera moves; JavaScript speaks to it only when something changes. What has
+ * just happened bursts out as a view of its own for a moment (`Pop`).
+ */
+export function HappeningsLayer({
+  things,
+  lines,
+  onOpen,
+}: {
+  things: readonly Placed[];
+  lines: readonly Spot[][];
+  onOpen(entry: Drawn): void;
+}) {
+  const { colors } = useTheme();
+  const calm = useHappenings((state) => state.calm);
+  const still = useReducedMotion();
+  const lively = useWatched() && !calm && !still;
+  const sprites = useSprites();
+  const spriteOf = useSpriteOf();
+  const { popping, done } = usePops(calm);
+  const swing = useSwing(lively && things.length > 0);
+
+  const pops = things.filter(
+    ({ entry }) => entry.form === "bubble" && popping.includes(entry.top.id),
+  );
+  const bubbles = featuresOf(
+    things,
+    (thing) => !pops.includes(thing) && spriteOf(lookOf(thing.entry))?.name,
+  );
+  const rings = ringsOf(things, (ring) => spriteOf(ringLook(ring))?.name);
+  const beats = rings.features.filter((ring) => ring.properties?.kind === "live");
+  const faceLift = beats[0]?.properties?.offset?.[1] ?? 0;
+
+  return (
+    <>
+      {Object.values(sprites).map(({ name, uri, scale }) => (
+        <Images key={name} images={{ [name]: { source: { uri, scale } } }} />
+      ))}
+      <GeoJSONSource id="happening-lines" data={linesOf(lines)}>
+        <Layer
+          id="happening-lines-ink"
+          type="line"
+          layout={{ "line-cap": "round", "line-join": "round" }}
+          paint={{ "line-color": colors.ink, "line-width": 8 }}
+        />
+        <Layer
+          id="happening-lines-fill"
+          type="line"
+          layout={{ "line-cap": "round", "line-join": "round" }}
+          paint={{ "line-color": colors.mint, "line-width": 4 }}
+        />
+      </GeoJSONSource>
+      <Voices lines={lines} running={lively} />
+      <GeoJSONSource id="happening-rings" data={rings}>
+        <Layer
+          id="happening-beat"
+          type="circle"
+          filter={["==", ["get", "kind"], "live"]}
+          paint={{
+            "circle-color": colors.danger,
+            "circle-translate": [0, faceLift],
+            "circle-radius": swing ? 52 : 28,
+            "circle-opacity": !lively || swing ? 0 : 0.5,
+            // Out slowly, back at once and unseen.
+            "circle-radius-transition": { duration: swing ? SWING_MS : 0, delay: 0 },
+            "circle-opacity-transition": { duration: swing ? SWING_MS : 0, delay: 0 },
+          }}
+        />
+        <Layer
+          id="happening-ring"
+          type="symbol"
+          layout={{
+            "icon-image": ["get", "image"],
+            "icon-offset": ["get", "offset"],
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+          }}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource
+        id="happenings"
+        data={bubbles}
+        onPress={(event) => {
+          event.stopPropagation();
+          const key = event.nativeEvent.features[0]?.properties?.key;
+          const hit = things.find(({ entry }) => entry.key === key);
+          if (hit) onOpen(hit.entry);
+        }}
+      >
+        <Layer
+          id="happening-bubbles"
+          type="symbol"
+          layout={{
+            "icon-image": ["get", "image"],
+            "icon-offset": ["get", "offset"],
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+            "symbol-sort-key": ["get", "order"],
+          }}
+          paint={{
+            "icon-translate": [0, lively ? (swing ? -2.5 : 1.5) : 0],
+            "icon-translate-transition": { duration: SWING_MS, delay: 0 },
+          }}
+        />
+      </GeoJSONSource>
+      {pops.map((thing) => (
+        <Pop
+          key={thing.entry.top.id}
+          placed={thing}
+          onOpen={() => onOpen(thing.entry)}
+          onDone={done}
+        />
+      ))}
+    </>
+  );
+}
+
+const collection = (features: FeatureCollection["features"]): FeatureCollection => ({
+  type: "FeatureCollection",
+  features,
+});
+
+const at = ({ lng, lat }: Spot) => ({ type: "Point" as const, coordinates: [lng, lat] });
+
+function featuresOf(
+  things: readonly Placed[],
+  imageOf: (thing: Placed) => string | false | undefined,
+): FeatureCollection {
+  return collection(
+    things.flatMap((thing, index) => {
+      const image = imageOf(thing);
+      if (!image) return [];
+      const { entry, spot, offset } = thing;
+      // The most urgent comes first and is drawn last, over the others.
+      const properties = { key: entry.key, image, offset, order: -index };
+      return [{ type: "Feature" as const, id: entry.key, properties, geometry: at(spot) }];
+    }),
+  );
+}
+
+function ringsOf(
+  things: readonly Placed[],
+  imageOf: (ring: "live" | "story") => string | undefined,
+): FeatureCollection {
+  return collection(
+    things.flatMap(({ entry: { ring, key }, spot, face }) => {
+      const image = ring && imageOf(ring);
+      if (!image || !face) return [];
+      const properties = { kind: ring, image, offset: face };
+      return [{ type: "Feature" as const, id: key, properties, geometry: at(spot) }];
+    }),
+  );
+}
+
+function linesOf(lines: readonly Spot[][]): FeatureCollection {
+  return collection(
+    lines.map((line) => ({
+      type: "Feature" as const,
+      properties: {},
+      geometry: {
+        type: "LineString" as const,
+        coordinates: line.map(({ lng, lat }) => [lng, lat]),
+      },
+    })),
+  );
+}
+
+/** Voices run along the lines between those who talk. */
+function Voices({ lines, running }: { lines: readonly Spot[][]; running: boolean }) {
+  const { colors } = useTheme();
+  const moving = running && lines.length > 0;
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!moving) return;
+    const timer = setInterval(() => setNow(Date.now()), VOICES_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [moving]);
+  const dots = !moving
+    ? []
+    : lines.flatMap((line) =>
+        [0, 1, 2, 3].map((index) => {
+          const way = (now / 2_200 + index / 4) % 1;
+          return {
+            type: "Feature" as const,
+            properties: { mine: index % 2 },
+            geometry: at(along(line, index % 2 ? way : 1 - way)),
+          };
+        }),
+      );
+  return (
+    <GeoJSONSource id="happening-voices" data={collection(dots)}>
+      <Layer
+        id="happening-voices-dots"
+        type="circle"
+        paint={{
+          "circle-radius": 5,
+          "circle-color": ["case", ["==", ["get", "mine"], 1], colors.sun, colors.surface],
+          "circle-stroke-color": colors.ink,
+          "circle-stroke-width": 2,
+        }}
+      />
+    </GeoJSONSource>
+  );
+}
+
+/** Back and forth while the layer is lively; the engine moves smoothly from one side to the other. */
+function useSwing(lively: boolean): boolean {
+  const [side, setSide] = useState(false);
+  useEffect(() => {
+    if (!lively) return;
+    const timer = setInterval(() => setSide((now) => !now), SWING_MS);
+    return () => clearInterval(timer);
+  }, [lively]);
+  return lively && side;
+}
+
+/** The things that burst out right now: they were just posted, and somebody looks at the map. */
+function usePops(calm: boolean): { popping: readonly string[]; done(id: string): void } {
+  const [popping, setPopping] = useState<readonly string[]>([]);
+  const watched = useWatched();
+  const still = useReducedMotion();
+  const vibrate = useHaptics();
+  const latest = useRef(vibrate);
+  useLayoutEffect(() => {
+    latest.current = vibrate;
+  });
+  const quiet = calm || still || !watched;
+  useEffect(() => {
+    if (quiet) {
+      setPopping([]);
+      return;
+    }
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const off = useHappenings.subscribe((next, previous) => {
+      if (next.layer === previous.layer) return;
+      // What left the layer is gone in the middle of its burst, and never bursts out later.
+      const there = new Set(next.layer.shown.map(({ id }) => id));
+      setPopping((all) =>
+        all.every((id) => there.has(id)) ? all : all.filter((id) => there.has(id)),
+      );
+      const fresh = arrivals(previous.layer, next.layer, Date.now()).slice(0, POPS);
+      for (const [index, { id }] of fresh.entries()) {
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          if (!useHappenings.getState().layer.shown.some((thing) => thing.id === id)) return;
+          latest.current("light");
+          setPopping((all) => [...all, id]);
+        }, index * POP_AFTER_MS);
+        timers.add(timer);
+      }
+    });
+    return () => {
+      off();
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [quiet]);
+  const done = useCallback(
+    (id: string) => setPopping((all) => all.filter((other) => other !== id)),
+    [],
+  );
+  return { popping, done };
+}
+
+/** Opens the one thing there is, or the list of all of them. */
+export function openDrawn(entry: Drawn, list: (ids: string[]) => void): void {
+  if (entry.more === 0) openHappening(entry.top);
+  else list(entry.things.map((thing) => thing.id));
+}
