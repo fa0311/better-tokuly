@@ -66,7 +66,7 @@ jest.mock("#/lib/api", () => ({
                   path: "/map",
                   imageUrl: "",
                   withUsers: [],
-                  location: { lat: 35.66, lng: 139.7 },
+                  where: { point: { lat: 35.66, lng: 139.7 } },
                 },
               },
             ],
