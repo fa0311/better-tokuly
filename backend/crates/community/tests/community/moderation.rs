@@ -333,6 +333,9 @@ async fn safety_settings_are_for_the_staff() {
     assert_eq!(ctx.reason(SVC, "UpdateSafetySettings", Some(&member), &threshold(5)).await, "PERMISSION_DENIED");
     assert_eq!(ctx.reason(SVC, "UpdateSafetySettings", Some(&moderator), &threshold(1)).await, "THRESHOLD_INVALID");
     assert_eq!(ctx.reason(SVC, "UpdateSafetySettings", Some(&moderator), &threshold(51)).await, "THRESHOLD_INVALID");
+    // What an older client's list of words comes down to: refused, not taken for saved.
+    let nothing = UpdateSafetySettingsRequest { community_id: community.id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason(SVC, "UpdateSafetySettings", Some(&moderator), &nothing).await, "SETTINGS_INVALID");
     assert_eq!(ctx.reason(SVC, "AddMutedWord", Some(&member), &add("spam")).await, "PERMISSION_DENIED");
     assert_eq!(ctx.reason(SVC, "RemoveMutedWord", Some(&member), &remove("spam")).await, "PERMISSION_DENIED");
     assert_eq!(ctx.reason(SVC, "AddMutedWord", Some(&moderator), &add(" ")).await, "MUTED_WORD_INVALID");

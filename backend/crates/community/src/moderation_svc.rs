@@ -127,8 +127,12 @@ impl CommunityModerationService for Domain {
             let req = request.to_owned_message();
             let access = self.access(&caller, &req.community_id).await?;
             access.require(Permission::PERMISSION_MANAGE_SAFETY)?;
-            let threshold = req.auto_hide_reports.map(validate::auto_hide_reports).transpose()?;
-            let settings = self.set_auto_hide_reports(&access, threshold).await?;
+            // A client from before `AddMutedWord` sends its words here, in a field that is gone:
+            // answered with a success, they would look saved.
+            let threshold = req
+                .auto_hide_reports
+                .ok_or_else(|| AppError::invalid("SETTINGS_INVALID", "name the auto-hide threshold"))?;
+            let settings = self.set_auto_hide_reports(&access, validate::auto_hide_reports(threshold)?).await?;
             ok(UpdateSafetySettingsResponse { settings: settings.into(), ..Default::default() })
         })
         .await

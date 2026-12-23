@@ -1300,7 +1300,9 @@ service CommunityModerationService {
   // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED.
   rpc GetSafetySettings(GetSafetySettingsRequest) returns (GetSafetySettingsResponse);
   // Changes the auto-hide threshold. Needs MANAGE_SAFETY.
-  // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED, THRESHOLD_INVALID.
+  // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED, THRESHOLD_INVALID,
+  // SETTINGS_INVALID (the request names no threshold; so does an older client
+  // that still sends muted words here, for which AddMutedWord is).
   rpc UpdateSafetySettings(UpdateSafetySettingsRequest) returns (UpdateSafetySettingsResponse);
   // Mutes a word (at most 200, each up to 40 characters). One that is there
   // already stays once. The moderation log records which words were added and
@@ -1544,7 +1546,7 @@ message UpdateSafetySettingsRequest {
   reserved 2;
   reserved "muted_words";
   string community_id = 1;
-  // 0 = the server's default, otherwise 2-50.
+  // Required. 0 = the server's default, otherwise 2-50.
   optional int32 auto_hide_reports = 3;
 }
 

@@ -391,10 +391,10 @@ impl Community {
     pub(crate) async fn set_auto_hide_reports(
         &self,
         access: &Access,
-        auto_hide_reports: Option<i32>,
+        auto_hide_reports: i32,
     ) -> AppResult<pb::SafetySettings> {
         self.change_safety(access, |safety| {
-            safety.auto_hide_reports = auto_hide_reports.unwrap_or(safety.auto_hide_reports);
+            safety.auto_hide_reports = auto_hide_reports;
             Ok(())
         })
         .await
