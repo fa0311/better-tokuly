@@ -15,7 +15,7 @@ import { nameOf, UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
-import { EmojiSuggestBar } from "#/features/emoji";
+import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { profileClient } from "#/lib/api";

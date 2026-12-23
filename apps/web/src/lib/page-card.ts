@@ -512,6 +512,34 @@ export async function loadPageThing(
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * `/oembed`'s answer for the page it is asked about (`askedPage`): the card of a thing everyone
+ * may see, `undefined` for anything else.
+ */
+export async function publicCard(
+  asked: URLSearchParams,
+  requestUrl: string,
+  env: Env,
+  siteName: string,
+  visitorAddress?: string,
+) {
+  const origin = publicOrigin(env, requestUrl);
+  const page = askedPage(asked, origin);
+  if (!page || page.origin !== origin || !namesAThing(page.pathname)) return undefined;
+  const thing = await loadPageThing(
+    serverApiUrl(env),
+    new URL(page.pathname, origin).href,
+    visitorAddress,
+  );
+  if (!thing) return undefined;
+  const card = pageCard(
+    page.pathname,
+    { origin, title: siteName, description: "", name: siteName },
+    { ...thing, kindLabel: siteName },
+  );
+  return oembedOf(card, siteName, thing.handle);
+}
+
 /** Where this server reaches the API from inside (not through the public address). */
 export const serverApiUrl = (env: Env): string =>
   (env.TOKULY_API_INTERNAL_URL || env.TOKULY_DEV_API_URL || "http://127.0.0.1:8081").replace(

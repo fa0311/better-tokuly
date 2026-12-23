@@ -11,12 +11,7 @@
  */
 
 export { imageUrl } from "../media/image";
-export {
-  ANALYTICS_RANGES,
-  type AnalyticsRange,
-  formatWatchTime,
-  trafficSourceKey,
-} from "./analytics";
+export { formatWatchTime, trafficSourceKey } from "./analytics";
 export {
   applyVideoEvent,
   patchVideoEverywhere,
@@ -105,6 +100,8 @@ export {
   videoTopic,
 } from "./replaced";
 export {
+  ANALYTICS_RANGES,
+  type AnalyticsRange,
   FEEDS,
   type Feed,
   type FeedSearch,

@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "#/lib/cn";
-import { DataHold, type FirstRead, useHold, WordsHold } from "#/lib/hold";
+import { DataHold, type FirstRead, reading, useHold, WordsHold } from "#/lib/hold";
 import { useHydrating } from "#/lib/use-hydrating";
 import { PaneSpinner } from "./spinner";
 
@@ -29,8 +29,9 @@ async function fontsDrawn(): Promise<void> {
  *
  * `wordsOnly` leaves the reads to the parts inside (the signed-in layout, around every page).
  * `cover` is for a part that fills the pane: the placeholder does too.
- * `fromServer` is for a card the server draws (the sign-in form): it is invisible in the HTML
- * already, without a placeholder.
+ * `fromServer` is for a card the server draws (the sign-in form), without a placeholder: it is in
+ * sight in the HTML already, unless the server itself did not get an answer of `waitFor`
+ * (`lib/sign-in-answers.ts`): then it is invisible there too.
  */
 export function ShowTogether({
   placeholder = <PaneSpinner />,
@@ -55,7 +56,7 @@ export function ShowTogether({
   // that a page returned to has its height when its place is restored, and decided before the paint.
   // What the server drew is on screen already and is never taken away.
   const [phase, setPhase] = useState<"opening" | "waiting" | "shown">(
-    fromServer ? "waiting" : hydrating ? "shown" : "opening",
+    !hydrating ? "opening" : fromServer && waitFor?.some(reading) ? "waiting" : "shown",
   );
   const holds = useRef(0);
   const content = useRef<HTMLDivElement>(null);

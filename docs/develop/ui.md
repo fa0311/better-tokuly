@@ -154,6 +154,10 @@ polish.
   at all, only its answer tells calls `useHold(query)` (`#/lib/hold`); the component that renders the page
   itself names its queries in the page's `waitFor`, each of a chain of them. What takes the same room whatever
   comes needs neither.
+- **A page the server draws is whole in its HTML.** The sign-in and sign-up forms are read and typed into before
+  their code is there, so what decides which parts they have is asked by the server while it draws them
+  (`apps/web/src/lib/sign-in-answers.ts`), never by the browser afterwards. What only the browser can ask (the
+  accounts it still holds) stands at the end of the page, `after` of `AuthLayout`, whose card hangs from the top.
 - **A button that changes its words names all of them** in `labels` (both apps' `Button`): it is as wide as the
   widest from the start. An icon that comes with one of them is its `trailing`.
 - **A text that changes in place** (processing, then being checked) is a `<SteadyText others={…}>`

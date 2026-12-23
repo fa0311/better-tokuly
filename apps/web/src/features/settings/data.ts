@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { accountClient, api, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useHold } from "#/lib/hold";
+import { AUTH_CAPABILITIES_KEY } from "#/lib/sign-in-answers";
 import { useGuest } from "#/stores/session";
 
 export const friendClient = () => api().service(social.FriendService);
@@ -42,7 +43,7 @@ export const PRIVATE_KEYS = [
 /** What the server offers someone signing in; the forms that ask show once it has said so. */
 export function useAuthCapabilities() {
   const capabilities = useQuery({
-    queryKey: ["identity", "auth-capabilities"],
+    queryKey: AUTH_CAPABILITIES_KEY,
     queryFn: () => authClient().getAuthCapabilities({}),
     staleTime: Number.POSITIVE_INFINITY,
   });

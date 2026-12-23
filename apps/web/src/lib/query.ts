@@ -1,4 +1,4 @@
-import { MutationCache, type QueryClient } from "@tanstack/react-query";
+import { MutationCache, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   pageOwner,
   retryDelay,
@@ -36,4 +36,21 @@ export function createQueryClient(): QueryClient {
       mutations: { retry: shouldRetryMutation, retryDelay },
     },
   });
+}
+
+/**
+ * What the server's queries answered, and when. TanStack Query's own `dehydrate` also carries errors
+ * and reads under way, which no page here has, and would be 4 kB more in every page.
+ */
+export type Answers = [key: QueryKey, data: unknown, updatedAt: number][];
+
+export const answersOf = (client: QueryClient): Answers =>
+  client
+    .getQueryCache()
+    .getAll()
+    .filter(({ state }) => state.status === "success")
+    .map(({ queryKey, state }) => [queryKey, state.data, state.dataUpdatedAt]);
+
+export function takeAnswers(client: QueryClient, answers: Answers): void {
+  for (const [key, data, updatedAt] of answers) client.setQueryData(key, data, { updatedAt });
 }

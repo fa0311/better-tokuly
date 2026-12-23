@@ -5,25 +5,30 @@ import { ShowTogether } from "#/components/ui/show-together";
 import { LegalLinks } from "#/features/legal";
 import type { FirstRead } from "#/lib/hold";
 
-/** Centered card on a playful backdrop, shared by every signed-out form. */
+/**
+ * A card on a playful backdrop, shared by every signed-out form. It hangs from the top of the page,
+ * so what comes into it (an error under a field) or after it moves nothing above.
+ */
 export function AuthLayout({
   title,
   lead,
   children,
   footer,
+  after,
   waitFor,
 }: {
   title: string;
   lead?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** The end of the page: the place for what is known only later, with nothing below it to move. */
+  after?: ReactNode;
   /** The first reads that decide what is on the card (`ShowTogether`). */
   waitFor?: FirstRead[];
 }) {
   return (
-    <main className="relative grid min-h-dvh place-items-center overflow-hidden px-4 py-10">
+    <main className="relative grid min-h-dvh content-start justify-items-center overflow-hidden px-4 pt-[max(2.5rem,10svh)] pb-10">
       <Backdrop />
-      {/* The card is in the middle of the page: what an answer adds would move all of it. */}
       <ShowTogether fromServer waitFor={waitFor}>
         <div className="relative w-full max-w-md animate-slide-up">
           <Link to="/" className="mb-6 flex justify-center">
@@ -39,6 +44,7 @@ export function AuthLayout({
           )}
           {/* What the forms ask someone to agree to; in a tab of its own, so nothing typed is lost. */}
           <LegalLinks className="mt-3" newTab />
+          {after}
         </div>
       </ShowTogether>
     </main>

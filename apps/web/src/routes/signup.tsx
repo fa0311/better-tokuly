@@ -19,6 +19,7 @@ import {
 } from "#/features/settings";
 import { api, authClient } from "#/lib/api";
 import { parseRedirect } from "#/lib/redirect";
+import { answerSignIn } from "#/lib/sign-in-answers";
 import { useTranslation } from "#/lib/use-translation";
 
 export const Route = createFileRoute("/signup")({
@@ -29,6 +30,8 @@ export const Route = createFileRoute("/signup")({
     invite: typeof search.invite === "string" ? search.invite : undefined,
     redirect: parseRedirect(search.redirect),
   }),
+  loaderDeps: ({ search }) => ({ redirect: search.redirect }),
+  loader: ({ context, deps }) => answerSignIn(context.queryClient, deps.redirect),
   component: SignUp,
 });
 

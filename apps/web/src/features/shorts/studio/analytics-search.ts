@@ -1,4 +1,4 @@
-import { ANALYTICS_RANGES, type AnalyticsRange } from "@tokuly/core/video";
+import { ANALYTICS_RANGES, type AnalyticsRange } from "@tokuly/core/video/search";
 
 export interface AnalyticsSearch {
   /** One short's numbers instead of the channel's. */

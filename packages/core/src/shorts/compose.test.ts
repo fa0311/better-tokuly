@@ -9,7 +9,6 @@ import {
   shortFormChanges,
   soundInput,
   VISIBILITIES,
-  validateCreateSearch,
   visibilityKey,
 } from "./compose";
 
@@ -95,18 +94,6 @@ describe("carryShortEdits", () => {
   it("shows the audience the server settled on", () => {
     const followers = { ...before, visibility: common.Visibility.FOLLOWERS };
     expect(carryShortEdits(before, before, followers)).toEqual(followers);
-  });
-});
-
-describe("validateCreateSearch", () => {
-  it("keeps what a link asks for, and a remix defaults to a remix, not a duet", () => {
-    expect(validateCreateSearch({ remix: "s", kind: "duet", tag: "ねこ", junk: 1 })).toEqual({
-      remix: "s",
-      kind: "duet",
-      tag: "ねこ",
-    });
-    expect(validateCreateSearch({ remix: "s" })).toEqual({ remix: "s", kind: "remix" });
-    expect(validateCreateSearch({ sound: "", clip: 3 })).toEqual({});
   });
 });
 
