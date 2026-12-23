@@ -42,7 +42,7 @@ at which rates, is the operator's decision.
   (`monetization_impressions.event_id`). The cap check and insert run under a
   per-viewer advisory transaction lock, so concurrent events cannot pass the
   caps together.
-- Settlement runs every `settle_interval_seconds` (default 3600) and can be
+- Settlement (timer `monetization.settle`) runs every `settle_interval_seconds` (default 3600) and can be
   driven in tests with `Monetization::settle_pending`. It takes the oldest
   pending impression (on its own index, `SKIP LOCKED`) and claims up to 1000
   unlinked impressions of its creator and content type, so a round never

@@ -18,10 +18,12 @@
 use std::{
     ops::Deref,
     sync::{Arc, RwLock},
-    time::Duration,
 };
 
-use tokuly_core::{jobs::ServeOptions, prelude::*};
+use tokuly_core::{
+    jobs::{Schedule, ServeOptions},
+    prelude::*,
+};
 use tokuly_identity::Identity;
 use tokuly_proto::social::{SocialEvent, social_event::Event as Push};
 
@@ -138,56 +140,30 @@ impl Social {
             let social = social.clone();
             async move { social.approve_waiting(job.user_id).await.map(drop) }
         });
+
+        let social = self.clone();
+        // Again after success: nobody is waiting to be scored.
+        self.core.jobs.every(maintenance::Ranking, Schedule::about(self.cfg.ranking_interval_seconds, 1), move || {
+            let social = social.clone();
+            async move { social.rescore_pending().await.map(drop) }
+        });
+
+        let social = self.clone();
+        // Again after success: the rows are gone.
+        self.core.jobs.every(maintenance::Prune, Schedule::EveryMinutes(5), move || {
+            let social = social.clone();
+            async move { social.prune().await }
+        });
     }
 
-    /// Starts the background work: presence fan-out to friends, the
-    /// best-friend ranking, the event consumer (sign-ups through invites,
-    /// account deletions, privacy changes), the approvals after an unlock and periodic pruning.
+    /// Starts the background work: presence fan-out to friends and the event
+    /// consumer (sign-ups through invites, account deletions, privacy changes).
     pub fn spawn_workers(&self) {
         let social = self.clone();
         tokio::spawn(async move { social.run_presence_fanout().await });
 
         let social = self.clone();
         tokio::spawn(async move { social.run_event_consumer().await });
-
-        let social = self.clone();
-        let every = Duration::from_secs(self.cfg.ranking_interval_seconds);
-        tokio::spawn(async move {
-            social
-                .run_periodically("best-friend ranking", every, |social| async move {
-                    social.rescore_pending().await.map(|_| ())
-                })
-                .await
-        });
-
-        let social = self.clone();
-        tokio::spawn(async move {
-            social
-                .run_periodically("social maintenance", maintenance::PRUNE_INTERVAL, |social| async move {
-                    social.prune().await
-                })
-                .await
-        });
-    }
-
-    /// Runs `job` every `every` until shutdown, logging failures.
-    async fn run_periodically<F, Fut>(&self, name: &'static str, every: Duration, job: F)
-    where
-        F: Fn(Social) -> Fut,
-        Fut: Future<Output = AppResult<()>>,
-    {
-        let mut tick = tokio::time::interval(every);
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            tokio::select! {
-                _ = self.core.shutdown.cancelled() => break,
-                _ = tick.tick() => {
-                    if let Err(e) = job(self.clone()).await {
-                        tracing::error!(job = name, error = %e, "periodic job failed");
-                    }
-                }
-            }
-        }
     }
 
     /// Pushes a social event to every connected device of one user.

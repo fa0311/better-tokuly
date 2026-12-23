@@ -230,8 +230,8 @@ threads. Notifications about posts in anonymous channels carry the pseudonym in 
   retries and duplicate jobs continue instead of repeating. The first is queued in the transaction that announces.
 - Job `community.sweep` (`SweepJob`): the search documents of a community's threads after a community or channel was
   deleted or a community changed visibility; queued in the transaction that did it.
-- Timers: hot scores (`TOKULY_COMMUNITY_HOT_INTERVAL_SECONDS`; threads active in the last 30 days, older ones drop to
-  0), trend scores (`TOKULY_COMMUNITY_TREND_INTERVAL_SECONDS`; recent joins, threads and replies weighed against
+- Timers: hot scores (`community.hot`, `TOKULY_COMMUNITY_HOT_INTERVAL_SECONDS`; threads active in the last 30 days, older ones drop to
+  0), trend scores (`community.trends`, `TOKULY_COMMUNITY_TREND_INTERVAL_SECONDS`; recent joins, threads and replies weighed against
   member count), event reminders (`community.reminders`, every minute), maintenance (`community.maintenance`, every 10
   minutes: expired bans and old declined join requests, `purge_removed`).
 

@@ -95,7 +95,10 @@ impl Wallet {
         // The exporter lives inside `core`, so it must not hold a `Core` (or
         // this domain) back: that would be a reference cycle.
         core.exporters.register(Arc::new(export::WalletExporter::new(&core)));
-        Ok(Self(Arc::new(WalletInner { core, identity, cfg, daily_cycle, providers: RwLock::new(providers) })))
+        let wallet =
+            Self(Arc::new(WalletInner { core, identity, cfg, daily_cycle, providers: RwLock::new(providers) }));
+        wallet.register_jobs();
+        Ok(wallet)
     }
 
     /// Registers this domain's RPC services on the Connect router.

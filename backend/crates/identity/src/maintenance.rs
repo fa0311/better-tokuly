@@ -13,14 +13,14 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
-    jobs::{JobKind, JobOptions, Kind, Retries, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Retries, Schedule, ServeOptions, Tick},
     prelude::*,
     storage::Bucket,
 };
 
 pub use crate::totp::RECOVERY_CODES_REVOKED;
 use crate::{
-    Identity,
+    Identity, link_check,
     session_source::{AccountChanged, RevokedSessions},
 };
 
@@ -140,14 +140,19 @@ impl Identity {
         });
 
         let identity = self.clone();
-        self.core.jobs.handle(
-            crate::extras::LINK_CHECK_JOB,
-            JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 3 },
-            move |job: crate::link_check::LinkCheckJob| {
-                let identity = identity.clone();
-                async move { identity.check_profile_links(job.user_id).await.map(|_| ()) }
-            },
-        );
+        let options = ServeOptions { concurrency: 4, time_limit: Duration::from_secs(15 * 60) };
+        // Again after success: the links are checked, and not due for a week.
+        self.core.jobs.serve(link_check::CheckLinks, options, move |job: link_check::LinkCheckJob| {
+            let identity = identity.clone();
+            async move { identity.check_profile_links(job.user_id).await.map(drop) }
+        });
+
+        let identity = self.clone();
+        // Again after success: a check that waits is queued once.
+        self.core.jobs.every(link_check::Recheck, Schedule::EveryHours(6, 39), move || {
+            let identity = identity.clone();
+            async move { identity.sweep_profile_links().await.map(drop) }
+        });
 
         let identity = self.clone();
         // Again after success: the accounts are erased, and erased once.
@@ -165,12 +170,11 @@ impl Identity {
         });
     }
 
-    /// Starts the identity workers: the data-export job, the consumer that
+    /// Starts the identity workers: the consumer that
     /// signs banned accounts out and removes erased accounts' dead letters
     /// ([`Identity::on_account_event`]), the one that mails people
     /// ([`MAIL_TOPICS`]), the one that takes removed uploads off profiles
-    /// ([`Identity::on_asset_deleted`]), the profile link check (job and
-    /// six-hourly sweep).
+    /// ([`Identity::on_asset_deleted`]).
     pub fn spawn_workers(&self) {
         let identity = self.clone();
         let (bus, cancel) = (self.core.bus.clone(), self.core.shutdown.clone());
@@ -213,21 +217,6 @@ impl Identity {
                 async move { identity.on_asset_deleted(&event).await }
             })
             .await;
-        });
-
-        let identity = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(crate::link_check::SWEEP_INTERVAL);
-            loop {
-                tokio::select! {
-                    _ = identity.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(e) = identity.sweep_profile_links().await {
-                            tracing::error!(error = %e, "profile link sweep failed");
-                        }
-                    }
-                }
-            }
         });
     }
 

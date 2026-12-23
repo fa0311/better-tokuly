@@ -54,7 +54,9 @@ impl Monetization {
         cfg.validate()?;
         // The content domains write a view event only while someone wants it.
         core.view_events.set_wanted(cfg.enabled);
-        Ok(Self(Arc::new(MonetizationInner { core, cfg })))
+        let monetization = Self(Arc::new(MonetizationInner { core, cfg }));
+        monetization.register_jobs();
+        Ok(monetization)
     }
 
     fn rpm(&self, content_type: &str) -> i64 {

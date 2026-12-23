@@ -58,6 +58,14 @@ impl Kind for Retention {
     const KIND: JobKind = JobKind::worker("search.retention");
 }
 
+/// Ranks what people search for, every `trending_refresh_seconds`.
+struct Trending;
+
+impl Kind for Trending {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("search.trending");
+}
+
 impl Search {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
@@ -101,11 +109,17 @@ impl Search {
                 Ok(())
             }
         });
+
+        let search = self.clone();
+        // Again after success: the same ranking.
+        self.core.jobs.every(Trending, Schedule::about(self.cfg.trending_refresh_seconds, 31), move || {
+            let search = search.clone();
+            async move { search.refresh_trending().await.map(drop) }
+        });
     }
 
     /// Starts the search workers (worker processes only):
-    /// index setup followed by the indexer, the event consumer and the
-    /// trending timer.
+    /// index setup followed by the indexer, and the event consumer.
     pub fn spawn_workers(&self) {
         // The indexer starts once the indexes exist with their settings.
         let search = self.clone();
@@ -143,22 +157,6 @@ impl Search {
                 },
             )
             .await;
-        });
-
-        let search = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(search.cfg.trending_refresh_seconds));
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = search.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(error) = search.refresh_trending().await {
-                            tracing::error!(%error, "trending refresh failed");
-                        }
-                    }
-                }
-            }
         });
     }
 

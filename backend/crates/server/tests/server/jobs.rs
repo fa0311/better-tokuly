@@ -270,6 +270,46 @@ async fn the_clock_runs_a_kind_once_whatever_the_number_of_processes() {
     stop.cancel();
 }
 
+kind!(Seconds, "jobtest.seconds", Tick);
+
+#[tokio::test]
+async fn one_process_works_through_the_minute_and_another_goes_on_when_it_stops() {
+    let app = app().await;
+    let other = Core::connect(app.core.cfg.clone()).await.unwrap();
+    // The run ends with the minute: not too close to its end.
+    let second = chrono::Timelike::second(&chrono::Utc::now());
+    if second > 40 {
+        tokio::time::sleep(Duration::from_secs(u64::from(60 - second.min(59)))).await;
+    }
+    let seen: Arc<Mutex<Vec<(usize, Instant)>>> = Default::default();
+    let stops = [CancellationToken::new(), CancellationToken::new()];
+    for (process, core) in [&app.core, &other].into_iter().enumerate() {
+        let seen = seen.clone();
+        core.jobs.every(Seconds, Schedule::EverySeconds(1), move || {
+            seen.lock().unwrap().push((process, Instant::now()));
+            async { Ok(()) }
+        });
+    }
+    let runs_of = |process| seen.lock().unwrap().iter().filter(|(by, _)| *by == process).count();
+    app.core.jobs.start_kind(Seconds::KIND, &stops[0]);
+    enqueue(&app.core, Seconds, &Tick {}).await;
+    until("the first process has it", async || runs_of(0) >= 1).await;
+    other.jobs.start_kind(Seconds::KIND, &stops[1]);
+    until("it did the work several times", async || runs_of(0) >= 4).await;
+    assert_eq!(runs_of(1), 0, "one at a time");
+    assert_eq!(rows(&app.core, "jobtest.seconds").await, [(1, 12, true)], "and it is one job");
+
+    stops[0].cancel();
+    until("the other goes on", async || runs_of(1) >= 2).await;
+    assert_eq!(rows(&app.core, "jobtest.seconds").await, [(1, 12, true)], "which was no try");
+    let seen = seen.lock().unwrap().clone();
+    let last = seen.iter().rposition(|(by, _)| *by == 0).unwrap();
+    assert!(seen[last + 1..].iter().all(|(by, _)| *by == 1));
+    let pause = seen[last + 1].1 - seen[last].1;
+    assert!(pause < Duration::from_secs(3), "it was handed over at once, not after {pause:?}");
+    stops[1].cancel();
+}
+
 kind!(Moved, "jobtest.moved", Item, WAS_ON_THE_BUS: bool = true);
 
 #[tokio::test]

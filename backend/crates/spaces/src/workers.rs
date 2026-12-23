@@ -3,16 +3,14 @@
 //! | What | How often |
 //! |---|---|
 //! | event consumer `spaces` (see [`crate::cleanup`]) | — |
-//! | reconciliation with LiveKit, then hand-over / end of rooms whose host is away or that are empty | `TOKULY_SPACES_RECONCILE_INTERVAL_SECONDS` (20 s) |
-//! | housekeeping: host nudges, rooms nobody started, LiveKit rooms left open, old history | 60 s |
+//! | job `spaces.reconcile`: reconciliation with LiveKit, then hand-over / end of rooms whose host is away or that are empty | `TOKULY_SPACES_RECONCILE_INTERVAL_SECONDS` (20 s) |
+//! | job `spaces.housekeeping`: host nudges, rooms nobody started, LiveKit rooms left open, old history | 60 s |
 //!
-//! Every job is safe to run in several processes at once: each change is
-//! made under the lock of the room or hangout it concerns.
-use std::time::Duration;
-
+//! Every job is safe to run twice, and twice at once: each change is made
+//! under the lock of the room or hangout it concerns.
 use tokuly_core::{
     events::{self, ConsumeOptions},
-    prelude::*,
+    jobs::{JobKind, Kind, Schedule, Tick},
 };
 
 use crate::{
@@ -20,9 +18,43 @@ use crate::{
     events::{CONTENT_REMOVED, FRIEND_REMOVED, ROOM_STARTED, USER_BANNED, USER_BLOCKED, USER_DELETED},
 };
 
-const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
+/// Compares who is inside with LiveKit and deals with rooms without a host, every `reconcile_interval_seconds`.
+struct Reconcile;
+
+impl Kind for Reconcile {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("spaces.reconcile");
+}
+
+/// The slow housekeeping ([`Spaces::sweep`]), every minute.
+struct Housekeeping;
+
+impl Kind for Housekeeping {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("spaces.housekeeping");
+}
 
 impl Spaces {
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let spaces = self.clone();
+        // Again after success: LiveKit and the rows agree.
+        self.core.jobs.every(Reconcile, Schedule::about(self.cfg.reconcile_interval_seconds, 0), move || {
+            let spaces = spaces.clone();
+            async move {
+                spaces.reconcile().await?;
+                spaces.settle_rooms().await.map(drop)
+            }
+        });
+
+        let spaces = self.clone();
+        // Again after success: a nudge is marked, what was old is gone.
+        self.core.jobs.every(Housekeeping, Schedule::EveryMinutes(1), move || {
+            let spaces = spaces.clone();
+            async move { spaces.sweep().await }
+        });
+    }
+
     /// Starts the workers. Call once, in worker processes.
     pub fn spawn_workers(&self) {
         let spaces = self.clone();
@@ -41,37 +73,6 @@ impl Spaces {
                 },
             )
             .await;
-        });
-
-        let every = Duration::from_secs(self.cfg.reconcile_interval_seconds);
-        self.spawn_periodic("presence reconciliation", every, |spaces| async move {
-            spaces.reconcile().await?;
-            spaces.settle_rooms().await?;
-            Ok(())
-        });
-        self.spawn_periodic("housekeeping", SWEEP_INTERVAL, |spaces| async move { spaces.sweep().await });
-    }
-
-    /// Runs `job` every `every` until shutdown, logging failures.
-    fn spawn_periodic<F, Fut>(&self, name: &'static str, every: Duration, job: F)
-    where
-        F: Fn(Spaces) -> Fut + Send + 'static,
-        Fut: Future<Output = AppResult<()>> + Send + 'static,
-    {
-        let spaces = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(every);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = spaces.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(e) = job(spaces.clone()).await {
-                            tracing::error!(job = name, error = %e, "periodic spaces job failed");
-                        }
-                    }
-                }
-            }
         });
     }
 }

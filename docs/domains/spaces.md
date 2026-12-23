@@ -159,15 +159,15 @@ when they end, are cancelled or stop being public.
 
 ## Background work
 
-`Spaces::spawn_workers`; no job-queue jobs.
+`Spaces::spawn_workers` runs two timers.
 
-- `reconcile`, then `settle_rooms` — compares live rooms, open hangouts and
+- `spaces.reconcile` (every `reconcile_interval_seconds`): `reconcile`, then `settle_rooms` — compares live rooms, open hangouts and
   rooms or hangouts that just ended or emptied with LiveKit: removes people
   who are not connected (after a connect and reconnect grace), cuts
   connections of people who are not inside, repairs permissions; then hands
   rooms whose host stayed away to a co-host or ends them, and ends empty
   rooms.
-- `sweep` — host nudge at the planned time, cancels rooms nobody started,
+- `spaces.housekeeping`: `sweep` — host nudge at the planned time, cancels rooms nobody started,
   closes LiveKit rooms left open, purges old records.
 
 ## Registrations

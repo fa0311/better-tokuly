@@ -92,6 +92,7 @@ impl School {
         }));
         identity.add_profile_extension(Arc::new(school.clone()));
         hooks::register(&school);
+        school.register_jobs();
         Ok(school)
     }
 

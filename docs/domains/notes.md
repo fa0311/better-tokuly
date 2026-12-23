@@ -224,10 +224,10 @@ The event consumer and:
   `note_recipients`, written with the notification, so nobody is told twice;
 - job `notes.antenna_match` — queued once per new note, idempotent; cost does not grow with the number of antennas
   (all three are queued in the transaction that posts the note);
-- story expiry — marks stories past their day as archived and emits `notes.story.expired` once each; visibility never
+- timer `notes.expire_stories` — marks stories past their day as archived and emits `notes.story.expired` once each; visibility never
   depends on this pass;
-- trends — recomputes `hashtag_trends` and `note_trends`, safe in several processes (advisory lock);
-- polls and schedule — closes ended polls and tells voters once; publishes each due draft as its author exactly once,
+- timer `notes.trends` — recomputes `hashtag_trends` and `note_trends`, one at a time (advisory lock);
+- timer `notes.due` — closes ended polls and tells voters once; publishes each due draft as its author exactly once,
   keeping the reason on the draft when posting fails;
 - timer `notes.remote_retention`, hourly — purges posts from other servers past their retention.
 

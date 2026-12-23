@@ -308,7 +308,7 @@ visible to nobody) and `social.bumped` for each of two friends who bumped
 
 ## Background work
 
-- Best-friend ranking (`Social::rescore_pending`) — rescores pairs with new
+- Timer `social.ranking` (`Social::rescore_pending`) — rescores pairs with new
   interactions and pairs whose score aged (decay over a window, per-side daily
   caps), then re-ranks the friends of the users involved. Safe in several
   processes.

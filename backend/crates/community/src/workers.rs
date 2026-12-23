@@ -1,15 +1,15 @@
-//! Background work: the event consumer, two jobs and four timers. The
-//! reminders and the maintenance are jobs by the clock.
+//! Background work: the event consumer, two jobs and four jobs by the
+//! clock.
 //!
 //! | what | name | does |
 //! |---|---|---|
 //! | consumer | durable `community` | [`Community::handle_event`] for the topics in `cleanup` |
 //! | job | `community.announce` | notifies the members about an announcement, in chunks |
 //! | job | `community.sweep` | after a community or channel was deleted or changed visibility: the search documents of its threads |
-//! | timer | hot scores | recomputes the "hot" order of threads |
-//! | timer | trend scores | recomputes which communities are trending |
-//! | timer | reminders | sends event reminders that are due (every minute) |
-//! | timer | maintenance | prunes expired bans and old declined requests, purges removed content whose retention is over (every ten minutes) |
+//! | by the clock | `community.hot` | recomputes the "hot" order of threads |
+//! | by the clock | `community.trends` | recomputes which communities are trending |
+//! | by the clock | `community.reminders` | sends event reminders that are due (every minute) |
+//! | by the clock | `community.maintenance` | prunes expired bans and old declined requests, purges removed content whose retention is over (every ten minutes) |
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -77,6 +77,22 @@ impl Kind for Maintenance {
     const KIND: JobKind = JobKind::worker("community.maintenance");
 }
 
+/// Recomputes the "hot" order of threads, every `hot_interval_seconds`.
+struct Hot;
+
+impl Kind for Hot {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("community.hot");
+}
+
+/// Recomputes which communities are trending, every `trend_interval_seconds`.
+struct Trends;
+
+impl Kind for Trends {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("community.trends");
+}
+
 /// Bring the search documents in line with a community (or one channel of
 /// it) that was deleted or changed visibility.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,6 +145,20 @@ impl Community {
         });
 
         let community = self.clone();
+        // Run again: the same scores.
+        self.core.jobs.every(Hot, Schedule::about(self.cfg.hot_interval_seconds, 23), move || {
+            let community = community.clone();
+            async move { community.refresh_hot_scores().await.map(drop) }
+        });
+
+        let community = self.clone();
+        // Run again: the same scores.
+        self.core.jobs.every(Trends, Schedule::about(self.cfg.trend_interval_seconds, 53), move || {
+            let community = community.clone();
+            async move { community.refresh_trend_scores().await.map(drop) }
+        });
+
+        let community = self.clone();
         let options = ServeOptions { concurrency: 2, time_limit: Duration::from_secs(3600) };
         self.core.jobs.serve(Sweep, options, move |job: SweepJob| {
             let community = community.clone();
@@ -154,40 +184,6 @@ impl Community {
                 },
             )
             .await;
-        });
-
-        self.spawn_timer(
-            "community hot scores",
-            Duration::from_secs(self.cfg.hot_interval_seconds),
-            |community| async move { community.refresh_hot_scores().await.map(|_| ()) },
-        );
-        self.spawn_timer(
-            "community trend scores",
-            Duration::from_secs(self.cfg.trend_interval_seconds),
-            |community| async move { community.refresh_trend_scores().await.map(|_| ()) },
-        );
-    }
-
-    /// Runs `job` every `every` until shutdown, logging failures.
-    fn spawn_timer<F, Fut>(&self, name: &'static str, every: Duration, job: F)
-    where
-        F: Fn(Community) -> Fut + Send + 'static,
-        Fut: Future<Output = AppResult<()>> + Send + 'static,
-    {
-        let community = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(every);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = community.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(error) = job(community.clone()).await {
-                            tracing::error!(job = name, %error, "periodic job failed");
-                        }
-                    }
-                }
-            }
         });
     }
 

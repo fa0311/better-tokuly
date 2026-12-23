@@ -113,6 +113,7 @@ impl Spaces {
         cfg.validate()?;
         let spaces = Self(Arc::new(SpacesInner { core, identity, cfg, livekit }));
         subjects::register(&spaces);
+        spaces.register_jobs();
         Ok(spaces)
     }
 

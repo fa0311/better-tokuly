@@ -149,10 +149,9 @@ depend on it; it searches the cached catalogue.
 - Jobs `emoji.import` (reads an uploaded pack, plans every entry, hands pictures to media; resumable; an unreadable
   pack fails without retry) and `emoji.export` (writes the ZIP; marks the export FAILED instead of retrying). Both
   concurrency 1.
-- Usage worker: moves the use counters from Valkey into `emoji_usage_daily` and `emoji_stats` in batches applied
-  exactly once (`emoji_usage_batches`), then recomputes popularity. Several processes may run it; only one at a time
-  recomputes.
-- Maintenance (every minute): reconciles the cache and its announcements, settles import entries whose upload
+- Timer `emoji.usage` (every `usage_flush_seconds`): moves the use counters from Valkey into `emoji_usage_daily` and `emoji_stats` in batches applied
+  exactly once (`emoji_usage_batches`), then recomputes popularity.
+- Timer `emoji.maintenance` (every minute): reconciles the cache and its announcements, settles import entries whose upload
   finished without the event being handled, gives up stuck work, deletes expired export files.
 - Pruning (hourly): forgets removals past retention, old daily counters and batch markers.
 
