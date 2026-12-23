@@ -21,6 +21,7 @@ import { nameOf } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { type Colors, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import type { Placed } from "./geometry";
 
 /** Room around a shape for its outline, shadow, tail and chips. */
 const EDGE = 16;
@@ -82,8 +83,8 @@ const ringSubject = (ring: Ring): Subject => ({
   draw: (colors) => <RingAround ring={ring} colors={colors} />,
 });
 
-/** What the layer draws now, whose pictures it needs. */
-export const useWanted = create<{ wanted: readonly Drawn[] }>(() => ({ wanted: [] }));
+/** What the layer draws now: whose pictures it needs, and which of it bursts out. */
+export const useDrawnNow = create<{ things: readonly Placed[] }>(() => ({ things: [] }));
 
 /** The pictures there are, by look (in the theme they were drawn in). */
 export const useSprites = create<Readonly<Record<string, Sprite & { done: boolean }>>>(() => ({}));
@@ -129,13 +130,13 @@ function usePaint(): string {
  * person outlives their part of the layer.
  */
 export function SpriteStudio() {
-  const wanted = useWanted((state) => state.wanted);
+  const things = useDrawnNow((state) => state.things);
   const { colors } = useTheme();
   const paint = usePaint();
   const sprites = useSprites();
   const subjects = new Map<string, Subject>([
     ...RINGS.map((ring) => [paint + ringLook(ring), ringSubject(ring)] as const),
-    ...wanted.map((entry) => [paint + lookOf(entry), subjectOf(entry)] as const),
+    ...things.map(({ entry }) => [paint + lookOf(entry), subjectOf(entry)] as const),
   ]);
   const looks = [...subjects.keys()].join("\n");
   useEffect(() => {

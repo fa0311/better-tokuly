@@ -1,15 +1,25 @@
+import type { common } from "@tokuly/api";
 import { type LayerState, NO_HAPPENINGS } from "@tokuly/core/happenings";
 import { create } from "zustand";
 import { readSecureNow, writeSecure } from "#/platform/secure-storage";
 
 const CALM_KEY = "map.calm";
 
+/** The item of a reel that plays: its person stands where it happened. */
+export interface Playing {
+  user: common.UserSummary;
+  lat: number;
+  lng: number;
+  label: string;
+}
+
 interface HappeningsStore {
   layer: LayerState;
   /** The layer reduced to what goes on right now, without motion. */
   calm: boolean;
-  /** The IDs of what bursts out right now, the first first. */
+  /** The IDs of what bursts out, the first first: several at one pin take turns. */
   popping: readonly string[];
+  playing: Playing | null;
   setCalm(calm: boolean): void;
 }
 
@@ -26,6 +36,7 @@ export const useHappenings = create<HappeningsStore>((set) => ({
   layer: NO_HAPPENINGS,
   calm: keptCalm(),
   popping: [],
+  playing: null,
   setCalm: (calm) => {
     set({ calm });
     void writeSecure(CALM_KEY, calm ? "1" : null).catch(() => {});
@@ -40,5 +51,5 @@ export function popped(id: string): void {
 /** Nothing of the account's friends stays in memory, and the next one starts lively. */
 export function clearHappenings(): void {
   useHappenings.getState().setCalm(false);
-  useHappenings.setState({ layer: NO_HAPPENINGS, popping: [] });
+  useHappenings.setState({ layer: NO_HAPPENINGS, popping: [], playing: null });
 }

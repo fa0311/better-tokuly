@@ -66,7 +66,10 @@ export interface LayoutInput {
   width: number;
   height: number;
   calm: boolean;
-  /** What pops right now: for that moment it is what its pin or place shows, whatever is there. */
+  /**
+   * What pops right now, the first first: for that moment it is what its pin
+   * or place shows, whatever is there. Several at one take turns in this order.
+   */
   popping?: ReadonlySet<string>;
 }
 
@@ -159,7 +162,11 @@ export function layOut(input: LayoutInput): Drawn[] {
 
 /** The most urgent thing here, unless another one was posted this very moment. */
 function shownOf(here: readonly Happening[], popping?: ReadonlySet<string>): Happening {
-  return here.find((thing) => popping?.has(thing.id)) ?? (here[0] as Happening);
+  for (const id of popping ?? []) {
+    const thing = here.find((other) => other.id === id);
+    if (thing) return thing;
+  }
+  return here[0] as Happening;
 }
 
 /** What goes on right now, as against what was posted: this much stays in calm mode. */

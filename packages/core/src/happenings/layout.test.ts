@@ -65,6 +65,15 @@ describe("one thing at a pin", () => {
     expect(layOut(view({ shown, hosts }))[0]?.top.id).toBe("s");
   });
 
+  it("lets what began to pop first have its turn before the more urgent one", () => {
+    const hosts = [host("aoi", 100, 300)];
+    const shown = [thing("s", "aoi", "story"), thing("n", "aoi", "post")];
+    const top = (...ids: string[]) =>
+      layOut(view({ shown, hosts, popping: new Set(ids) }))[0]?.top.id;
+    expect(top("n", "s")).toBe("n");
+    expect(top("s")).toBe("s");
+  });
+
   it("is silent while they have an SOS running", () => {
     const hosts = [host("aoi", 100, 300)];
     expect(layOut(view({ shown: all, hosts, sosIds: new Set(["aoi"]) }))).toEqual([]);

@@ -16,6 +16,7 @@ import { liveKeys } from "@tokuly/core/live";
 import { mapKeys } from "@tokuly/core/map";
 import { momentKeys, momentQueries } from "@tokuly/core/moments";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
+import { spacesKeys } from "@tokuly/core/spaces";
 import { useEffect, useMemo, useState } from "react";
 import { useCallSession } from "#/features/chat/calls/session";
 import { useLive } from "#/features/chat/live";
@@ -34,7 +35,8 @@ const activityClient = () => api().service(feed.ActivityService);
 const mapStoryClient = () => api().service(feed.MapStoryService);
 
 export interface Sources {
-  happenings: Happening[];
+  /** `undefined` until every feature has answered once (or failed to). */
+  happenings: Happening[] | undefined;
   /** Watched by the viewer, or taken back by whoever made it: off the layer at once. */
   withdrawn: ReadonlySet<string>;
   viewerRooms: ReadonlySet<string>;
@@ -100,27 +102,34 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
     };
   }, [queryClient]);
 
-  // A stream that ended is no longer among the friends' streams; nothing says so to a map.
+  // A stream that ended is no longer among the friends' streams, and who came into or left the
+  // viewer's room not among those in it; nothing says so to a map.
+  const inside = venueId !== undefined;
   useEffect(() => {
     if (!watched) return;
-    const timer = setInterval(() => void reread(queryClient, [liveKeys.friends]), ASK_EVERY_MS);
+    const keys = [liveKeys.friends, ...(inside ? [spacesKeys.friendsInRooms] : [])];
+    const timer = setInterval(() => void reread(queryClient, keys), ASK_EVERY_MS);
     return () => clearInterval(timer);
-  }, [queryClient, watched]);
+  }, [queryClient, watched, inside]);
+
+  const answered = [activity, reels, streams, stories, todays].every((query) => query.isFetched);
 
   return useMemo(() => {
     const entries = activityEntries(activity.data ?? []);
     const told = storyHappenings(stories.data ?? [], viewerId);
     const venue = venueKind && venueId ? { kind: venueKind, id: venueId } : null;
     return {
-      happenings: merged(
-        liveHappenings(streams.data ?? [], entries),
-        callHappenings(call, viewerId),
-        roomHappenings(inRooms.data ?? [], venue),
-        told.happenings,
-        momentHappenings(todays.data?.moments ?? []),
-        mapStoryHappenings(reels.data ?? []),
-        activityHappenings(entries),
-      ),
+      happenings: answered
+        ? merged(
+            liveHappenings(streams.data ?? [], entries),
+            callHappenings(call, viewerId),
+            roomHappenings(inRooms.data ?? [], venue),
+            told.happenings,
+            momentHappenings(todays.data?.moments ?? []),
+            mapStoryHappenings(reels.data ?? []),
+            activityHappenings(entries),
+          )
+        : undefined,
       withdrawn: new Set([...told.watched, ...deleted]),
       viewerRooms: new Set([
         ...(call ? [`call:${call.id}`] : []),
@@ -128,6 +137,7 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
       ]),
     };
   }, [
+    answered,
     activity.data,
     stories.data,
     streams.data,

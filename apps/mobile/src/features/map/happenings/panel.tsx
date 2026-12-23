@@ -15,9 +15,12 @@ import { useHappenings } from "./store";
 export function HappeningsPanel({
   ids,
   onEmpty,
+  onReel,
 }: {
   ids: readonly string[] | undefined;
   onEmpty(): void;
+  /** Something without a screen of its own plays in this person's reel. */
+  onReel(userId: string): void;
 }) {
   const { t } = useTranslation("map");
   const shown = useHappenings((state) => state.layer.shown);
@@ -43,7 +46,7 @@ export function HappeningsPanel({
             ]
               .filter(Boolean)
               .join(" · ")}
-            onPress={() => openHappening(thing)}
+            onPress={() => openHappening(thing, onReel)}
             className="min-h-14 flex-row items-center gap-3 rounded-2xl p-2 active:bg-surface-2"
           >
             <View>

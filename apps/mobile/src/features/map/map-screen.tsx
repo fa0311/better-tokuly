@@ -37,11 +37,14 @@ import { FriendList } from "./friend-list";
 import { CrowdPin, FriendPin, OwnDot } from "./friend-pin";
 import { GhostPanel, ghostChipText } from "./ghost";
 import {
+  HappeningPops,
   HappeningsLayer,
   HappeningsPanel,
   HappeningsSync,
   middleOf,
   openDrawn,
+  PlayingPin,
+  ReelPanel,
   SpriteStudio,
   useHappenings,
 } from "./happenings";
@@ -62,6 +65,8 @@ type Panel =
   | { kind: "friend"; userId: string; fromList?: ListPanel }
   /** What happens at one pin or place, or on the whole map. */
   | { kind: "happenings"; ids?: string[] }
+  /** What one friend did today, played along the map. */
+  | { kind: "reel"; userId: string }
   | ListPanel
   | { kind: "ghost" }
   | { kind: "sharing" }
@@ -147,6 +152,7 @@ export function MapScreen() {
     const position = locations[userId]?.position;
     if (position) focus(position.lng, position.lat, true);
   };
+  const openReel = (userId: string) => setPanel({ kind: "reel", userId });
   const openList = (crowd?: Crowd) => {
     setFriendSearch("");
     setPanel({ kind: "list", memberIds: crowd?.members.map((member) => member.userId) });
@@ -198,6 +204,10 @@ export function MapScreen() {
         : t("friend.gone"),
     list: t("list.title"),
     happenings: t("happenings.title"),
+    reel:
+      panel?.kind === "reel" && friends[panel.userId]?.user
+        ? friendName(friends[panel.userId])
+        : t("stories.title"),
     ghost: t("ghost.title"),
     sharing: mobile("map.sharingTitle"),
     more: t("controls.more"),
@@ -207,7 +217,9 @@ export function MapScreen() {
   const listSubtitle =
     panel?.kind === "list" && !listMemberIds && Object.keys(friends).length > 0
       ? t("list.count", { shown: pins.length, total: Object.keys(friends).length })
-      : undefined;
+      : panel?.kind === "reel"
+        ? t("stories.subtitle")
+        : undefined;
 
   return (
     <View
@@ -245,7 +257,9 @@ export function MapScreen() {
           view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
           size={mapSize}
           pinHeight={pinHeight}
-          onOpen={(entry) => openDrawn(entry, (ids) => setPanel({ kind: "happenings", ids }))}
+          onOpen={(entry) =>
+            openDrawn(entry, (ids) => setPanel({ kind: "happenings", ids }), openReel)
+          }
         />
         {own && (
           <Marker id="own" lngLat={[own.lng, own.lat]}>
@@ -278,6 +292,8 @@ export function MapScreen() {
             />
           </Marker>
         ))}
+        <PlayingPin />
+        <HappeningPops width={mapSize.width} onReel={openReel} />
       </MapLibre>
       <HappeningsSync />
       <SpriteStudio />
@@ -426,7 +442,15 @@ export function MapScreen() {
               onClose={closePanel}
             >
               {panel.kind === "happenings" ? (
-                <HappeningsPanel ids={panel.ids} onEmpty={closePanel} />
+                <HappeningsPanel ids={panel.ids} onEmpty={closePanel} onReel={openReel} />
+              ) : panel.kind === "reel" ? (
+                <ReelPanel
+                  key={panel.userId}
+                  userId={panel.userId}
+                  now={now}
+                  onMove={(lng, lat) => focus(lng, lat, true)}
+                  onDone={closePanel}
+                />
               ) : panel.kind === "friend" ? (
                 <FriendCard
                   friend={friends[panel.userId]}

@@ -48,6 +48,35 @@ jest.mock("../data", () => ({
 }));
 const mockSources = jest.fn();
 jest.mock("../happenings/sources", () => ({ useHappeningSources: () => mockSources() }));
+const mockSeen = jest.fn(async (_request: unknown) => ({}));
+jest.mock("#/lib/api", () => ({
+  api: () => ({
+    service: () => ({
+      listMapStories: async () => ({
+        reels: [
+          {
+            user: { id: "aoi", handle: "aoi", displayName: "あおい" },
+            items: [
+              {
+                seen: false,
+                activity: {
+                  id: "v1",
+                  kindLabel: "チェックイン",
+                  summary: "渋谷カフェにいた",
+                  path: "/map",
+                  imageUrl: "",
+                  withUsers: [],
+                  location: { lat: 35.66, lng: 139.7 },
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      markMapStorySeen: (request: unknown) => mockSeen(request),
+    }),
+  }),
+}));
 const NOTHING = { happenings: [], withdrawn: new Set(), viewerRooms: new Set() };
 
 beforeEach(() => {
@@ -272,6 +301,65 @@ describe("the happenings layer", () => {
     expect(screen.queryByTestId("happening-pop")).toBeNull();
     expect(drawn()).toEqual([]);
     expect(useHappenings.getState().layer.people).toEqual({});
+  });
+
+  it("plays nothing again that was there before every feature had answered", async () => {
+    const now = Date.now();
+    useLocations.getState().upsert(pin(now));
+    mockSources.mockReturnValue({ ...NOTHING, happenings: undefined });
+    await map();
+    expect(useHappenings.getState().layer.shown).toEqual([]);
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
+    await act(() => useLocations.getState().upsert(pin(now)));
+    await act(() => jest.advanceTimersByTime(1_000));
+    expect(useHappenings.getState().layer.shown).toHaveLength(1);
+    expect(screen.queryByTestId("happening-pop")).toBeNull();
+  });
+
+  it("lets two posts at one pin take turns, and opens the one whose card is tapped", async () => {
+    const now = Date.now();
+    useLocations.getState().upsert(pin(now - 60_000));
+    await map();
+    await draw();
+    const posts = [
+      { ...note(now - 30_000, "activity:1"), title: "いち" },
+      { ...note(now - 20_000, "activity:2"), title: "に", path: "/notes/2" },
+    ];
+    mockSources.mockReturnValue({ ...NOTHING, happenings: posts });
+    await act(() => useLocations.getState().upsert(pin(now - 1_000)));
+    await act(() => jest.advanceTimersByTime(1_000));
+    expect(screen.getAllByTestId("happening-pop")).toHaveLength(1);
+    expect(screen.getByText("に")).toBeOnTheScreen();
+    await act(() => jest.advanceTimersByTime(4_000));
+    expect(screen.getByText("いち")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("happening-pop"));
+    expect(router.push).toHaveBeenCalledWith("/notes/1");
+    // It has its whole time, from when its turn came.
+    await act(() => jest.advanceTimersByTime(3_000));
+    expect(screen.getByText("いち")).toBeOnTheScreen();
+    await act(() => jest.advanceTimersByTime(2_000));
+    expect(screen.queryByTestId("happening-pop")).toBeNull();
+  });
+
+  it("plays a friend's reel for a check-in, which has no screen of its own", async () => {
+    const now = Date.now();
+    const visit = { ...note(now - 60_000), kind: "other", path: "" };
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [visit] });
+    useLocations.getState().upsert(pin(now - 30_000));
+    await map();
+    await draw();
+    await fireEvent(screen.getByTestId("happenings"), "press", {
+      stopPropagation() {},
+      nativeEvent: { features: [{ properties: { key: "pin:aoi" } }] },
+    });
+    expect(await screen.findByTestId("reel-item")).toBeOnTheScreen();
+    expect(screen.getByText("渋谷カフェにいた")).toBeOnTheScreen();
+    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.7, 35.66] }));
+    expect(mockSeen).toHaveBeenCalledWith({ activityIds: ["v1"] });
+    // One item: after its time the reel is over, and the map is as before.
+    await act(() => jest.advanceTimersByTime(6_100));
+    expect(screen.queryByTestId("map-sheet")).toBeNull();
+    expect(useHappenings.getState().playing).toBeNull();
   });
 
   it("is calm on request, and lists everything for a screen reader", async () => {

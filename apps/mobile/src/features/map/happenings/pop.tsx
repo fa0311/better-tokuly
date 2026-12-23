@@ -1,7 +1,7 @@
 import { Marker } from "@maplibre/maplibre-react-native";
 import { BUBBLE_POINTS, type Happening } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -11,6 +11,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { useHaptics } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
 import type { Placed } from "./geometry";
@@ -56,6 +57,12 @@ export function Pop({
   const scale = useSharedValue(0);
   const burst = useSharedValue(0);
   const lasts = popLasts(top);
+  const vibrate = useHaptics();
+  const latest = useRef(vibrate);
+  useLayoutEffect(() => {
+    latest.current = vibrate;
+  });
+  useEffect(() => latest.current("light"), []);
   useEffect(() => {
     scale.value = withSpring(1, { damping: 9, stiffness: 190, mass: 0.7 });
     burst.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });

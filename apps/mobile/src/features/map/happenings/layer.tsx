@@ -4,7 +4,6 @@ import type { FeatureCollection } from "geojson";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "react-native-reanimated";
 import { useMe } from "#/features/session/store";
-import { useHaptics } from "#/features/settings/preferences";
 import { useAppInFront } from "#/lib/app-state";
 import { useNow } from "#/lib/clock";
 import { useScreenInFront } from "#/lib/screen-in-front";
@@ -25,7 +24,7 @@ import {
 import { openHappening } from "./open";
 import { Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
-import { lookOf, ringLook, type Sprite, useSpriteOf, useSprites, useWanted } from "./sprites";
+import { lookOf, ringLook, type Sprite, useDrawnNow, useSpriteOf, useSprites } from "./sprites";
 import { popped, useHappenings } from "./store";
 
 /** One swing of what bobs, one beat of what is live. */
@@ -131,22 +130,19 @@ export function HappeningsLayer({
 }) {
   const { things, lines } = useDrawn(ground);
   useLayoutEffect(() => {
-    useWanted.setState({ wanted: things.map(({ entry }) => entry) });
+    useDrawnNow.setState({ things });
   }, [things]);
-  useEffect(() => () => useWanted.setState({ wanted: [] }), []);
-  return <Engine things={things} lines={lines} width={ground.size.width} onOpen={onOpen} />;
+  useEffect(() => () => useDrawnNow.setState({ things: [] }), []);
+  return <Engine things={things} lines={lines} onOpen={onOpen} />;
 }
 
 function Engine({
   things,
   lines,
-  width,
   onOpen,
 }: {
   things: readonly Placed[];
   lines: readonly Spot[][];
-  /** The map's, in points. */
-  width: number;
   onOpen(entry: Drawn): void;
 }) {
   const { colors } = useTheme();
@@ -156,12 +152,8 @@ function Engine({
   const pictures = useKeptPictures();
   const laid = useLaidOut();
   const spriteOf = useSpriteOf();
-  const popping = useHappenings((state) => state.popping);
   const swing = useSwing(lively && things.length > 0);
 
-  const pops = things.filter(
-    ({ entry }) => entry.form === "bubble" && popping.includes(entry.top.id),
-  );
   // A bubble stays under the card that pops: the engine shows it a moment after it is told to.
   const bubbles = featuresOf(things, laid, ({ entry }) => spriteOf(lookOf(entry))?.name);
   const rings = ringsOf(things, laid, (ring) => spriteOf(ringLook(ring))?.name);
@@ -240,16 +232,62 @@ function Engine({
           }}
         />
       </GeoJSONSource>
-      {pops.map((thing) => (
-        <Pop
-          key={thing.entry.top.id}
-          placed={thing}
-          width={width}
-          onOpen={() => onOpen(thing.entry)}
-        />
-      ))}
     </>
   );
+}
+
+/**
+ * What bursts out right now. It lies over the pins (`MapScreen` puts it after
+ * them), and a tap on its card opens the thing it tells of. Several at one pin
+ * take turns: each has its time from when it is shown.
+ */
+export function HappeningPops({
+  width,
+  onReel,
+}: {
+  /** The map's, in points. */
+  width: number;
+  onReel(userId: string): void;
+}) {
+  const things = useDrawnNow((state) => state.things);
+  const popping = useHappenings((state) => state.popping);
+  const ends = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    for (const [id, end] of ends.current) {
+      if (popping.includes(id)) continue;
+      clearTimeout(end);
+      ends.current.delete(id);
+    }
+    for (const id of popping) {
+      const at = things.find(({ entry }) => entry.things.some((thing) => thing.id === id));
+      // Its turn comes when the one before it at this pin is done.
+      const waits = at && at.entry.top.id !== id && popping.includes(at.entry.top.id);
+      if (waits || ends.current.has(id)) continue;
+      const thing = useHappenings.getState().layer.shown.find((other) => other.id === id);
+      const lasts = thing ? popLasts(thing) : 0;
+      ends.current.set(
+        id,
+        setTimeout(() => popped(id), lasts),
+      );
+    }
+  }, [things, popping]);
+  useEffect(() => {
+    const running = ends.current;
+    return () => {
+      for (const end of running.values()) clearTimeout(end);
+      running.clear();
+    };
+  }, []);
+  return things
+    .filter(({ entry }) => entry.form === "bubble" && popping.includes(entry.top.id))
+    .map((thing) => (
+      <Pop
+        key={thing.entry.top.id}
+        placed={thing}
+        width={width}
+        onOpen={() => openHappening(thing.entry.top, onReel)}
+      />
+    ));
 }
 
 const collection = (features: FeatureCollection["features"]): FeatureCollection => ({
@@ -403,11 +441,6 @@ function usePops(): void {
   const calm = useHappenings((state) => state.calm);
   const watched = useWatched();
   const still = useReducedMotion();
-  const vibrate = useHaptics();
-  const latest = useRef(vibrate);
-  useLayoutEffect(() => {
-    latest.current = vibrate;
-  });
   const quiet = calm || still || !watched;
   useEffect(() => {
     if (quiet) return;
@@ -421,11 +454,8 @@ function usePops(): void {
     };
     const burst = (id: string) => {
       const { layer, popping } = useHappenings.getState();
-      const thing = layer.shown.find((other) => other.id === id);
-      if (!thing) return;
-      latest.current("light");
+      if (!layer.shown.some((other) => other.id === id)) return;
       useHappenings.setState({ popping: [...popping, id] });
-      later(popLasts(thing), () => popped(id));
     };
     const off = useHappenings.subscribe((next, previous) => {
       if (next.layer === previous.layer) return;
@@ -441,7 +471,11 @@ function usePops(): void {
 }
 
 /** Opens the one thing there is, or the list of all of them. */
-export function openDrawn(entry: Drawn, list: (ids: string[]) => void): void {
-  if (entry.more === 0) openHappening(entry.top);
+export function openDrawn(
+  entry: Drawn,
+  list: (ids: string[]) => void,
+  reel: (userId: string) => void,
+): void {
+  if (entry.more === 0) openHappening(entry.top, reel);
   else list(entry.things.map((thing) => thing.id));
 }
