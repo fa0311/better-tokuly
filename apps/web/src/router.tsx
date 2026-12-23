@@ -4,7 +4,7 @@ import { getGlobalStartContext } from "@tanstack/react-start";
 import { RouteError } from "#/components/route-error";
 import { notePageNavigation, pageScrollerToReset } from "#/components/ui/scroller";
 import { followOverlays } from "#/lib/overlay-history";
-import { createQueryClient } from "#/lib/query";
+import { type Answers, answersOf, createQueryClient, takeAnswers } from "#/lib/query";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
@@ -14,6 +14,9 @@ export function getRouter() {
     context: { queryClient },
     // The nonce of this response's Content-Security-Policy (`src/start.ts`), on the server only.
     ssr: { nonce: getGlobalStartContext()?.nonce },
+    // What the server asked while it rendered the page (`lib/sign-in-answers.ts`) comes with it.
+    dehydrate: () => ({ answers: answersOf(queryClient) as never }),
+    hydrate: ({ answers }: { answers: Answers }) => takeAnswers(queryClient, answers),
     // Back and forward return each scroller to where it was; a new navigation starts the page's at the top
     // (`#/components/ui/scroller`: the window never scrolls).
     scrollRestoration: true,

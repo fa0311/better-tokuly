@@ -70,6 +70,13 @@
  * The shared friend picker (#1875) held the hook that lists every friend, and the spaces' and
  * plans' data modules re-exported it from there: the picker, its dialog and the sheet came with
  * the spaces' background feature, 250.3 kB. The hook is `lib/friends.ts` now: 203.9 kB.
+ * In #2189 the root was 351 files and 355.1 kB. `@tokuly/core/query`'s index had code of its own
+ * and exported the client only the entry uses, a circle that kept the build (Rolldown) from putting
+ * shared code in the entry: every route's definition was a file of its own. It only exports now.
+ * Taken out with it: the API's messages (two search rules came from modules that use them),
+ * Connect's WebSocket transport (`withoutClientStreams`), the kana conversion of the emoji search
+ * from whatever shows a name, and the stamp maker from the map. The root is
+ * 60 files and 262.2 kB, a signed-in page at 204.9 kB, the map at 1056.8 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

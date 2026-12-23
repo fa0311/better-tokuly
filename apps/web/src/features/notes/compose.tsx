@@ -47,7 +47,7 @@ import { askPermission } from "#/components/permission";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { EmojiSuggestBar } from "#/features/emoji";
+import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { useSettings } from "#/features/settings";
 import { StampImage, StampPicker } from "#/features/stamps";

@@ -240,7 +240,10 @@ type. Two features can be built side by side without touching the same file.
   goes for what the signed-in layout (`routes/_app.tsx`) imports: a screen it shows to few (a gate's
   page) loads with `onDemand`, and what only one route needs from a feature that the layout also
   uses is imported from its file, not through the feature's index (the build puts what two entries
-  share of an index in one chunk, with everything those exports import). Changes to
+  share of an index in one chunk, with everything those exports import). An index that everything
+  imports and that exports something only the entry uses holds no code of its own: with some, the build finds a
+  circle through the entry and leaves every route's definition in a file of its own (hundreds of files in
+  the table's first row). Changes to
   `packages/` also need `pnpm --filter "./packages/*" test` and `typecheck`.
 - `pnpm lint:web` (Biome) must be clean; `pnpm format:web` fixes what can be fixed.
 - Every feature has browser tests in `e2e/<area>.spec.ts` that sign up their own accounts, arrange

@@ -47,6 +47,27 @@ function withoutRouterReload() {
 }
 
 /**
+ * Connect's browser transport carries streams from the client over a WebSocket, 4 kB in every page.
+ * No call of this API streams from the client (a watch is a server stream over `fetch`; what an app
+ * sends live goes through `packages/realtime`), and nothing in the transport's options leaves it
+ * out. A call that needs it says so by its error: take this away then.
+ */
+function withoutClientStreams() {
+  return {
+    name: "tokuly-without-client-streams",
+    transform(code: string, id: string) {
+      if (!id.replaceAll("\\", "/").endsWith("/connect-web/dist/esm/connect-transport.js")) return;
+      const replaced = code.replace(
+        'import { webSocketStream } from "./connect-websocket.js";',
+        'const webSocketStream = () => { throw new Error("streams from the client are left out of the build (vite.config.ts)"); };',
+      );
+      if (replaced === code) throw new Error(`Connect's transport changed shape in ${id}`);
+      return { code: replaced, map: null };
+    },
+  };
+}
+
+/**
  * The workspace packages are source the app imports from outside its root.
  * Vite watches such a file only by its own path once it is imported, and a
  * file that is gone for a moment (a `git pull` or a checkout takes it away
@@ -98,6 +119,7 @@ export default defineConfig({
     }),
     tanstackStart(),
     withoutRouterReload(),
+    withoutClientStreams(),
     watchWorkspacePackages(),
     // The service worker (`sw/sw.ts`) is built with the app, on Workbox: `/sw.js`. Nothing is
     // precached (its offline page is stored at install, best-effort). The app registers it itself

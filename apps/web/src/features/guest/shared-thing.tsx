@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useHold } from "#/lib/hold";
+import { sharedThingKey } from "#/lib/sign-in-answers";
 import { useTranslation } from "#/lib/use-translation";
 
 /** What `/oembed` says about a page everyone may see. */
@@ -18,7 +19,7 @@ interface PublicCard {
 export function SharedThing({ path }: { path?: string }) {
   const { t } = useTranslation("auth");
   const card = useQuery({
-    queryKey: ["guest", "shared-thing", path],
+    queryKey: sharedThingKey(path),
     queryFn: async (): Promise<PublicCard | null> => {
       const response = await fetch(`/oembed?path=${encodeURIComponent(path ?? "/")}`);
       // 404 is the answer for everything that has no card of its own.

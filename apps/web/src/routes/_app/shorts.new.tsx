@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { validateCreateSearch } from "@tokuly/core/shorts";
+import { validateCreateSearch } from "@tokuly/core/shorts/search";
 import { CreateScreen } from "#/features/shorts/studio/create-screen";
 
 /** Post a short. `?sound=`, `?remix=&kind=`, `?clip=` and `?tag=` start it from something. */

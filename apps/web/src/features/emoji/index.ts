@@ -9,9 +9,11 @@
  *   <EmojiPicker hideSensitive only={["🎉", ":neko:"]} … />   // without sensitive emoji; only these
  *   <EmojiPickerPanel onPick={…} />                    // the picker's inside, for a dialog of your own
  *
- *   // `:` autocomplete in a composer, ready made (a row of suggestions while a `:name` is typed):
+ *   // `:` autocomplete in a composer, ready made (a row of suggestions while a `:name` is typed).
+ *   // Imported from `#/features/emoji/suggest-bar`: searching emoji brings the kana conversion, and
+ *   // whatever shows a name loads this file.
  *   <EmojiSuggestBar text={text} caret={caret} onComplete={({ text, caret }) => …} />
- *   // or its parts:
+ *   // or its parts (`#/features/emoji/suggest`):
  *   const at = shortcodePrefixAt(text, caret);          // { prefix, start } while a `:name` is being typed
  *   const suggestions = useEmojiSuggest(at?.prefix ?? "");
  *   // on pick: text.slice(0, at.start) + suggestion.emoji + " " + text.slice(caret)
@@ -42,8 +44,6 @@ export { lookupEmoji, useCatalog } from "./catalog";
 export { Emoji, EmojiImage, type EmojiImageProps, type EmojiProps } from "./emoji";
 export { EmojiText, type EmojiTextProps } from "./emoji-text";
 export { EmojiPicker, EmojiPickerPanel, type EmojiPickerProps } from "./picker-entry";
-export { useEmojiSuggest } from "./suggest";
-export { EmojiSuggestBar, type EmojiSuggestBarProps } from "./suggest-bar";
 export { recordEmojiUse } from "./use";
 
 import { shortcodesIn as shortcodesInText } from "@tokuly/core/emoji";

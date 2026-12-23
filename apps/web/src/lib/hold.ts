@@ -12,7 +12,8 @@ export interface FirstRead {
   failureCount: number;
 }
 
-function reading(query: FirstRead): boolean {
+/** Whether a query reads for the first time: what it decides is not known yet. */
+export function reading(query: FirstRead): boolean {
   return (
     query.isFetching && (query.isPending || !!query.isPlaceholderData) && query.failureCount === 0
   );

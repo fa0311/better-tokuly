@@ -1,4 +1,4 @@
-import { type CreateSearch, validateCreateSearch } from "@tokuly/core/shorts";
+import { type CreateSearch, validateCreateSearch } from "@tokuly/core/shorts/search";
 
 export interface NewChannelSearch extends CreateSearch {
   resume?: "video" | "shorts" | "live";
