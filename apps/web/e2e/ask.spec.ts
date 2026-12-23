@@ -1002,7 +1002,7 @@ test("someone without enough friends is sent to find some instead of a poll", as
   await expect(page.getByText("ともだちがもうすこし必要みたい")).toBeVisible();
   await expect(
     page.getByRole("main").getByRole("link", { name: "ともだちをさがす" }),
-  ).toHaveAttribute("href", "/friends");
+  ).toHaveAttribute("href", "/friends?tab=find");
 });
 
 test("buying a hint about a flame is confirmed and lowers the coin balance", async ({

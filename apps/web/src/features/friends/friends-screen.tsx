@@ -1,13 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, identity, social } from "@tokuly/api";
-import { friendKeys, friendQueries, requestNote } from "@tokuly/core/friends";
-import { Check, Radar, ScanQrCode, X } from "lucide-react";
+import {
+  findPeople,
+  friendKeys,
+  friendListView,
+  friendQueries,
+  peopleQuery,
+  requestNote,
+} from "@tokuly/core/friends";
+import { Check, Radar, ScanQrCode, Search, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { EmptyState, Page } from "#/components/ui/page";
+import { LoadFailed } from "#/components/ui/load-failed";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import {
   type ClaimProblem,
@@ -26,24 +34,24 @@ import { FriendButton } from "./friend-button";
 import { InviteCard } from "./invite-card";
 import { RowsSkeleton, SearchInput, SectionTitle } from "./parts";
 import { ScanDialog } from "./scan-dialog";
+import type { FriendsTab } from "./tabs";
 
 const friendClient = () => api().service(social.FriendService);
 
-type Tab = "friends" | "requests" | "find" | "invite";
-
 /** Friends hub: your friends, pending requests, ways to find people, and your invite. */
-export function FriendsScreen() {
+export function FriendsScreen({ tab, onTab }: { tab: FriendsTab; onTab(tab: FriendsTab): void }) {
   const { t } = useTranslation("friends");
-  const [tab, setTab] = useState<Tab>("friends");
+  // Lives here so that a name not found among the friends goes on to the search for everyone.
+  const [wanted, setWanted] = useState("");
   const requests = useQuery(friendQueries.incoming(friendClient));
   const followRequests = useFollowRequestCount();
 
   return (
     <Page title={t("common:nav.friends")} section="friends">
-      <Tabs<Tab>
+      <Tabs<FriendsTab>
         className="mb-4"
         value={tab}
-        onChange={setTab}
+        onChange={onTab}
         items={[
           { value: "friends", label: t("tabs.friends") },
           {
@@ -55,31 +63,81 @@ export function FriendsScreen() {
           { value: "invite", label: t("tabs.invite") },
         ]}
       />
-      {tab === "friends" && <FriendList />}
+      {tab === "friends" && (
+        <FriendList
+          onFind={(name) => {
+            setWanted(name);
+            onTab("find");
+          }}
+          onInvite={() => onTab("invite")}
+        />
+      )}
       {tab === "requests" && <Requests />}
-      {tab === "find" && <Find />}
+      {tab === "find" && (
+        <Find query={wanted} onQuery={setWanted} onInvite={() => onTab("invite")} />
+      )}
       {tab === "invite" && <InviteCard />}
     </Page>
   );
 }
 
-function FriendList() {
+function FriendList({ onFind, onInvite }: { onFind(name: string): void; onInvite(): void }) {
   const { t } = useTranslation("friends");
-  const [query, setQuery] = useState("");
-  const { data, isPending } = useQuery(friendQueries.list(friendClient, query));
+  const [filter, setFilter] = useState("");
+  const { data, error, isLoadingError, refetch } = useQuery(
+    friendQueries.list(friendClient, filter),
+  );
   const online = useLocations((s) => s.online);
 
+  if (isLoadingError && !filter) return <LoadFailed error={error} retry={() => void refetch()} />;
+  const view = friendListView(filter, data?.friends);
+  if (view === "none")
+    return (
+      <EmptyState
+        emoji="🫡"
+        title={t("list.empty")}
+        body={t("list.emptyBody")}
+        action={
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button icon={<Search className="size-4" />} onClick={() => onFind("")}>
+              {t("find.label")}
+            </Button>
+            <Button variant="secondary" icon={<Send className="size-4" />} onClick={onInvite}>
+              {t("find.byInvite")}
+            </Button>
+          </div>
+        }
+      />
+    );
   return (
     <div className="flex flex-col gap-2">
-      <SearchInput value={query} onChange={setQuery} placeholder={t("search.placeholder")} />
-      {isPending ? (
+      {/* Whether there is anybody to filter is not known yet: the field's place is kept. */}
+      {view === "loading" && !filter ? (
+        <Skeleton className="h-12" />
+      ) : (
+        <SearchInput value={filter} onChange={setFilter} placeholder={t("list.filter")} />
+      )}
+      {isLoadingError ? (
+        <LoadFailed error={error} retry={() => void refetch()} />
+      ) : view === "loading" ? (
         <RowsSkeleton />
-      ) : data && data.friends.length > 0 ? (
+      ) : view === "noMatch" ? (
+        <EmptyState
+          emoji="🔍"
+          title={t("list.noMatch")}
+          body={t("list.noMatchBody")}
+          action={
+            <Button icon={<Search className="size-4" />} onClick={() => onFind(filter)}>
+              {t("list.searchEveryone")}
+            </Button>
+          }
+        />
+      ) : (
         <>
           <p className="px-3 pt-1 text-xs font-bold text-ink-faint">
-            {t("list.count", { count: data.total })}
+            {t("list.count", { count: data?.total ?? 0 })}
           </p>
-          {data.friends.map(
+          {data?.friends.map(
             (friend) =>
               friend.user && (
                 <UserRow
@@ -101,12 +159,6 @@ function FriendList() {
               ),
           )}
         </>
-      ) : (
-        <EmptyState
-          emoji="🫡"
-          title={query ? t("search.empty") : t("list.empty")}
-          body={query ? undefined : t("list.emptyBody")}
-        />
       )}
     </div>
   );
@@ -210,39 +262,51 @@ function Requests() {
   );
 }
 
-function Find() {
+/** Everyone by name or handle, and beside it the ways that need no search: a QR code, an invite. */
+function Find({
+  query,
+  onQuery,
+  onInvite,
+}: {
+  query: string;
+  onQuery(query: string): void;
+  onInvite(): void;
+}) {
   const { t } = useTranslation("friends");
-  const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
+  const typed = peopleQuery(query);
+  const [debounced, setDebounced] = useState(typed);
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query.trim()), 300);
+    const timer = setTimeout(() => setDebounced(typed), 300);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [typed]);
 
-  const results = useQuery({
-    queryKey: ["identity", "search", debounced],
-    queryFn: () => profileClient().searchUsers({ query: debounced }),
-    enabled: debounced.length > 0,
-  });
+  const results = useQuery(findPeople(profileClient, debounced));
   const suggestions = useQuery(friendQueries.suggestions(friendClient));
   const [scanning, setScanning] = useState(false);
 
   return (
     <div className="flex flex-col gap-4">
-      <SearchInput value={query} onChange={setQuery} placeholder={t("search.placeholder")} />
-      <Button
-        variant="secondary"
-        className="self-start"
-        icon={<ScanQrCode className="size-4" />}
-        onClick={() => setScanning(true)}
-        data-testid="friends-scan"
-      >
-        {t("scan.title")}
-      </Button>
+      <SearchInput value={query} onChange={onQuery} placeholder={t("search.placeholder")} />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={<ScanQrCode className="size-4" />}
+          onClick={() => setScanning(true)}
+          data-testid="friends-scan"
+        >
+          {t("scan.title")}
+        </Button>
+        <Button size="sm" variant="secondary" icon={<Send className="size-4" />} onClick={onInvite}>
+          {t("find.byInvite")}
+        </Button>
+      </div>
       <ScanDialog open={scanning} onClose={() => setScanning(false)} />
       {debounced ? (
         results.isPending ? (
           <RowsSkeleton />
+        ) : results.isLoadingError ? (
+          <LoadFailed error={results.error} retry={() => void results.refetch()} />
         ) : results.data?.results.length ? (
           <div>
             {results.data.results.map(
@@ -269,7 +333,7 @@ function Find() {
             )}
           </div>
         ) : (
-          <EmptyState emoji="🔍" title={t("search.empty")} />
+          <EmptyState emoji="🔍" title={t("find.none")} body={t("find.noneBody")} />
         )
       ) : (
         <>

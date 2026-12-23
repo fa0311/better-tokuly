@@ -89,18 +89,21 @@ env:
     visible: { id: "sharing-stopped" }
     timeout: 10000
 
-# Someone else, by handle.
+# Someone else, found by handle.
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: friends }
 - tapOn: { id: "friends-add" }
-- tapOn: { id: "add-friend-handle" }
+- tapOn: { id: "add-friend-search" }
 - inputText: ${output.stranger}
 - hideKeyboard
-- tapOn: { id: "add-friend-send" }
-# Sent: the field empties, so the button is off again.
 - extendedWaitUntil:
-    visible: { id: "add-friend-send", enabled: false }
+    visible: { id: "${'found-' + output.stranger}" }
+    timeout: 15000
+- tapOn: { id: "friend-button" }
+# Sent: the button says so.
+- extendedWaitUntil:
+    visible: "申請中"
     timeout: 15000
 - runFlow: ../subflows/dismiss-sheet.yaml
 - tapOn: { id: "friends-tab-requests" }

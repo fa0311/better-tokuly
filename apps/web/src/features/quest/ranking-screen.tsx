@@ -148,6 +148,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
           <p className="min-w-0 flex-1 text-sm font-bold text-ink-soft">{t("ranking.lonely")}</p>
           <Link
             to="/friends"
+            search={{ tab: "find" }}
             className="pressable sticker-sm inline-flex h-9 shrink-0 items-center rounded-full bg-lime px-4 text-sm font-black text-[#17122b]"
           >
             {t("ranking.addFriends")}

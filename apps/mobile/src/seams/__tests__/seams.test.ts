@@ -337,6 +337,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/u/alice")).toBe("/u/alice");
     expect(screenFor("/invite/abc")).toBe("/invite/abc");
     expect(screenFor("/friends/requests")).toBe("/friends");
+    expect(screenFor("/friends?tab=find")).toBe("/add-friend?tab=find");
     expect(screenFor("/map")).toBe("/map");
     expect(screenFor("/notifications")).toBe("/notifications");
     expect(screenFor("/notes/n1")).toBe("/notes/n1");

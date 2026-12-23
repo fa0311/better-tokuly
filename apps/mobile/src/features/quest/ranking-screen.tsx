@@ -174,7 +174,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
         <View className="m-1 flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
           <Text className="text-2xl">👯</Text>
           <Text className="flex-1 text-sm font-bold text-ink-soft">{t("ranking.lonely")}</Text>
-          <Button size="sm" variant="lime" onPress={() => router.push("/friends")}>
+          <Button size="sm" variant="lime" onPress={() => router.push("/add-friend")}>
             {t("ranking.addFriends")}
           </Button>
         </View>

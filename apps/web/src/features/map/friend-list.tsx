@@ -137,6 +137,7 @@ export function FriendListPanel() {
           <p className="max-w-64 text-sm text-balance text-ink-soft">{t("noFriendsBody")}</p>
           <Link
             to="/friends"
+            search={{ tab: "find" }}
             className="pressable sticker-sm mt-2 flex h-11 items-center justify-center rounded-full bg-lime px-6 text-sm font-black text-[#17122b]"
           >
             {t("addFriends")}

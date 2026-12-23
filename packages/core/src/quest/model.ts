@@ -20,7 +20,7 @@ export function difficultyKey(
 }
 
 /** Paths the server names for a mission that the apps have under another address. */
-const PATH_ALIASES: Record<string, string> = { "/friends/add": "/friends" };
+const PATH_ALIASES: Record<string, string> = { "/friends/add": "/friends?tab=find" };
 
 /** Where a mission is done, as an app path; `""` when anywhere. */
 export const missionPath = (mission: quest.Mission): string =>

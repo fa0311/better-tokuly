@@ -123,6 +123,7 @@ function PeopleYouMayKnow() {
       more={
         <Link
           to="/friends"
+          search={{ tab: "find" }}
           className="inline-flex shrink-0 items-center text-sm font-bold text-brand hover:underline"
         >
           {t("explore.more")}

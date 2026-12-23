@@ -910,6 +910,7 @@ function BottomChrome() {
           </div>
           <Link
             to="/friends"
+            search={{ tab: "find" }}
             className="pressable sticker-sm flex h-10 shrink-0 items-center justify-center rounded-full bg-lime px-4 text-sm font-black text-[#17122b]"
           >
             {t("addFriends")}

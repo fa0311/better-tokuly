@@ -64,10 +64,6 @@ export default {
   },
   friends: {
     addTitle: "ともだちを追加",
-    byHandle: "ハンドルで追加",
-    handle: "ハンドル",
-    handlePlaceholder: "例: tokuly_chan",
-    send: "リクエストを送る",
     byInvite: "招待リンクで追加",
     inviteLink: "招待リンク または コード",
     invitePlaceholder: "https://…/invite/xxxx",

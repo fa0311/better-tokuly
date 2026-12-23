@@ -65,10 +65,6 @@ export default {
   },
   friends: {
     addTitle: "Add friends",
-    byHandle: "Add by handle",
-    handle: "Handle",
-    handlePlaceholder: "e.g. tokuly_chan",
-    send: "Send request",
     byInvite: "Add by invite link",
     inviteLink: "Invite link or code",
     invitePlaceholder: "https://…/invite/xxxx",

@@ -1,12 +1,12 @@
 import { FlashList } from "@shopify/flash-list";
-import { requestNote } from "@tokuly/core/friends";
-import { Link } from "expo-router";
+import { friendListView, requestNote } from "@tokuly/core/friends";
+import { Link, router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Skeleton, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
@@ -53,35 +53,69 @@ export function FriendsScreen() {
 function FriendList() {
   const { t } = useTranslation("friends");
   const { colors } = useTheme();
-  const [query, setQuery] = useState("");
-  const { data, isPending } = useFriends(query.trim());
-  const friends = data?.friends ?? [];
+  const [filter, setFilter] = useState("");
+  const { data, error, isLoadingError, refetch } = useFriends(filter.trim());
+  const view = friendListView(filter, data?.friends);
+  if (isLoadingError && !filter)
+    return <LoadFailed error={error} retry={() => void refetch()} testID="friends-failed" />;
+  if (view === "none")
+    return (
+      <EmptyState
+        emoji="👋"
+        title={t("list.empty")}
+        body={t("list.emptyBody")}
+        action={
+          <Button testID="friends-find" onPress={() => router.push("/add-friend")}>
+            {t("actions.addFriends")}
+          </Button>
+        }
+      />
+    );
   return (
     <View className="flex-1">
-      <TextInput
-        accessibilityLabel={t("search.placeholder")}
-        placeholder={t("search.placeholder")}
-        placeholderTextColor={colors["ink-faint"]}
-        value={query}
-        onChangeText={setQuery}
-        autoCapitalize="none"
-        className="mx-4 mb-2 h-11 py-0 rounded-full bg-surface px-4 text-ink"
-      />
-      {isPending ? (
+      {/* Whether there is anybody to filter is not known yet: the field's place is kept. */}
+      {view === "loading" && !filter ? (
+        <Skeleton className="mx-4 mb-2 h-11 rounded-full" />
+      ) : (
+        <TextInput
+          testID="friends-filter"
+          accessibilityLabel={t("list.filter")}
+          placeholder={t("list.filter")}
+          placeholderTextColor={colors["ink-faint"]}
+          value={filter}
+          onChangeText={setFilter}
+          autoCapitalize="none"
+          className="mx-4 mb-2 h-11 py-0 rounded-full bg-surface px-4 text-ink"
+        />
+      )}
+      {isLoadingError ? (
+        <LoadFailed error={error} retry={() => void refetch()} testID="friends-failed" />
+      ) : view === "loading" ? (
         <Spinner />
       ) : (
         <FlashList
-          data={friends}
+          data={data?.friends ?? []}
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(friend) => friend.user?.id ?? ""}
           renderItem={({ item }) => (
             <UserRow user={item.user} online={item.online} detail={item.nickname || undefined} />
           )}
           ListEmptyComponent={
-            query ? (
-              <EmptyState emoji="🔍" title={t("search.empty")} />
-            ) : (
-              <EmptyState emoji="👋" title={t("list.empty")} body={t("list.emptyBody")} />
-            )
+            <EmptyState
+              emoji="🔍"
+              title={t("list.noMatch")}
+              body={t("list.noMatchBody")}
+              action={
+                <Button
+                  testID="friends-search-everyone"
+                  onPress={() =>
+                    router.push({ pathname: "/add-friend", params: { q: filter.trim() } })
+                  }
+                >
+                  {t("list.searchEveryone")}
+                </Button>
+              }
+            />
           }
         />
       )}
