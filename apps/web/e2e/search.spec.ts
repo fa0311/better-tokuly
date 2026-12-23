@@ -326,12 +326,100 @@ test.describe("typeahead", () => {
     await expect(hits(page).filter({ hasText: name })).toBeVisible();
   });
 
-  test("the last line of the list searches for what was typed", async ({ page, me: _me }) => {
+  test("a line of the list searches for what was typed", async ({ page, me: _me }) => {
     const text = unique("frip");
     await page.goto("/search");
     await searchBox(page).fill(text);
     await page.getByRole("option", { name: `「${text}」で検索` }).click();
     await expect(page).toHaveURL((url) => url.searchParams.get("q") === text);
+  });
+});
+
+test.describe("areas and settings", () => {
+  const list = (page: Page) => page.getByRole("listbox", { name: "検索の候補" });
+  const section = (page: Page, id: string) => list(page).locator(`[data-section="${id}"]`);
+
+  test("an area and a setting are found by name or by another word for it, and open", async ({
+    page,
+    me: _me,
+  }) => {
+    await page.goto("/search");
+    await searchBox(page).fill("あしあと");
+    await section(page, "app")
+      .getByRole("option", { name: /あしあと/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/footprints$/);
+
+    await page.goto("/search");
+    await searchBox(page).fill("ダークモード");
+    await section(page, "app").getByRole("option").first().click();
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
+  });
+
+  test("a page for staff is not found by anyone else", async ({ page, me: _me }) => {
+    await page.goto("/search");
+    await searchBox(page).fill("スタッフ");
+    await expect(section(page, "search").getByRole("option").first()).toBeVisible();
+    await expect(section(page, "app").getByRole("option", { name: /管理/ })).toHaveCount(0);
+  });
+
+  test("they are there before the server answers, and its answer moves no section", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const name = unique("Tsuchi");
+    await createAccount(request, name);
+    await waitUntilFound(request, name, me);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/tokuly.search.v1.SearchService/Suggest", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/search");
+    await searchBox(page).fill(name);
+    await expect(section(page, "search")).toBeVisible();
+    const tops = () =>
+      list(page)
+        .locator("[data-section]")
+        .evaluateAll((sections) => sections.map((each) => each.getBoundingClientRect().top));
+    const before = await tops();
+    expect(before).toHaveLength(6);
+    answer();
+    await expect(
+      section(page, "people").getByRole("option", { name: new RegExp(name) }),
+    ).toBeVisible();
+    expect(await tops()).toEqual(before);
+
+    // The results of a word that names a setting have it on top.
+    await page.goto(`/search?q=${encodeURIComponent("通知")}`);
+    await expect(
+      page.getByRole("region", { name: "機能と設定" }).getByRole("link").first(),
+    ).toBeVisible();
+  });
+
+  test("the field is one tap from the map, and finds ghost mode, which opens there", async ({
+    page,
+    me: _me,
+  }) => {
+    await page.goto("/map");
+    const field = page.getByTestId("map-search");
+    const place = await field.boundingBox();
+    await field.click();
+    const palette = page.getByRole("dialog", { name: "クイック検索" });
+    await palette.getByRole("combobox").fill("見えなくする");
+    await palette
+      .getByRole("option", { name: /ゴースト/ })
+      .first()
+      .click();
+    await expect(palette).toHaveCount(0);
+    await expect(page).toHaveURL(/\/map$/);
+    await expect(page.getByTestId("ghost-panel")).toBeVisible();
+    expect(await field.boundingBox()).toEqual(place);
   });
 });
 

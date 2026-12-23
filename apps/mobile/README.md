@@ -74,7 +74,8 @@ package first (pure, with its tests) and the web switches to it.
 ## How a feature plugs in
 
 The navigation itself is shared data, `@tokuly/core/navigation`: the five primary items, the bell,
-the hub's sections and entries, each section's sub-pages and the settings groups, as on the web.
+the hub's sections and entries, each section's sub-pages and the pages of the settings, as on the web; the
+search finds all of them from the same lists (`src/features/search/in-app.ts`).
 What a person can do with a thing is data beside it (`@tokuly/core/actions`), drawn by `ActionTiles` of
 `features/engagement`.
 Otherwise a feature never edits the tab bar, the signed-in layout, the settings screen, the profile
@@ -87,7 +88,7 @@ there). Two features can be built side by side without touching the same file.
 | `tabs.tsx` | `TabEntry[]` | a tab; its route is `app/(app)/(tabs)/<name>.tsx` |
 | `screens.ts` | `ScreenEntry[]` | how its routes under `app/(app)/` are presented: title, modal, no header |
 | `links.ts` | `LinkTarget[]` | which of the server's paths (notifications, pushes) open which of its screens |
-| `settings-rows.ts` | `SettingsRow[]` | rows of the settings screen, each in one of the eight groups (`group`) |
+| `settings-rows.ts` | `SettingsRow[]` | how the app opens pages of the settings (`SETTINGS_PAGES` has their names, groups and words) |
 | `settings-card.tsx` | `SettingsCard` | a control on the settings screen itself |
 | `badges.ts` | `BadgeSources` | unread counts by key, shown by the tabs that name the key |
 | `background.tsx` | a component | runs on every screen while someone is signed in: realtime listeners, sync |

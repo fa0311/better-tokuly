@@ -16,7 +16,7 @@ import {
 import { useSuggestions } from "./typeahead";
 
 /**
- * The search field of `/search`: answers while typing with completions and
+ * The search field of `/search`: answers while typing with areas, settings and
  * things to jump to (a combobox, `SuggestionRoot`): arrow keys walk the list,
  * Enter searches for the text or opens the highlighted line, Escape closes the
  * list.
@@ -48,7 +48,7 @@ export function SearchBox({
   }
 
   // Before a first search the page under the field already shows recent searches and trends.
-  const { suggestions, loading } = useSuggestions(text, {
+  const { sections, loading } = useSuggestions(text, {
     kind,
     idle: query !== "",
     enabled: open,
@@ -67,7 +67,7 @@ export function SearchBox({
     input.current?.blur();
     openSuggestion(suggestion);
   };
-  const expanded = open && suggestions.length > 0;
+  const expanded = open && sections.some((section) => section.items.length > 0);
   // The explore page exists to be typed into.
   useEffect(() => {
     if (autoFocus) focusOnOpen(input.current);
@@ -75,7 +75,7 @@ export function SearchBox({
 
   return (
     <SuggestionRoot
-      suggestions={open ? suggestions : []}
+      sections={open ? sections : []}
       text={text}
       onText={(next) => {
         setText(next);
@@ -131,7 +131,7 @@ export function SearchBox({
         </form>
         {expanded && (
           <div className="sticker absolute inset-x-0 top-full z-30 mt-2 max-h-[min(26rem,60dvh)] overflow-y-auto rounded-3xl bg-surface p-1.5">
-            <SuggestionList label={t("suggest.label")} suggestions={suggestions} />
+            <SuggestionList label={t("suggest.label")} sections={sections} />
           </div>
         )}
       </search>

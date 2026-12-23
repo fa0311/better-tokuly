@@ -7,11 +7,19 @@ import {
 } from "@tanstack/react-query";
 import { search } from "@tokuly/api";
 import { nextCursor } from "@tokuly/core/query";
-import { type Kind, searchKeys, searchQueries } from "@tokuly/core/search";
+import {
+  type Kind,
+  SUGGESTED_HITS,
+  searchKeys,
+  searchQueries,
+  typedSuggestions,
+} from "@tokuly/core/search";
 import { useDebounce } from "use-debounce";
 import { toast } from "#/components/toast";
+import { placeClient } from "#/features/places/data";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { useInApp } from "./in-app";
 
 export const searchClient = () => api().service(search.SearchService);
 
@@ -24,19 +32,51 @@ export const useTrending = () => useQuery(searchQueries.trending(searchClient));
 
 export const useRecentSearches = () => useQuery(searchQueries.recent(searchClient));
 
+/** Where the map looks, to about a kilometre: what is around it is found first. */
+export interface Near {
+  lat: number;
+  lng: number;
+}
+
+/** A point as the search screen's address carries it (`/search?near=35.66,139.7`). */
+export const nearParam = ({ lat, lng }: Near) => `${lat.toFixed(2)},${lng.toFixed(2)}`;
+
+export function nearOf(param: string | undefined): Near | undefined {
+  const [, lat, lng] = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(param ?? "") ?? [];
+  return lat && lng ? { lat: Number(lat), lng: Number(lng) } : undefined;
+}
+
 /**
- * Typeahead for what is typed. Each input has its own cache entry and the
- * request for superseded input is cancelled, so an old answer never shows.
+ * The list while typing, in sections: the areas and settings the text names, found here with each
+ * letter, and what the server finds (on the map, also the places around where it looks). Each input
+ * has its own cache entry and the request for superseded input is cancelled, so an old answer
+ * never shows.
  */
-export function useSuggest(text: string) {
+export function useTypeahead(text: string, near: Near | undefined) {
   const [debounced] = useDebounce(text.trim(), TYPEAHEAD_DELAY_MS);
   const kind = search.SearchKind.UNSPECIFIED;
-  return useQuery({
+  const app = useInApp(text);
+  const suggest = useQuery({
     queryKey: searchKeys.suggest(debounced, kind),
-    queryFn: ({ signal }) => searchClient().suggest({ query: debounced, kind }, { signal }),
+    queryFn: ({ signal }) =>
+      searchClient().suggest({ query: debounced, kind, hitLimit: SUGGESTED_HITS }, { signal }),
     enabled: debounced.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
+  });
+  const nearby = useQuery({
+    queryKey: searchKeys.nearby(debounced, near?.lat ?? 0, near?.lng ?? 0),
+    queryFn: ({ signal }) =>
+      placeClient().searchPlaces({ query: debounced, near, limit: SUGGESTED_HITS }, { signal }),
+    enabled: debounced.length > 0 && near !== undefined,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+  return typedSuggestions({
+    text,
+    app,
+    response: suggest.data,
+    nearby: near && (nearby.isPending ? "pending" : (nearby.data?.results ?? [])),
   });
 }
 
@@ -56,6 +96,10 @@ export interface Asked {
   at: number;
 }
 
+/** Hits asked for in the "all" tab (the API's maximum): enough to show the best of every kind. */
+const ALL_LIMIT = 50;
+const PAGE_LIMIT = 20;
+
 /** The results of an asked query in one tab (`undefined`: every kind), page by page. */
 export function useResults(asked: Asked, kind: Kind | undefined, enabled = true) {
   const queryClient = useQueryClient();
@@ -68,7 +112,7 @@ export function useResults(asked: Asked, kind: Kind | undefined, enabled = true)
         {
           query,
           kind: tab,
-          page: { cursor: pageParam, limit: 20 },
+          page: { cursor: pageParam, limit: kind === undefined ? ALL_LIMIT : PAGE_LIMIT },
           skipHistory: !remember || pageParam !== "",
         },
         { signal },

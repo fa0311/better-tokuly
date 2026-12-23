@@ -1,7 +1,6 @@
 export default {
   title: "Use as an app",
   // The row in the settings list that leads here.
-  settingsRow: { title: "Use as an app", hint: "Home Screen, offline, storage" },
 
   banner: {
     appTitle: "Get the app!",

@@ -1,8 +1,6 @@
 export default {
   title: "コメント",
   settingsRow: {
-    title: "コメントの管理",
-    hint: "確認待ち・ルール・ブロック",
     held: "確認待ちが{{count}}件あるよ",
   },
   count: "{{formatted}}件",

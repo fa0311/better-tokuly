@@ -75,7 +75,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/u/$handle/followers`, `/following`, `/mutuals`, `/known-followers` | `u/[handle]/follows` (the four lists in one swipeable rail) | same |
 | `/notifications` (all, unread; read and delete by swipe) | `notifications`, behind the bell | partial |
 | `/notifications/settings` | `settings/notifications` | same |
-| `/search` | `search` (すべて, ユーザー, ノート, コミュニティ; tags, people, notes and communities are found) | partial |
+| `/search` | `search` (the same sections while typing: 機能と設定, ひと, 場所, コミュニティ, 投稿など; a tab per kind found; no order, no タグだけ, no filter by person) | partial |
 | `/circles`, `/circles/$circleId` (lists and close friends: make, rename, emoji, colour, order, members, delete) | `circles/index`, `circles/[id]`, from the friends screen's リスト・親しいともだち pill | same |
 
 ## Notes

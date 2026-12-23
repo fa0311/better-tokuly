@@ -1,9 +1,5 @@
 /** Federation: the account on other servers of the fediverse (Misskey, Mastodon…). */
 export default {
-  settingsRow: {
-    title: "Other servers",
-    hint: "Federation with Misskey, Mastodon and more",
-  },
   title: "Other servers",
   group: "Federation",
   lead: "Turn it on and people on Misskey, Mastodon and other servers can follow you! Only notes you share with everyone reach them.",

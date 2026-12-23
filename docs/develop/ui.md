@@ -98,6 +98,10 @@ channel and a community.
   inside its group.
 - **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header. This is
   about destinations, not about what a person does with a thing (below).
+- **What has a name is found by it.** The search finds every area, sub-page and setting by its name and by the
+  words people use for it (「見えなくする」 for ゴーストモード), beside people, places, communities and posts; it
+  is one tap from the map and from じぶん. It reads the lists that draw the navigation and the settings, so a
+  new entry brings its `keywords` in every language the apps offer, and what a viewer does not have is not found.
 - Every page below a primary item has a way back in the same place; loading, empty and error states keep the
   page's header.
 - **One bar on every page**: the way back, the title and the page's controls have one height, one size and one
@@ -169,6 +173,9 @@ polish.
 - **A menu, sheet or dialog stays open and in place until the person closes it or its answer arrives.** A
   reread of the data behind it, an event from the server, a rotation or the keyboard does not close it, move
   its anchor or reorder its entries. If the thing it is about is gone, it says so inside itself.
+- **Answers that come at different times have sections of their own.** The search shows areas and settings,
+  people, places, communities, posts and 「…」で検索 in this order, each with room for its lines from the first
+  letter (`typedSuggestions` of `@tokuly/core/search`); an answer fills its section and pushes no other.
 - **A list keeps its order and its scroll position** across a reread; new entries appear where the rule of the
   list puts them without moving the row being read or pressed.
 - **On the web a page shows its first screenful together.** `<Page>`, `<SettingsPage>`, `<NotesPage>`, a profile

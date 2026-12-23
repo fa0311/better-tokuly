@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { common, geo } from "@tokuly/api";
 import {
   distanceTo,
@@ -15,6 +15,7 @@ import {
   screenStacks,
   seeEachOther,
 } from "@tokuly/core/map";
+import type { MapPanelId } from "@tokuly/core/navigation";
 import { readStorage } from "@tokuly/core/stored";
 import {
   BellRing,
@@ -26,6 +27,7 @@ import {
   MoreHorizontal,
   Navigation,
   Plus,
+  Search,
   Sparkles,
   UserRound,
   Users,
@@ -37,6 +39,7 @@ import { onDemand } from "#/components/on-demand";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
+import { openQuickSearch } from "#/features/search";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
@@ -149,9 +152,10 @@ const SavedViewSchema = v.object({
 /**
  * The home screen: the live friend map with its floating chrome.
  * `focusUserId` opens that friend's sheet (a link from a notification or a
- * profile: `/map?friend=<user id>`).
+ * profile: `/map?friend=<user id>`); `panel` opens a panel by its address
+ * (`/map?panel=ghost`).
  */
-export function MapScreen({ focusUserId }: { focusUserId?: string }) {
+export function MapScreen({ focusUserId, panel }: { focusUserId?: string; panel?: MapPanelId }) {
   useMapSync();
   useGhostExpiryRefetch();
   useShakeToBump();
@@ -176,6 +180,7 @@ export function MapScreen({ focusUserId }: { focusUserId?: string }) {
           <PanelHost />
           <EffectsLayer />
           {focusUserId && <FocusFriend userId={focusUserId} />}
+          {panel && <OpenPanel panel={panel} />}
         </MapView>
       </MapFrame>
     </div>
@@ -580,12 +585,47 @@ function OwnMarker() {
   );
 }
 
+/** Opens the panel the address names, once: closed again, a reload does not bring it back. */
+function OpenPanel({ panel }: { panel: MapPanelId }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    useMapUi.getState().open({ kind: panel });
+    void navigate({
+      to: "/map",
+      search: ({ panel: _opened, ...rest }) => rest,
+      replace: true,
+    });
+  }, [navigate, panel]);
+  return null;
+}
+
+/** The search on the map: the app's one search field, which also finds the places around here. */
+function MapSearch() {
+  const { t } = useTranslation("common");
+  const map = useMap();
+  return (
+    <button
+      type="button"
+      data-testid="map-search"
+      onClick={() => {
+        const { lat, lng } = map.getCenter();
+        openQuickSearch({ near: { lat, lng } });
+      }}
+      className="pressable sticker-sm glass pointer-events-auto flex h-12 w-full max-w-md items-center gap-3 rounded-full px-4 text-left font-bold text-ink-soft"
+    >
+      <Search className="size-5 shrink-0" aria-hidden />
+      <span className="truncate">{t("hub.search")}</span>
+    </button>
+  );
+}
+
 /** Everything along the top: where the map is looking, the story tray, and what is going on right now. */
 function TopChrome() {
   const ref = useCoveredInset<HTMLDivElement>("top");
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 md:left-[25.5rem]">
       <div ref={ref} className="flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
+        <MapSearch />
         <SectionSwitcher parent="map" onMap />
         <MapTitle />
         <StoryTray />

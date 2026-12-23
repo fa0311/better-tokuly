@@ -8,7 +8,8 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { groupPath, rowsOf, SETTINGS_NAMESPACES, type SettingsSection } from "#/seams/settings";
+import { useViewer } from "#/lib/viewer";
+import { groupPath, rowsOf, SETTINGS_NAMESPACES, type SettingsRow } from "#/seams/settings";
 import { signOut as signOutOfApp, useMe } from "#/stores/session";
 
 /** Who is signed in, leading to their public profile (to check how an edit looks). */
@@ -47,13 +48,14 @@ export function SettingsNav({
   activeRow?: string;
 }) {
   const { t } = useTranslation("settings");
+  const viewer = useViewer();
   const { t: name } = useTranslation(["common", ...SETTINGS_NAMESPACES], { useSuspense: false });
   return (
     <nav aria-label={t("title")}>
       <ul className="flex flex-col gap-1">
         {SETTINGS_GROUPS.map((group) => {
           const open = group.id === activeGroup;
-          const rows = rowsOf(group.id);
+          const rows = rowsOf(group.id, viewer);
           return (
             <li key={group.id}>
               <RowLink
@@ -81,9 +83,10 @@ export function SettingsNav({
 
 /** The rows of one group, as its page lists them. */
 export function SettingsRows({ group }: { group: SettingsGroupId }) {
+  const viewer = useViewer();
   return (
     <ul className="flex flex-col gap-1">
-      {rowsOf(group).map((row) => (
+      {rowsOf(group, viewer).map((row) => (
         <SettingsRowItem key={row.id} section={row} active={false} />
       ))}
     </ul>
@@ -91,23 +94,19 @@ export function SettingsRows({ group }: { group: SettingsGroupId }) {
 }
 
 const noAttention = () => undefined;
-const shown = () => false;
 
-function SettingsRowItem({ section, active }: { section: SettingsSection; active: boolean }) {
-  const Icon = section.icon;
+function SettingsRowItem({ section, active }: { section: SettingsRow; active: boolean }) {
   // Sections that want the person's attention say why, with a dot.
   const note = (section.useAttention ?? noAttention)();
-  const hidden = (section.useHidden ?? shown)();
   const { t: name } = useTranslation(SETTINGS_NAMESPACES, { useSuspense: false });
-  if (hidden) return null;
   return (
     <li>
       <RowLink
         to={String(section.to)}
         active={active}
-        icon={<Icon className="size-5" />}
-        tint={section.tint}
-        title={name(section.title)}
+        icon={<NavIcon name={section.icon} className="size-5" />}
+        tint={`${TINT_CLASS[section.tint]} text-[#17122b]`}
+        title={name(section.label)}
         hint={note ?? name(section.hint)}
         attention={Boolean(note)}
       />

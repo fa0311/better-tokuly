@@ -301,7 +301,7 @@ export function SignUpScreen({
             className="py-3 text-sm text-ink-soft underline"
             onPress={() => openLegal(name)}
           >
-            {t(`mobile:settings.${name}`)}
+            {t(`settings:sections.${name}.title`)}
           </Text>
         ))}
       </View>

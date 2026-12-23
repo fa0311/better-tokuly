@@ -1,13 +1,17 @@
 import { FlashList } from "@shopify/flash-list";
+import type { search } from "@tokuly/api";
+import { labelMeta, placeEmoji } from "@tokuly/core/places";
 import {
+  type AppSuggestion,
   idleSuggestions,
   KINDS,
   type Kind,
   kindSlug,
   MAX_QUERY_LENGTH,
+  resultSections,
   type SearchSuggestion,
-  typedSuggestions,
 } from "@tokuly/core/search";
+import { router } from "expo-router";
 import { Clock, Search, TrendingUp, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,27 +20,32 @@ import { confirm } from "#/components/confirm";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { useTheme } from "#/lib/theme";
+import { NAV_ICONS, TINT_CLASS } from "#/features/navigation/nav-icon";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import {
   type Asked,
+  type Near,
   useHistoryActions,
   useRecentSearches,
   useResults,
-  useSuggest,
   useTrending,
+  useTypeahead,
 } from "./data";
 import { HitRow } from "./hit-row";
+import { type InAppEntry, useInApp } from "./in-app";
 import { openHit } from "./open";
 
 /** What a search started with: a link's query and tab (not remembered), or nothing. */
 export interface SearchStart {
   query?: string;
   kind?: Kind;
+  /** Where the map looks, when it was opened from there. */
+  near?: Near;
 }
 
 /**
- * Search: recent searches and trends before typing, typeahead while typing,
- * and the results by kind once a query is asked for. What the server returns
+ * Search: recent searches and trends before typing; while typing, areas, settings and what the
+ * server finds, each in its own section, the same as on the web; and the results by kind once a query is asked for. What the server returns
  * is all there is: blocked people and content the viewer may not see never
  * reach the phone.
  */
@@ -91,7 +100,7 @@ export function SearchScreen({ start }: { start: SearchStart }) {
       {!text.trim() ? (
         <Idle onSearch={submit} />
       ) : typing ? (
-        <Typeahead text={text} onSearch={submit} />
+        <Typeahead text={text} near={start.near} onSearch={submit} />
       ) : (
         <Results
           asked={asked}
@@ -108,6 +117,7 @@ export function SearchScreen({ start }: { start: SearchStart }) {
 function Line({
   icon,
   label,
+  under,
   detail,
   onPress,
   onForget,
@@ -115,6 +125,8 @@ function Line({
 }: {
   icon: ReactNode;
   label: string;
+  /** What it belongs to or where it is, under the label. */
+  under?: string;
   detail?: string;
   onPress(): void;
   onForget?(): void;
@@ -127,12 +139,19 @@ function Line({
       testID={testID}
       accessibilityRole="button"
       onPress={onPress}
-      className="min-h-12 flex-row items-center gap-3 border-b border-line bg-surface px-4 py-2 active:bg-surface-2"
+      className="min-h-14 flex-row items-center gap-3 border-b border-line bg-surface px-4 py-1 active:bg-surface-2"
     >
       {icon}
-      <Text numberOfLines={1} className="flex-1 text-base font-bold text-ink">
-        {label}
-      </Text>
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={1} className="text-base font-bold text-ink">
+          {label}
+        </Text>
+        {under ? (
+          <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
+            {under}
+          </Text>
+        ) : null}
+      </View>
       {detail ? <Text className="text-xs font-bold text-ink-soft">{detail}</Text> : null}
       {onForget ? (
         <Pressable
@@ -158,20 +177,59 @@ function Heading({ title, children }: { title: string; children?: ReactNode }) {
   );
 }
 
+/** An area or a setting: its icon in its colour, its name and what it belongs to. */
+function InAppLine({ entry }: { entry: InAppEntry }) {
+  const { t } = useTranslation();
+  const Icon = NAV_ICONS[entry.icon];
+  const under = entry.within ?? entry.hint;
+  return (
+    <Line
+      testID={`search-app-${entry.id}`}
+      icon={
+        <View className={`size-9 items-center justify-center rounded-xl ${TINT_CLASS[entry.tint]}`}>
+          <Icon size={18} color={INK_ON_BRIGHT} />
+        </View>
+      }
+      label={t(entry.label)}
+      under={under && t(under)}
+      onPress={entry.open}
+    />
+  );
+}
+
 /** One of the suggestions in a list. */
 function SuggestionLine({
   item,
   onSearch,
   onForget,
 }: {
-  item: SearchSuggestion;
+  item: SearchSuggestion | AppSuggestion<InAppEntry>;
   onSearch(query: string): void;
   onForget(id: string): void;
 }) {
   const { t } = useTranslation("search");
   const { colors } = useTheme();
   if (item.type === "hit")
-    return <HitRow hit={item.hit} onPress={() => openHit(item.hit, onSearch)} />;
+    return <HitRow line hit={item.hit} onPress={() => openHit(item.hit, onSearch)} />;
+  if (item.type === "app") return <InAppLine entry={item.entry} />;
+  if (item.type === "place") {
+    const { place, address } = item.found;
+    return (
+      <Line
+        testID={`search-place-${place.id}`}
+        icon={
+          <View
+            className={`size-9 items-center justify-center rounded-xl ${labelMeta(place.label).tint}`}
+          >
+            <Text className="text-lg">{placeEmoji(place)}</Text>
+          </View>
+        }
+        label={place.name}
+        under={address || t("kinds.places")}
+        onPress={() => router.push(`/places/${place.id}`)}
+      />
+    );
+  }
   if (item.type === "search")
     return (
       <Line
@@ -214,8 +272,8 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
     recent: 10,
     trending: 10,
   });
-  const recents = list.filter((item) => item.group === "recent");
-  const trends = list.filter((item) => item.group === "trending");
+  const recents = list.recent.items;
+  const trends = list.trending.items;
   const confirmClear = () => {
     // The account is the one that tapped, even if another is signed in by the time it is confirmed.
     const clear = history.clear();
@@ -281,9 +339,23 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
   );
 }
 
-/** While typing: completions, people and things to jump to, and "search for this". */
-function Typeahead({ text, onSearch }: { text: string; onSearch(query: string): void }) {
-  const suggest = useSuggest(text);
+/** The height of a line while typing, and of the room a section keeps for one that is not there. */
+const LINE_HEIGHT = 56;
+
+/**
+ * While typing: areas and settings, people, places, communities, posts and "search for this", each
+ * in a section that keeps its room, so an answer that arrives moves nothing.
+ */
+function Typeahead({
+  text,
+  near,
+  onSearch,
+}: {
+  text: string;
+  near: Near | undefined;
+  onSearch(query: string): void;
+}) {
+  const { t } = useTranslation("search");
   const history = useHistoryActions();
   return (
     <ScrollView
@@ -291,12 +363,36 @@ function Typeahead({ text, onSearch }: { text: string; onSearch(query: string): 
       keyboardShouldPersistTaps="handled"
       contentContainerClassName="pb-12"
     >
-      {typedSuggestions(text, suggest.data).map((item) => (
-        <SuggestionLine key={item.id} item={item} onSearch={onSearch} onForget={history.forget} />
+      {useTypeahead(text, near).map(({ id, items, room = 0, pending }) => (
+        <View key={id} testID={`search-section-${id}`}>
+          <Heading title={t(`sections.${id}`)} />
+          <View style={{ height: room * LINE_HEIGHT }}>
+            {items.map((item) => (
+              <View key={item.id} style={{ height: LINE_HEIGHT }}>
+                <SuggestionLine item={item} onSearch={onSearch} onForget={history.forget} />
+              </View>
+            ))}
+            {items.length === 0 && !pending && (
+              <Text className="px-4 py-2 text-sm text-ink-soft">{t("sections.none")}</Text>
+            )}
+          </View>
+        </View>
       ))}
     </ScrollView>
   );
 }
+
+/** Areas and settings shown above the results. */
+const IN_APP_SIZE = 6;
+
+/** A row of the results: in the "all" tab they are in sections, with the app's own first. */
+type ResultRow =
+  | { type: "heading"; id: string; title: string; more?: Kind }
+  | { type: "app"; id: string; entry: InAppEntry }
+  | { type: "hit"; id: string; hit: search.SearchHit };
+
+const hitRows = (hits: readonly search.SearchHit[]): ResultRow[] =>
+  hits.map((hit) => ({ type: "hit", id: `${hit.kind}:${hit.id}`, hit }));
 
 type Tab = "all" | string;
 
@@ -323,6 +419,31 @@ function Results({
   );
   const tabs: Kind[] = kind !== undefined && !found.includes(kind) ? [kind, ...found] : found;
   const hits = results.data?.pages.flatMap((page) => page.hits) ?? [];
+  const inApp = useInApp(kind === undefined ? asked.query : "").slice(0, IN_APP_SIZE);
+  const inAppRows: ResultRow[] = inApp.length
+    ? [
+        { type: "heading", id: "app", title: t("sections.app") },
+        ...inApp.map((entry) => ({ type: "app" as const, id: entry.id, entry })),
+      ]
+    : [];
+  const rows: ResultRow[] =
+    kind !== undefined
+      ? hitRows(hits)
+      : [
+          ...inAppRows,
+          ...resultSections(
+            hits,
+            new Map(counts.map((count) => [count.kind, Number(count.count)])),
+          ).sections.flatMap((section): ResultRow[] => [
+            {
+              type: "heading",
+              id: kindSlug(section.kind),
+              title: t(`kinds.${kindSlug(section.kind)}`),
+              more: section.count > section.hits.length ? section.kind : undefined,
+            },
+            ...hitRows(section.hits),
+          ]),
+        ];
   return (
     <View className="flex-1">
       {tabs.length > 0 && (
@@ -343,9 +464,7 @@ function Results({
           />
         </View>
       )}
-      {results.isPending ? (
-        <Spinner />
-      ) : results.isLoadingError ? (
+      {results.isLoadingError && inAppRows.length === 0 ? (
         <View className="px-4">
           <LoadFailed
             error={results.error}
@@ -356,18 +475,56 @@ function Results({
       ) : (
         <FlashList
           testID="search-results"
-          data={hits}
-          keyExtractor={(hit) => `${hit.kind}:${hit.id}`}
+          data={rows}
+          keyExtractor={(row) => row.id}
+          getItemType={(row) => row.type}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => <HitRow hit={item} onPress={() => openHit(item, onSearch)} />}
-          onEndReached={() => loadMore(results)}
-          ListFooterComponent={<LoadMore query={results} />}
+          renderItem={({ item: row }) =>
+            row.type === "hit" ? (
+              <HitRow hit={row.hit} onPress={() => openHit(row.hit, onSearch)} />
+            ) : row.type === "app" ? (
+              <InAppLine entry={row.entry} />
+            ) : (
+              <Heading title={row.title}>
+                {row.more !== undefined && (
+                  <Pressable
+                    testID={`search-more-${row.id}`}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    onPress={() => onKind(row.more)}
+                  >
+                    <Text className="text-xs font-black text-brand-strong">
+                      {t("results.seeAll")}
+                    </Text>
+                  </Pressable>
+                )}
+              </Heading>
+            )
+          }
+          onEndReached={() => {
+            if (kind !== undefined) loadMore(results);
+          }}
+          ListFooterComponent={
+            results.isPending ? (
+              <Spinner />
+            ) : results.isLoadingError ? (
+              <LoadFailed
+                error={results.error}
+                namespace="search"
+                retry={() => void results.refetch()}
+              />
+            ) : kind !== undefined ? (
+              <LoadMore query={results} />
+            ) : null
+          }
           ListEmptyComponent={
-            <EmptyState
-              emoji="🔍"
-              title={t("empty.title", { query: asked.query })}
-              body={`${t("empty.tipSpelling")}\n${t("empty.tipFewer")}`}
-            />
+            results.isPending ? null : (
+              <EmptyState
+                emoji="🔍"
+                title={t("empty.title", { query: asked.query })}
+                body={`${t("empty.tipSpelling")}\n${t("empty.tipFewer")}`}
+              />
+            )
           }
         />
       )}

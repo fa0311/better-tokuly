@@ -15,8 +15,6 @@ export default {
     takeBack: "Take back",
   },
   reactionSettings: {
-    rowTitle: "Reactions",
-    rowHint: "The emoji people can put on your posts",
     title: "Reaction settings",
     lead: "Choose which emoji people can react with on your posts, videos and notes. Reactions already given stay.",
     custom: "Allow custom emoji",

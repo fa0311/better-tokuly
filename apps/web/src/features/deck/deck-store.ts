@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { useMe, useSessionStore } from "#/stores/session";
 import { type DeckLayout, EMPTY_LAYOUT, parseLayout } from "./layout";
+import { useWideEnough, WIDE_ENOUGH } from "./wide";
 
 /**
  * The deck layout of each account, as this browser has it, under
@@ -131,24 +132,6 @@ export function storedDeck(userId: string): DeckLayout | undefined {
 export function forgetDecks(): void {
   layouts.clear();
   notify();
-}
-
-/** The deck needs this much room: on narrower screens (phones) the app stays as it is. */
-export const WIDE_ENOUGH = "(min-width: 1024px)";
-
-function subscribeToWidth(notify: () => void): () => void {
-  const media = window.matchMedia(WIDE_ENOUGH);
-  media.addEventListener("change", notify);
-  return () => media.removeEventListener("change", notify);
-}
-
-/** Whether the screen is wide enough for the deck right now. */
-export function useWideEnough(): boolean {
-  return useSyncExternalStore(
-    subscribeToWidth,
-    () => window.matchMedia(WIDE_ENOUGH).matches,
-    () => false,
-  );
 }
 
 /** Whether the deck is on for the signed-in account and the screen has room for it: outside React. */

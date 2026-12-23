@@ -1,7 +1,8 @@
 import { Columns3 } from "lucide-react";
 import type { PaletteCommand } from "#/seams/commands";
 import { DECK_COLUMN_KINDS } from "#/seams/deck";
-import { deckOffered, WIDE_ENOUGH } from "./deck-store";
+import { deckOffered } from "./deck-store";
+import { WIDE_ENOUGH } from "./wide";
 
 const KEYWORDS = ["deck", "デッキ", "column", "カラム", "列"];
 

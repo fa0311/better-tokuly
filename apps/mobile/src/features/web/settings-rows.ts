@@ -1,6 +1,4 @@
 import { router } from "expo-router";
-import { Code, ExternalLink, Sparkles } from "lucide-react-native";
-import i18n from "#/lib/i18n";
 import type { SettingsRow } from "#/seams/settings";
 import { webScreenHref } from "./handoff";
 
@@ -12,29 +10,19 @@ const onWeb = (path: string) => () => router.push(webScreenHref(path) as never);
  */
 export default [
   {
-    id: "features",
-    group: "features",
-    order: 10,
-    icon: Sparkles,
-    label: () => i18n.t("common:settingsGroups.features.title"),
-    hint: () => i18n.t("common:settingsGroups.features.hint"),
-    onPress: onWeb("/settings/group/features"),
+    id: "school",
+    onPress: onWeb("/school/settings"),
   },
   {
-    id: "developers",
-    group: "about",
-    order: 25,
-    icon: Code,
-    label: () => i18n.t("common:nav.developers"),
+    id: "dev-authorized",
+    onPress: onWeb("/developers/authorized"),
+  },
+  {
+    id: "dev",
     onPress: onWeb("/developers"),
   },
   {
     id: "web",
-    group: "about",
-    order: 20,
-    icon: ExternalLink,
-    label: () => i18n.t("mobile:settings.web"),
-    hint: () => i18n.t("mobile:settings.webHint"),
     onPress: onWeb("/settings"),
   },
 ] satisfies SettingsRow[];

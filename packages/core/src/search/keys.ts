@@ -17,6 +17,8 @@ export const searchKeys = {
   /** Every typeahead answer. */
   suggestions: ["search", "suggest"] as const,
   suggest: (text: string, kind: search.SearchKind) => ["search", "suggest", text, kind] as const,
+  /** The places a text names around a point (the map's search), by the point to about a kilometre. */
+  nearby: (text: string, lat: number, lng: number) => ["search", "nearby", text, lat, lng] as const,
   trending: ["search", "trending"] as const,
   recent: ["search", "recent"] as const,
   admin: {

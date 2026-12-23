@@ -110,13 +110,16 @@ const OPENED_FROM: Record<string, string> = {
   "/wallet/purchases": "/wallet",
 };
 
+/** Settings that open a document anyone can read, signed in or not: no route of the signed-in layout. */
+const DOCUMENTS = new Set(["/terms", "/privacy", "/rules"]);
+
 const DECLARED = new Set<string>([
   ...PRIMARY_ITEMS.map((item) => item.path),
   NOTIFICATIONS.path,
   ...HUB_ENTRIES.map((entry) => entry.path),
   ...Object.values(SUB_PAGES).flatMap((pages) => (pages ?? []).map((page) => page.path)),
   ...Object.values(HEADER_MENUS).flatMap((pages) => (pages ?? []).map((page) => page.path)),
-  ...SETTINGS_SECTIONS.map((section) => String(section.to)),
+  ...SETTINGS_SECTIONS.map((section) => String(section.to)).filter((path) => !DOCUMENTS.has(path)),
   "/settings",
   // The rail's own items on wide screens: the search page of the quick search, and the deck.
   "/search",

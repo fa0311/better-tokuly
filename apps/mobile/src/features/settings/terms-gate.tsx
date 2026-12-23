@@ -56,7 +56,7 @@ function TermsPrompt() {
               className="min-h-11 justify-center"
             >
               <Text className="text-base font-bold text-ink underline">
-                {t(`mobile:settings.${key}`)}
+                {t(`settings:sections.${key}.title`)}
               </Text>
             </Pressable>
           ))}
