@@ -1,0 +1,111 @@
+import type { common } from "@tokuly/api";
+import { Clock3 } from "lucide-react-native";
+import { useTranslation } from "react-i18next";
+import { ActivityIndicator, Text, View } from "react-native";
+import { useTheme } from "#/lib/theme";
+import { useOwnPicture, useTakesLong } from "#/lib/withheld";
+import { UserFace, type UserFaceProps } from "./identity";
+
+/** How far an upload is: its bytes, its processing, and the check before others may see it. */
+export type UploadStage = "uploading" | "processing" | "checking";
+
+/**
+ * Stands in the box of the viewer's own picture while the server withholds it
+ * (`useOwnPicture`). It says the same whatever the reason. `wide` where the
+ * box has room for a line more (from about 240 points).
+ */
+export function BeingChecked({
+  wide = false,
+  onDark = false,
+}: {
+  wide?: boolean;
+  /** In the full-screen viewer: no box of its own on the black. */
+  onDark?: boolean;
+}) {
+  const { t } = useTranslation("media");
+  const { colors } = useTheme();
+  const ink = onDark ? "text-white" : "text-ink-soft";
+  return (
+    <View
+      testID="being-checked"
+      pointerEvents="none"
+      accessible
+      accessibilityLabel={`${t("check.short")} ${t("check.hidden")}`}
+      className={`absolute inset-0 items-center justify-center gap-1 overflow-hidden p-1 ${onDark ? "" : "bg-surface-3"}`}
+    >
+      <Clock3 size={wide ? 24 : 16} color={onDark ? "#ffffff" : colors["ink-soft"]} />
+      <Text className={`text-center font-black ${wide ? "text-sm" : "text-xs"} ${ink}`}>
+        {t("check.short")}
+      </Text>
+      {wide && (
+        <Text className={`max-w-64 text-center text-xs font-bold ${ink}`}>{t("check.hidden")}</Text>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Lies over the preview of a picked picture or video until it can be used:
+ * how much is up, then that it is processed, then that it is being checked,
+ * and after a while that this takes longer than usual.
+ */
+export function UploadVeil({
+  stage,
+  progress = 0,
+}: {
+  stage: UploadStage;
+  /** 0..1 while the bytes go up. */
+  progress?: number;
+}) {
+  const { t } = useTranslation("media");
+  const long = useTakesLong(stage === "checking");
+  const words =
+    stage === "uploading"
+      ? `${Math.round(progress * 100)}%`
+      : stage === "processing"
+        ? t("check.processing")
+        : t(long ? "check.long" : "check.short");
+  return (
+    <View
+      testID={`upload-veil-${stage}`}
+      accessible
+      accessibilityLiveRegion={stage === "uploading" ? "none" : "polite"}
+      accessibilityLabel={stage === "uploading" ? t("check.uploading", { percent: words }) : words}
+      className="absolute inset-0 items-center justify-center gap-1 bg-black/55 px-1"
+    >
+      <ActivityIndicator color="#ffffff" />
+      <Text
+        className={`text-center font-black text-white ${long ? "text-[10px] leading-3" : "text-xs"}`}
+      >
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The viewer's own face where its picture is looked at closely (their profile, its settings): it
+ * says that the picture is being checked instead of falling back to the initial.
+ */
+export function OwnFace({
+  user,
+  mine = true,
+  over,
+  ...props
+}: Omit<UserFaceProps, "user" | "onPictureError"> & {
+  user: common.UserSummary | undefined;
+  /** False on somebody else's profile: only a face. */
+  mine?: boolean;
+}) {
+  const { withheld, onError } = useOwnPicture(user?.avatar, mine);
+  return (
+    <UserFace
+      // Shown again, its picture is read again.
+      key={String(withheld)}
+      {...props}
+      user={user}
+      onPictureError={onError}
+      over={over ?? (withheld && <BeingChecked />)}
+    />
+  );
+}

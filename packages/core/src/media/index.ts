@@ -20,6 +20,7 @@ export {
   type Bytes,
   type PutBytes,
   processed,
+  shownUpload,
   type UploadOptions,
   type UploadRequest,
   uploadBytes,

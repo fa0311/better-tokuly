@@ -48,3 +48,9 @@ it("shows the one that is stuck first, and asks what to do about it", async () =
   await fireEvent.press(screen.getAllByTestId("post-discard")[1]!);
   expect(discardPost).toHaveBeenCalledWith("b");
 });
+
+it("says that a story is being checked before others may see it", async () => {
+  await render(<PostsPill kind="story" />);
+  await have(post("a", { kind: "story", progress: 1, checking: true }));
+  expect(screen.getByText("確認中")).toBeOnTheScreen();
+});

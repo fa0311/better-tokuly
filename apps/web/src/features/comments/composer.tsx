@@ -124,9 +124,18 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   });
   const suggested = mention && mentionQuery ? (suggestions.data ?? []) : [];
 
-  // The preview is a blob URL of this page: release it when the draft goes away.
+  // When the draft goes away its upload is called off, and its preview, a blob URL of this page, released.
   const previewUrl = image?.previewUrl;
-  useEffect(() => () => void (previewUrl && URL.revokeObjectURL(previewUrl)), [previewUrl]);
+  const uploads = useRef(new Map<string, AbortController>());
+  useEffect(() => {
+    const running = uploads.current;
+    return () => {
+      if (!previewUrl) return;
+      URL.revokeObjectURL(previewUrl);
+      running.get(previewUrl)?.abort();
+      running.delete(previewUrl);
+    };
+  }, [previewUrl]);
 
   const post = useMutation({
     mutationFn: () =>
@@ -168,11 +177,15 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
 
   const attachImage = async (file: File) => {
     const draft: ImageDraft = { previewUrl: URL.createObjectURL(file), progress: 0 };
+    const controller = new AbortController();
+    const { signal } = controller;
+    uploads.current.set(draft.previewUrl, controller);
     setStamp(null);
     setImage(draft);
     try {
       const asset = await uploadAndProcess(file, {
         purpose: media.AssetPurpose.COMMENT_IMAGE,
+        signal,
         onProgress: (progress) =>
           setImage((current) =>
             current?.previewUrl === draft.previewUrl ? { ...current, progress } : current,
@@ -190,6 +203,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
           : current,
       );
     } catch (error) {
+      if (signal.aborted) return;
       setImage((current) => (current?.previewUrl === draft.previewUrl ? null : current));
       toast.error(errorMessage(error, { namespace: "comments" }));
     }

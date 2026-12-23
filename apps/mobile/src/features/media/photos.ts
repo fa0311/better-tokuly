@@ -7,6 +7,7 @@ import type { Account } from "#/features/session/account";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useAddMedia } from "./add-media";
 import { useRecordingLimit } from "./limits";
+import { assetState, sentState, UPLOAD_START, type UploadState } from "./upload-stage";
 
 export interface PendingPhoto {
   key: string;
@@ -15,7 +16,8 @@ export interface PendingPhoto {
   uri: string;
   /** Set once the upload is processed (or for a draft's photo, from the start). */
   assetId?: string;
-  progress: number;
+  /** How far the upload is, until `assetId` is set. */
+  upload: UploadState;
   error?: unknown;
 }
 
@@ -78,11 +80,12 @@ export function usePhotoUploads(
         {
           until: "ready",
           save: () => {},
-          onProgress: (progress) => patch(key, { progress }),
+          onProgress: (sent) => patch(key, { upload: sentState(sent) }),
+          onUpdate: (update) => patch(key, { upload: assetState(update) }),
           signal: abort.signal,
         },
       );
-      patch(key, { assetId: asset.id, progress: 1 });
+      patch(key, { assetId: asset.id });
     } catch (error) {
       if (!abort.signal.aborted) patch(key, { error });
     } finally {
@@ -110,7 +113,7 @@ export function usePhotoUploads(
         key,
         kind: picked.kind,
         uri: picked.uri,
-        progress: 0,
+        upload: UPLOAD_START,
       })),
     ]);
     for (const { picked, key } of added) void upload(account, key, picked);

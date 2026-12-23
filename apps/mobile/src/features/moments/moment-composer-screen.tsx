@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ConnectError, media, moments } from "@tokuly/api";
+import { beingChecked } from "@tokuly/core/media";
 import {
   CAPTION_MAX,
   cleanCaption,
@@ -107,7 +108,7 @@ export function MomentComposerScreen() {
 }
 
 function MomentComposer() {
-  const { t, i18n } = useTranslation("moments");
+  const { t, i18n } = useTranslation(["moments", "media"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const accountAtCapture = currentAccount();
@@ -123,6 +124,7 @@ function MomentComposer() {
   const [savingCapture, setSavingCapture] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [checking, setChecking] = useState(false);
   const [posted, setPosted] = useState(false);
   const [now, setNow] = useState(Date.now());
   const controller = useRef<AbortController | null>(null);
@@ -232,6 +234,7 @@ function MomentComposer() {
           [side]: current[side] ? { ...current[side]!, upload: uploadState } : undefined,
         })),
       onProgress: (fraction) => setProgress((side === "back" ? 0 : 0.5) + fraction * 0.5),
+      onUpdate: (update) => setChecking(beingChecked(update)),
     });
     ensureActive(account);
     setPhotos((current) => ({
@@ -335,6 +338,7 @@ function MomentComposer() {
     } finally {
       controller.current = null;
       posting.current = false;
+      setChecking(false);
       setBusy(false);
     }
   };
@@ -498,7 +502,9 @@ function MomentComposer() {
                 style={{ width: `${Math.round(progress * 100)}%` }}
               />
             </View>
-            <Text className="text-center text-xs text-ink-soft">{t("camera.posting")}</Text>
+            <Text className="text-center text-xs text-ink-soft">
+              {t(checking ? "media:check.short" : "camera.posting")}
+            </Text>
           </View>
         )}
         <Button

@@ -16,12 +16,13 @@ import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, Image as TextImage, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { UploadVeil } from "#/components/being-checked";
 import { ChipsField } from "#/components/chips-field";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { Spinner } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
+import { useUploadState } from "#/features/media/upload-stage";
 import { type Account, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -178,14 +179,14 @@ function PictureField({
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const [progress, setProgress] = useState(0);
+  const upload = useUploadState();
   const [error, setError] = useState<string>();
   const size = Math.round(maxBytes / 1024);
 
   const choose = async (picked: LocalMedia, account: Account) => {
     const before = { pictureUrl: draft.pictureUrl, assetId: draft.assetId };
     setError(undefined);
-    setProgress(0);
+    const report = upload.begin();
     onChange({ pictureUrl: picked.uri, assetId: undefined, uploading: true });
     try {
       const file = await emojiPicture(picked, maxBytes);
@@ -196,7 +197,7 @@ function PictureField({
       }
       const asset = await uploadAndProcess(file, {
         purpose: media.AssetPurpose.CUSTOM_EMOJI,
-        onProgress: setProgress,
+        ...report,
         api: account.api,
       });
       onChange({ pictureUrl: file.uri, assetId: asset.id, uploading: false });
@@ -235,21 +236,10 @@ function PictureField({
           ) : (
             <ImagePlus size={28} color={colors["ink-soft"]} />
           )}
-          {draft.uploading && (
-            <View className="absolute inset-0 items-center justify-center bg-black/45">
-              <Spinner />
-            </View>
-          )}
+          {draft.uploading && <UploadVeil {...upload.state} />}
         </Pressable>
         <View className="min-w-0 flex-1 gap-1">
           <Text className="text-sm text-ink-soft">{t("form.pictureHint", { size })}</Text>
-          {draft.uploading && (
-            <Text accessibilityLiveRegion="polite" className="text-sm font-bold text-brand">
-              {t(progress < 1 ? "form.uploadingPercent" : "form.processing", {
-                percent: Math.round(progress * 100),
-              })}
-            </Text>
-          )}
         </View>
       </View>
       {adder.node}

@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { create, type MessageInitShape, media } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { AssetFailedError } from "../errors";
-import { processed, uploadBytes, waitForAsset } from "./upload";
+import { processed, shownUpload, uploadBytes, waitForAsset } from "./upload";
 
 /** Bytes as a string stands for them: its length is the size. */
 class Text {
@@ -139,6 +139,29 @@ describe("processing", () => {
     });
   });
 
+  it("goes on when its screen is left, unless the upload is withheld", async () => {
+    const { PROCESSING, READY } = media.AssetStatus;
+    const { WAITING, WITHHELD, UNSPECIFIED } = media.AssetCheck;
+    const told = (check: media.AssetCheck) => () => ({
+      async *watchAsset(_: unknown, { signal }: { signal: AbortSignal }) {
+        yield { asset: { id: "a1", status: PROCESSING, check } };
+        if (check === WITHHELD)
+          await new Promise((_resolve, reject) =>
+            signal.addEventListener("abort", () => reject(new Error("closed"))),
+          );
+        yield { asset: { id: "a1", status: READY, check: UNSPECIFIED } };
+      },
+    });
+    const wait = (check: media.AssetCheck) => {
+      const upload = shownUpload((asset) => {
+        if (asset.check === check) setTimeout(upload.leave);
+      });
+      return waitForAsset(told(check) as never, "a1", upload.onUpdate, upload.signal);
+    };
+    await expect(wait(WAITING)).resolves.toMatchObject({ status: READY });
+    await expect(wait(WITHHELD)).rejects.toMatchObject({ reason: "ASSET_BEING_CHECKED" });
+  });
+
   it("stops at once when it is called off between two connections", async () => {
     vi.useFakeTimers();
     const client = { async *watchAsset() {} };
@@ -172,6 +195,16 @@ describe("processing", () => {
     await expect(waitForAsset(() => client as never, "a1")).rejects.toMatchObject({
       code: Code.NotFound,
     });
+  });
+
+  it("stops at once when its caller does", async () => {
+    let asked = 0;
+    const client = () => {
+      asked++;
+      throw new Error("the account changed");
+    };
+    await expect(waitForAsset(client, "a1")).rejects.toThrow("the account changed");
+    expect(asked).toBe(1);
   });
 
   it("says why the server refused the asset", async () => {

@@ -3,6 +3,7 @@ import { X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { UploadVeil } from "#/components/being-checked";
 import { errorMessage } from "#/lib/errors";
 import type { PendingPhoto } from "./photos";
 import { VideoStill } from "./video-still";
@@ -39,15 +40,7 @@ export function PhotoStrip({
                 style={{ width: "100%", height: "100%" }}
               />
             )}
-            {!photo.assetId && !photo.error && (
-              <View className="absolute inset-0 items-center justify-center bg-black/40">
-                <Text className="font-black text-white">
-                  {photo.progress < 1
-                    ? `${Math.round(photo.progress * 100)}%`
-                    : t("uploads.processing")}
-                </Text>
-              </View>
-            )}
+            {!photo.assetId && !photo.error && <UploadVeil {...photo.upload} />}
             {photo.error !== undefined && (
               <View className="absolute inset-0 items-center justify-center bg-danger/70 px-1">
                 <Text className="text-center text-xs font-black text-white" numberOfLines={3}>

@@ -7,15 +7,16 @@ import { router } from "expo-router";
 import { NotebookPen } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
+import { BeingChecked, OwnFace, UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { UserFace } from "#/components/identity";
 import { Page, Row, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
+import { useUploadState } from "#/features/media/upload-stage";
 import {
   type Account,
   AccountChanged,
@@ -30,6 +31,7 @@ import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
+import { useOwnPicture } from "#/lib/withheld";
 import { AVATAR_FRAME, BANNER_FRAME, fitToFrame } from "./profile-image";
 
 const MAX_NAME = 40;
@@ -80,8 +82,8 @@ type Slot = "avatar" | "banner";
 /** The avatar and banner with change / remove: the profile settings and the first run. */
 export function ProfileImages({ me }: { me: identity.Me }) {
   const { t } = useTranslation(["settings", "mobile", "common"]);
-  const { colors } = useTheme();
   const query = useQueryClient();
+  const upload = useUploadState();
   const change = useMutation({
     mutationFn: async ({
       slot,
@@ -96,13 +98,16 @@ export function ProfileImages({ me }: { me: identity.Me }) {
       account: Account;
     }) => {
       let assetId = "";
-      if (!remove) {
+      if (remove) upload.process();
+      else {
+        const report = upload.begin();
         if (!image) return null;
         const file = await fitToFrame(image, slot === "avatar" ? AVATAR_FRAME : BANNER_FRAME);
         ensureActive(account);
         const asset = await uploadAndProcess(file, {
           purpose: slot === "avatar" ? media.AssetPurpose.AVATAR : media.AssetPurpose.BANNER,
           api: account.api,
+          ...report,
         });
         assetId = asset.id;
       }
@@ -144,25 +149,34 @@ export function ProfileImages({ me }: { me: identity.Me }) {
       },
     });
   const banner = me.banner?.url;
+  const bannerPicture = useOwnPicture(me.banner, true);
+  const uploading = change.isPending ? change.variables.slot : undefined;
   return (
     <View className="overflow-hidden rounded-card bg-surface">
       <View className="aspect-[3/1] bg-brand-soft">
-        {banner && (
+        {banner && !bannerPicture.withheld && (
           <Image
             testID="banner-preview"
             source={{ uri: absolute(banner) }}
+            onError={bannerPicture.onError}
             contentFit="cover"
             style={{ width: "100%", height: "100%" }}
           />
         )}
-        {change.isPending && (
-          <View className="absolute inset-0 items-center justify-center bg-black/30">
-            <ActivityIndicator color={colors.surface} />
-          </View>
+        {uploading === "banner" ? (
+          <UploadVeil {...upload.state} />
+        ) : (
+          bannerPicture.withheld && <BeingChecked wide />
         )}
       </View>
       <View className="-mt-8 px-4">
-        <UserFace link={false} user={me.user} size="xl" outlined />
+        <OwnFace
+          link={false}
+          user={me.user}
+          size="xl"
+          outlined
+          over={uploading === "avatar" ? <UploadVeil {...upload.state} /> : undefined}
+        />
       </View>
       <View className="flex-row flex-wrap gap-2 p-4">
         <Button

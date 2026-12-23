@@ -50,6 +50,7 @@ import { EmojiPicker } from "#/features/emoji/picker";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
+import { sentState } from "#/features/media/upload-stage";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -181,7 +182,7 @@ const photosOfDraft = (draft: notes.Draft | undefined): PendingPhoto[] =>
     kind: attachment.kind === media.AssetKind.VIDEO ? "video" : "image",
     uri: pictureUrl(attachment.image, 120) ?? attachment.url,
     assetId: attachment.assetId,
-    progress: 1,
+    upload: sentState(1),
   }));
 
 /**

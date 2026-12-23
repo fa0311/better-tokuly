@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { AssetFailedError } from "@tokuly/core/errors";
+import { beingChecked } from "@tokuly/core/media";
 import { MAX_SECONDS, patchShortEverywhere, shortKeys, visibilityKey } from "@tokuly/core/shorts";
 import { router } from "expo-router";
 import {
@@ -22,6 +23,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { SteadyText } from "#/components/steady-text";
 import { toast } from "#/components/toast";
 import { PostsPill } from "#/features/media/posts-pill";
 import { asAccount } from "#/features/session/as-account";
@@ -30,6 +32,7 @@ import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { useWatchedAsset } from "#/lib/withheld";
 import { ShortCover } from "./cover";
 import { useMyShorts } from "./data";
 import { useDeleteShort } from "./delete-short";
@@ -219,9 +222,13 @@ function ShortRow({
   onPress(): void;
   onMenu(): void;
 }) {
-  const { t, i18n } = useTranslation("shorts");
+  const { t, i18n } = useTranslation(["shorts", "media"]);
   const { colors } = useTheme();
   const status = STATUS[short.status] ?? PROCESSING;
+  const processing = status === PROCESSING;
+  const checking = beingChecked(
+    useWatchedAsset(processing ? short.studio?.assetId || undefined : undefined),
+  );
   const counts = [
     { key: "views", Icon: Eye, value: short.viewCount },
     { key: "likes", Icon: Heart, value: short.likeCount },
@@ -244,12 +251,16 @@ function ShortRow({
             {short.caption || t("studio.noCaption")}
           </Text>
           <View className="flex-row flex-wrap items-center gap-1.5">
-            <Text
-              className={`overflow-hidden rounded-full px-2 py-0.5 text-xs font-black ${status.box}`}
-              style={{ color: status.ink }}
-            >
-              {t(`status.${status.key}`)}
-            </Text>
+            <View className={`rounded-full px-2 py-0.5 ${status.box}`}>
+              <SteadyText
+                single
+                others={processing ? [t("status.processing"), t("media:check.short")] : []}
+                className="text-xs font-black"
+                style={{ color: status.ink }}
+              >
+                {t(processing && checking ? "media:check.short" : `status.${status.key}`)}
+              </SteadyText>
+            </View>
             <Text className="overflow-hidden rounded-full bg-surface-2 px-2 py-0.5 text-xs font-black text-ink-soft">
               {t(`visibility.${visibilityKey(short.visibility)}.label`)}
             </Text>

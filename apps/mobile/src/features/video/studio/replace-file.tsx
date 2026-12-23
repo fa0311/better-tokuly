@@ -1,8 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { media, toMillis, video } from "@tokuly/api";
-import { waitForAsset } from "@tokuly/core/media";
+import { beingChecked } from "@tokuly/core/media";
 import { Camera, Film, RefreshCw } from "lucide-react-native";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -12,10 +11,11 @@ import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { submitPost, usePosts } from "#/features/media/posts";
 import { asAccount } from "#/features/session/as-account";
-import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { useWatchedAsset } from "#/lib/withheld";
 import { videoClient } from "../data";
+import { ProcessingProgress } from "./processing-progress";
 
 const { ProcessingState } = video;
 
@@ -179,31 +179,16 @@ function ReplacementProgress({
   onCancel(): void;
 }) {
   const { t } = useTranslation("video");
-  const [progress, setProgress] = useState(0);
-  useEffect(() => {
-    const abort = new AbortController();
-    const client = api();
-    // The switch itself is pushed to the owner (`video_updated`); this only shows how far it is.
-    waitForAsset(
-      () => client.service(media.MediaService),
-      assetId,
-      (asset) => setProgress(asset.progress),
-      abort.signal,
-    ).catch(() => {});
-    return () => abort.abort();
-  }, [assetId]);
+  // The switch itself is pushed to the owner (`video_updated`); this only shows how far it is.
+  const asset = useWatchedAsset(assetId);
   return (
     <View testID="replace-processing" className="gap-1">
-      <Text className="font-black text-ink">⏳ {t("studio.replace.processing")}</Text>
-      <Text className="text-sm text-ink-soft">{t("studio.replace.processingLead")}</Text>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityLabel={t("studio.replace.processing")}
-        accessibilityValue={{ min: 0, max: 100, now: progress }}
-        className="mt-2 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-      >
-        <View className="h-full bg-lime" style={{ width: `${Math.max(4, progress)}%` }} />
-      </View>
+      <ProcessingProgress
+        title={`⏳ ${t("studio.replace.processing")}`}
+        lead={t("studio.replace.processingLead")}
+        progress={asset?.progress ?? 0}
+        checking={beingChecked(asset)}
+      />
       <View className="mt-2 flex-row">
         <Button
           testID="replace-cancel"

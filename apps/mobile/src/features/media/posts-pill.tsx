@@ -4,6 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import { Sheet } from "#/components/sheet";
 import { useSessionStore } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
+import { useTakesLong } from "#/lib/withheld";
 import { discardPost, type Post, retryPost, usePostsOf } from "./posts";
 
 const LABEL = {
@@ -16,16 +17,18 @@ const LABEL = {
 /** Stopped with a reason the person has to answer (try again, or give it up). */
 const isStuck = (post: Post) => post.status === "failed" || post.status === "interrupted";
 
-function useLine(): (post: Post) => string {
-  const { t } = useTranslation("mobile");
-  return (post) =>
+function useLine(): (post: Post, long?: "long" | "leave") => string {
+  const { t } = useTranslation(["mobile", "media"]);
+  return (post, long) =>
     isStuck(post)
       ? (post.error ?? t("posts.interrupted"))
       : post.status === "paused"
         ? t("posts.paused")
-        : post.status === "uploading"
-          ? t("posts.uploading", { percent: Math.round(post.progress * 100) })
-          : t("posts.posting");
+        : post.status === "uploading" && post.checking
+          ? t(long ? `media:check.${long}` : "media:check.short")
+          : post.status === "uploading"
+            ? t("posts.uploading", { percent: Math.round(post.progress * 100) })
+            : t("posts.posting");
 }
 
 function Progress({ post }: { post: Post }) {
@@ -42,7 +45,8 @@ function Progress({ post }: { post: Post }) {
 /** One post in the sheet: all of its line, and what can be done about it. */
 function Row({ post }: { post: Post }) {
   const { t } = useTranslation("mobile");
-  const line = useLine()(post);
+  const long = useTakesLong(post.checking === true);
+  const line = useLine()(post, long ? "leave" : undefined);
   const stuck = isStuck(post);
   return (
     <View testID={`post-${post.status}`} className="gap-2 px-4 py-3">
@@ -106,6 +110,8 @@ export function PostsPill({
   // The one that needs an answer comes first.
   const shown = posts.find(isStuck) ?? posts[0];
   const more = posts.length - 1;
+  const long = useTakesLong(shown?.checking === true);
+  const line = shown && lineOf(shown, long ? "long" : undefined);
   return (
     <>
       {shown && (
@@ -117,7 +123,7 @@ export function PostsPill({
           <Pressable
             testID={`posts-pill-${isStuck(shown) ? "stuck" : "going"}`}
             accessibilityRole="button"
-            accessibilityLabel={`${t(LABEL[shown.kind])} ${lineOf(shown)}`}
+            accessibilityLabel={`${t(LABEL[shown.kind])} ${line}`}
             onPress={() => setOpen(true)}
             className="w-full max-w-sm gap-1.5 rounded-card border-2 bg-surface px-4 py-2.5"
             style={{ borderColor: isStuck(shown) ? colors.danger : colors.ink, elevation: 4 }}
@@ -128,7 +134,7 @@ export function PostsPill({
                 numberOfLines={1}
                 className={`flex-1 text-sm ${isStuck(shown) ? "font-bold text-danger" : "text-ink-soft"}`}
               >
-                {lineOf(shown)}
+                {line}
               </Text>
               {more > 0 && <Text className="text-sm font-black text-ink-soft">+{more}</Text>}
             </View>

@@ -18,6 +18,10 @@ export interface UploadOptions {
   purpose: media.AssetPurpose;
   /** 0..1 as bytes reach the object store. */
   onProgress?(fraction: number): void;
+  /** How the asset is while it is processed and checked (`uploadAndProcess`). */
+  onUpdate?(asset: media.Asset): void;
+  /** Ends the wait for its processing (`uploadAndProcess`). */
+  signal?: AbortSignal;
   /** The account the upload belongs to (`Account.api`); the active one when left out. */
   api?: Api;
 }
@@ -77,5 +81,10 @@ export async function uploadAndProcess(
   file: LocalFile,
   options: UploadOptions,
 ): Promise<media.Asset> {
-  return uploads.processed(mediaClient(options), await uploadFile(file, options));
+  return uploads.processed(
+    mediaClient(options),
+    await uploadFile(file, options),
+    options.signal,
+    options.onUpdate,
+  );
 }

@@ -4,10 +4,11 @@ import { ImagePlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
-import { Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
+import { useUploadState } from "#/features/media/upload-stage";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -29,6 +30,7 @@ export function StreamThumbnail({
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
+  const upload = useUploadState();
   const working = (now: boolean) => {
     setBusy(now);
     onBusy(now);
@@ -38,12 +40,13 @@ export function StreamThumbnail({
     onAdd: ([image]) => {
       if (!image) return;
       void (async () => {
+        const report = upload.begin();
         working(true);
         try {
           const asset = await asAccount(({ api }) =>
             uploadAndProcess(
               { uri: image.uri, name: image.name, type: image.contentType },
-              { purpose: media.AssetPurpose.THUMBNAIL, api },
+              { purpose: media.AssetPurpose.THUMBNAIL, api, ...report },
             ),
           );
           if (asset) onChange(asset.id, image.uri);
@@ -69,11 +72,7 @@ export function StreamThumbnail({
         ) : (
           <ImagePlus size={28} color={colors["ink-faint"]} />
         )}
-        {busy && (
-          <View className="absolute inset-0 items-center justify-center bg-black/45">
-            <Spinner />
-          </View>
-        )}
+        {busy && <UploadVeil {...upload.state} />}
       </View>
       <View className="flex-row flex-wrap gap-2">
         <Button

@@ -157,11 +157,13 @@ polish.
 - **A button that changes its words names all of them** in `labels` (both apps' `Button`): it is as wide as the
   widest from the start. An icon that comes with one of them is its `trailing`.
 - **A text that changes in place** (processing, then being checked) is a `<SteadyText others={…}>`
-  (`#/components/ui/steady-text`) on the web: it has the room of the longest it may become.
+  (`#/components/ui/steady-text` on the web, `#/components/steady-text` in the app): it has the room of the longest
+  it may become.
 - **The owner of an upload reads that it is being checked**, never an error or an endless spinner, and the same
-  words whether it waits or is withheld ([media](../domains/media.md#screening)). On the web `UploadVeil` lies
-  over a picked picture until it can be used, and `BeingChecked` stands in for the owner's own picture that
-  `useOwnPicture` found withheld (`#/components/being-checked`, `#/lib/withheld`).
+  words whether it waits or is withheld ([media](../domains/media.md#screening)). On both clients `UploadVeil`
+  lies over a picked picture until it can be used, and `BeingChecked` stands in for the owner's own picture that
+  `useOwnPicture` found withheld (`#/components/being-checked`, `#/lib/withheld`). In the app a post on its way
+  says so in its pill (`PostsPill`).
 - **Nothing starts by itself under the person's hands.** While someone writes a comment or has a sheet, a menu or
   a dialog open, the next video waits (`@tokuly/core/attention`: overlays say so by themselves, a composer with
   `useAttention`).

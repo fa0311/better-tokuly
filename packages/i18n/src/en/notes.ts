@@ -188,7 +188,6 @@ export default {
     discardDraft: "Discard",
   },
   uploads: {
-    processing: "Processing…",
     remove: "Remove",
     failed: "That file couldn't be processed… try another one",
     unsupported: "Pick a photo or a video",
