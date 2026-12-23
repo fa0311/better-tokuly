@@ -9,9 +9,10 @@ import {
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Field } from "#/components/text-field";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { sticker, useTheme } from "#/lib/theme";
@@ -55,10 +56,9 @@ export function NewPromptScreen() {
     `h-10 justify-center rounded-full px-4 ${on ? "bg-ink" : "bg-surface"}`;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <ScrollView
+      <KeyboardAwareScrollView
         testID="new-prompt"
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
-        keyboardShouldPersistTaps="handled"
       >
         <View className="flex-row items-start gap-3">
           <Pressable
@@ -129,7 +129,7 @@ export function NewPromptScreen() {
         >
           {t("prompts.form.submit")}
         </Button>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <EmojiPicker
         visible={picking}
         onPick={(code) => {

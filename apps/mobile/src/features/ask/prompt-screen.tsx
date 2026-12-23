@@ -23,6 +23,7 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace } from "#/components/identity";
+import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -390,10 +391,9 @@ function FriendView({
   const responses = published.data?.pages.flatMap((page) => page.responses) ?? [];
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <ScrollView
+      <KeyboardAwareScrollView
         testID="prompt-friend"
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
-        keyboardShouldPersistTaps="handled"
         refreshControl={
           <PullRefreshControl refresh={() => refreshPrompt(queryClient, prompt.id)} />
         }
@@ -457,7 +457,7 @@ function FriendView({
             {t("inbox.actions.report")}
           </Text>
         </Pressable>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <ReportSheet questionId={reporting ? prompt.id : null} onClose={() => setReporting(false)} />
     </SafeAreaView>
   );

@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -79,60 +80,62 @@ export function ShareToChatScreen({ url, title }: { url: string; title?: string 
   const conversations = list.data.pages.flatMap((page) => page.conversations);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="share-chat-screen">
-      {title ? (
-        <Text numberOfLines={1} className="px-4 pt-3 text-sm font-bold text-ink-soft">
-          {title}
-        </Text>
-      ) : null}
-      <FlashList
-        data={conversations}
-        keyExtractor={(conversation: chat.Conversation) => conversation.id}
-        extraData={picked}
-        renderItem={({ item }) => {
-          const selected = picked.includes(item.id);
-          const name = titleOf(item, myId);
-          return (
-            <Pressable
-              testID={`share-to-${name}`}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: selected }}
-              onPress={() => toggle(item.id)}
-              className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
-            >
-              <ConversationAvatar conversation={item} myId={myId} />
-              <Text numberOfLines={1} className="flex-1 font-black text-ink">
-                {name}
-              </Text>
-              <View
-                className={`h-7 w-7 items-center justify-center rounded-full border-2 ${
-                  selected ? "border-brand bg-brand" : "border-line"
-                }`}
+      <KeyboardAvoidingView className="flex-1">
+        {title ? (
+          <Text numberOfLines={1} className="px-4 pt-3 text-sm font-bold text-ink-soft">
+            {title}
+          </Text>
+        ) : null}
+        <FlashList
+          data={conversations}
+          keyExtractor={(conversation: chat.Conversation) => conversation.id}
+          extraData={picked}
+          renderItem={({ item }) => {
+            const selected = picked.includes(item.id);
+            const name = titleOf(item, myId);
+            return (
+              <Pressable
+                testID={`share-to-${name}`}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: selected }}
+                onPress={() => toggle(item.id)}
+                className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
               >
-                {selected && <Check size={16} color={colors["on-brand"]} />}
-              </View>
-            </Pressable>
-          );
-        }}
-        onEndReached={() => loadMore(list)}
-        ListFooterComponent={<LoadMore query={list} />}
-        ListEmptyComponent={<EmptyState emoji="💬" title={t("share.empty")} />}
-      />
-      {picked.length > 0 && (
-        <View className="gap-2 border-t border-line bg-surface px-4 py-3">
-          <TextInput
-            testID="share-note"
-            accessibilityLabel={t("share.note")}
-            placeholder={t("share.note")}
-            placeholderTextColor={colors["ink-faint"]}
-            value={note}
-            onChangeText={setNote}
-            className="h-11 rounded-full bg-surface-2 px-4 py-0 text-ink"
-          />
-          <Button testID="share-send" block loading={sending} onPress={() => void send()}>
-            {t("share.send", { count: picked.length })}
-          </Button>
-        </View>
-      )}
+                <ConversationAvatar conversation={item} myId={myId} />
+                <Text numberOfLines={1} className="flex-1 font-black text-ink">
+                  {name}
+                </Text>
+                <View
+                  className={`h-7 w-7 items-center justify-center rounded-full border-2 ${
+                    selected ? "border-brand bg-brand" : "border-line"
+                  }`}
+                >
+                  {selected && <Check size={16} color={colors["on-brand"]} />}
+                </View>
+              </Pressable>
+            );
+          }}
+          onEndReached={() => loadMore(list)}
+          ListFooterComponent={<LoadMore query={list} />}
+          ListEmptyComponent={<EmptyState emoji="💬" title={t("share.empty")} />}
+        />
+        {picked.length > 0 && (
+          <View className="gap-2 border-t border-line bg-surface px-4 py-3">
+            <TextInput
+              testID="share-note"
+              accessibilityLabel={t("share.note")}
+              placeholder={t("share.note")}
+              placeholderTextColor={colors["ink-faint"]}
+              value={note}
+              onChangeText={setNote}
+              className="h-11 rounded-full bg-surface-2 px-4 py-0 text-ink"
+            />
+            <Button testID="share-send" block loading={sending} onPress={() => void send()}>
+              {t("share.send", { count: picked.length })}
+            </Button>
+          </View>
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
