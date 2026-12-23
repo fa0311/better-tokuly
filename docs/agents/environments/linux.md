@@ -145,6 +145,7 @@ mkdir -p $TOKULY_DEV_HOME/{bin,wt,target,run,logs}
 tools/agent/machine/provision.sh               # system packages, Chrome, ffmpeg, fonts, buf, the pinned Rust
 tools/agent/machine/setup-build.sh             # sccache and the gates
 pnpm install --frozen-lockfile && pnpm --filter @tokuly/api run generate
+echo P_API=58081 >> $TOKULY_DEV_HOME/ports.env     # the shared API, which MediaMTX and LiveKit call back
 tools/dev/infra.sh install && tools/dev/infra.sh up
 tools/agent/machine/setup-android.sh           # after pnpm install: it reads React Native's NDK and CMake versions
 tools/agent/machine/dev-api-build.sh           # the shared API, a quarter of an hour
