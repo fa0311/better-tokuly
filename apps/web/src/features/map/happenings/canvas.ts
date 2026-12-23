@@ -251,6 +251,7 @@ export class HappeningsCanvas {
       width: this.width,
       height: this.height,
       calm,
+      popping: new Set(this.pops.filter(({ at }) => at <= now).map(({ id }) => id)),
     });
     this.probe.drawn = this.drawn;
     const keys = this.drawn.map(({ key, top, more, form }) => `${key} ${top.id} ${more} ${form}`);
@@ -291,9 +292,11 @@ export class HappeningsCanvas {
     context.setTransform(density, 0, 0, density, 0, 0);
     context.clearRect(0, 0, this.width, this.height);
 
+    const before = this.pops.length;
+    this.pops = this.pops.filter((pop) => now - pop.at < SPEECH_MS);
+    if (this.pops.length < before) this.stale = true;
     const hosts = this.hosts();
     if (this.stale || now - this.laidOutAt > LAYOUT_EVERY_MS) this.layOut(hosts, now);
-    this.pops = this.pops.filter((pop) => now - pop.at < SPEECH_MS);
     const motion = this.scene.calm ? 0 : this.scene.motion;
     const placed = this.placed(hosts);
     this.lines(hosts, now, motion);

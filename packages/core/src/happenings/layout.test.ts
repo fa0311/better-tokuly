@@ -57,6 +57,14 @@ describe("one thing at a pin", () => {
     ]);
   });
 
+  it("shows what pops for the moment it pops, whatever else is there; the ring stays", () => {
+    const hosts = [host("aoi", 100, 300)];
+    const shown = [thing("s", "aoi", "story"), thing("n", "aoi", "post")];
+    const [drawn] = layOut(view({ shown, hosts, popping: new Set(["n"]) }));
+    expect(drawn).toMatchObject({ top: { id: "n" }, more: 1, ring: "story" });
+    expect(layOut(view({ shown, hosts }))[0]?.top.id).toBe("s");
+  });
+
   it("is silent while they have an SOS running", () => {
     const hosts = [host("aoi", 100, 300)];
     expect(layOut(view({ shown: all, hosts, sosIds: new Set(["aoi"]) }))).toEqual([]);

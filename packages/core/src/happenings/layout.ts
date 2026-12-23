@@ -66,6 +66,8 @@ export interface LayoutInput {
   width: number;
   height: number;
   calm: boolean;
+  /** What pops right now: for that moment it is what its pin or place shows, whatever is there. */
+  popping?: ReadonlySet<string>;
 }
 
 /**
@@ -75,7 +77,7 @@ export interface LayoutInput {
  * what goes on right now (a stream, a call, a plan).
  */
 export function layOut(input: LayoutInput): Drawn[] {
-  const { shown, hosts, sosIds, project, zoom, width, height, calm } = input;
+  const { shown, hosts, sosIds, project, zoom, width, height, calm, popping } = input;
   const candidates: Drawn[] = [];
   const things = calm ? shown.filter(isRunning) : shown;
 
@@ -91,15 +93,16 @@ export function layOut(input: LayoutInput): Drawn[] {
 
   for (const host of hosts) {
     const here = host.memberIds.flatMap((id) => atPins.get(id) ?? []).sort(byUrgency);
-    const top = here[0];
-    if (!top) continue;
+    const urgent = here[0];
+    if (!urgent) continue;
+    const top = shownOf(here, popping);
     const alone = host.memberIds.length === 1;
     candidates.push({
       key: `pin:${host.id}`,
       host: "pin",
       form: "bubble",
       // A stack of faces has no face to put a ring around.
-      ring: alone && (top.kind === "live" || top.kind === "story") ? top.kind : undefined,
+      ring: alone && (urgent.kind === "live" || urgent.kind === "story") ? urgent.kind : undefined,
       top,
       more: here.length - 1,
       things: here,
@@ -109,7 +112,7 @@ export function layOut(input: LayoutInput): Drawn[] {
     });
   }
   for (const { key, ground, here } of placeStacks(atPlaces, zoom)) {
-    const top = here[0] as Happening;
+    const top = shownOf(here, popping);
     const { x, y } = project(ground);
     candidates.push({
       key,
@@ -152,6 +155,11 @@ export function layOut(input: LayoutInput): Drawn[] {
     placed.push(badge);
   }
   return placed;
+}
+
+/** The most urgent thing here, unless another one was posted this very moment. */
+function shownOf(here: readonly Happening[], popping?: ReadonlySet<string>): Happening {
+  return here.find((thing) => popping?.has(thing.id)) ?? (here[0] as Happening);
 }
 
 /** What goes on right now, as against what was posted: this much stays in calm mode. */
