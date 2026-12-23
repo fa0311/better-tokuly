@@ -81,15 +81,17 @@ impl Feed {
     pub(crate) async fn card_heads(&self, reader: &mut Reader, q: &CardQuery<'_>) -> AppResult<Vec<ActivityRow>> {
         // An entry just above the page decides whether the first ones on it are heads.
         let to = q.after.map(|(at, _)| at + self.burst_window());
+        let mut round = 0;
         loop {
             let heads = self.read_heads(reader, q).await?;
             let from = heads
                 .last()
                 .filter(|_| heads.len() as i64 >= q.limit)
                 .map(|head| head.occurred_at - Duration::hours(i64::from(BURST_MAX_SPAN_HOURS)));
-            if !self.learn_withheld(reader, q.authors, from, to).await? {
+            if !self.learn_withheld(reader, q.authors, from, to, round).await? {
                 return Ok(heads);
             }
+            round += 1;
         }
     }
 

@@ -37,7 +37,7 @@ use tokuly_proto::{
     notify::UnreadCount,
 };
 
-use crate::{Notify, locks};
+use crate::{Notify, inbox, locks};
 
 /// The moderation topic: any subject type (except users) is withdrawn.
 pub const CONTENT_REMOVED_TOPIC: &str = "admin.content.removed";
@@ -408,7 +408,7 @@ impl Notify {
     }
 
     /// Tells each affected user's clients which of their entries went away,
-    /// with their new unread counts (read in one query for all of them).
+    /// with their new unread counts.
     pub(crate) async fn announce_removed(&self, mut removed: Vec<(Uuid, Uuid)>) -> AppResult<()> {
         if removed.is_empty() {
             return Ok(());
@@ -416,11 +416,18 @@ impl Notify {
         removed.sort_unstable();
         let mut users: Vec<Uuid> = removed.iter().map(|(user_id, _)| *user_id).collect();
         users.dedup();
+        // What an inbox does not show is not in its count either.
+        let hiding = inbox::unread_withheld_among(&self.core, &users).await?;
         let counts: Vec<(Uuid, String, i64)> = sqlx::query_as(
-            "SELECT user_id, category, count(*) FROM notifications
-             WHERE user_id = ANY($1) AND read_at IS NULL GROUP BY user_id, category",
+            "SELECT n.user_id, n.category, count(*) FROM notifications n
+             WHERE n.user_id = ANY($1) AND n.read_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM unnest($2::uuid[], $3::uuid[]) AS w(user_id, subject_id)
+                               WHERE w.user_id = n.user_id AND w.subject_id = n.subject_id)
+             GROUP BY n.user_id, n.category",
         )
         .bind(&users)
+        .bind(hiding.iter().map(|(user_id, _)| *user_id).collect::<Vec<_>>())
+        .bind(hiding.iter().map(|(_, subject_id)| *subject_id).collect::<Vec<_>>())
         .fetch_all(&self.core.db)
         .await?;
         let mut unread: HashMap<Uuid, UnreadCount> = HashMap::new();

@@ -101,7 +101,7 @@ impl Feed {
     /// reader ([`Self::push_story_conditions`] leaves it out).
     async fn learn_withheld_stories(&self, reader: &mut Reader, authors: &[Uuid]) -> AppResult<()> {
         let window = chrono::Duration::hours(i64::from(self.cfg.map_story_hours));
-        self.learn_withheld(reader, authors, Some(now() - window), None).await?;
+        self.learn_withheld(reader, authors, Some(now() - window), None, 0).await?;
         Ok(())
     }
 

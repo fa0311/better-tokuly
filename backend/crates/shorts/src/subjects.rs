@@ -80,15 +80,19 @@ impl SubjectResolver for ShortSubjects {
         Ok(Some(Self::info(&short, watchable)))
     }
 
-    /// A short stays reportable for whoever was told of a mention in it, and
-    /// for whoever could open it but for the age restriction of the clip's
-    /// source: they may have seen it before that was set.
+    /// A short stays reportable for whoever was told of a mention in it, and,
+    /// while the age restriction of the clip's source keeps it from them, for
+    /// whoever had it in front of them before. For anyone else there is no
+    /// such short: a report must not tell them that there is.
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Some(short) = shorts::find_ref(&self.core, id).await? else { return Ok(None) };
         let was_told = viewer.is_some_and(|user_id| short.mentions_told.contains(&user_id));
         let viewer = Viewer::load(&self.core, viewer).await?;
         let clips = self.clips.read().clone();
-        let reportable = was_told || shorts::reaches_now(&self.core, clips.as_deref(), &viewer, &short).await?;
+        let reportable = was_told
+            || shorts::can_watch_now(&self.core, clips.as_deref(), &viewer, &short).await?
+            || (shorts::reaches_now(&self.core, clips.as_deref(), &viewer, &short).await?
+                && signals::was_shown(&self.core, &viewer, short.id).await?);
         Ok(reportable.then(|| Self::info(&short, false)))
     }
 

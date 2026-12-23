@@ -375,8 +375,17 @@ pub async fn withheld_among(
     viewer: Option<Uuid>,
     short_ids: &[Uuid],
 ) -> AppResult<HashSet<Uuid>> {
-    let rows = find_many(core, short_ids).await?;
-    if !rows.iter().any(|row| row.clip_played().is_some()) {
+    // Most shorts play no clip, and whoever asks may have thousands.
+    let rows: Vec<ShortRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        short_columns!(),
+        " FROM shorts s WHERE s.id = ANY($1) AND s.source_type = $2 AND NOT s.owns_asset"
+    ))
+    .bind(short_ids)
+    .bind(SubjectType::SUBJECT_TYPE_CLIP as i32)
+    .fetch_all(&core.db)
+    .await?;
+    if rows.is_empty() {
         return Ok(HashSet::new());
     }
     let viewer = Viewer::load(core, viewer).await?;

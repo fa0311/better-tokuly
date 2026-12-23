@@ -9,7 +9,10 @@ use tokuly_core::{
     prelude::*,
     subject::{ShownNow, SubjectInfo, SubjectResolver},
 };
-use tokuly_proto::{common::SubjectType, search::*};
+use tokuly_proto::{
+    common::{PageRequest, SubjectType},
+    search::*,
+};
 use tokuly_search::text::{HIGHLIGHT_END, HIGHLIGHT_START};
 
 use crate::common::*;
@@ -330,8 +333,75 @@ async fn a_short_kept_from_the_caller_is_not_found_by_them() {
     ctx.index(std::slice::from_ref(&short)).await;
     let shorts = OpenClips { open: short.id, kept_from: Some(minor.id) };
     ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(shorts));
-    assert_eq!(hit_ids(&ctx.find(Some(&adult), &word).await.hits), vec![short.id.to_string()]);
-    assert!(ctx.find(Some(&minor), &word).await.hits.is_empty());
+    let found = ctx.find(Some(&adult), &word).await;
+    assert_eq!(hit_ids(&found.hits), vec![short.id.to_string()]);
+    assert_eq!((found.total, count_of(&found, SearchKind::SEARCH_KIND_SHORT)), (1, 1));
+    // As for a word nothing matches: no number says that there was something.
+    let unfound = ctx.find(Some(&minor), &word).await;
+    let nothing = SearchResponse { query: word.clone(), ..ctx.find(Some(&minor), &unique("nothing")).await };
+    assert_eq!(unfound, nothing);
+}
+
+/// What is left out takes no place on a page either: a page is as full, and
+/// the next as far away, as if it were not there. An adult who searches a
+/// minor's name learns nothing from the numbers.
+#[tokio::test]
+async fn what_is_left_out_shows_in_no_count_and_on_no_page() {
+    let ctx = start().await;
+    let (fan, minor, reader) = (ctx.app.user("fan").await, ctx.app.user("kid").await, ctx.app.user("reader").await);
+    let word = unique("leftout");
+    let (open, kept) = (doc("short", Some(fan.id), &word), doc("short", Some(fan.id), &word));
+    let note = doc("note", Some(fan.id), &word);
+    ctx.index(&[open.clone(), kept.clone(), note.clone()]).await;
+    struct Shorts(Uuid);
+    #[async_trait::async_trait]
+    impl SubjectResolver for Shorts {
+        async fn resolve(&self, _id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+            Ok(None)
+        }
+        async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+            Ok(ids.iter().copied().collect())
+        }
+        fn follows_a_source(&self) -> bool {
+            true
+        }
+        async fn withheld_by_source(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+            Ok(ids.iter().filter(|id| **id == self.0).copied().collect())
+        }
+    }
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(Shorts(kept.id)));
+    for kind in [SearchKind::SEARCH_KIND_UNSPECIFIED, SearchKind::SEARCH_KIND_SHORT, SearchKind::SEARCH_KIND_NOTE] {
+        let request = SearchRequest { query: word.clone(), kind: kind.into(), ..Default::default() };
+        let found = ctx.search(Some(&reader), &request).await;
+        let (shorts, notes) =
+            (count_of(&found, SearchKind::SEARCH_KIND_SHORT), count_of(&found, SearchKind::SEARCH_KIND_NOTE));
+        assert_eq!((shorts, notes), (1, 1), "{kind:?}");
+        assert_eq!(found.total, if kind == SearchKind::SEARCH_KIND_UNSPECIFIED { 2 } else { 1 }, "{kind:?}");
+    }
+    // One to a page: both pages are full, and the second is the last.
+    let mut request = SearchRequest {
+        query: word.clone(),
+        page: PageRequest { limit: 1, ..Default::default() }.into(),
+        ..Default::default()
+    };
+    let first = ctx.search(Some(&reader), &request).await;
+    assert_eq!((first.hits.len(), first.page.has_more), (1, true));
+    request.page = PageRequest { limit: 1, cursor: first.page.next_cursor.clone(), ..Default::default() }.into();
+    let second = ctx.search(Some(&reader), &request).await;
+    assert_eq!((second.hits.len(), second.page.has_more), (1, false));
+
+    sqlx::query("UPDATE users SET birthdate = now() - interval '14 years' WHERE id = $1")
+        .bind(minor.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.index_user(&minor).await;
+    ctx.flush().await;
+    let handle = SearchRequest { query: minor.handle.clone(), ..Default::default() };
+    let myself = ctx.search(Some(&minor), &handle).await;
+    assert_eq!((myself.total, count_of(&myself, SearchKind::SEARCH_KIND_USER)), (1, 1));
+    let found = ctx.search(Some(&reader), &handle).await;
+    assert_eq!((found.hits.len(), found.total, found.counts.len()), (0, 0, 0));
 }
 
 /// Stands in for the video domain: the playlists it knows, as everyone gets

@@ -30,7 +30,7 @@ use crate::{
         BIRTHDATE_GIVEN_TOPIC, BirthdateGiven, FRIEND_PREFS_CHANGED_TOPIC, FriendPrefsChanged, USER_BLOCKED_TOPIC,
         USER_CREATED_TOPIC, USER_DELETED_TOPIC, USER_UNBLOCKED_TOPIC, UserCreated, UserDeleted,
     },
-    inbox::{self, NewNotification, NotificationRow},
+    inbox::{self, NewNotification, NotificationRow, Withheld},
     locks,
     preferences::{self, DeliveryContext},
     preferences_svc::set_mute_state,
@@ -87,6 +87,9 @@ pub enum PushSkip {
     NoDevices,
     /// The recipient already got the per-minute maximum of pushes.
     RateLimited,
+    /// What it is about is kept from the recipient right now by what it was
+    /// made from ([`Withheld`]); the entry waits unseen.
+    Withheld,
 }
 
 #[derive(Debug)]
@@ -225,6 +228,7 @@ fn push_job(
         badge: i64::from(unread.total),
         data: request.data.clone(),
         refs: withdrawable_refs.to_vec(),
+        subject: request.subject,
         urgent: request.urgent,
         actor_unnamed: request.actor_unnamed,
         call: request.call,
@@ -299,6 +303,10 @@ impl Notify {
         let withdrawable_refs: &[Uuid] = if system { &[] } else { &refs };
         let blockable_actor = visible_actor.filter(|_| !system);
 
+        // Asked before the transaction: another domain answers, on a
+        // connection of its own.
+        let withheld = Withheld::of_unread(&self.core, request.user_id, request.subject).await?;
+
         // Nothing above changed anything, so a redelivery may safely repeat
         // it. From here on the event ID guards against doing the work twice.
         let mut tx = self.core.db.begin().await?;
@@ -344,9 +352,13 @@ impl Notify {
             None
         };
         // Read inside the transaction so the count includes the new entry.
-        let unread = inbox::unread_count(&mut *tx, request.user_id).await?;
+        let unread = inbox::unread_count(&mut *tx, request.user_id, &withheld).await?;
 
+        // Kept from the recipient by what it was made from: the entry waits in
+        // the inbox unseen (`inbox::Withheld`), and nobody is told.
+        let kept = withheld.contains(request.subject.map(|(_, id)| id));
         let push = match plan.push {
+            Ok(()) if kept => PushDecision::Skipped(PushSkip::Withheld),
             Err(skip) => PushDecision::Skipped(skip),
             Ok(()) if !self.push_budget_left(&request).await? => PushDecision::Skipped(PushSkip::RateLimited),
             Ok(()) => {
@@ -364,7 +376,7 @@ impl Notify {
             self.core.jobs.look_now();
         }
 
-        if let Some(row) = &stored {
+        if let Some(row) = stored.as_ref().filter(|_| !kept) {
             self.announce(row, &recipient.locale, unread, !request.push).await;
         }
         Ok(RequestOutcome::Handled { notification_id: stored.map(|row| row.id), push })

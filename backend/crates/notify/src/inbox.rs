@@ -6,6 +6,14 @@
 //! Entries of one user that share a collapse key are one row: a newer event
 //! overwrites the content, moves the entry to the top and marks it unread
 //! again ([`upsert`]).
+//!
+//! An entry about something made from other content (a short from a clip) is
+//! not in the inbox while that is kept from its recipient ([`Withheld`]): no
+//! list, count, event, push or export has it, and what acts on the whole inbox
+//! passes it by. It is there again when its source opens.
+use std::collections::HashSet;
+
+use futures::{StreamExt as _, TryStreamExt as _};
 use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{outbound::Localized, prelude::*};
 use tokuly_proto::{
@@ -191,12 +199,101 @@ pub async fn changed_since<'e, E: PgExecutor<'e>>(
     .await?)
 }
 
-/// Unread entries of a user, in total and per category.
-pub async fn unread_count<'e, E: PgExecutor<'e>>(executor: E, user_id: Uuid) -> AppResult<UnreadCount> {
-    let rows: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT category, count(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL GROUP BY category",
+/// The subjects of a user's entries that are kept from them right now because
+/// of what they were made from (`SubjectResolver::withheld_by_source`): every
+/// statement about the inbox leaves their entries out ([`not_withheld!`]).
+#[derive(Debug, Clone, Default)]
+pub struct Withheld(Vec<Uuid>);
+
+impl Withheld {
+    /// Of all the entries of `user_id`.
+    pub async fn of(core: &Core, user_id: Uuid) -> AppResult<Self> {
+        Self::ask(core, user_id, false, None).await
+    }
+
+    /// Of the unread ones, and of `about`, the subject of one about to be stored.
+    pub async fn of_unread(core: &Core, user_id: Uuid, about: Option<(i32, Uuid)>) -> AppResult<Self> {
+        Self::ask(core, user_id, true, about).await
+    }
+
+    async fn ask(core: &Core, user_id: Uuid, unread: bool, about: Option<(i32, Uuid)>) -> AppResult<Self> {
+        let kinds: Vec<i32> = core.subjects.following_a_source().into_iter().map(|kind| kind as i32).collect();
+        if kinds.is_empty() {
+            return Ok(Self::default());
+        }
+        let mut subjects: HashSet<(i32, Uuid)> = sqlx::query_as(
+            "SELECT DISTINCT subject_type, subject_id FROM notifications
+             WHERE user_id = $1 AND subject_type = ANY($2) AND subject_id IS NOT NULL AND (NOT $3 OR read_at IS NULL)",
+        )
+        .bind(user_id)
+        .bind(kinds)
+        .bind(unread)
+        .fetch_all(&core.db)
+        .await?
+        .into_iter()
+        .collect();
+        subjects.extend(about);
+        Ok(Self(core.subjects.withheld_by_source(subjects, Some(user_id)).await?.into_iter().collect()))
+    }
+
+    pub fn contains(&self, subject_id: Option<Uuid>) -> bool {
+        subject_id.is_some_and(|id| self.0.contains(&id))
+    }
+
+    /// What [`not_withheld!`] binds.
+    pub fn ids(&self) -> &[Uuid] {
+        &self.0
+    }
+}
+
+/// How many inboxes are asked about at once when many change together.
+const INBOXES_AT_ONCE: usize = 8;
+
+/// [`Withheld::of_unread`] of many users, as (user, subject): asks only for
+/// those with an unread entry something could be withheld of.
+pub(crate) async fn unread_withheld_among(core: &Core, users: &[Uuid]) -> AppResult<Vec<(Uuid, Uuid)>> {
+    let kinds: Vec<i32> = core.subjects.following_a_source().into_iter().map(|kind| kind as i32).collect();
+    if kinds.is_empty() {
+        return Ok(Vec::new());
+    }
+    let doubtful: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT user_id FROM notifications
+         WHERE user_id = ANY($1) AND subject_type = ANY($2) AND subject_id IS NOT NULL AND read_at IS NULL",
     )
+    .bind(users)
+    .bind(kinds)
+    .fetch_all(&core.db)
+    .await?;
+    let asked: Vec<(Uuid, Withheld)> = futures::stream::iter(doubtful)
+        .map(|user_id| async move { AppResult::Ok((user_id, Withheld::of_unread(core, user_id, None).await?)) })
+        .buffer_unordered(INBOXES_AT_ONCE)
+        .try_collect()
+        .await?;
+    Ok(asked.into_iter().flat_map(|(user_id, withheld)| withheld.0.into_iter().map(move |id| (user_id, id))).collect())
+}
+
+/// `AND <the entry is not about something withheld>`, for [`Withheld::ids`]
+/// bound at the given place.
+macro_rules! not_withheld {
+    ($ids:literal) => {
+        concat!(" AND (subject_id IS NULL OR subject_id <> ALL(", $ids, ")) ")
+    };
+}
+pub(crate) use not_withheld;
+
+/// Unread entries of a user, in total and per category, without `withheld`.
+pub async fn unread_count<'e, E: PgExecutor<'e>>(
+    executor: E,
+    user_id: Uuid,
+    withheld: &Withheld,
+) -> AppResult<UnreadCount> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(concat!(
+        "SELECT category, count(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL",
+        not_withheld!("$2"),
+        "GROUP BY category"
+    ))
     .bind(user_id)
+    .bind(withheld.ids())
     .fetch_all(executor)
     .await?;
     let mut unread = UnreadCount::default();
@@ -208,32 +305,22 @@ pub async fn unread_count<'e, E: PgExecutor<'e>>(executor: E, user_id: Uuid) -> 
     Ok(unread)
 }
 
-/// Rows as API messages for their recipient (one for all of them) with
-/// `locale`, with their actors' summaries.
-///
-/// A picture of something made from other content (a short from a clip) is a
-/// picture of that content: it is left out while that is kept from the
-/// recipient (`SubjectResolver::withheld_by_source`). The words stay: they
-/// are what the recipient was told, and what leads them to report it.
+/// [`unread_count`] of an inbox as it is now.
+pub async fn unread_now(core: &Core, user_id: Uuid) -> AppResult<UnreadCount> {
+    let withheld = Withheld::of_unread(core, user_id, None).await?;
+    unread_count(&core.db, user_id, &withheld).await
+}
+
+/// Rows as API messages for a reader with `locale`, with their actors' summaries.
 pub async fn to_protos(core: &Core, rows: &[NotificationRow], locale: &str) -> AppResult<Vec<Notification>> {
     // An unnamed actor is not even looked up.
     let mut actor_ids: Vec<Uuid> = rows.iter().filter_map(NotificationRow::shown_actor_id).collect();
     actor_ids.sort_unstable();
     actor_ids.dedup();
     let actors = tokuly_identity::summaries(core, &actor_ids).await?;
-    let pictured = rows.iter().filter(|row| row.image_url.is_some());
-    let subjects = pictured.filter_map(|row| row.subject_type.zip(row.subject_id));
-    let recipient = rows.first().map(|row| row.user_id);
-    let withheld = core.subjects.withheld_by_source(subjects, recipient).await?;
     Ok(rows
         .iter()
-        .map(|row| {
-            let mut notification = row.to_proto(locale, row.shown_actor_id().and_then(|id| actors.get(&id).cloned()));
-            if row.subject_id.is_some_and(|id| withheld.contains(&id)) {
-                notification.image_url = String::new();
-            }
-            notification
-        })
+        .map(|row| row.to_proto(locale, row.shown_actor_id().and_then(|id| actors.get(&id).cloned())))
         .collect())
 }
 

@@ -45,10 +45,11 @@ Vertical videos on the channels of [video](video.md).
   the channel's owner posts from a clip of their own channel has the audience they chose, and follows only whether they
   are closed.
   A short withheld for either reason is gone everywhere, whoever shares it: its page and lists, the card of a link in a
-  chat, its comments and likes, search, entries in feeds, on profiles and on the map, the origin of its sound, the
-  picture of a notification, the saved and liked shorts of an export. (An age-restricted *video* keeps its card, which
+  chat, its comments and likes, search, entries in feeds, on profiles and on the map, the origin of its sound,
+  notifications and pushes, the saved and liked shorts of an export. (An age-restricted *video* keeps its card, which
   its owner answers for; the short's card would show the footage without the restriction's mark.) Only reporting
-  stays, for whoever could open it but for the age restriction and for whoever was told of a mention in it. Nothing is
+  stays, for whoever was told of a mention in it, and under an age restriction for whoever had the short in front of
+  them before (watched, served by the for-you feed, liked or saved); a report by anyone else finds no short. Nothing is
   stored on the short, so lifting the restriction brings it back. `hydrate::withheld_by_clip` is the one rule, asked by
   `hydrate::shorts`, `shorts::can_watch_now`, `sounds`, and by whoever keeps a copy of a short through
   `SubjectResolver::withheld_by_source` ([cross-domain](../develop/backend/cross-domain.md#content-made-from-other-content)).

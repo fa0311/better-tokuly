@@ -1,18 +1,21 @@
 //! Push delivery end to end: registration → consumer → job → a local HTTP
 //! server standing in for the browser vendor's push service.
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+};
 
 use jsonwebtoken::{Algorithm, Validation};
 use tokuly_core::outbound::{CallSignal, Localized, NotificationRequest};
 use tokuly_notify::{
-    consumer::{PushDecision, RequestOutcome},
+    consumer::{PushDecision, PushSkip, RequestOutcome},
     delivery::DeliveryReport,
     push::vapid::VapidClaims,
 };
-use tokuly_proto::notify::*;
+use tokuly_proto::{common::SubjectType, notify::*};
 use tokuly_testkit::TestUser;
 
-use crate::common::*;
+use crate::{common::*, inbox::KeptFrom};
 
 /// Registers a browser of `user` whose push endpoint is `path` on the stub.
 async fn subscribe(ctx: &Ctx, user: &TestUser, stub: &Stub, path: &str, locale: &str) -> (Subscription, PushDevice) {
@@ -431,4 +434,26 @@ async fn an_sos_that_was_held_up_does_not_take_the_place_of_its_end() {
     let shown: Vec<_> =
         stub.requests().iter().map(|r| subscription.decrypt(&r.body)["notification"]["title"].clone()).collect();
     assert_eq!(shown, ["resolved", "resolved"], "the last one stays on the screen");
+}
+
+/// The source of a short is restricted after the push about it was queued: it is
+/// asked about when the push is sent, not when it was decided on.
+#[tokio::test]
+async fn a_push_about_what_is_kept_from_the_recipient_by_now_is_not_sent() {
+    let ctx = start_insecure().await;
+    let (bob, stub) = (ctx.app.user("bob").await, Stub::accepting().await);
+    let shorts = Arc::new(KeptFrom { user: bob.id, kept: AtomicBool::new(false) });
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, shorts.clone());
+    subscribe(&ctx, &bob, &stub, "/push/bob", "ja").await;
+    let request =
+        notice(&bob, "shorts.published", "チャンネル").subject(SubjectType::SUBJECT_TYPE_SHORT, uuid::Uuid::now_v7());
+    let job = ctx.deliver_for_push(&request).await;
+    shorts.kept.store(true, Ordering::Relaxed);
+    assert_eq!(ctx.notify.deliver_push(&job).await.unwrap(), DeliveryReport::default());
+    let late = ctx.deliver(&request).await;
+    let RequestOutcome::Handled { push: PushDecision::Skipped(PushSkip::Withheld), .. } = late else {
+        panic!("not even queued: {late:?}")
+    };
+    shorts.kept.store(false, Ordering::Relaxed);
+    assert_eq!(ctx.notify.deliver_push(&job).await.unwrap().delivered, 1);
 }

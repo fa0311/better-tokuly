@@ -448,6 +448,11 @@ impl Feed {
     /// remembers it in `reader`. Whether there was any it did not know yet:
     /// what was read before that has to be read again.
     ///
+    /// `round` is how often the caller read again so far: each time the stretch
+    /// reaches further back than the caller asks, twice as far as the last, so
+    /// that someone with thousands of withheld entries in a row costs a dozen
+    /// rounds and not one per page of them.
+    ///
     /// The author keeps their own entries, so nothing is asked for them.
     pub(crate) async fn learn_withheld(
         &self,
@@ -455,7 +460,13 @@ impl Feed {
         authors: &[Uuid],
         from: Option<Time>,
         to: Option<Time>,
+        round: u32,
     ) -> AppResult<bool> {
+        let further = |from: Time| match round {
+            0 => Some(from),
+            _ => from.checked_sub_signed(chrono::Duration::days(1 << round.min(16))),
+        };
+        let from = from.and_then(further);
         let types: Vec<i32> = self.core.subjects.following_a_source().into_iter().map(|kind| kind as i32).collect();
         let authors: Vec<Uuid> = authors.iter().copied().filter(|author| reader.viewer != Some(*author)).collect();
         if types.is_empty() || authors.is_empty() {

@@ -1089,6 +1089,11 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
         assert_eq!(remixed(viewer).await, from_clip.short_id);
     }
 
+    // One minor keeps it, another never came across it.
+    let unaware = ctx.app.user("unaware").await;
+    let keep = SaveShortRequest { short_id: from_clip.short_id.clone(), ..Default::default() };
+    let _: SaveShortResponse = ctx.call(SHORTS, "SaveShort", Some(&minor), &keep).await.unwrap();
+
     // The clip's video becomes age-restricted: read at every read, nothing stored.
     let restricted = |adults: Vec<Uuid>| Arc::new(RestrictedClip { clip, media: id(&clip_media), adults });
     ctx.shorts.set_clip_directory(restricted(vec![alice.id, adult.id]));
@@ -1107,9 +1112,29 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
         );
         assert!(!sound_leads_to_it(viewer).await, "nor does its sound");
     }
-    // They may have seen it before: it can still be reported.
-    let reported = ctx.app.core.subjects.resolve_for_report(SHORT, &from_clip.short_id, Some(minor.id)).await;
-    assert_eq!(reported.unwrap().id, id(&from_clip.id));
+    // Who saw it before can still report it. For anyone else a report finds
+    // what it finds of a short that never was.
+    let reported = async |reference: &str, user: &TestUser| {
+        let found = ctx.app.core.subjects.resolve_for_report(SHORT, reference, Some(user.id)).await;
+        found.map(|info| info.id).map_err(|error| (error.reason, error.message))
+    };
+    assert_eq!(reported(&from_clip.short_id, &minor).await, Ok(id(&from_clip.id)));
+    let never = "ZZZZZZZZZZZ";
+    assert_eq!(reported(&from_clip.short_id, &unaware).await, reported(never, &unaware).await);
+    for (method, request) in [
+        ("GetShort", serde_json::json!({ "shortId": from_clip.short_id })),
+        ("ShareShort", serde_json::json!({ "shortId": from_clip.short_id, "target": "SHARE_TARGET_COPY_LINK" })),
+        ("ListRemixes", serde_json::json!({ "shortId": from_clip.short_id })),
+    ] {
+        let mut other = request.clone();
+        other["shortId"] = never.into();
+        let answer = async |request: &serde_json::Value| {
+            let answer: Result<serde_json::Value, _> = ctx.call(SHORTS, method, Some(&unaware), request).await;
+            let error = answer.unwrap_err();
+            (error.reason, error.message)
+        };
+        assert_eq!(answer(&request).await, answer(&other).await, "{method}");
+    }
     let save = SaveShortRequest { short_id: from_clip.short_id.clone(), ..Default::default() };
     assert_eq!(ctx.reason(SHORTS, "SaveShort", Some(&minor), &save).await, "SHORT_NOT_FOUND");
     for viewer in [&adult, &alice] {

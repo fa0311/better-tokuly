@@ -231,6 +231,7 @@ impl ActivityService for Feed {
             }
 
             // Read again while something on the page turns out to be withheld.
+            let mut round = 0;
             let mut rows: Vec<ActivityRow> = loop {
                 let mut query: QueryBuilder<Postgres> =
                     QueryBuilder::new(concat!("SELECT ", activity_columns!(), " FROM activities a WHERE a.user_id = "));
@@ -246,9 +247,10 @@ impl ActivityService for Feed {
                 query.push(" ORDER BY a.occurred_at DESC, a.id DESC LIMIT ").push_bind(page.fetch());
                 let rows: Vec<ActivityRow> = query.build_query_as().fetch_all(&self.core.db).await?;
                 let from = rows.last().filter(|_| rows.len() as i64 >= page.fetch()).map(|row| row.occurred_at);
-                if !self.learn_withheld(&mut reader, &[owner_id], from, after.map(|(at, _)| at)).await? {
+                if !self.learn_withheld(&mut reader, &[owner_id], from, after.map(|(at, _)| at), round).await? {
                     break rows;
                 }
+                round += 1;
             };
             let info = page.finish(&mut rows, ActivityRow::key);
 

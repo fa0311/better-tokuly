@@ -108,6 +108,10 @@ pub struct PushJob {
     /// withdrawn content sends nothing.
     #[serde(default)]
     pub refs: Vec<Uuid>,
+    /// What it is about (type and ID): whether that is kept from the
+    /// recipient by what it was made from is asked when the push is sent.
+    #[serde(default)]
+    pub subject: Option<(i32, Uuid)>,
     /// The producing domain marked the notification urgent (incoming call,
     /// SOS): delivered at the highest priority every channel offers.
     #[serde(default)]
@@ -240,6 +244,10 @@ impl Notify {
             }
             None => job,
         };
+        if !self.core.subjects.withheld_by_source(job.subject, Some(job.user_id)).await?.is_empty() {
+            // What it was made from closed or was restricted while the push waited.
+            return Ok(report);
+        }
         // A comment edited while the push waited: its text now, or nothing
         // for a mention the edit took out.
         let edited;
@@ -334,6 +342,7 @@ impl Notify {
             category: entry.category,
             image_url: entry.image_url,
             path: entry.path,
+            subject: entry.subject_type.zip(entry.subject_id),
             data: entry.data,
             ..job.clone()
         }))
@@ -470,6 +479,7 @@ mod tests {
             badge: 0,
             data: serde_json::Value::Null,
             refs: Vec::new(),
+            subject: None,
             urgent,
             actor_unnamed: false,
             call: None,
