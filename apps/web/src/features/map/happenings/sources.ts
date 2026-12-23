@@ -16,6 +16,7 @@ import { liveKeys } from "@tokuly/core/live";
 import { mapKeys } from "@tokuly/core/map";
 import { momentQueries } from "@tokuly/core/moments";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
+import { spacesKeys } from "@tokuly/core/spaces";
 import { storyQueries } from "@tokuly/core/stories";
 import { useEffect, useState } from "react";
 import { useCurrentCall } from "#/features/chat";
@@ -98,13 +99,16 @@ export function useHappeningSources(viewerId: string): Sources {
     };
   }, [queryClient]);
 
-  // A stream that ended is no longer among the friends' streams; nothing says so to a map.
+  // A stream that ended is no longer among the friends' streams, and who came into or left the
+  // viewer's room not among those in it; nothing says so to a map.
+  const inside = venue !== null;
   useEffect(() => {
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void reread(queryClient, [liveKeys.friends]);
+      if (document.visibilityState !== "visible") return;
+      void reread(queryClient, [liveKeys.friends, ...(inside ? [spacesKeys.friendsInRooms] : [])]);
     }, ASK_EVERY_MS);
     return () => clearInterval(timer);
-  }, [queryClient]);
+  }, [queryClient, inside]);
 
   const entries = activityEntries(activity.data ?? []);
   const told = storyHappenings(stories.data ?? [], viewerId);
