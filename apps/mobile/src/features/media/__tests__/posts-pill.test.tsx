@@ -7,7 +7,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("../posts", () => ({
   ...jest.requireActual("../posts"),
   retryPost: jest.fn(),
-  discardPost: jest.fn(),
+  discardPost: jest.fn(async () => {}),
 }));
 
 const post = (id: string, change: Partial<Post>): Post => ({

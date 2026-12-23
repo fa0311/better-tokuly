@@ -17,6 +17,12 @@ that `live` and `shorts` build on.
   schedule or when processing ends. Its status (`DRAFT`, `SCHEDULED`,
   `PUBLISHED`) is separate from the processing state of its upload
   (`PROCESSING`, `READY`, `FAILED`); a deleted upload deletes the video.
+- **A draft may have no title**; publishing or scheduling it needs one (`TITLE_INVALID`). The name of the file is
+  never taken as the title: a client may offer one a person wrote (`titleFromFile` in `packages/core`).
+- **Uploading in the clients** (`packages/core/src/video/upload.ts`): the file goes up as soon as it is picked and its
+  details are asked meanwhile. Once its bytes are up it is a draft with what was written so far (an audience only
+  once the person chose one), and it is published when that was pressed, at whatever moment. Leaving the page
+  stops nothing.
 - **Replacing the file.** The owner of an uploaded video can give it a new file (`ReplaceVideoFile`); the
   video keeps its ID, link, text, comments, ratings, counts, playlists, subtitles, chapters and audience.
   The upload goes through the media pipeline like a first one, under its limits, and an account starts

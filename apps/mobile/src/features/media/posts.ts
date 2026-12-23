@@ -1,6 +1,12 @@
 import { ConnectError, common, media, notes, shorts, video } from "@tokuly/api";
 import { AssetFailedError, TransferError } from "@tokuly/core/errors";
 import { beingChecked } from "@tokuly/core/media";
+import {
+  newUploadDetails,
+  settleUpload,
+  type UploadDetails,
+  type UploadedDraft,
+} from "@tokuly/core/video";
 import { randomUUID } from "expo-crypto";
 import * as v from "valibot";
 import { create } from "zustand";
@@ -71,12 +77,13 @@ export interface ShortDraft {
   remix?: { shortId: string; kind: "remix" | "duet" };
 }
 
-/** A long video of a channel: it becomes a draft, which the studio's editor publishes. */
-export interface VideoDraft {
+/**
+ * A long video of a channel, with what is asked about it while it goes up (`editVideoPost`): it
+ * becomes a draft, and is published once that is asked.
+ */
+export interface VideoDraft extends UploadDetails {
   /** Empty: the account's default channel. */
   channelId: string;
-  title: string;
-  description: string;
 }
 
 /** A new file for a video of the creator's (`ReplaceVideoFile`): the video keeps everything else. */
@@ -101,6 +108,8 @@ export type PostStatus =
   | "interrupted"
   /** The server refused it (`error` says why, in its words); retried only by hand. */
   | "failed"
+  /** A video that is a draft by now, while its page is open: it is done once that is left. */
+  | "waiting"
   | "done";
 
 interface PostMedia {
@@ -126,6 +135,10 @@ export interface Post {
   story?: StoryDraft;
   short?: ShortDraft;
   videoDraft?: VideoDraft;
+  /** The draft a video became so far. */
+  draft?: UploadedDraft;
+  /** The video is public now, or will be by itself; unset, it is a draft. */
+  published?: "now" | "whenReady";
   videoFile?: VideoFileDraft;
   media: PostMedia[];
   status: PostStatus;
@@ -153,11 +166,25 @@ const StoredPost = v.pipe(
     sessionId: v.string(),
     kind: v.picklist(["story", "short", "video", "videoFile"]),
     media: v.array(v.looseObject({ kind: v.picklist(["image", "video"]), upload: v.unknown() })),
-    status: v.picklist(["uploading", "posting", "paused", "interrupted", "failed", "done"]),
+    status: v.picklist([
+      "uploading",
+      "posting",
+      "paused",
+      "interrupted",
+      "failed",
+      "waiting",
+      "done",
+    ]),
     progress: v.fallback(v.number(), 0),
     createdAt: v.number(),
   }),
-  v.transform((post) => post as unknown as Post),
+  v.transform((stored) => {
+    const post = stored as unknown as Post;
+    // One kept by a version that asked only for a title and a description.
+    return post.videoDraft
+      ? { ...post, videoDraft: { ...newUploadDetails(true), ...post.videoDraft } }
+      : post;
+  }),
 );
 
 export const usePosts = create<{ posts: Post[] }>(() => ({ posts: [] }));
@@ -222,7 +249,7 @@ function isRefusal(error: unknown): boolean {
 }
 
 /**
- * Creates the story or the short. `signal` is the post's: a switch aborts the
+ * Creates the story, the short or the video. `signal` is the post's: a switch aborts the
  * request (an idempotency key, or the upload a short is made from, keeps a
  * retry from posting twice).
  */
@@ -267,27 +294,22 @@ async function publish(
     return videoId;
   }
   if (post.kind === "video") {
-    const draft = post.videoDraft!;
-    try {
-      const { video: created } = await account.api.service(video.VideoService).createVideo(
-        {
-          channelId: draft.channelId,
-          assetId: assetIds[0],
-          title: draft.title,
-          description: draft.description,
-        },
-        { signal },
-      );
-      return created?.summary?.shortId ?? "";
-    } catch (error) {
-      // A draft is made once per upload: an answer lost on the way means it exists already.
-      if (
-        error instanceof ConnectError &&
-        error.metadata.get("x-tokuly-error") === "ASSET_ALREADY_USED"
-      )
-        return "";
-      throw error;
-    }
+    // As they are at that moment: they are still written while the video goes up.
+    const details = () => find(post.id)?.videoDraft ?? post.videoDraft!;
+    const item = await settleUpload({
+      client: () => account.api.service(video.VideoService),
+      channelId: details().channelId,
+      assetId: assetIds[0]!,
+      draft: post.draft,
+      read: details,
+      onDraft: (draft) => patch(post.id, { draft }),
+      signal,
+    });
+    if (item)
+      patch(post.id, {
+        published: item.summary?.status === video.VideoStatus.PUBLISHED ? "now" : "whenReady",
+      });
+    return find(post.id)?.draft?.shortId ?? "";
   }
   const draft = post.short!;
   const assetOf = (kind: LocalMedia["kind"]) =>
@@ -372,7 +394,8 @@ async function work(account: Account, id: string, signal: AbortSignal): Promise<
   const ready = find(id)!;
   patch(id, { asked: true });
   const resultId = await publish(account, ready, assetIds, signal);
-  patch(id, { status: "done", resultId });
+  const open = post.kind === "video" && watched === id && !find(id)?.published;
+  patch(id, { status: open ? "waiting" : "done", resultId });
   forgetFiles(id);
 }
 
@@ -395,7 +418,15 @@ export function runPost(id: string): Promise<void> {
       if (error instanceof AccountChanged || controller.signal.aborted || !isActive(account))
         return patch(id, { status: "paused" });
       const message = errorMessage(error, { namespace: NAMESPACE[post.kind] });
-      if (isRefusal(error)) patch(id, { status: "failed", error: message, asked: false });
+      if (isRefusal(error))
+        edit(id, (current) => ({
+          ...current,
+          status: "failed",
+          error: message,
+          asked: false,
+          // Asked for again by a press: nothing goes public by itself after a refusal.
+          ...(current.videoDraft && { videoDraft: { ...current.videoDraft, publish: false } }),
+        }));
       else patch(id, { status: "interrupted", error: message });
     })
     .finally(() => running.delete(id));
@@ -456,9 +487,67 @@ export function retryPost(id: string): void {
   void runPost(id);
 }
 
-/** Gives a post up: its work stops and its files are thrown away. */
-export function discardPost(id: string): void {
-  running.get(id)?.controller.abort();
+/** What is written about a video on its way: its draft has it once the bytes are up. */
+export function editVideoPost(id: string, change: Partial<UploadDetails>): void {
+  edit(id, (post) =>
+    post.videoDraft ? { ...post, videoDraft: { ...post.videoDraft, ...change } } : post,
+  );
+}
+
+/** Publishes a video as soon as it can be, or (`false`) not after all. */
+export function publishVideoPost(id: string, publish: boolean): void {
+  editVideoPost(id, { publish });
+  // One on its way reads it when it gets there.
+  if (publish) void runPost(id);
+}
+
+/** The video whose page is open. */
+let watched: string | null = null;
+
+/** Whether the page of this video is open: it shows what happens, and nothing else has to say it. */
+export function isWatched(id: string): boolean {
+  return watched === id;
+}
+
+/**
+ * The page of a video on its way is open, until the answer is called: a draft waits there for what
+ * is still written. Left, the draft gets the last of it and the post is done.
+ */
+export function watchPost(id: string, onLeft: (post: Post) => void): () => void {
+  watched = id;
+  return () => {
+    if (watched === id) watched = null;
+    // A page that is only drawn again is there again at once.
+    queueMicrotask(() => {
+      const post = find(id);
+      if (watched === id || !post) return;
+      if (post.status === "waiting") void runPost(id);
+      else onLeft(post);
+    });
+  };
+}
+
+/**
+ * Gives a post up: its work stops, its files are thrown away, and so is the draft a video became.
+ * Rejects when that draft could not be deleted; the post is there then.
+ */
+export async function discardPost(id: string): Promise<void> {
+  const going = running.get(id);
+  const creating = find(id)?.kind === "video" && find(id)?.status === "posting";
+  going?.controller.abort();
+  // The draft may be made at this moment.
+  if (creating) await going?.done;
+  const made = find(id)?.draft;
+  if (made) {
+    const account = currentAccount();
+    if (account?.sessionId !== find(id)?.sessionId) throw new AccountChanged();
+    try {
+      await account!.api.service(video.VideoService).deleteVideo({ videoId: made.id });
+    } catch (error) {
+      patch(id, { status: "interrupted", error: errorMessage(error, { namespace: "video" }) });
+      throw error;
+    }
+  }
   usePosts.setState((state) => ({ posts: state.posts.filter((post) => post.id !== id) }));
   writeQueue(usePosts.getState().posts);
   forgetFiles(id);

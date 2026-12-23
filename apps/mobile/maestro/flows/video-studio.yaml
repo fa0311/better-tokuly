@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: Upload a video from the library, find the draft in the studio, publish it
+name: Upload a video and publish it while it goes up, then leave one and publish its draft
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -25,41 +25,52 @@ env:
 - assertVisible: "${output.channelName}.*"
 - takeScreenshot: 09-studio-empty
 
-# Choose the video from the library; the file's name is the first title, replaced here.
+# What is picked goes up at once; its details are asked on the same page, the title first.
 - tapOn: { id: "studio-upload" }
 - tapOn: { id: "upload-pick" }
 - runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
     visible: { id: "upload-file" }
     timeout: 15000
+- takeScreenshot: 10-video-upload
+- tapOn: { id: "upload-publish" }
+- assertVisible: "(タイトルを入力してね|Enter a title)"
+- takeScreenshot: 11-video-title-missing
 - tapOn: { id: "upload-title" }
-- eraseText: 100
 - inputText: ${output.title}
 - hideKeyboard
-- takeScreenshot: 10-video-upload
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: upload-start }
+- takeScreenshot: 12-video-title
 
-# Back in the studio the upload goes on in the background, then the draft is listed.
+# Published at any time: it goes out as soon as it is ready, and the studio goes on from here.
+- tapOn: { id: "upload-publish" }
+- extendedWaitUntil:
+    visible: { id: "video-status" }
+    timeout: 120000
+- takeScreenshot: 13-video-published
+- extendedWaitUntil:
+    visible: "(公開中|Published)"
+    timeout: 180000
+
+# One that is left goes on and is a draft in the studio, without a title.
+- back
 - extendedWaitUntil:
     visible: { id: "studio-screen" }
     timeout: 15000
+- tapOn: { id: "studio-upload" }
+- tapOn: { id: "upload-pick" }
+- runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
-    visible: "(アップしたよ！.*|Uploaded!.*)"
+    visible: { id: "upload-file" }
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible: "(タイトルなし|Untitled).*"
     timeout: 120000
-- assertVisible: "${output.title}.*"
-- takeScreenshot: 11-studio-draft
+- takeScreenshot: 14-studio-draft
 
-# Publish it from its menu once it is processed, and find it among the published.
-- extendedWaitUntil:
-    notVisible: "(処理中|Processing)"
-    timeout: 180000
-- tapOn: { id: "studio-menu-.*" }
+# Its title is asked for in the editor before it is published.
+- tapOn: { id: "studio-menu-.*", index: 0 }
 - tapOn: { id: "sheet-publish" }
-# A draft is private until it is said for whom.
-- tapOn: { id: "sheet-public" }
-- tapOn: { id: "studio-filter-published" }
 - extendedWaitUntil:
-    visible: "${output.title}.*"
-    timeout: 20000
+    visible: { id: "video-status" }
+    timeout: 15000

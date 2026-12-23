@@ -238,7 +238,6 @@ export default {
     interrupted: "とちゅうで止まっちゃった。つながったら続きからやるよ",
     doneStory: "記憶をのこしたよ！",
     doneShort: "アップしたよ！処理がおわったら公開されるよ ⚡",
-    doneVideo: "アップしたよ！処理がおわったらスタジオで公開しよう 🎬",
     videoFile: "動画の差し替え",
     doneVideoFile: "アップしたよ！処理がおわったら自動で差し替わるよ 🔁",
     retry: "もう一度",
@@ -258,12 +257,8 @@ export default {
     record: "撮る",
   },
   videoStudio: {
-    pickHint: "動画は{{limit}}までだよ。えらんだらタイトルをつけてアップロードしよう！",
+    pickHint: "動画は{{limit}}までだよ。えらぶと、すぐにアップロードがはじまるよ。",
     record: "撮る",
-    remove: "えらびなおす",
-    detailsLead: "あとからいつでも直せるよ。公開範囲やサムネイルは、アップロードのあとで決めよう。",
-    start: "アップロードする",
-    startHint: "アップロードは裏でつづくよ。終わったらスタジオで公開しよう！",
   },
   notes: {
     sources: "見るタイムライン",

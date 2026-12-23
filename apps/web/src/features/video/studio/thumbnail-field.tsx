@@ -51,7 +51,9 @@ export function ThumbnailField({
   video: item,
   videoKey,
 }: {
-  video: video.Video /** The ID the editor's query is keyed by. */;
+  /** Missing while its file is still going up: the room is there, and nothing can be pressed yet. */
+  video: video.Video | undefined;
+  /** The ID the video's query is keyed by. */
   videoKey: string;
 }) {
   const { t } = useTranslation("video");
@@ -63,7 +65,7 @@ export function ThumbnailField({
   });
   const picker = useRef<PlayerHandle>(null);
   const [picking, setPicking] = useState(false);
-  const summary = item.summary;
+  const summary = item?.summary;
   const current = imageUrl(summary?.thumbnail, 320);
 
   const { withheld, onError } = useOwnPicture(summary?.thumbnail, true);
@@ -135,37 +137,34 @@ export function ThumbnailField({
           variant="secondary"
           size="sm"
           icon={<ImagePlus className="size-4" />}
-          disabled={change.isPending}
+          disabled={!item || change.isPending}
           onClick={input.open}
         >
           {t("studio.thumbnail.upload")}
         </Button>
-        {item.playback && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Camera className="size-4" />}
-            disabled={change.isPending}
-            onClick={() => setPicking(true)}
-          >
-            {t("studio.thumbnail.pick")}
-          </Button>
-        )}
-        {item.studio?.hasCustomThumbnail && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<RotateCcw className="size-4" />}
-            disabled={change.isPending}
-            onClick={() => change.mutate(null)}
-          >
-            {t("studio.thumbnail.auto")}
-          </Button>
-        )}
+        {/* There from the start, so that nothing moves when they can be used. */}
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<Camera className="size-4" />}
+          disabled={!item?.playback || change.isPending}
+          onClick={() => setPicking(true)}
+        >
+          {t("studio.thumbnail.pick")}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<RotateCcw className="size-4" />}
+          disabled={!item?.studio?.hasCustomThumbnail || change.isPending}
+          onClick={() => change.mutate(null)}
+        >
+          {t("studio.thumbnail.auto")}
+        </Button>
       </div>
       {input.node}
 
-      {item.playback && (
+      {item?.playback && (
         <Dialog
           open={picking}
           onOpenChange={setPicking}

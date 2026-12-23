@@ -103,15 +103,6 @@ pub fn title(input: &str) -> AppResult<String> {
     Ok(title.to_owned())
 }
 
-/// A title for a video created without one: the upload's file name without
-/// its extension, cut to fit.
-pub fn title_from_file_name(file_name: &str) -> String {
-    let stem = file_name.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(file_name);
-    let cleaned: String = stem.chars().filter(|c| !c.is_control()).collect();
-    let cut: String = cleaned.trim().graphemes(true).take(MAX_TITLE).collect();
-    if cut.is_empty() { "無題の動画".to_owned() } else { cut }
-}
-
 pub fn description(input: &str) -> AppResult<String> {
     let description = input.trim();
     ensure!(
@@ -348,13 +339,6 @@ mod tests {
         assert_eq!(tags(&["x".repeat(31)]).unwrap_err().reason, "TAGS_INVALID");
         let many: Vec<String> = (0..21).map(|i| format!("tag{i}")).collect();
         assert_eq!(tags(&many).unwrap_err().reason, "TAGS_INVALID");
-    }
-
-    #[test]
-    fn titles_fall_back_to_the_file_name() {
-        assert_eq!(title_from_file_name("夏休み vlog.final.mp4"), "夏休み vlog.final");
-        assert_eq!(title_from_file_name(".mp4"), "無題の動画");
-        assert_eq!(title_from_file_name(&format!("{}.mov", "長".repeat(150))).graphemes(true).count(), MAX_TITLE);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
-import { cropToFrame, keepAsIs } from "./media";
+import { cropToFrame } from "./media";
 import { holdAnswers, pushes } from "./races";
 import {
   type Account,
@@ -171,28 +171,23 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   // The friend subscribes before anything is published.
   await rpc(request, `${CHANNELS}/Subscribe`, { channelId: handle }, friend);
 
-  // Upload: the file goes up while the title is typed.
+  // Upload: picked, the file goes up at once, and the details are on the same page.
   await page.getByRole("link", { name: "動画をアップロード" }).first().click();
   await page.getByTestId("video-file").setInputFiles(videoFile);
-  await keepAsIs(page);
-  await expect(page.getByTestId("upload-status")).toContainText("アップロード完了", {
-    timeout: 60_000,
-  });
+  await expect(page.getByTestId("upload-note")).toContainText(/いま押しておけば|押すと公開するよ/);
   // The file's name says nothing: the title is asked for, and publishing waits for it.
   await expect(page.getByLabel("タイトル")).toHaveValue("");
+  await expect(page.getByTestId("title-suggestion")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "公開範囲" })).toContainText("公開");
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByText("タイトルを入力してね")).toBeVisible();
   await expect(page.getByLabel("タイトル")).toBeFocused();
   await page.getByLabel("タイトル").fill(title);
-  const publish = page.getByRole("button", { name: "公開する" });
-  await publish.click();
-  // A second press, before the studio is there, does nothing.
-  await publish.click({ force: true, timeout: 500 }).catch(() => {});
+  // Pressed at any time: it goes out once it is ready.
+  await page.getByRole("button", { name: "公開する" }).click();
 
   // The studio follows processing; the video is out for everyone by itself once it is done.
   await expect(page).toHaveURL(/\/studio\/videos\//);
-  await expect(page.getByText("処理が終わったら自動で公開されるよ！")).toBeVisible();
   await expect(page.getByText("ほかの動画で使われているよ")).toHaveCount(0);
   await expect(page.getByTestId("processing-card")).toHaveCount(0, { timeout: 90_000 });
   await expect(player(page)).toBeVisible();
@@ -227,7 +222,6 @@ test("someone under 16 publishes to followers, and everyone is not offered", asy
   const mine = await secondBrowser(browser, page, baseURL, teen);
   await mine.goto("/studio/upload");
   await mine.getByTestId("video-file").setInputFiles(videoFile);
-  await keepAsIs(mine);
   const audience = mine.getByRole("combobox", { name: "公開範囲" });
   await expect(audience).toContainText("フォロワー限定");
   // Locked by default at that age: the note comes with the question, not after it.
@@ -252,17 +246,99 @@ test("someone under 16 publishes to followers, and everyone is not offered", asy
   await mine.context().close();
 });
 
-test("an upload kept as a draft is published from the studio", async ({ page, me, request }) => {
-  await makeChannel(request, me, `チャンネル${suffix()}`);
+/** Holds the file's bytes on their way to the store until told to let them go. */
+async function holdBytes(page: Page) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.searchParams.has("X-Amz-Signature"),
+    async (route) => {
+      if (route.request().method() === "PUT") await released;
+      await route.continue();
+    },
+  );
+  return () => release();
+}
+
+test("a video published before it is up goes out by itself, with the page left meanwhile", async ({
+  page,
+  me,
+  request,
+}) => {
+  const channel = `チャンネル${suffix()}`;
+  await makeChannel(request, me, channel);
+  const release = await holdBytes(page);
   await page.goto("/studio/upload");
-  await page.getByTestId("video-file").setInputFiles(videoFile);
-  await keepAsIs(page);
-  await expect(page.getByTestId("upload-status")).toContainText("アップロード完了", {
+  // A name a person wrote is offered, never put in.
+  await page.getByTestId("video-file").setInputFiles({
+    name: "文化祭のダンス.mp4",
+    mimeType: "video/mp4",
+    buffer: fs.readFileSync(videoFile),
+  });
+  await expect(page.getByLabel("タイトル")).toHaveValue("");
+  const thumbnail = await page.getByTestId("thumbnail-preview").boundingBox();
+  await page.getByTestId("title-suggestion").click();
+  await expect(page.getByLabel("タイトル")).toHaveValue("文化祭のダンス");
+  await page.getByRole("button", { name: "公開する" }).click();
+  await expect(page.getByTestId("upload-note")).toContainText("準備ができたら公開するよ");
+  await expect(page.getByTestId("upload-status")).toContainText("アップロード中");
+  // What says so took no room from what is around it.
+  expect(await page.getByTestId("thumbnail-preview").boundingBox()).toEqual(thumbnail);
+
+  await page
+    .getByRole("link", { name: "もどる" })
+    .or(page.getByRole("button", { name: "もどる" }))
+    .first()
+    .click();
+  await expect(page.getByText("準備ができたら公開するね！")).toBeVisible();
+  release();
+  await expect(page.getByText(/動画を公開したよ|処理が終わったら自動で公開されるよ/)).toBeVisible({
     timeout: 60_000,
   });
-  await page.getByLabel("タイトル").fill(`下書きの動画 ${suffix()}`);
-  await page.getByRole("button", { name: "下書きにする" }).click();
+  await page.goto("/studio/videos");
+  const row = page.getByTestId("studio-video").filter({ hasText: "文化祭のダンス" });
+  await expect(row).toContainText(/公開中|処理のあと公開/);
+});
+
+test("an upload that was left is a draft, and is published from the studio", async ({
+  page,
+  me,
+  request,
+}) => {
+  await makeChannel(request, me, `チャンネル${suffix()}`);
+  const release = await holdBytes(page);
+  await page.goto("/studio/upload");
+  await page.getByTestId("video-file").setInputFiles(videoFile);
+  await page
+    .getByRole("link", { name: "もどる" })
+    .or(page.getByRole("button", { name: "もどる" }))
+    .first()
+    .click();
+  await expect(page.getByText("スタジオに下書きで入るよ")).toBeVisible();
+  // The studio shows it too. Back on the page it is still going up; what is written goes with it.
+  await page.getByRole("link", { name: "動画", exact: true }).click();
+  await page.getByTestId("studio-uploading").getByRole("link").click();
+  await expect(page.getByTestId("upload-status")).toContainText("アップロード中");
+  const thumbnail = await page.getByTestId("thumbnail-preview").boundingBox();
+  release();
+  await expect(page.getByTestId("thumbnail-preview").getByRole("img")).toBeVisible({
+    timeout: 90_000,
+  });
+  // Its picture came into the room that was kept.
+  expect(await page.getByTestId("thumbnail-preview").boundingBox()).toEqual(thumbnail);
+  const title = `下書きの動画 ${suffix()}`;
+  await page.getByLabel("タイトル").fill(title);
+  await page
+    .getByRole("link", { name: "もどる" })
+    .or(page.getByRole("button", { name: "もどる" }))
+    .first()
+    .click();
+  await expect(page.getByText("スタジオに下書きで入れておいたよ")).toBeVisible();
+  await page.getByRole("button", { name: "見る", exact: true }).click();
   await expect(page).toHaveURL(/\/studio\/videos\//);
+  await expect(page.getByLabel("タイトル")).toHaveValue(title);
   await expect(page.getByTestId("video-status")).toContainText("下書き");
   await page.getByTestId("video-status").getByRole("button", { name: "公開する" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "いますぐ公開" }).click();
@@ -510,7 +586,7 @@ test("chapters, a thumbnail and subtitles set in the studio show up for viewers"
   });
   await page.getByRole("button", { name: "自動に戻す" }).click();
   await expect(page.getByText("サムネイルを自動に戻したよ")).toBeVisible();
-  await expect(page.getByRole("button", { name: "自動に戻す" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "自動に戻す" })).toBeDisabled();
 
   // Subtitles: add a Japanese track by typing it.
   await page.getByRole("tab", { name: "字幕" }).click();

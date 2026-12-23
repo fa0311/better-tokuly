@@ -388,8 +388,9 @@ service VideoService {
   // Publishes a video now or at `publish_at`. A video still processing is
   // published as soon as it is ready (or at `publish_at`, whichever is
   // later).
-  // Errors: VIDEO_NOT_FOUND, VIDEO_PROCESSING_FAILED, SCHEDULE_INVALID (in the
-  // past or more than a year ahead), and the visibility errors of UpdateVideo.
+  // Errors: VIDEO_NOT_FOUND, VIDEO_PROCESSING_FAILED, TITLE_INVALID (it has no
+  // title yet), SCHEDULE_INVALID (in the past or more than a year ahead), and
+  // the visibility errors of UpdateVideo.
   rpc PublishVideo(PublishVideoRequest) returns (PublishVideoResponse);
   // Takes a video back to DRAFT (also cancels a schedule).
   // Errors: VIDEO_NOT_FOUND.
@@ -652,7 +653,8 @@ message CreateVideoRequest {
   string channel_id = 1;
   // An upload with `ASSET_PURPOSE_VIDEO` owned by the caller.
   string asset_id = 2;
-  // 1-100 characters. Empty = the upload's file name.
+  // At most 100 characters. A draft may go without a title: publishing it then
+  // fails with TITLE_INVALID until UpdateVideo sets one.
   string title = 3;
   string description = 4;
   repeated string tags = 5;

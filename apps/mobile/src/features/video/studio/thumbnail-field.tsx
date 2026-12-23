@@ -32,7 +32,8 @@ export function ThumbnailField({
   video: item,
   videoKey,
 }: {
-  video: video.Video;
+  /** Not there yet while its file goes up: the room is kept. */
+  video: video.Video | undefined;
   videoKey: string;
 }) {
   const { t } = useTranslation("video");
@@ -40,7 +41,7 @@ export function ThumbnailField({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
-  const summary = item.summary;
+  const summary = item?.summary;
   const current = pictureUrl(summary?.thumbnail, 360);
   const { withheld, onError } = useOwnPicture(summary?.thumbnail, true);
   const upload = useUploadState();
@@ -116,38 +117,35 @@ export function ThumbnailField({
           variant="secondary"
           size="sm"
           icon={<ImagePlus size={16} color={colors.ink} />}
-          disabled={busy}
+          disabled={!item || busy}
           onPress={adder.openLibrary}
         >
           {t("studio.thumbnail.upload")}
         </Button>
-        {item.playback && (
-          <Button
-            testID="thumbnail-pick"
-            variant="secondary"
-            size="sm"
-            icon={<Camera size={16} color={colors.ink} />}
-            disabled={busy}
-            onPress={() => setPicking(true)}
-          >
-            {t("studio.thumbnail.pick")}
-          </Button>
-        )}
-        {item.studio?.hasCustomThumbnail && (
-          <Button
-            testID="thumbnail-auto"
-            variant="ghost"
-            size="sm"
-            icon={<RotateCcw size={16} color={colors.ink} />}
-            disabled={busy}
-            onPress={() => void change(null)}
-          >
-            {t("studio.thumbnail.auto")}
-          </Button>
-        )}
+        {/* There from the start, so that nothing moves when they can be used. */}
+        <Button
+          testID="thumbnail-pick"
+          variant="secondary"
+          size="sm"
+          icon={<Camera size={16} color={colors.ink} />}
+          disabled={!item?.playback || busy}
+          onPress={() => setPicking(true)}
+        >
+          {t("studio.thumbnail.pick")}
+        </Button>
+        <Button
+          testID="thumbnail-auto"
+          variant="ghost"
+          size="sm"
+          icon={<RotateCcw size={16} color={colors.ink} />}
+          disabled={!item?.studio?.hasCustomThumbnail || busy}
+          onPress={() => void change(null)}
+        >
+          {t("studio.thumbnail.auto")}
+        </Button>
       </View>
       {adder.node}
-      {item.playback && picking && (
+      {item?.playback && picking && (
         <FramePicker
           playback={item.playback}
           busy={busy}

@@ -41,7 +41,7 @@ async fn a_new_video_is_a_private_draft_only_its_owner_sees() {
     let channel = ctx.channel(&alice, "ch").await;
     let upload = ctx.video_upload(&alice).await;
 
-    // No channel named: the default one. No title: the file name.
+    // No channel named: the default one. No title: it has none until it is published.
     let request = CreateVideoRequest {
         asset_id: upload.clone(),
         tags: vec!["#Vlog".into(), "vlog".into(), "日常".into()],
@@ -50,7 +50,7 @@ async fn a_new_video_is_a_private_draft_only_its_owner_sees() {
     let video = ctx.create_video(&alice, &request).await.unwrap();
     let summary = card(&video);
     assert_eq!(summary.channel.id, channel.summary.id);
-    assert_eq!((summary.title.as_str(), summary.short_id.len()), ("video", 11));
+    assert_eq!((summary.title.as_str(), summary.short_id.len()), ("", 11));
     assert_eq!(summary.status, VideoStatus::VIDEO_STATUS_DRAFT);
     assert_eq!(summary.processing, ProcessingState::PROCESSING_STATE_READY, "the upload was already processed");
     assert_eq!(summary.visibility, Visibility::VISIBILITY_PRIVATE);
@@ -76,6 +76,32 @@ async fn a_new_video_is_a_private_draft_only_its_owner_sees() {
         assert_eq!(ctx.get_video(None, reference).await.unwrap_err().reason, "VIDEO_NOT_FOUND");
     }
     assert_eq!(ctx.get_video(None, "not an id!").await.unwrap_err().reason, "VIDEO_NOT_FOUND");
+}
+
+#[tokio::test]
+async fn a_draft_without_a_title_is_published_once_it_has_one() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let draft = ctx.draft(&alice, &channel, " ").await;
+    let video_id = card(&draft).id.clone();
+    assert_eq!(card(&draft).title, "");
+
+    let publish = PublishVideoRequest { video_id: video_id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason(VIDEOS, "PublishVideo", Some(&alice), &publish).await, "TITLE_INVALID");
+    let later = PublishVideoRequest {
+        publish_at: buffa::MessageField::some(tokuly_proto::Timestamp::from(
+            chrono::Utc::now() + chrono::Duration::days(1),
+        )),
+        ..publish.clone()
+    };
+    assert_eq!(ctx.reason(VIDEOS, "PublishVideo", Some(&alice), &later).await, "TITLE_INVALID");
+    assert_eq!(card(&ctx.get_video(Some(&alice), &video_id).await.unwrap()).status, VideoStatus::VIDEO_STATUS_DRAFT);
+
+    let titled =
+        UpdateVideoRequest { video_id: video_id.clone(), title: Some("文化祭".into()), ..Default::default() };
+    update(&ctx, &alice, &titled).await;
+    assert_eq!(card(&ctx.publish(&alice, &video_id).await).status, VideoStatus::VIDEO_STATUS_PUBLISHED);
 }
 
 #[tokio::test]
