@@ -156,7 +156,7 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
         </Scroller>
         <div
           className={cn(
-            "min-h-0 flex-1 flex-col md:flex md:w-[24rem] md:flex-none md:border-l-2 md:border-line",
+            "min-h-0 min-w-0 flex-1 flex-col md:flex md:w-[24rem] md:flex-none md:border-l-2 md:border-line",
             pane === "stream" ? "hidden" : "flex",
           )}
         >

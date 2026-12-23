@@ -1,0 +1,28 @@
+import { toast } from "sonner";
+
+/**
+ * The toasts that announce an inbox entry, by what the entry stands for (`collapse_key`): when that
+ * is settled on the page (a request answered), its toast has nothing more to say and goes.
+ */
+const announced = new Map<string, string>();
+
+/** The id of an entry's toast: one per entry, so an entry that grows updates its toast. */
+export const announcementId = (entryId: string): string => `notify:${entryId}`;
+
+export function noteAnnounced(entry: { id: string; collapseKey: string }): void {
+  if (entry.collapseKey) announced.set(entry.collapseKey, announcementId(entry.id));
+}
+
+/** The entries were read or taken back, here or on another device. */
+export function dismissAnnounced(entryIds: readonly string[]): void {
+  for (const id of entryIds) toast.dismiss(announcementId(id));
+}
+
+/** A request of this person was answered (or crossed by one of the viewer's own). */
+export function requestAnswered(kind: "friend" | "follow", fromUserId: string | undefined): void {
+  const key = `social.${kind}_request:${fromUserId}`;
+  const id = announced.get(key);
+  if (!id) return;
+  announced.delete(key);
+  toast.dismiss(id);
+}

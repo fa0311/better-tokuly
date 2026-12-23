@@ -401,6 +401,7 @@ export default {
   CLIENT_NOT_FOUND: "このアプリは見つからないか、いまは使えないよ",
   CLIENT_TYPE_REQUIRED: "アプリの種類をえらんでね",
   DELIVERY_NOT_FOUND: "この配信は見つからないよ",
+  DELIVERY_CLAIMED: "この配信はいま送ってるところだよ。少し待ってね",
   EVENT_TYPES_REQUIRED: "受け取るイベントを1つ以上えらんでね",
   EVENT_TYPE_UNKNOWN: "えらべないイベントが含まれているよ",
   ICONS_UNAVAILABLE: "いまは画像を設定できないよ。あとでためしてね",

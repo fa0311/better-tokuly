@@ -454,6 +454,23 @@ async function holdSubscription(page: Page, topic: string) {
   };
 }
 
+test("the control room's chat fits a phone: the send button is whole", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`/studio/live/${stream.shortId}`);
+  await page.getByRole("tab", { name: "チャット" }).first().click();
+  const send = await page.getByRole("button", { name: "送信" }).boundingBox();
+  expect(send?.width).toBe(44);
+  expect((send?.x ?? 0) + (send?.width ?? 0)).toBeLessThanOrEqual(360);
+  await say(page, "配信ルームからこんばんは");
+  await expect(chatLines(page).filter({ hasText: "配信ルームからこんばんは" })).toBeVisible();
+});
+
 test("a chat line sent while the room is still subscribing shows once the subscription is in place", async ({
   page,
   request,

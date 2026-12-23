@@ -37,6 +37,7 @@ import { SectionSwitcher } from "#/components/section-switcher";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
 import { useFormatDistance } from "#/features/settings/preferences";
+import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { browserFamily } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
@@ -874,6 +875,8 @@ function BottomChrome() {
   const now = useNow(30_000);
   const shown = !wide && !sheetOpen;
   const ref = useCoveredInset<HTMLDivElement>("bottom", shown);
+  // The next thing to do on a map without friends: toasts stop above it.
+  const invitation = useStandsOnBottom(ref);
   if (!shown) return null;
 
   const entries = Object.values(locations)
@@ -898,7 +901,7 @@ function BottomChrome() {
     return (
       <div className="absolute inset-x-0 bottom-[5.5rem] z-20 flex justify-center px-4">
         <div
-          ref={ref}
+          ref={invitation}
           className="glass sticker flex w-full max-w-sm items-center gap-3 rounded-3xl p-3"
           data-testid="map-empty"
         >

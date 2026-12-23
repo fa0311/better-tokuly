@@ -10,7 +10,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea } from "#/components/ui/field";
-import { Skeleton } from "#/components/ui/page";
+import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -22,6 +22,7 @@ import {
   localDate,
   placeClient,
   placeKeys,
+  refusedPosition,
 } from "./api";
 import { GazetteerCredit } from "./credit";
 
@@ -139,19 +140,18 @@ export function CheckInDialog({
       <div className="flex flex-col gap-5">
         {target ? (
           <p className="rounded-2xl bg-surface-2 px-4 py-3 font-black">📍 {target.name}</p>
-        ) : here.isPending ? (
-          <Skeleton className="h-12" />
-        ) : here.isError ? (
-          <p
-            role="alert"
-            className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft"
-          >
-            {t("checkIn.noPosition")}
-          </p>
+        ) : !position ? (
+          <Where>
+            <NoPosition
+              searching={here.isPending || here.isFetching}
+              refused={here.data === null || refusedPosition(here.error)}
+              retry={() => void here.refetch()}
+            />
+          </Where>
         ) : (
-          <fieldset>
-            <legend className="px-1 text-sm font-bold text-ink-soft">{t("checkIn.where")}</legend>
-            <div className="mt-1.5 flex flex-wrap gap-2">
+          <Where>
+            {/* One line on a phone, so that what is under it stays as the places arrive. */}
+            <div className="scrollbar-none flex gap-2 max-sm:overflow-x-auto max-sm:pb-1 max-sm:*:shrink-0 sm:flex-wrap">
               <Choice selected={pickedPlaceId === null} onSelect={() => setPickedPlaceId(null)}>
                 📍{" "}
                 {area.data?.result?.name
@@ -169,7 +169,7 @@ export function CheckInDialog({
               ))}
             </div>
             {area.data?.result?.name && <GazetteerCredit className="mt-1.5 px-1" />}
-          </fieldset>
+          </Where>
         )}
 
         <TextArea
@@ -222,6 +222,50 @@ export function CheckInDialog({
         <p className="text-xs text-ink-faint">{t("checkIn.audience")}</p>
       </div>
     </Dialog>
+  );
+}
+
+/** Where the check-in goes; the same height while the place is searched, not found and found. */
+function Where({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation("places");
+  return (
+    <fieldset>
+      <legend className="px-1 text-sm font-bold text-ink-soft">{t("checkIn.where")}</legend>
+      <div className="mt-1.5 min-h-17">{children}</div>
+    </fieldset>
+  );
+}
+
+/** Stands in for the places: the device is still asked, or it did not say. */
+function NoPosition({
+  searching,
+  refused,
+  retry,
+}: {
+  searching: boolean;
+  /** The person, or their browser, does not let us ask. */
+  refused: boolean;
+  retry(): void;
+}) {
+  const { t } = useTranslation("places");
+  return (
+    <div className="flex min-h-17 items-center gap-3 rounded-2xl bg-surface-2 px-4 py-2 text-sm font-bold text-ink-soft">
+      {searching ? (
+        <p role="status" className="flex items-center gap-3">
+          <Spinner className="size-5" />
+          {t("checkIn.searching")}
+        </p>
+      ) : (
+        <>
+          <p role="alert" className="min-w-0 flex-1 text-balance [word-break:auto-phrase]">
+            {refused ? t("checkIn.positionOff") : t("checkIn.noPosition")}
+          </p>
+          <Button size="sm" variant="secondary" className="shrink-0" onClick={retry}>
+            {t("checkIn.searchAgain")}
+          </Button>
+        </>
+      )}
+    </div>
   );
 }
 

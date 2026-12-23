@@ -12,6 +12,7 @@ import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page } from "#/components/ui/page";
+import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
@@ -60,13 +61,14 @@ export function FollowRequests() {
   useHold(incoming);
 
   const respond = useMutation({
-    mutationFn: (input: { requestId: string; approve: boolean }) =>
-      followClient().respondFollowRequest(input),
+    mutationFn: ({ request, approve }: { request: social.FollowRequestEntry; approve: boolean }) =>
+      followClient().respondFollowRequest({ requestId: request.id, approve }),
     onSuccess: (_, input) => {
+      requestAnswered("follow", input.request.from?.id);
       queryClient.setQueryData(
         followKeys.requestList(social.FollowRequestDirection.INCOMING),
         (data: InfiniteData<social.ListFollowRequestsResponse> | undefined) =>
-          dropRequest(data, input.requestId),
+          dropRequest(data, input.request.id),
       );
       toast.success(input.approve ? t("requests.approved") : t("requests.declined"));
       return refreshFollows(queryClient);
@@ -118,7 +120,7 @@ export function FollowRequests() {
                         variant="lime"
                         icon={<Check className="size-4" />}
                         disabled={respond.isPending}
-                        onClick={() => respond.mutate({ requestId: request.id, approve: true })}
+                        onClick={() => respond.mutate({ request, approve: true })}
                       >
                         {t("requests.approve")}
                       </Button>
@@ -126,7 +128,7 @@ export function FollowRequests() {
                         size="sm"
                         variant="ghost"
                         disabled={respond.isPending}
-                        onClick={() => respond.mutate({ requestId: request.id, approve: false })}
+                        onClick={() => respond.mutate({ request, approve: false })}
                       >
                         {t("requests.decline")}
                       </Button>

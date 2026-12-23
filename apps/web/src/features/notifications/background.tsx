@@ -8,6 +8,7 @@ import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { onDemand } from "#/components/on-demand";
+import { announcementId, dismissAnnounced, noteAnnounced } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
 import { calmPage, takeNudgeMoment, useFloatingNudge, useNudgeResting } from "#/lib/nudge";
@@ -55,6 +56,7 @@ export default function NotificationsBackground() {
     const client = realtime();
 
     const announce = (entry: notify.Notification) => {
+      noteAnnounced(entry);
       // A tap that opened nothing leaves the toast, to be tapped again.
       const open = () =>
         void openNotification(queryClient, router, entry).then(
@@ -66,7 +68,7 @@ export default function NotificationsBackground() {
           <NotificationToast entry={entry} onOpen={open} onClose={() => toast.dismiss(toastId)} />
         ),
         {
-          id: `notify:${entry.id}`,
+          id: announcementId(entry.id),
           duration: entry.urgent ? 20_000 : 6_000,
         },
       );
@@ -103,6 +105,7 @@ export default function NotificationsBackground() {
           else {
             const ids = new Set(event.value.notificationIds);
             applyInboxChange(queryClient, (pages, filter) => withRead(pages, ids, filter));
+            dismissAnnounced(event.value.notificationIds);
           }
           void closeShownNotifications(event.value.bulk ? undefined : event.value.notificationIds);
           break;
@@ -112,6 +115,7 @@ export default function NotificationsBackground() {
           else {
             const ids = new Set(event.value.notificationIds);
             applyInboxChange(queryClient, (pages) => withRemoved(pages, ids));
+            dismissAnnounced(event.value.notificationIds);
           }
           void closeShownNotifications(event.value.bulk ? undefined : event.value.notificationIds);
           break;

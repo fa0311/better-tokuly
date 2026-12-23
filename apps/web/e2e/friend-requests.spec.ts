@@ -75,6 +75,27 @@ test("a friend who unfriends or blocks me leaves my open list, a withdrawn reque
   await expect(requests).toHaveText("リクエスト");
 });
 
+test("the toast of a request goes when the request is answered", async ({ page, me, request }) => {
+  await page.goto("/friends");
+  const requests = page.getByRole("tab", { name: /リクエスト/ });
+  await requests.click();
+  const sender = await createAccount(request, "Sender");
+  await expect(async () => {
+    await rpc(
+      request,
+      "tokuly.social.v1.FriendService/SendFriendRequest",
+      { userId: me.userId },
+      sender,
+    );
+  }).toPass();
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "リクエスト" });
+  await expect(toast).toBeVisible();
+  await page.getByRole("main").getByRole("button", { name: /^承認/ }).click();
+  await expect(page.getByText("ともだちになったよ！")).toBeVisible();
+  // Long before its six seconds are over.
+  await expect(toast).toHaveCount(0, { timeout: 1_500 });
+});
+
 /** The code of `account`'s friend invite link (`<instance>/invite/<code>`). */
 async function inviteCodeOf(request: APIRequestContext, account: Account): Promise<string> {
   const { invite } = await rpc<{ invite: { code: string; url: string } }>(

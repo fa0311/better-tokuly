@@ -77,6 +77,7 @@ export default {
   },
   live: {
     newRegion: "First time in {{region}}! 🎉",
+    regionSeparator: ", ",
     newCells: "You uncovered {{count}} new cells!",
     open: "See",
   },

@@ -403,6 +403,7 @@ export default {
   CLIENT_NOT_FOUND: "This app does not exist or cannot be used right now",
   CLIENT_TYPE_REQUIRED: "Choose the kind of app",
   DELIVERY_NOT_FOUND: "This delivery does not exist",
+  DELIVERY_CLAIMED: "This delivery is being sent right now. Wait a moment",
   EVENT_TYPES_REQUIRED: "Choose at least one event",
   EVENT_TYPE_UNKNOWN: "One of the events cannot be chosen",
   ICONS_UNAVAILABLE: "Images cannot be set right now. Try again later",

@@ -23,6 +23,7 @@ import {
   PRECISE_ENOUGH_METERS,
   reportFreshFix,
 } from "#/features/map/own-location";
+import { requestAnswered } from "#/lib/announced";
 import { api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -172,9 +173,10 @@ function Requests() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: friendKeys.all });
 
   const respond = useMutation({
-    mutationFn: (input: { requestId: string; accept: boolean }) =>
-      friendClient().respondFriendRequest(input),
+    mutationFn: ({ request, accept }: { request: social.FriendRequest; accept: boolean }) =>
+      friendClient().respondFriendRequest({ requestId: request.id, accept }),
     onSuccess: (_, input) => {
+      requestAnswered("friend", input.request.from?.id);
       if (input.accept) toast.success(t("toast.accepted"));
       return refresh();
     },
@@ -215,7 +217,7 @@ function Requests() {
                       size="sm"
                       variant="lime"
                       icon={<Check className="size-4" />}
-                      onClick={() => respond.mutate({ requestId: request.id, accept: true })}
+                      onClick={() => respond.mutate({ request, accept: true })}
                     >
                       {t("requests.accept")}
                     </Button>
@@ -223,7 +225,7 @@ function Requests() {
                       size="icon-sm"
                       variant="ghost"
                       aria-label={t("requests.decline")}
-                      onClick={() => respond.mutate({ requestId: request.id, accept: false })}
+                      onClick={() => respond.mutate({ request, accept: false })}
                     >
                       <X className="size-4" />
                     </Button>

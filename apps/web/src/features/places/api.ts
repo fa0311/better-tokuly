@@ -24,6 +24,12 @@ export async function currentPosition(): Promise<LatLng | null> {
   return { lat: result.coords.latitude, lng: result.coords.longitude };
 }
 
+/** Whether a position was not given because it may not be asked for, not because it was not found. */
+export const refusedPosition = (error: unknown): boolean =>
+  "GeolocationPositionError" in globalThis &&
+  error instanceof GeolocationPositionError &&
+  error.code === error.PERMISSION_DENIED;
+
 /**
  * The caller's friends, all pages. Uses the cache entry the live map keeps
  * (`["social", "friends"]`), so the two never ask twice.
