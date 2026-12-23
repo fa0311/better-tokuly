@@ -75,6 +75,8 @@ package first (pure, with its tests) and the web switches to it.
 
 The navigation itself is shared data, `@tokuly/core/navigation`: the five primary items, the bell,
 the hub's sections and entries, each section's sub-pages and the settings groups, as on the web.
+What a person can do with a thing is data beside it (`@tokuly/core/actions`), drawn by `ActionTiles` of
+`features/engagement`.
 Otherwise a feature never edits the tab bar, the signed-in layout, the settings screen, the profile
 screen, the push targets or the session code. It adds a file with a fixed name to its own folder and
 default-exports what it contributes; `src/seams/*` collects the files (each type is documented

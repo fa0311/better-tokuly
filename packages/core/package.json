@@ -7,6 +7,8 @@
   "license": "MIT",
   "sideEffects": false,
   "exports": {
+    "./actions": "./src/actions/index.ts",
+    "./actions/samples": "./src/actions/samples.ts",
     "./attention": "./src/attention/index.ts",
     "./format": "./src/format/index.ts",
     "./text/fold": "./src/text/fold.ts",

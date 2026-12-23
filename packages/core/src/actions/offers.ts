@@ -1,0 +1,115 @@
+import {
+  type Action,
+  type Client,
+  type Reason,
+  type Said,
+  SUBJECT_ACTIONS,
+  type SubjectKind,
+  type Subjects,
+  type Waits,
+} from "./subjects";
+import { ACTIONS, type ActionId } from "./vocabulary";
+
+/** Where actions stand. */
+export type Surface =
+  /** The card or sheet of one thing over the live map. */
+  | "mapCard"
+  | "profile"
+  | "chatHeader"
+  /** The thing's own page. */
+  | "page"
+  /** The row under or beside a post, in a feed, a viewer and the map's panel. */
+  | "postRow"
+  /** One line of a list. */
+  | "row"
+  /** The sheet of the create button: a list, so all of them. */
+  | "createSheet";
+
+interface SurfaceRule {
+  /** How many stand in front; the rest are behind "more". */
+  front: number;
+  /** What the surface has a control of its own for: they come back as `own`, not as buttons. */
+  own?: readonly ActionId[];
+  /** What would lead to where the person already is. */
+  here?: readonly ActionId[];
+}
+
+export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
+  // Two rows of four with "more"; a bar to throw things and the ghost switch stand below.
+  mapCard: {
+    front: 7,
+    own: ["react", "bump", "buzz", "knock", "ghost", "happened"],
+    here: ["showOnMap"],
+  },
+  profile: { front: 3, here: ["profile"] },
+  chatHeader: { front: 2, here: ["message"] },
+  page: { front: 4, here: ["open"] },
+  postRow: { front: 4 },
+  row: { front: 1 },
+  createSheet: { front: Number.POSITIVE_INFINITY },
+};
+
+/** One action as it is drawn. A dimmed one keeps its place and says why when it is pressed. */
+export interface Slot {
+  id: ActionId;
+  /** i18next key, with its namespace. */
+  label: string;
+  icon: (typeof ACTIONS)[ActionId]["icon"];
+  /** Where it leads; without one, the app's own function for `id`. */
+  path?: string;
+  /** Why it is refused right now. */
+  dimmed?: Reason;
+}
+
+export interface Offers {
+  front: Slot[];
+  /** Behind "more"; empty when everything stands in front. */
+  more: Slot[];
+  /** The ones the surface draws with controls of its own (`SURFACES`). */
+  own: Slot[];
+}
+
+/** The slot of an action whose target exists for this subject in this app. */
+export function slotOf<K extends SubjectKind>(
+  action: Action<K>,
+  subject: Subjects[K],
+  client: Client,
+): Slot | undefined {
+  const waits: Waits | undefined =
+    typeof action.waits === "function" ? action.waits(subject) : action.waits;
+  if (waits?.[client] || action.fits?.(subject) === false) return undefined;
+  const path = action.path?.(subject);
+  if (action.path && !path) return undefined;
+  return { id: action.id, ...ACTIONS[action.id], ...(path ? { path } : {}) };
+}
+
+/**
+ * What is offered on `surface` for this subject: its actions in their one order, without those
+ * this viewer never has here. Which slots there are depends only on what lasts, so none comes or
+ * goes while the thing is on screen; what passes only dims its slot.
+ *
+ * Whatever is asked, a surface with room for one more than its front shows the last instead of a
+ * "more" that would hold it alone.
+ */
+export function offers<K extends SubjectKind>(
+  kind: K,
+  subject: Subjects[K],
+  said: Said[K],
+  { surface, client }: { surface: Surface; client: Client },
+): Offers {
+  const { front, own = [], here = [] } = SURFACES[surface];
+  const slots = SUBJECT_ACTIONS[kind].flatMap((action): Slot[] => {
+    if (here.includes(action.id)) return [];
+    const slot = slotOf(action, subject, client);
+    const answer = action.allowed?.(said, subject) ?? true;
+    if (!slot || answer === "never") return [];
+    return [answer === true ? slot : { ...slot, dimmed: answer }];
+  });
+  const buttons = slots.filter((slot) => !own.includes(slot.id));
+  const shown = buttons.length <= front + 1 ? buttons.length : front;
+  return {
+    front: buttons.slice(0, shown),
+    more: buttons.slice(shown),
+    own: slots.filter((slot) => own.includes(slot.id)),
+  };
+}

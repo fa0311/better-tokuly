@@ -101,6 +101,9 @@ export default {
     profile: "プロフィール",
     trip: "向かう",
     alert: "着いたら通知",
+    happened: "ここであったこと",
+    showOnMap: "マップで見る",
+    stories: "ストーリー",
     report: "通報する",
   },
   rules: {

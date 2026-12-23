@@ -10,7 +10,7 @@
  * screens.
  */
 
-/** A Lucide icon, by its component name. */
+/** A Lucide icon, by its component name: the pictures of the navigation and of `@tokuly/core/actions`. */
 export type IconName =
   | "Activity"
   | "Bell"
@@ -63,7 +63,28 @@ export type IconName =
   | "BookOpen"
   | "Clock"
   | "DoorOpen"
-  | "Tv";
+  | "Tv"
+  | "BellRing"
+  | "CalendarCheck"
+  | "CalendarPlus"
+  | "Camera"
+  | "CirclePlay"
+  | "CirclePlus"
+  | "Eye"
+  | "Flag"
+  | "Ghost"
+  | "Hand"
+  | "MapPinCheck"
+  | "MapPinPlus"
+  | "MessageSquare"
+  | "MessagesSquare"
+  | "Navigation"
+  | "PenLine"
+  | "Phone"
+  | "Reply"
+  | "Share2"
+  | "UserPlus"
+  | "Vibrate";
 
 /** A bright fill for an icon bubble, with ink on it (`@tokuly/core/tokens`). */
 export type Tint = "lime" | "pink" | "sky" | "sun" | "coral" | "mint";

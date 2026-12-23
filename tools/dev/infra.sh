@@ -37,8 +37,10 @@
 # It forwards to the API and the realtime gateway that `tokuly all` runs here,
 # to the web app on $P_WEB and the tiles on $P_TILES when they run.
 #
-# On Linux with an NVIDIA GPU, `install` also puts ONNX Runtime with CUDA in
-# $TOKULY_DEV_HOME/onnxruntime (with `uv`), for the cut-out ("背景を消す").
+# On Linux, `install` also puts ONNX Runtime in $TOKULY_DEV_HOME/onnxruntime (with
+# `uv`), for the screening of uploads and the cut-out ("背景を消す"): with CUDA where
+# an NVIDIA card answers (2.3 GB), the CPU build elsewhere (35 MB; it screens, the cut-out needs
+# the card). The backend fetches the models' weights itself, into $TOKULY_DEV_HOME/models.
 set -euo pipefail
 
 DEV_HOME="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"
@@ -190,19 +192,26 @@ install_bins() {
   echo "binaries ready in $BIN"
 }
 
-# ONNX Runtime with its CUDA provider and the CUDA libraries, one flat directory
-# as in the backend image. Only where there is an NVIDIA GPU to run it on.
+# Whether an NVIDIA card answers. Asked of the driver, not of /dev/nvidia0, which WSL does not have: there the
+# card is behind /dev/dxg, and nvidia-smi in a directory that not every shell has on its PATH.
+nvidia_card() { PATH="$PATH:/usr/lib/wsl/lib" nvidia-smi -L 2>/dev/null | grep '^GPU ' >/dev/null; }
+
+# ONNX Runtime, one flat directory as in the backend image: with its CUDA provider and the CUDA libraries
+# where there is a card, the CPU build elsewhere. A machine that got a card since gets the other build.
 ONNXRUNTIME="$DEV_HOME/onnxruntime"
 install_onnxruntime() {
-  [ "$PLATFORM" = linux-amd64 ] && command -v nvidia-smi >/dev/null || return 0
-  [ -e "$ONNXRUNTIME/libonnxruntime.so.$ONNXRUNTIME_VERSION" ] && return 0
-  command -v uv >/dev/null || { echo "  WARNING: no uv, so no ONNX Runtime (the cut-out stays off)"; return 0; }
-  echo "  ONNX Runtime $ONNXRUNTIME_VERSION with CUDA"
-  uv pip install -q --python 3.12 --target "$tmp/wheels" "onnxruntime-gpu[cuda,cudnn]==$ONNXRUNTIME_VERSION"
+  [ "$PLATFORM" = linux-amd64 ] || return 0
+  local package=onnxruntime what="for the CPU (no NVIDIA card answers)" files=()
+  if nvidia_card; then package="onnxruntime-gpu[cuda,cudnn]" what="with CUDA"; fi
+  [ -e "$ONNXRUNTIME/libonnxruntime.so.$ONNXRUNTIME_VERSION" ] \
+    && { [ "$package" = onnxruntime ] || [ -e "$ONNXRUNTIME/libonnxruntime_providers_cuda.so" ]; } && return 0
+  command -v uv >/dev/null || { echo "  WARNING: no uv, so no ONNX Runtime: uploads are not screened, the cut-out is off"; return 0; }
+  echo "  ONNX Runtime $ONNXRUNTIME_VERSION $what"
+  uv pip install -q --python 3.12 --target "$tmp/wheels" "$package==$ONNXRUNTIME_VERSION"
+  files=("libonnxruntime.so.$ONNXRUNTIME_VERSION" libonnxruntime_providers_shared.so)
+  [ "$package" = onnxruntime ] || files+=(libonnxruntime_providers_cuda.so "$tmp"/wheels/nvidia/*/lib/*.so*)
   rm -rf "${ONNXRUNTIME:?}"; mkdir -p "$ONNXRUNTIME"
-  (cd "$tmp/wheels/onnxruntime/capi" \
-    && cp -L "libonnxruntime.so.$ONNXRUNTIME_VERSION" libonnxruntime_providers_shared.so \
-      libonnxruntime_providers_cuda.so "$tmp"/wheels/nvidia/*/lib/*.so* "$ONNXRUNTIME/")
+  (cd "$tmp/wheels/onnxruntime/capi" && cp -L "${files[@]}" "$ONNXRUNTIME/")
   ln -s "libonnxruntime.so.$ONNXRUNTIME_VERSION" "$ONNXRUNTIME/libonnxruntime.so"
 }
 

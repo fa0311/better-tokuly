@@ -82,10 +82,27 @@ grep -q machine-gate "$repo/apps/web/playwright.config.ts" 2>/dev/null \
   && ok "browser tests take a machine slot and bounded workers (apps/web/e2e/machine-gate.ts)" \
   || bad "playwright.config.ts has no machine gate (apps/web/e2e/machine-gate.ts)"
 
+# Media work: the models and the video encoder use the NVIDIA card where one answers (under WSL nvidia-smi
+# is in a directory that not every shell has on its PATH).
+runtime="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/onnxruntime"
+PATH="$PATH:/usr/lib/wsl/lib"
+if [ ! -e "$runtime/libonnxruntime.so" ]; then bad "no ONNX Runtime, so uploads are not screened: run tools/dev/infra.sh install"
+elif ! nvidia-smi -L 2>/dev/null | grep -q '^GPU '; then ok "ONNX Runtime installed; no NVIDIA card answers: models and video encoding on the CPU"
+else
+  [ -e "$runtime/libonnxruntime_providers_cuda.so" ] && ok "ONNX Runtime with CUDA installed" \
+    || bad "an NVIDIA card but ONNX Runtime without CUDA: run tools/dev/infra.sh install"
+  for encoder in h264_nvenc av1_nvenc; do # a listed encoder may still not work: encode a few frames
+    if ffmpeg -nostdin -v error -f lavfi -i testsrc2=s=640x360:d=0.2 -pix_fmt yuv420p -c:v $encoder -f null - 2>/dev/null; then ok "$encoder encodes on the card"
+    elif [ $encoder = av1_nvenc ]; then note "the card does not encode AV1 (libsvtav1 does)"
+    else bad "$encoder does not encode: ffmpeg without NVENC, or a card without room"; fi
+  done
+fi
+
 # WebGL of the browser tests: on the card when it has room, software otherwise (the gate decides per run).
-if [ -e /dev/dri/renderD128 ] && command -v nvidia-smi >/dev/null; then
+# The render node of WSL (the kernel's `vgem`) has no card behind it.
+if [ -e /dev/dri/renderD128 ] && [[ $(readlink -f /sys/class/drm/renderD128) != */vgem/* ]] && command -v nvidia-smi >/dev/null; then
   note "GPU for browser WebGL: $(nvidia-smi --query-gpu=name,memory.free --format=csv,noheader 2>/dev/null | head -1) free (a test run needs 170 MB per worker and 100 more, one run at a time)"
-else note "no GPU: browser tests render WebGL in software"; fi
+else note "no GPU for browsers: browser tests render WebGL in software"; fi
 
 # The kernel's OOM killer (memguard writes the counters; a rise means the memory budget in linux.md is exceeded).
 prom="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/memory.prom"

@@ -66,7 +66,8 @@ web's i18next instance or client as an argument (`#/lib/format`, `#/lib/errors`)
 
 `@tokuly/core/navigation` holds what both apps show, as data: the five primary items (`PRIMARY_ITEMS`), the
 bell (`NOTIFICATIONS`), the hub's sections and entries (`HUB_SECTIONS`, `HUB_ENTRIES`), the sub-pages of each
-section (`SUB_PAGES`), the header menus (`HEADER_MENUS`) and the settings groups (`SETTINGS_GROUPS`). On the web:
+section (`SUB_PAGES`), the header menus (`HEADER_MENUS`) and the settings groups (`SETTINGS_GROUPS`). What a person can do with a
+thing is data beside it (`@tokuly/core/actions`, drawn by `ActionTiles` of `features/engagement`). On the web:
 
 - `AppShell` draws the tab bar and the rail; the bell (`NotificationsBell`) sits in the rail and, on phones,
   in the map's chrome and on じぶん.

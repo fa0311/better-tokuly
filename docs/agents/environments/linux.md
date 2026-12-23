@@ -6,7 +6,8 @@ outside the repository lives under `$TOKULY_DEV_HOME` (default `~/tokuly-dev`) o
 installed with `apt` is lost when the container is recreated. The scripts are in `tools/agent/machine/`, each
 with its usage in its header.
 
-A second machine (WSL2 with systemd and `/dev/kvm`, no card for the emulator) is set up with the same scripts
+A second machine (WSL2 with systemd, `/dev/kvm` and an NVIDIA card for models and video encoding, not for the emulator
+and browsers) is set up with the same scripts
 ([below](#a-new-machine)); what differs there the scripts find out themselves.
 
 ## Its lane
@@ -146,7 +147,7 @@ tools/agent/machine/provision.sh               # system packages, Chrome, ffmpeg
 tools/agent/machine/setup-build.sh             # sccache and the gates
 pnpm install --frozen-lockfile && pnpm --filter @tokuly/api run generate
 echo P_API=58081 >> $TOKULY_DEV_HOME/ports.env     # the shared API, which MediaMTX and LiveKit call back
-tools/dev/infra.sh install && tools/dev/infra.sh up
+tools/dev/infra.sh install && tools/dev/infra.sh up     # with ONNX Runtime: for CUDA where a card answers, else the CPU
 tools/agent/machine/setup-android.sh           # after pnpm install: it reads React Native's NDK and CMake versions
 tools/agent/machine/dev-api-build.sh           # the shared API, a quarter of an hour
 tools/agent/machine/keepalive.sh --start
@@ -163,7 +164,18 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 - **WSL with mirrored networking**: a connection to a loopback port nobody listens on hangs instead of being
   refused. Give `curl` a `-m`, and start the emulator with `android.sh` before using `adb`: an `adb` that finds no
   server waits for minutes.
-- **No card for the emulator**: `android.sh` then renders in software, as CI does.
+- **An NVIDIA card under WSL**: the Windows driver is all it needs; install no Linux driver. There is no `/dev/nvidia0`:
+  the card is behind `/dev/dxg`, and its libraries and `nvidia-smi` are in `/usr/lib/wsl/lib`, which WSL puts on the
+  loader's path, though not on every shell's `PATH`. CUDA (screening, the cut-out) and NVENC (H.264, HEVC and, from the
+  RTX 40 series on, AV1) work as on the development box; `env-check.sh` tries them. Where CUDA cannot run, screening
+  falls back to the CPU by itself, and the cut-out answers that it is unavailable. `nvidia-smi` names no processes
+  there: watch its memory and encoder load. If the card does not answer at all, the owner updates the NVIDIA driver on
+  Windows, then runs `wsl --update` and `wsl --shutdown`.
+- **No card for the emulator and browsers**: both then render in software, as CI does. Under WSL that holds with a
+  card too. Mesa's Direct3D 12 driver (`GALLIUM_DRIVER=d3d12 MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`, with an Xvfb
+  display) does reach it, but the app's map then draws less than one frame a second in Chrome (15 in software; headless
+  Chrome also hangs in one start of three), and the emulator with `-gpu host` boots and is too slow to use. Ubuntu's
+  Mesa has no Vulkan driver over Direct3D (`dzn`).
 
 ## What keeps parallel agents from breaking the machine
 
