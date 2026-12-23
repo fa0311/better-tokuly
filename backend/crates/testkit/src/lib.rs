@@ -486,6 +486,16 @@ impl TestApp {
         self.core.analytics.drain().await.expect("testkit: analytics drain")
     }
 
+    /// Has the timer of this kind done its work as soon as the test's workers
+    /// ([`Core::start_jobs`]) get to it, instead of at its next time.
+    pub async fn tick(&self, kind: &str) {
+        sqlx::query("SELECT enqueue_jobs($1, ARRAY['{}'::jsonb], NULL, now(), 1)")
+            .bind(kind)
+            .execute(&self.core.db)
+            .await
+            .expect("testkit: queue a timer's run");
+    }
+
     /// Domain events currently in the outbox whose topic starts with
     /// `topic_prefix` (no relay runs in tests, so they stay there).
     pub async fn events(&self, topic_prefix: &str) -> Vec<Event> {
