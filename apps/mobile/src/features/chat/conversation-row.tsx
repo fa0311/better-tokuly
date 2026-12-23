@@ -6,10 +6,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { type FaceSize, UserFace, UserName } from "#/components/identity";
-import { useLinkedMiniApp } from "#/features/miniapps/card";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { useTyping } from "./live";
+import { useNamedLink } from "./named-link";
 import { listTime, previewText, titleOf } from "./text";
 
 /** The face of a conversation: the other person, or the group's icon (its name's initial without one). */
@@ -51,7 +51,7 @@ export function ConversationRow({
   const unread = viewer?.unreadCount ?? 0;
   const muted = isMuted(viewer);
   const title = titleOf(conversation, myId);
-  const miniApp = useLinkedMiniApp(conversation.lastMessage);
+  const link = useNamedLink(isSecret(conversation) ? undefined : conversation.lastMessage?.text);
   const typing = useTyping(conversation.id, myId).length > 0;
   const row = (
     <Pressable
@@ -111,7 +111,7 @@ export function ConversationRow({
                 ? t("typing.short")
                 : isSecret(conversation)
                   ? t("secret.preview")
-                  : previewText(conversation.lastMessage, myId, isGroup(conversation), miniApp)}
+                  : previewText(conversation.lastMessage, myId, isGroup(conversation), link)}
           </Text>
           {unread > 0 && (
             <View

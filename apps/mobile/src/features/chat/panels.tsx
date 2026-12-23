@@ -23,6 +23,7 @@ import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { messageClient, pinMessage, useConversation } from "./data";
 import { useOpenInChat } from "./jump";
+import { useNamedLink } from "./named-link";
 import { contentText, dateTime } from "./text";
 
 /**
@@ -43,6 +44,7 @@ function MessageResult({
   onOpen(): void;
   trailing?: ReactNode;
 }) {
+  const link = useNamedLink(message.text);
   return (
     <View testID="message-result" className="flex-row items-center border-b border-line bg-surface">
       <Pressable
@@ -62,7 +64,7 @@ function MessageResult({
             </Text>
           </View>
           <Text numberOfLines={2} className="text-sm text-ink-soft">
-            {contentText(message, myId)}
+            {contentText(message, myId, link)}
           </Text>
         </View>
       </Pressable>

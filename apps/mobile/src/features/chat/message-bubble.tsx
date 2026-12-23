@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { isBubble, type PendingState, tokenize } from "@tokuly/core/chat";
+import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import * as WebBrowser from "expo-web-browser";
 import { CornerUpRight, Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
@@ -10,7 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { useEmojiText } from "#/features/emoji/emoji-text";
-import { TextLinkCard } from "#/features/engagement/link-card";
+import { LinkCard, LinkCardPending, TextLinkCard } from "#/features/engagement/link-card";
 import { openPath } from "#/features/history/open";
 import {
   MessageMiniAppCard,
@@ -24,6 +25,7 @@ import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { Attachments, isVisual } from "./attachments";
 import { joinCall, startCall, useCallSession } from "./calls/session";
+import { useNamedLink } from "./named-link";
 import { PlaceCard } from "./place-card";
 import { PovReplyFooter, PovRequestCard } from "./pov";
 import { callText, clock, contentText, replyText, systemText } from "./text";
@@ -155,6 +157,41 @@ function CallCard({
   );
 }
 
+/** The message a reply answers, above it. */
+function ReplyQuote({
+  reply,
+  myId,
+  onBrand,
+}: {
+  reply: chat.ReplyReference;
+  myId: string;
+  onBrand: boolean;
+}) {
+  const link = useNamedLink(reply.text);
+  return (
+    <View
+      className={`rounded-xl border-l-4 px-2 py-1 ${onBrand ? "border-on-brand/60 bg-black/10" : "border-brand bg-surface-2"} ${
+        // The bubble does not grow when the link's name arrives.
+        link ? "w-64 max-w-full" : ""
+      }`}
+    >
+      <UserName
+        link={false}
+        user={reply.sender}
+        size="xs"
+        className={`font-black ${onBrand ? "text-on-brand" : "text-ink"}`}
+      />
+      <Text
+        // A name that arrives does not take a second line.
+        numberOfLines={link ? 1 : 2}
+        className={`text-xs ${onBrand ? "text-on-brand" : "text-ink-soft"}`}
+      >
+        {replyText(reply, myId, link)}
+      </Text>
+    </View>
+  );
+}
+
 /**
  * One message as a bubble (or a centred notice for system messages): the
  * sender's face and name at the start of a run, a quoted reply, the text and
@@ -212,8 +249,11 @@ export function MessageBubble({
     );
 
   const mine = message.sender?.id === myId;
+  // The cards in it take the press themselves, so they open its menu too.
+  const menu = pending ? undefined : onLongPress;
   const hasText = message.text.length > 0 && !message.deleted;
   const alone = hasText ? miniAppAlone(message.text) : undefined;
+  const ownAlone = hasText && !alone ? ownLinkAlone(message.text, SERVER_URL) : undefined;
   // A stamp stands on its own, without a bubble around it.
   const stamp =
     message.kind === chat.MessageKind.STAMP && !message.deleted ? message.stamp : undefined;
@@ -253,7 +293,7 @@ export function MessageBubble({
         )}
         <Pressable
           testID={`message-${message.clientId || message.id}`}
-          onLongPress={pending ? undefined : onLongPress}
+          onLongPress={menu}
           delayLongPress={300}
           className={`gap-1.5 rounded-3xl ${stamp || photosAlone ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
             pending && pending.status !== "failed" ? "opacity-60" : ""
@@ -270,24 +310,7 @@ export function MessageBubble({
               </Text>
             </View>
           )}
-          {message.replyTo && (
-            <View
-              className={`rounded-xl border-l-4 px-2 py-1 ${onBrand ? "border-on-brand/60 bg-black/10" : "border-brand bg-surface-2"}`}
-            >
-              <UserName
-                link={false}
-                user={message.replyTo.sender}
-                size="xs"
-                className={`font-black ${onBrand ? "text-on-brand" : "text-ink"}`}
-              />
-              <Text
-                numberOfLines={2}
-                className={`text-xs ${onBrand ? "text-on-brand" : "text-ink-soft"}`}
-              >
-                {replyText(message.replyTo, myId)}
-              </Text>
-            </View>
-          )}
+          {message.replyTo && <ReplyQuote reply={message.replyTo} myId={myId} onBrand={onBrand} />}
           {povGone ? (
             <Text
               testID="pov-reply-gone"
@@ -311,13 +334,32 @@ export function MessageBubble({
               link={alone}
               conversationId={message.conversationId}
               mine={mine}
+              onLongPress={menu}
+              fallback={<MessageText message={message} mine={mine} />}
+            />
+          ) : ownAlone ? (
+            // Nothing but a link to one of this server's things (shared from the app): its card.
+            <LinkCard
+              url={ownAlone}
+              onLongPress={menu}
+              pending={<LinkCardPending />}
               fallback={<MessageText message={message} mine={mine} />}
             />
           ) : hasText ? (
             <>
               <MessageText message={message} mine={mine} />
-              <MessageMiniAppCard message={message} mine={mine} />
-              <TextLinkCard text={message.text} />
+              <MessageMiniAppCard
+                message={message}
+                mine={mine}
+                onLongPress={menu}
+                otherwise={
+                  <TextLinkCard
+                    text={message.text}
+                    pending={<LinkCardPending />}
+                    onLongPress={menu}
+                  />
+                }
+              />
             </>
           ) : message.kind === chat.MessageKind.STAMP && !stamp ? (
             <Text className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}>

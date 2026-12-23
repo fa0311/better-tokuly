@@ -364,7 +364,7 @@ screens `/share-chat` and `/share-thread` for picking where.
 - **The card follows who looks, never who sent the link.** What the viewer may not see, or what is gone,
   is one card that says only that: no title, no picture, and no difference between the two.
 - A tap opens the thing inside the app. The card is one control: the name and the picture in it are not
-  links of their own.
+  links of their own. In a chat message a long press on it opens the message's menu, as on the rest of the bubble.
 - Every text people write draws it: a chat message, a note and a reply, a comment, a community thread and
   its replies, an event's and a plan's description, a profile's bio, an answer in the question box.
 - Links to other sites keep their preview (title, picture, site), and YouTube and Spotify play in place.
@@ -375,8 +375,8 @@ in the app a tap opens the app's own screen for the thing, or the web one where 
 to this server in a chat message does the same instead of opening a browser. Which links to ask about is
 `firstOwnLink` (`@tokuly/core/links`); the batching and the card's content are `@tokuly/core/link-cards`
 (`linkTargetLoader`, `toLinkCard`), and the words for a line (`namedLink`, `textInLine`, `ownLinkAlone`; `previewText`,
-`contentText` and `replyText` of `@tokuly/core/chat` take the named link, which on the web `useNamedLink` of
-`features/chat` reads). `e2e/link-cards.spec.ts` (web) and
+`contentText` and `replyText` of `@tokuly/core/chat` take the named link, which `useNamedLink` of
+`features/chat` reads in both apps). `e2e/link-cards.spec.ts` (web) and
 `features/engagement/__tests__/link-card.test.tsx` (app) check a card for someone who may see the thing
 and for someone who may not.
 

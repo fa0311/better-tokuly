@@ -42,6 +42,7 @@ import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities } from "./data";
 import { loadDraft, saveDraft, useDrafts } from "./drafts";
 import { useMembers } from "./members";
+import { useNamedLink } from "./named-link";
 import { type OutgoingFile, send } from "./outbox";
 import { PlaceShare } from "./place-card";
 import { contentText } from "./text";
@@ -341,12 +342,13 @@ export function Composer({
     onDone();
   });
 
+  const aboutLink = useNamedLink((editing ?? replyTo)?.text);
   const banner = editing
-    ? { title: t("composer.editing"), body: contentText(editing, myId) }
+    ? { title: t("composer.editing"), body: contentText(editing, myId, aboutLink) }
     : replyTo
       ? {
           title: t("composer.replyingTo", { name: nameOf({ user: replyTo.sender }) }),
-          body: contentText(replyTo, myId),
+          body: contentText(replyTo, myId, aboutLink),
         }
       : null;
 
