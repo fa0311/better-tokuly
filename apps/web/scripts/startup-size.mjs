@@ -70,6 +70,9 @@
  * The shared friend picker (#1875) held the hook that lists every friend, and the spaces' and
  * plans' data modules re-exported it from there: the picker, its dialog and the sheet came with
  * the spaces' background feature, 250.3 kB. The hook is `lib/friends.ts` now: 203.9 kB.
+ * The words the search finds an area by (#2230) are part of the navigation every page draws, and the
+ * switcher asks what the viewer has (staff, a wide window): 265.9 kB for the root, 205.7 kB for a
+ * signed-in page; budgets 268 and 208 kB. The settings' words load with the settings and the search.
  * In #2189 the root was 351 files and 355.1 kB. `@tokuly/core/query`'s index had code of its own
  * and exported the client only the entry uses, a circle that kept the build (Rolldown) from putting
  * shared code in the entry: every route's definition was a file of its own. It only exports now.
