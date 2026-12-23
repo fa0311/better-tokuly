@@ -99,6 +99,28 @@ pub trait ClipDirectory: Send + Sync + 'static {
     /// is not tied to. A short that plays such a clip's media does not exist
     /// for them, card included; whoever cut the clip keeps it.
     async fn closed_to(&self, viewer: &access::Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>>;
+
+    /// [`Self::closed_to`] and [`Self::withheld`] the other way round, for
+    /// telling people about a short: whom the clip reaches right now.
+    async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach>;
+}
+
+/// Whom a clip reaches right now ([`ClipDirectory::reach_now`]). The default
+/// is everyone.
+#[derive(Debug, Clone, Default)]
+pub struct ClipReach {
+    /// Everyone it reaches while its source's owner is closed (nobody once it
+    /// is gone); `None` while it is closed to nobody.
+    pub only: Option<HashSet<Uuid>>,
+    /// Only adults: its source is age-restricted.
+    pub adults_only: bool,
+}
+
+impl ClipReach {
+    /// Whether it reaches everyone.
+    pub fn is_open(&self) -> bool {
+        self.only.is_none() && !self.adults_only
+    }
 }
 
 /// The [`ClipDirectory`] once the server has handed it over, shared with the

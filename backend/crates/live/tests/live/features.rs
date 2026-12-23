@@ -554,6 +554,9 @@ async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video(
     }
     let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&fan), &cut).await.unwrap();
     let clip = created.clip.as_option().unwrap().clone();
+    // Whom one is told to: adults alone.
+    let told = clips::reach_now(&ctx.app.core, id(&clip.id)).await.unwrap();
+    assert!(told.only.is_none() && told.adults_only);
     let media = Uuid::now_v7();
     sqlx::query(
         "UPDATE live_clips SET status = 2, asset_id = $2, playback = '{\"hlsUrl\": \"https://media.test/clip.m3u8\"}' WHERE id = $1",
@@ -1822,6 +1825,10 @@ async fn under_sixteen_clips_of_what_was_open_before_follow_it() {
             let loaded = tokuly_video::access::Viewer::load(&ctx.app.core, user_id).await.unwrap();
             let closed = clips::closed_to(&ctx.app.core, &loaded, &[id(&clip.id)]).await.unwrap();
             assert_eq!(closed.is_empty(), reached, "{years}: a short from it");
+            // Whom one is told to: the same people.
+            let told = clips::reach_now(&ctx.app.core, id(&clip.id)).await.unwrap().only;
+            let told = user_id.map_or(told.is_none(), |user_id| told.is_none_or(|told| told.contains(&user_id)));
+            assert_eq!(told, reached, "{years}: told of a short from it");
         }
         // What search asks for a page of hits.
         let open = ctx.app.core.subjects.open_among(SubjectType::SUBJECT_TYPE_CLIP, &[id(&clip.id)]).await.unwrap();

@@ -6,14 +6,14 @@
 //! likes of a playlist in `playlists.like_count`. Likes of a *video* are not
 //! taken from here: they have their own RPC (`VideoService.RateVideo`),
 //! which is the only source of `videos.like_count`.
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
     export::DataExporter,
     ids::Ref,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{ShownNow, SubjectInfo, SubjectResolver},
 };
 use tokuly_proto::common::SubjectType;
 
@@ -155,6 +155,25 @@ impl SubjectResolver for PlaylistSubjects {
             interactions_enabled: playlist.visibility != crate::access::PRIVATE,
             own_replies: false,
         }))
+    }
+
+    async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let mut pictures = playlists::pictures(&self.core, &viewer, ids).await?;
+        let counts: Vec<(Uuid, i32)> = sqlx::query_as("SELECT id, item_count FROM playlists WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(&self.core.db)
+            .await?;
+        Ok(counts
+            .into_iter()
+            .map(|(id, item_count)| {
+                let image_url = pictures.remove(&id).map(|image| image.url);
+                (
+                    id,
+                    ShownNow { image_url, extra: [("item_count".to_owned(), item_count.into())].into_iter().collect() },
+                )
+            })
+            .collect())
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

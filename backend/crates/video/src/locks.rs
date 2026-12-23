@@ -90,9 +90,6 @@ async fn sync_to(core: &Core, owner_id: Uuid, locked: bool) -> AppResult<u64> {
             if let Some(channel) = &channel {
                 search::sync_video(&mut tx, before.is_public(), &after, channel).await?;
             }
-            if before.is_public() != after.is_public() {
-                playlists::sync_search_of_video_in(&mut tx, after.id).await?;
-            }
             if after.is_published() && after.is_open() {
                 let visible_to = locked.then(|| {
                     let people: Vec<Uuid> =

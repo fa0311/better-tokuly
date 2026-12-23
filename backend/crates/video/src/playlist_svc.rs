@@ -344,7 +344,7 @@ impl PlaylistService for Video {
             let core = &self.core;
             let user_id = ctx.user_id()?;
             let viewer = Viewer::load(core, Some(user_id)).await?;
-            // Every change writes rows and the playlist's search document.
+            // Every change writes rows.
             core.cache.rate_limit(&format!("video-playlist-items:{user_id}"), 120, Duration::from_secs(60)).await?;
             let playlist = playlists::resolve_owned(core, user_id, request.playlist_id).await?;
             if playlist.kind == KIND_LIKED {
@@ -369,9 +369,7 @@ impl PlaylistService for Video {
                 "PLAYLIST_FULL",
                 "a playlist holds at most {max} videos"
             );
-            if playlists::add_item_in(&mut tx, playlist.id, video.id).await? {
-                playlists::sync_search_in(&mut tx, locked.is_public(), playlist.id).await?;
-            }
+            playlists::add_item_in(&mut tx, playlist.id, video.id).await?;
             tx.commit().await?;
             ok(AddPlaylistItemResponse {
                 playlist: self.playlist_response(&viewer, playlist.id).await?.into(),
@@ -389,7 +387,7 @@ impl PlaylistService for Video {
         handle(async {
             let core = &self.core;
             let user_id = ctx.user_id()?;
-            // Every change writes rows and the playlist's search document.
+            // Every change writes rows.
             core.cache.rate_limit(&format!("video-playlist-items:{user_id}"), 120, Duration::from_secs(60)).await?;
             let playlist = playlists::resolve_owned(core, user_id, request.playlist_id).await?;
             if playlist.kind == KIND_LIKED {
@@ -398,9 +396,7 @@ impl PlaylistService for Video {
             // Whatever the video's state now: it can always be taken off the list.
             if let Some(video) = videos::find_ref(core, request.video_id).await? {
                 let mut tx = core.db.begin().await?;
-                if playlists::remove_item_in(&mut tx, playlist.id, video.id).await? {
-                    playlists::sync_search_in(&mut tx, playlist.is_public(), playlist.id).await?;
-                }
+                playlists::remove_item_in(&mut tx, playlist.id, video.id).await?;
                 tx.commit().await?;
             }
             let viewer = Viewer { user_id: Some(user_id), ..Default::default() };

@@ -321,7 +321,7 @@ impl Shorts {
                 .fetch_all(&core.db)
                 .await?;
         for short in covered {
-            let context = listing::Context::load(core, &short).await?;
+            let context = listing::Context::load(self, &short).await?;
             let mut tx = core.db.begin().await?;
             sqlx::query(
                 "UPDATE shorts SET cover_asset_id = NULL, cover_kind = 1, cover_offset_ms = NULL, cover = playback -> 'poster'
@@ -402,7 +402,7 @@ impl Shorts {
         .fetch_all(&core.db)
         .await?;
         for short in affected {
-            let context = listing::Context::load(core, &short).await?;
+            let context = listing::Context::load(self, &short).await?;
             let mut tx = core.db.begin().await?;
             sqlx::query("UPDATE shorts SET suspended = $2 WHERE id = $1")
                 .bind(short.id)
@@ -646,7 +646,7 @@ impl Shorts {
         let listeners = channels::subscriber_ids(core, channel.id, NotifyLevel::Personalized).await?;
         let pushed = channels::subscriber_ids(core, channel.id, NotifyLevel::All).await?;
         // Who is in the short's audience now (the lock as the social domain knows it).
-        let context = listing::Context::load(core, &short).await?;
+        let context = listing::Context::load(self, &short).await?;
 
         let batch_size = self.cfg.announce_batch_size.max(1) as usize;
         let mut notified = 0;
@@ -680,10 +680,8 @@ impl Shorts {
                 // Another run of this job is ahead of us (or the short is gone).
                 return Ok(notified);
             }
-            for user_id in batch {
-                if *user_id == short.owner_id || !context.reaches(&short, *user_id) {
-                    continue;
-                }
+            let reached = context.reached_among(&mut tx, &short, batch).await?;
+            for user_id in batch.iter().filter(|user_id| reached.contains(user_id)) {
                 let push = pushed.binary_search(user_id).is_ok() || engaged.contains(user_id);
                 outbound::notify(&mut *tx, &published_notification(*user_id, &short, &channel, push)).await?;
                 notified += 1;

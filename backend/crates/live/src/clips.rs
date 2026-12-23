@@ -543,6 +543,34 @@ pub async fn closed_to(core: &Core, viewer: &Viewer, clip_ids: &[Uuid]) -> AppRe
     Ok(clips.into_iter().filter(|(_, owner_id, _)| closed.contains(owner_id)).map(|(id, _, _)| id).collect())
 }
 
+/// Whom something posted from a clip reaches right now ([`reach_now`]).
+#[derive(Debug, Clone, Default)]
+pub struct ClipReach {
+    /// Everyone it reaches, while that can be listed.
+    pub only: Option<HashSet<Uuid>>,
+    /// Only adults: its source is age-restricted.
+    pub adults_only: bool,
+}
+
+/// [`closed_to`] and [`withheld_media`] the other way round, for telling
+/// people about something posted from a clip: while the source's owner is
+/// closed only the owner, whoever is tied to them and whoever cut the clip;
+/// adults while the source is age-restricted; nobody once it is gone.
+pub async fn reach_now(core: &Core, clip_id: Uuid) -> AppResult<ClipReach> {
+    let nobody = ClipReach { only: Some(HashSet::new()), adults_only: false };
+    let Some(clip) = find_by_id(core, clip_id).await? else { return Ok(nobody) };
+    let owner = Viewer { user_id: Some(clip.owner_id), ..Default::default() };
+    let Some(source) = source_of(core, &owner, &clip).await? else { return Ok(nobody) };
+    let only = if tokuly_video::access::is_closed_now(core, clip.owner_id).await? {
+        let followers = tokuly_social::graph::ContentAudience::Followers;
+        let tied = tokuly_social::graph::audience_member_ids(core, clip.owner_id, followers).await?;
+        Some(tied.into_iter().chain([clip.owner_id, clip.creator_id]).collect())
+    } else {
+        None
+    };
+    Ok(ClipReach { only, adults_only: source.age_restricted })
+}
+
 /// One clip as `viewer` sees it (`CLIP_NOT_FOUND` when they may not).
 pub async fn to_proto(core: &Core, viewer: &Viewer, row: &ClipRow) -> AppResult<Clip> {
     to_protos(core, viewer, std::slice::from_ref(row)).await?.pop().ok_or_else(not_found)

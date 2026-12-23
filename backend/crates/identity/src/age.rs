@@ -322,18 +322,27 @@ pub async fn age_group(core: &Core, user_id: Uuid) -> AppResult<Option<AgeGroup>
 /// Whether the limits for minors apply to `user_id` today. An unknown
 /// account counts as a minor.
 pub async fn is_minor(core: &Core, user_id: Uuid) -> AppResult<bool> {
-    let adults = adults_among(core, &[user_id]).await?;
+    let adults = adults_among(&core.db, &[user_id]).await?;
     Ok(!adults.contains(&user_id))
 }
 
 /// The members of `user_ids` the limits for minors apply to today (unknown
 /// IDs included).
 pub async fn minors_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-    let adults = adults_among(core, user_ids).await?;
+    let adults = adults_among(&core.db, user_ids).await?;
     Ok(user_ids.iter().copied().filter(|id| !adults.contains(id)).collect())
 }
 
-async fn adults_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+/// [`minors_among`] inside a transaction.
+pub async fn minors_among_in(conn: &mut PgConnection, user_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    let adults = adults_among(conn, user_ids).await?;
+    Ok(user_ids.iter().copied().filter(|id| !adults.contains(id)).collect())
+}
+
+async fn adults_among<'e>(
+    executor: impl sqlx::Executor<'e, Database = sqlx::Postgres>,
+    user_ids: &[Uuid],
+) -> AppResult<HashSet<Uuid>> {
     if user_ids.is_empty() {
         return Ok(HashSet::new());
     }
@@ -344,7 +353,7 @@ async fn adults_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashSet<Uuid>
     )
     .bind(user_ids)
     .bind(ADULT_AGE as i32)
-    .fetch_all(&core.db)
+    .fetch_all(executor)
     .await?;
     Ok(adults.into_iter().collect())
 }

@@ -56,6 +56,17 @@ pub enum SubjectState {
     Removed,
 }
 
+/// The parts of a subject that come from content of third people: a playlist
+/// shows one of the videos in it and counts them. They are asked when shown and
+/// never stored with a copy of the subject (a search document), because whether
+/// that content is open changes without an event.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ShownNow {
+    pub image_url: Option<String>,
+    /// Fields of the subject's `extra` in search.
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
 #[async_trait]
 pub trait SubjectResolver: Send + Sync + 'static {
     /// Looks up a subject as seen by `viewer`. Returns `None` when it does not
@@ -82,6 +93,13 @@ pub trait SubjectResolver: Send + Sync + 'static {
             }
         }
         Ok(open)
+    }
+
+    /// Of `ids`, what `viewer` (`None`: a visitor) gets right now of the parts
+    /// that are not the subject's own ([`ShownNow`]), for a page of a list. A
+    /// subject that is gone has no entry.
+    async fn shown_now(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
+        Ok(HashMap::new())
     }
 
     /// What is going on with a subject that [`Self::resolve`] just answered
@@ -140,6 +158,17 @@ impl Subjects {
     /// [`SubjectResolver::open_among`]).
     pub async fn open_among(&self, subject_type: SubjectType, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         self.resolver(subject_type)?.open_among(ids).await
+    }
+
+    /// What `viewer` gets right now of the parts of `ids` that are not their
+    /// own (see [`SubjectResolver::shown_now`]).
+    pub async fn shown_now(
+        &self,
+        subject_type: SubjectType,
+        ids: &[Uuid],
+        viewer: Option<Uuid>,
+    ) -> AppResult<HashMap<Uuid, ShownNow>> {
+        self.resolver(subject_type)?.shown_now(ids, viewer).await
     }
 
     /// The state of a subject the caller resolved for its viewer (see

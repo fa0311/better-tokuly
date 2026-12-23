@@ -25,9 +25,8 @@ use crate::{
     channels::{self, ChannelRow, channel_columns},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_READY, AnnounceJob, CONTENT_REMOVED, ContentRemoved,
-        FOLLOW_SETTINGS_CHANGED, FollowSettingsChanged, JOB_ANNOUNCE, JOB_PLAYLIST_SEARCH, PLAYLISTS_STALE,
-        PlaylistSearchJob, PlaylistsStale, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked,
-        UserRef, VIDEO_PUBLISHED, VideoEvent,
+        FOLLOW_SETTINGS_CHANGED, FollowSettingsChanged, JOB_ANNOUNCE, USER_BANNED, USER_BLOCKED, USER_DELETED,
+        USER_UNBANNED, UserBlocked, UserRef, VIDEO_PUBLISHED, VideoEvent,
     },
     feeds, party, playlists, replace, search,
     videos::{self, VideoRow, video_columns},
@@ -52,22 +51,6 @@ impl Video {
                 async move { video.announce(job).await.map(|_| ()) }
             },
         );
-
-        let core = self.core.clone();
-        self.core.jobs.handle(
-            JOB_PLAYLIST_SEARCH,
-            JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 5 },
-            move |job: PlaylistSearchJob| {
-                let core = core.clone();
-                async move {
-                    if let Some(next) = playlists::refresh_search(&core, &job).await? {
-                        let key = format!("{}:{}", next.video_id.unwrap_or_default(), next.after.unwrap_or_default());
-                        core.jobs.enqueue_unique(JOB_PLAYLIST_SEARCH, &key, &next).await?;
-                    }
-                    Ok(())
-                }
-            },
-        );
     }
 
     /// Starts the workers listed in the module documentation. Call once, in
@@ -90,7 +73,6 @@ impl Video {
                     FOLLOW_SETTINGS_CHANGED,
                     CONTENT_REMOVED,
                     VIDEO_PUBLISHED,
-                    PLAYLISTS_STALE,
                 ],
                 // Deleting a creator's whole catalogue takes a while.
                 ConsumeOptions { ack_wait: Duration::from_secs(300), ..Default::default() },
@@ -197,12 +179,6 @@ impl Video {
             }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             VIDEO_PUBLISHED => self.on_video_published(event.data()?).await,
-            PLAYLISTS_STALE => {
-                let stale: PlaylistsStale = event.data()?;
-                let job = PlaylistSearchJob { video_id: stale.video_id, playlist_ids: stale.playlist_ids, after: None };
-                // Unique per event: a redelivery does not queue the work twice.
-                self.core.jobs.enqueue_unique(JOB_PLAYLIST_SEARCH, &event.id.to_string(), &job).await
-            }
             _ => Ok(()),
         }
     }
@@ -264,7 +240,6 @@ impl Video {
             if let Some(channel) = channels::find_in(&mut tx, video.channel_id).await? {
                 search::sync_video(&mut tx, true, &video, &channel).await?;
             }
-            playlists::sync_search_of_video_in(&mut tx, video.id).await?;
         }
         let iconless: Vec<Uuid> = sqlx::query_scalar(
             "UPDATE channels SET icon = NULL, icon_asset_id = NULL WHERE icon_asset_id = $1 RETURNING id",
@@ -389,8 +364,6 @@ impl Video {
             for video in &public {
                 // `was_public` forces the write: the document is rewritten or removed.
                 search::sync_video(&mut tx, true, video, channel).await?;
-                // Other people's playlists show it as their picture, or stop to.
-                playlists::sync_search_of_video_in(&mut tx, video.id).await?;
             }
         }
         let listed: Vec<Uuid> =

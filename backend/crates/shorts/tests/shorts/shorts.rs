@@ -12,8 +12,9 @@ use tokuly_proto::{
     common::{SubjectRef, SubjectType, Visibility},
     media::{AssetKind, AssetPurpose, AssetStatus},
     shorts::*,
+    video::NotificationLevel,
 };
-use tokuly_shorts::{ClipDirectory, ClipMedia, access};
+use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach, access};
 use tokuly_testkit::TestUser;
 use tokuly_video::access::Viewer;
 
@@ -959,6 +960,10 @@ impl ClipDirectory for Clips {
     async fn closed_to(&self, _viewer: &tokuly_video::access::Viewer, _clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         Ok(HashSet::new())
     }
+
+    async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
+        Ok(ClipReach::default())
+    }
 }
 
 /// Stands in for the live domain once a clip's video is age-restricted: the
@@ -986,6 +991,10 @@ impl ClipDirectory for RestrictedClip {
 
     async fn closed_to(&self, _viewer: &tokuly_video::access::Viewer, _clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         Ok(HashSet::new())
+    }
+
+    async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
+        Ok(ClipReach { only: None, adults_only: clip_id == self.clip })
     }
 }
 
@@ -1277,6 +1286,10 @@ impl ClipDirectory for GoneClips {
     async fn closed_to(&self, _viewer: &tokuly_video::access::Viewer, _clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         Ok(HashSet::new())
     }
+
+    async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
+        Ok(ClipReach::default())
+    }
 }
 
 #[tokio::test]
@@ -1475,6 +1488,11 @@ impl ClipDirectory for ClosedClip {
         let reached = viewer.user_id.is_some_and(|user_id| self.reached.contains(&user_id));
         Ok(clip_ids.iter().filter(|clip_id| !reached && **clip_id == self.clip).copied().collect())
     }
+
+    async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
+        let only = (clip_id == self.clip).then(|| self.reached.iter().copied().collect());
+        Ok(ClipReach { only, adults_only: false })
+    }
 }
 
 /// A short from a clip does not exist for whom the clip's source does not
@@ -1534,4 +1552,111 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
     let ids = [id(&short.id), id(&other.id), Uuid::now_v7()];
     let open = ctx.app.core.subjects.open_among(SubjectType::SUBJECT_TYPE_SHORT, &ids).await.unwrap();
     assert_eq!(open, HashSet::from([id(&other.id)]));
+}
+
+/// Nobody hears of a short they cannot open: neither whom an edit mentions, nor
+/// a subscriber when it goes public later, while the owner of its clip's source
+/// is closed.
+#[tokio::test]
+async fn nobody_is_told_of_a_short_whose_clip_does_not_reach_them() {
+    let ctx = start().await;
+    let (streamer, alice) = (ctx.app.user("streamer").await, ctx.app.user("alice").await);
+    let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+    let channel = ctx.channel(&alice, "a").await;
+    for user in [&follower, &stranger] {
+        ctx.subscribe(user, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+    }
+    let clip_media = ctx.asset(&streamer, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE, AssetKind::ASSET_KIND_VIDEO).await;
+    let clip = Uuid::now_v7();
+    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}")).await.unwrap();
+    let open = || Arc::new(Clips(vec![(clip, alice.id, id(&clip_media))]));
+    ctx.shorts.set_clip_directory(open());
+    let request = CreateShortRequest {
+        channel_id: channel.summary.id.clone(),
+        asset_id: clip_media.clone(),
+        source: subject(SubjectType::SUBJECT_TYPE_CLIP, &clip.to_string()),
+        visibility: Visibility::VISIBILITY_PRIVATE.into(),
+        caption: "切り抜きから".into(),
+        ..Default::default()
+    };
+    let short = ctx.create(&alice, &request).await.unwrap();
+    ctx.shorts.set_clip_directory(Arc::new(ClosedClip { clip, reached: vec![follower.id] }));
+
+    ctx.set_visibility(&alice, &short.id, Visibility::VISIBILITY_PUBLIC).await;
+    let job = tokuly_shorts::events::AnnounceJob { short_id: id(&short.id), after: None };
+    assert_eq!(ctx.shorts.announce(job).await.unwrap(), 1);
+    assert_eq!(ctx.notified(follower.id).await, ["shorts.published"]);
+    assert!(ctx.notified(stranger.id).await.is_empty(), "a subscriber the clip does not reach");
+    // The feed cannot tell whom the clip reaches: the entry is hers alone.
+    let entries = ctx.app.events_by("activity.recorded", alice.id).await;
+    let entry = entries.iter().find(|event| event.data["subject"][1] == short.id).expect("an activity entry");
+    assert_eq!(entry.data["audience"], "private");
+
+    let edit = |suffix: &str| UpdateShortRequest {
+        short_id: short.id.clone(),
+        caption: Some(format!("@{} @{} みて{suffix}", follower.handle, stranger.handle)),
+        ..Default::default()
+    };
+    let _: UpdateShortResponse = ctx.call(SHORTS, "UpdateShort", Some(&alice), &edit("")).await.unwrap();
+    assert_eq!(ctx.notified(follower.id).await, ["shorts.published", "shorts.mention"]);
+    assert!(ctx.notified(stranger.id).await.is_empty(), "mentioned in what they cannot open");
+    let resolved = ctx.app.core.subjects.resolve(SubjectType::SUBJECT_TYPE_SHORT, &short.id, Some(stranger.id)).await;
+    assert!(resolved.is_err(), "nor does the mention open its card");
+
+    // The source opens: the next change tells them, once.
+    ctx.shorts.set_clip_directory(open());
+    let _: UpdateShortResponse = ctx.call(SHORTS, "UpdateShort", Some(&alice), &edit("！")).await.unwrap();
+    assert_eq!(ctx.notified(stranger.id).await, ["shorts.mention"]);
+    assert_eq!(ctx.notified(follower.id).await.len(), 2);
+}
+
+/// A clip of an age-restricted source plays for adults alone, so nobody else is
+/// told of a short from it: a mention, the announcement, a friend's feed.
+#[tokio::test]
+async fn a_minor_is_not_told_of_a_short_from_an_age_restricted_clip() {
+    let ctx = start().await;
+    let (streamer, alice) = (ctx.app.user("streamer").await, ctx.app.user("alice").await);
+    let (adult, minor) = (ctx.app.user("adult").await, ctx.app.user("minor").await);
+    for (user, years) in [(&adult, 18), (&minor, 17)] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(user.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    let channel = ctx.channel(&alice, "a").await;
+    for user in [&adult, &minor] {
+        ctx.subscribe(user, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+    }
+    let media = clip_media(&ctx, &streamer).await;
+    let clip = Uuid::now_v7();
+    assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}")).await.unwrap();
+    ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&media))])));
+    let request = CreateShortRequest {
+        channel_id: channel.summary.id.clone(),
+        asset_id: media.clone(),
+        source: subject(SubjectType::SUBJECT_TYPE_CLIP, &clip.to_string()),
+        visibility: Visibility::VISIBILITY_PRIVATE.into(),
+        caption: "切り抜きから".into(),
+        ..Default::default()
+    };
+    let short = ctx.create(&alice, &request).await.unwrap();
+    let restricted = RestrictedClip { clip, media: id(&media), adults: vec![alice.id, adult.id] };
+    ctx.shorts.set_clip_directory(Arc::new(restricted));
+
+    ctx.set_visibility(&alice, &short.id, Visibility::VISIBILITY_PUBLIC).await;
+    let job = tokuly_shorts::events::AnnounceJob { short_id: id(&short.id), after: None };
+    assert_eq!(ctx.shorts.announce(job).await.unwrap(), 1);
+    let entries = ctx.app.events_by("activity.recorded", alice.id).await;
+    let entry = entries.iter().find(|event| event.data["subject"][1] == short.id).expect("an activity entry");
+    assert_eq!(entry.data["audience"], "private");
+    let edit = UpdateShortRequest {
+        short_id: short.id.clone(),
+        caption: Some(format!("@{} @{} みて", adult.handle, minor.handle)),
+        ..Default::default()
+    };
+    let _: UpdateShortResponse = ctx.call(SHORTS, "UpdateShort", Some(&alice), &edit).await.unwrap();
+    assert_eq!(ctx.notified(adult.id).await, ["shorts.published", "shorts.mention"]);
+    assert!(ctx.notified(minor.id).await.is_empty());
 }

@@ -24,7 +24,7 @@ use tokuly_proto::{
     media::AssetPurpose,
 };
 use tokuly_quest::DirectChats;
-use tokuly_shorts::{ClipDirectory, ClipMedia};
+use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach};
 use tokuly_stamp::SendContext;
 use tokuly_video::{PartyStamps, access::Viewer};
 
@@ -407,6 +407,12 @@ impl ClipDirectory for ClipsForShorts {
 
     async fn closed_to(&self, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         tokuly_live::clips::closed_to(&self.core, viewer, clip_ids).await
+    }
+
+    async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
+        let tokuly_live::clips::ClipReach { only, adults_only } =
+            tokuly_live::clips::reach_now(&self.core, clip_id).await?;
+        Ok(ClipReach { only, adults_only })
     }
 }
 

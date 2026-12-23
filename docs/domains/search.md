@@ -64,6 +64,9 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   once per kind), and the others are left out. Like every hit left out on
   our side of the engine they stay in the counts, and a page may hold fewer
   than asked for; the next page is not affected.
+  A `playlist` shows a video of anyone's: its `image_url` and
+  `extra.item_count` are never taken from the document but asked of its domain
+  for each page (`SubjectResolver::shown_now`, as the caller gets them).
 - **Channel content does not name its owner**: hits of `channel`, `video`,
   `short`, `live`, of a `playlist` whose `extra.channel_id` is set and of a
   `clip` with `extra.channel_clip = true` carry no `owner` (except for the

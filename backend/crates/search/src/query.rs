@@ -28,7 +28,7 @@ use meilisearch_sdk::{
     search::{FederationOptions, MatchingStrategies, MergeFacets, SearchQuery, SearchResult, Selectors},
 };
 use serde::Deserialize;
-use tokuly_core::{prelude::*, time::from_unix};
+use tokuly_core::{prelude::*, subject::ShownNow, time::from_unix};
 use tokuly_proto::{
     common::SubjectType,
     search::{KindCount, SearchHit},
@@ -46,6 +46,11 @@ use crate::{
 /// clip it was posted from.
 const FOLLOWS_A_SOURCE: &[(&str, SubjectType)] =
     &[("clip", SubjectType::SUBJECT_TYPE_CLIP), ("short", SubjectType::SUBJECT_TYPE_SHORT)];
+
+/// Kinds that show something of a third person inside: their picture and some
+/// of their `extra` are not in the document, their domain is asked for each
+/// page (`SubjectResolver::shown_now`).
+const SHOWS_A_SOURCE: &[(&str, SubjectType)] = &[("playlist", SubjectType::SUBJECT_TYPE_PLAYLIST)];
 
 /// Document fields returned with a hit (the body comes back as a snippet).
 const RETRIEVE: &[&str] = &["id", "kind", "title", "tags", "owner_id", "image_url", "path", "created_at", "extra"];
@@ -380,8 +385,9 @@ impl Search {
         let findable =
             tokuly_social::reach::may_many(&self.core, caller, &people, tokuly_social::reach::Action::Find).await?;
         let closed = self.closed_by_source(&hits).await?;
+        let mut shown = self.shown_by_source(&hits, caller).await?;
         let mut presented = Vec::with_capacity(hits.len());
-        for hit in hits {
+        for mut hit in hits {
             if closed.contains(&hit.doc.id) || hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
                 continue;
             }
@@ -402,6 +408,14 @@ impl Search {
                 Some(formatted) => parse_highlight(formatted),
                 None => plain_segments(&hit.doc.title),
             };
+            if SHOWS_A_SOURCE.iter().any(|(name, _)| *name == kind.name) {
+                // Whatever an older document still says is not shown.
+                let now = shown.remove(&hit.doc.id).unwrap_or_default();
+                hit.doc.image_url = now.image_url;
+                if let Some(extra) = hit.doc.extra.as_object_mut() {
+                    extra.extend(now.extra);
+                }
+            }
             let extra_json = if hit.doc.extra.is_object() { hit.doc.extra.to_string() } else { "{}".to_owned() };
             presented.push(SearchHit {
                 kind: kind.proto.into(),
@@ -437,6 +451,21 @@ impl Search {
             closed.extend(ids.into_iter().filter(|id| !open.contains(id)));
         }
         Ok(closed)
+    }
+
+    /// What the hits of [`SHOWS_A_SOURCE`] show of others' content, as the
+    /// caller gets it right now.
+    async fn shown_by_source(&self, hits: &[RawHit], caller: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
+        let mut shown = HashMap::new();
+        for (kind, subject_type) in SHOWS_A_SOURCE {
+            let ids: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == *kind).map(|hit| hit.doc.id).collect();
+            // Not registered: this process does not serve that domain.
+            if ids.is_empty() || !self.core.subjects.is_registered(*subject_type) {
+                continue;
+            }
+            shown.extend(self.core.subjects.shown_now(*subject_type, &ids, caller).await?);
+        }
+        Ok(shown)
     }
 }
 

@@ -1,10 +1,10 @@
 //! What must never reach a caller: content hidden by a block, and markup or
 //! forged highlights smuggled in through indexed text.
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use tokuly_core::{
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{ShownNow, SubjectInfo, SubjectResolver},
 };
 use tokuly_proto::{common::SubjectType, search::*};
 use tokuly_search::text::{HIGHLIGHT_END, HIGHLIGHT_START};
@@ -301,4 +301,57 @@ async fn a_clip_whose_source_is_closed_today_is_not_found() {
     assert_eq!(ctx.find(Some(&stranger), &word).await.hits.len(), 2);
     ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_CLIP, Arc::new(OpenClips { open: open.id }));
     assert_eq!(hit_ids(&ctx.find(Some(&stranger), &word).await.hits), vec![open.id.to_string()]);
+}
+
+/// Stands in for the video domain: the playlists it knows, as everyone gets
+/// them now.
+struct Playlists(HashMap<Uuid, ShownNow>);
+
+#[async_trait::async_trait]
+impl SubjectResolver for Playlists {
+    async fn resolve(&self, _id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        Ok(None)
+    }
+
+    async fn shown_now(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
+        Ok(ids.iter().filter_map(|id| Some((*id, self.0.get(id)?.clone()))).collect())
+    }
+}
+
+/// A playlist shows a video of anyone's: whatever a document from before says,
+/// its picture and count are what the video domain answers now.
+#[tokio::test]
+async fn a_playlist_never_shows_the_picture_stored_with_it() {
+    let ctx = start().await;
+    let (fan, stranger) = (ctx.app.user("fan").await, ctx.app.user("stranger").await);
+    let word = unique("listpicture");
+    let old = |title: &str| {
+        let mut old = doc("playlist", Some(fan.id), &format!("{word} {title}"));
+        old.image_url = Some("https://cdn.example/closed.webp".into());
+        old.extra = serde_json::json!({ "short_id": "abc", "item_count": 9 });
+        old
+    };
+    let (pictured, bare) = (old("pictured"), old("bare"));
+    ctx.index(&[pictured.clone(), bare.clone()]).await;
+    let shown = async || {
+        let hits = ctx.find(Some(&stranger), &word).await.hits;
+        assert_eq!(hits.len(), 2);
+        let of = |id: Uuid| hits.iter().find(|hit| hit.id == id.to_string()).unwrap().clone();
+        (of(pictured.id), of(bare.id))
+    };
+    // Nobody to ask: no picture.
+    let (first, second) = shown().await;
+    assert!(first.image_url.is_empty() && second.image_url.is_empty());
+
+    let now = |image_url: Option<&str>, count: i32| ShownNow {
+        image_url: image_url.map(str::to_owned),
+        extra: [("item_count".to_owned(), count.into())].into_iter().collect(),
+    };
+    let answers =
+        HashMap::from([(pictured.id, now(Some("https://cdn.example/open.webp"), 2)), (bare.id, now(None, 1))]);
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_PLAYLIST, Arc::new(Playlists(answers)));
+    let (first, second) = shown().await;
+    assert_eq!((first.image_url.as_str(), second.image_url.as_str()), ("https://cdn.example/open.webp", ""));
+    let extra: serde_json::Value = serde_json::from_str(&first.extra_json).unwrap();
+    assert_eq!((extra["item_count"].as_i64(), extra["short_id"].as_str()), (Some(2), Some("abc")));
 }
