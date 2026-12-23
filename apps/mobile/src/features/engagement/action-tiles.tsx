@@ -68,7 +68,10 @@ export function ActionTiles({
       {rowsOf(tiles).map((row) => (
         <View key={row[0]?.id} className="flex-row gap-2">
           {row.map((tile) => (
-            <Tile key={tile.id} {...tile} first={tile.id === tiles[0]?.id} />
+            // The column is the box around the tile: a tile's own border and padding would widen it.
+            <View key={tile.id} className="flex-1">
+              <Tile {...tile} first={tile.id === tiles[0]?.id} />
+            </View>
           ))}
           {/* The last row keeps the columns of the one above. */}
           {Array.from({ length: COLUMNS - row.length }, (_, index) => (
@@ -125,7 +128,7 @@ function Tile({
       accessibilityLabel={label}
       accessibilityHint={reason}
       onPress={onPress}
-      className={`h-16 flex-1 items-center justify-center gap-1 rounded-control px-1 active:opacity-70 ${first ? "bg-brand" : "bg-surface"} ${reason ? "opacity-55" : ""}`}
+      className={`h-16 items-center justify-center gap-1 rounded-control px-1 active:opacity-70 ${first ? "bg-brand" : "bg-surface"} ${reason ? "opacity-55" : ""}`}
       style={sticker(colors, "sm")}
     >
       <Icon size={20} color={first ? colors["on-brand"] : colors.ink} />
