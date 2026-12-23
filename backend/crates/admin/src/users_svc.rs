@@ -109,11 +109,11 @@ impl UserAdminService for Admin {
             Self::check_may_sanction(&staff, &target)?;
             self.limit_sanctions(&staff).await?;
             let mut tx = self.core.db.begin().await?;
-            let action = self
+            let (action, changed) = self
                 .suspend(&mut tx, &staff, &target, Sanction { reason: &reason, note: &note, case: None }, expires_at)
                 .await?;
             tx.commit().await?;
-            self.after_suspension(&target, &reason, expires_at).await;
+            self.after_suspension(&target, changed, &reason, expires_at).await;
             ok(SuspendUserResponse {
                 user: self.admin_user(target.id).await?.into(),
                 action: self.action_to_proto(&action).await?.into(),
@@ -218,7 +218,7 @@ impl UserAdminService for Admin {
                 outbound::notify(&mut *tx, &notices::birthdate_corrected(target.id)).await?;
             }
             tx.commit().await?;
-            self.identity.after_birthdate(target.id, birthdate, &stored.time_zone).await;
+            self.identity.account_changed(stored.changed).await;
             ok(SetUserBirthdateResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
         })
         .await
@@ -238,8 +238,8 @@ impl UserAdminService for Admin {
             // Keeps at least one admin around: the last one cannot step down.
             ensure!(target_id != staff.id || roles.iter().any(|r| r == "admin"), denied, "CANNOT_DEMOTE_SELF", "you cannot remove your own admin role");
             // Role changes take turns, and each checks under the lock that the
-            // caller still is an admin: the role travels in access tokens, so
-            // two admins demoting each other at once would otherwise both
+            // caller still is an admin: the role was read when the request
+            // began, so two admins demoting each other at once would otherwise both
             // succeed and leave nobody to manage the deployment.
             let mut tx = self.core.db.begin().await?;
             lock_admin_roles(&mut tx).await?;
@@ -251,7 +251,7 @@ impl UserAdminService for Admin {
             .await?;
             ensure!(still_admin, denied, "FORBIDDEN", "requires role admin");
             let target = Target::load(&mut *tx, target_id).await?;
-            tokuly_identity::moderation::set_roles_on(&mut tx, target.id, &roles).await?;
+            let changed = tokuly_identity::moderation::set_roles_on(&mut tx, target.id, &roles).await?;
             Audit::by(&staff, "user.roles_changed")
                 .user(target.id)
                 .reason(note)
@@ -260,14 +260,8 @@ impl UserAdminService for Admin {
                 .record(&mut *tx)
                 .await?;
             tx.commit().await?;
-            // Roles travel inside access tokens. A removed role must stop
-            // working now, not when the token expires, so the account is
-            // signed out. (Not for the caller: they keep `admin`, which
-            // already implies every other role.)
-            let lost_a_role = target.roles.iter().any(|r| !roles.contains(r));
-            if lost_a_role && target.id != staff.id {
-                self.identity.revoke_all_sessions(target.id, None).await?;
-            }
+            // A removed role is gone from the next request on, and with it the streams it opened.
+            self.identity.account_changed(changed).await;
             ok(SetUserRolesResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
         })
         .await
@@ -290,7 +284,7 @@ impl UserAdminService for Admin {
             );
             let mut tx = self.core.db.begin().await?;
             let sessions = tokuly_identity::sessions::revoke_sessions_on(&mut tx, target.id, None).await?;
-            let revoked = sessions.len();
+            let revoked = sessions.count();
             Audit::by(&staff, "user.sessions_revoked")
                 .user(target.id)
                 .reason(note)
@@ -298,7 +292,7 @@ impl UserAdminService for Admin {
                 .record(&mut *tx)
                 .await?;
             tx.commit().await?;
-            self.identity.forget_session_tokens(&sessions).await?;
+            self.identity.sessions_revoked(sessions).await?;
             ok(RevokeUserSessionsResponse { revoked_count: revoked as i32, ..Default::default() })
         })
         .await

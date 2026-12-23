@@ -20,7 +20,7 @@ it is inside the backup: without the password a backup cannot be read, by anyone
 | PostgreSQL | `pg_dump`, one consistent moment | unrecoverable |
 | Files (the media store) | the files as they are, before and after the dump | unrecoverable |
 | `.env`, `config/` | copied | unrecoverable; sealed data needs the same `TOKULY_SECRET` |
-| NATS, Valkey | the volumes as they are | queued events and jobs; rate limits and the list of revoked sessions |
+| NATS, Valkey | the volumes as they are | queued events and jobs; rate limits, and sign-ins under way |
 | ClickHouse | each table, read through its HTTP interface; `TOKULY_BACKUP_ANALYTICS=false` skips it | analytics start empty |
 | Caddy | the volume | HTTPS certificates are issued again |
 | Meilisearch | not backed up | rebuilt from the database after a restore |

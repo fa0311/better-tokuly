@@ -187,7 +187,7 @@ impl Dev {
         events::emit(&mut *tx, "dev.bot.deleted", actor, &BotEvent { bot_id, owner_id }).await?;
         tx.commit().await?;
         let hashes: Vec<String> = revoked.into_iter().map(|(hash, _)| hash).collect();
-        self.forget_tokens(&hashes).await?;
+        self.forget_tokens(&hashes).await;
         self.subscribed.invalidate();
         Ok(())
     }

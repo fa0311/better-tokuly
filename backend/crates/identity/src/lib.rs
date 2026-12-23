@@ -44,6 +44,7 @@ pub mod moderation;
 mod passkeys;
 pub mod password;
 mod profile_svc;
+pub mod session_source;
 pub mod sessions;
 pub mod settings;
 mod totp;
@@ -208,6 +209,7 @@ impl Identity {
             link_hosts: parking_lot::Mutex::new(HashMap::new()),
         }));
         identity.register_jobs();
+        identity.core.tokens.register_source(Arc::new(session_source::Source(identity.clone())));
         Ok(identity)
     }
 

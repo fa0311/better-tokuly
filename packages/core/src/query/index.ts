@@ -31,9 +31,9 @@ export function shouldRetry(failures: number, error: unknown): boolean {
 }
 
 /**
- * Refusals the server gives before it does anything: a staff session it could not check against
- * revocations for a moment (`SESSION_UNVERIFIABLE`, an outage of the shared cache or a slow answer
- * from it). The server asks the app to keep the session and try again.
+ * Refusals the server gives before it does anything: a session it could not look up for a moment
+ * (`SESSION_UNVERIFIABLE`, neither its cache nor its database answered in time). The server asks
+ * the app to keep the session and try again.
  */
 const REFUSED_BEFORE_ANYTHING = new Set(["SESSION_UNVERIFIABLE"]);
 

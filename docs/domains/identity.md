@@ -61,8 +61,8 @@ beside rotating refresh tokens.
   (`UserAdminService.SetUserBirthdate`, `moderation::correct_birthdate_on`): the limits of the new age at once, a
   minor's defaults as if it had answered so that day, too young under the minimum age. A correction to an adult's
   age changes no setting, in no domain: unlike the person's own answer it opens nothing (sharing the position, the
-  place on a moment). From too young to old enough the account is let in when its token renews, up to half an hour
-  after it was held. What it already posted for everyone stays where it is: the indexer and the audiences read at the time of
+  place on a moment). From too young to old enough the account is let in with
+  its next request ([what a session may do](#what-a-session-may-do)). What it already posted for everyone stays where it is: the indexer and the audiences read at the time of
   reading follow the new age, the rest is the moderator's to remove. A birthdate under the
   minimum age (`TOKULY_MIN_AGE`, 13) makes the account **too young**: it signs
   in only to read why and to delete itself until its 13th birthday (midnight in
@@ -114,8 +114,9 @@ beside rotating refresh tokens.
   to do that: the mail again, another address (`ChangeEmail`), its own account,
   its deletion. Nothing others would see and nothing of theirs
   (`EMAIL_UNVERIFIED`; `Me.email_verification_required` tells the apps, which
-  show one screen). The link may be opened anywhere; the session's next token
-  is a normal one, and the apps ask for it when they come back to the screen.
+  show one screen). The link may be opened anywhere; from then on
+  every session of the account reaches everything, and the apps ask for `Me`
+  again when they come back to the screen.
   `auto` (the default) holds accounts when mail is delivered: an SMTP server is
   set that is not the stack's mail catcher or one on the machine itself, so a
   server whose mail reaches nobody never locks anyone out. `on` and `off` say
@@ -170,12 +171,12 @@ beside rotating refresh tokens.
   `adult_if_born_by(today)` for a query. Too young: `too_young_on`,
   `Me.too_young`, `Identity::too_young(birthdate, time_zone)` for what acts for
   an account without a session; its sessions reach
-  `tokuly_core::auth::reachable_while_too_young` only, tokens already out
-  included (`Core::hold_too_young`). An unconfirmed address:
+  `tokuly_core::auth::reachable_while_too_young` only. An unconfirmed address:
   `Identity::requires_verified_email()`, `Identity::held_unverified(user)`,
   `Identity::held_for_email(confirmed)` for what acts for an account without a
-  session; its sessions reach `tokuly_core::auth::reachable_while_unverified` only (the
-  claim is in the access token, so the hold ends with the next token).
+  session; its sessions reach `tokuly_core::auth::reachable_while_unverified` only.
+  Both holds are looked up with every request
+  ([what a session may do](#what-a-session-may-do)).
 - **Bots** (`bots`): `create_bot_account(tx, owner, handle, display_name, bio)`,
   `set_bot_owner`, `forget_deleted_bot_owners(tx, bots)` (only bots whose
   account is deleted or due for deletion), `service_bot(core, handle, display_name, bio)` (an ownerless
@@ -200,6 +201,56 @@ beside rotating refresh tokens.
   `tokuly_social::graph` (`crates/server/src/bridges.rs`).
 - **Sessions**: `Identity::create_session_with(user, client, meta, SessionOrigin { mfa, added_by_switch })`
   beside `create_session`.
+
+- **What a session may do** changes with its account and is looked up for
+  every request; whoever changes it says so after the commit, see below.
+
+## What a session may do
+
+An access token names its account and its session (`sub`, `sid`) and nothing
+else. Whether the session was revoked, the account's roles, whether it is too
+young or has yet to confirm its address are looked up for every request
+(`tokuly_core::session_state`), so a change holds from the next request on, in
+every process, without a new token.
+
+- **Records.** Three, in Valkey, read in one round trip:
+  `auth:session:<session>` (whose it is, revoked or not),
+  `auth:account:<account>` (roles, until when it is too young, address
+  unconfirmed) and `auth:cut-off` (the instant of the last `sessions
+  revoke-all`: every session made by then is revoked, which its UUIDv7 ID
+  tells). A record of another account than the token's is refused, and one that
+  lacks a field is read from the source again.
+- **Source.** The database (`identity::session_source`, registered with
+  `Tokens::register_source`; the cut-off is the one row of `session_cut_off`).
+  A record that is not there is read from it and kept for 15 minutes, as long
+  as an access token. An account that is suspended or gone has none, so all its
+  sessions are refused, also one made by a sign-in that raced the ban. Requests
+  that miss the same record share one read, and a process has at most 8 reads
+  open at a time.
+- **Changes** forget the record after the commit; the next request reads what
+  is true. A function that changes what a record says on the caller's
+  transaction returns `AccountChanged` or `RevokedSessions` (`#[must_use]`);
+  whoever commits hands it to `Identity::account_changed` or
+  `Identity::sessions_revoked`. A test reads the sources for statements that
+  change one without such a proof. A birthday needs no change: the record says
+  the instant.
+- **No old record comes back.** `tokuly_core::cache::ReadThrough` keeps a
+  generation beside each value: a reader stores what it loaded only if nobody
+  changed it since it began. Friend lists (`social::idcache`) and the verdicts
+  on API tokens (`dev::verify`) are kept the same way.
+- **Without Valkey** (no answer within 50 ms) every request asks the database.
+  An invalidation Valkey does not take is logged, counted
+  (`tokuly.cache.invalidations.missed`) and tried again in the background,
+  every 5 s at the latest, until it is taken; one that is lost with its process
+  holds for at most 15 minutes. `sessions revoke-all` works without Valkey and
+  then asks to be run again once it is back; when Valkey is there but refuses
+  the write, it fails, with everything revoked in the database. Without the
+  database as well (2 s) every session is refused with `SESSION_UNVERIFIABLE`
+  (`unavailable`: the apps keep the session and try again).
+- **What lasts longer than a request** asks the same question again: a stream
+  every 30 s, a realtime connection every `revocation_check` (10 s). It ends
+  when the session is refused, its account is held back, or (a stream) lacks a
+  role it was opened with.
 
 ## Events
 

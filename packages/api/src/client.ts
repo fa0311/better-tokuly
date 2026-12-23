@@ -32,7 +32,8 @@ export interface Api {
  *
  * Every call carries the current access token. A call rejected because the
  * token went stale is retried once after a refresh, so callers never see
- * token expiry. One refused because the account is too young
+ * token expiry. (A stream cannot be sent again from here: it fails, and the
+ * token is replaced for whoever opens it anew.) One refused because the account is too young
  * (`Session.noticeTooYoung`) has the session learn so.
  */
 export function createApi(options: ApiOptions): Api {
@@ -58,10 +59,18 @@ export function createApi(options: ApiOptions): Api {
   const authenticate: Interceptor = (next) => async (request) => {
     const token = await session.accessToken();
     if (token) request.header.set("authorization", `Bearer ${token}`);
-    try {
-      return await next(request);
-    } catch (error) {
+    /** What any refusal tells the session; a stream says it only while it is read. */
+    const notice = async (error: unknown) => {
       if (isAccountTooYoung(error)) session.noticeTooYoung();
+      if (request.stream && isStaleToken(error)) await session.refresh();
+    };
+    try {
+      const response = await next(request);
+      return response.stream
+        ? { ...response, message: noticing(response.message, notice) }
+        : response;
+    } catch (error) {
+      await notice(error);
       // Streams cannot be replayed; unary calls are retried once.
       if (request.stream || !isStaleToken(error)) throw error;
       // A refresh that came back as another account leaves nothing to resend with.
@@ -93,4 +102,17 @@ export function createApi(options: ApiOptions): Api {
       return client as Client<T>;
     },
   };
+}
+
+/** `messages`, telling `notice` of the error they end with, if any. */
+async function* noticing<T>(
+  messages: AsyncIterable<T>,
+  notice: (error: unknown) => Promise<void>,
+): AsyncGenerator<T> {
+  try {
+    yield* messages;
+  } catch (error) {
+    await notice(error);
+    throw error;
+  }
 }

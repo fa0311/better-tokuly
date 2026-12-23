@@ -4,19 +4,11 @@
 //! derived from the master secret, so the API and the realtime gateway verify
 //! each other's tokens without sharing key files.
 //!
-//! A revoked session's tokens stop working at once, not at expiry: the
-//! revocation is written to Valkey (`auth:revoked:<session>`, kept for the
-//! lifetime of an access token) and every authenticated request asks Valkey
-//! about its session (one `MGET` on the shared multiplexed connection, which
-//! also learns whether the account is held as too young). A
-//! small in-memory set, fed over the bus and loaded from Valkey when a
-//! process starts, answers without the round trip for sessions already
-//! known to be revoked, and is what the synchronous [`Tokens::verify`] (the
-//! realtime gateway) consults.
-//!
-//! `tokuly sessions revoke-all` revokes every session made before an instant
-//! in one step ([`Tokens::revoke_sessions_made_before`]): session IDs are
-//! UUIDv7, so the instant a session was made is in every token of it.
+//! A token says who it was issued to and for which session, and nothing
+//! about what that session may do: whether it was revoked, the account's
+//! roles, and whether the account is held back (too young, address not
+//! confirmed) are looked up for every request ([`crate::session_state`]), so
+//! a change holds from the next request on, in every process.
 //!
 //! The other kind of bearer credential is an API token (`tkl_…`): opaque,
 //! long-lived, limited to its scopes. [`auth_middleware`] hands those to
@@ -26,7 +18,6 @@ use std::{sync::Arc, time::Duration};
 
 use axum::{extract::Request, middleware::Next, response::Response};
 use chrono::Utc;
-use dashmap::DashMap;
 use ed25519_dalek::{SigningKey, pkcs8::EncodePrivateKey as _};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
@@ -38,11 +29,17 @@ use crate::{
     error::{AppError, AppResult},
     keys::Keys,
     request_limits::{RequestGate, RequestLimits},
+    session_state::{Refused, SessionSource, SessionStates, Standing},
     time::Time,
 };
 
 pub const ACCESS_TOKEN_TTL: Duration = Duration::from_secs(15 * 60);
-const ISSUER: &str = "tokuly";
+/// Names what the claims mean: a process of a release that read others
+/// refuses these tokens rather than misreading them.
+const ISSUER: &str = "tokuly/2";
+/// The issuer of tokens that carried the session's state themselves. They
+/// are refused as expired, which clients answer with a refresh.
+const RETIRED_ISSUER: &str = "tokuly";
 
 /// The authenticated caller of a request.
 #[derive(Debug, Clone)]
@@ -123,14 +120,6 @@ pub enum AuthState {
 struct Claims {
     sub: Uuid,
     sid: Uuid,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    roles: Vec<String>,
-    /// [`AuthContext::too_young`].
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    young: bool,
-    /// [`AuthContext::unverified`].
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    unverified: bool,
     iat: i64,
     exp: i64,
     iss: String,
@@ -140,44 +129,23 @@ struct Claims {
 #[derive(Clone)]
 pub struct Tokens {
     inner: Arc<TokensInner>,
-    /// Where revocations are shared between processes; `None` keeps them in
-    /// this process only (unit tests).
-    revocations: Option<Cache>,
-    /// Where [`Tokens::revoke_sessions_made_before`] keeps its instant: one
-    /// key per deployment ([`Tokens::in_namespace`]).
-    cut_off_key: String,
+    states: SessionStates,
 }
-
-/// How long a revocation must be remembered: until every access token of
-/// the session has expired (plus the verification leeway, with margin).
-const REVOCATION_TTL: Duration = Duration::from_secs(ACCESS_TOKEN_TTL.as_secs() + 30);
-const REVOKED_PREFIX: &str = "auth:revoked:";
-const TOO_YOUNG_PREFIX: &str = "auth:young:";
-const CUT_OFF_KEY: &str = "auth:made-before";
-/// How long [`Tokens::revoke_sessions_made_before`] is remembered: longer
-/// than walking every session of the database takes, so that none of them
-/// is accepted again before the database has it revoked.
-const CUT_OFF_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
-/// How long a request waits for Valkey's answer about its session before it
-/// goes on with what this process knows.
-const REVOCATION_LOOKUP_TIMEOUT: Duration = Duration::from_millis(50);
 
 struct TokensInner {
     encoding: EncodingKey,
     /// The current key first, then the previous secret's (while it is set).
     decoding: Vec<DecodingKey>,
     validation: Validation,
-    /// Revoked session IDs → instant after which the entry can be dropped.
-    revoked: DashMap<Uuid, Time>,
-    /// Accounts held as too young ([`Tokens::hold_too_young`]) → instant
-    /// after which the entry can be dropped.
-    too_young: DashMap<Uuid, Time>,
-    /// Sessions made at or before this instant (Unix milliseconds; 0:
-    /// none) are revoked ([`Tokens::revoke_sessions_made_before`]).
-    made_before: std::sync::atomic::AtomicI64,
     public_key: [u8; 32],
-    /// When "revocations unreadable" was last logged (Unix seconds).
-    unreadable_warned_at: std::sync::atomic::AtomicI64,
+}
+
+/// What a genuine token says ([`Tokens::read`]): not yet that its session is good.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TokenClaims {
+    pub user_id: Uuid,
+    pub session_id: Uuid,
+    pub expires_at: Time,
 }
 
 impl Tokens {
@@ -186,7 +154,7 @@ impl Tokens {
         let pkcs8 = signing.to_pkcs8_der().map_err(|e| anyhow::anyhow!("failed to encode signing key: {e}"))?;
         let public_key = signing.verifying_key().to_bytes();
         let mut validation = Validation::new(Algorithm::EdDSA);
-        validation.set_issuer(&[ISSUER]);
+        validation.set_issuer(&[ISSUER, RETIRED_ISSUER]);
         validation.set_required_spec_claims(&["exp", "iss", "sub"]);
         validation.leeway = 5;
         Ok(Self {
@@ -198,36 +166,29 @@ impl Tokens {
                     .map(|seed| DecodingKey::from_ed_der(&SigningKey::from_bytes(seed).verifying_key().to_bytes()))
                     .collect(),
                 validation,
-                revoked: DashMap::new(),
-                too_young: DashMap::new(),
-                made_before: std::sync::atomic::AtomicI64::new(0),
                 public_key,
-                unreadable_warned_at: std::sync::atomic::AtomicI64::new(0),
             }),
-            revocations: None,
-            cut_off_key: CUT_OFF_KEY.to_owned(),
+            states: SessionStates::default(),
         })
     }
 
-    /// Shares revocations with every other process through `cache`.
-    pub fn with_revocations(mut self, cache: Cache) -> Self {
-        self.revocations = Some(cache);
+    /// Keeps the state of sessions and accounts in `cache`, for every process.
+    pub fn with_cache(mut self, cache: Cache) -> Self {
+        self.states.keep_in(cache);
         self
     }
 
     /// The deployment's processes, of those sharing the Valkey database:
     /// its NATS prefix (tests make their own).
     pub fn in_namespace(mut self, namespace: &str) -> Self {
-        if !namespace.is_empty() {
-            self.cut_off_key = format!("{CUT_OFF_KEY}:{namespace}");
-        }
+        self.states.set_namespace(namespace);
         self
     }
 
-    /// The Valkey key [`Self::revoke_sessions_made_before`] keeps its
-    /// instant in (tests remove it, as a Valkey restarted empty would).
-    pub fn cut_off_key(&self) -> &str {
-        &self.cut_off_key
+    /// Where the state of sessions and accounts is read from. Until the
+    /// domain that owns them has registered, no session can be verified.
+    pub fn register_source(&self, source: Arc<dyn SessionSource>) {
+        self.states.register(source);
     }
 
     /// Raw Ed25519 public key (for publishing as a JWK).
@@ -236,41 +197,12 @@ impl Tokens {
     }
 
     /// Issues an access token; returns it with its expiry.
-    pub fn issue(&self, user_id: Uuid, session_id: Uuid, roles: &[String]) -> AppResult<(String, Time)> {
-        self.issue_claims(user_id, session_id, roles, false, false)
-    }
-
-    /// Issues an access token of an account that has yet to confirm its
-    /// address where the server asks for that first
-    /// ([`AuthContext::unverified`]); it carries no roles. The token issued
-    /// after the confirmation is a normal one: the hold ends with the next
-    /// refresh, at the latest when this token expires.
-    pub fn issue_unverified(&self, user_id: Uuid, session_id: Uuid) -> AppResult<(String, Time)> {
-        self.issue_claims(user_id, session_id, &[], false, true)
-    }
-
-    /// Issues an access token of an account under the minimum age
-    /// ([`AuthContext::too_young`]); it carries no roles.
-    pub fn issue_too_young(&self, user_id: Uuid, session_id: Uuid) -> AppResult<(String, Time)> {
-        self.issue_claims(user_id, session_id, &[], true, false)
-    }
-
-    fn issue_claims(
-        &self,
-        user_id: Uuid,
-        session_id: Uuid,
-        roles: &[String],
-        young: bool,
-        unverified: bool,
-    ) -> AppResult<(String, Time)> {
+    pub fn issue(&self, user_id: Uuid, session_id: Uuid) -> AppResult<(String, Time)> {
         let now = Utc::now();
         let expires = now + ACCESS_TOKEN_TTL;
         let claims = Claims {
             sub: user_id,
             sid: session_id,
-            roles: roles.to_vec(),
-            young,
-            unverified,
             iat: now.timestamp(),
             exp: expires.timestamp(),
             iss: ISSUER.to_owned(),
@@ -280,8 +212,9 @@ impl Tokens {
         Ok((token, expires))
     }
 
-    /// Verifies a token and returns who it belongs to.
-    pub fn verify(&self, token: &str) -> Result<AuthContext, &'static str> {
+    /// What `token` says, when we signed it and it has not expired. Whether
+    /// its session is good is another question ([`Self::authenticate`]).
+    pub fn read(&self, token: &str) -> Result<TokenClaims, &'static str> {
         use jsonwebtoken::errors::ErrorKind;
         let mut decoded = Err(ErrorKind::InvalidSignature.into());
         for key in &self.inner.decoding {
@@ -290,268 +223,83 @@ impl Tokens {
                 break;
             }
         }
-        let data = decoded.map_err(|e| match e.kind() {
-            ErrorKind::ExpiredSignature => "TOKEN_EXPIRED",
-            _ => "TOKEN_INVALID",
-        })?;
-        if self.is_revoked(data.claims.sid) {
-            return Err("SESSION_REVOKED");
+        let claims = decoded
+            .map_err(|e| match e.kind() {
+                ErrorKind::ExpiredSignature => "TOKEN_EXPIRED",
+                _ => "TOKEN_INVALID",
+            })?
+            .claims;
+        if claims.iss == RETIRED_ISSUER {
+            return Err("TOKEN_EXPIRED");
         }
-        Ok(AuthContext {
-            user_id: data.claims.sub,
-            session_id: data.claims.sid,
-            roles: data.claims.roles,
-            expires_at: chrono::DateTime::from_timestamp(data.claims.exp, 0).unwrap_or_default(),
-            api_token: None,
-            too_young: data.claims.young || self.is_too_young(data.claims.sub),
-            unverified: data.claims.unverified,
+        Ok(TokenClaims {
+            user_id: claims.sub,
+            session_id: claims.sid,
+            expires_at: chrono::DateTime::from_timestamp(claims.exp, 0).unwrap_or_default(),
         })
     }
 
-    /// Holds the access tokens `user_id` has already to what an account
-    /// under the minimum age reaches ([`AuthContext::too_young`]), in this
-    /// process and (through Valkey) in every other one, for as long as such
-    /// a token lives: the account has just become too young, and the tokens
-    /// issued from now on say so themselves. Every token of the account is
-    /// held for that quarter of an hour, one issued on the birthday that
-    /// ends it included. [`crate::Core::hold_too_young`] also tells running
-    /// processes over the bus.
-    pub async fn hold_too_young(&self, user_id: Uuid) {
-        self.mark_too_young(user_id);
-        if let Some(cache) = &self.revocations
-            && let Err(e) = cache.set_string(&format!("{TOO_YOUNG_PREFIX}{user_id}"), "1", Some(REVOCATION_TTL)).await
-        {
-            tracing::warn!(error = %e, %user_id, "too-young hold not stored in Valkey");
-        }
-    }
-
-    /// [`Self::hold_too_young`] in this process only (what its broadcast does).
-    pub fn mark_too_young(&self, user_id: Uuid) {
-        self.inner.too_young.insert(user_id, Utc::now() + REVOCATION_TTL);
-        if self.inner.too_young.len() > 10_000 {
-            let now = Utc::now();
-            self.inner.too_young.retain(|_, until| *until > now);
-        }
-    }
-
-    /// Whether the tokens of `user_id` are held ([`Self::hold_too_young`]),
-    /// as far as this process knows.
-    pub fn is_too_young(&self, user_id: Uuid) -> bool {
-        self.inner.too_young.get(&user_id).is_some_and(|until| *until > Utc::now())
-    }
-
-    /// Revokes a session for the remaining lifetime of its tokens, in this
-    /// process and (through Valkey) in every other one, for their next
-    /// request. [`crate::Core::revoke_session`] also tells running processes
-    /// over the bus.
-    pub async fn revoke(&self, session_id: Uuid) {
-        self.revoke_session(session_id);
-        if let Some(cache) = &self.revocations
-            && let Err(e) = cache.set_string(&format!("{REVOKED_PREFIX}{session_id}"), "1", Some(REVOCATION_TTL)).await
-        {
-            tracing::warn!(error = %e, %session_id, "session revocation not stored in Valkey");
-        }
-    }
-
-    /// What Valkey says about a revocation of the session. The same round
-    /// trip learns whether the account is held as too young
-    /// ([`Self::is_too_young`] says so afterwards).
-    async fn revocation(&self, session_id: Uuid, user_id: Uuid) -> Revocation {
-        let Some(cache) = &self.revocations else { return Revocation::Absent };
-        let mut conn = cache.conn();
-        let mut mget = redis::cmd("MGET");
-        mget.arg(format!("{REVOKED_PREFIX}{session_id}"))
-            .arg(format!("{TOO_YOUNG_PREFIX}{user_id}"))
-            .arg(&self.cut_off_key);
-        let lookup = mget.query_async::<(Option<String>, Option<String>, Option<i64>)>(&mut conn);
-        match tokio::time::timeout(REVOCATION_LOOKUP_TIMEOUT, lookup).await {
-            Ok(Ok((revoked, too_young, made_before))) => {
-                if too_young.is_some() {
-                    self.mark_too_young(user_id);
-                }
-                if let Some(millis) = made_before {
-                    self.mark_made_before(millis);
-                }
-                if revoked.is_none() {
-                    return if self.is_revoked(session_id) { Revocation::Revoked } else { Revocation::Absent };
-                }
-                self.revoke_session(session_id);
-                Revocation::Revoked
-            }
-            Ok(Err(e)) => {
-                self.warn_unreadable(&e.to_string());
-                Revocation::Unknown
-            }
-            Err(_) => {
-                self.warn_unreadable("no answer in time");
-                Revocation::Unknown
-            }
-        }
-    }
-
-    /// Logs that Valkey could not be asked, at most once a minute per process.
-    fn warn_unreadable(&self, error: &str) {
-        use std::sync::atomic::Ordering;
-        let now = Utc::now().timestamp();
-        let last = self.inner.unreadable_warned_at.load(Ordering::Relaxed);
-        if now - last >= 60
-            && self.inner.unreadable_warned_at.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok()
-        {
-            tracing::warn!(error, "session revocations unreadable; checked in memory only (logged once a minute)");
-        }
-    }
-
-    /// Loads the revocations other processes stored, so that a process that
-    /// just started (and missed their broadcasts) knows them too.
-    pub async fn load_revocations(&self) -> anyhow::Result<usize> {
-        use futures::StreamExt as _;
-        let Some(cache) = &self.revocations else { return Ok(0) };
-        let mut conn = cache.conn();
-        let keys: Vec<String> = {
-            let mut iter =
-                redis::AsyncCommands::scan_match::<_, String>(&mut conn, format!("{REVOKED_PREFIX}*")).await?;
-            let mut keys = Vec::new();
-            while let Some(key) = iter.next().await {
-                keys.push(key?);
-            }
-            keys
+    /// Who a session's access token stands for right now: what every
+    /// request and every `Hello` of the realtime gateway goes through.
+    pub async fn authenticate(&self, token: &str) -> AuthState {
+        let claims = match self.read(token) {
+            Ok(claims) => claims,
+            Err(reason) => return AuthState::Invalid(reason),
         };
-        let ids: Vec<Uuid> = keys.iter().filter_map(|key| key.strip_prefix(REVOKED_PREFIX)?.parse().ok()).collect();
-        for id in &ids {
-            self.revoke_session(*id);
-        }
-        self.sessions_revoked_before().await.map_err(|e| anyhow::anyhow!("{e}"))?;
-        Ok(ids.len())
-    }
-
-    /// Marks a session as revoked in this process only, for the remaining
-    /// lifetime of its tokens (what a revocation broadcast does).
-    pub fn revoke_session(&self, session_id: Uuid) {
-        self.inner.revoked.insert(session_id, Utc::now() + REVOCATION_TTL);
-        if self.inner.revoked.len() > 10_000 {
-            let now = Utc::now();
-            self.inner.revoked.retain(|_, until| *until > now);
+        match self.standing(claims.user_id, claims.session_id).await {
+            Ok(Standing { roles, too_young, unverified }) => AuthState::Authenticated(AuthContext {
+                user_id: claims.user_id,
+                session_id: claims.session_id,
+                roles,
+                expires_at: claims.expires_at,
+                api_token: None,
+                too_young,
+                unverified,
+            }),
+            Err(refused) => AuthState::Invalid(refused.reason()),
         }
     }
 
-    pub fn is_revoked(&self, session_id: Uuid) -> bool {
-        let made_before = self.inner.made_before.load(std::sync::atomic::Ordering::Relaxed);
-        if made_before > 0 && made_at(session_id).is_some_and(|made| made <= made_before) {
-            return true;
-        }
-        match self.inner.revoked.get(&session_id) {
-            Some(until) => *until > Utc::now(),
-            None => false,
-        }
+    /// Whether `session_id` is a good session of `user_id`, and what it may
+    /// do right now. For what outlives the request it began with (a stream,
+    /// a realtime connection): ask again every so often.
+    pub async fn standing(&self, user_id: Uuid, session_id: Uuid) -> Result<Standing, Refused> {
+        self.states.standing(user_id, session_id).await
     }
 
-    /// `tokuly sessions revoke-all`: every session made at or before
-    /// `cut_off` is revoked at once, in this process and (through Valkey)
-    /// in every other one, for their next request; whatever its tokens
-    /// would ask for (a device's sign-in, an API token, an application's
-    /// consent) is refused from this moment, not from when the database
-    /// gets to it. Sessions made later are left alone. Fails when Valkey
-    /// does not keep it. [`crate::Core::revoke_sessions_made_before`] also
-    /// tells running processes over the bus.
-    pub async fn revoke_sessions_made_before(&self, cut_off: Time) -> AppResult<()> {
-        let millis = cut_off.timestamp_millis();
-        self.mark_made_before(millis);
-        let Some(cache) = &self.revocations else { return Ok(()) };
-        // Never moves back: a second run is later than the first.
-        redis::Script::new(
-            "local now = tonumber(redis.call('GET', KEYS[1]) or '0')
-             if tonumber(ARGV[1]) > now then redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2]) end",
-        )
-        .key(&self.cut_off_key)
-        .arg(millis)
-        .arg(CUT_OFF_TTL.as_secs())
-        .invoke_async::<()>(&mut cache.conn())
-        .await
-        .map_err(AppError::from)
+    /// Whether a session was revoked: for what one approved earlier and is
+    /// redeemed only now (a device's sign-in, a hand-off, an application's
+    /// code). Fails when that cannot be known.
+    pub async fn session_revoked(&self, session_id: Uuid) -> AppResult<bool> {
+        Ok(self.states.revoked(session_id).await?)
     }
 
-    /// [`Self::is_revoked`], asked of Valkey as well: for what a session
-    /// approved earlier and is redeemed only now (a device's sign-in, a
-    /// hand-off, an application's code).
-    pub async fn is_revoked_shared(&self, session_id: Uuid) -> AppResult<bool> {
-        self.sessions_revoked_before().await?;
-        if self.is_revoked(session_id) {
-            return Ok(true);
-        }
-        match &self.revocations {
-            Some(cache) => cache.exists(&format!("{REVOKED_PREFIX}{session_id}")).await,
-            None => Ok(false),
-        }
+    /// Has the next request of these sessions, in every process, read their
+    /// state from the source. Call it once a transaction that revoked them
+    /// has committed.
+    pub async fn forget_sessions(&self, session_ids: &[Uuid]) {
+        self.states.forget_sessions(session_ids).await;
     }
 
-    /// [`Self::revoke_sessions_made_before`] in this process only (what
-    /// its broadcast does); `millis` since the Unix epoch.
-    pub fn mark_made_before(&self, millis: i64) {
-        self.inner.made_before.fetch_max(millis, std::sync::atomic::Ordering::Relaxed);
+    /// [`Self::forget_sessions`] for accounts: after a change of roles, of
+    /// the birthdate or the time zone it counts in, or of the confirmed
+    /// address, a suspension or its end, and once the account is erased.
+    pub async fn forget_accounts(&self, user_ids: &[Uuid]) {
+        self.states.forget_accounts(user_ids).await;
     }
 
-    /// The latest [`Self::revoke_sessions_made_before`], asked of Valkey.
-    pub async fn sessions_revoked_before(&self) -> AppResult<Option<Time>> {
-        if let Some(cache) = &self.revocations
-            && let Some(millis) = cache.get_string(&self.cut_off_key).await?.and_then(|s| s.parse().ok())
-        {
-            self.mark_made_before(millis);
-        }
-        let millis = self.inner.made_before.load(std::sync::atomic::Ordering::Relaxed);
-        Ok((millis > 0).then(|| chrono::DateTime::from_timestamp_millis(millis)).flatten())
-    }
-
-    /// Extracts and verifies a session's bearer token from an `Authorization`
-    /// header value. API tokens are not sessions: they are invalid here and
-    /// go through [`auth_middleware`].
-    pub fn authenticate_header(&self, header: Option<&http::HeaderValue>) -> AuthState {
-        match bearer_token(header) {
-            Bearer::Absent => AuthState::Anonymous,
-            Bearer::Malformed => AuthState::Invalid("TOKEN_INVALID"),
-            Bearer::Token(token) => self.authenticate(&token),
-        }
-    }
-
-    fn authenticate(&self, token: &str) -> AuthState {
-        match self.verify(token) {
-            Ok(ctx) => AuthState::Authenticated(ctx),
-            Err(reason) => AuthState::Invalid(reason),
-        }
-    }
-
-    /// [`Self::authenticate`], and the session's revocation is also looked up
-    /// in Valkey: what every request goes through. A session with staff
-    /// roles is not taken on trust while Valkey does not answer: it is
-    /// [`SESSION_UNVERIFIABLE`] until it does (a revoked moderator must not
-    /// keep moderating through an outage).
-    pub async fn authenticate_shared(&self, token: &str) -> AuthState {
-        match self.authenticate(token) {
-            AuthState::Authenticated(ctx) => match self.revocation(ctx.session_id, ctx.user_id).await {
-                Revocation::Revoked => AuthState::Invalid("SESSION_REVOKED"),
-                Revocation::Unknown if !ctx.roles.is_empty() => AuthState::Invalid(SESSION_UNVERIFIABLE),
-                _ => AuthState::Authenticated(AuthContext {
-                    too_young: ctx.too_young || self.is_too_young(ctx.user_id),
-                    ..ctx
-                }),
-            },
-            state => state,
-        }
+    /// [`Self::forget_sessions`] for the instant before which every session
+    /// is revoked. Fails when Valkey does not take it: running processes may
+    /// go by the instant before until its record runs out.
+    pub async fn forget_cut_off(&self) -> AppResult<()> {
+        self.states.forget_cut_off().await
     }
 }
 
-/// When a session was made (Unix milliseconds), from its UUIDv7 ID.
-fn made_at(session_id: Uuid) -> Option<i64> {
-    let (seconds, nanos) = session_id.get_timestamp()?.to_unix();
-    Some(seconds as i64 * 1000 + i64::from(nanos / 1_000_000))
-}
-
-/// Why a staff session is refused while Valkey does not answer
-/// ([`Tokens::authenticate_shared`]).
+/// Why a session is refused while neither Valkey nor the database can say
+/// what it may do ([`crate::session_state`]). Clients keep the session and
+/// try again.
 pub const SESSION_UNVERIFIABLE: &str = "SESSION_UNVERIFIABLE";
-
-/// How long a stream opened with a staff session stays open while Valkey
-/// does not answer ([`session_outlived`]).
-const UNVERIFIABLE_GRACE: Duration = Duration::from_secs(5);
 
 /// Why a session of an account under the minimum age is refused
 /// ([`reachable_while_too_young`]).
@@ -589,15 +337,6 @@ pub fn reachable_while_unverified(path: &str) -> bool {
         }
         _ => false,
     }
-}
-
-/// What Valkey says about a session's revocation.
-#[derive(Debug, PartialEq, Eq)]
-enum Revocation {
-    Revoked,
-    Absent,
-    /// Valkey did not answer.
-    Unknown,
 }
 
 /// What an `Authorization` header holds.
@@ -709,9 +448,9 @@ pub fn cookie_header(headers: &http::HeaderMap) -> String {
 /// [`ClientMeta`] for handlers.
 ///
 /// A request with a session token, a bad token or none is only rejected
-/// here over the overall limits ([`crate::request_limits`]), for a staff
+/// here over the overall limits ([`crate::request_limits`]), for a
 /// session that cannot be checked ([`SESSION_UNVERIFIABLE`]), or for an
-/// account under the minimum age ([`ACCOUNT_TOO_YOUNG`]): handlers decide
+/// account that is held back ([`ACCOUNT_TOO_YOUNG`], [`EMAIL_UNVERIFIED`]): handlers decide
 /// what an anonymous caller may do. A request with an API token is held to
 /// the token's rate limit and scopes first, and may end here (see
 /// [`crate::api_tokens`]).
@@ -751,13 +490,11 @@ pub async fn auth_middleware(
                 Err(Refusal::Respond(response)) => return response,
             }
         }
-        Bearer::Token(token) => (layer.tokens.authenticate_shared(&token).await, None),
+        Bearer::Token(token) => (layer.tokens.authenticate(&token).await, None),
     };
     if let AuthState::Invalid(SESSION_UNVERIFIABLE) = &state {
         // Unavailable rather than unauthenticated: the app keeps the session and tries again.
-        let error =
-            AppError::unavailable(SESSION_UNVERIFIABLE, "the session could not be checked right now, try again");
-        return api_tokens::render(error, headers);
+        return api_tokens::render(Refused::Unverifiable.into(), headers);
     }
     // API tokens were held to their own limit above.
     if admitted.is_none()
@@ -781,14 +518,15 @@ pub async fn auth_middleware(
         let error = AppError::denied(EMAIL_UNVERIFIED, "confirm the account's email address first");
         return api_tokens::render(error, headers);
     }
-    // A stream opened with a session must not outlive it either, nor the
-    // account's becoming too young for what it streams.
+    // A stream opened with a session must not outlive it either, nor what it was opened by.
     let session = match &state {
         AuthState::Authenticated(ctx) if ctx.is_session() => Some(StreamSession {
+            user_id: ctx.user_id,
             session_id: ctx.session_id,
             expires_at: ctx.expires_at,
-            staff: !ctx.roles.is_empty(),
-            held_back_from: (!reachable_while_too_young(req.uri().path())).then_some(ctx.user_id),
+            roles: ctx.roles.clone(),
+            while_too_young: reachable_while_too_young(req.uri().path()),
+            while_unverified: reachable_while_unverified(req.uri().path()),
         }),
         _ => None,
     };
@@ -805,44 +543,40 @@ pub async fn auth_middleware(
 
 /// The session a response is streamed to.
 struct StreamSession {
+    user_id: Uuid,
     session_id: Uuid,
     expires_at: Time,
-    staff: bool,
-    /// The account, when the stream is not one a too-young account may have.
-    held_back_from: Option<Uuid>,
+    /// The roles the stream was opened with: the handler may have asked for any of them.
+    roles: Vec<String>,
+    /// The stream is one a too-young account may have.
+    while_too_young: bool,
+    /// The stream is one an account may have before it confirms its address.
+    while_unverified: bool,
 }
 
-/// Resolves when a session's access token stops being valid: it expired,
-/// the session was revoked (here or, through Valkey, elsewhere), or the
-/// account became too young for the stream ([`Tokens::hold_too_young`]). A staff
-/// session fails closed as its new requests do: once Valkey has not answered
-/// for [`UNVERIFIABLE_GRACE`], a revocation it missed cannot be ruled out, and
-/// the stream ends. Valkey being down does not end anyone else's stream.
+impl StreamSession {
+    /// Whether a request made now would still be let in as the one that opened the stream was.
+    fn still_admitted(&self, standing: &Standing) -> bool {
+        (self.while_too_young || !standing.too_young)
+            && (self.while_unverified || !standing.unverified)
+            && self.roles.iter().all(|role| standing.roles.contains(role))
+    }
+}
+
+/// Resolves when a stream's session would no longer be let in: its access
+/// token expired, or a check (every `recheck`, the one of a request:
+/// [`Tokens::standing`]) finds it revoked, held back, without a role it had,
+/// or finds nothing to decide by.
 async fn session_outlived(tokens: Tokens, session: StreamSession, recheck: Duration) {
-    let StreamSession { session_id, expires_at, staff, held_back_from } = session;
-    let user_id = held_back_from.unwrap_or_default();
-    let mut unverified_since = None;
     loop {
-        let left = (expires_at - Utc::now()).to_std().unwrap_or_default();
-        let pause = if unverified_since.is_some() { recheck.min(UNVERIFIABLE_GRACE) } else { recheck };
-        tokio::time::sleep(left.min(pause)).await;
-        if expires_at <= Utc::now() || tokens.is_revoked(session_id) {
+        let left = (session.expires_at - Utc::now()).to_std().unwrap_or_default();
+        tokio::time::sleep(left.min(recheck)).await;
+        if session.expires_at <= Utc::now() {
             return;
         }
-        let revocation = tokens.revocation(session_id, user_id).await;
-        if held_back_from.is_some_and(|user_id| tokens.is_too_young(user_id)) {
-            return;
-        }
-        match revocation {
-            Revocation::Revoked => return,
-            Revocation::Absent => unverified_since = None,
-            Revocation::Unknown if staff => {
-                let since = *unverified_since.get_or_insert_with(std::time::Instant::now);
-                if since.elapsed() >= UNVERIFIABLE_GRACE {
-                    return;
-                }
-            }
-            Revocation::Unknown => {}
+        match tokens.standing(session.user_id, session.session_id).await {
+            Ok(standing) if session.still_admitted(&standing) => {}
+            _ => return,
         }
     }
 }
@@ -850,6 +584,7 @@ async fn session_outlived(tokens: Tokens, session: StreamSession, recheck: Durat
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session_state::{AccountRecord, SessionRecord};
 
     #[test]
     fn cookies_split_over_several_header_fields_are_all_read() {
@@ -865,34 +600,57 @@ mod tests {
         Tokens::new(&Keys::new("0123456789abcdef0123456789abcdef")).unwrap()
     }
 
-    #[tokio::test]
-    async fn sessions_made_before_the_cut_off_are_refused_and_later_ones_not() {
-        let t = tokens();
-        let (user, old) = (Uuid::now_v7(), Uuid::now_v7());
-        let (token, _) = t.issue(user, old, &[]).unwrap();
-        tokio::time::sleep(Duration::from_millis(2)).await;
-        t.revoke_sessions_made_before(Utc::now()).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(2)).await;
-        let new = Uuid::now_v7();
-        assert_eq!(t.verify(&token).unwrap_err(), "SESSION_REVOKED");
-        assert_eq!(
-            t.verify(&t.issue(user, old, &[]).unwrap().0).unwrap_err(),
-            "SESSION_REVOKED",
-            "nor a refreshed one"
-        );
-        assert!(t.verify(&t.issue(user, new, &[]).unwrap().0).is_ok());
-        // An ID that carries no instant is the database's to revoke.
-        assert!(t.verify(&t.issue(user, Uuid::new_v4(), &[]).unwrap().0).is_ok());
+    /// The one account and session of a test, as the database has them.
+    struct OneSession {
+        user: Uuid,
+        session: Uuid,
+        account: parking_lot::Mutex<AccountRecord>,
+        revoked: std::sync::atomic::AtomicBool,
+        down: std::sync::atomic::AtomicBool,
+    }
+
+    impl OneSession {
+        fn new(roles: &[&str]) -> Arc<Self> {
+            let roles = roles.iter().map(|role| (*role).to_owned()).collect();
+            let user = Uuid::now_v7();
+            Arc::new(Self {
+                user,
+                session: Uuid::now_v7(),
+                account: parking_lot::Mutex::new(AccountRecord { user_id: user, roles, ..Default::default() }),
+                revoked: Default::default(),
+                down: Default::default(),
+            })
+        }
+
+        /// The tokens of a process with this database, and the session's.
+        fn sign_in(self: &Arc<Self>) -> (Tokens, String) {
+            let tokens = tokens();
+            tokens.register_source(self.clone());
+            let (token, _) = tokens.issue(self.user, self.session).unwrap();
+            (tokens, token)
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl SessionSource for OneSession {
+        async fn session(&self, _: Uuid) -> AppResult<Option<SessionRecord>> {
+            if self.down.load(Ordering::SeqCst) {
+                return Err(AppError::internal(anyhow::anyhow!("the database is down")));
+            }
+            Ok(Some(SessionRecord { user_id: self.user, revoked: self.revoked.load(Ordering::SeqCst) }))
+        }
+
+        async fn account(&self, _: Uuid) -> AppResult<Option<AccountRecord>> {
+            Ok(Some(self.account.lock().clone()))
+        }
+
+        async fn cut_off(&self) -> AppResult<Option<Time>> {
+            Ok(None)
+        }
     }
 
     #[test]
     fn a_session_with_an_unconfirmed_address_reaches_its_confirmation_and_its_account_only() {
-        let t = tokens();
-        let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
-        let (held, _) = t.issue_unverified(user, session).unwrap();
-        let ctx = t.verify(&held).unwrap();
-        assert!(ctx.unverified && !ctx.too_young && ctx.roles.is_empty());
-        assert!(!t.verify(&t.issue(user, session, &[]).unwrap().0).unwrap().unverified);
         for path in [
             "/tokuly.identity.v1.AuthService/RequestEmailVerification",
             "/tokuly.identity.v1.AuthService/VerifyEmail",
@@ -917,12 +675,6 @@ mod tests {
 
     #[test]
     fn a_too_young_session_reaches_signing_in_and_its_deletion_only() {
-        let t = tokens();
-        let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
-        let (young, _) = t.issue_too_young(user, session).unwrap();
-        assert!(t.verify(&young).unwrap().too_young);
-        let (token, _) = t.issue(user, session, &[]).unwrap();
-        assert!(!t.verify(&token).unwrap().too_young);
         for path in [
             "/tokuly.identity.v1.AuthService/RefreshToken",
             "/tokuly.identity.v1.AuthService/SignOut",
@@ -942,20 +694,43 @@ mod tests {
     }
 
     #[test]
-    fn issue_then_verify_roundtrips() {
+    fn a_token_names_its_account_and_session_and_nothing_else() {
         let t = tokens();
         let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
-        let (token, _) = t.issue(user, session, &["moderator".into()]).unwrap();
-        let ctx = t.verify(&token).unwrap();
-        assert_eq!((ctx.user_id, ctx.session_id), (user, session));
-        assert!(ctx.has_role("moderator") && ctx.is_staff() && !ctx.has_role("staff"));
+        let (token, expires_at) = t.issue(user, session).unwrap();
+        let claims = t.read(&token).unwrap();
+        assert_eq!((claims.user_id, claims.session_id), (user, session));
+        assert_eq!(claims.expires_at.timestamp(), expires_at.timestamp());
+        let payload = jsonwebtoken::dangerous::insecure_decode::<serde_json::Map<String, serde_json::Value>>(&token);
+        let mut names: Vec<String> = payload.unwrap().claims.keys().cloned().collect();
+        names.sort();
+        assert_eq!(names, ["exp", "iat", "iss", "sid", "sub"]);
+    }
+
+    /// A token as releases issued it that carried the session's state in it.
+    #[tokio::test]
+    async fn a_token_of_the_retired_issuer_is_refused_as_expired() {
+        let one = OneSession::new(&[]);
+        let (t, _) = one.sign_in();
+        let now = Utc::now().timestamp();
+        let sign = |issuer: &str| {
+            let claims = serde_json::json!({
+                "sub": one.user, "sid": one.session, "roles": ["admin"], "iat": now, "exp": now + 600, "iss": issuer,
+            });
+            jsonwebtoken::encode(&Header::new(Algorithm::EdDSA), &claims, &t.inner.encoding).unwrap()
+        };
+        assert!(matches!(t.authenticate(&sign("tokuly")).await, AuthState::Invalid("TOKEN_EXPIRED")));
+        assert!(matches!(t.authenticate(&sign("someone")).await, AuthState::Invalid("TOKEN_INVALID")));
+        assert!(
+            matches!(t.authenticate(&sign("tokuly/2")).await, AuthState::Authenticated(ctx) if ctx.roles.is_empty())
+        );
     }
 
     #[test]
     fn tokens_from_another_secret_are_rejected() {
         let other = Tokens::new(&Keys::new("ffffffffffffffffffffffffffffffff")).unwrap();
-        let (token, _) = other.issue(Uuid::now_v7(), Uuid::now_v7(), &[]).unwrap();
-        assert_eq!(tokens().verify(&token).unwrap_err(), "TOKEN_INVALID");
+        let (token, _) = other.issue(Uuid::now_v7(), Uuid::now_v7()).unwrap();
+        assert_eq!(tokens().read(&token).unwrap_err(), "TOKEN_INVALID");
     }
 
     #[test]
@@ -963,22 +738,20 @@ mod tests {
         const OLD: &str = "0123456789abcdef0123456789abcdef";
         const NEW: &str = "ffffffffffffffffffffffffffffffff";
         let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
-        let (old_token, _) = tokens().issue(user, session, &[]).unwrap();
+        let (old_token, _) = tokens().issue(user, session).unwrap();
         let rotated = Tokens::new(&Keys::new(NEW).with_previous(OLD)).unwrap();
-        assert_eq!(rotated.verify(&old_token).unwrap().user_id, user);
-        let (new_token, _) = rotated.issue(user, session, &[]).unwrap();
+        assert_eq!(rotated.read(&old_token).unwrap().user_id, user);
+        let (new_token, _) = rotated.issue(user, session).unwrap();
         let after = Tokens::new(&Keys::new(NEW)).unwrap();
-        assert_eq!(after.verify(&new_token).unwrap().user_id, user, "new tokens are signed with the new secret");
-        assert_eq!(after.verify(&old_token).unwrap_err(), "TOKEN_INVALID");
+        assert_eq!(after.read(&new_token).unwrap().user_id, user, "new tokens are signed with the new secret");
+        assert_eq!(after.read(&old_token).unwrap_err(), "TOKEN_INVALID");
     }
 
-    #[test]
-    fn revoked_sessions_fail_verification() {
+    #[tokio::test]
+    async fn no_session_is_verified_before_the_domain_that_owns_them_is_there() {
         let t = tokens();
-        let session = Uuid::now_v7();
-        let (token, _) = t.issue(Uuid::now_v7(), session, &[]).unwrap();
-        t.revoke_session(session);
-        assert_eq!(t.verify(&token).unwrap_err(), "SESSION_REVOKED");
+        let (token, _) = t.issue(Uuid::now_v7(), Uuid::now_v7()).unwrap();
+        assert!(matches!(t.authenticate(&token).await, AuthState::Invalid(SESSION_UNVERIFIABLE)));
     }
 
     #[test]
@@ -1006,14 +779,6 @@ mod tests {
         assert_eq!(preferred_language("zh_hant_tw"), "zh-hant-tw");
         assert_eq!(preferred_language(""), "");
         assert_eq!(preferred_language("nihongo, *"), "");
-    }
-
-    #[test]
-    fn header_parsing_distinguishes_anonymous_from_invalid() {
-        let t = tokens();
-        assert!(matches!(t.authenticate_header(None), AuthState::Anonymous));
-        let bad = http::HeaderValue::from_static("Bearer nope");
-        assert!(matches!(t.authenticate_header(Some(&bad)), AuthState::Invalid("TOKEN_INVALID")));
     }
 
     /// The client address a handler sees for a request from `peer` carrying
@@ -1325,10 +1090,11 @@ mod tests {
 
     #[tokio::test]
     async fn sessions_are_unaffected_by_the_token_rules() {
-        let app = TokenApp::new([]);
-        let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
-        let (jwt, _) = tokens().issue(user, session, &["admin".into()]).unwrap();
-        let expected = format!("user {user} session {session} roles [\"admin\"] scopes everything");
+        let one = OneSession::new(&["admin"]);
+        let (session_tokens, jwt) = one.sign_in();
+        let layer = AuthLayer::new(session_tokens.clone(), crate::proxies::TrustedProxies::parse(&[]).unwrap());
+        let app = TokenApp::with_layer(layer, Arc::default());
+        let expected = format!("user {} session {} roles [\"admin\"] scopes everything", one.user, one.session);
         // Including the RPCs and paths closed to API tokens.
         for path in [
             CREATE_NOTE,
@@ -1342,7 +1108,7 @@ mod tests {
         assert_eq!(app.unary(CREATE_NOTE, Some("nope")).await.2, "invalid TOKEN_INVALID");
         assert!(app.verifier.calls(0).await.is_empty());
 
-        let auth = tokens().verify(&jwt).unwrap();
+        let AuthState::Authenticated(auth) = session_tokens.authenticate(&jwt).await else { panic!("refused") };
         assert!(auth.is_session() && auth.scopes().is_none() && auth.allows("geo:write"));
         let auth = AuthContext::from_api_token(api_token(&["geo:read"]));
         assert!(!auth.is_session() && auth.allows("geo:read") && !auth.allows("geo:write") && !auth.is_staff());
@@ -1429,8 +1195,7 @@ mod tests {
         });
         let registry = ApiTokens::default();
         registry.register(verifier.clone());
-        let layer_tokens = tokens();
-        let layer = AuthLayer::new(layer_tokens.clone(), crate::proxies::TrustedProxies::parse(&[]).unwrap())
+        let layer = AuthLayer::new(tokens(), crate::proxies::TrustedProxies::parse(&[]).unwrap())
             .with_api_tokens(registry, None)
             .with_stream_recheck(Duration::from_millis(50));
         let app = TokenApp::with_layer(layer, verifier.clone());
@@ -1466,117 +1231,47 @@ mod tests {
         // A token that runs out mid-stream ends it too, without the verifier having to say so.
         let stream = open("tkl_pat_expiring".to_owned()).await;
         assert!(stream_ends_within(stream, Duration::from_secs(5)).await.is_some());
-        // A session's stream is watched the same way: open while the session
-        // lasts, cut off at the next check once it is revoked.
-        let session = Uuid::now_v7();
-        let (jwt, _) = layer_tokens.issue(Uuid::now_v7(), session, &[]).unwrap();
-        assert!(stream_ends_within(open(jwt.clone()).await, Duration::from_millis(300)).await.is_none());
-        let stream = open(jwt).await;
-        layer_tokens.revoke(session).await;
-        assert_eq!(
-            stream_ends_within(stream, Duration::from_secs(5)).await.expect("the stream was cut off"),
-            ["first"]
-        );
     }
 
-    /// A Valkey that knows no key (`EXISTS` is 0, `MGET` of two keys two
-    /// nils; anything else `+OK`) until it is taken down; then it stops
-    /// answering.
-    struct FakeValkey {
-        url: String,
-        down: Arc<std::sync::atomic::AtomicBool>,
-    }
+    /// Opens a stream with `one`'s session, makes a change to it, and says
+    /// whether the stream was cut off.
+    async fn stream_ends_after(one: &Arc<OneSession>, path: &'static str, change: impl FnOnce(&OneSession)) -> bool {
+        use tower::ServiceExt as _;
 
-    impl FakeValkey {
-        async fn start() -> Self {
-            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let url = format!("redis://{}", listener.local_addr().unwrap());
-            let down = Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let silent = down.clone();
-            tokio::spawn(async move {
-                while let Ok((mut socket, _)) = listener.accept().await {
-                    let silent = silent.clone();
-                    tokio::spawn(async move {
-                        let mut buffer = [0u8; 4096];
-                        while let Ok(read) = socket.read(&mut buffer).await {
-                            if read == 0 {
-                                break;
-                            }
-                            if silent.load(Ordering::Relaxed) {
-                                continue;
-                            }
-                            // One answer per command (each starts with `*` at the start of a line).
-                            let received = &buffer[..read];
-                            let starts: Vec<usize> = (0..read)
-                                .filter(|&at| received[at] == b'*' && (at == 0 || received[at - 1] == b'\n'))
-                                .collect();
-                            let mut answers = Vec::new();
-                            for (i, &start) in starts.iter().enumerate() {
-                                let command = &received[start..starts.get(i + 1).copied().unwrap_or(read)];
-                                let asks =
-                                    |name: &[u8]| command.windows(name.len()).any(|w| w.eq_ignore_ascii_case(name));
-                                answers.extend_from_slice(match () {
-                                    () if asks(b"EXISTS") => b":0\r\n",
-                                    () if asks(b"MGET") => b"*3\r\n$-1\r\n$-1\r\n$-1\r\n",
-                                    () => b"+OK\r\n",
-                                });
-                            }
-                            let _ = socket.write_all(&answers).await;
-                        }
-                    });
-                }
-            });
-            Self { url, down }
-        }
-
-        fn take_down(&self) {
-            self.down.store(true, Ordering::Relaxed);
-        }
+        let (session_tokens, jwt) = one.sign_in();
+        let layer = AuthLayer::new(session_tokens, crate::proxies::TrustedProxies::parse(&[]).unwrap())
+            .with_stream_recheck(Duration::from_millis(50));
+        let app = TokenApp::with_layer(layer, Arc::default());
+        let request = http::Request::post(path)
+            .header("content-type", "application/connect+json")
+            .header("authorization", format!("Bearer {jwt}"))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let response = app.router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), http::StatusCode::OK);
+        change(one);
+        let ended = stream_ends_within(response.into_body().into_data_stream(), Duration::from_millis(500)).await;
+        assert!(ended.as_ref().is_none_or(|received| received == &["first"]));
+        ended.is_some()
     }
 
     #[tokio::test]
-    async fn a_staff_stream_ends_soon_after_valkey_stops_answering() {
-        use tower::ServiceExt as _;
+    async fn a_sessions_stream_ends_once_a_request_like_it_would_be_refused() {
+        const WATCH: &str = "/tokuly.media.v1.MediaService/WatchAsset";
+        let staff = || OneSession::new(&["moderator"]);
+        assert!(!stream_ends_after(&staff(), WATCH, |_| {}).await, "open while nothing changes");
+        let gained = |one: &OneSession| one.account.lock().roles.push("staff".to_owned());
+        assert!(!stream_ends_after(&staff(), WATCH, gained).await, "a role more takes nothing away");
 
-        let valkey = FakeValkey::start().await;
-        let cache = crate::cache::Cache::connect(&valkey.url).await.unwrap();
-        let layer_tokens = tokens().with_revocations(cache);
-        let layer = AuthLayer::new(layer_tokens.clone(), crate::proxies::TrustedProxies::parse(&[]).unwrap())
-            .with_stream_recheck(Duration::from_millis(50));
-        let app = TokenApp::with_layer(layer, Arc::new(FakeVerifier::default()));
-        let open = |bearer: String| {
-            let router = app.router.clone();
-            async move {
-                let request = http::Request::builder()
-                    .method("POST")
-                    .uri("/tokuly.media.v1.MediaService/WatchAsset")
-                    .header("content-type", "application/connect+json");
-                let request = request
-                    .header("authorization", format!("Bearer {bearer}"))
-                    .body(axum::body::Body::empty())
-                    .unwrap();
-                let response = router.oneshot(request).await.unwrap();
-                assert_eq!(response.status(), http::StatusCode::OK);
-                response.into_body().into_data_stream()
-            }
-        };
-        let session = Uuid::now_v7();
-        let (moderator, _) = layer_tokens.issue(Uuid::now_v7(), session, &["moderator".to_owned()]).unwrap();
-        let (member, _) = layer_tokens.issue(Uuid::now_v7(), Uuid::now_v7(), &[]).unwrap();
-        let (staff_stream, member_stream) = (open(moderator).await, open(member).await);
-
-        // Revoked on another instance while Valkey is down: the revocation is
-        // stored nowhere this process can read, and its broadcast never arrives.
-        valkey.take_down();
-        tokens().revoke(session).await;
-
-        let (staff, member) = tokio::join!(
-            stream_ends_within(staff_stream, UNVERIFIABLE_GRACE + Duration::from_secs(2)),
-            stream_ends_within(member_stream, UNVERIFIABLE_GRACE + Duration::from_secs(2)),
-        );
-        assert_eq!(staff.expect("the staff stream was cut off"), ["first"]);
-        assert!(member.is_none(), "a member's stream goes on through the outage");
+        assert!(stream_ends_after(&staff(), WATCH, |one| one.revoked.store(true, Ordering::SeqCst)).await);
+        assert!(stream_ends_after(&staff(), WATCH, |one| one.account.lock().roles.clear()).await);
+        assert!(stream_ends_after(&staff(), WATCH, |one| one.account.lock().unverified = true).await);
+        let young = |one: &OneSession| one.account.lock().young_until = Some(Utc::now() + chrono::Duration::days(1));
+        assert!(stream_ends_after(&staff(), WATCH, young).await);
+        // Nothing left to decide by.
+        assert!(stream_ends_after(&staff(), WATCH, |one| one.down.store(true, Ordering::SeqCst)).await);
+        // One that a held account may have goes on.
+        let member = OneSession::new(&[]);
+        assert!(!stream_ends_after(&member, "/tokuly.identity.v1.AuthService/WatchAsset", young).await);
     }
 }

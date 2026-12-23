@@ -61,7 +61,7 @@ use tokuly_proto::{
     identity::{ClientInfo, CreateWebHandoffRequest, CreateWebHandoffResponse},
 };
 
-use crate::{Identity, sessions::SessionOrigin, users};
+use crate::{Identity, session_source::RevokedSessions, sessions::SessionOrigin, users};
 
 /// How long a code works.
 const CODE_TTL: Duration = Duration::from_secs(60);
@@ -324,7 +324,7 @@ impl Identity {
         }
         // Still the app's active account (not one of those `tokuly sessions
         // revoke-all` is on its way to), and an account that may sign in.
-        if core.tokens.is_revoked_shared(pending.session_id).await?
+        if core.tokens.session_revoked(pending.session_id).await?
             || !self.app_session_in_use(pending.session_id).await?
         {
             return Ok(Redeemed::Refused);
@@ -348,7 +348,7 @@ impl Identity {
             .bind(pending.session_id)
             .fetch_all(&core.db)
             .await?;
-            self.forget_session_tokens(&previous).await?;
+            self.sessions_revoked(RevokedSessions::of(previous)).await?;
             match self.create_session_with(&user, Some(&client), meta, origin).await {
                 Ok(issued) => break issued,
                 Err(error) if error.is_already_exists() && attempt < LINK_ATTEMPTS => attempt += 1,

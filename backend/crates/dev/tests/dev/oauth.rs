@@ -1004,7 +1004,7 @@ async fn what_a_revoked_session_approved_buys_nothing() {
     // A code approved in a session that is signed out before the application redeems it.
     let user = ctx.app.user("user").await;
     let (code, verifier) = authorize(&ctx, &user, &app, "identity:read").await;
-    ctx.app.core.tokens.revoke(user.session_id).await;
+    ctx.app.identity.revoke_session(user.id, user.session_id).await.unwrap();
     assert_eq!(exchange(&ctx, &app, &code, &verifier).await.error(), "invalid_grant");
 
     // A device approved in a session that is signed out before the device collects.
@@ -1016,7 +1016,7 @@ async fn what_a_revoked_session_approved_buys_nothing() {
         .call::<_, ApproveDeviceResponse>(&format!("{AUTHORIZATION_SERVICE}/ApproveDevice"), Some(&other), &approve)
         .await
         .unwrap();
-    ctx.app.core.tokens.revoke(other.session_id).await;
+    ctx.app.identity.revoke_session(other.id, other.session_id).await.unwrap();
     let poll = || async {
         ctx.form(
             "/oauth/token",

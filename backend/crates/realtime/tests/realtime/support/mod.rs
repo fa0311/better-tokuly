@@ -167,7 +167,7 @@ pub async fn next_on_bus<T: DeserializeOwned>(
 pub fn short_lived_token(app: &TestApp, user: &TestUser, lifetime_seconds: i64) -> String {
     let now = chrono::Utc::now().timestamp();
     let header = b64url(br#"{"alg":"EdDSA","typ":"JWT"}"#);
-    let claims = serde_json::json!({ "sub": user.id, "sid": user.session_id, "iat": now, "exp": now + lifetime_seconds, "iss": "tokuly" });
+    let claims = serde_json::json!({ "sub": user.id, "sid": user.session_id, "iat": now, "exp": now + lifetime_seconds, "iss": "tokuly/2" });
     let signing_input = format!("{header}.{}", b64url(claims.to_string().as_bytes()));
     let key = SigningKey::from_bytes(&app.core.keys.derive("jwt/ed25519"));
     let signature = key.sign(signing_input.as_bytes());

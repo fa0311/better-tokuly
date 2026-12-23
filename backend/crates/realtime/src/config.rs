@@ -82,7 +82,8 @@ pub struct RealtimeConfig {
     /// `Hello` with a fresh one.
     #[arg(long = "rt-auth-grace", env = "TOKULY_RT_AUTH_GRACE", default_value = "60s", value_parser = parse_duration)]
     pub auth_grace: Duration,
-    /// How often each connection re-checks that its session was not revoked.
+    /// How often each connection looks up what its session may still do
+    /// (revoked, or its account held back).
     #[arg(long = "rt-revocation-check", env = "TOKULY_RT_REVOCATION_CHECK", default_value = "10s", value_parser = parse_duration)]
     pub revocation_check: Duration,
     /// How long shutdown waits for connections to receive their goodbye.

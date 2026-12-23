@@ -30,8 +30,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   (their tokens are secrets), whatever returns LiveKit credentials (so no token sits in a room), and in this domain
   everything except reading webhooks, deliveries, usage and the reference. No token is handed a playback token for a
   restricted stream. `live:read` and `spaces:read` show who is inside and are marked sensitive.
-- **Caching and revocation.** A verified token is cached briefly (`dev:tok:<hash>`); revocation, bans noticed through
-  events, bot switches and application takedowns remove the entry, so they apply to the next request. A password change
+- **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
+  revocation, bans noticed through events, bot switches and application takedowns have it forgotten, so they apply to the
+  next request. While Valkey does not answer, tokens are judged against the database. A password change
   is noticed when the entry expires (see events). A streaming response is cut off when its token is revoked or
   expires (re-verified periodically).
 - **Refusals.** A token is refused while the account it acts as, or the person who made it, is suspended. While the

@@ -23,6 +23,7 @@ use tokuly_core::{
     presence::{
         self, CONVERSATION_PRESENCE_SUBJECT, ConversationPresenceSignal, LocationReport, TYPING_SUBJECT, TypingSignal,
     },
+    session_state::Standing,
     time::{now, ts},
 };
 use tokuly_proto::realtime::{ClientFrame, Hello, Welcome, client_frame::Body};
@@ -50,8 +51,10 @@ const HELLO_TIMEOUT: Rejection = Rejection::new(Code::FailedPrecondition, "HELLO
 const IDLE_TIMEOUT: Rejection = Rejection::new(Code::FailedPrecondition, "IDLE_TIMEOUT");
 const SIGN_IN_REQUIRED: Rejection = Rejection::new(Code::Unauthenticated, "SIGN_IN_REQUIRED");
 const ACCOUNT_TOO_YOUNG: Rejection = Rejection::new(Code::PermissionDenied, tokuly_core::auth::ACCOUNT_TOO_YOUNG);
+const EMAIL_UNVERIFIED: Rejection = Rejection::new(Code::PermissionDenied, tokuly_core::auth::EMAIL_UNVERIFIED);
+/// Neither Valkey nor the database says what the session may do: come back later.
+const SESSION_UNVERIFIABLE: Rejection = Rejection::new(Code::Unavailable, tokuly_core::auth::SESSION_UNVERIFIABLE);
 const TOKEN_EXPIRED: Rejection = Rejection::new(Code::Unauthenticated, "TOKEN_EXPIRED");
-const SESSION_REVOKED: Rejection = Rejection::new(Code::Unauthenticated, "SESSION_REVOKED");
 const USER_MISMATCH: Rejection = Rejection::new(Code::PermissionDenied, "USER_MISMATCH");
 const RATE_LIMITED: Rejection = Rejection::new(Code::ResourceExhausted, "RATE_LIMITED");
 const TOO_MANY_TOPICS: Rejection = Rejection::new(Code::ResourceExhausted, "TOO_MANY_TOPICS");
@@ -77,6 +80,30 @@ const FRAME_RATE: f64 = 50.0;
 const SIGNAL_BURST: u32 = 20;
 const SIGNAL_RATE: f64 = 5.0;
 
+/// Why a session gets no connection, by the reason core refuses it with.
+fn refusal(reason: &'static str) -> Rejection {
+    match reason {
+        tokuly_core::auth::SESSION_UNVERIFIABLE => SESSION_UNVERIFIABLE,
+        // TOKEN_EXPIRED, TOKEN_INVALID, SESSION_REVOKED: the client asks for
+        // a new token, and learns from that whether it is signed out.
+        reason => Rejection::new(Code::Unauthenticated, reason),
+    }
+}
+
+/// Whether what a session may do now lets it keep a connection.
+fn admitted(standing: &Standing) -> Result<(), Rejection> {
+    // An account under the minimum age has nothing to listen to, nor has one
+    // that has yet to confirm its address where that comes first. Neither is
+    // mended by a fresh token.
+    if standing.too_young {
+        return Err(ACCOUNT_TOO_YOUNG);
+    }
+    if standing.unverified {
+        return Err(EMAIL_UNVERIFIED);
+    }
+    Ok(())
+}
+
 /// The signed-in state of a connection.
 struct Auth {
     user_id: Uuid,
@@ -84,7 +111,7 @@ struct Auth {
     expires_at: Instant,
     /// Set once the token expired: until when a fresh `Hello` is awaited.
     grace_until: Option<Instant>,
-    next_revocation_check: Instant,
+    next_session_check: Instant,
 }
 
 pub(crate) struct Session<'g> {
@@ -143,7 +170,7 @@ impl<'g> Session<'g> {
                 _ = self.client.controls_ready() => self.apply_controls().await,
                 _ = tokio::time::sleep_until(deadline) => {
                     let now = Instant::now();
-                    if let Some(reason) = self.on_deadline(now) {
+                    if let Some(reason) = self.on_deadline(now).await {
                         return reason;
                     }
                     self.recheck_due(now).await;
@@ -183,7 +210,7 @@ impl<'g> Session<'g> {
         let mut deadline =
             if self.welcomed { self.last_inbound + cfg.idle_timeout } else { self.connected_at + cfg.hello_timeout };
         if let Some(auth) = &self.auth {
-            deadline = deadline.min(auth.next_revocation_check).min(auth.grace_until.unwrap_or(auth.expires_at));
+            deadline = deadline.min(auth.next_session_check).min(auth.grace_until.unwrap_or(auth.expires_at));
         }
         if let Some(due) = self.topics.values().min() {
             deadline = deadline.min(*due);
@@ -191,7 +218,7 @@ impl<'g> Session<'g> {
         deadline
     }
 
-    fn on_deadline(&mut self, now: Instant) -> Option<CloseReason> {
+    async fn on_deadline(&mut self, now: Instant) -> Option<CloseReason> {
         let cfg = &self.gateway.cfg;
         if !self.welcomed {
             if now >= self.connected_at + cfg.hello_timeout {
@@ -204,14 +231,15 @@ impl<'g> Session<'g> {
 
         let auth = self.auth.as_mut()?;
         let mut verdict = None;
-        if now >= auth.next_revocation_check {
-            auth.next_revocation_check = now + cfg.revocation_check;
-            if self.gateway.core.tokens.is_revoked(auth.session_id) {
-                verdict = Some((SESSION_REVOKED, true));
-            } else if self.gateway.core.tokens.is_too_young(auth.user_id) {
-                // The account answered under the minimum age while connected.
-                verdict = Some((ACCOUNT_TOO_YOUNG, true));
-            }
+        if now >= auth.next_session_check {
+            auth.next_session_check = now + cfg.revocation_check;
+            // As with every request: roles, holds and revocations given
+            // since the connection signed in hold for it too.
+            let allowed = match self.gateway.core.tokens.standing(auth.user_id, auth.session_id).await {
+                Ok(standing) => admitted(&standing),
+                Err(refused) => Err(refusal(refused.reason())),
+            };
+            verdict = allowed.err().map(|rejection| (rejection, true));
         }
         if verdict.is_none() {
             match auth.grace_until {
@@ -345,16 +373,7 @@ impl<'g> Session<'g> {
     async fn on_hello(&mut self, id: u64, hello: Hello) -> Option<CloseReason> {
         let claimed = match self.authenticate(&hello.access_token).await {
             Ok(claimed) => claimed,
-            // The reason (TOKEN_EXPIRED, TOKEN_INVALID, SESSION_REVOKED)
-            // tells the client whether refreshing its token will help.
-            // Not a token a refresh would mend.
-            Err(tokuly_core::auth::ACCOUNT_TOO_YOUNG) => return Some(self.fatal(id, ACCOUNT_TOO_YOUNG)),
-            Err(tokuly_core::auth::EMAIL_UNVERIFIED) => {
-                return Some(
-                    self.fatal(id, Rejection::new(Code::PermissionDenied, tokuly_core::auth::EMAIL_UNVERIFIED)),
-                );
-            }
-            Err(reason) => return Some(self.fatal(id, Rejection::new(Code::Unauthenticated, reason))),
+            Err(rejection) => return Some(self.fatal(id, rejection)),
         };
         // A connection may sign in, and refresh its token, but never become
         // someone else: routes and presence are bound to the user.
@@ -425,34 +444,24 @@ impl<'g> Session<'g> {
         None
     }
 
-    /// Verifies a Hello's token, asking Valkey whether its session was
-    /// revoked elsewhere (one lookup per Hello; the periodic re-check stays
-    /// in memory).
-    async fn authenticate(&self, access_token: &str) -> Result<Option<Auth>, &'static str> {
+    /// Who a Hello's token signs in, if what its session may do now admits it.
+    async fn authenticate(&self, access_token: &str) -> Result<Option<Auth>, Rejection> {
         if access_token.is_empty() {
             return Ok(None);
         }
-        let verified = match self.gateway.core.tokens.authenticate_shared(access_token).await {
-            // An account under the minimum age has nothing to listen to.
-            tokuly_core::auth::AuthState::Authenticated(verified) if verified.too_young => {
-                return Err(tokuly_core::auth::ACCOUNT_TOO_YOUNG);
-            }
-            // Nor has one that has yet to confirm its address where that comes first.
-            tokuly_core::auth::AuthState::Authenticated(verified) if verified.unverified => {
-                return Err(tokuly_core::auth::EMAIL_UNVERIFIED);
-            }
-            tokuly_core::auth::AuthState::Authenticated(verified) => verified,
-            tokuly_core::auth::AuthState::Invalid(reason) => return Err(reason),
-            tokuly_core::auth::AuthState::Anonymous => return Err("TOKEN_INVALID"),
-        };
-        let lifetime = (verified.expires_at - Utc::now()).to_std().unwrap_or_default();
+        let tokens = &self.gateway.core.tokens;
+        let claims = tokens.read(access_token).map_err(refusal)?;
+        let standing =
+            tokens.standing(claims.user_id, claims.session_id).await.map_err(|refused| refusal(refused.reason()))?;
+        admitted(&standing)?;
+        let lifetime = (claims.expires_at - Utc::now()).to_std().unwrap_or_default();
         let now = Instant::now();
         Ok(Some(Auth {
-            user_id: verified.user_id,
-            session_id: verified.session_id,
+            user_id: claims.user_id,
+            session_id: claims.session_id,
             expires_at: now + lifetime,
             grace_until: None,
-            next_revocation_check: now + self.gateway.cfg.revocation_check,
+            next_session_check: now + self.gateway.cfg.revocation_check,
         }))
     }
 

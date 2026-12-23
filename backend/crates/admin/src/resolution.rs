@@ -9,6 +9,7 @@ use buffa::EnumValue;
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use tokuly_core::{events as core_events, outbound, prelude::*};
+use tokuly_identity::session_source::AccountChanged;
 use tokuly_proto::{admin::ModerationActionKind, common::SubjectType};
 
 use crate::{
@@ -136,14 +137,15 @@ impl Admin {
 
         let sanction = Sanction { reason: &resolution.reason, note: &resolution.note, case: Some(&case) };
         let mut actions = Vec::new();
-        // `Some(expiry)` once the owner was suspended, so the mail goes out after commit.
-        let mut suspended_until: Option<Option<DateTime<Utc>>> = None;
+        // Once the owner was suspended: what follows after the commit, and until when.
+        let mut suspended: Option<(AccountChanged, Option<DateTime<Utc>>)> = None;
         match (resolution.action, &owner) {
             (WARN, Some(owner)) => actions.push(self.warn(&mut tx, staff, owner, sanction).await?),
             (SUSPEND | BAN, Some(owner)) => {
                 let expires_at = resolution.suspension.map(|length| Utc::now() + length);
-                actions.push(self.suspend(&mut tx, staff, owner, sanction, expires_at).await?);
-                suspended_until = Some(expires_at);
+                let (action, changed) = self.suspend(&mut tx, staff, owner, sanction, expires_at).await?;
+                actions.push(action);
+                suspended = Some((changed, expires_at));
             }
             (DISMISS, _) => {
                 // Nothing happened to the owner: a hidden author is not even recorded.
@@ -200,8 +202,8 @@ impl Admin {
             .await?;
         tx.commit().await?;
 
-        if let (Some(expires_at), Some(owner)) = (suspended_until, &owner) {
-            self.after_suspension(owner, &resolution.reason, expires_at).await;
+        if let (Some((changed, expires_at)), Some(owner)) = (suspended, &owner) {
+            self.after_suspension(owner, changed, &resolution.reason, expires_at).await;
         }
         Ok(Resolved { case: resolved, actions })
     }

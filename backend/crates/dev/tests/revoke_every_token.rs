@@ -53,7 +53,7 @@ async fn every_token_that_existed_stops_working_and_one_made_meanwhile_does_not(
 
     let started = Utc::now();
     // What the command does first (`Identity::sign_everyone_out`).
-    ctx.app.core.revoke_sessions_made_before(started).await.unwrap();
+    assert!(ctx.app.identity.revoke_sessions_made_before(started).await.unwrap(), "Valkey was told");
     // Who signs in while it runs makes a token, and keeps it. (Alice's old
     // session can make none any more.)
     let carol = ctx.app.user("carol").await;

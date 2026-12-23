@@ -36,7 +36,7 @@ use std::{
 };
 
 use tokuly_core::prelude::*;
-use tokuly_identity::Identity;
+use tokuly_identity::{Identity, session_source::AccountChanged};
 
 mod accounts;
 mod actions;
@@ -197,7 +197,13 @@ impl Admin {
             .await?;
         let granted = self.grant_admin_on(&mut tx, owner, "bootstrap admin from server configuration").await?;
         tx.commit().await?;
-        Ok(granted)
+        Ok(match granted {
+            Some(changed) => {
+                self.identity.account_changed(changed).await;
+                true
+            }
+            None => false,
+        })
     }
 
     /// Grants the `admin` role to an existing account, identified by handle
@@ -222,14 +228,25 @@ impl Admin {
         let granted =
             self.grant_admin_on(&mut tx, user_id, "admin granted from the server (tokuly promote-admin)").await?;
         tx.commit().await?;
-        Ok(granted)
+        Ok(match granted {
+            Some(changed) => {
+                self.identity.account_changed(changed).await;
+                true
+            }
+            None => false,
+        })
     }
 
-    /// Adds the `admin` role and its audit entry on `tx`; `false` when the
+    /// Adds the `admin` role and its audit entry on `tx`; `None` when the
     /// account already is an admin or is gone.
-    async fn grant_admin_on(&self, tx: &mut sqlx::PgConnection, user_id: Uuid, reason: &str) -> AppResult<bool> {
-        let Some((before, after)) = tokuly_identity::users::add_role(&mut *tx, user_id, "admin").await? else {
-            return Ok(false);
+    async fn grant_admin_on(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        user_id: Uuid,
+        reason: &str,
+    ) -> AppResult<Option<AccountChanged>> {
+        let Some((before, after, changed)) = tokuly_identity::users::add_role(&mut *tx, user_id, "admin").await? else {
+            return Ok(None);
         };
         audit::Audit::system("user.roles_changed")
             .user(user_id)
@@ -239,6 +256,6 @@ impl Admin {
             .record(&mut *tx)
             .await?;
         tracing::info!(%user_id, "admin role granted");
-        Ok(true)
+        Ok(Some(changed))
     }
 }

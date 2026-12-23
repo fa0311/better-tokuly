@@ -167,7 +167,7 @@ impl Dev {
         let rows = Self::revoke_tokens_in(&mut tx, filter, id, reason, actor, made_before).await?;
         tx.commit().await?;
         let (hashes, tokens): (Vec<String>, Vec<TokenRow>) = rows.into_iter().unzip();
-        self.forget_tokens(&hashes).await?;
+        self.forget_tokens(&hashes).await;
         Ok(tokens)
     }
 
@@ -266,7 +266,7 @@ impl Dev {
         }
         tx.commit().await?;
         let hashes: Vec<String> = rows.into_iter().map(|row| row.token_hash).collect();
-        self.forget_tokens(&hashes).await?;
+        self.forget_tokens(&hashes).await;
         Ok(hashes.len())
     }
 

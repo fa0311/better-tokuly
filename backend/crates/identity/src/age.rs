@@ -425,6 +425,20 @@ mod tests {
         assert_eq!(date_in("not a zone", at("2026-11-27T20:00:00Z")), day(2026, 11, 27));
     }
 
+    /// `too_young_until` (what a session's lookup goes by) turns at the very
+    /// instant `too_young` (what everything else goes by) does.
+    #[test]
+    fn the_instant_an_account_is_let_in_is_the_one_its_date_turns() {
+        for zone in ["Asia/Tokyo", "UTC", "America/Los_Angeles", "Pacific/Kiritimati", "America/Santiago", "nowhere"] {
+            for born in [day(2013, 11, 28), day(2012, 2, 29), day(2013, 9, 6), day(2013, 12, 31)] {
+                let until = start_of_day(old_enough_on(born, 13), zone);
+                let too_young = |at: Time| too_young_on(Some(born), date_in(zone, at), 13);
+                assert!(too_young(until - chrono::Duration::milliseconds(1)), "{born} {zone}");
+                assert!(!too_young(until), "{born} {zone}");
+            }
+        }
+    }
+
     #[test]
     fn a_day_starts_at_midnight_in_the_time_zone() {
         assert_eq!(start_of_day(day(2026, 11, 28), "Asia/Tokyo"), at("2026-11-27T15:00:00Z"));

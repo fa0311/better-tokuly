@@ -687,6 +687,7 @@ export default {
   PUSH_CHANNEL_UNAVAILABLE: "このサーバーではプッシュ通知が使えないよ",
   PUSH_PREVIEW_INVALID: "その表示方法は選べないよ",
   QUIET_HOURS_INVALID: "おやすみ時間のはじまりとおわりを確認してね",
+  SESSION_UNVERIFIABLE: "いまログインを確認できなかったよ。少ししてからためしてね",
   SESSION_REVOKED: "ログインし直してから、もう一度ためしてね",
   SUBSCRIPTION_KEYS_INVALID:
     "プッシュ通知の登録がうまくいかなかったよ。オフにしてから、もう一度オンにしてね",

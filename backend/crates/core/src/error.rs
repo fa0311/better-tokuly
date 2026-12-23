@@ -90,6 +90,18 @@ impl AppError {
     }
 }
 
+/// For an answer several callers wait for: the copy keeps the cause as its text.
+impl Clone for AppError {
+    fn clone(&self) -> Self {
+        Self {
+            code: self.code,
+            reason: self.reason.clone(),
+            message: self.message.clone(),
+            source: self.source.as_ref().map(|source| anyhow::anyhow!("{source:#}")),
+        }
+    }
+}
+
 impl fmt::Debug for AppError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "AppError({:?}, {}, {:?}", self.code, self.reason, self.message)?;

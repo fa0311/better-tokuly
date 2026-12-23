@@ -2,7 +2,8 @@
 //!
 //! Key naming: `<domain>:<thing>:<id>`, e.g. `geo:loc:<user_id>`. Domains use
 //! [`Cache::conn`] for arbitrary commands; the helpers here cover the common
-//! cases.
+//! cases, and [`ReadThrough`] the one of keeping what the database says until
+//! it changes.
 use std::{
     sync::{
         Arc,
@@ -11,10 +12,18 @@ use std::{
     time::Duration,
 };
 
-use redis::{AsyncCommands as _, aio::ConnectionManager};
+use redis::{
+    AsyncCommands as _,
+    aio::{ConnectionManager, ConnectionManagerConfig},
+};
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::error::{AppError, AppResult};
+
+mod read_through;
+mod shared_load;
+
+pub use read_through::{Json, Kept, LONGEST_KEEP, Loaded, ReadThrough};
 
 /// Counts a hit in the window of `KEYS[1]` (`ARGV[1]` seconds) and returns
 /// the count. One step on the server: a counter can never be left without
@@ -36,15 +45,24 @@ pub struct Cache {
     /// `false` turns [`Cache::rate_limit`] into a no-op (`TOKULY_RATE_LIMITS`).
     /// Shared by every clone, so the console can switch it while running.
     rate_limits: Arc<AtomicBool>,
+    /// What [`ReadThrough`] is loading right now, for every clone.
+    loads: Arc<shared_load::SharedLoads>,
 }
 
 impl Cache {
     pub async fn connect(url: &str) -> anyhow::Result<Self> {
+        let cache = Self::connect_later(url)?;
+        cache.ping().await.map_err(|e| anyhow::anyhow!("cannot connect to Valkey at {url}: {e}"))?;
+        Ok(cache)
+    }
+
+    /// Connects with the first command, so that a process starts while
+    /// Valkey is unreachable (the operator's commands that must work then).
+    pub fn connect_later(url: &str) -> anyhow::Result<Self> {
         let client = redis::Client::open(url).map_err(|e| anyhow::anyhow!("invalid Valkey URL: {e}"))?;
-        let conn = ConnectionManager::new(client)
-            .await
-            .map_err(|e| anyhow::anyhow!("cannot connect to Valkey at {url}: {e}"))?;
-        Ok(Self { conn, rate_limits: Arc::new(AtomicBool::new(true)) })
+        let conn = ConnectionManager::new_lazy_with_config(client, ConnectionManagerConfig::new())
+            .map_err(|e| anyhow::anyhow!("invalid Valkey configuration: {e}"))?;
+        Ok(Self { conn, rate_limits: Arc::new(AtomicBool::new(true)), loads: Arc::default() })
     }
 
     /// Whether [`Cache::rate_limit`] enforces its limits (it does by default).
@@ -148,6 +166,11 @@ impl Cache {
             return Err(AppError::rate_limited("RATE_LIMITED", "too many requests, slow down"));
         }
         Ok(())
+    }
+
+    /// Whether Valkey answers at all, within a second.
+    pub async fn answers(&self) -> bool {
+        matches!(tokio::time::timeout(Duration::from_secs(1), self.ping()).await, Ok(Ok(())))
     }
 
     pub async fn ping(&self) -> AppResult<()> {

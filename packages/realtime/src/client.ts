@@ -159,6 +159,8 @@ export class RealtimeClient {
   private status: ConnectionStatus = "idle";
   private wanted = false;
   private attempt = 0;
+  /** A connection made at once with a fresh token was not welcomed yet. */
+  private startedAfresh = false;
   private generation = 0;
   private nextFrameId = 1n;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -415,6 +417,7 @@ export class RealtimeClient {
 
   private onWelcome(welcome: realtime.Welcome): void {
     this.attempt = 0;
+    this.startedAfresh = false;
     this.lastPongAt = Date.now();
     this.cadence = {
       movingSeconds: welcome.movingIntervalSeconds || 5,
@@ -557,9 +560,13 @@ export class RealtimeClient {
     if (refreshed && this.transport && !error.fatal) {
       const token = await this.options.getAccessToken();
       this.sendHello(token);
-    } else if (refreshed) {
+    } else if (refreshed && !this.startedAfresh) {
+      this.startedAfresh = true;
       this.restart();
     }
+    // A gateway that refuses the fresh token too (one of an older release,
+    // while the server is updated) is asked again with growing waits, as
+    // after any lost connection.
   }
 
   /** Sends a frame; returns its ID (0 when none was asked for or nothing was sent). */

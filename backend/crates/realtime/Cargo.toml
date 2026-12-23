@@ -48,6 +48,8 @@ jiff.workspace = true
 
 [dev-dependencies]
 tokuly-testkit.workspace = true
+# Tests change an account as staff do and look at its connections.
+tokuly-identity.workspace = true
 # The version axum uses, so the tests add no second copy of it.
 tokio-tungstenite = "0.30"
 async-nats.workspace = true

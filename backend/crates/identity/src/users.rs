@@ -13,6 +13,8 @@ use tokuly_proto::{
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
+use crate::session_source::AccountChanged;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct UserRow {
     pub id: Uuid,
@@ -324,13 +326,14 @@ pub fn pick(map: &HashMap<Uuid, UserSummary>, id: Uuid) -> UserSummary {
 /// Adds `role` (`admin`, `moderator` or `staff`) to an account, on the
 /// caller's connection or transaction so another domain can record why in
 /// the same transaction. Returns the roles before and after, or `None` when
-/// the account is deleted, unknown or already holds the role. Like
-/// [`crate::Identity::set_roles`], it takes effect at the next token refresh.
+/// the account is deleted, unknown or already holds the role; once the
+/// caller has committed, it hands the last part to
+/// [`crate::Identity::account_changed`].
 pub async fn add_role<'e, E: sqlx::PgExecutor<'e>>(
     executor: E,
     user_id: Uuid,
     role: &str,
-) -> AppResult<Option<(Vec<String>, Vec<String>)>> {
+) -> AppResult<Option<(Vec<String>, Vec<String>, AccountChanged)>> {
     ensure!(matches!(role, "admin" | "moderator" | "staff"), invalid, "ROLE_INVALID", "unknown role {role}");
     let after: Option<Vec<String>> = sqlx::query_scalar(
         "UPDATE users SET roles = array_append(roles, $2) WHERE id = $1 AND deleted_at IS NULL AND NOT ($2 = ANY(roles)) RETURNING roles",
@@ -339,7 +342,7 @@ pub async fn add_role<'e, E: sqlx::PgExecutor<'e>>(
     .bind(role)
     .fetch_optional(executor)
     .await?;
-    Ok(after.map(|after| (after.iter().filter(|r| *r != role).cloned().collect(), after)))
+    Ok(after.map(|after| (after.iter().filter(|r| *r != role).cloned().collect(), after, AccountChanged::of(user_id))))
 }
 
 /// IDs of active (not deleted, not banned) users among `ids`.

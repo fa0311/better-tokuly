@@ -51,7 +51,8 @@ Do it on a schedule, or when the secret may have leaked. Nobody is signed out an
 `docker compose stop api realtime worker media models`, do steps 1 and 3, drop `TOKULY_SECRET_PREVIOUS`, and run
 `docker compose run --rm api sessions revoke-all` before `docker compose up -d`. It revokes every session and every
 API and OAuth token (everyone signs in again, developers recreate tokens, apps ask for consent again); it also works
-on a running stack, and every server rejects the old tokens at once.
+on a running stack, and every server rejects the old tokens at once. It works without Valkey; when it says so, run it
+again once Valkey answers.
 
 **If a copy of the database leaked too**, every stored secret opens with the old key and sealing again changes
 nothing, so `sessions revoke-all` is mandatory. Step 3 as `rekey --forget-recovery-codes` also voids every two-factor

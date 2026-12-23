@@ -492,9 +492,8 @@ service UserAdminService {
   // empty), TARGET_IS_STAFF, BOT_HAS_NO_BIRTHDATE (a bot goes by its
   // owner's), RATE_LIMITED.
   rpc SetUserBirthdate(SetUserBirthdateRequest) returns (SetUserBirthdateResponse);
-  // Replaces the account's roles. Granted roles apply when the user's access
-  // token is next refreshed; when a role is removed the user is signed out so
-  // it stops applying at once. Changes take turns, and each needs the caller
+  // Replaces the account's roles, from its next request on, on every device;
+  // it stays signed in. Changes take turns, and each needs the caller
   // to still hold `admin` at that moment, so two admins demoting each other
   // at once leave one of them admin. Role: `admin`.
   // Errors: USER_NOT_FOUND, ROLE_INVALID, CANNOT_DEMOTE_SELF (an admin cannot

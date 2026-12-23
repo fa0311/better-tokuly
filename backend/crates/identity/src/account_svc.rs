@@ -13,6 +13,7 @@ use crate::{
     mailer::SecurityNotice,
     maintenance::{EXPORT_JOB, EXPORT_LINK_LIFETIME, ExportJob, UserRef},
     moderation::{self, BirthdateFrom},
+    session_source::AccountChanged,
     settings, totp,
     users::{self, UserRow},
 };
@@ -145,6 +146,7 @@ impl AccountService for Identity {
                 }
             };
 
+            let zone_changed = time_zone.is_some();
             let mut tx = core.db.begin().await?;
             let user: UserRow = sqlx::query_as(concat!(
                 "UPDATE users SET
@@ -209,6 +211,10 @@ impl AccountService for Identity {
                 self.links_moved(user_id).await?;
             } else {
                 tx.commit().await?;
+            }
+            if zone_changed {
+                // The birthday that lets a too-young account in is counted there.
+                self.account_changed(AccountChanged::of(user_id)).await;
             }
             ok(UpdateProfileResponse { me: self.me(&user).await?.into(), ..Default::default() })
         })
@@ -299,7 +305,7 @@ impl AccountService for Identity {
             let mut tx = core.db.begin().await?;
             let stored = moderation::store_birthdate_on(&mut tx, user_id, birthdate, BirthdateFrom::Owner).await?;
             tx.commit().await?;
-            self.after_birthdate(user_id, birthdate, &stored.time_zone).await;
+            self.account_changed(stored.changed).await;
             let user = users::get(core, user_id).await?;
             let me = self.me(&user).await?;
             ok(SetBirthdateResponse {

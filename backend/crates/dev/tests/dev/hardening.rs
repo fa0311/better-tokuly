@@ -1,6 +1,7 @@
 //! What must not be possible: learning something from an error, getting a
 //! late event to revoke the wrong thing, repeating a costly request without
 //! limit, and making the person behind a bot or an application untraceable.
+use tokuly_core::cache::{Json, Loaded, ReadThrough};
 use tokuly_dev::{DevConfig, secrets};
 use tokuly_proto::dev::*;
 use uuid::Uuid;
@@ -259,23 +260,32 @@ async fn a_token_made_after_a_password_change_outlives_the_ones_made_before() {
 #[tokio::test]
 async fn a_verification_racing_a_revocation_cannot_bring_the_token_back() {
     let ctx = start().await;
+    let core = &ctx.app.core;
     let alice = ctx.app.user("alice").await;
     let (token, secret) = personal_token(&ctx, &alice, &["identity:read"]).await;
     let caller = with_token(&alice, &secret);
     assert!(whoami(&ctx, &caller).await.is_ok());
-    // What a request holds that read the database just before the revocation...
-    let key = format!("dev:tok:{}", ctx.app.core.keys.token_hash(&secret));
-    let valid: String = ctx.app.core.cache.get_string(&key).await.unwrap().expect("the answer is cached");
-    ctx.app
-        .call::<_, RevokeTokenResponse>(
-            &format!("{TOKEN_SERVICE}/RevokeToken"),
-            Some(&alice),
-            &RevokeTokenRequest { token_id: token.id, ..Default::default() },
-        )
+    let key = format!("dev:tok:{}", core.keys.token_hash(&secret));
+    let valid: serde_json::Value = core.cache.get_json(&key).await.unwrap().expect("the answer is kept");
+    core.cache.del(&key).await.unwrap();
+    // A request that read the database just before the revocation, and is
+    // done with it just after.
+    let verdicts = ReadThrough::new(core.cache.clone(), "test", std::time::Duration::from_secs(5));
+    let Json(answered) = verdicts
+        .get_or_load(&key, || async {
+            ctx.app
+                .call::<_, RevokeTokenResponse>(
+                    &format!("{TOKEN_SERVICE}/RevokeToken"),
+                    Some(&alice),
+                    &RevokeTokenRequest { token_id: token.id.clone(), ..Default::default() },
+                )
+                .await
+                .unwrap();
+            Ok::<_, std::convert::Infallible>(Loaded::keep_for(Json(valid.clone()), std::time::Duration::from_secs(60)))
+        })
         .await
         .unwrap();
-    // ...and writes to the cache just after it.
-    ctx.app.core.cache.set_string(&key, &valid, Some(std::time::Duration::from_secs(60))).await.unwrap();
+    assert_eq!(answered, valid, "that request goes by what it read");
     for _ in 0..3 {
         assert_eq!(whoami(&ctx, &caller).await.unwrap_err().reason, "TOKEN_REVOKED");
     }

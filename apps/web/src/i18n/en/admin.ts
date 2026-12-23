@@ -488,7 +488,7 @@ export default {
         moderator: "Can handle reports and manage accounts.",
         staff: "Can open the staff pages.",
       },
-      removalNotice: "Removing a role signs the user out once.",
+      removalNotice: "A removed role stops working right away.",
       confirm: "Save roles",
     },
     toast: {

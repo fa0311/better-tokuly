@@ -741,7 +741,7 @@ async fn a_birthday_earns_its_secret_badge() {
     assert!(ctx.badge_keys(&alice).await.contains(&"birthday".to_owned()));
     // Somebody whose birthday is another day gets nothing for it.
     let bob = ctx.app.user("bob").await;
-    sqlx::query("UPDATE users SET birthdate = $2::date - 40 WHERE id = $1")
+    sqlx::query("UPDATE users SET birthdate = $2::date - 40 - interval '20 years' WHERE id = $1")
         .bind(bob.id)
         .bind(today())
         .execute(&ctx.app.core.db)

@@ -7,6 +7,7 @@ use crate::{
     Identity,
     age::{self, AgeBand},
     maintenance::{BirthdateGiven, UserRef},
+    session_source::AccountChanged,
     settings,
 };
 
@@ -22,41 +23,37 @@ pub(crate) enum BirthdateFrom {
 
 impl Identity {
     /// Suspends an account (`reason` set) or lifts the suspension (`None`).
-    /// A suspended user is signed out everywhere and cannot sign in.
+    /// A suspended user is signed out everywhere and cannot sign in; nothing
+    /// of a session they have is let in from their next request on.
     pub async fn set_banned(&self, user_id: Uuid, reason: Option<&str>) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        set_banned_on(&mut tx, user_id, reason).await?;
+        let changed = set_banned_on(&mut tx, user_id, reason).await?;
         tx.commit().await?;
+        self.account_changed(changed).await;
         if reason.is_some() {
             self.revoke_all_sessions(user_id, None).await?;
         }
         Ok(())
     }
 
-    /// Replaces a user's roles (`admin`, `moderator`, `staff`). Takes effect
-    /// when their access token is next refreshed.
+    /// Replaces a user's roles (`admin`, `moderator`, `staff`), from their
+    /// next request on.
     pub async fn set_roles(&self, user_id: Uuid, roles: &[String]) -> AppResult<()> {
-        set_roles_on(&mut *self.core.db.acquire().await?, user_id, roles).await
-    }
-
-    /// What follows a stored birthdate once its transaction has committed:
-    /// under the minimum age the account is held as too young at once, not
-    /// only from its next token on (the ones that are out, on every device,
-    /// reach no more either). Safe to repeat.
-    pub async fn after_birthdate(&self, user_id: Uuid, birthdate: NaiveDate, time_zone: &str) {
-        if self.too_young(Some(birthdate), time_zone) {
-            self.core.hold_too_young(user_id).await;
-        }
+        let changed = set_roles_on(&mut *self.core.db.acquire().await?, user_id, roles).await?;
+        self.account_changed(changed).await;
+        Ok(())
     }
 }
 
 /// What [`correct_birthdate_on`] found.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct StoredBirthdate {
     /// The birthdate stored before.
     pub previous: Option<NaiveDate>,
-    /// The account's time zone, for [`Identity::after_birthdate`].
-    pub time_zone: String,
+    /// For [`Identity::account_changed`], once the transaction has committed:
+    /// an account that is too young by the new date is held from its next
+    /// request on, on every device, and one that no longer is is let in.
+    pub changed: AccountChanged,
 }
 
 /// Replaces the birthdate of an account with what a moderator found it to
@@ -64,8 +61,8 @@ pub struct StoredBirthdate {
 /// The limits follow the new age at once and the defaults of a minor are put
 /// in place; a correction to an adult's age opens nothing
 /// ([`BirthdateGiven::replaces`]), and a date under the minimum age holds the
-/// account as too young: once the transaction has committed, call
-/// [`Identity::after_birthdate`]. The same date again changes nothing and
+/// account as too young: once the transaction has committed, hand
+/// [`StoredBirthdate::changed`] to [`Identity::account_changed`]. The same date again changes nothing and
 /// tells nobody. A bot has no birthdate of its own: it goes by its owner's.
 pub async fn correct_birthdate_on(
     conn: &mut PgConnection,
@@ -86,13 +83,12 @@ pub(crate) async fn store_birthdate_on(
     let today = Utc::now().date_naive();
     let minor = age::minor_on(Some(birthdate), today);
     let band = AgeBand::on(Some(birthdate), today);
-    let stored: Option<(Option<NaiveDate>, serde_json::Value, String, bool)> = sqlx::query_as(
-        "SELECT birthdate, privacy, time_zone, bot FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
-    )
-    .bind(user_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let (previous, stored, time_zone, bot) = stored.or_not_found("USER_NOT_FOUND", "user not found")?;
+    let stored: Option<(Option<NaiveDate>, serde_json::Value, bool)> =
+        sqlx::query_as("SELECT birthdate, privacy, bot FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
+            .bind(user_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let (previous, stored, bot) = stored.or_not_found("USER_NOT_FOUND", "user not found")?;
     let replaces = match from {
         BirthdateFrom::Owner => {
             ensure!(previous.is_none(), precondition, "BIRTHDATE_ALREADY_SET", "the birthdate is already set");
@@ -101,7 +97,7 @@ pub(crate) async fn store_birthdate_on(
         BirthdateFrom::Moderator => {
             ensure!(!bot, precondition, "BOT_HAS_NO_BIRTHDATE", "a bot goes by the birthdate of its owner");
             if previous == Some(birthdate) {
-                return Ok(StoredBirthdate { previous, time_zone });
+                return Ok(StoredBirthdate { previous, changed: AccountChanged::of(user_id) });
             }
             Some(AgeBand::on(previous, today))
         }
@@ -131,16 +127,18 @@ pub(crate) async fn store_birthdate_on(
     // What applies changed either way: a minor got the defaults, an
     // adult is out of the limits an account without a birthdate has.
     events::emit(&mut *conn, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
-    Ok(StoredBirthdate { previous, time_zone })
+    Ok(StoredBirthdate { previous, changed: AccountChanged::of(user_id) })
 }
 
 /// [`Identity::set_banned`] on the caller's transaction, for a domain that
 /// records the sanction in the same transaction (the admin domain): the
 /// account is locked if and only if the caller commits, and no second
-/// connection is needed while the caller holds its locks. A suspension
-/// (`reason` set) does not sign the account out here: once the transaction
-/// has committed, call [`Identity::revoke_all_sessions`].
-pub async fn set_banned_on(conn: &mut PgConnection, user_id: Uuid, reason: Option<&str>) -> AppResult<()> {
+/// connection is needed while the caller holds its locks. Once the
+/// transaction has committed, hand the result to
+/// [`Identity::account_changed`]: from then on a suspended account
+/// (`reason` set) is refused on every session it has or gets. Its sessions
+/// are not revoked here: call [`Identity::revoke_all_sessions`] then too.
+pub async fn set_banned_on(conn: &mut PgConnection, user_id: Uuid, reason: Option<&str>) -> AppResult<AccountChanged> {
     let done = match reason {
         Some(reason) => sqlx::query("UPDATE users SET banned_at = COALESCE(banned_at, now()), ban_reason = $2 WHERE id = $1 AND deleted_at IS NULL")
             .bind(user_id)
@@ -155,11 +153,12 @@ pub async fn set_banned_on(conn: &mut PgConnection, user_id: Uuid, reason: Optio
     ensure!(done.rows_affected() == 1, not_found, "USER_NOT_FOUND", "user not found");
     let topic = if reason.is_some() { "identity.user.banned" } else { "identity.user.unbanned" };
     events::emit(&mut *conn, topic, None, &UserRef { user_id }).await?;
-    Ok(())
+    Ok(AccountChanged::of(user_id))
 }
 
-/// [`Identity::set_roles`] on the caller's transaction.
-pub async fn set_roles_on(conn: &mut PgConnection, user_id: Uuid, roles: &[String]) -> AppResult<()> {
+/// [`Identity::set_roles`] on the caller's transaction: once it has
+/// committed, hand the result to [`Identity::account_changed`].
+pub async fn set_roles_on(conn: &mut PgConnection, user_id: Uuid, roles: &[String]) -> AppResult<AccountChanged> {
     for role in roles {
         ensure!(
             matches!(role.as_str(), "admin" | "moderator" | "staff"),
@@ -174,7 +173,7 @@ pub async fn set_roles_on(conn: &mut PgConnection, user_id: Uuid, roles: &[Strin
         .execute(&mut *conn)
         .await?;
     ensure!(done.rows_affected() == 1, not_found, "USER_NOT_FOUND", "user not found");
-    Ok(())
+    Ok(AccountChanged::of(user_id))
 }
 
 /// Grants or removes the verified badge on the caller's transaction, so that
