@@ -12,10 +12,12 @@ export {
   LiveChats,
   liveQueries,
   patchStream,
+  pushedEncoder,
   pushedStream,
   raidTargetGone,
   refreshStream,
   rereadRestricted,
+  storeIngest,
   storePoll,
   storeStream,
 } from "./cache";
@@ -66,7 +68,6 @@ export {
   slowModeWait,
   tierByLevel,
   tierFor,
-  viewersOf,
 } from "./model";
 export {
   appointModerator,
@@ -109,3 +110,4 @@ export {
   streamForm,
   streamToCreate,
 } from "./stream-form";
+export { viewersOf } from "./viewers";

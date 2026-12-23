@@ -4,6 +4,7 @@ import { type ClientSource, journal, nextCursor, pushTo, pushToAll, reread } fro
 import { isOpenStreamVisibility } from "./details";
 import { liveKeys } from "./keys";
 import { addChatMessages, mergePoll, removeChatMessage, removeChatUser } from "./model";
+import { steadyViewers, VIEWERS_PAGE, type ViewerPages, viewersRereadMs } from "./viewers";
 
 const { ChatMessageKind } = live;
 
@@ -15,7 +16,7 @@ const { ChatMessageKind } = live;
  * back as the pin, a pin change gone back: `docs/domains/realtime.md#client-contract`).
  */
 
-/** What a read of the moderation page is given. */
+/** What a read for the streamer and the moderators is given. */
 interface ModerationRead {
   client: QueryClient;
   signal: AbortSignal;
@@ -82,17 +83,50 @@ export const liveQueries = {
   }),
 
   /**
+   * What an encoder needs to send this stream (the key and the addresses that carry it), for its
+   * owner. Secrets: gone from the cache as soon as nothing shows them.
+   */
+  ingest: (client: ClientSource<typeof live.LiveStreamService>, streamId: string) => ({
+    queryKey: liveKeys.ingest(streamId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await client().getIngestInfo({ streamId }, { signal })).ingest ?? null,
+    persister: journal,
+    staleTime: 60_000,
+    gcTime: 0,
+    // A reason (not the owner, no such stream) is the answer; the network or a restart is not.
+    retry: (failures: number, error: unknown) => errorReason(error) === undefined && failures < 2,
+  }),
+
+  /**
    * Who is watching a stream on air, for the streamer and the channel's moderators. Nothing pushes
-   * the list: it is read again every 15 seconds while it is shown, and whenever it is shown again.
-   * Who watched a moment ago is not kept once it is closed.
+   * the list: it is read again while it is shown (`viewersRereadMs`), and whenever it is shown
+   * again; nobody changes their place by it (`steadyViewers`). Who watched a moment ago is not kept
+   * once it is closed. Whoever is refused as no moderator any more has the stream read again, which
+   * says so and takes the list away.
    */
   viewers: (client: ClientSource<typeof live.LiveStreamService>, streamId: string) => ({
     queryKey: liveKeys.viewers(streamId),
-    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
-      client().listViewers({ streamId, page: { cursor: pageParam, limit: 50 } }, { signal }),
+    queryFn: async ({
+      client: queryClient,
+      pageParam,
+      signal,
+    }: ModerationRead & { pageParam: string }) => {
+      try {
+        return await client().listViewers(
+          { streamId, page: { cursor: pageParam, limit: VIEWERS_PAGE } },
+          { signal },
+        );
+      } catch (error) {
+        if (errorReason(error) === "NOT_A_MODERATOR") refreshStream(queryClient, streamId);
+        throw error;
+      }
+    },
     initialPageParam: "",
     getNextPageParam: nextCursor,
-    refetchInterval: 15_000,
+    refetchInterval: (query: { state: { data?: { pages: unknown[] } } }) =>
+      viewersRereadMs(query.state.data?.pages.length ?? 1),
+    structuralSharing: (before: unknown, after: unknown) =>
+      steadyViewers(before as ViewerPages | undefined, after as ViewerPages),
     staleTime: 0,
     gcTime: 0,
   }),
@@ -291,6 +325,25 @@ export function pushedStream(queryClient: QueryClient, summary: live.StreamSumma
   void reread(queryClient, [liveKeys.lists]);
 }
 
+/**
+ * The encoder of the streamer's own stream came or went (`encoder_state`, to them alone): the
+ * control room says so at once, and reads the page again for the playback URLs that came with it.
+ */
+export function pushedEncoder(
+  queryClient: QueryClient,
+  { streamId, connected, protocol }: live.EncoderState,
+): void {
+  patchStream(queryClient, streamId, (stream) => ({
+    ...stream,
+    studio: stream.studio && {
+      ...stream.studio,
+      encoderConnected: connected,
+      encoderProtocol: protocol,
+    },
+  }));
+  refreshStream(queryClient, streamId);
+}
+
 /** Reads a stream's page again, under whichever ID it was opened with; a read in flight is replaced. */
 export function refreshStream(queryClient: QueryClient, streamId: string): void {
   const keys = queryClient
@@ -431,6 +484,18 @@ export class LiveChats {
         break;
     }
   }
+}
+
+/**
+ * The ingest details a new key came with, where they are shown. Answered after they were closed,
+ * they are not kept: nothing would ever show them.
+ */
+export function storeIngest(
+  queryClient: QueryClient,
+  streamId: string,
+  ingest: live.IngestInfo | undefined,
+): void {
+  if (ingest) pushTo(queryClient, liveKeys.ingest(streamId), () => ingest);
 }
 
 /** Puts a gift line on top of the stream's highlights. */

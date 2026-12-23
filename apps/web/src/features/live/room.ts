@@ -1,6 +1,6 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, live } from "@tokuly/api";
-import { LiveChats } from "@tokuly/core/live";
+import { LiveChats, pushedEncoder } from "@tokuly/core/live";
 import { reread } from "@tokuly/core/query";
 import { useEffect, useRef, useState } from "react";
 import { deviceId, realtime } from "#/lib/realtime";
@@ -71,16 +71,7 @@ export function useLiveRoom(stream: live.Stream): LiveRoom {
       if (event.case === "chatRestrictionChanged") {
         refreshStream(queryClient, streamId);
       } else if (event.case === "encoderState" && event.value.streamId === streamId) {
-        const { connected, protocol } = event.value;
-        patchStream(queryClient, streamId, (current) => ({
-          ...current,
-          studio: current.studio && {
-            ...current.studio,
-            encoderConnected: connected,
-            encoderProtocol: protocol,
-          },
-        }));
-        refreshStream(queryClient, streamId);
+        pushedEncoder(queryClient, event.value);
       } else if (event.case === "streamUpdated" && event.value.id === streamId) {
         applyLiveEvent(queryClient, streamId, event);
       }

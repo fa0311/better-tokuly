@@ -489,7 +489,6 @@ export default {
     },
     readyTitle: "配信の準備",
     readyLead: "下の「配信方法」から映像を送ると、配信がはじまるよ。",
-    readyLeadPhone: "下のカメラから映像を送ると、配信がはじまるよ。",
     startingLead: "映像が届いたよ。まもなく配信がはじまるよ…",
     previewLead: "映像が届いているよ。プレビューを確認して「配信スタート」を押してね。",
     onAirTitle: "配信中！",
@@ -518,7 +517,8 @@ export default {
     deleted: "配信を削除したよ",
     methodTitle: "配信方法",
     methodLead: "このブラウザからそのまま配信するか、OBSなどの配信ソフトを使うかえらべるよ。",
-    method: { browser: "ブラウザで配信", encoder: "OBS・配信ソフト" },
+    methodLeadPhone: "このスマホからそのまま配信するか、OBSなどの配信ソフトを使うかえらべるよ。",
+    method: { browser: "ブラウザで配信", phone: "スマホで配信", encoder: "OBS・配信ソフト" },
   },
   health: {
     title: "いまの様子",

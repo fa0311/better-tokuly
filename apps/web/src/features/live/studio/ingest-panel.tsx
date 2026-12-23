@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorReason } from "@tokuly/api";
+import { liveQueries, storeIngest } from "@tokuly/core/live";
 import { KeyRound, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,30 +11,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { streamClient } from "../api";
 import { CopyField, SecretField } from "./shared";
 
-/** Where the ingest details live in the cache. They are secrets: kept in memory only while the panel is open. */
-export const ingestKey = (streamId: string) => ["live", "ingest", streamId] as const;
-
-/**
- * Whether a failed read of the ingest details is asked again: twice at most,
- * and only when the server gave no reason (the network, a restart). A reason
- * (not the owner, no such stream) is the answer.
- */
-export const retryIngest = (count: number, error: unknown): boolean =>
-  errorReason(error) === undefined && count < 2;
-
-/** The stream's ingest details (the key and the URLs that carry it), for its owner. */
-export function useIngestInfo(streamId: string, enabled = true) {
-  return useQuery({
-    queryKey: ingestKey(streamId),
-    queryFn: async () => (await streamClient().getIngestInfo({ streamId })).ingest ?? null,
-    enabled,
-    staleTime: 60_000,
-    // Dropped as soon as nothing shows them.
-    gcTime: 0,
-    retry: retryIngest,
-  });
-}
-
 /**
  * What OBS (or any encoder) needs to publish this stream: the RTMP server and
  * key, and the SRT and WHIP addresses. Everything that contains the key is
@@ -44,12 +20,14 @@ export function useIngestInfo(streamId: string, enabled = true) {
 export function IngestPanel({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const query = useIngestInfo(streamId);
+  const query = useQuery(liveQueries.ingest(streamClient, streamId));
   const [rotating, setRotating] = useState(false);
   const rotate = useMutation({
+    // The answer holds the new key: not kept once the panel is closed.
+    gcTime: 0,
     mutationFn: () => streamClient().rotateStreamKey({ streamId }),
     onSuccess: ({ ingest }) => {
-      queryClient.setQueryData(ingestKey(streamId), ingest ?? null);
+      storeIngest(queryClient, streamId, ingest);
       setRotating(false);
       toast.success(t("ingest.rotated"));
     },

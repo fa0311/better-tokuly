@@ -7,10 +7,12 @@ import {
   LiveChats,
   liveQueries,
   patchStream,
+  pushedEncoder,
   pushedStream,
   raidTargetGone,
   refreshStream,
   rereadRestricted,
+  storeIngest,
   storePoll,
 } from "./cache";
 import { liveKeys } from "./keys";
@@ -270,6 +272,67 @@ describe("reading a stream's page again", () => {
       ),
     );
     unwatch();
+  });
+});
+
+describe("the encoder of one's own stream", () => {
+  it("shows at once as connected, and the page is read again", async () => {
+    const queryClient = new QueryClient();
+    let reads = 0;
+    const answer = (encoderConnected: boolean) =>
+      create(live.StreamSchema, {
+        summary: { id: "s1", shortId: "s1-short" },
+        studio: { encoderConnected },
+      });
+    const client = {
+      getStream: async () => {
+        reads += 1;
+        return { stream: answer(reads > 1) };
+      },
+    };
+    const query = liveQueries.stream(() => client as never, "s1-short");
+    const close = new QueryObserver(queryClient, query).subscribe(() => {});
+    await vi.waitFor(() => expect(queryClient.getQueryData(query.queryKey)).toBeDefined());
+    pushedEncoder(
+      queryClient,
+      create(live.EncoderStateSchema, { streamId: "s1", connected: true, protocol: "rtmp" }),
+    );
+    expect(queryClient.getQueryData(query.queryKey)).toMatchObject({
+      studio: { encoderConnected: true, encoderProtocol: "rtmp" },
+    });
+    await vi.waitFor(() => expect(reads).toBe(2));
+    close();
+  });
+});
+
+describe("the ingest details", () => {
+  const ingest = (streamKey: string) => create(live.IngestInfoSchema, { streamKey });
+
+  it("are asked for again, twice at most, unless the server gave a reason", () => {
+    const { retry } = liveQueries.ingest(() => ({}) as never, "s1");
+    const down = new ConnectError("down", Code.Unavailable);
+    expect(retry(0, down)).toBe(true);
+    expect(retry(1, new TypeError("Failed to fetch"))).toBe(true);
+    expect(retry(2, down)).toBe(false);
+    const headers = new Headers({ "x-tokuly-error": "NOT_STREAM_OWNER" });
+    expect(retry(0, new ConnectError("no", Code.PermissionDenied, headers))).toBe(false);
+  });
+
+  it("take a new key while they are shown, and leave none behind once they are closed", async () => {
+    const queryClient = new QueryClient();
+    const client = { getIngestInfo: async () => ({ ingest: ingest("old") }) };
+    const observer = new QueryObserver(
+      queryClient,
+      liveQueries.ingest(() => client as never, "s1"),
+    );
+    const close = observer.subscribe(() => {});
+    await vi.waitFor(() => expect(observer.getCurrentResult().data?.streamKey).toBe("old"));
+    storeIngest(queryClient, "s1", ingest("new"));
+    expect(observer.getCurrentResult().data?.streamKey).toBe("new");
+    close();
+    await vi.waitFor(() => expect(queryClient.getQueryCache().getAll()).toEqual([]));
+    storeIngest(queryClient, "s1", ingest("newer"));
+    expect(queryClient.getQueryCache().getAll()).toEqual([]);
   });
 });
 

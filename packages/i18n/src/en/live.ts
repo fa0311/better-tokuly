@@ -490,7 +490,6 @@ export default {
     },
     readyTitle: "Get ready",
     readyLead: "Send your picture with one of the ways below and the stream begins.",
-    readyLeadPhone: "Send your picture from the camera below and the stream begins.",
     startingLead: "Your picture is arriving. Going on air any moment…",
     previewLead: "Your picture is arriving. Check the preview, then press “Go live”.",
     onAirTitle: "You're live!",
@@ -519,7 +518,8 @@ export default {
     deleted: "Stream deleted",
     methodTitle: "How to broadcast",
     methodLead: "Go live straight from this browser, or use OBS or another encoder.",
-    method: { browser: "From the browser", encoder: "OBS / encoder" },
+    methodLeadPhone: "Go live straight from this phone, or use OBS or another encoder.",
+    method: { browser: "From the browser", phone: "From this phone", encoder: "OBS / encoder" },
   },
   health: {
     title: "Right now",

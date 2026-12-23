@@ -13,7 +13,10 @@ import lifecycle from "../lifecycle";
 import { WatchLiveScreen } from "../watch-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), replace: jest.fn() },
+  useIsFocused: () => true,
+}));
 jest.mock("#/platform/device", () => ({ deviceId: async () => "install-1" }));
 // The player is the device's.
 jest.mock("expo-video", () => {
@@ -86,6 +89,12 @@ function account(name: string, stream = STREAM) {
         beats++;
         return { viewerCount: 4n, status: live.StreamStatus.LIVE, reportIntervalSeconds: 15 };
       },
+      listViewers: async () =>
+        create(live.ListViewersResponseSchema, {
+          viewers: ["me", "yui"].map((id) => ({ user: { id, handle: id, displayName: id } })),
+          viewerCount: 5n,
+          signedInCount: 2n,
+        }),
       getEngagement: async () => ({}),
       listTopSupporters: async () => ({
         supporters: [{ user: { id: "fan", handle: "fan", displayName: "ファン" }, coins: 500n }],
@@ -158,6 +167,7 @@ describe("WatchLiveScreen", () => {
     signIn(account("a", stream({})), "session-a");
     const viewer = await open();
     await fireEvent.press(await screen.findByTestId("live-more"));
+    expect(screen.queryByTestId("sheet-viewers")).toBeNull();
     expect(screen.queryByTestId("sheet-moderation")).toBeNull();
     await viewer.unmount();
     for (const role of [{ isModerator: true }, { isModerator: true, isOwner: true }]) {
@@ -172,6 +182,21 @@ describe("WatchLiveScreen", () => {
       });
       await view.unmount();
     }
+  });
+
+  it("shows a moderator who watches, and takes the list away once they are none", async () => {
+    const stream = clone(live.StreamSchema, STREAM);
+    stream.viewer = create(live.StreamViewerStateSchema, { canChat: true, isModerator: true });
+    const mod = account("a", stream);
+    signIn(mod, "session-a");
+    await open();
+    await fireEvent.press(await screen.findByTestId("live-more"));
+    await fireEvent.press(screen.getByTestId("sheet-viewers"));
+    expect(await screen.findByTestId("viewers-total")).toHaveTextContent(/5.*2/);
+    expect(screen.getByTestId("viewer-restrict-yui")).toBeOnTheScreen();
+    stream.viewer = create(live.StreamViewerStateSchema, { canChat: true });
+    if (stream.summary) await push({ case: "streamUpdated", value: stream.summary });
+    expect(screen.queryByTestId("viewers-total")).toBeNull();
   });
 
   it("plays the stream and keeps its chat live, without the lines of people the viewer blocked", async () => {

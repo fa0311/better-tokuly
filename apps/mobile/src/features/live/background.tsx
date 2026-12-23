@@ -1,6 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
-import { liveKeys, pushedStream } from "@tokuly/core/live";
+import { liveKeys, pushedEncoder, pushedStream } from "@tokuly/core/live";
 import { router } from "expo-router";
 import { useEffect } from "react";
 import { toast } from "#/components/toast";
@@ -40,6 +40,7 @@ export default function LiveBackground() {
       if (event.case === "clipUpdated") applyClipUpdated(queryClient, event.value);
       // Their own stream, wherever they are: its form is open without its room.
       else if (event.case === "streamUpdated") pushedStream(queryClient, event.value);
+      else if (event.case === "encoderState") pushedEncoder(queryClient, event.value);
     });
     client.start();
     return off;

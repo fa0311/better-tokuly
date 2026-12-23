@@ -33,11 +33,14 @@ export function LivePlayer({
   playback,
   lowLatency,
   poster,
+  muted: startMuted = false,
   onSessionLost,
 }: {
   playback: live.Playback;
   lowLatency: boolean;
   poster?: string;
+  /** Starts without sound (the streamer's own monitor, which would echo). */
+  muted?: boolean;
   onSessionLost(): void;
 }) {
   const { t } = useTranslation("live");
@@ -46,7 +49,7 @@ export function LivePlayer({
   latest.current = { playback, onSessionLost };
   const [attempt, setAttempt] = useState(0);
   const failures = useRef(0);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(startMuted);
   const [waiting, setWaiting] = useState(true);
   const [offset, setOffset] = useState<number | null>(null);
 

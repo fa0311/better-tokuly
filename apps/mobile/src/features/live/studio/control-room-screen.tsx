@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { live } from "@tokuly/api";
+import { live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { liveKeys, STREAM_END_REASON_KEYS, storeStream } from "@tokuly/core/live";
+import { liveKeys, refreshStream, STREAM_END_REASON_KEYS, storeStream } from "@tokuly/core/live";
 import { useKeepAwake } from "expo-keep-awake";
 import { router } from "expo-router";
 import {
@@ -18,30 +18,38 @@ import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { StatTile, StatTiles } from "#/components/charts";
+import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { EmptyState, LoadFailed, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { useAppInFront } from "#/lib/app-state";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
+import { useScreenInFront } from "#/lib/screen-in-front";
 import { useTheme } from "#/lib/theme";
 import { LiveChat } from "../chat-panel";
 import { analyticsClient, type streamClient, useStream } from "../data";
 import { ReceivedGifts } from "../gift-list";
-import { clock } from "../parts";
+import { clock, formatMoment, thumbnailOf } from "../parts";
+import { LivePlayer } from "../player";
 import { useLiveRoom } from "../room";
+import { ViewersPane } from "../viewers";
 import { closeBroadcast, useBroadcast } from "./broadcast";
 import { BroadcastPanel } from "./broadcast-panel";
+import { IngestPanel } from "./ingest-panel";
 import { ViewerChart } from "./parts";
 import { PollsPane } from "./polls-pane";
 import { RaidSheet } from "./raid-sheet";
-import { ViewersPane } from "./viewers-pane";
 
 const { StreamStatus } = live;
 
 const PANES = ["stream", "chat", "viewers", "polls", "gifts"] as const;
 type Pane = (typeof PANES)[number];
+
+const METHODS = ["phone", "encoder"] as const;
+type Method = (typeof METHODS)[number];
 
 /** `/studio/live/<id>`: the streamer's control room for one stream of theirs. */
 export function ControlRoomScreen({ streamId }: { streamId: string }) {
@@ -86,6 +94,7 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
   const [pane, setPane] = useState<Pane>("stream");
   const phase = useBroadcast((state) => state.phase);
+  const inFront = useScreenInFront();
   useLiveRoom(stream);
   // Leaving the control room ends the broadcast from this phone.
   useEffect(() => () => void closeBroadcast(), []);
@@ -104,7 +113,7 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
           chat, with what is being written in it. The others are read when they are shown. */}
       <View className={pane === "stream" ? "flex-1" : "hidden"}>
         <ScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-12">
-          <BroadcastColumn stream={stream} />
+          <BroadcastColumn stream={stream} inFront={pane === "stream" && inFront} />
         </ScrollView>
       </View>
       <View className={pane === "chat" ? "flex-1" : "hidden"}>
@@ -129,14 +138,29 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
   );
 }
 
-/** The state of the stream, what can be done with it, and the camera. */
-function BroadcastColumn({ stream }: { stream: live.Stream }) {
-  const { t } = useTranslation("live");
+/** The state of the stream, what can be done with it, and the ways to send its picture. */
+function BroadcastColumn({
+  stream,
+  inFront,
+}: {
+  stream: live.Stream;
+  /** Its pane is shown, and no other screen is over it. */
+  inFront: boolean;
+}) {
+  const { t, i18n } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const summary = stream.summary;
   const [busy, setBusy] = useState(false);
   const [raiding, setRaiding] = useState(false);
+  const appInFront = useAppInFront();
+  const phase = useBroadcast((state) => state.phase);
+  // A picture that already comes in when the room is opened comes from an encoder: the phone's
+  // camera stays off.
+  const [method, setMethod] = useState<Method>(
+    stream.studio?.encoderConnected ? "encoder" : "phone",
+  );
+  const sending = phase === "publishing" || phase === "connecting";
   const over = summary?.status === StreamStatus.ENDED;
   // A stream that is over takes no picture: the camera and the microphone go back.
   useEffect(() => {
@@ -211,10 +235,22 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
               ? t("control.onAirLead")
               : connected
                 ? t(autoStart ? "control.startingLead" : "control.previewLead")
-                : t("control.readyLeadPhone")
+                : t("control.readyLead")
         }
       >
         <View className="gap-3 p-4">
+          {/* The streamer's own monitor: what viewers get, silent so that it does not echo. */}
+          {!ended && stream.playback && connected && !sending && inFront && appInFront && (
+            <View testID="control-monitor" className="overflow-hidden rounded-2xl">
+              <LivePlayer
+                playback={stream.playback}
+                lowLatency
+                muted
+                poster={thumbnailOf(summary, 640)}
+                onSessionLost={() => refreshStream(queryClient, streamId)}
+              />
+            </View>
+          )}
           {!ended && (
             <View
               testID="encoder-state"
@@ -235,6 +271,13 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
                   : t("control.encoderWaiting")}
               </Text>
             </View>
+          )}
+          {summary.scheduledAt && status === StreamStatus.UPCOMING && (
+            <Text testID="control-scheduled" className="text-sm font-bold text-ink-soft">
+              {t("upcoming.startsAt", {
+                time: formatMoment(toMillis(summary.scheduledAt), i18n.language),
+              })}
+            </Text>
           )}
           <View className="flex-row flex-wrap gap-2">
             {status === StreamStatus.UPCOMING && connected && !autoStart && (
@@ -335,14 +378,40 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
           )}
         </View>
       </Section>
-      {!ended && <BroadcastPanel streamId={streamId} />}
-      {onAir && <Health streamId={streamId} />}
+      {(onAir || (connected && !ended)) && <Health streamId={streamId} />}
+      {!ended && (
+        <Section title={t("control.methodTitle")} lead={t("control.methodLeadPhone")}>
+          <View className="gap-4 p-4">
+            <ChoiceChips
+              testID="control-method"
+              label={t("control.methodTitle")}
+              value={method}
+              options={METHODS.map((value) => ({ value, label: t(`control.method.${value}`) }))}
+              onChange={(next) => {
+                if (sending) {
+                  toast(t("publish.stopFirst"));
+                  return;
+                }
+                // The camera is the phone's way alone.
+                if (next === "encoder") void closeBroadcast();
+                setMethod(next);
+              }}
+            />
+            {method === "phone" ? (
+              <BroadcastPanel streamId={streamId} />
+            ) : (
+              // The key is held only while it can be seen: not under another pane or screen.
+              inFront && <IngestPanel streamId={streamId} />
+            )}
+          </View>
+        </Section>
+      )}
       {onAir && raiding && <RaidSheet streamId={streamId} onClose={() => setRaiding(false)} />}
     </>
   );
 }
 
-/** How the stream on air is doing: who watches, how busy the chat is, what came in. */
+/** How the stream is doing, once its picture comes in: who watches, how busy the chat is, what came in. */
 function Health({ streamId }: { streamId: string }) {
   const { t, i18n } = useTranslation("live");
   const query = useQuery({

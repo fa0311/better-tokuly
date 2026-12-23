@@ -15,8 +15,8 @@ becomes a video.
   `live/<short_id>` and a secret stream key (rotatable); playback over LL-HLS or WebRTC (WHEP). Lifecycle: upcoming →
   on air → ended → archived. Viewer counts (concurrent, peak), likes, per-stream analytics for the streamer.
 - Chat: guests read, members post; stamps, pinned message, slow mode, members-only, link policy, banned words,
-  timeouts and bans, moderators, deletion, replay synced to archive playback. Polls, a viewer list for the streamer,
-  and raids to another stream at the end.
+  timeouts and bans, moderators, deletion, replay synced to archive playback. Polls, a viewer list for the streamer and
+  moderators, and raids to another stream at the end.
 - Clips: short ranges of a live archive or video. Overlay widgets (chat, alerts, goals) for OBS with style presets and
   custom CSS.
 - Audiences follow videos' ([video.md](video.md)); CIRCLE is shown to everyone but the owner as FOLLOWERS. A closed

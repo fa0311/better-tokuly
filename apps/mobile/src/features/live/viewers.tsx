@@ -5,55 +5,92 @@ import { CHAT_ROLE_KEYS, mayRestrict, viewersOf } from "@tokuly/core/live";
 import { Timer } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { Sheet } from "#/components/sheet";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
-import { useViewers } from "../data";
-import { RestrictSheet } from "../restrict-sheet";
+import { useViewers } from "./data";
+import { RestrictSheet } from "./restrict-sheet";
 
-/** Who is watching the stream right now, for whoever moderates it: they are there only while it is on air. */
+/**
+ * Who is watching the stream right now, for whoever moderates it: a pane of the control room. Its
+ * people are there only while the stream is on air.
+ */
 export function ViewersPane({ stream }: { stream: live.Stream }) {
-  const { t } = useTranslation("live");
-  const status = stream.summary?.status;
+  const query = useViewers(stream);
   const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
-  const ended = status === live.StreamStatus.ENDED;
   return (
     <>
-      {status === live.StreamStatus.LIVE ? (
-        <Viewers stream={stream} onRestrict={setRestricting} />
-      ) : (
-        <EmptyState
-          emoji="👀"
-          title={t(ended ? "viewersList.endedTitle" : "viewersList.notYetTitle")}
-        />
-      )}
-      {/* A restriction is the channel's: one being written stays when the stream ends under it. */}
-      {restricting && (
-        <RestrictSheet
-          channelId={stream.summary?.channel?.id ?? ""}
-          user={restricting}
-          onClose={() => setRestricting(null)}
-        />
-      )}
+      <ViewerList stream={stream} query={query} onRestrict={setRestricting} />
+      <Restricting stream={stream} user={restricting} onClose={() => setRestricting(null)} />
     </>
   );
 }
 
-function Viewers({
+/** The same list over the page of the stream, for a moderator who has no control room. */
+export function ViewersSheet({ stream, onClose }: { stream: live.Stream; onClose(): void }) {
+  const { t } = useTranslation("live");
+  const { height } = useWindowDimensions();
+  // Read here and not in the sheet, which is drawn outside the screen it belongs to.
+  const query = useViewers(stream);
+  const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
+  return (
+    <>
+      <Sheet visible onClose={onClose} testID="viewers-sheet">
+        <View className="-mx-2" style={{ height: height * 0.6 }}>
+          <Text accessibilityRole="header" className="px-4 text-lg font-black text-ink">
+            {t("viewersList.title")}
+          </Text>
+          <ViewerList stream={stream} query={query} onRestrict={setRestricting} />
+        </View>
+      </Sheet>
+      <Restricting stream={stream} user={restricting} onClose={() => setRestricting(null)} />
+    </>
+  );
+}
+
+/** A restriction is the channel's: one being written stays when the stream ends under it. */
+function Restricting({
   stream,
+  user,
+  onClose,
+}: {
+  stream: live.Stream;
+  user: common.UserSummary | null;
+  onClose(): void;
+}) {
+  if (!user) return null;
+  return (
+    <RestrictSheet channelId={stream.summary?.channel?.id ?? ""} user={user} onClose={onClose} />
+  );
+}
+
+function ViewerList({
+  stream,
+  query,
   onRestrict,
 }: {
   stream: live.Stream;
+  query: ReturnType<typeof useViewers>;
   onRestrict(user: common.UserSummary): void;
 }) {
   const { t, i18n } = useTranslation("live");
   const ink = useTheme().colors["ink-soft"];
   const selfId = useMe()?.user?.id;
-  const query = useViewers(stream.summary?.id ?? "");
+  const status = stream.summary?.status;
+  if (status !== live.StreamStatus.LIVE)
+    return (
+      <EmptyState
+        emoji="👀"
+        title={t(
+          status === live.StreamStatus.ENDED ? "viewersList.endedTitle" : "viewersList.notYetTitle",
+        )}
+      />
+    );
   const first = query.data?.pages[0];
   const viewers = viewersOf(query.data?.pages ?? []);
   const count = (value: bigint) => compactCount(Number(value), i18n.language);

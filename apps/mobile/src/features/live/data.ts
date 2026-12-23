@@ -121,9 +121,12 @@ export function useReceivedGifts(channelId: string, streamId?: string) {
  * Who is watching a stream on air, for those who moderate it. Read again and again only while its
  * screen is in front: one opened over it (a viewer's profile) stops that.
  */
-export function useViewers(streamId: string) {
-  const enabled = useIsFocused();
-  return useInfiniteQuery({ ...liveQueries.viewers(streamClient, streamId), enabled });
+export function useViewers(stream: live.Stream) {
+  const enabled = useIsFocused() && stream.summary?.status === live.StreamStatus.LIVE;
+  return useInfiniteQuery({
+    ...liveQueries.viewers(streamClient, stream.summary?.id ?? ""),
+    enabled,
+  });
 }
 
 /** A stream's polls, newest first. */

@@ -250,17 +250,6 @@ export function mayRestrict(
   );
 }
 
-/**
- * The people of the viewer list's pages, each once: the server orders them by their last heartbeat,
- * so between the reads of two pages someone moves from one to the other.
- */
-export function viewersOf(pages: readonly Pick<live.ListViewersResponse, "viewers">[]) {
-  const people = new Map<string, live.Viewer>();
-  for (const viewer of pages.flatMap((page) => page.viewers))
-    if (viewer.user && !people.has(viewer.user.id)) people.set(viewer.user.id, viewer);
-  return [...people.values()];
-}
-
 /** Who a chat line is from, as text: the channel for the streamer, the person otherwise. */
 export function authorName(message: live.ChatMessage): string {
   return message.author?.channel?.name || message.author?.user?.displayName || "";

@@ -8,9 +8,9 @@ import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { testQueryClient } from "#/testing/query";
 import { ReceivedGifts } from "../../gift-list";
+import { ViewersPane } from "../../viewers";
 import { PollsPane } from "../polls-pane";
 import { RaidSheet } from "../raid-sheet";
-import { ViewersPane } from "../viewers-pane";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 let mockFocused = true;
