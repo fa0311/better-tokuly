@@ -95,6 +95,9 @@ webrtcIPsFromInterfaces: yes
 # Addresses clients can reach when the server sits behind NAT or in a
 # container: set MTX_WEBRTCADDITIONALHOSTS to the public host name or IP.
 webrtcAdditionalHosts: []
+# How long a broadcast may take to send all of its tracks. One that is late is left out for good: a
+# browser whose video encoder starts slowly (2 s is the default) went on air with sound only.
+webrtcTrackGatherTimeout: 10s
 
 moq: no
 

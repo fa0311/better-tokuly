@@ -104,7 +104,8 @@ export function Stage({
   side: ReactNode;
   below: ReactNode;
 }) {
-  const { t, i18n } = useTranslation("live");
+  // With the words of the camera's permission: the stage opens on it (`Picture`).
+  const { t, i18n } = useTranslation(["live", "permissions"]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const zone = useAccountTimeZone();
@@ -620,9 +621,13 @@ function Picture({
   const { t } = useTranslation("live");
   const { t: media } = useTranslation("media");
   const summary = stream?.summary;
-  /** Between the controls at the top and those at the foot; what is taller scrolls. */
-  const middle = (children: ReactNode) => (
-    <div className="absolute inset-x-0 top-40 bottom-56 flex flex-col overflow-y-auto">
+  /**
+   * Between the controls at the top and those at the foot; what is taller scrolls. In the middle of
+   * that room, each `what` stands for itself: it takes the place of the last, which does not grow
+   * into it.
+   */
+  const middle = (what: string, children: ReactNode) => (
+    <div key={what} className="absolute inset-x-0 top-40 bottom-56 flex flex-col overflow-y-auto">
       <div className="m-auto flex w-full max-w-sm flex-col items-center gap-3 px-6 py-2 text-center">
         {children}
       </div>
@@ -630,6 +635,7 @@ function Picture({
   );
   if (ended)
     return middle(
+      "ended",
       <>
         <span className="text-5xl">🎬</span>
         {stream?.studio?.archiveError && (
@@ -657,6 +663,7 @@ function Picture({
         </div>
       );
     return middle(
+      "encoder",
       <>
         {!canPublish() && <p className="text-sm font-bold">{t("publish.unsupported")}</p>}
         <p className="text-sm font-bold">{t("stage.encoderLead")}</p>
@@ -682,6 +689,7 @@ function Picture({
     );
   if (source === "camera" && broadcast.access !== "granted" && broadcast.access !== "checking")
     return middle(
+      broadcast.access,
       <PermissionNote
         kind="camera"
         state={broadcast.access === "missing" ? "unsupported" : broadcast.access}
@@ -694,6 +702,7 @@ function Picture({
     );
   const waiting = source === "camera" || broadcast.asked;
   return middle(
+    waiting ? "waiting" : "screen",
     <>
       {broadcast.problem ? <VideoOff className="size-8" /> : null}
       <p className="text-sm font-bold">
