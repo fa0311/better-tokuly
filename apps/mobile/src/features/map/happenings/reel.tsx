@@ -16,14 +16,17 @@ import { api } from "#/lib/api";
 import { mediaUrl } from "#/lib/config";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { sticker, useTheme } from "#/lib/theme";
-import { useHappenings } from "./store";
+import { useHappenings, useSeen } from "./store";
 
 /** How long one item stays up before the reel moves on. */
 const ITEM_MS = 6_000;
 
 const mapStoryClient = () => api().service(feed.MapStoryService);
 
-/** One friend's reel: each thing they did at a place in turn, with the map moving to where it happened. */
+/**
+ * One friend's reel: each thing they did at a place in turn, with the map moving to where it
+ * happened. It is over at once when they are no longer seen on the map.
+ */
 export function ReelPanel({
   userId,
   now,
@@ -85,6 +88,11 @@ export function ReelPanel({
     return () => useHappenings.setState({ playing: null });
   }, [activityId, user, lat, lng, label]);
 
+  const there = useSeen(userId);
+  useEffect(() => {
+    if (!there) latest.current.onDone();
+  }, [there]);
+
   const runs = !paused && inFront && activityId !== undefined;
   useEffect(() => {
     if (!runs) return;
@@ -95,6 +103,7 @@ export function ReelPanel({
     return () => clearTimeout(timer);
   }, [runs, last, current]);
 
+  if (!there) return null;
   if (isPending) return <ActivityIndicator className="h-32" color={colors.brand} />;
   if (!activity)
     return <Text className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</Text>;
@@ -180,7 +189,8 @@ export function ReelPanel({
 export function PlayingPin() {
   const { colors } = useTheme();
   const playing = useHappenings((state) => state.playing);
-  if (!playing) return null;
+  const there = useSeen(playing?.user.id);
+  if (!playing || !there) return null;
   const { user, lat, lng, label } = playing;
   return (
     <Marker id="playing" lngLat={[lng, lat]} anchor="bottom">

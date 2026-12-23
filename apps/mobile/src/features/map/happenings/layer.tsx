@@ -1,4 +1,10 @@
-import { GeoJSONSource, Images, Layer } from "@maplibre/maplibre-react-native";
+import {
+  type FilterSpecification,
+  GeoJSONSource,
+  Images,
+  Layer,
+  type SymbolLayerSpecification,
+} from "@maplibre/maplibre-react-native";
 import { arrivals, type Drawn, layOut, nextLayer } from "@tokuly/core/happenings";
 import type { FeatureCollection } from "geojson";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -15,6 +21,7 @@ import {
   along,
   gatheredLines,
   hostsOf,
+  type Line,
   type MapView,
   type Placed,
   placed,
@@ -38,6 +45,17 @@ const DECODED_MS = [200, 800, 2_500];
 /** So long a replaced picture stays with the map. */
 const REPLACED_MS = 6_000;
 const NO_SOS: ReadonlySet<string> = new Set();
+
+/** Layers that draw nothing: what goes under and over what, whichever of it came first. */
+const ABOVE_LINES = "happening-above-lines";
+const ABOVE_RINGS = "happening-above-rings";
+const NOTHING: FilterSpecification = ["==", ["get", "key"], ""];
+const ICON: SymbolLayerSpecification["layout"] = {
+  "icon-image": ["get", "image"],
+  "icon-offset": ["get", "offset"],
+  "icon-allow-overlap": true,
+  "icon-ignore-placement": true,
+};
 
 /** Whether the map is what the person looks at: nothing on it moves or asks otherwise. */
 function useWatched(): boolean {
@@ -87,7 +105,7 @@ interface Ground {
 /** What the layer draws in this view of the map, and where. */
 function useDrawn({ pins, crowds, own, view, size, pinHeight }: Ground): {
   things: Placed[];
-  lines: Spot[][];
+  lines: Line[];
 } {
   const viewerId = useMe()?.user?.id ?? "";
   const { layer, calm, popping } = useHappenings();
@@ -119,6 +137,11 @@ function useDrawn({ pins, crowds, own, view, size, pinHeight }: Ground): {
  * camera moves; JavaScript speaks to it only when something changes. What has
  * just happened bursts out as a view of its own for a moment (`Pop`).
  *
+ * **Each thing is a layer of the engine's own.** New data reaches the screen
+ * only when the engine has laid its tiles out again, half a second or more
+ * later; a layer that is taken out is not in its next frame. So what a person
+ * did leaves the map in the same commit as their pin, which is a view.
+ *
  * The layout is worked out in here, not in the screen: what happens draws the
  * layer again and leaves the pins, views each, alone.
  */
@@ -142,7 +165,7 @@ function Engine({
   onOpen,
 }: {
   things: readonly Placed[];
-  lines: readonly Spot[][];
+  lines: readonly Line[];
   onOpen(entry: Drawn): void;
 }) {
   const { colors } = useTheme();
@@ -153,58 +176,55 @@ function Engine({
   const laid = useLaidOut();
   const spriteOf = useSpriteOf();
   const swing = useSwing(lively && things.length > 0);
+  const layers = useLayers(things);
 
   // A bubble stays under the card that pops: the engine shows it a moment after it is told to.
   const bubbles = featuresOf(things, laid, ({ entry }) => spriteOf(lookOf(entry))?.name);
   const rings = ringsOf(things, laid, (ring) => spriteOf(ringLook(ring))?.name);
-  const beats = rings.features.filter((ring) => ring.properties?.kind === "live");
-  const faceLift = beats[0]?.properties?.offset?.[1] ?? 0;
+  const beating = rings.features.filter((ring) => ring.properties?.kind === "live");
+  const faceLift = beating[0]?.properties?.offset?.[1] ?? 0;
+  const keysOf = (features: typeof beating) =>
+    features.map((ring) => String(ring.properties?.key)).sort();
+  const [beats, ringed] = [keysOf(beating), keysOf(rings.features)];
 
   return (
     <>
       {pictures.map(({ name, uri, scale }) => (
         <Images key={name} images={{ [name]: { source: { uri, scale } } }} />
       ))}
-      <GeoJSONSource id="happening-lines" data={linesOf(lines)}>
-        <Layer
-          id="happening-lines-ink"
-          type="line"
-          layout={{ "line-cap": "round", "line-join": "round" }}
-          paint={{ "line-color": colors.ink, "line-width": 8 }}
-        />
-        <Layer
-          id="happening-lines-fill"
-          type="line"
-          layout={{ "line-cap": "round", "line-join": "round" }}
-          paint={{ "line-color": colors.mint, "line-width": 4 }}
-        />
-      </GeoJSONSource>
-      <Voices lines={lines} running={lively} />
+      {lines.map((line) => (
+        <Rope key={line.id} line={line} running={lively} />
+      ))}
       <GeoJSONSource id="happening-rings" data={rings}>
-        <Layer
-          id="happening-beat"
-          type="circle"
-          filter={["==", ["get", "kind"], "live"]}
-          paint={{
-            "circle-color": colors.danger,
-            "circle-translate": [0, faceLift],
-            "circle-radius": swing ? 52 : 28,
-            "circle-opacity": !lively || swing ? 0 : 0.5,
-            // Out slowly, back at once and unseen.
-            "circle-radius-transition": { duration: swing ? SWING_MS : 0, delay: 0 },
-            "circle-opacity-transition": { duration: swing ? SWING_MS : 0, delay: 0 },
-          }}
-        />
-        <Layer
-          id="happening-ring"
-          type="symbol"
-          layout={{
-            "icon-image": ["get", "image"],
-            "icon-offset": ["get", "offset"],
-            "icon-allow-overlap": true,
-            "icon-ignore-placement": true,
-          }}
-        />
+        <Layer id={ABOVE_LINES} type="circle" filter={NOTHING} />
+        {beats.map((key) => (
+          <Layer
+            key={`beat ${key}`}
+            id={`happening-beat ${key}`}
+            beforeId={ABOVE_RINGS}
+            type="circle"
+            filter={["==", ["get", "key"], key]}
+            paint={{
+              "circle-color": colors.danger,
+              "circle-translate": [0, faceLift],
+              "circle-radius": swing ? 52 : 28,
+              "circle-opacity": !lively || swing ? 0 : 0.5,
+              // Out slowly, back at once and unseen.
+              "circle-radius-transition": { duration: swing ? SWING_MS : 0, delay: 0 },
+              "circle-opacity-transition": { duration: swing ? SWING_MS : 0, delay: 0 },
+            }}
+          />
+        ))}
+        {ringed.map((key) => (
+          <Layer
+            key={`ring ${key}`}
+            id={`happening-ring ${key}`}
+            beforeId={ABOVE_RINGS}
+            type="symbol"
+            filter={["==", ["get", "key"], key]}
+            layout={ICON}
+          />
+        ))}
       </GeoJSONSource>
       <GeoJSONSource
         id="happenings"
@@ -216,21 +236,21 @@ function Engine({
           if (hit) onOpen(hit.entry);
         }}
       >
-        <Layer
-          id="happening-bubbles"
-          type="symbol"
-          layout={{
-            "icon-image": ["get", "image"],
-            "icon-offset": ["get", "offset"],
-            "icon-allow-overlap": true,
-            "icon-ignore-placement": true,
-            "symbol-sort-key": ["get", "order"],
-          }}
-          paint={{
-            "icon-translate": [0, lively ? (swing ? -2.5 : 1.5) : 0],
-            "icon-translate-transition": { duration: SWING_MS, delay: 0 },
-          }}
-        />
+        <Layer id={ABOVE_RINGS} type="circle" filter={NOTHING} />
+        {layers.map(({ id, key }) => (
+          <Layer
+            key={id}
+            id={`happening ${id}`}
+            type="symbol"
+            filter={["==", ["get", "key"], key]}
+            layout={ICON}
+            paint={{
+              "icon-translate": [0, lively ? (swing ? -2.5 : 1.5) : 0],
+              // Calm: at rest at once, not at the end of the swing.
+              "icon-translate-transition": { duration: lively ? SWING_MS : 0, delay: 0 },
+            }}
+          />
+        ))}
       </GeoJSONSource>
     </>
   );
@@ -303,12 +323,11 @@ function featuresOf(
   imageOf: (thing: Placed) => string | undefined,
 ): FeatureCollection {
   return collection(
-    things.flatMap((thing, index) => {
+    things.flatMap((thing) => {
       const image = imageOf(thing);
       if (!image) return [];
       const { entry, spot, offset } = thing;
-      // The most urgent comes first and is drawn last, over the others.
-      const properties = { key: entry.key, image, offset, laid, order: -index };
+      const properties = { key: entry.key, image, offset, laid };
       return [{ type: "Feature" as const, id: entry.key, properties, geometry: at(spot) }];
     }),
   );
@@ -323,61 +342,97 @@ function ringsOf(
     things.flatMap(({ entry: { ring, key }, spot, face }) => {
       const image = ring && imageOf(ring);
       if (!image || !face) return [];
-      const properties = { kind: ring, image, offset: face, laid };
+      const properties = { key, kind: ring, image, offset: face, laid };
       return [{ type: "Feature" as const, id: key, properties, geometry: at(spot) }];
     }),
   );
 }
 
-function linesOf(lines: readonly Spot[][]): FeatureCollection {
-  return collection(
-    lines.map((line) => ({
-      type: "Feature" as const,
-      properties: {},
-      geometry: {
-        type: "LineString" as const,
-        coordinates: line.map(({ lng, lat }) => [lng, lat]),
-      },
-    })),
+/** The line to one person, and the voices that run along it while the two talk. */
+function Rope({ line: { id, spots }, running }: { line: Line; running: boolean }) {
+  const { colors } = useTheme();
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), VOICES_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [running]);
+  const rope = {
+    type: "Feature" as const,
+    properties: {},
+    geometry: { type: "LineString" as const, coordinates: spots.map(({ lng, lat }) => [lng, lat]) },
+  };
+  const voices = !running
+    ? []
+    : [0, 1, 2, 3].map((index) => {
+        const way = (now / 2_200 + index / 4) % 1;
+        return {
+          type: "Feature" as const,
+          properties: { mine: index % 2 },
+          geometry: at(along(spots, index % 2 ? way : 1 - way)),
+        };
+      });
+  const round = { "line-cap": "round", "line-join": "round" } as const;
+  return (
+    <>
+      <GeoJSONSource id={`happening-line ${id}`} data={collection([rope])}>
+        <Layer
+          id={`happening-line-ink ${id}`}
+          beforeId={ABOVE_LINES}
+          type="line"
+          layout={round}
+          paint={{ "line-color": colors.ink, "line-width": 8 }}
+        />
+        <Layer
+          id={`happening-line-fill ${id}`}
+          beforeId={ABOVE_LINES}
+          type="line"
+          layout={round}
+          paint={{ "line-color": colors.mint, "line-width": 4 }}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource id={`happening-voices ${id}`} data={collection(voices)}>
+        <Layer
+          id={`happening-voices-dots ${id}`}
+          beforeId={ABOVE_LINES}
+          type="circle"
+          paint={{
+            "circle-radius": 5,
+            "circle-color": ["case", ["==", ["get", "mine"], 1], colors.sun, colors.surface],
+            "circle-stroke-color": colors.ink,
+            "circle-stroke-width": 2,
+          }}
+        />
+      </GeoJSONSource>
+    </>
   );
 }
 
-/** Voices run along the lines between those who talk. */
-function Voices({ lines, running }: { lines: readonly Spot[][]; running: boolean }) {
-  const { colors } = useTheme();
-  const moving = running && lines.length > 0;
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    if (!moving) return;
-    const timer = setInterval(() => setNow(Date.now()), VOICES_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [moving]);
-  const dots = !moving
-    ? []
-    : lines.flatMap((line) =>
-        [0, 1, 2, 3].map((index) => {
-          const way = (now / 2_200 + index / 4) % 1;
-          return {
-            type: "Feature" as const,
-            properties: { mine: index % 2 },
-            geometry: at(along(line, index % 2 ? way : 1 - way)),
-          };
-        }),
-      );
-  return (
-    <GeoJSONSource id="happening-voices" data={collection(dots)}>
-      <Layer
-        id="happening-voices-dots"
-        type="circle"
-        paint={{
-          "circle-radius": 5,
-          "circle-color": ["case", ["==", ["get", "mine"], 1], colors.sun, colors.surface],
-          "circle-stroke-color": colors.ink,
-          "circle-stroke-width": 2,
-        }}
-      />
-    </GeoJSONSource>
+/**
+ * A layer for each thing drawn. It is another one when what it showed has left
+ * the map while its pin or place stays (one of a crowd hid): the picture of it
+ * goes at once too, instead of when the engine has laid out what took its
+ * place. In one order for good: a layer that moved among the others would be
+ * taken out and put back.
+ */
+function useLayers(things: readonly Placed[]): { id: string; key: string }[] {
+  const shown = useHappenings((state) => state.layer.shown);
+  const [known, setKnown] = useState<Readonly<Record<string, { top: string; turn: number }>>>({});
+  const there = new Set(shown.map(({ id }) => id));
+  const next = Object.fromEntries(
+    things.map(({ entry: { key, top } }) => {
+      const before = known[key];
+      const turn = before ? before.turn + (there.has(before.top) ? 0 : 1) : 0;
+      return [key, { top: top.id, turn }];
+    }),
   );
+  const same =
+    Object.keys(next).length === Object.keys(known).length &&
+    Object.entries(next).every(([key, { top }]) => known[key]?.top === top);
+  if (!same) setKnown(next);
+  return Object.entries(same ? known : next)
+    .map(([key, { turn }]) => ({ id: `${key} ${turn}`, key }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
 /**
@@ -404,19 +459,42 @@ function useKeptPictures(): readonly Sprite[] {
 }
 
 /**
- * Counts up after pictures came, and the features carry the count. The library
- * puts an empty picture in the style until it has decoded the real one, and
- * the engine does not lay out again when that takes its place: what was laid
- * out in between would stay empty. It tells nobody when it is done.
+ * Counts up after new pictures came, and the features carry the count. The
+ * library puts an empty picture in the style until it has decoded the real
+ * one, and the engine does not lay out again when that takes its place: what
+ * was laid out in between would stay empty. It tells nobody when it is done.
+ * Each wait runs to its end, however many pictures follow: a busy phone would
+ * otherwise wait for the last of them before it shows the first.
  */
 function useLaidOut(): number {
-  const sprites = useSprites();
   const [laid, setLaid] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new pictures are what starts it.
   useEffect(() => {
-    const timers = DECODED_MS.map((ms) => setTimeout(() => setLaid((count) => count + 1), ms));
-    return () => timers.forEach(clearTimeout);
-  }, [sprites]);
+    const waits = DECODED_MS.map((ms) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let more = false;
+      const wait = () => {
+        if (timer) {
+          more = true;
+          return;
+        }
+        timer = setTimeout(() => {
+          timer = undefined;
+          setLaid((count) => count + 1);
+          if (more) wait();
+          more = false;
+        }, ms);
+      };
+      return { wait, stop: () => clearTimeout(timer) };
+    });
+    const off = useSprites.subscribe((next, before) => {
+      if (Object.entries(next).every(([look, { name }]) => before[look]?.name === name)) return;
+      for (const { wait } of waits) wait();
+    });
+    return () => {
+      off();
+      for (const { stop } of waits) stop();
+    };
+  }, []);
   return laid;
 }
 

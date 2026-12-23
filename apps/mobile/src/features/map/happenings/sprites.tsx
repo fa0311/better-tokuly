@@ -22,6 +22,7 @@ import { mediaUrl } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { type Colors, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import type { Placed } from "./geometry";
+import { useHappenings } from "./store";
 
 /** Room around a shape for its outline, shadow, tail and chips. */
 const EDGE = 16;
@@ -86,15 +87,23 @@ const ringSubject = (ring: Ring): Subject => ({
 /** What the layer draws now: whose pictures it needs, and which of it bursts out. */
 export const useDrawnNow = create<{ things: readonly Placed[] }>(() => ({ things: [] }));
 
-/** The pictures there are, by look (in the theme they were drawn in). */
-export const useSprites = create<Readonly<Record<string, Sprite & { done: boolean }>>>(() => ({}));
+interface Taken {
+  done: boolean;
+  /** The things it was drawn for: it is kept while one of them is on the map. */
+  things: readonly string[];
+}
+
+/** The pictures there are, by look (in the theme they were drawn in), the oldest first. */
+export const useSprites = create<Readonly<Record<string, Sprite & Taken>>>(() => ({}));
+/** So many that nothing shows now are kept for when it does again: a pin that leaves a crowd, a count that goes back. */
+const SPARE = 40;
 
 /** Pictures finished together reach the map together: each time, it lays its symbols out again. */
 const TOGETHER_MS = 120;
-let finished: Record<string, Sprite & { done: boolean }> = {};
+let finished: Record<string, Sprite & Taken> = {};
 let handing: ReturnType<typeof setTimeout> | undefined;
 
-function handIn(look: string, sprite: Sprite & { done: boolean }): void {
+function handIn(look: string, sprite: Sprite & Taken): void {
   finished[look] = sprite;
   handing ??= setTimeout(() => {
     handing = undefined;
@@ -109,6 +118,41 @@ function forgetSprites(): void {
   handing = undefined;
   finished = {};
   useSprites.setState({}, true);
+}
+
+/** Which of the pictures stay: all that is drawn now, and the newest of what is only still on the map. */
+export function keptSprites<T extends Pick<Taken, "things">>(
+  sprites: Readonly<Record<string, T>>,
+  drawn: ReadonlySet<string>,
+  shown: ReadonlySet<string>,
+): Record<string, T> {
+  const all = Object.entries(sprites);
+  const spare = all.filter(
+    ([look, { things }]) => !drawn.has(look) && things.some((id) => shown.has(id)),
+  );
+  const kept = new Set([...drawn, ...spare.slice(-SPARE).map(([look]) => look)]);
+  return Object.fromEntries(all.filter(([look]) => kept.has(look)));
+}
+
+/**
+ * Pictures are taken one after the other: each is drawn and packed by the
+ * thread that also moves the map, and several in one frame would hold it up.
+ */
+let turn: Promise<void> = Promise.resolve();
+/** One that never comes (its drawing is gone) does not hold up the others for longer. */
+const TURN_AT_MOST_MS = 500;
+
+function inTurn(take: (done: () => void) => void): void {
+  turn = turn.then(
+    () =>
+      new Promise((resolve) => {
+        const late = setTimeout(resolve, TURN_AT_MOST_MS);
+        take(() => {
+          clearTimeout(late);
+          resolve();
+        });
+      }),
+  );
 }
 
 /** The look's picture in the current theme, once it is drawn. */
@@ -126,8 +170,8 @@ function usePaint(): string {
 /**
  * Draws the layer's stickers as pictures for the map engine. They are
  * drawings of `react-native-svg` that nobody sees, each there until its
- * picture is taken. What is no longer wanted is forgotten, so nothing of a
- * person outlives their part of the layer.
+ * picture is taken. It is kept while its thing is on the map, and forgotten
+ * with it: nothing of a person outlives their part of the layer.
  */
 export function SpriteStudio() {
   const things = useDrawnNow((state) => state.things);
@@ -139,12 +183,12 @@ export function SpriteStudio() {
     ...things.map(({ entry }) => [paint + lookOf(entry), subjectOf(entry)] as const),
   ]);
   const looks = [...subjects.keys()].join("\n");
+  const shown = useHappenings((state) => state.layer.shown);
   useEffect(() => {
-    const kept = new Set(looks.split("\n"));
-    const all = Object.entries(useSprites.getState());
-    const rest = all.filter(([look]) => kept.has(look));
-    if (rest.length < all.length) useSprites.setState(Object.fromEntries(rest), true);
-  }, [looks]);
+    const ids = new Set(shown.map(({ id }) => id));
+    const kept = keptSprites(sprites, new Set(looks.split("\n")), ids);
+    if (Object.keys(kept).length < Object.keys(sprites).length) useSprites.setState(kept, true);
+  }, [looks, shown, sprites]);
   useEffect(() => forgetSprites, []);
 
   // What has no picture at all goes first: one that waits for a photo that never comes holds up nobody.
@@ -166,7 +210,15 @@ export function SpriteStudio() {
           subject={subject}
           colors={colors}
           onPicture={(uri, version, done) =>
-            handIn(look, { name: `${look}#${version}`, uri, scale: DENSITY, done })
+            handIn(look, {
+              name: `${look}#${version}`,
+              uri,
+              scale: DENSITY,
+              done,
+              things: things
+                .filter(({ entry }) => paint + lookOf(entry) === look)
+                .map(({ entry }) => entry.top.id),
+            })
           }
         />
       ))}
@@ -176,7 +228,10 @@ export function SpriteStudio() {
 
 type Exported = { toDataURL(callback: (base64: string) => void, options?: object): void };
 
-/** One sticker, taken as a picture at once and again when each picture in it has come. */
+/** Photos that come within this time are in the first picture already: most are on the device. */
+const PATIENCE_MS = 300;
+
+/** One sticker, taken as a picture once, and again when a photo in it came late. */
 function Drawing({
   subject: { size, pictures, draw },
   colors,
@@ -194,21 +249,28 @@ function Drawing({
   });
   useEffect(() => {
     let gone = false;
-    // A picture that has come is in the drawing with the next frame.
-    const frame = requestAnimationFrame(() => {
-      const side = Math.round(size * (Platform.OS === "ios" ? 1 : DENSITY));
-      (svg.current as unknown as Exported | null)?.toDataURL(
-        (base64) => {
-          if (gone) return;
-          const bytes = base64.replace(/\s/g, "");
-          latest.current(`data:image/png;base64,${bytes}`, loaded, loaded >= pictures);
-        },
-        { width: side, height: side },
-      );
-    });
+    const take = (done: () => void) => {
+      if (gone) return done();
+      // A photo that has come is in the drawing with the next frame.
+      requestAnimationFrame(() => {
+        const drawing = svg.current as unknown as Exported | null;
+        if (gone || !drawing) return done();
+        const side = Math.round(size * (Platform.OS === "ios" ? 1 : DENSITY));
+        drawing.toDataURL(
+          (base64) => {
+            done();
+            if (gone) return;
+            const bytes = base64.replace(/\s/g, "");
+            latest.current(`data:image/png;base64,${bytes}`, loaded, loaded >= pictures);
+          },
+          { width: side, height: side },
+        );
+      });
+    };
+    const wait = setTimeout(() => inTurn(take), loaded < pictures ? PATIENCE_MS : 0);
     return () => {
       gone = true;
-      cancelAnimationFrame(frame);
+      clearTimeout(wait);
     };
   }, [loaded, pictures, size]);
   return (

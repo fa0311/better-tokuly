@@ -43,6 +43,14 @@ export const useHappenings = create<HappeningsStore>((set) => ({
   },
 }));
 
+/** Whether the viewer sees this person precisely now (themselves always): only then anything of theirs is on the map. */
+export function useSeen(userId: string | undefined): boolean {
+  return useHappenings(
+    ({ layer }) =>
+      userId !== undefined && (userId === layer.viewerId || layer.people[userId] !== undefined),
+  );
+}
+
 /** It has had its moment and settles. */
 export function popped(id: string): void {
   useHappenings.setState(({ popping }) => ({ popping: popping.filter((other) => other !== id) }));

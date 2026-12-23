@@ -75,7 +75,8 @@ it("joins the viewer with those in their room only, from pin to pin", () => {
     "me",
   );
   expect(lines).toHaveLength(1);
-  const line = lines[0] ?? [];
+  expect(lines[0]?.id).toBe("aoi");
+  const line = lines[0]?.spots ?? [];
   expect(along(line, 0)).toEqual({ lng: 139, lat: 35 });
   expect(along(line, 1).lng).toBeCloseTo(140);
   expect(along(line, 0.5).lat).toBeGreaterThan(35);

@@ -144,18 +144,24 @@ export function placed(
   });
 }
 
+/** A line of the layer: whom it goes to, and its way. */
+export interface Line {
+  id: string;
+  spots: Spot[];
+}
+
 /** One line between the viewer and somebody in a call or a room with them, bent like a thrown rope. */
 export function gatheredLines(
   shown: readonly Happening[],
   hosts: readonly Host[],
   viewerId: string,
-): Spot[][] {
+): Line[] {
   const hostOf = (id: string) => hosts.find((host) => host.memberIds.includes(id));
   const mine = hostOf(viewerId);
   if (!mine) return [];
   return [...gatheredRooms(shown).values()].flat().flatMap((id) => {
     const theirs = hostOf(id);
-    return theirs && theirs !== mine ? [bent(mine.spot, theirs.spot)] : [];
+    return theirs && theirs !== mine ? [{ id, spots: bent(mine.spot, theirs.spot) }] : [];
   });
 }
 
