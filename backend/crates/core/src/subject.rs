@@ -13,6 +13,7 @@ use std::{
 
 use async_trait::async_trait;
 use buffa::Enumeration as _;
+use futures::{StreamExt as _, TryStreamExt as _};
 use parking_lot::RwLock;
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
@@ -70,6 +71,13 @@ pub struct ShownNow {
     /// Fields of the subject's `extra` in search.
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
+
+/// What links show their reader: by the reference in the link (an ID, a short
+/// ID, a handle), the thing and what is going on with it.
+pub type Cards = HashMap<String, (SubjectInfo, SubjectState)>;
+
+/// How many subjects a domain without an answer for many is asked for at once.
+const CARDS_AT_ONCE: usize = 8;
 
 #[async_trait]
 pub trait SubjectResolver: Send + Sync + 'static {
@@ -150,6 +158,29 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// [`SubjectState::Removed`]: how it goes on is not theirs to know.
     async fn state(&self, _id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {
         Ok(SubjectState::Timeless)
+    }
+
+    /// What links to `ids` show `viewer`: the card, or its title in a line of
+    /// text ([`crate::link_names`]). A subject that is not there for them, or
+    /// is [`SubjectState::Removed`], has no entry. The same answers as
+    /// [`Self::resolve`] and [`Self::state`], which it asks one by one; a
+    /// domain whose things are linked often answers for all at once, since a
+    /// page of notifications or search results asks for as many as it has
+    /// links. What a card must not say though the subject is there (the words
+    /// behind a content warning) is left out here.
+    async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
+        let asked = futures::stream::iter(ids.to_vec()).map(|id| async move {
+            let info = match self.resolve(&id, viewer).await {
+                Ok(Some(info)) => info,
+                Ok(None) => return Ok(None),
+                Err(error) if error.is_absent() => return Ok(None),
+                Err(error) => return Err(error),
+            };
+            let state = self.state(info.id, viewer).await?;
+            Ok((state != SubjectState::Removed).then_some((id, (info, state))))
+        });
+        let found: Vec<Option<_>> = asked.buffer_unordered(CARDS_AT_ONCE).try_collect().await?;
+        Ok(found.into_iter().flatten().collect())
     }
 
     /// A denormalized counter on the subject changed, e.g. `"comment_count"`
@@ -275,6 +306,11 @@ impl Subjects {
     /// [`SubjectResolver::state`]).
     pub async fn state(&self, subject_type: SubjectType, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
         self.resolver(subject_type)?.state(id, viewer).await
+    }
+
+    /// What links to `ids` show `viewer` (see [`SubjectResolver::cards`]).
+    pub async fn cards(&self, subject_type: SubjectType, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
+        self.resolver(subject_type)?.cards(ids, viewer).await
     }
 
     pub async fn counter_changed(

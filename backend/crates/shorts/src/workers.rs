@@ -34,6 +34,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, JobOptions, Kind, Schedule, ServeOptions, Tick},
     outbound,
     prelude::*,
+    text::excerpt,
 };
 use tokuly_media::events::AssetEvent;
 use tokuly_proto::common::SubjectType;
@@ -807,7 +808,7 @@ fn published_notification(
     channel: &ChannelRow,
     push: bool,
 ) -> outbound::NotificationRequest {
-    let caption = crate::text::excerpt(&short.caption, 60);
+    let caption = excerpt(&short.caption, 60);
     let body = if caption.is_empty() {
         outbound::Localized::new("新しいショートを投稿したよ！", "posted a new short")
     } else {

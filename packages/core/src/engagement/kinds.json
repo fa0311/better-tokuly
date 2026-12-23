@@ -1,0 +1,137 @@
+[
+  {
+    "key": "user",
+    "emoji": "🧑",
+    "types": ["SUBJECT_TYPE_USER", "SUBJECT_TYPE_REMOTE_ACCOUNT"]
+  },
+  {
+    "key": "channel",
+    "emoji": "📺",
+    "types": ["SUBJECT_TYPE_CHANNEL"]
+  },
+  {
+    "key": "note",
+    "emoji": "📝",
+    "types": ["SUBJECT_TYPE_NOTE"]
+  },
+  {
+    "key": "story",
+    "emoji": "📸",
+    "types": ["SUBJECT_TYPE_STORY"]
+  },
+  {
+    "key": "video",
+    "emoji": "🎬",
+    "types": ["SUBJECT_TYPE_VIDEO"]
+  },
+  {
+    "key": "short",
+    "emoji": "⚡",
+    "types": ["SUBJECT_TYPE_SHORT"]
+  },
+  {
+    "key": "live",
+    "emoji": "🔴",
+    "types": ["SUBJECT_TYPE_LIVE_STREAM"]
+  },
+  {
+    "key": "clip",
+    "emoji": "✂️",
+    "types": ["SUBJECT_TYPE_CLIP"]
+  },
+  {
+    "key": "playlist",
+    "emoji": "🎶",
+    "types": ["SUBJECT_TYPE_PLAYLIST"]
+  },
+  {
+    "key": "comment",
+    "emoji": "💬",
+    "types": ["SUBJECT_TYPE_COMMENT"]
+  },
+  {
+    "key": "stampPack",
+    "emoji": "🧸",
+    "types": ["SUBJECT_TYPE_STAMP_PACK"]
+  },
+  {
+    "key": "stamp",
+    "emoji": "🧸",
+    "types": ["SUBJECT_TYPE_STAMP"]
+  },
+  {
+    "key": "place",
+    "emoji": "📍",
+    "types": ["SUBJECT_TYPE_PLACE"]
+  },
+  {
+    "key": "news",
+    "emoji": "📰",
+    "types": ["SUBJECT_TYPE_NEWS_ARTICLE"]
+  },
+  {
+    "key": "emoji",
+    "emoji": "😀",
+    "types": ["SUBJECT_TYPE_CUSTOM_EMOJI"]
+  },
+  {
+    "key": "question",
+    "emoji": "❓",
+    "types": ["SUBJECT_TYPE_QUESTION"]
+  },
+  {
+    "key": "plan",
+    "emoji": "🗓️",
+    "types": ["SUBJECT_TYPE_PLAN"]
+  },
+  {
+    "key": "space",
+    "emoji": "🎙️",
+    "types": ["SUBJECT_TYPE_SPACE"]
+  },
+  {
+    "key": "community",
+    "emoji": "🏘️",
+    "types": ["SUBJECT_TYPE_COMMUNITY"]
+  },
+  {
+    "key": "thread",
+    "emoji": "🧵",
+    "types": ["SUBJECT_TYPE_COMMUNITY_THREAD", "SUBJECT_TYPE_COMMUNITY_REPLY"]
+  },
+  {
+    "key": "event",
+    "emoji": "🎉",
+    "types": ["SUBJECT_TYPE_COMMUNITY_EVENT"]
+  },
+  {
+    "key": "studyRoom",
+    "emoji": "📚",
+    "types": ["SUBJECT_TYPE_STUDY_ROOM"]
+  },
+  {
+    "key": "moment",
+    "emoji": "⏱️",
+    "types": ["SUBJECT_TYPE_MOMENT"]
+  },
+  {
+    "key": "vlog",
+    "emoji": "🎞️",
+    "types": ["SUBJECT_TYPE_VLOG"]
+  },
+  {
+    "key": "watchParty",
+    "emoji": "🍿",
+    "types": ["SUBJECT_TYPE_WATCH_PARTY"]
+  },
+  {
+    "key": "groupInvite",
+    "emoji": "💌",
+    "types": ["SUBJECT_TYPE_GROUP_INVITE"]
+  },
+  {
+    "key": "other",
+    "emoji": "✨",
+    "types": []
+  }
+]

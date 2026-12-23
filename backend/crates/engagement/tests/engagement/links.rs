@@ -240,3 +240,94 @@ async fn the_number_of_links_and_calls_is_bounded() {
     }
     assert_eq!(ctx.reason("EngagementService", "ResolveLinks", Some(&bob), &one).await, "RATE_LIMITED");
 }
+
+#[tokio::test]
+async fn a_line_of_text_says_what_the_card_shows() {
+    let ctx = start().await;
+    let (owner, friend, stranger, banned) = (
+        ctx.app.user("Owner").await,
+        ctx.app.user("Friend").await,
+        ctx.app.user("Stranger").await,
+        ctx.app.user("Banned").await,
+    );
+    let (secret, gone, theirs) =
+        (ctx.note(&owner, "ともだちだけのひみつ"), ctx.note(&owner, "けしたノート"), ctx.note(&banned, "のこり"));
+    ctx.notes.update(secret.id, |note| note.audience = Audience::Only(vec![friend.id, stranger.id]));
+    ctx.notes.remove(gone.id);
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+        .bind(banned.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.block(&stranger, &owner).await;
+
+    let core = &ctx.app.core;
+    let line = async |viewer: Option<&TestUser>, path: &str, locale: &str| {
+        let text = format!("みて {}", ctx.url(path));
+        let viewer = viewer.map(|user| user.id);
+        core.link_names.read(core.cfg.public_url(), viewer, [text.as_str()]).await.in_line(&text, locale)
+    };
+    let path = format!("/notes/{}", secret.id);
+    assert_eq!(line(Some(&friend), &path, "ja").await, "みて 📝 ノート: ともだちだけのひみつ");
+    assert_eq!(line(Some(&friend), &path, "en").await, "みて 📝 Note: ともだちだけのひみつ");
+    let unavailable = "みて 🫥 ここからは見られないよ";
+    assert_eq!(line(Some(&stranger), &path, "ja").await, unavailable, "across a block");
+    assert_eq!(line(None, &path, "ja").await, unavailable, "outside the audience");
+    for (path, why) in [
+        (format!("/notes/{}", gone.id), "deleted"),
+        (format!("/notes/{}", uuid::Uuid::now_v7()), "never there"),
+        (format!("/notes/{}", theirs.id), "of a banned account"),
+        (format!("/u/{}", banned.handle), "a banned account"),
+    ] {
+        assert_eq!(line(Some(&friend), &path, "ja").await, unavailable, "{why}");
+    }
+    assert_eq!(line(Some(&friend), "/settings", "ja").await, format!("みて {}", ctx.url("/settings")), "no thing");
+}
+
+#[tokio::test]
+async fn people_are_named_by_id_or_handle_in_one_question() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("Alice").await, ctx.app.user("Bob").await);
+    let user = SubjectType::SUBJECT_TYPE_USER;
+    let (alice_id, shouted) = (alice.id.to_string(), bob.handle.to_uppercase());
+    let titles = ctx.app.card_titles(user, &[&alice_id, &alice.handle, &shouted, "nobody-here"], None).await;
+    assert_eq!(titles.len(), 3);
+    assert_eq!(titles[&alice_id], titles[&alice.handle]);
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(bob.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.app.card_titles(user, &[&alice_id, &shouted], None).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_title_that_is_a_link_says_what_it_leads_to() {
+    let ctx = start().await;
+    let (owner, bob) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await);
+    let video = ctx.video(&owner, "夏の思い出");
+    let note = ctx.note(&owner, &ctx.url(&format!("/watch/{}", video.short_id)));
+    let url = ctx.url(&format!("/notes/{}", note.id));
+
+    let title = async |viewer: &TestUser| ctx.resolve_one(Some(viewer), &url).await.subject.title.clone();
+    assert_eq!(title(&bob).await, "🎬 動画: 夏の思い出");
+    let save = AddBookmarkRequest { subject: note.subject_ref().into(), ..Default::default() };
+    let _: AddBookmarkResponse = ctx.call("BookmarkService", "AddBookmark", Some(&bob), &save).await.unwrap();
+    let saved = async || {
+        let list: ListBookmarksResponse =
+            ctx.call("BookmarkService", "ListBookmarks", Some(&bob), &ListBookmarksRequest::default()).await.unwrap();
+        list.bookmarks[0].subject.title.clone()
+    };
+    assert_eq!(saved().await, "🎬 動画: 夏の思い出");
+
+    // The note stays in sight; the video it shares does not.
+    ctx.videos.update(video.id, |video| video.audience = Audience::Nobody);
+    assert_eq!(title(&bob).await, "🫥 ここからは見られないよ");
+    assert_eq!(saved().await, "🫥 ここからは見られないよ");
+    assert_eq!(title(&owner).await, "🎬 動画: 夏の思い出");
+
+    // Two notes that link to each other end at the second.
+    let other = ctx.note(&owner, &url);
+    ctx.notes.update(note.id, |note| note.title = ctx.url(&format!("/notes/{}", other.id)));
+    assert_eq!(title(&bob).await, "📝 ノート: 🔗 リンク");
+}

@@ -780,3 +780,22 @@ async fn under_sixteen_the_public_log_is_for_friends() {
         assert_eq!(listed(Some(&author)).await, vec![public.to_string()]);
     }
 }
+
+#[tokio::test]
+async fn a_link_in_an_entry_reads_as_what_it_names_to_the_reader() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let core = &ctx.app.core;
+    core.link_names.register(std::sync::Arc::new(tokuly_testkit::OneNote { reader: alice.id }));
+    let link = core.web_url("/notes/1");
+    for user in [&alice, &bob] {
+        let entry = note(user).data(serde_json::json!({ "text": format!("みて {link}"), "link": link }));
+        ctx.deliver(&entry, Utc::now()).await;
+    }
+    for (user, named) in [(&alice, "みて 📝 ノート: はじめてのノート"), (&bob, "みて 🫥 ここからは見られないよ")]
+    {
+        let data: serde_json::Value = serde_json::from_str(&ctx.my_log(user).await[0].data_json).unwrap();
+        assert_eq!(data["text"], named);
+        assert_eq!(data["link"], link, "only lines of text are written for the reader");
+    }
+}

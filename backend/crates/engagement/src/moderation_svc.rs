@@ -89,7 +89,7 @@ impl CommentModerationService for Engagement {
             let hidden = self.hidden_from(Some(user_id)).await?;
             let (rows, info) = self.received_comments(user_id, &hidden, &filter, &page).await?;
             ok(ListReceivedCommentsResponse {
-                comments: self.in_context(&rows, user_id).await?,
+                comments: self.in_context(&rows, user_id, &ctx.reading_language()).await?,
                 page: info.into(),
                 held_count: comments::held_count(&self.core.db, user_id).await?,
                 ..Default::default()

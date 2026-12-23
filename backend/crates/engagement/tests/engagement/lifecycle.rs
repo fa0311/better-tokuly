@@ -374,7 +374,7 @@ async fn comments_and_users_are_subjects() {
     let info = subjects.resolve(kind, comment_id, None).await.unwrap();
     assert_eq!((info.id.to_string().as_str(), info.owner_id), (comment_id, bob.id));
     assert_eq!(info.path, format!("{}?comment={comment_id}", video.path));
-    assert!(info.title.chars().count() == 60 && info.title.ends_with('…'));
+    assert!(info.title.chars().count() == 61 && info.title.ends_with('…'));
     assert!(info.interactions_enabled);
     assert_eq!(subjects.resolve(kind, "not-a-uuid", None).await.unwrap_err().reason, "SUBJECT_NOT_FOUND");
     assert_eq!(

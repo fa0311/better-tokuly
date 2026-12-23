@@ -35,6 +35,7 @@
 mod buckets;
 mod clickhouse;
 mod env;
+mod links;
 mod models_process;
 mod nats;
 mod postgres;
@@ -50,6 +51,7 @@ use buffa::Message as _;
 use bytes::{Buf as _, BufMut as _, Bytes, BytesMut};
 use futures::StreamExt as _;
 use http_body_util::BodyExt as _;
+pub use links::OneNote;
 pub use models_process::ModelsProcess;
 pub use process::Process;
 use serde::{Serialize, de::DeserializeOwned};

@@ -443,6 +443,9 @@ async fn under_sixteen_what_was_open_before_reaches_followers_and_friends() {
             .subjects
             .resolve(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &card(stream).short_id, viewer.map(|user| user.id))
             .await;
+        let kind = SubjectType::SUBJECT_TYPE_LIVE_STREAM;
+        let cards = ctx.app.card_titles(kind, &[&card(stream).short_id], viewer.map(|user| user.id)).await;
+        assert_eq!(cards.len(), usize::from(by_link.is_ok()));
         assert_eq!((by_id.is_ok(), resolved.is_ok()), (by_link.is_ok(), by_link.is_ok()));
         if let Err(error) = by_link {
             assert_eq!(error.reason, "STREAM_NOT_FOUND");

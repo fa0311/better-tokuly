@@ -26,12 +26,17 @@ impl Engagement {
     /// Comments of a list spanning subjects, each with a preview of what it
     /// is on. Subjects that no longer resolve for the viewer come back as
     /// "no longer available".
-    pub(crate) async fn in_context(&self, rows: &[CommentRow], viewer: Uuid) -> AppResult<Vec<CommentInContext>> {
+    pub(crate) async fn in_context(
+        &self,
+        rows: &[CommentRow],
+        viewer: Uuid,
+        language: &str,
+    ) -> AppResult<Vec<CommentInContext>> {
         let keys: Vec<SubjectKey> = rows.iter().map(CommentRow::key).collect();
         let subjects = self.subjects(&keys, Some(viewer)).await?;
         let owners: Owners = subjects.iter().map(|(key, subject)| (*key, subject.info.owner_id)).collect();
         let comments = self.render_comments(rows, Some(viewer), &owners).await?;
-        Ok(rows
+        let mut found: Vec<CommentInContext> = rows
             .iter()
             .zip(comments)
             .map(|(row, comment)| CommentInContext {
@@ -39,7 +44,10 @@ impl Engagement {
                 subject: preview_of(row.key(), subjects.get(&row.key())).into(),
                 ..Default::default()
             })
-            .collect())
+            .collect();
+        let previews = found.iter_mut().filter_map(|comment| comment.subject.as_option_mut());
+        self.name_links_in(Some(viewer), language, previews).await;
+        Ok(found)
     }
 }
 
@@ -130,10 +138,12 @@ impl CommentService for Engagement {
             rows.extend(found.visible_parent(viewer).cloned());
             let owners = Owners::from([(found.subject.key, found.owner_id())]);
             let mut rendered = self.render_comments(&rows, viewer, &owners).await?.into_iter();
+            let mut subject = found.subject.preview();
+            self.name_links_in(viewer, &ctx.reading_language(), [&mut subject]).await;
             ok(GetCommentResponse {
                 comment: rendered.next().into(),
                 parent: rendered.next().into(),
-                subject: found.subject.preview().into(),
+                subject: subject.into(),
                 ..Default::default()
             })
         })
@@ -238,7 +248,7 @@ impl CommentService for Engagement {
             };
             let (rows, info) = self.comments_by(user_id, &page).await?;
             ok(ListMyCommentsResponse {
-                comments: self.in_context(&rows, user_id).await?,
+                comments: self.in_context(&rows, user_id, &ctx.reading_language()).await?,
                 page: info.into(),
                 ..Default::default()
             })

@@ -73,7 +73,7 @@ impl BookmarkService for Engagement {
             let (rows, info) = self.bookmarks(user_id, collection_id, request.subject_type.to_i32(), &page).await?;
             let keys: Vec<SubjectKey> = rows.iter().map(BookmarkRow::key).collect();
             let resolved = self.subjects(&keys, Some(user_id)).await?;
-            let bookmarks = rows
+            let mut bookmarks: Vec<Bookmark> = rows
                 .into_iter()
                 .map(|row| Bookmark {
                     subject: preview_of(row.key(), resolved.get(&row.key())).into(),
@@ -81,6 +81,8 @@ impl BookmarkService for Engagement {
                     ..Default::default()
                 })
                 .collect();
+            let previews = bookmarks.iter_mut().filter_map(|bookmark| bookmark.subject.as_option_mut());
+            self.name_links_in(Some(user_id), &ctx.reading_language(), previews).await;
             ok(ListBookmarksResponse { bookmarks, page: info.into(), ..Default::default() })
         })
         .await

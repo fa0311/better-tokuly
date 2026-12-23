@@ -36,6 +36,7 @@ pub mod job_coverage;
 pub mod jobs;
 pub mod keys;
 pub mod language;
+pub mod link_names;
 pub mod links;
 pub mod livekit;
 pub mod mail;

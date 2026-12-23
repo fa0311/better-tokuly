@@ -20,7 +20,7 @@
 //! likes, renotes, replies or quotes; it can be reported (SUBJECT_TYPE_NOTE,
 //! see `subjects`) and taken down by a moderator.
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, text::excerpt};
 use tokuly_media::{
     link_preview::image_proxy::{self, Kind},
     remote_av,
@@ -34,7 +34,7 @@ use tokuly_proto::{
     },
 };
 
-use crate::{Notes, model::to_json, mutes::TimelineFilter, text};
+use crate::{Notes, model::to_json, mutes::TimelineFilter};
 
 /// Posts from other servers dropped per statement by the retention pass.
 const PURGE_BATCH: i64 = 1000;
@@ -409,7 +409,7 @@ const REMOTE_COLUMNS: &str = "n.id, n.url, n.text, n.body, n.content_warning, n.
 
 impl RemoteRow {
     pub(crate) fn title(&self) -> String {
-        let line = text::excerpt(&self.text, 60);
+        let line = excerpt(&self.text, 60);
         if line.is_empty() { "ノート".to_owned() } else { line }
     }
 
@@ -499,20 +499,30 @@ impl Notes {
         id: Uuid,
         for_report: bool,
     ) -> AppResult<Option<RemoteRow>> {
-        let Some(viewer) = viewer else { return Ok(None) };
+        Ok(self.find_remotes(viewer, &[id], for_report).await?.pop())
+    }
+
+    /// [`Self::find_remote`] for many.
+    pub(crate) async fn find_remotes(
+        &self,
+        viewer: Option<Uuid>,
+        ids: &[Uuid],
+        for_report: bool,
+    ) -> AppResult<Vec<RemoteRow>> {
+        let Some(viewer) = viewer.filter(|_| !ids.is_empty()) else { return Ok(Vec::new()) };
         if !for_report && tokuly_identity::age::is_minor(&self.core, viewer).await? {
-            return Ok(None);
+            return Ok(Vec::new());
         }
         let sql = format!(
             "SELECT {REMOTE_COLUMNS} FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id
-             WHERE n.id = $1 AND n.removed_at IS NULL
+             WHERE n.id = ANY($1) AND n.removed_at IS NULL
                AND ($3 OR EXISTS (SELECT 1 FROM note_remote_readers r WHERE r.author_id = n.author_id AND r.user_id = $2))"
         );
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(id)
+            .bind(ids)
             .bind(viewer)
             .bind(for_report)
-            .fetch_optional(&self.core.db)
+            .fetch_all(&self.core.db)
             .await?)
     }
 

@@ -116,6 +116,29 @@ has the link: the video only to those who may watch it, nothing to someone in a 
 group's invite (`/join/group/<code>`) shows the group's name and picture to those it would let in, and nothing to
 anyone else.
 
+### Links in a line of text
+
+A line the server writes says what a link in it names (📝 ノート: はじめてのノート), never its address, by the rules
+of the card and for whoever reads the line (`tokuly_core::link_names`, answered here through `LinkNamer`):
+
+- **A text is stored as it was written; its links are named each time it is shown**, so what was deleted, hidden or
+  blocked since then is not named. Titles of subjects, notification requests and search documents keep the address.
+- **Where**: the inbox and its live events, pushes that show the text (in each device's language), search titles and
+  excerpts, the feed's entries, and the titles in `ResolveLinks`, comments in context, bookmarks and reactions. A
+  link inside the title of a named thing is only 🔗 リンク.
+- **To show a text in a new place**: `core.link_names.read(public_url, viewer, texts)` once for the whole response,
+  then `in_line(text, language)`. Where one message goes to many readers (a reply's quote in a community), it keeps
+  the address and the clients name it.
+- **To shorten a text**: `tokuly_core::text::excerpt`, which keeps a link whole. An address that was cut anyway is
+  only 🔗 リンク.
+- Kinds and their emoji are `packages/core/src/engagement/kinds.json`, the words `links.*` of
+  `backend/crates/core/locales`; tests keep both equal to the apps'.
+- Not named: what staff read of a report, the data export, webhooks and what bots get, which are the text itself.
+- Each kind is asked once for all the links of a response (`SubjectResolver::cards`), and at most 100 different
+  addresses are named in one response: those after them read as 🔗 リンク.
+- A note with a content warning is named by its warning (⚠️ ネタバレ), here and on its card, never by its words.
+- When links cannot be read, the line goes out with the addresses, and the server logs a warning.
+
 ## For other domains
 
 **Own a subject type: register a `SubjectResolver`** (`tokuly_core::subject`):
@@ -140,6 +163,10 @@ anyone else.
   `Ended`; `SubjectState::at` for one with a start and an end), for the card of a link to it; `Removed` for one
   that only still resolves for the viewer so that they can report it (deleted, or no longer theirs to see),
   which a card shows as gone.
+- `cards(ids, viewer)` (optional, defaults to `resolve` and `state` for each) answers what links to many of your
+  subjects show: a page of notifications or search results asks for all its links at once. Override it for what is
+  linked often (users, notes, stories, videos, streams, shorts and places do), with the same answers as `resolve`;
+  `TestApp::card_titles` compares the two in a test.
 - A page that names your subject gets its card by one line in `links::KINDS`.
 - `counter_changed(id, counter, delta)` is called after the change committed (best effort, never retried: a hint for
   denormalized copies; the exact numbers are `EngagementService.GetEngagement`). Counters: `comment_count`,

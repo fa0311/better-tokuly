@@ -14,9 +14,9 @@ use std::{
 use async_trait::async_trait;
 use tokuly_core::{
     export::DataExporter,
-    ids::Ref,
+    ids::{Ref, Refs},
     prelude::*,
-    subject::{ShownNow, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, ShownNow, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_proto::common::SubjectType;
 
@@ -137,15 +137,9 @@ struct VideoSubjects {
     core: Core,
 }
 
-#[async_trait]
-impl SubjectResolver for VideoSubjects {
-    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        let Some(video) = videos::find_ref(&self.core, id).await? else { return Ok(None) };
-        let viewer = Viewer::load(&self.core, viewer).await?;
-        if !viewer.can_watch_now(&self.core, &video.facts()).await? {
-            return Ok(None);
-        }
-        Ok(Some(SubjectInfo {
+impl VideoSubjects {
+    fn info(video: &VideoRow) -> SubjectInfo {
+        SubjectInfo {
             id: video.id,
             owner_id: video.owner_id,
             title: video.title.clone(),
@@ -154,7 +148,28 @@ impl SubjectResolver for VideoSubjects {
             // Drafts have no audience to hear from.
             interactions_enabled: video.comments_enabled && video.is_published(),
             own_replies: false,
-        }))
+        }
+    }
+}
+
+#[async_trait]
+impl SubjectResolver for VideoSubjects {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let Some(video) = videos::find_ref(&self.core, id).await? else { return Ok(None) };
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        if !viewer.can_watch_now(&self.core, &video.facts()).await? {
+            return Ok(None);
+        }
+        Ok(Some(Self::info(&video)))
+    }
+
+    async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let mut rows = videos::find_refs(&self.core, &Refs::parse(ids)).await?;
+        rows.retain(|row| viewer.can_watch(&row.facts()));
+        viewer.drop_closed(&self.core, &mut rows, VideoRow::lock_facts).await?;
+        let card = |row: &VideoRow| (Self::info(row), SubjectState::Timeless);
+        Ok(rows.iter().flat_map(|row| Refs::naming(ids, row.id, &row.short_id).map(|id| (id, card(row)))).collect())
     }
 
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {

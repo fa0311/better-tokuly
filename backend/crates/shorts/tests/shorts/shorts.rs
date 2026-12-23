@@ -1072,7 +1072,10 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
         let asked = [&from_clip, &own].map(|short| (SHORT as i32, id(&short.id)));
         let withheld = subjects.withheld_by_source(asked, viewer).await.unwrap();
         assert!(!withheld.contains(&id(&own.id)), "her own footage follows nothing");
-        (subjects.resolve(SHORT, &from_clip.short_id, viewer).await.is_ok(), withheld.contains(&id(&from_clip.id)))
+        let cards = ctx.app.card_titles(SHORT, &[&from_clip.short_id, &from_clip.id, &own.id], viewer).await;
+        assert!(cards.contains_key(&own.id));
+        assert_eq!(cards.contains_key(&from_clip.id), cards.contains_key(&from_clip.short_id));
+        (cards.contains_key(&from_clip.id), withheld.contains(&id(&from_clip.id)))
     };
     let sound_id = from_clip.sound.as_option().expect("its own sound").id.clone();
     let sound_leads_to_it = async |viewer: Option<&TestUser>| {

@@ -11,9 +11,9 @@ use std::{collections::HashSet, sync::Arc};
 use async_trait::async_trait;
 use tokuly_core::{
     export::DataExporter,
-    ids::Ref,
+    ids::{Ref, Refs},
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_proto::{
     common::SubjectType,
@@ -39,6 +39,34 @@ struct StreamSubjects {
     core: Core,
 }
 
+impl StreamSubjects {
+    fn info(stream: &StreamRow) -> SubjectInfo {
+        SubjectInfo {
+            id: stream.id,
+            owner_id: stream.owner_id,
+            title: stream.title.clone(),
+            path: stream.path(),
+            image_url: stream.thumbnail_url(),
+            // A stream that was cancelled before it went on air has no audience to hear from.
+            interactions_enabled: !stream.is_deleted() && !(stream.is_ended() && stream.started_at.is_none()),
+            // Until it ends, people talk in the live chat; the recording is commented on like a video.
+            own_replies: !stream.is_ended(),
+        }
+    }
+
+    fn state_of(stream: &StreamRow) -> SubjectState {
+        if stream.is_deleted() {
+            SubjectState::Removed
+        } else if stream.is_live() {
+            SubjectState::OnAir
+        } else if stream.is_ended() {
+            SubjectState::Ended
+        } else {
+            SubjectState::Upcoming
+        }
+    }
+}
+
 #[async_trait]
 impl SubjectResolver for StreamSubjects {
     /// A stream that was deleted still resolves while it is kept (for
@@ -51,17 +79,16 @@ impl SubjectResolver for StreamSubjects {
         if !access::can_watch_now(&self.core, &viewer, &stream.facts()).await? {
             return Ok(None);
         }
-        Ok(Some(SubjectInfo {
-            id: stream.id,
-            owner_id: stream.owner_id,
-            title: stream.title.clone(),
-            path: stream.path(),
-            image_url: stream.thumbnail_url(),
-            // A stream that was cancelled before it went on air has no audience to hear from.
-            interactions_enabled: !stream.is_deleted() && !(stream.is_ended() && stream.started_at.is_none()),
-            // Until it ends, people talk in the live chat; the recording is commented on like a video.
-            own_replies: !stream.is_ended(),
-        }))
+        Ok(Some(Self::info(&stream)))
+    }
+
+    async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let mut rows = streams::find_refs(&self.core, &Refs::parse(ids)).await?;
+        rows.retain(|row| !row.is_deleted() && access::can_watch(&viewer, &row.facts()));
+        viewer.drop_closed(&self.core, &mut rows, StreamRow::lock_facts).await?;
+        let card = |row: &StreamRow| (Self::info(row), Self::state_of(row));
+        Ok(rows.iter().flat_map(|row| Refs::naming(ids, row.id, &row.short_id).map(|id| (id, card(row)))).collect())
     }
 
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
@@ -74,10 +101,7 @@ impl SubjectResolver for StreamSubjects {
 
     async fn state(&self, id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {
         Ok(match streams::find_with_deleted(&self.core, &Ref::Id(id)).await? {
-            Some(stream) if stream.is_deleted() => SubjectState::Removed,
-            Some(stream) if stream.is_live() => SubjectState::OnAir,
-            Some(stream) if stream.is_ended() => SubjectState::Ended,
-            Some(_) => SubjectState::Upcoming,
+            Some(stream) => Self::state_of(&stream),
             None => SubjectState::Removed,
         })
     }

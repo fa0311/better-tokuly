@@ -104,7 +104,7 @@ impl ReactionService for Engagement {
             let keys: Vec<SubjectKey> = rows.iter().map(ReactedRow::key).collect();
             let resolved = self.subjects(&keys, Some(user_id)).await?;
             let pictures = Pictures::load(&self.core, rows.iter().map(|row| row.emoji.as_str())).await?;
-            let subjects = rows
+            let mut subjects: Vec<ReactedSubject> = rows
                 .into_iter()
                 .map(|row| ReactedSubject {
                     subject: preview_of(row.key(), resolved.get(&row.key())).into(),
@@ -113,6 +113,8 @@ impl ReactionService for Engagement {
                     ..Default::default()
                 })
                 .collect();
+            let previews = subjects.iter_mut().filter_map(|reacted| reacted.subject.as_option_mut());
+            self.name_links_in(Some(user_id), &ctx.reading_language(), previews).await;
             ok(ListMyReactionsResponse { subjects, page: info.into(), ..Default::default() })
         })
         .await

@@ -7,7 +7,7 @@
 //! whether the quote above a reply may be shown.
 use std::collections::{HashMap, HashSet};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, text::excerpt};
 use tokuly_identity::users;
 use tokuly_media::assets;
 use tokuly_proto::{
@@ -386,7 +386,7 @@ fn reply_reference(
         seq: answered.seq,
         sender: answered.sender_id.map(|id| users::pick(users, id)).into(),
         kind: i32::from(answered.kind).into(),
-        text: content::snippet(&answered.text, content::REPLY_SNIPPET_CHARS),
+        text: excerpt(&answered.text, content::REPLY_SNIPPET_CHARS),
         thumbnail_url: thumbnail_of(answered, stamps).unwrap_or_default(),
         ..Default::default()
     }

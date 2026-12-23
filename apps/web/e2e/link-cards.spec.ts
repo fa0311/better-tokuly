@@ -115,6 +115,31 @@ test("a link to a note in chat is its card for who may see it, and says nothing 
   await expect(page.getByTestId("link-card").nth(1)).toContainText("じぶんだけのメモ");
 });
 
+test("a notification says what the link in it names to its reader", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL ?? "").origin;
+  const [alice, bob] = await Promise.all([
+    createAccount(request, "noticealice"),
+    createAccount(request, "noticebob"),
+  ]);
+  await befriend(request, alice, bob);
+  const open = await post(request, alice, "みんなに見えるノートだよ！", "VISIBILITY_PUBLIC");
+  const secret = await post(request, alice, "じぶんだけのメモ", "VISIBILITY_PRIVATE");
+  for (const note of [open, secret])
+    await post(request, alice, `@${bob.handle} これ ${origin}/notes/${note}`, "VISIBILITY_PUBLIC");
+
+  await signInAs(page, bob);
+  await page.goto("/notifications");
+  const inbox = page.getByRole("main");
+  await expect(inbox).toContainText("これ 📝 ノート: みんなに見えるノートだよ！");
+  await expect(inbox).toContainText("これ 🫥 ここからは見られないよ");
+  await expect(inbox).not.toContainText(origin);
+  await expect(inbox).not.toContainText("じぶんだけのメモ");
+});
+
 test("the card of an audio room follows it from its announcement to its end, in one size", async ({
   page,
   request,

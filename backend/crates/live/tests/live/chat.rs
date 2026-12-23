@@ -481,6 +481,12 @@ async fn removed_messages_and_deleted_streams_can_still_be_reported() {
     let on_air =
         subjects.resolve(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &card(&stream).id, Some(bob.id)).await.unwrap();
     assert!(on_air.interactions_enabled && on_air.own_replies);
+    let (id, short_id) = (card(&stream).id.clone(), card(&stream).short_id.clone());
+    let named = async |viewer: Option<&tokuly_testkit::TestUser>| {
+        let viewer = viewer.map(|user| user.id);
+        ctx.app.card_titles(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &[&id, &short_id], viewer).await.len()
+    };
+    assert_eq!((named(Some(&bob)).await, named(None).await), (2, 2));
     // The author deletes it: gone from the chat, still there to be reported.
     let delete = DeleteChatMessageRequest { message_id: insult.id.clone(), ..Default::default() };
     let _: DeleteChatMessageResponse = ctx.call(CHAT, "DeleteChatMessage", Some(&troll), &delete).await.unwrap();
@@ -499,6 +505,7 @@ async fn removed_messages_and_deleted_streams_can_still_be_reported() {
     let gone = subjects.resolve(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &card(&stream).id, Some(bob.id)).await.unwrap();
     assert_eq!(gone.owner_id, alice.id);
     assert!(!gone.interactions_enabled, "a deleted stream takes no more likes or comments");
+    assert_eq!((named(Some(&bob)).await, named(Some(&alice)).await), (0, 0), "a link to it names nothing");
     // Someone the streamer blocked does not see either.
     ctx.block(&alice, &troll).await;
     assert_eq!(

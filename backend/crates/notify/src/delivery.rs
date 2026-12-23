@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, ServeOptions},
+    link_names::NamedLinks,
     outbound::{CallSignal, Localized},
     prelude::*,
 };
@@ -278,6 +279,14 @@ impl Notify {
             }
             _ => None,
         };
+        // Asked now, once for every language: what the links name is what the
+        // recipient may see as the push leaves. A push that says less than the
+        // text shows no link.
+        let texts = match preview {
+            PushPreview::PUSH_PREVIEW_SENDER_ONLY | PushPreview::PUSH_PREVIEW_HIDDEN => Vec::new(),
+            _ => vec![job.title.ja.as_str(), &job.title.en, &job.body.ja, &job.body.en],
+        };
+        let links = self.core.link_names.read(self.core.cfg.public_url(), Some(job.user_id), texts).await;
         let done = self.devices_done(job.id).await?;
         let voip_sessions: HashSet<Uuid> = devices
             .iter()
@@ -305,7 +314,7 @@ impl Notify {
                 continue;
             };
             let locale = if device.locale.is_empty() { account_locale.as_str() } else { device.locale.as_str() };
-            let mut message = self.message_for(job, locale);
+            let mut message = self.message_for(job, &links, locale);
             preview::apply(&mut message, preview, actor_name.as_deref(), &self.core.web_url(preview::INBOX_PATH));
             sends.push(async move {
                 // Written down at once, not when the slowest has answered.
@@ -368,8 +377,9 @@ impl Notify {
         job.ttl_seconds.map_or(self.cfg.push_ttl_seconds, |ttl| ttl.min(self.cfg.push_ttl_seconds))
     }
 
-    /// The job's notification written for a device that reads `locale`.
-    fn message_for(&self, job: &PushJob, locale: &str) -> PushMessage {
+    /// The job's notification written for a device that reads `locale`, with
+    /// what its links name to the recipient in place of their addresses.
+    fn message_for(&self, job: &PushJob, links: &NamedLinks, locale: &str) -> PushMessage {
         let (title, body) = if job.kind == crate::push_svc::TEST_KIND && job.notification_id.is_none() {
             let catalog = tokuly_core::server_locale::catalog(locale);
             (catalog.text("notify.test.title"), catalog.text("notify.test.body"))
@@ -381,8 +391,8 @@ impl Notify {
             notification_id: job.notification_id,
             kind: job.kind.clone(),
             category: job.category.clone(),
-            title: title.to_owned(),
-            body: body.to_owned(),
+            title: links.in_line(title, locale),
+            body: links.in_line(body, locale),
             image_url: job.image_url.clone(),
             path: job.path.clone(),
             url: self.core.web_url(&job.path),

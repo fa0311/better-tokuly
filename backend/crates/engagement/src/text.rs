@@ -165,17 +165,6 @@ pub fn single_emoji(input: &str) -> AppResult<String> {
     Ok(emoji.to_owned())
 }
 
-/// A one-line preview of a text: whitespace collapsed, cut to `max_chars`.
-pub fn excerpt(text: &str, max_chars: usize) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.chars().count() <= max_chars {
-        return line;
-    }
-    let mut cut: String = line.chars().take(max_chars.saturating_sub(1)).collect();
-    cut.push('…');
-    cut
-}
-
 /// Checks a collection name and returns it with the key it is compared by.
 pub fn collection_name(input: &str) -> AppResult<(String, String)> {
     let name = clean(input).replace('\n', " ");
@@ -306,13 +295,6 @@ mod tests {
         for not_emoji in ["", "a", "🎉🎉", "ok👍", "あ", "1", ":)", "👍 👍"] {
             assert_eq!(reason(single_emoji(not_emoji)), "EMOJI_INVALID", "{not_emoji:?}");
         }
-    }
-
-    #[test]
-    fn excerpts_are_one_line_and_cut_with_an_ellipsis() {
-        assert_eq!(excerpt("  一行目\n二行目  ", 20), "一行目 二行目");
-        assert_eq!(excerpt("abcdefghij", 5), "abcd…");
-        assert_eq!(excerpt("", 5), "");
     }
 
     #[test]

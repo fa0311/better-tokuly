@@ -8,7 +8,8 @@ use async_trait::async_trait;
 use tokuly_core::{
     export::DataExporter,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
+    text::excerpt,
 };
 use tokuly_identity::ProfileExtension;
 use tokuly_media::assets::preview_url;
@@ -47,6 +48,36 @@ impl SubjectResolver for NoteSubjects {
         }
     }
 
+    /// The words behind a content warning are for whoever opens the note, not
+    /// for a card or a push.
+    async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
+        let asked: Vec<(&String, Uuid)> = ids.iter().filter_map(|id| Some((id, Uuid::parse_str(id).ok()?))).collect();
+        let loaded = Viewer::load(&self.0.core, viewer).await?;
+        let note_ids: Vec<Uuid> = asked.iter().map(|(_, id)| *id).collect();
+        let notes = self.0.visible_notes(&loaded, &note_ids).await?;
+        let others: Vec<Uuid> = note_ids.into_iter().filter(|id| !notes.contains_key(id)).collect();
+        let remote = self.0.find_remotes(viewer, &others, false).await?;
+        Ok(asked
+            .into_iter()
+            .filter_map(|(id, note_id)| {
+                let info = match notes.get(&note_id) {
+                    Some(note) => SubjectInfo {
+                        title: card_title(note.title(), note.content_warning, &note.content_warning_text),
+                        ..note_info(note)
+                    },
+                    None => {
+                        let post = remote.iter().find(|post| post.id == note_id)?;
+                        SubjectInfo {
+                            title: card_title(post.title(), post.content_warning, &post.content_warning_text),
+                            ..remote_info(post)
+                        }
+                    }
+                };
+                Some((id.clone(), (info, SubjectState::Timeless)))
+            })
+            .collect())
+    }
+
     /// Notes written here only: a post from another server has no owner here.
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         let viewer = Viewer::load(&self.0.core, viewer).await?;
@@ -83,6 +114,16 @@ impl SubjectResolver for NoteSubjects {
     }
     // No `counter_changed`: a note's own counters (replies, likes, renotes,
     // quotes, views) are all kept by this domain.
+}
+
+/// What a card says of a note: its words, or of one with a content warning
+/// only the warning.
+fn card_title(title: String, warned: bool, warning: &str) -> String {
+    match warning {
+        _ if !warned => title,
+        "" => "注意書きのついたノート".to_owned(),
+        warning => format!("⚠️ {}", excerpt(warning, 60)),
+    }
 }
 
 /// A post from another server has no owner here, and takes no comments or reactions.
@@ -128,6 +169,21 @@ impl SubjectResolver for StorySubjects {
             Err(error) => return Err(error),
         };
         Ok(Some(story_info(&story)))
+    }
+
+    async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
+        let asked: Vec<(&String, Uuid)> = ids.iter().filter_map(|id| Some((id, Uuid::parse_str(id).ok()?))).collect();
+        let viewer = Viewer::load(&self.0.core, viewer).await?;
+        let sql = format!("SELECT {STORY_COLUMNS} FROM stories s WHERE s.id = ANY($7) AND {}", sees_story("s"));
+        let story_ids: Vec<Uuid> = asked.iter().map(|(_, id)| *id).collect();
+        let stories: Vec<StoryRow> = viewer.query_as(sql).bind(story_ids).fetch_all(&self.0.core.db).await?;
+        Ok(asked
+            .into_iter()
+            .filter_map(|(id, story_id)| {
+                let story = stories.iter().find(|story| story.id == story_id)?;
+                Some((id.clone(), (story_info(story), SubjectState::Timeless)))
+            })
+            .collect())
     }
 
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {

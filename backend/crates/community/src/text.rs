@@ -38,15 +38,6 @@ pub fn clean_line(input: &str) -> String {
     clean(input).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A single line of at most `max` characters for notification bodies,
-/// quotes and search documents; longer text ends in an ellipsis.
-pub fn excerpt(text: &str, max: usize) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut graphemes = line.graphemes(true);
-    let head: String = graphemes.by_ref().take(max).collect();
-    if graphemes.next().is_some() { format!("{head}…") } else { head }
-}
-
 /// The handles `@mentioned` in `text`, lowercased, in order of first
 /// appearance. Whether they name a member is for the caller to find out.
 ///
@@ -160,12 +151,6 @@ mod tests {
     fn cleaning_keeps_line_breaks_and_drops_control_characters() {
         assert_eq!(clean("  a\r\nb\rc\u{0007}  "), "a\nb\nc");
         assert_eq!(clean_line("  a\n b\t c  "), "a b c");
-    }
-
-    #[test]
-    fn excerpts_are_one_line_with_an_ellipsis() {
-        assert_eq!(excerpt("a\nb   c", 10), "a b c");
-        assert_eq!(excerpt("あいうえお", 3), "あいう…");
     }
 
     #[test]

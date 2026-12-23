@@ -147,7 +147,9 @@ impl EngagementService for Engagement {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
             let request = request.to_owned_message();
-            let targets = Engagement::resolve_links(self, viewer, &ctx.client().ip, request.urls).await?;
+            let targets =
+                Engagement::resolve_links(self, viewer, &ctx.client().ip, &ctx.reading_language(), request.urls)
+                    .await?;
             ok(ResolveLinksResponse { targets, ..Default::default() })
         })
         .await

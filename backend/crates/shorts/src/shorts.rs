@@ -29,7 +29,13 @@
 use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
-use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*};
+use tokuly_core::{
+    events as core_events,
+    ids::{Ref, Refs},
+    outbound,
+    prelude::*,
+    text::excerpt,
+};
 use tokuly_media::assets::{self, AssetRow, image_from_json};
 use tokuly_proto::{
     common::{Image, SubjectType},
@@ -260,7 +266,7 @@ impl ShortRow {
     /// One line that stands for the short where a title is needed
     /// (notifications, reports, search): the start of its caption.
     pub fn title(&self) -> String {
-        let line = text::excerpt(&self.caption, 60);
+        let line = excerpt(&self.caption, 60);
         if line.is_empty() { "ショート".to_owned() } else { line }
     }
 
@@ -313,6 +319,19 @@ pub async fn find(core: &Core, reference: &Ref) -> AppResult<Option<ShortRow>> {
 
 pub async fn find_by_id(core: &Core, short_id: Uuid) -> AppResult<Option<ShortRow>> {
     find(core, &Ref::Id(short_id)).await
+}
+
+/// The shorts that links name, whatever their state.
+pub(crate) async fn find_refs(core: &Core, refs: &Refs) -> AppResult<Vec<ShortRow>> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        short_columns!(),
+        " FROM shorts s WHERE s.id = ANY($1) OR s.short_id = ANY($2)"
+    ))
+    .bind(&refs.ids)
+    .bind(&refs.short_ids)
+    .fetch_all(&core.db)
+    .await?)
 }
 
 /// A short by what clients send as `short_id`. A malformed reference names
@@ -421,11 +440,22 @@ pub(crate) async fn watchable_among(
     viewer: &Viewer,
     short_ids: &[Uuid],
 ) -> AppResult<HashSet<Uuid>> {
-    let mut rows = find_many(core, short_ids).await?;
+    let rows = find_many(core, short_ids).await?;
+    Ok(watchable_of(core, clips, viewer, rows).await?.iter().map(|row| row.id).collect())
+}
+
+/// Of `rows`, those `viewer` may watch right now ([`can_watch_now`] for many).
+pub(crate) async fn watchable_of(
+    core: &Core,
+    clips: Option<&dyn ClipDirectory>,
+    viewer: &Viewer,
+    mut rows: Vec<ShortRow>,
+) -> AppResult<Vec<ShortRow>> {
     rows.retain(|row| access::can_watch(viewer, &row.facts()));
     viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
     let withheld = hydrate::withheld_by_clip(clips, viewer, rows.iter()).await?;
-    Ok(rows.iter().map(|row| row.id).filter(|id| !withheld.contains(id)).collect())
+    rows.retain(|row| !withheld.contains(&row.id));
+    Ok(rows)
 }
 
 /// The short a client named, which must belong to `owner_id` (and not have
@@ -1473,7 +1503,7 @@ pub(crate) async fn delete_of_clip(core: &Core, clip: &ClipDeleted, actor: Optio
 /// "Your short went with its clip". No subject: the short is gone, and a
 /// notice about a deleted short is withdrawn.
 fn source_deleted_notice(short: &ShortRow) -> outbound::NotificationRequest {
-    let caption = text::excerpt(&short.caption, 60);
+    let caption = excerpt(&short.caption, 60);
     let body = if caption.is_empty() {
         outbound::Localized::new(
             "もとのクリップが削除されたから、そこから投稿したショートも削除されたよ",

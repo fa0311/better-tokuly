@@ -13,7 +13,7 @@ use tokuly_notify::{
     push::vapid::VapidClaims,
 };
 use tokuly_proto::{common::SubjectType, notify::*};
-use tokuly_testkit::TestUser;
+use tokuly_testkit::{OneNote, TestUser};
 
 use crate::{common::*, inbox::KeptFrom};
 
@@ -135,6 +135,46 @@ async fn each_device_gets_its_own_language_and_a_collapse_topic_only_when_keyed(
     assert!(to_laptop.headers.get("topic").is_none(), "nothing to replace without a collapse key");
     // Without a key the tag is the entry's ID, so distinct notifications do not replace each other.
     assert_eq!(laptop.decrypt(&to_laptop.body)["notification"]["tag"], job.notification_id.unwrap().to_string());
+}
+
+#[tokio::test]
+async fn a_link_reads_as_what_it_names_to_the_recipient() {
+    let ctx = start_insecure().await;
+    let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
+    ctx.app.core.link_names.register(std::sync::Arc::new(OneNote { reader: alice.id }));
+    let stub = Stub::accepting().await;
+    let link = ctx.app.core.web_url("/notes/1");
+    let shares = |to: &TestUser| NotificationRequest { body: Localized::same(link.clone()), ..chat_message(to, &bob) };
+
+    let mut shown = Vec::new();
+    for (user, locale) in [(&alice, "ja"), (&alice, "en"), (&carol, "ja"), (&carol, "en")] {
+        let path = format!("/push/{}-{locale}", user.handle);
+        let session = ctx.app.sign_in(user.id).await;
+        shown.push((subscribe(&ctx, &session, &stub, &path, locale).await.0, path));
+    }
+    for user in [&alice, &carol] {
+        let job = ctx.deliver_for_push(&shares(user)).await;
+        assert_eq!(ctx.notify.deliver_push(&job).await.unwrap().delivered, 2);
+    }
+    let bodies: Vec<String> = shown
+        .iter()
+        .map(|(subscription, path)| {
+            let message = subscription.decrypt(&stub.requests_to(path)[0].body);
+            message["notification"]["body"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(
+        bodies,
+        [
+            "📝 ノート: はじめてのノート",
+            "📝 Note: はじめてのノート",
+            "🫥 ここからは見られないよ",
+            "🫥 You can't see this here"
+        ]
+    );
+    // The inbox says the same, in the language of the account.
+    assert_eq!(ctx.inbox(&alice).await.notifications[0].body, "📝 ノート: はじめてのノート");
+    assert_eq!(ctx.inbox(&carol).await.notifications[0].body, "🫥 ここからは見られないよ");
 }
 
 #[tokio::test]

@@ -28,6 +28,7 @@ use tokuly_core::{
     prelude::*,
     realtime::TopicGuard,
     subject::{SubjectInfo, SubjectResolver, SubjectState},
+    text::excerpt,
 };
 use tokuly_proto::common::SubjectType;
 
@@ -36,7 +37,6 @@ use crate::{
     access::Caller,
     model::state,
     retention::{CLOSED_COMMUNITY_TITLE, REMOVED_EVENT_TITLE, REMOVED_POST_TITLE},
-    text,
 };
 
 /// Longest title of a reply as notifications and reports show it.
@@ -107,7 +107,7 @@ impl Community {
     async fn reply_subject(&self, caller: &Caller, id: &str) -> AppResult<SubjectInfo> {
         let (reply, access, _) = self.open_reply(caller, id).await?;
         let may_post = self.may_post_in(&access, reply.channel_id).await?;
-        let excerpt = text::excerpt(&reply.body, REPLY_TITLE_CHARS);
+        let excerpt = excerpt(&reply.body, REPLY_TITLE_CHARS);
         Ok(SubjectInfo {
             id: reply.id,
             owner_id: owner_of(reply.author_id, reply.anonymous),

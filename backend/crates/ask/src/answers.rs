@@ -14,6 +14,7 @@ use tokuly_core::{
     events,
     outbound::{self, ActivityAudience, ActivityEntry, Localized, SearchDoc},
     prelude::*,
+    text::excerpt,
     wheres::SubjectKey,
 };
 use tokuly_media::assets::{self, image_from_json};
@@ -409,7 +410,7 @@ impl Ask {
             )
             .subject(SubjectType::SUBJECT_TYPE_QUESTION, answer.id)
             .path(question_path(answer.id))
-            .data(serde_json::json!({ "question": text::excerpt(&answer.text, text::PREVIEW_CHARS) }));
+            .data(serde_json::json!({ "question": excerpt(&answer.text, text::PREVIEW_CHARS) }));
             let entry = match answer_image_url(answer) {
                 Some(url) => entry.image(url),
                 None => entry,
@@ -446,7 +447,7 @@ pub(crate) fn search_doc(answer: &QuestionRow) -> SearchDoc {
     SearchDoc {
         kind: SEARCH_KIND.to_owned(),
         id: answer.id,
-        title: text::excerpt(&answer.text, 120),
+        title: excerpt(&answer.text, 120),
         text: answer.answer_text.clone(),
         tags: Vec::new(),
         owner_id: Some(answer.owner_id),

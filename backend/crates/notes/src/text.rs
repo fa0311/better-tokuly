@@ -40,15 +40,6 @@ pub fn clean(input: &str) -> String {
     kept.trim().to_owned()
 }
 
-/// A single line of at most `max` characters for notification bodies,
-/// search titles and reports; longer text ends in an ellipsis.
-pub fn excerpt(text: &str, max: usize) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut graphemes = line.graphemes(true);
-    let head: String = graphemes.by_ref().take(max).collect();
-    if graphemes.next().is_some() { format!("{head}…") } else { head }
-}
-
 /// The parts of a note's text the server acts on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Parsed {
@@ -226,14 +217,6 @@ mod tests {
         assert_eq!(clean("  hello\r\nworld\r\n\n"), "hello\nworld");
         assert_eq!(clean("a\u{0}b\u{7}c\td"), "abcd");
         assert_eq!(clean(" \n\t "), "");
-    }
-
-    #[test]
-    fn excerpts_are_one_short_line() {
-        assert_eq!(excerpt("こんにちは\n世界", 20), "こんにちは 世界");
-        assert_eq!(excerpt("abcdefghij", 4), "abcd…");
-        assert_eq!(excerpt("abcd", 4), "abcd");
-        assert_eq!(excerpt("", 4), "");
     }
 
     #[test]

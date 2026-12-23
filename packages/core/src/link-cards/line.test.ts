@@ -37,6 +37,8 @@ describe("a link in a line of text", () => {
     const link = { url: NOTE, label: "📝 ノート: あ" };
     expect(textInLine(`みて\n${NOTE}すごい`, link)).toBe("みて 📝 ノート: あ すごい");
     expect(textInLine(`${NOTE}2 と ${NOTE}`, link)).toBe(`${NOTE}2 と 📝 ノート: あ`);
+    expect(textInLine(`これ${NOTE}見て`, link)).toBe("これ 📝 ノート: あ 見て");
+    expect(textInLine(`「${NOTE}」`, link)).toBe("「📝 ノート: あ」");
     expect(textInLine(`みて\n${NOTE}`)).toBe(`みて ${NOTE}`);
   });
 

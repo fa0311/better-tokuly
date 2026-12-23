@@ -10,14 +10,13 @@
 //! the subject and the erasure of the author's account forget them at once.
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
-use tokuly_core::{prelude::*, subject::SubjectInfo};
+use tokuly_core::{prelude::*, subject::SubjectInfo, text::excerpt};
 use tokuly_social::graph;
 
 use super::{CommentRow, find};
 use crate::{
     Engagement,
     subjects::{SubjectKey, comment_path, is_absent},
-    text,
 };
 
 /// Days a removed text is kept, counted from its removal.
@@ -85,7 +84,7 @@ pub(crate) fn report_title(entries: &[Entry]) -> String {
     for entry in entries {
         match entry {
             Entry::Version(version) => {
-                let version = text::excerpt(version, TITLE_CHARS);
+                let version = excerpt(version, TITLE_CHARS);
                 if last_version.as_ref() != Some(&version) {
                     parts.push(version.clone());
                     last_version = Some(version);
@@ -292,7 +291,7 @@ mod tests {
         assert_eq!(report_title(&versions(&["ひどい"])), "ひどい");
         assert_eq!(report_title(&versions(&["ひどい", "ごめん"])), "[2版] ひどい → ごめん");
         assert_eq!(report_title(&versions(&["a", "a", "b"])), "[2版] a → b");
-        assert_eq!(report_title(&versions(&["x".repeat(100).as_str()])).chars().count(), 80);
+        assert_eq!(report_title(&versions(&["x".repeat(100).as_str()])), format!("{}…", "x".repeat(80)));
     }
 
     #[test]

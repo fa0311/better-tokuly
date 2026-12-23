@@ -29,6 +29,7 @@
 use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    text::excerpt,
 };
 use tokuly_proto::ask::{
     FlameReceived, PromptResponseReceived, QuestionAnswered, QuestionReceived, ask_event::Event as Push,
@@ -42,7 +43,6 @@ use crate::{
     prompts::{Access, ResponseRow, prompt_path, response_columns, response_in_box},
     questions::{QuestionRow, in_box, question_columns, question_path},
     senders::sender_suspended,
-    text,
 };
 
 /// Notification kinds of this domain.
@@ -193,7 +193,7 @@ impl Ask {
         };
         let owner = response.owner_id;
         let title = Localized::new("お題に回答が届いたよ！", "A new response to your prompt!");
-        let quoted = text::excerpt(&prompt_text, QUOTE_CHARS);
+        let quoted = excerpt(&prompt_text, QUOTE_CHARS);
         let path = prompt_path(response.prompt_id);
         let notice = match (response.responder_id.filter(|_| response.signed), responder_name) {
             (Some(responder), Some(name)) => {
@@ -315,7 +315,7 @@ impl Ask {
         let quoted = if question.answer_text.is_empty() {
             Localized::new("ひらいて見てみよう！", "Open it to have a look!")
         } else {
-            Localized::same(text::excerpt(&question.answer_text, QUOTE_CHARS))
+            Localized::same(excerpt(&question.answer_text, QUOTE_CHARS))
         };
         let notice = NotificationRequest::new(
             asker,
@@ -366,7 +366,7 @@ impl Ask {
         let owner_name = name_of(&self.core, owner).await?;
         let title =
             Localized::new(format!("{owner_name}さんがお題を出したよ！"), format!("{owner_name} posted a prompt!"));
-        let body = Localized::same(text::excerpt(&prompt_text, QUOTE_CHARS));
+        let body = Localized::same(excerpt(&prompt_text, QUOTE_CHARS));
         let mut tx = self.core.db.begin().await?;
         for friend in recipients {
             let notice = NotificationRequest::new(

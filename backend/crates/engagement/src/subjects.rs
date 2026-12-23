@@ -15,12 +15,12 @@ use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use buffa::EnumValue;
-use connectrpc::ErrorCode;
 use futures::StreamExt as _;
 use tokuly_core::{
     prelude::*,
     realtime::TopicGuard,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
+    text::excerpt,
 };
 use tokuly_identity::users;
 use tokuly_media::assets::image_from_json;
@@ -30,7 +30,7 @@ use tokuly_proto::{
 };
 use tokuly_social::graph;
 
-use crate::{Engagement, text};
+use crate::Engagement;
 
 /// Kind of the realtime topics engagement events travel on.
 pub const TOPIC_KIND: &str = "subject";
@@ -148,7 +148,7 @@ fn not_found() -> AppError {
 /// Whether an error from resolving a subject means "there is no such
 /// subject for this viewer" rather than a failure.
 pub fn is_absent(error: &AppError) -> bool {
-    error.is_not_found() || error.code == ErrorCode::InvalidArgument
+    error.is_absent()
 }
 
 /// The path of a comment in the web app: its subject's page, pointing at it.
@@ -307,7 +307,7 @@ impl SubjectResolver for CommentSubjects {
         let Ok(comment_id) = Uuid::parse_str(id) else { return Ok(None) };
         let Some(found) = self.0.comment_for(comment_id, viewer).await? else { return Ok(None) };
         let comment = &found.row;
-        let title = match text::excerpt(&comment.text, 60) {
+        let title = match excerpt(&comment.text, 60) {
             excerpt if excerpt.is_empty() => "コメント".to_owned(),
             excerpt => excerpt,
         };
@@ -342,18 +342,9 @@ struct UserSubjects {
     core: Core,
 }
 
-#[async_trait]
-impl SubjectResolver for UserSubjects {
-    async fn resolve(&self, id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        let user = match Uuid::parse_str(id) {
-            Ok(user_id) => users::find_by_id(&self.core, user_id).await?,
-            Err(_) => match users::normalize_handle(id) {
-                Ok(handle) => users::find_by_handle(&self.core, &handle).await?,
-                Err(_) => None,
-            },
-        };
-        let Some(user) = user.filter(|user| user.deleted_at.is_none()) else { return Ok(None) };
-        Ok(Some(SubjectInfo {
+impl UserSubjects {
+    fn info(user: &users::UserRow) -> SubjectInfo {
+        SubjectInfo {
             id: user.id,
             owner_id: user.id,
             title: if user.display_name.is_empty() { format!("@{}", user.handle) } else { user.display_name.clone() },
@@ -362,7 +353,24 @@ impl SubjectResolver for UserSubjects {
             // An account is reported, saved or shared — not liked or commented on.
             interactions_enabled: false,
             own_replies: false,
-        }))
+        }
+    }
+}
+
+#[async_trait]
+impl SubjectResolver for UserSubjects {
+    async fn resolve(&self, id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        Ok(users::find_by_references(&self.core, &[id.to_owned()]).await?.pop().as_ref().map(Self::info))
+    }
+
+    async fn cards(&self, ids: &[String], _viewer: Option<Uuid>) -> AppResult<Cards> {
+        let mut cards = Cards::new();
+        for user in users::find_by_references(&self.core, ids).await? {
+            for id in ids.iter().filter(|id| user.is_named_by(id)) {
+                cards.insert(id.clone(), (Self::info(&user), SubjectState::Timeless));
+            }
+        }
+        Ok(cards)
     }
 }
 

@@ -7,6 +7,7 @@ use tokuly_core::{
     export::DataExporter,
     prelude::*,
     subject::{SubjectInfo, SubjectResolver},
+    text::excerpt,
 };
 use tokuly_identity::Identity;
 use tokuly_proto::common::SubjectType;
@@ -14,7 +15,7 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Chat, access,
     assist::consent::message_use_answers,
-    content, invites,
+    invites,
     model::{MessageRow, msg, removed, request},
     notices, render,
 };
@@ -131,7 +132,7 @@ pub(crate) fn reported_text(row: &MessageRow) -> String {
 pub(crate) fn report_title(versions: &[String], truncated: bool) -> String {
     let mut distinct: Vec<String> = Vec::with_capacity(versions.len());
     for version in versions {
-        let version = content::snippet(version, TITLE_CHARS);
+        let version = excerpt(version, TITLE_CHARS);
         if distinct.last() != Some(&version) {
             distinct.push(version);
         }
@@ -195,7 +196,7 @@ impl MessageSubjects {
             }
             report_title(&versions, truncated)
         } else {
-            content::snippet(&reported_text(&row), TITLE_CHARS)
+            excerpt(&reported_text(&row), TITLE_CHARS)
         };
         Ok(Some(SubjectInfo {
             id: row.id,

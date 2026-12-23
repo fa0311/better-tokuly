@@ -7,7 +7,12 @@
 //! ```
 use std::collections::HashMap;
 
-use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*};
+use tokuly_core::{
+    events as core_events,
+    ids::{Ref, Refs},
+    outbound,
+    prelude::*,
+};
 use tokuly_media::assets::{self, image_from_json};
 use tokuly_proto::{
     common::{ChannelSummary, Image, SubjectType},
@@ -303,6 +308,19 @@ pub async fn find_with_deleted(core: &Core, reference: &Ref) -> AppResult<Option
 
 pub async fn find_by_id(core: &Core, stream_id: Uuid) -> AppResult<Option<StreamRow>> {
     find(core, &Ref::Id(stream_id)).await
+}
+
+/// The streams that links name, whatever their state.
+pub(crate) async fn find_refs(core: &Core, refs: &Refs) -> AppResult<Vec<StreamRow>> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        stream_columns!(),
+        " FROM live_streams s WHERE s.id = ANY($1) OR s.short_id = ANY($2)"
+    ))
+    .bind(&refs.ids)
+    .bind(&refs.short_ids)
+    .fetch_all(&core.db)
+    .await?)
 }
 
 /// The streams with the given IDs that were not deleted, keyed by ID.

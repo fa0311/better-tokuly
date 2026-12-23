@@ -54,6 +54,7 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ReactionBar } from "#/features/engagement";
+import { useTextInLine } from "#/features/engagement/link-target";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -608,6 +609,7 @@ function ReplyItem({
   ];
 
   const quoted = reply.replyTo;
+  const quote = useTextInLine(quoted?.excerpt ?? "");
   return (
     <article
       ref={root}
@@ -672,7 +674,7 @@ function ReplyItem({
                     ? pseudonymName(quoted.pseudonym, i18n.language)
                     : nameOf({ user: quoted.author })}
                 </span>{" "}
-                <EmojiText text={quoted.excerpt} />
+                <EmojiText text={quote} />
               </>
             )}
           </p>

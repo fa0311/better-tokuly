@@ -40,7 +40,7 @@
 use std::{collections::HashSet, time::Duration};
 
 use sqlx::PgExecutor;
-use tokuly_core::{analytics::AnalyticsEvent, events, outbound, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, events, outbound, prelude::*, text::excerpt};
 use tokuly_proto::{common::SubjectType, shorts::PlaybackSource};
 
 use crate::{
@@ -49,7 +49,6 @@ use crate::{
     events::{SHORT_VIEWED, ShortViewed},
     hydrate,
     shorts::{self, ShortRow},
-    text,
 };
 
 /// Longest stay taken at face value: an hour on one short is a phone left on.
@@ -767,7 +766,7 @@ impl Shorts {
         }
         let Some(short) = shorts::find_in(tx, short_id).await? else { return Ok(()) };
         let count = group_digits(milestone);
-        let caption = text::excerpt(&short.caption, 60);
+        let caption = excerpt(&short.caption, 60);
         let mut request = outbound::NotificationRequest::new(
             short.owner_id,
             "shorts.milestone",

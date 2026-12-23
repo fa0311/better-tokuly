@@ -57,18 +57,6 @@ pub(crate) fn emoji(input: &str, reason: &'static str) -> AppResult<String> {
     Ok(emoji)
 }
 
-/// The first `max` characters of a text on one line, with an ellipsis when
-/// something was cut.
-pub(crate) fn excerpt(text: &str, max: usize) -> String {
-    let line = single_line(text);
-    if line.chars().count() <= max {
-        return line;
-    }
-    let mut cut: String = line.chars().take(max).collect();
-    cut.push('…');
-    cut
-}
-
 /// The owner's list of muted words: trimmed, without duplicates.
 pub(crate) fn muted_words(words: &[String]) -> AppResult<Vec<String>> {
     ensure!(words.len() <= MUTED_WORDS_MAX, invalid, "MUTED_WORDS_INVALID", "at most {MUTED_WORDS_MAX} muted words");
@@ -99,12 +87,6 @@ mod tests {
         assert!(required(&"あ".repeat(300), QUESTION_MAX, "X", "text").is_ok());
         assert!(required(&"あ".repeat(301), QUESTION_MAX, "X", "text").is_err());
         assert_eq!(optional("  ", 5, "X", "text").unwrap(), "");
-    }
-
-    #[test]
-    fn excerpts_are_one_line_and_marked_when_cut() {
-        assert_eq!(excerpt("短い\n質問", 10), "短い 質問");
-        assert_eq!(excerpt("あいうえおかきくけこ", 5), "あいうえお…");
     }
 
     #[test]

@@ -388,7 +388,7 @@ impl Notify {
     /// is one its producer did not want pushed; clients do not announce it
     /// either.
     async fn announce(&self, row: &NotificationRow, locale: &str, unread: UnreadCount, silent: bool) {
-        let notification = match inbox::to_protos(&self.core, std::slice::from_ref(row), locale).await {
+        let notification = match inbox::to_protos(&self.core, row.user_id, std::slice::from_ref(row), locale).await {
             Ok(mut notifications) => notifications.pop(),
             Err(e) => {
                 tracing::warn!(notification = %row.id, error = %e, "could not announce a notification");

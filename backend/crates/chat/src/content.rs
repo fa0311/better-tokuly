@@ -50,18 +50,6 @@ pub fn validate_group_name(input: &str) -> AppResult<String> {
     Ok(name.to_owned())
 }
 
-/// The first `max_chars` characters of `text` on one line, with an ellipsis
-/// when something was cut.
-pub fn snippet(text: &str, max_chars: usize) -> String {
-    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() <= max_chars {
-        return flat;
-    }
-    let mut cut: String = flat.chars().take(max_chars).collect();
-    cut.push('…');
-    cut
-}
-
 /// `@handle` mentions found in a text.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Mentions {
@@ -196,13 +184,6 @@ mod tests {
         assert_eq!(validate_group_name("   ").unwrap_err().reason, "GROUP_NAME_INVALID");
         assert_eq!(validate_group_name(&"あ".repeat(51)).unwrap_err().reason, "GROUP_NAME_INVALID");
         assert_eq!(validate_group_name("a\nb").unwrap_err().reason, "GROUP_NAME_INVALID");
-    }
-
-    #[test]
-    fn snippets_are_single_line_and_cut_on_characters() {
-        assert_eq!(snippet("短い", 10), "短い");
-        assert_eq!(snippet("line one\n  line two", 100), "line one line two");
-        assert_eq!(snippet("あいうえおかきくけこ", 5), "あいうえお…");
     }
 
     #[test]

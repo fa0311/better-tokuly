@@ -94,6 +94,10 @@ changes nothing; see [identity](identity.md#events) and [product rules](../produ
 birthdate later gets `SENDER_ONLY` unless they chose. A push that finds nothing stored decides the same way, so a
 minor's first push never shows everything.
 
+**Links.** A producer sends the text as written. In the inbox, live events and pushes, a link to one of Tokuly's own
+things reads as what it names for the recipient at that moment, in the language it is shown in
+([engagement](engagement.md#links-in-a-line-of-text)).
+
 **Unnamed actors.** Producers leave the actor out of anonymous notifications, and mark one whose text deliberately
 does not name its actor with `NotificationRequest::unnamed_actor` (stamp's "someone bought your pack"). Such an
 actor is never returned to the recipient (`actor_unnamed = true`, no `actor_id` in the data export) and blocks and
