@@ -91,6 +91,23 @@ test("a sign-in pressed before the page's code arrives waits for it, and nothing
   for (const address of seen) expect(address).not.toContain("horse");
 });
 
+test("a sign-in whose code never arrives says so and keeps what was typed", async ({ page }) => {
+  await page.route("**/assets/*.js", (route) => route.abort());
+  const seen = addresses(page);
+  await page.goto("/login", { waitUntil: "commit" });
+  await page.locator("input[name=identifier]").fill("mio");
+  await page.locator("input[name=password]").fill(PASSWORD);
+  const before = await places(page);
+  const says = page.locator("[data-still-loading]");
+  await expect(says).toBeHidden();
+  await page.locator("form button[type=submit]").click();
+  await expect(says).toBeVisible();
+  expect(await places(page)).toEqual(before);
+  await expect(page.locator("input[name=password]")).toHaveValue(PASSWORD);
+  expect(new URL(page.url()).search).toBe("");
+  for (const address of seen) expect(address).not.toContain("horse");
+});
+
 test("a sign-up pressed before the page's code arrives waits for it, and nothing moves", async ({
   page,
   request,

@@ -7,24 +7,39 @@
  */
 
 /**
- * The pages with a form that the server draws, and all that each reads from its address
- * (`validateSearch` of the route). Anything else there is a field of the form, the mail address and
- * the birthday as much as the password, and a field added later is dropped without being named here.
+ * The pages with a form that the server draws or that asks for a password, and all that each reads
+ * from its address (`validateSearch` of the route). Anything else there is a field of the form, the
+ * mail address and the birthday as much as the password, and a field added later is dropped without
+ * being named here. The names of the settings' fields (`current`, `code`) say something else elsewhere.
  */
 const FORM_PAGES: Record<string, readonly string[]> = {
   "/login": ["redirect", "add"],
   "/signup": ["redirect", "add", "invite"],
   "/reset-password": ["token"],
+  "/settings/account": [],
+  "/settings/security": [],
+  "/settings/data": [],
 };
 
-/** The secrets people type, by the names their fields have: dropped from the address of any page. */
-const SECRETS: readonly string[] = ["password", "currentPassword", "newPassword", "totpCode"];
+/** The secrets people type, in small letters: dropped from the address of any page, however written. */
+const SECRETS: readonly string[] = ["password", "currentpassword", "newpassword", "totpcode"];
+
+/** The page of a path as the router finds it: escapes, capitals and a slash at the end do not matter. */
+function pageOf(pathname: string): string {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    // Not an escape: no page has such an address.
+  }
+  return path.toLowerCase().replace(/(?<=.)\/+$/, "");
+}
 
 /** The path and search to go to instead of `url`, or undefined when nothing typed is in it. */
 export function withoutFormFields(url: URL): string | undefined {
-  const reads = FORM_PAGES[url.pathname.replace(/(?<=.)\/+$/, "")];
+  const reads = FORM_PAGES[pageOf(url.pathname)];
   const typed = [...new Set(url.searchParams.keys())].filter((name) =>
-    reads ? !reads.includes(name) : SECRETS.includes(name),
+    reads ? !reads.includes(name) : SECRETS.includes(name.toLowerCase()),
   );
   if (typed.length === 0) return undefined;
   const search = new URLSearchParams(url.searchParams);

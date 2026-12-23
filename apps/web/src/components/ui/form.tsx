@@ -12,6 +12,8 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef } from "react"
 import * as v from "valibot";
 import { formIsLive } from "#/lib/early-submit";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { useHydrating } from "#/lib/use-hydrating";
+import { useTranslation } from "#/lib/use-translation";
 import { Button, type ButtonProps } from "./button";
 import { TextArea, type TextAreaProps, TextField, type TextFieldProps } from "./field";
 import { NeedsScript } from "./needs-script";
@@ -239,6 +241,16 @@ function settled(store: {
   });
 }
 
+/** Under a form whose code is not there yet: shown by `EARLY_SUBMIT_SCRIPT` once a press has waited long. */
+function StillLoading() {
+  const { t } = useTranslation("common");
+  return (
+    <p hidden role="alert" data-still-loading="" className="mt-4 px-1 text-sm text-danger">
+      {t("document.stillLoading")}
+    </p>
+  );
+}
+
 /**
  * The `<form>` element: submitting runs the rules and then `onSubmit`. The
  * browser's own checks are off (`noValidate`): the rules say what is wrong,
@@ -274,6 +286,7 @@ function Form({
     if (form.state.isValid) await form.handleSubmit();
   };
   const element = useRef<HTMLFormElement>(null);
+  const hydrating = useHydrating();
   useEffect(() => {
     if (element.current) formIsLive(element.current);
   }, []);
@@ -291,6 +304,7 @@ function Form({
       >
         {children}
       </form>
+      {hydrating && <StillLoading />}
     </>
   );
 }

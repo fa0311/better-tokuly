@@ -19,14 +19,27 @@ describe("withoutFormFields", () => {
     expect(at("/login/?p%61ssword=secret")).toBe("/login/");
   });
 
+  it("knows the page however its address is written, as the router does", () => {
+    expect(at("/LOGIN?identifier=mio")).toBe("/LOGIN");
+    expect(at("/%6Cogin?identifier=mio")).toBe("/%6Cogin");
+    expect(at("/%zz?password=secret")).toBe("/%zz");
+  });
+
+  it("drops the fields of the settings that ask for a password", () => {
+    expect(at("/settings/account?current=a&next=b")).toBe("/settings/account");
+    expect(at("/settings/account?email=a%40b.example")).toBe("/settings/account");
+    expect(at("/settings/security?code=123456")).toBe("/settings/security");
+    // The page a signed-in device scans the code of: it reads it.
+    expect(at("/settings/security/device?code=ABCD")).toBeUndefined();
+  });
+
   it("drops every copy of a name given twice", () => {
     expect(at("/login?password=a&password=b")).toBe("/login");
   });
 
   it("drops a secret from the address of any other page, and only that", () => {
-    expect(at("/settings/account?currentPassword=a&newPassword=b&tab=1")).toBe(
-      "/settings/account?tab=1",
-    );
+    expect(at("/search?q=mio&Password=a&NEWPASSWORD=b")).toBe("/search?q=mio");
+    expect(at("/search?current=a&code=b&email=c")).toBeUndefined();
   });
 
   it("leaves an address without any of it alone", () => {

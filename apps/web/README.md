@@ -234,10 +234,10 @@ type. Two features can be built side by side without touching the same file.
   browser feature is added there; the browser tests fail on a violation.
 - What people type into a form leaves the page only through its code. The browser never sends a form itself
   (`form-action 'none'`; every `<form>` says `method="post"`, a lint rule): a press before the code is there
-  is held and sent by the code (`src/lib/early-submit.ts`), and with scripting off `<NeedsScript>`
+  is held and sent by the code (`src/lib/early-submit.ts`; after five seconds the form says that it waits), and with scripting off `<NeedsScript>`
   (`components/ui/needs-script.tsx`) stands in the place of a form the server draws. An address that arrives
   with a form's fields in it is redirected to the page without them (`src/lib/form-in-address.ts`): a new
-  page with a server-drawn form is listed there.
+  page with a server-drawn form, or one that asks for a password, is listed there.
 - The operator's terms, privacy policy and community rules (`/terms`, `/privacy`, `/rules`) come from
   Markdown files or addresses the deployment provides (`src/lib/legal.ts`, served as `/legal.json`);
   Tokuly ships no legal text, and a missing document says so on its page.

@@ -8,6 +8,8 @@ export default {
     home: "Go home",
     needsScript:
       "This needs JavaScript. Turn it on in your browser's settings and open the page again.",
+    stillLoading:
+      "The page hasn't finished loading. This is sent as soon as it has. If nothing happens, open the page again.",
   },
   appName: "Tokuly",
   nav: {

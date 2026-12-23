@@ -5,12 +5,17 @@
  * form sends it once it is live, checks and all.
  *
  * Only forms of the shared `Form` (`components/ui/form.tsx`) are held: the server renders them
- * with `data-form`, and the form marks itself `data-live` when its code runs.
+ * with `data-form`, and the form marks itself `data-live` when its code runs. A press that has waited
+ * long (a slow connection, code that failed to load) is answered in words: the form's own
+ * `data-still-loading`, in the server's HTML and hidden until then.
  */
 const HELD = "__tokulyHeldSubmit";
 
+/** How long a press waits before the form says so. */
+const SAY_SO_AFTER_MS = 5_000;
+
 /** Inline script for <head>, before any form is on the page. */
-export const EARLY_SUBMIT_SCRIPT = `document.addEventListener("submit",function(e){var f=e.target;if(f instanceof HTMLFormElement&&f.hasAttribute("data-form")&&!f.hasAttribute("data-live")){e.preventDefault();window.${HELD}={form:f,submitter:e.submitter};}},true);`;
+export const EARLY_SUBMIT_SCRIPT = `document.addEventListener("submit",function(e){var f=e.target;if(f instanceof HTMLFormElement&&f.hasAttribute("data-form")&&!f.hasAttribute("data-live")){e.preventDefault();window.${HELD}={form:f,submitter:e.submitter};setTimeout(function(){var n=f.parentNode&&f.parentNode.querySelector("[data-still-loading]");if(n&&!f.hasAttribute("data-live"))n.hidden=false;},${SAY_SO_AFTER_MS});}},true);`;
 
 type Held = { form: HTMLFormElement; submitter: HTMLElement | null };
 

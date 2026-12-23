@@ -7,6 +7,8 @@ export default {
     notFound: "ページが見つからないよ",
     home: "ホームへ",
     needsScript: "ここから先はJavaScriptが必要だよ。ブラウザの設定でオンにして、もう一度ひらいてね",
+    stillLoading:
+      "まだ読み込みが終わってないよ。終わったらすぐ送るね。ずっとこのままなら、もう一度ひらいてね",
   },
   appName: "Tokuly",
   nav: {
