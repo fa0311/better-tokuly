@@ -125,6 +125,13 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetUserRoles", Session, SignedIn),
         ("RevokeUserSessions", Session, SignedIn),
     ]),
+    ("tokuly.admin.v1.AccessBlockService", &[
+        ("ListAccessBlocks", Session, SignedIn),
+        ("CreateAccessBlock", Session, SignedIn),
+        ("LiftAccessBlock", Session, SignedIn),
+        ("ListSuspendedUserAddresses", Session, SignedIn),
+        ("BlockSuspendedUserAddresses", Session, SignedIn),
+    ]),
     ("tokuly.admin.v1.FeatureFlagService", &[
         ("ListFlags", Session, SignedIn),
         ("CreateFlag", Session, SignedIn),

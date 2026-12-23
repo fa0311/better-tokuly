@@ -177,8 +177,9 @@ pub struct TestApp {
     pub core: Core,
     pub identity: Identity,
     router: axum::Router,
-    /// Fake client IP for this app instance, so rate limits never collide across tests.
-    ip: std::net::IpAddr,
+    /// Fake client IP for this app instance, so rate limits never collide
+    /// across tests. A test about addresses sets the one its next calls come from.
+    pub ip: std::net::IpAddr,
 }
 
 impl TestApp {

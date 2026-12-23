@@ -17,6 +17,8 @@
 //!   sees a birthday; [`answers`] — whether what a person once answered (a
 //!   consent) may be gone by today;
 //! - [`bots`] — which accounts are bots and whose, and [`bots::humans_only`];
+//! - [`access_blocks`] — who may not sign up or in here, by address or mail
+//!   domain, asked before every attempt;
 //! - [`settings`], `passkeys`, `totp`, `connections` (Spotify), [`moderation`],
 //!   [`maintenance`] (workers, purge, export, event payloads).
 use std::{collections::HashMap, ops::Deref, sync::Arc};
@@ -27,6 +29,7 @@ use tokuly_core::prelude::*;
 use tokuly_proto::identity::{Me, Profile, Relationship};
 use webauthn_rs::{Webauthn, WebauthnBuilder};
 
+pub mod access_blocks;
 mod account_svc;
 pub mod age;
 pub mod answers;

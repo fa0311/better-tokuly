@@ -5,6 +5,7 @@ export const TARGET_TYPES = [
   "user",
   "case",
   "subject",
+  "access_block",
   "flag",
   "announcement",
   "dead_letters",

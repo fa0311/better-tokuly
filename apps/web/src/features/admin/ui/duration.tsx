@@ -1,7 +1,7 @@
 import { useTranslation } from "#/lib/use-translation";
 import { FilterSelect } from "./filters";
 
-/** Lengths a suspension can be given, in seconds (the API takes 1 hour to 365 days). */
+/** Lengths a suspension or a block can be given, in seconds (the API takes 1 hour to 365 days). */
 export const SUSPENSION_PRESETS = [
   3600,
   21_600,
@@ -14,7 +14,7 @@ export const SUSPENSION_PRESETS = [
   365 * 86_400,
 ] as const;
 
-/** "1時間" / "7日" for a suspension length. */
+/** "1時間" / "7日" for one of those lengths. */
 export function useDurationLabel(): (seconds: number) => string {
   const { t } = useTranslation("admin");
   return (seconds) =>
@@ -23,11 +23,15 @@ export function useDurationLabel(): (seconds: number) => string {
       : t("common.days", { count: Math.round(seconds / 86_400) });
 }
 
-/** How long a suspension lasts. */
+/** How long a suspension (or, with a `label`, something else) lasts; `endless` offers no end, as 0. */
 export function DurationSelect({
+  label: caption,
+  endless,
   value,
   onChange,
 }: {
+  label?: string;
+  endless?: string;
   value: number;
   onChange(seconds: number): void;
 }) {
@@ -35,13 +39,13 @@ export function DurationSelect({
   const label = useDurationLabel();
   return (
     <FilterSelect
-      label={t("common.suspensionLength")}
+      label={caption ?? t("common.suspensionLength")}
       value={String(value)}
       onChange={(next) => onChange(Number(next))}
-      options={SUSPENSION_PRESETS.map((seconds) => ({
-        value: String(seconds),
-        label: label(seconds),
-      }))}
+      options={[
+        ...SUSPENSION_PRESETS.map((seconds) => ({ value: String(seconds), label: label(seconds) })),
+        ...(endless ? [{ value: "0", label: endless }] : []),
+      ]}
     />
   );
 }

@@ -15,6 +15,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
     Identity,
+    access_blocks::Attempt,
     mailer::SecurityNotice,
     maintenance::{EXPORT_LINK_LIFETIME, Export, ExportJob, UserRef},
     moderation::BirthdateFrom,
@@ -419,8 +420,10 @@ impl AccountService for Identity {
             // Someone else's address gets the same answer as a free one, so
             // this cannot be used to find out who has an account; it just
             // never receives a link (and VerifyEmail checks again).
+            // One at a blocked domain neither.
             let taken = users::email_unavailable(&self.core, &email, Some(user.id)).await?;
-            if !taken {
+            let admitted = self.admit(Attempt::MailChange, &ctx.client().ip, Some(&email)).await?.is_some();
+            if !taken && admitted {
                 // The address only changes once the new one is verified.
                 self.spawn_verification_mail(user.id, email, user.locale.clone(), "change");
             }

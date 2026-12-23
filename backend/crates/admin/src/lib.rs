@@ -38,6 +38,8 @@ use std::{
 use tokuly_core::prelude::*;
 use tokuly_identity::{Identity, session_source::AccountChanged};
 
+mod access_blocks;
+mod access_blocks_svc;
 mod accounts;
 mod actions;
 mod alerts;
@@ -129,12 +131,13 @@ impl Admin {
     /// Registers this domain's RPC services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::admin::{
-            AnnouncementServiceExt, ClientReportServiceExt, FeatureFlagServiceExt, ModerationServiceExt,
-            ServerSettingsServiceExt, SystemServiceExt, UserAdminServiceExt,
+            AccessBlockServiceExt, AnnouncementServiceExt, ClientReportServiceExt, FeatureFlagServiceExt,
+            ModerationServiceExt, ServerSettingsServiceExt, SystemServiceExt, UserAdminServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = ModerationServiceExt::register(me.clone(), router);
         let router = UserAdminServiceExt::register(me.clone(), router);
+        let router = AccessBlockServiceExt::register(me.clone(), router);
         let router = FeatureFlagServiceExt::register(me.clone(), router);
         let router = AnnouncementServiceExt::register(me.clone(), router);
         let router = ClientReportServiceExt::register(me.clone(), router);

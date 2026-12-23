@@ -12,6 +12,7 @@ import {
   LogOut,
   MessageSquareWarning,
   ScrollText,
+  ShieldBan,
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -22,6 +23,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { SuspendedAddressesDialog } from "../access-blocks/suspended-addresses-dialog";
 import { userAdminClient } from "../api";
 import { formatDateTime } from "../format";
 import { ActionList } from "../moderation/action-list";
@@ -106,6 +108,7 @@ export function UserScreen({ userId }: { userId: string }) {
               <SuspensionCard
                 suspension={account.suspension}
                 onLift={() => setAction("unsuspend")}
+                onAddresses={account.user?.bot ? undefined : () => setAction("addresses")}
               />
             )}
             <Section
@@ -201,7 +204,20 @@ export function UserScreen({ userId }: { userId: string }) {
       </div>
 
       <WarnDialog {...dialog("warn")} />
-      <SuspendDialog {...dialog("suspend")} />
+      <SuspendDialog
+        {...dialog("suspend")}
+        onDone={(suspended) => {
+          applied(suspended);
+          // A bot does not sign in, so it leaves no addresses.
+          if (!user.bot) setAction("addresses");
+        }}
+      />
+      <SuspendedAddressesDialog
+        userId={user.id}
+        handle={user.handle}
+        open={action === "addresses"}
+        onOpenChange={(open) => setAction(open ? "addresses" : null)}
+      />
       <UnsuspendDialog {...dialog("unsuspend")} />
       <VerifyDialog {...dialog("verify")} />
       <BirthdateDialog {...dialog("birthdate")} />
@@ -247,7 +263,15 @@ function Identity({ account }: { account: admin.AdminUser }) {
   );
 }
 
-function SuspensionCard({ suspension, onLift }: { suspension: admin.Suspension; onLift(): void }) {
+function SuspensionCard({
+  suspension,
+  onLift,
+  onAddresses,
+}: {
+  suspension: admin.Suspension;
+  onLift(): void;
+  onAddresses?(): void;
+}) {
   const { t } = useTranslation("admin");
   return (
     <Section
@@ -279,10 +303,20 @@ function SuspensionCard({ suspension, onLift }: { suspension: admin.Suspension; 
           </Fact>
         )}
       </dl>
-      <div className="border-t-2 border-line p-3">
+      <div className="flex flex-wrap gap-2 border-t-2 border-line p-3">
         <Button size="sm" variant="lime" icon={<Undo2 className="size-4" />} onClick={onLift}>
           {t("users.unsuspend.open")}
         </Button>
+        {onAddresses && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<ShieldBan className="size-4" />}
+            onClick={onAddresses}
+          >
+            {t("accessBlocks.offer.open")}
+          </Button>
+        )}
       </div>
     </Section>
   );

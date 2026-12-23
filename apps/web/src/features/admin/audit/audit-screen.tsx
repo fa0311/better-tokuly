@@ -48,6 +48,7 @@ const ACTIONS: Record<string, string[]> = {
     "user.birthdate_changed",
     "user.roles_changed",
     "user.sessions_revoked",
+    "user.addresses_viewed",
   ],
   "flag.": ["flag.created", "flag.updated", "flag.deleted"],
   "announcement.": [
@@ -57,6 +58,7 @@ const ACTIONS: Record<string, string[]> = {
     "announcement.unpublished",
     "announcement.deleted",
   ],
+  "access_block.": ["access_block.created", "access_block.lifted"],
   "dead_letters.": ["dead_letters.redriven"],
 };
 
