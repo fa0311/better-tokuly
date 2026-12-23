@@ -210,7 +210,8 @@ impl Video {
                 .fetch_optional(&self.core.db)
                 .await?;
         if let Some(video) = video {
-            videos::delete(&self.core, &video, None, false).await?;
+            // Nobody but a moderator deletes an upload in use, so the video counts as taken down.
+            videos::delete(&self.core, &video, None, true).await?;
         }
         // A file on its way in, or one kept after a replacement: the video
         // keeps playing what it plays.

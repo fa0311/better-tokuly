@@ -571,9 +571,12 @@ pub(crate) async fn unattached(core: &Core, ttl_seconds: f64, limit: i64) -> App
 /// within that time, a late PUT could put the original back, so the asset
 /// is scheduled for one more purge once the URL has expired.
 pub(crate) async fn purge(core: &Core, row: &AssetRow) -> AppResult<()> {
+    let mut tx = core.db.begin().await?;
+    // Not while its objects are being moved: a copy could land behind us.
+    screening::placement::lock(&mut tx, row.id).await?;
     remove_objects(core, row).await?;
     // The hash of a picture is about the picture: it goes with it.
-    sqlx::query("DELETE FROM media_screenings WHERE asset_id = $1").bind(row.id).execute(&core.db).await?;
+    sqlx::query("DELETE FROM media_screenings WHERE asset_id = $1").bind(row.id).execute(&mut *tx).await?;
     sqlx::query(
         "UPDATE media_assets SET purged_at = now(), multipart_id = NULL, url = '', image = NULL, video = NULL, waveform = NULL,
                 repurge_after = CASE WHEN now() < created_at + make_interval(secs => $2) THEN created_at + make_interval(secs => $2) END
@@ -581,8 +584,9 @@ pub(crate) async fn purge(core: &Core, row: &AssetRow) -> AppResult<()> {
     )
     .bind(row.id)
     .bind(UPLOAD_URL_SECONDS as f64 + 60.0)
-    .execute(&core.db)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 

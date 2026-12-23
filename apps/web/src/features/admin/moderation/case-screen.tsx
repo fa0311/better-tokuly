@@ -172,7 +172,7 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
           <div className="flex min-w-0 flex-col gap-4">
             {moderationCase.conflictOfInterest && <ConflictNotice own={moderationCase.aboutYou} />}
             <SubjectCard moderationCase={moderationCase} ownerRecord={detail.data.ownerRecord} />
-            <Uploads uploads={detail.data.uploads} isOpen={isOpen} />
+            <Uploads caseId={moderationCase.id} uploads={detail.data.uploads} isOpen={isOpen} />
             {/* A reported account's whole プロフ帳: open cases, not one about the viewer. */}
             {isOpen &&
               !moderationCase.conflictOfInterest &&

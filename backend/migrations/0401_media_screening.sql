@@ -13,6 +13,9 @@ ALTER TABLE media_assets
     ADD COLUMN screening_since     timestamptz,
     -- When its screening was last queued (the janitor queues it again).
     ADD COLUMN screening_queued_at timestamptz,
+    -- Times reading its pictures was begun and did not end: a file that brings
+    -- the process down is given up on, not tried for ever.
+    ADD COLUMN screening_attempts  int NOT NULL DEFAULT 0,
     -- Withheld from everyone but the owner and moderators since.
     ADD COLUMN held_at             timestamptz,
     -- Where the objects are: true once they are under `held/`.

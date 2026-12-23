@@ -2,6 +2,7 @@
 //! in the private bucket, whatever stored their public URLs. Nothing else
 //! writes there, and nothing serves it but presigned URLs for the owner and
 //! for moderators.
+use sqlx::PgConnection;
 use tokuly_core::{prelude::*, storage::Bucket};
 use tokuly_proto::common::Image;
 
@@ -29,6 +30,26 @@ fn shown_prefixes(row: &AssetRow) -> Vec<(Bucket, String)> {
         prefixes.push((Bucket::Private, store::original_prefix(row.id)));
     }
     prefixes
+}
+
+/// Waits until nobody moves the objects of the asset, and lets nobody start
+/// before the transaction ends.
+pub(crate) async fn lock(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('media:place:' || $1::text, 0))")
+        .bind(asset_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// [`place`] for a held asset whose objects were written once more after they
+/// had been moved (a recipe that ran twice).
+pub(crate) async fn place_again(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE media_assets SET objects_held = false WHERE id = $1 AND held_at IS NOT NULL")
+        .bind(asset_id)
+        .execute(&core.db)
+        .await?;
+    place(core, asset_id).await
 }
 
 /// Moves the objects of an asset to where its hold says they belong. Does
@@ -68,18 +89,13 @@ pub(crate) async fn place(core: &Core, asset_id: Uuid) -> AppResult<()> {
                 }
             }
         }
-        let there = sqlx::query("UPDATE media_assets SET objects_held = $2 WHERE id = $1 AND purged_at IS NULL")
+        // Not purged meanwhile: that waits for the lock.
+        sqlx::query("UPDATE media_assets SET objects_held = $2 WHERE id = $1 AND purged_at IS NULL")
             .bind(asset_id)
             .bind(row.held)
             .execute(&mut *tx)
-            .await?
-            .rows_affected()
-            == 1;
+            .await?;
         tx.commit().await?;
-        if !there {
-            // Deleted while we were copying: what we wrote goes too.
-            return crate::lifecycle::remove_objects(core, &row).await;
-        }
         // Once more: it may have been decided the other way meanwhile.
     }
 }
@@ -96,7 +112,8 @@ pub(crate) async fn misplaced(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
 
 /// `row` with URLs that work for whoever is given them, held or not: for its
 /// owner and for moderators, never for anyone else. A held video keeps only
-/// what plays from one URL (its MP4 and pictures, not the HLS playlists).
+/// what plays from one URL (its MP4 and pictures, not the HLS playlists); a
+/// long one, which has no MP4, plays from the file that was uploaded.
 pub(crate) async fn viewable(core: &Core, mut row: AssetRow) -> AppResult<AssetRow> {
     if !row.held {
         row.sign_private_url(core).await?;
@@ -108,11 +125,12 @@ pub(crate) async fn viewable(core: &Core, mut row: AssetRow) -> AppResult<AssetR
             .await?;
         return Ok(row);
     }
-    let mut url = std::mem::take(&mut row.url);
-    if url.ends_with(".m3u8") {
-        url.clear();
-    }
-    row.url = presigned(core, url).await?;
+    let url = std::mem::take(&mut row.url);
+    row.url = if url.ends_with(".m3u8") {
+        core.storage.presign_get(Bucket::Private, &row.original_key, PRIVATE_URL_TTL).await?
+    } else {
+        presigned(core, url).await?
+    };
     if let Some(mut image) = row.image() {
         sign_image(core, &mut image).await?;
         row.image = Some(json(&image)?);

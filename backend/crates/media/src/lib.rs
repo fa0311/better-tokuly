@@ -94,6 +94,8 @@ pub struct MediaInner {
     /// Animations are decoded into memory frame by frame; processing one at
     /// a time keeps a burst of large GIFs from exhausting the process.
     pub(crate) animation_slot: tokio::sync::Semaphore,
+    /// One upload read for its screening at a time (`screening::job`).
+    pub(crate) screening_slot: tokio::sync::Semaphore,
     /// "背景を消す": the segmentation model, which the models role runs; `None` when it is off.
     pub(crate) cutout: Option<ModelHandle<cutout::Cutout>>,
     /// The operator's list of known hashes, in the process that compares with it.
@@ -137,6 +139,7 @@ impl Media {
             previews,
             streams,
             animation_slot: tokio::sync::Semaphore::new(1),
+            screening_slot: tokio::sync::Semaphore::new(1),
             cutout,
             known_hashes: Default::default(),
             classifier: OnceLock::new(),
@@ -276,7 +279,7 @@ impl Media {
                 "media-holds",
                 &[events::ASSET_HOLD_CHANGED, events::CONTENT_REMOVED, events::CONTENT_RELEASED],
                 // A long video is thousands of objects to move.
-                ConsumeOptions { ack_wait: Duration::from_secs(600), concurrency: 4, ..Default::default() },
+                ConsumeOptions { time_limit: Duration::from_secs(10 * 60), ..Default::default() },
                 media.core.shutdown.clone(),
                 move |event| {
                     let media = handler.clone();

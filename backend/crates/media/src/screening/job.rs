@@ -2,14 +2,17 @@
 //! of an upload (never the upload itself, except a picture sent as a file),
 //! takes the pictures in it, and has them compared and scored.
 //!
-//! An asset that cannot be screened stays waiting: a public one is not shown
-//! unscreened. The janitor queues it again every few minutes, and the age of
-//! the oldest waiting one is exported (`tokuly.media.screening.waiting_age`),
-//! which the `ScreeningStalled` alert watches.
+//! While the server cannot screen (no model, no storage), an asset stays
+//! waiting: a public one is not shown unscreened. The janitor queues it again
+//! every few minutes, and the age of the oldest waiting one is exported
+//! (`tokuly.media.screening.waiting_age`), which the `ScreeningStalled` alert
+//! watches. An asset whose pictures cannot be read, or whose reading keeps
+//! ending the process ([`MOST_READS`]), is given up on instead
+//! ([`super::give_up`]): it would wait for ever and hold up the others.
 use std::{io::Cursor, sync::LazyLock, time::Duration};
 
 use bytes::Bytes;
-use image::{AnimationDecoder as _, DynamicImage, ImageReader, Limits, RgbImage, codecs::webp::WebPDecoder};
+use image::{AnimationDecoder as _, DynamicImage, RgbImage, codecs::webp::WebPDecoder};
 use opentelemetry::metrics::Gauge;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
@@ -23,7 +26,7 @@ use super::{Finding, Scores, hashes, placement, record};
 use crate::{
     Media,
     assets::{AssetRow, STORED_COLUMNS},
-    process::{blocking, storyboard},
+    process::{image::decode_within, storyboard},
     recipe::{self, ContentClass},
     store,
 };
@@ -43,9 +46,13 @@ const VIDEO_FRAMES: usize = 120;
 /// From this many frames on, one frame alone does not decide: a single
 /// misjudged frame of a long video would hold it.
 const FRAMES_FOR_SECOND: usize = 10;
-/// The largest side and memory a picture sent as a file is decoded with.
-const FILE_MAX_SIDE: u32 = 16_384;
-const FILE_MAX_ALLOC: u64 = 512 * 1024 * 1024;
+/// The most memory a picture is decoded in: enough for 64 megapixels, and
+/// beside the model within the smallest `MODELS_MEM_LIMIT`
+/// (`compose.small.yaml`), since one asset is read at a time.
+const MAX_DECODED: u64 = 256 * 1024 * 1024;
+/// Readings of one asset that may end with the process before it is given up
+/// on. Fewer than the deliveries of a job.
+const MOST_READS: i32 = 3;
 /// The longest side a picture is hashed and scored at.
 const WORKING_EDGE: u32 = 1024;
 /// A waiting asset is queued again this long after it last was.
@@ -108,14 +115,9 @@ fn overall(scores: &[Scores]) -> Scores {
     Scores { sexual: of(|s| s.sexual), violence: of(|s| s.violence) }
 }
 
+/// Upright, as people see it and as our renditions are.
 fn decode(bytes: &[u8]) -> Option<RgbImage> {
-    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(FILE_MAX_SIDE);
-    limits.max_image_height = Some(FILE_MAX_SIDE);
-    limits.max_alloc = Some(FILE_MAX_ALLOC);
-    reader.limits(limits);
-    Some(within(reader.decode().ok()?))
+    Some(within(decode_within(bytes, MAX_DECODED).ok()?))
 }
 
 fn within(picture: DynamicImage) -> RgbImage {
@@ -130,6 +132,7 @@ fn within(picture: DynamicImage) -> RgbImage {
 /// the other and only the chosen ones are kept.
 fn animation_frames(bytes: &[u8]) -> anyhow::Result<Vec<RgbImage>> {
     let total = WebPDecoder::new(Cursor::new(bytes))?.into_frames().take_while(Result::is_ok).count();
+    anyhow::ensure!(total > 0, "an animation without a frame");
     let chosen = spread(total, ANIMATION_FRAMES);
     let mut frames = Vec::with_capacity(chosen.len());
     for (index, frame) in WebPDecoder::new(Cursor::new(bytes))?.into_frames().enumerate().take(total) {
@@ -147,9 +150,22 @@ fn storyboard_frame(sheet: &RgbImage, cell: u32) -> RgbImage {
     image::imageops::crop_imm(sheet, column * width, row * height, width, height).to_image()
 }
 
-/// Something about an upload of ours that cannot be.
-fn broken(what: &'static str) -> AppError {
-    AppError::internal(anyhow::anyhow!(what))
+/// The pictures of an upload cannot be read; the same will be true next time.
+/// Every other error is about the server.
+fn unreadable(why: impl std::fmt::Display) -> AppError {
+    AppError::precondition(UNREADABLE, why.to_string())
+}
+
+const UNREADABLE: &str = "UPLOAD_UNREADABLE";
+
+/// Reads pictures off the async threads. A decoder that fails or panics says
+/// something about the file.
+async fn read<T: Send + 'static>(work: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> AppResult<T> {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(result) => result.map_err(unreadable),
+        Err(error) if error.is_panic() => Err(unreadable("the decoder panicked")),
+        Err(error) => Err(AppError::internal(anyhow::anyhow!("reading pictures: {error}"))),
+    }
 }
 
 impl Media {
@@ -172,8 +188,9 @@ impl Media {
         });
     }
 
-    /// Screens an asset that waits for it, right here. What fails is logged
-    /// and leaves it waiting.
+    /// Screens an asset that waits for it, right here. When the server cannot,
+    /// that is logged and leaves it waiting; when the asset cannot be read, it
+    /// is given up on.
     pub async fn screen_waiting(&self, asset_id: Uuid) -> AppResult<()> {
         let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {STORED_COLUMNS} FROM media_assets
@@ -183,21 +200,22 @@ impl Media {
         .fetch_optional(&self.core.db)
         .await?;
         let Some(row) = row else { return Ok(()) };
-        if let Err(error) = self.screen(&row).await {
-            tracing::error!(%asset_id, %error, "an upload could not be screened and keeps waiting");
+        match self.screen(&row).await {
+            Ok(()) => Ok(()),
+            Err(error) if error.reason == UNREADABLE => {
+                tracing::error!(%asset_id, %error, "an upload cannot be screened and is given up on");
+                super::give_up(&self.core, asset_id).await
+            }
+            Err(error) => {
+                tracing::error!(%asset_id, %error, "an upload could not be screened and keeps waiting");
+                Ok(())
+            }
         }
-        Ok(())
     }
 
     async fn screen(&self, row: &AssetRow) -> AppResult<()> {
-        let pictures = self.pictures(row).await?;
-        let mut finding = Finding::default();
-        let (pictures, hashes) = tokio::task::spawn_blocking(move || {
-            let hashes = pictures.iter().filter_map(hashes::hash).collect();
-            (pictures, hashes)
-        })
-        .await?;
-        finding.hashes = hashes;
+        let (pictures, hashes) = self.read_counted(row).await?;
+        let mut finding = Finding { hashes, ..Default::default() };
         finding.matched = self.known_hashes.contain(&self.core, &finding.hashes).await?;
         if !finding.matched && !pictures.is_empty() {
             let classifier = self.classifier();
@@ -208,17 +226,51 @@ impl Media {
         Ok(())
     }
 
+    /// The pictures of an asset and their hashes. One asset at a time, so that
+    /// what is decoded stays within [`MAX_DECODED`] and a reading that ends the
+    /// process is counted against that asset only.
+    async fn read_counted(&self, row: &AssetRow) -> AppResult<(Vec<RgbImage>, Vec<hashes::PdqHash>)> {
+        let _slot = self.screening_slot.acquire().await.map_err(AppError::internal)?;
+        let begun: i32 = sqlx::query_scalar(
+            "UPDATE media_assets SET screening_attempts = screening_attempts + 1 WHERE id = $1 RETURNING screening_attempts",
+        )
+        .bind(row.id)
+        .fetch_one(&self.core.db)
+        .await?;
+        if begun > MOST_READS {
+            return Err(unreadable("reading it ended the process each time"));
+        }
+        let result = async {
+            let pictures = self.pictures(row).await?;
+            read(move || {
+                let hashes = pictures.iter().filter_map(hashes::hash).collect();
+                Ok((pictures, hashes))
+            })
+            .await
+        }
+        .await;
+        sqlx::query("UPDATE media_assets SET screening_attempts = 0 WHERE id = $1")
+            .bind(row.id)
+            .execute(&self.core.db)
+            .await?;
+        result
+    }
+
     /// The pictures to look at. Empty when the upload is a file that only
     /// claims to be a picture.
     async fn pictures(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
         match row.asset_kind() {
             AssetKind::ASSET_KIND_FILE => {
                 let bytes = self.core.storage.get(Bucket::Private, &row.original_key).await?;
-                Ok(blocking(move || Ok(decode(&bytes))).await.ok().flatten().into_iter().collect())
+                match read(move || Ok(decode(&bytes))).await {
+                    Ok(picture) => Ok(picture.into_iter().collect()),
+                    Err(error) if error.reason == UNREADABLE => Ok(Vec::new()),
+                    Err(error) => Err(error),
+                }
             }
             AssetKind::ASSET_KIND_ANIMATION => {
                 let bytes = self.rendition(&row.url).await?;
-                tokio::task::spawn_blocking(move || animation_frames(&bytes)).await?.map_err(AppError::internal)
+                read(move || animation_frames(&bytes)).await
             }
             AssetKind::ASSET_KIND_VIDEO => {
                 let mut pictures = self.still(row).await?;
@@ -230,18 +282,18 @@ impl Media {
     }
 
     async fn rendition(&self, url: &str) -> AppResult<Bytes> {
-        let key = self.core.storage.media_key(url).ok_or_else(|| broken("not a rendition of ours"))?;
+        let key = self.core.storage.media_key(url).ok_or_else(|| unreadable("not a rendition of ours"))?;
         self.core.storage.get(Bucket::Media, key).await
     }
 
     /// The picture itself, or the poster of a video.
     async fn still(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
-        let image = row.image().ok_or_else(|| broken("no picture was stored"))?;
+        let image = row.image().ok_or_else(|| unreadable("no picture was stored"))?;
         // Largest first: the last one that is enough.
         let variant = image.variants.iter().rev().find(|v| v.size >= ENOUGH_EDGE).or(image.variants.first());
         let bytes = self.rendition(variant.map_or(&image.url, |v| &v.url)).await?;
-        let picture = tokio::task::spawn_blocking(move || decode(&bytes)).await?;
-        Ok(vec![picture.ok_or_else(|| broken("a rendition of ours does not decode"))?])
+        let picture = read(move || Ok(decode(&bytes))).await?;
+        Ok(vec![picture.ok_or_else(|| unreadable("a rendition of ours does not decode"))?])
     }
 
     /// Frames spread over a video, from its storyboard.
@@ -251,7 +303,7 @@ impl Media {
         let mut sheets = self.core.storage.list_prefix(Bucket::Media, &prefix).await?;
         sheets.sort_unstable();
         if sheets.is_empty() {
-            return Err(broken("the video has no storyboard"));
+            return Err(unreadable("the video has no storyboard"));
         }
         let per_sheet = (storyboard::COLUMNS * storyboard::ROWS) as usize;
         // The frame's size does not matter here, only how many there are.
@@ -265,12 +317,12 @@ impl Media {
                 continue;
             }
             let bytes = self.core.storage.get(Bucket::Media, key).await?;
-            let cut = tokio::task::spawn_blocking(move || {
+            let cut = read(move || {
                 // Not `decode`: a sheet is not scaled down before it is cut.
                 let sheet = image::load_from_memory(&bytes)?.to_rgb8();
                 anyhow::Ok(cells.into_iter().map(|cell| storyboard_frame(&sheet, cell)).collect::<Vec<_>>())
             });
-            frames.extend(cut.await?.map_err(AppError::internal)?);
+            frames.extend(cut.await?);
         }
         Ok(frames)
     }
@@ -281,7 +333,9 @@ impl Media {
         self.core.jobs.enqueue(JOB_BACKFILL, &Backfill { before: None, remaining: limit, again }).await
     }
 
-    /// One batch of a backfill, which queues the next.
+    /// One batch of a backfill, which queues the next. While the server cannot
+    /// screen it does not go on, so that nothing is passed over: the job is
+    /// tried again and ends as a dead letter that starts where it stopped.
     pub async fn backfill_batch(&self, job: Backfill) -> AppResult<()> {
         let batch = job.remaining.unwrap_or(BACKFILL_BATCH).min(BACKFILL_BATCH);
         if batch <= 0 || !self.screening_on() {
@@ -314,8 +368,11 @@ impl Media {
             return Ok(());
         };
         for row in rows.iter().filter(|row| has_pictures(row.asset_kind(), &row.content_type)) {
-            if let Err(error) = self.screen(row).await {
-                tracing::warn!(asset_id = %row.id, %error, "the backfill skips an upload it cannot screen");
+            match self.screen(row).await {
+                Err(error) if error.reason == UNREADABLE => {
+                    tracing::warn!(asset_id = %row.id, %error, "the backfill skips an upload it cannot read");
+                }
+                screened => screened?,
             }
         }
         let next = Backfill {
@@ -342,21 +399,12 @@ impl Media {
                 super::publish_now(core, asset_id).await?;
             }
         }
-        let unpublished: Vec<Uuid> = sqlx::query_scalar(
-            // Screened or let go, and the process died before it was announced.
-            "SELECT id FROM media_assets
-             WHERE status = $1 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
-               AND held_at IS NULL LIMIT 200",
-        )
-        .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
-        .fetch_all(&core.db)
-        .await?;
         for asset_id in placement::misplaced(core, 200).await? {
             if let Err(error) = placement::place(core, asset_id).await {
                 tracing::error!(%asset_id, %error, "the objects of a held or released upload could not be moved; will retry");
             }
         }
-        for asset_id in unpublished {
+        for asset_id in super::unpublished(core, 200).await? {
             super::publish_now(core, asset_id).await?;
         }
         let due: Vec<Uuid> = sqlx::query_scalar(

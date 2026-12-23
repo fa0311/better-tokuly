@@ -875,8 +875,26 @@ mod tests {
         let upload = &opened.uploads[0];
         assert!(upload.held && upload.model == "sure@1" && upload.violence_score > 0.9 && upload.sexual_score < 0.2);
         assert_eq!(upload.shown_in.len(), 1, "the note");
-        let picture = reqwest::get(&upload.image.as_option().unwrap().url).await.unwrap();
+        assert!(upload.viewable);
+        let view =
+            |asset_id: String| ViewCaseUploadRequest { case_id: case_id.clone(), asset_id, ..Default::default() };
+        let method = "tokuly.admin.v1.ModerationService/ViewCaseUpload";
+        let refused = app.call::<_, ViewCaseUploadResponse>(method, Some(&author), &view(asset.id.to_string())).await;
+        assert!(refused.is_err(), "for moderators only");
+        let another = app.call::<_, ViewCaseUploadResponse>(method, Some(&moderator), &view(case_id.clone())).await;
+        assert_eq!(another.unwrap_err().reason, "CASE_UPLOAD_NOT_FOUND", "only what belongs to the case");
+        let seen: ViewCaseUploadResponse =
+            app.call(method, Some(&moderator), &view(asset.id.to_string())).await.unwrap();
+        let picture = reqwest::get(&seen.image.as_option().unwrap().url).await.unwrap();
         assert!(picture.status().is_success(), "the moderator sees what nobody else can");
+        let looked: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM admin_audit_log WHERE action = 'case.upload_viewed' AND actor_id = $1",
+        )
+        .bind(moderator.id)
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+        assert_eq!(looked, 1, "who looked is on record");
 
         let dismiss = ResolveCaseRequest {
             case_id,

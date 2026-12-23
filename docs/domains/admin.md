@@ -26,10 +26,13 @@ notifications, so suspension and lift go by mail (best effort, after commit, in 
 classifier was surest of (`ILLEGAL` for a match with the operator's hash list). A match is also `urgent`: it comes
 before every other case in every order of the queue. `GetCase` lists the case's uploads with their scores, whether
 each is held, and the content that shows it (`shown_in`, as far as the moderator may open it); the same list comes with
-a report about content that has pictures. The console shows a picture only after a click. Any decision but removing
+a report about content that has pictures, without the scores of what only chosen people were shown. That list has no
+URLs: `ViewCaseUpload` gives those of one upload, for the click with which a moderator opens it, and writes
+`case.upload_viewed` to the audit log first. Whatever else is decided about a match, it is removed with it
+(`REMOVAL_REQUIRED`); only a dismissal gives it back. Any decision but removing
 the content releases the upload (`admin.content.released`); removing it deletes the file for everything that used
 it, while the post around it stays (its own page, linked from the case, is where to take it down). `ListCases` says
-when screening is off. An upload shown without its author's name is handled as below.
+when screening is off, and since when it has not kept up (`screening_stalled_since`). An upload shown without its author's name is handled as below.
 
 **Content without an owner.** A post in an anonymous community channel resolves with nobody as its owner. The case
 asks the owner from the bridged `HiddenOwners` lookup and marks it (`moderation_cases.owner_hidden`); without a

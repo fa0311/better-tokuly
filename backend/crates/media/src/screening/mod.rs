@@ -48,6 +48,10 @@ const REVIEW_HOLDER: &str = "media:review";
 /// What the holders of moderation cases start with (`tokuly_admin::evidence`).
 const CASE_HOLDERS: &str = "admin:case:%";
 
+/// An upload that waits longer than this is not just in the queue (the
+/// `ScreeningStalled` alert counts the same).
+const STALLED_AFTER_MINUTES: i64 = 10;
+
 /// How sure the classifier is of each category, 0 to 1.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Scores {
@@ -222,7 +226,7 @@ pub(crate) async fn settle(conn: &mut PgConnection, asset_id: Uuid) -> AppResult
             violence: state.violence,
         };
         // Nobody did this: the server noticed.
-        events::emit(&mut *conn, ASSET_FLAGGED, None, &flagged).await?;
+        events::emit(&mut *conn, ASSET_FLAGGED, Key::of("asset", asset_id), None, &flagged).await?;
     }
     Ok(())
 }
@@ -235,7 +239,7 @@ async fn set_held(conn: &mut PgConnection, asset_id: Uuid, held: bool) -> AppRes
         .bind(held)
         .execute(&mut *conn)
         .await?;
-    events::emit(&mut *conn, ASSET_HOLD_CHANGED, None, &AssetRef { asset_id }).await
+    events::emit(&mut *conn, ASSET_HOLD_CHANGED, Key::of("asset", asset_id), None, &AssetRef { asset_id }).await
 }
 
 /// PROCESSING → READY for an asset whose results are stored, once nothing
@@ -258,7 +262,8 @@ pub(crate) async fn publish(conn: &mut PgConnection, asset_id: Uuid) -> AppResul
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(row) = &row {
-        events::emit(&mut *conn, ASSET_READY, Some(row.owner_id), &AssetEvent::of(row)).await?;
+        events::emit(&mut *conn, ASSET_READY, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(row))
+            .await?;
     }
     Ok(row)
 }
@@ -268,10 +273,51 @@ async fn publish_now(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     let row = publish(&mut tx, asset_id).await?;
     tx.commit().await?;
-    if let Some(mut row) = row {
-        row.sign_private_url(core).await?;
-        push_update(core, &row).await;
+    if let Some(row) = row {
+        push_update(core, &placement::viewable(core, row).await?).await;
     }
+    Ok(())
+}
+
+/// Screened, let go or released, and the process died before it was
+/// announced. Those whose objects are still to be moved come after that.
+pub(crate) async fn unpublished(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM media_assets a
+         WHERE status = $1 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
+           AND objects_held = (held_at IS NOT NULL)
+           AND (held_at IS NULL OR NOT EXISTS (
+                   SELECT 1 FROM media_asset_holders WHERE asset_id = a.id AND holder <> $2 AND holder NOT LIKE $3))
+         LIMIT $4",
+    )
+    .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+    .bind(REVIEW_HOLDER)
+    .bind(CASE_HOLDERS)
+    .bind(limit)
+    .fetch_all(&core.db)
+    .await?)
+}
+
+/// Since when the oldest upload waits, if it has waited longer than a
+/// screening takes: then `tokuly models` is missing or cannot load its model.
+pub async fn stalled_since(core: &Core) -> AppResult<Option<DateTime<Utc>>> {
+    let oldest: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT min(screening_since) FROM media_assets WHERE screening_since IS NOT NULL AND deleted_at IS NULL",
+    )
+    .fetch_one(&core.db)
+    .await?;
+    Ok(oldest.filter(|since| Utc::now() - since > chrono::Duration::minutes(STALLED_AFTER_MINUTES)))
+}
+
+/// Nothing in this upload can be read, and trying again would not help: one
+/// that waits fails like any other broken file, one that was shown at once
+/// stays as it is, unscreened.
+pub(crate) async fn give_up(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    crate::lifecycle::fail(core, asset_id, "PROCESSING_FAILED").await?;
+    sqlx::query("UPDATE media_assets SET screening_since = NULL, screening_queued_at = NULL WHERE id = $1")
+        .bind(asset_id)
+        .execute(&core.db)
+        .await?;
     Ok(())
 }
 
@@ -367,7 +413,7 @@ pub(crate) async fn let_go_of(core: &Core, owner_id: Uuid) -> AppResult<()> {
 /// What moderators see of an upload in a case.
 #[derive(Debug, Clone)]
 pub struct Evidence {
-    /// With URLs that work for the moderator, also while it is held.
+    /// As stored: [`view`] gives URLs that work.
     pub asset: AssetRow,
     pub held: bool,
     /// The holders that show it, e.g. `notes:note:<id>`.
@@ -380,6 +426,8 @@ pub struct Evidence {
 pub struct Screening {
     pub screened_at: DateTime<Utc>,
     pub model: String,
+    /// `None` also for what only chosen people were shown: how a private
+    /// picture was scored is nobody's to read.
     pub sexual: Option<f32>,
     pub violence: Option<f32>,
     pub matched: bool,
@@ -399,16 +447,41 @@ pub async fn evidence(core: &Core, holders: &[String]) -> AppResult<Vec<Evidence
     let mut evidence = Vec::with_capacity(rows.len());
     for row in rows {
         let screening = sqlx::query_as(
-            "SELECT screened_at, model, sexual, violence, matched FROM media_screenings WHERE asset_id = $1",
+            // Scores count, and are read, once it was shown to people nobody chose.
+            "SELECT s.screened_at, CASE WHEN o.shown THEN s.model ELSE '' END AS model,
+                    CASE WHEN o.shown THEN s.sexual END AS sexual, CASE WHEN o.shown THEN s.violence END AS violence,
+                    s.matched
+             FROM media_screenings s, LATERAL (
+                 SELECT s.case_opened_at IS NOT NULL
+                        OR EXISTS (SELECT 1 FROM media_asset_holders WHERE asset_id = s.asset_id AND open) AS shown) o
+             WHERE s.asset_id = $1",
         )
         .bind(row.id)
         .fetch_optional(&core.db)
         .await?;
         let used_by = holders_of(core, row.id).await?;
-        let held = row.held;
-        evidence.push(Evidence { asset: placement::viewable(core, row).await?, held, used_by, screening });
+        evidence.push(Evidence { held: row.held, asset: row, used_by, screening });
     }
     Ok(evidence)
+}
+
+/// An upload that one of `holders` uses or keeps, with URLs that work for a
+/// moderator for a while, also while it is held. The caller has written down
+/// who looks.
+pub async fn view(core: &Core, holders: &[String], asset_id: Uuid) -> AppResult<Option<AssetRow>> {
+    let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {STORED_COLUMNS} FROM media_assets
+         WHERE id = $1 AND purged_at IS NULL
+           AND EXISTS (SELECT 1 FROM media_asset_holders WHERE asset_id = $1 AND holder = ANY($2))"
+    )))
+    .bind(asset_id)
+    .bind(holders)
+    .fetch_optional(&core.db)
+    .await?;
+    match row {
+        Some(row) => Ok(Some(placement::viewable(core, row).await?)),
+        None => Ok(None),
+    }
 }
 
 /// The holders that show an asset (not those that only keep it for a case).

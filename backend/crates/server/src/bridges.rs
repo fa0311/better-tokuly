@@ -20,9 +20,9 @@ use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
 use tokuly_media::{Media, assets};
 use tokuly_proto::{
-    admin::{CaseSubject, CaseUpload},
-    common::{ChannelSummary, StampRef, SubjectType},
-    media::AssetPurpose,
+    admin::{CaseSubject, CaseUpload, ViewCaseUploadResponse},
+    common::{ChannelSummary, Image, StampRef, SubjectType},
+    media::{AssetKind, AssetPurpose},
 };
 use tokuly_quest::DirectChats;
 use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach};
@@ -353,7 +353,15 @@ impl HiddenOwners for AnonymousAuthors {
         if subject_type != SubjectType::SUBJECT_TYPE_UPLOAD {
             return self.community.is_party_for_moderation(subject_type, subject_id, user_id).await;
         }
-        for (shown_type, id) in assets::holders_of(&self.core, subject_id).await?.iter().filter_map(|h| shown_by(h)) {
+        for holder in assets::holders_of(&self.core, subject_id).await? {
+            // Not a subject of its own: only its prompt's owner and their friends see it.
+            if let Some(response) = holder.strip_prefix("ask:response:").and_then(|id| id.parse().ok()) {
+                if tokuly_ask::is_party_to_response(&self.core, response, user_id).await? {
+                    return Ok(true);
+                }
+                continue;
+            }
+            let Some((shown_type, id)) = shown_by(&holder) else { continue };
             let party = match shown_type {
                 SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD | SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => {
                     self.community.is_party_for_moderation(shown_type, id, user_id).await?
@@ -414,6 +422,18 @@ fn shown_by(holder: &str) -> Option<(SubjectType, Uuid)> {
     SHOWN_AS.iter().find_map(|(kind, prefix)| Some((*kind, holder.strip_prefix(prefix)?.parse().ok()?)))
 }
 
+/// What keeps or shows the uploads of a case about this subject.
+fn case_holders(subject_type: SubjectType, subject_id: Uuid, case_holder: &str) -> Vec<String> {
+    let shown = SHOWN_AS.iter().filter(|(kind, _)| *kind == subject_type);
+    shown.map(|(_, prefix)| format!("{prefix}{subject_id}")).chain([case_holder.to_owned()]).collect()
+}
+
+/// Whether the asset is a picture sent as a file: it has no renditions and is
+/// shown from the file itself.
+fn is_picture_file(asset: &assets::AssetRow) -> bool {
+    asset.has_kind(AssetKind::ASSET_KIND_FILE) && asset.content_type.starts_with("image/")
+}
+
 #[async_trait]
 impl ReportEvidence for EvidenceOfReports {
     async fn hold(
@@ -450,13 +470,7 @@ impl ReportEvidence for EvidenceOfReports {
         holder: &str,
     ) -> AppResult<Vec<CaseUpload>> {
         let core = &self.media.core;
-        let mut holders = vec![holder.to_owned()];
-        holders.extend(
-            SHOWN_AS
-                .iter()
-                .filter(|(kind, _)| *kind == subject_type)
-                .map(|(_, prefix)| format!("{prefix}{subject_id}")),
-        );
+        let holders = case_holders(subject_type, subject_id, holder);
         let mut uploads = Vec::new();
         for found in assets::evidence(core, &holders).await? {
             let mut shown_in = Vec::new();
@@ -473,19 +487,11 @@ impl ReportEvidence for EvidenceOfReports {
                     }
                 }
             }
-            let asset = found.asset.to_proto();
-            let video = asset.video.as_option();
-            let video_url = match video {
-                Some(video) if !video.mp4_url.is_empty() => video.mp4_url.clone(),
-                Some(video) => video.hls_url.clone(),
-                None => String::new(),
-            };
-            let image = asset.image.into_option().or_else(|| video.and_then(|video| video.poster.as_option().cloned()));
+            let asset = &found.asset;
             let screening = found.screening;
             uploads.push(CaseUpload {
-                asset_id: asset.id,
-                image: image.into(),
-                video_url,
+                asset_id: asset.id.to_string(),
+                viewable: asset.image.is_some() || asset.video.is_some() || is_picture_file(asset),
                 held: found.held,
                 screened_at: opt_ts(screening.as_ref().map(|s| s.screened_at)),
                 known_match: screening.as_ref().is_some_and(|s| s.matched),
@@ -499,8 +505,40 @@ impl ReportEvidence for EvidenceOfReports {
         Ok(uploads)
     }
 
+    async fn view_upload(
+        &self,
+        subject_type: SubjectType,
+        subject_id: Uuid,
+        holder: &str,
+        asset_id: Uuid,
+    ) -> AppResult<Option<ViewCaseUploadResponse>> {
+        let holders = case_holders(subject_type, subject_id, holder);
+        let Some(row) = assets::view(&self.media.core, &holders, asset_id).await? else { return Ok(None) };
+        let asset = row.to_proto();
+        if is_picture_file(&row) {
+            let image = Image { asset_id: asset.id, url: asset.url, ..Default::default() };
+            return Ok(Some(ViewCaseUploadResponse { image: image.into(), ..Default::default() }));
+        }
+        let video = asset.video.as_option();
+        // A long video has no MP4: its playlist, or the uploaded file while it is held.
+        let video_url = match video {
+            Some(video) if !video.mp4_url.is_empty() => video.mp4_url.clone(),
+            Some(_) => asset.url.clone(),
+            None => String::new(),
+        };
+        let image = asset.image.into_option().or_else(|| video.and_then(|video| video.poster.as_option().cloned()));
+        Ok(Some(ViewCaseUploadResponse { image: image.into(), video_url, ..Default::default() }))
+    }
+
     fn screening_off(&self) -> bool {
         !self.media.screening_on()
+    }
+
+    async fn screening_stalled_since(&self) -> AppResult<Option<Time>> {
+        if !self.media.screening_on() {
+            return Ok(None);
+        }
+        tokuly_media::screening::stalled_since(&self.media.core).await
     }
 }
 

@@ -61,7 +61,7 @@ COMPOSE_FILE=compose.yaml:compose.small.yaml
 | postgres | 6 GB (`shared_buffers` 2 GB, `work_mem` 16 MB) | 768 MB (256 MB, 4 MB) |
 | media (FFmpeg: transcodes, clips; images) | 6 GB | 768 MB |
 | worker (events and every other job) | 2 GB | 512 MB |
-| models (screening, the cut-out, the news ranker) | 4 GB | 1 GB, 4 GB with `compose.gpu.yaml` |
+| models (screening, the cut-out, the news ranker) | 4 GB | 1.25 GB, 4 GB with `compose.gpu.yaml` |
 | clickhouse | 3 GB, 8 threads and 1 GB per query | 768 MB, 2 threads and 256 MB |
 | search (Meilisearch) | 2 GB, indexing with 1 GB and 4 threads | 384 MB, 128 MB and 1 thread |
 | valkey | 1 GB (`maxmemory` 768 MB) | 256 MB (128 MB) |

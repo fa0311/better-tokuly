@@ -9,7 +9,7 @@ It is on by default, runs in the `models` container on the GPU or the CPU ([numb
 sends nothing to anyone: the model runs on your server, and its weights are downloaded once (24 MB).
 
 - **Public uploads wait for it.** If `models` does not run, new public pictures and videos stay in processing and
-  the alert `ScreeningStalled` fires; they are worked off when it is back.
+  the alert `ScreeningStalled` fires and the console says so; they are worked off when it is back.
 - **Off**: `TOKULY_MEDIA_SCREENING_DEVICE=off` (or `screening_device = "off"` under `[media]`), then restart the
   backend. Neither the hash list nor the model is used, what waited is shown, and the console says that it is off.
 - **It is not a guarantee.** The model misses things and is wrong about others; it knows sexual and violent pictures
@@ -57,7 +57,7 @@ NCMEC, the IWF or StopNCII, under their own terms.
 
 **A match** is withheld at once, wherever it was sent, and becomes the first case of the queue. The uploader is told
 that the upload is being checked, like anyone whose upload is withheld, and not that it was a match. The console shows
-the picture only when a moderator clicks; the law of your country may say who is allowed to look.
+the picture only when a moderator clicks, and the audit log keeps who did (`case.upload_viewed`); the law of your country may say who is allowed to look.
 
 ### What Tokuly keeps, and what you do
 
@@ -85,5 +85,6 @@ docker compose exec worker tokuly screening backfill --limit 10000   # only so m
 docker compose exec worker tokuly screening backfill --again         # also what was: after a new list was loaded
 ```
 
-It runs in batches behind new uploads, in the `models` container, whose log says how far it is. Nothing is hidden while it
+It runs in batches behind new uploads, in the `models` container, whose log says how far it is. When the model cannot
+be loaded it stops after a few attempts; start it again once `models` works. Nothing is hidden while it
 waits; what is found is handled as if it were new, so expect cases. Try a `--limit` first.

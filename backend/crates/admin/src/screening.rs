@@ -95,7 +95,14 @@ impl Admin {
             return Ok(());
         }
         let released = ContentReleased { subject_type: UPLOAD, subject_id: case.subject_id };
-        core_events::emit(&mut *conn, CONTENT_RELEASED, Some(staff_id), &released).await?;
+        core_events::emit(
+            &mut *conn,
+            CONTENT_RELEASED,
+            Key::of("subject", released.subject_id),
+            Some(staff_id),
+            &released,
+        )
+        .await?;
         if let Some(owner_id) = case.subject_owner_id.filter(|_| case.upload_held) {
             outbound::notify(&mut *conn, &notices::content_released(owner_id, (UPLOAD, case.subject_id))).await?;
         }

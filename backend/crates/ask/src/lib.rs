@@ -79,6 +79,7 @@ mod text;
 mod workers;
 
 pub use config::AskConfig;
+pub use prompts::is_party as is_party_to_response;
 pub use questions::is_party as is_party_to_question;
 
 use crate::filter::WordFilter;

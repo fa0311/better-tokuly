@@ -75,6 +75,14 @@ pub struct ContentRemoved {
     pub reason: String,
 }
 
+/// `media.asset.deleted`: an upload and its files are gone.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AssetDeleted {
+    pub asset_id: Uuid,
+    /// `tokuly.media.v1.AssetPurpose` as its number.
+    pub purpose: i32,
+}
+
 /// The job that makes one attempt at a webhook delivery (`dev.webhook.deliver`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliverJob {

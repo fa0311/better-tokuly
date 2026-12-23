@@ -8,7 +8,7 @@ use std::sync::{
 
 use image::{Rgb, RgbImage};
 use parking_lot::Mutex;
-use tokuly_core::events::Event;
+use tokuly_core::{events::Event, storage::Bucket};
 use tokuly_media::{
     MediaConfig,
     assets::{self, Shown},
@@ -230,7 +230,7 @@ async fn a_removal_deletes_a_held_upload() {
     s.decide(CONTENT_REMOVED, &asset).await;
     assert!(s.h.get_asset(&s.owner, &asset.id).await.is_err());
     assert!(screening::evidence(&s.h.app.core, &["admin:case:1".to_owned()]).await.unwrap().is_empty());
-    let left = s.h.app.core.storage.list_prefix(tokuly_core::storage::Bucket::Private, "held/").await.unwrap();
+    let left = s.h.app.core.storage.list_prefix(Bucket::Private, "held/").await.unwrap();
     assert!(!left.iter().any(|key| key.contains(&asset.id)), "{left:?}");
 }
 
@@ -244,10 +244,11 @@ async fn private_content_opens_no_case_and_is_not_held_until_it_becomes_public()
     s.attach(&sent, "chat:message:1", Shown::CHOSEN).await;
     let sent = s.screen(&sent).await;
     assert!(!sent.held && s.served(&sent).await && s.flagged(&sent).await.is_empty());
-    // What was found is there when someone who received it reports it.
+    // Someone who received it reports it: the moderators see the picture, not how it was scored.
     s.attach(&sent, "admin:case:1", Shown::CHOSEN).await;
     let evidence = screening::evidence(&s.h.app.core, &["admin:case:1".to_owned()]).await.unwrap();
-    assert_eq!(evidence[0].screening.as_ref().unwrap().sexual, Some(0.99));
+    let found = evidence[0].screening.as_ref().unwrap();
+    assert_eq!((found.model.as_str(), found.sexual, found.violence), ("", None, None));
 
     // A note for friends, which its author then opens to everyone.
     let note = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 17.0).await;
@@ -282,7 +283,11 @@ async fn a_known_hash_is_held_everywhere_and_kept_through_its_removal() {
     s.decide(CONTENT_REMOVED, &sent).await;
     s.h.media.sweep().await.unwrap();
     let evidence = screening::evidence(core, &["admin:case:1".to_owned()]).await.unwrap();
-    let kept = &evidence[0].asset.image().unwrap().url;
+    assert!(evidence[0].screening.as_ref().unwrap().matched);
+    let holders = ["admin:case:1".to_owned()];
+    let kept = screening::view(core, &holders, asset_id(&sent)).await.unwrap().unwrap().image().unwrap().url;
+    let kept = &kept;
+    assert!(screening::view(core, &["admin:case:2".to_owned()], asset_id(&sent)).await.unwrap().is_none());
     assert!(s.h.http.get(kept).send().await.unwrap().status().is_success());
     assets::detach_holder(&core.db, "admin:case:1").await.unwrap();
     s.h.media.sweep().await.unwrap();
@@ -389,4 +394,94 @@ async fn the_backfill_screens_what_was_stored_before_in_batches() {
     s.h.media.queue_backfill(Some(10), false).await.unwrap();
     s.h.media.backfill_batch(screening::Backfill { before: None, remaining: Some(10), again: false }).await.unwrap();
     assert_eq!(s.flagged(&old).await.len(), 1);
+}
+
+#[tokio::test]
+async fn private_content_is_not_opened_before_it_was_screened() {
+    let s = start_screening().await;
+    let sent = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 40.0).await;
+    s.attach(&sent, "ask:question:1", Shown::CHOSEN).await;
+    let mut conn = s.h.app.core.db.acquire().await.unwrap();
+    let early = assets::set_shown(&mut conn, "ask:question:1", Shown::OPEN).await.unwrap_err();
+    assert_eq!(early.reason, "ASSET_NOT_READY");
+    s.screen(&sent).await;
+    assets::set_shown(&mut conn, "ask:question:1", Shown::OPEN).await.unwrap();
+}
+
+#[tokio::test]
+async fn what_cannot_be_read_is_given_up_on() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let waiting = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
+    let sent = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 17.0).await;
+    let killer = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 25.0).await;
+    for asset in [&waiting, &sent] {
+        for key in core.storage.list_prefix(Bucket::Media, &format!("img/{}/", asset.id)).await.unwrap() {
+            core.storage.put(Bucket::Media, &key, "not a picture", "image/webp").await.unwrap();
+        }
+    }
+    // As if three readings had ended the process.
+    sqlx::query("UPDATE media_assets SET screening_attempts = 3 WHERE id = $1")
+        .bind(asset_id(&killer))
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let failed = s.screen(&waiting).await;
+    assert_eq!((failed.status, failed.error.as_str()), (AssetStatus::ASSET_STATUS_FAILED.into(), "PROCESSING_FAILED"));
+    assert_eq!(s.screen(&killer).await.status, AssetStatus::ASSET_STATUS_FAILED);
+    assert_eq!(s.screen(&sent).await.status, AssetStatus::ASSET_STATUS_READY, "it was shown at once and stays");
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM media_assets WHERE screening_since IS NOT NULL")
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0, "nothing holds up the others");
+}
+
+#[tokio::test]
+async fn an_upload_held_before_it_is_used_is_published_after_a_crash() {
+    let s = start_screening().await;
+    s.say(0.99, 0.0);
+    let asset = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
+    s.screen(&asset).await;
+    // The process that screened it ended before it announced it.
+    sqlx::query("UPDATE media_assets SET status = $2, ready_at = NULL WHERE id = $1")
+        .bind(asset_id(&asset))
+        .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+        .execute(&s.h.app.core.db)
+        .await
+        .unwrap();
+    s.h.media.sweep_screening().await.unwrap();
+    let ready = s.h.get_asset(&s.owner, &asset.id).await.unwrap();
+    assert!(ready.held && ready.status == AssetStatus::ASSET_STATUS_READY);
+}
+
+#[tokio::test]
+async fn the_backfill_stops_while_the_server_cannot_screen() {
+    let s = start_screening().await;
+    let old = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 40.0).await;
+    sqlx::query("UPDATE media_assets SET screening_since = NULL").execute(&s.h.app.core.db).await.unwrap();
+    s.told.broken.store(true, Ordering::SeqCst);
+    let batch = screening::Backfill { before: None, remaining: None, again: false };
+    assert!(s.h.media.backfill_batch(batch.clone()).await.is_err(), "the job is tried again");
+    s.told.broken.store(false, Ordering::SeqCst);
+    s.h.media.backfill_batch(batch).await.unwrap();
+    let screened: i64 = sqlx::query_scalar("SELECT count(*) FROM media_screenings WHERE asset_id = $1")
+        .bind(asset_id(&old))
+        .fetch_one(&s.h.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(screened, 1);
+}
+
+#[tokio::test]
+async fn how_long_uploads_wait_is_told_after_ten_minutes() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
+    assert!(screening::stalled_since(core).await.unwrap().is_none());
+    sqlx::query("UPDATE media_assets SET screening_since = now() - interval '11 minutes'")
+        .execute(&core.db)
+        .await
+        .unwrap();
+    assert!(screening::stalled_since(core).await.unwrap().is_some());
 }

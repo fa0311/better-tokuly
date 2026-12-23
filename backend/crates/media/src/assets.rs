@@ -77,7 +77,7 @@ use tokuly_proto::{
 
 pub use crate::holders::{Shown, attach, detach, detach_holder, is_attached, set_shown};
 pub use crate::lifecycle::delete;
-pub use crate::screening::{Evidence, Screening, evidence, holders_of};
+pub use crate::screening::{Evidence, Screening, evidence, holders_of, view};
 use crate::store;
 
 /// How long the presigned download URL of a private file stays valid.

@@ -438,15 +438,9 @@ async fn deleted_uploads_take_what_showed_them_along() {
     assert!(assets::delete(core, id(&upload), None).await.unwrap());
     ctx.deliver("media.asset.deleted", alice.id).await;
     assert_eq!(ctx.get_video(Some(&alice), &card(&video).id).await.unwrap_err().reason, "VIDEO_NOT_FOUND");
-    assert_eq!(
-        ctx.app
-            .events("video.video.deleted")
-            .await
-            .iter()
-            .filter(|event| event.data["video_id"] == card(&video).id)
-            .count(),
-        1
-    );
+    let deleted = ctx.app.events("video.video.deleted").await;
+    let mine: Vec<_> = deleted.iter().filter(|event| event.data["video_id"] == card(&video).id).collect();
+    assert_eq!((mine.len(), &mine[0].data["taken_down"]), (1, &true.into()), "a moderator removed what it plays");
 }
 
 #[tokio::test]

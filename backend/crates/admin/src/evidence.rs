@@ -20,9 +20,12 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
-use tokuly_proto::{admin::CaseUpload, common::SubjectType};
+use tokuly_proto::{
+    admin::{CaseUpload, ViewCaseUploadResponse},
+    common::SubjectType,
+};
 
-use crate::{Admin, cases::CaseRow};
+use crate::{Admin, audit::Audit, cases::CaseRow, staff::Staff};
 
 /// Cases whose evidence is let go per pass of the maintenance timer.
 const RELEASE_BATCH: i64 = 200;
@@ -46,8 +49,8 @@ pub trait ReportEvidence: Send + Sync + 'static {
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()>;
 
     /// The uploads of the subject, and those `holder` holds, for `staff_id`
-    /// working the case: with URLs that work for them, also while an upload
-    /// is withheld, and what screening found.
+    /// working the case, and what screening found. Without URLs: those are
+    /// given by [`Self::view_upload`].
     async fn uploads(
         &self,
         _staff_id: Uuid,
@@ -58,9 +61,26 @@ pub trait ReportEvidence: Send + Sync + 'static {
         Ok(Vec::new())
     }
 
+    /// One of [`Self::uploads`] with URLs that work for a moderator, also
+    /// while it is withheld. `None` when it is not one of them.
+    async fn view_upload(
+        &self,
+        _subject_type: SubjectType,
+        _subject_id: Uuid,
+        _holder: &str,
+        _asset_id: Uuid,
+    ) -> AppResult<Option<ViewCaseUploadResponse>> {
+        Ok(None)
+    }
+
     /// Whether the operator switched the screening of uploads off.
     fn screening_off(&self) -> bool {
         false
+    }
+
+    /// Since when uploads wait for a screening that does not come.
+    async fn screening_stalled_since(&self) -> AppResult<Option<Time>> {
+        Ok(None)
     }
 }
 
@@ -108,8 +128,37 @@ impl Admin {
         evidence.uploads(staff_id, subject_type, case.subject_id, &case_holder(case.id)).await
     }
 
+    /// One upload of a case with URLs, on record before it is given out.
+    pub(crate) async fn view_case_upload(
+        &self,
+        staff: &Staff,
+        case: &CaseRow,
+        asset_id: Uuid,
+    ) -> AppResult<ViewCaseUploadResponse> {
+        let found = match (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known()) {
+            (Some(evidence), Some(subject_type)) => {
+                evidence.view_upload(subject_type, case.subject_id, &case_holder(case.id), asset_id).await?
+            }
+            _ => None,
+        };
+        let found = found.or_not_found("CASE_UPLOAD_NOT_FOUND", "this upload is not one of the case, or it is gone")?;
+        Audit::by(staff, "case.upload_viewed")
+            .case(case)
+            .after(serde_json::json!({ "asset_id": asset_id }))
+            .record(&self.core.db)
+            .await?;
+        Ok(found)
+    }
+
     pub(crate) fn screening_off(&self) -> bool {
         self.evidence.get().is_some_and(|evidence| evidence.screening_off())
+    }
+
+    pub(crate) async fn screening_stalled_since(&self) -> AppResult<Option<Time>> {
+        match self.evidence.get() {
+            Some(evidence) => evidence.screening_stalled_since().await,
+            None => Ok(None),
+        }
     }
 
     /// Lets go of the evidence of cases resolved more than

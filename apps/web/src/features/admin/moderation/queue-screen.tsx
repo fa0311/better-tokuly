@@ -168,6 +168,17 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
           {t("moderation.uploads.off")}
         </p>
       )}
+      {queue.data?.pages[0]?.screeningStalledSince && (
+        <p
+          role="alert"
+          data-testid="screening-stalled"
+          className="mb-3 rounded-xl border-2 border-danger bg-surface-2 px-4 py-3 text-sm"
+        >
+          {t("moderation.uploads.stalled", {
+            time: formatDateTime(queue.data.pages[0].screeningStalledSince),
+          })}
+        </p>
+      )}
 
       {queue.isPending ? (
         <RowsSkeleton />

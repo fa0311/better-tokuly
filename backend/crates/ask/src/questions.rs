@@ -54,7 +54,6 @@ const ON_PAGE_FOR_ANYONE: &[i16] = &[PUBLIC];
 /// Largest page of any list in this domain.
 pub(crate) const MAX_PAGE: i64 = 50;
 
-/// Path of a question's page in the web app.
 /// Whether `user_id` asked the question or was asked it: neither may learn
 /// from the moderation queue who the other is.
 pub async fn is_party(core: &Core, question_id: Uuid, user_id: Uuid) -> AppResult<bool> {
@@ -62,6 +61,7 @@ pub async fn is_party(core: &Core, question_id: Uuid, user_id: Uuid) -> AppResul
     Ok(sqlx::query_scalar(party).bind(question_id).bind(user_id).fetch_one(&core.db).await?)
 }
 
+/// Path of a question's page in the web app.
 pub(crate) fn question_path(id: Uuid) -> String {
     format!("/ask/q/{id}")
 }

@@ -91,10 +91,14 @@ pub fn asset_topic(asset_id: Uuid) -> String {
 
 /// Pushes the asset's current state to its owner and to the asset topic.
 /// Topic subscribers may be anyone who knows the ID (e.g. the recipient of a
-/// message whose attachment is still processing), so they get the public view.
+/// message whose attachment is still processing), so they get the public view,
+/// and nothing about an upload that is held.
 pub(crate) async fn push_update(core: &Core, row: &AssetRow) {
     let owner_view = MediaEvent { event: Some(row.to_proto().into()), ..Default::default() };
     core.rt.notify_user(row.owner_id, &owner_view).await;
+    if row.held {
+        return;
+    }
     let public_view = MediaEvent { event: Some(row.to_public_proto().into()), ..Default::default() };
     core.rt.notify_topic(&asset_topic(row.id), &public_view).await;
 }

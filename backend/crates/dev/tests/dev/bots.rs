@@ -498,3 +498,50 @@ async fn the_credentials_of_an_account_under_the_minimum_age_stop_until_that_bir
         assert!(whoami(&ctx, &with_token(&kid, secret)).await.is_ok(), "{kind}: nothing was revoked");
     }
 }
+
+#[tokio::test]
+async fn a_removed_picture_leaves_the_bot_and_the_mini_app() {
+    let ctx = start().await;
+    let owen = ctx.app.user("owen").await;
+    let id = bot_id(&create_bot(&ctx, &owen, "Helper").await);
+    let app = create_app(&ctx, &owen, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
+    let (picture, other) = (ctx.images.upload(owen.id), ctx.images.upload(owen.id));
+    let avatar =
+        UpdateBotRequest { bot_id: id.clone(), avatar_asset_id: Some(picture.to_string()), ..Default::default() };
+    let _: UpdateBotResponse = ctx.app.call(&format!("{BOT_SERVICE}/UpdateBot"), Some(&owen), &avatar).await.unwrap();
+    let icon = SetMiniAppManifestRequest {
+        app_id: app.id.clone(),
+        name: "割り勘".into(),
+        icon_asset_id: Some(picture.to_string()),
+        launch_url: "https://warikan.example/".into(),
+        ..Default::default()
+    };
+    let _: SetMiniAppManifestResponse =
+        ctx.app.call("tokuly.dev.v1.MiniAppService/SetMiniAppManifest", Some(&owen), &icon).await.unwrap();
+
+    let shown = async || -> (bool, bool) {
+        sqlx::query_as(
+            "SELECT (SELECT avatar IS NOT NULL FROM users WHERE id = $1),
+                    (SELECT icon IS NOT NULL FROM dev_mini_apps WHERE app_id = $2)",
+        )
+        .bind(uuid::Uuid::parse_str(&id).unwrap())
+        .bind(uuid::Uuid::parse_str(&app.id).unwrap())
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
+    };
+    let deleted = |asset: uuid::Uuid| {
+        let purpose = tokuly_proto::media::AssetPurpose::ASSET_PURPOSE_AVATAR as i32;
+        event(
+            "media.asset.deleted",
+            serde_json::json!({ "asset_id": asset, "owner_id": owen.id, "purpose": purpose, "kind": 1 }),
+        )
+    };
+    ctx.dev.on_account_event(&deleted(other)).await.unwrap();
+    assert_eq!(shown().await, (true, true));
+    ctx.dev.on_account_event(&deleted(picture)).await.unwrap();
+    assert_eq!(shown().await, (false, false));
+    ctx.dev.on_account_event(&deleted(picture)).await.unwrap();
+    let removed = ctx.app.events("dev.bot.updated").await;
+    assert_eq!(removed.iter().filter(|e| e.actor_id.is_none() && e.data["bot_id"] == id.as_str()).count(), 1);
+}

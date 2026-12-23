@@ -266,7 +266,11 @@ export default {
       notScreened: "Not screened",
       heldHint:
         "Only its owner and moderators can see it now. Resolving the case without removing the content shows it again; removing deletes the file.",
+      noAge:
+        "The check does not estimate anyone's age. Whether someone in it is a minor is for you to judge.",
       off: "The screening of pictures and videos is switched off. Only reports open cases.",
+      stalled:
+        "The screening of pictures and videos has not kept up since {{time}}. New public uploads are not shown until it is back; tell the operator.",
     },
     assignment: {
       title: "Assignee",
@@ -305,6 +309,7 @@ export default {
       ownerGone: "The owner's account no longer exists.",
       alsoRemove: "Also take the content down",
       alsoRemoveHint: "Removes the reported content along with this action.",
+      mustRemoveHint: "It is on the known list: it is removed unless you dismiss the case.",
       submit: "Resolve with this",
       confirmTitle: "Resolve this case?",
       confirm: "Resolve",

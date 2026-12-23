@@ -93,7 +93,8 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   content (anyone may find, follow or join: public and unlisted posts, followers' posts, profile pictures,
   communities, comments), `CHOSEN` for people the uploader picked (chats, friends, circles) or nobody (drafts,
   evidence). `unnamed_if(true)` where the uploader's name is not shown. [Screening](#screening) goes by it, so a
-  domain whose content changes its visibility calls `set_shown` in the same transaction.
+  domain whose content changes its visibility calls `set_shown` in the same transaction. Like attaching, opening an
+  upload that was not screened yet is refused (`ASSET_NOT_READY`).
 
 ### Screening
 
@@ -122,14 +123,20 @@ sent anywhere.
   upload that was shown at once cannot be attached to something open before it was screened (`ASSET_NOT_READY`).
 - **Private content.** Compared with the hash list like everything else. It is scored too, but a score opens no case
   and holds nothing: nobody reads a private conversation because a model was unsure. The score is kept with the
-  asset and shown to the moderators if someone who received the picture reports it. When the same upload is later
-  shown openly, the score counts from then on.
+  asset for the case that the same upload is later shown openly: from then on it counts, and only then can anyone read
+  it. A report of the private content shows moderators the picture without a score. What becomes public this way with a
+  score above the second threshold is withdrawn by the event that follows, so it can be fetched for about a second.
 - **Not screened in time** (the `models` container is missing, the model does not load): what waits keeps waiting,
   is queued again every five minutes and never published unscreened; `ScreeningStalled` tells the operator. What was
-  shown at once stays shown. The owner sees it as still processing.
+  shown at once stays shown. The owner sees it as still processing, and the console says since when.
+- **Not readable.** One asset is read at a time, decoded in at most 256 MiB. One whose stored pictures cannot be read,
+  or that ended the process three times, is given up on: what waits fails like any other broken file
+  (`PROCESSING_FAILED`), what was shown at once stays, unscreened. A picture sent as a file that does not decode within
+  that size is not looked at.
 - **Held** (`Asset.held`). The one mechanism: the objects move from the public bucket to `held/` in the private one,
   so every URL any domain stored stops answering at once, for everybody. Domains do nothing for it and have no flag
-  of their own. The owner and moderators get presigned URLs. A decision that does not remove the upload moves the
+  of their own. The owner gets presigned URLs, and so does a moderator who opens it from its case
+  ([audited](admin.md#behaviour)). A decision that does not remove the upload moves the
   objects back, and everything shows it again; removing it is `assets::delete`, the ordinary takedown. Until then a
   held picture appears as one that does not load.
 - **What the owner is told**: that it is being checked, then that it is shown again or was removed

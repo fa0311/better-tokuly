@@ -134,3 +134,18 @@ async fn a_known_hash_goes_before_everything_else_in_every_order() {
     let same = notifications_for(&app, other.id).await;
     assert_eq!((&told[0].title.ja, &told[0].body.ja), (&same[0].title.ja, &same[0].body.ja));
 }
+
+#[tokio::test]
+async fn a_known_picture_is_removed_with_any_decision_but_a_dismissal() {
+    let (app, admin) = start().await;
+    let (moderator, owner) = (app.user_with_roles("mod", &["moderator"]).await, app.user("owner").await);
+    let matched = Uuid::now_v7();
+    admin.handle_event(flagged(matched, owner.id, true, true, (None, None))).await.unwrap();
+    let case = case_of_owner(&app, &moderator, owner.id).await.remove(0);
+    let warning = resolution(&case, WARN, "規約違反");
+    assert_eq!(resolve(&app, &moderator, warning.clone()).await.unwrap_err().reason, "REMOVAL_REQUIRED");
+    assert_eq!(released(&app, matched).await, 0);
+    resolve(&app, &moderator, ResolveCaseRequest { remove_content: true, ..warning }).await.unwrap();
+    assert_eq!(removals(&app, &moderator, &matched.to_string()).await.len(), 1);
+    assert_eq!(released(&app, matched).await, 0);
+}

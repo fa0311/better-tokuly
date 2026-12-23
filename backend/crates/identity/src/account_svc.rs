@@ -63,7 +63,14 @@ impl Identity {
         .execute(&mut *tx)
         .await?;
         if oshi.rows_affected() + profile.rows_affected() > 0 {
-            events::emit(&mut *tx, "identity.user.updated", None, &UserRef { user_id: owner_id }).await?;
+            events::emit(
+                &mut *tx,
+                "identity.user.updated",
+                Key::of("user", owner_id),
+                None,
+                &UserRef { user_id: owner_id },
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(())

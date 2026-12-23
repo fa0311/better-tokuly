@@ -126,17 +126,29 @@ where
 
 /// Records that everything `holder` holds is now shown to `shown`: call it
 /// where the visibility of the holding thing changes, on that transaction.
+/// Fails with `ASSET_NOT_READY` like [`attach`].
 pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> AppResult<()> {
-    let changed: Vec<Uuid> = sqlx::query_scalar(
-        "UPDATE media_asset_holders SET open = $2, unnamed = $3
-         WHERE holder = $1 AND (open IS DISTINCT FROM $2 OR unnamed <> $3) RETURNING asset_id",
+    // The assets first and in ID order, like every other statement here.
+    let changed: Vec<(Uuid, bool)> = sqlx::query_as(
+        "SELECT id, status = 3 AND screening_since IS NOT NULL FROM media_assets
+         WHERE id IN (SELECT asset_id FROM media_asset_holders
+                      WHERE holder = $1 AND (open IS DISTINCT FROM $2 OR unnamed <> $3))
+         ORDER BY id FOR UPDATE",
     )
     .bind(holder)
     .bind(shown.open)
     .bind(shown.unnamed)
     .fetch_all(&mut *conn)
     .await?;
-    for asset_id in changed {
+    let unscreened = changed.iter().any(|(_, unscreened)| *unscreened);
+    ensure!(!(unscreened && shown.open), precondition, "ASSET_NOT_READY", "the upload is still being processed");
+    sqlx::query("UPDATE media_asset_holders SET open = $2, unnamed = $3 WHERE holder = $1")
+        .bind(holder)
+        .bind(shown.open)
+        .bind(shown.unnamed)
+        .execute(&mut *conn)
+        .await?;
+    for (asset_id, _) in changed {
         screening::settle(&mut *conn, asset_id).await?;
     }
     Ok(())

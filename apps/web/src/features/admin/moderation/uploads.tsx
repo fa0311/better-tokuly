@@ -1,8 +1,10 @@
+import { useMutation } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
 import { ExternalLink, Eye } from "lucide-react";
-import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { moderationClient } from "../api";
 import { formatDateTime } from "../format";
 import { Section } from "../ui/console-page";
 import { ToneChip } from "../ui/tone";
@@ -21,16 +23,29 @@ export function ScreeningChips({ moderationCase }: { moderationCase: admin.Moder
 }
 
 /** The pictures and videos of a case, with what screening found in them. */
-export function Uploads({ uploads, isOpen }: { uploads: admin.CaseUpload[]; isOpen: boolean }) {
+export function Uploads({
+  caseId,
+  uploads,
+  isOpen,
+}: {
+  caseId: string;
+  uploads: admin.CaseUpload[];
+  isOpen: boolean;
+}) {
   const { t } = useTranslation("admin");
   if (uploads.length === 0) return null;
   return (
     <Section title={t("moderation.uploads.title", { count: uploads.length })}>
       <ul className="divide-y divide-line">
         {uploads.map((upload) => (
-          <Upload key={upload.assetId} upload={upload} />
+          <Upload key={upload.assetId} caseId={caseId} upload={upload} />
         ))}
       </ul>
+      {uploads.some((upload) => upload.screenedAt) && (
+        <p className="border-t-2 border-line p-4 text-sm text-ink-soft">
+          {t("moderation.uploads.noAge")}
+        </p>
+      )}
       {isOpen && uploads.some((upload) => upload.held) && (
         <p className="border-t-2 border-line p-4 text-sm text-ink-soft">
           {t("moderation.uploads.heldHint")}
@@ -40,11 +55,14 @@ export function Uploads({ uploads, isOpen }: { uploads: admin.CaseUpload[]; isOp
   );
 }
 
-function Upload({ upload }: { upload: admin.CaseUpload }) {
+function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }) {
   const { t } = useTranslation("admin");
-  // Nobody is shown it by opening the case: what is held may be hard to look at.
-  const [shown, setShown] = useState(false);
-  const { image, videoUrl } = upload;
+  // Nobody is shown it by opening the case: what is held may be hard to look
+  // at, and who looked is written to the audit log.
+  const look = useMutation({
+    mutationFn: () => moderationClient().viewCaseUpload({ caseId, assetId: upload.assetId }),
+  });
+  const { image, videoUrl } = look.data ?? {};
   return (
     <li className="flex flex-col gap-3 p-4" data-testid="case-upload">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -57,7 +75,7 @@ function Upload({ upload }: { upload: admin.CaseUpload }) {
           </>
         )}
       </div>
-      {shown ? (
+      {look.data ? (
         videoUrl ? (
           <video
             src={videoUrl}
@@ -74,18 +92,24 @@ function Upload({ upload }: { upload: admin.CaseUpload }) {
             />
           )
         )
-      ) : image || videoUrl ? (
+      ) : upload.viewable ? (
         <Button
           size="sm"
           variant="secondary"
           className="self-start"
           icon={<Eye className="size-4" />}
-          onClick={() => setShown(true)}
+          loading={look.isPending}
+          onClick={() => look.mutate()}
         >
           {t("moderation.uploads.show")}
         </Button>
       ) : (
         <p className="text-sm text-ink-faint">{t("moderation.uploads.gone")}</p>
+      )}
+      {look.error && (
+        <p role="alert" className="text-sm font-bold text-danger">
+          {errorMessage(look.error, { namespace: "admin" })}
+        </p>
       )}
       {upload.shownIn.length > 0 && (
         <div className="flex flex-col items-start gap-1 text-sm">
@@ -104,7 +128,7 @@ function Upload({ upload }: { upload: admin.CaseUpload }) {
           ))}
         </div>
       )}
-      {(upload.screenedAt || image || videoUrl) && (
+      {(upload.screenedAt || upload.viewable) && (
         <p className="text-xs text-ink-faint">
           {upload.screenedAt
             ? t("moderation.uploads.screened", {
