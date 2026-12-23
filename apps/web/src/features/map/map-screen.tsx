@@ -285,12 +285,17 @@ function RememberView() {
   return null;
 }
 
-/** Opens a friend's sheet once, when the page was asked to (`?friend=`). */
+/**
+ * Opens a friend's sheet once, when the page was asked to (`?friend=`). Only when the friends have
+ * been read: before that the sheet would say for a moment that they are gone, then grow.
+ */
 function FocusFriend({ userId }: { userId: string }) {
   const flyToUser = useFlyToUser();
   const known = useLocations((state) => Boolean(state.friends[userId]?.position));
+  const friendsKnown = useFriendsKnown();
   const done = useRef("");
   useEffect(() => {
+    if (!friendsKnown) return;
     if (done.current !== userId) useMapUi.getState().open({ kind: "friend", userId });
     if (known && done.current !== `${userId}:flown`) {
       flyToUser(userId);
@@ -298,7 +303,7 @@ function FocusFriend({ userId }: { userId: string }) {
     } else if (!known) {
       done.current = userId;
     }
-  }, [userId, known]);
+  }, [userId, known, friendsKnown]);
   return null;
 }
 

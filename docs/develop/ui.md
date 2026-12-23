@@ -96,7 +96,8 @@ channel and a community.
   as tiles two abreast on a phone.
 - **Settings are groups of related pages**, at most eight on the first screen; a single-purpose page is a row
   inside its group.
-- **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header.
+- **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header. This is
+  about destinations, not about what a person does with a thing (below).
 - Every page below a primary item has a way back in the same place; loading, empty and error states keep the
   page's header.
 - **One bar on every page**: the way back, the title and the page's controls have one height, one size and one
@@ -111,6 +112,28 @@ channel and a community.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.
+
+**A destination has one home; an action is offered everywhere its subject is shown, with the subject filled
+in.** Messaging a friend, making a plan with them or finding the way to them starts from their pin, their
+profile and their conversation alike, and never asks again who is meant.
+
+- **What is offered is data in `@tokuly/core/actions`**: each kind of thing (a friend, a place, a point of the
+  map, a post, a plan, a community …) with its actions in one order, and one name and one icon per action. A
+  screen asks `offers(kind, subject, said, { surface, client })` and draws the slots it gets; it adds, drops and
+  reorders none. How many stand in front, and which the surface has a control of its own for, is `SURFACES`
+  there; the rest is behind もっと見る.
+- **Absent or dimmed.** What this viewer never has with this thing, or what an app has no screen for yet, is not
+  there from the start, and nothing says why. What is refused for now (too far, not visible) keeps its place,
+  dimmed, and says why when it is pressed. A slot never comes or goes while the thing is on screen.
+- **Whether somebody takes messages or calls is the server's answer**, and a no has no reason beside it: a
+  setting and an age must look the same.
+- **From the map, everything is within two taps**: the pin, then the action.
+- **What a person has just been told leads on.** A finished action and a notification each have one next step,
+  an action of the thing they are about (`AFTER` and `ABOUT` there), which is part of the message from the start.
+
+The web draws a card's slots with `ActionTiles` of `features/engagement`, the app with its own `ActionTiles`
+in the same place. An action whose screen is still to be built names its issue in the model (`waits`), so
+building it is removing that mark; tests hold every address against the routes of both apps.
 
 On the web the bar is `PageHeader` of `components/ui/page.tsx`, which every frame draws: `Page` (a scrolling
 page; `NotesPage` and the staff console's `ConsolePage` are built on it), `FillPage` (a screen that takes the

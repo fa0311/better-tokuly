@@ -1,0 +1,354 @@
+import { readFileSync } from "node:fs";
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { community, geo, identity, plans } from "@tokuly/api";
+import * as languages from "@tokuly/i18n";
+import { SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
+import { describe, expect, it } from "vitest";
+import {
+  ABOUT,
+  ACTIONS,
+  AFTER,
+  type Client,
+  nextStep,
+  offers,
+  type Said,
+  SUBJECT_ACTIONS,
+  SURFACES,
+  type SubjectKind,
+  type Subjects,
+  type Surface,
+} from "./index";
+import { leads } from "./samples";
+
+const NOW = Date.UTC(2026, 11, 24, 12);
+const HERE = { lat: 35.68, lng: 139.76 };
+/** About 90 m and 1.1 km north. */
+const CLOSE = { lat: 35.6808, lng: 139.76 };
+const FAR = { lat: 35.69, lng: 139.76 };
+const { Relationship } = identity;
+
+const at = (point: { lat: number; lng: number }, more: object = {}) =>
+  create(geo.FriendLocationSchema, {
+    userId: "u1",
+    position: point,
+    recordedAt: timestampFromMs(NOW - 10_000),
+    ...more,
+  });
+
+const friend: Subjects["friend"] = { id: "u1", handle: "aoi" };
+const said: Said["friend"] = {
+  relationship: Relationship.FRIENDS,
+  messages: "unknown",
+  calls: "unknown",
+  location: at(HERE),
+  own: HERE,
+  ghost: create(geo.GetGhostSettingsResponseSchema),
+  reel: true,
+  now: NOW,
+};
+const post = (kind: Subjects["post"]["kind"]): Subjects["post"] => ({
+  kind,
+  id: "p1",
+  at: HERE,
+  placeId: "s1",
+  author: { handle: "aoi" },
+});
+const viewer = (status: community.MembershipStatus, more: object = {}) =>
+  create(community.CommunityViewerSchema, {
+    status,
+    permissions: [
+      community.Permission.POST,
+      community.Permission.CREATE_EVENT,
+      community.Permission.CREATE_INVITE,
+    ],
+    ...more,
+  });
+const MEMBER = viewer(community.MembershipStatus.MEMBER);
+
+/** Each subject with everything it can have, and answers that allow as much as they can. */
+const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
+  friend: { subject: friend, said },
+  place: { subject: { id: "s1" }, said: {} },
+  point: { subject: { ...HERE, name: "駅" }, said: {} },
+  me: { subject: {}, said: {} },
+  post: { subject: post("note"), said: { mine: false, comments: true } },
+  plan: {
+    subject: { id: "l1", at: HERE },
+    said: { myRole: plans.PlanRole.GUEST, status: plans.PlanStatus.ACTIVE, over: false },
+  },
+  event: {
+    subject: { id: "e1", community: "cats", at: HERE },
+    said: { cancelled: false, endsAt: timestampFromMs(NOW + 1000), viewer: MEMBER, now: NOW },
+  },
+  community: { subject: { handle: "cats" }, said: { viewer: MEMBER, now: NOW } },
+  group: { subject: { conversationId: "c1", friendIds: ["u1", "u2"] }, said: { readOnly: false } },
+  gathering: { subject: { id: "g1", memberIds: ["u1", "u2"] }, said: {} },
+  ownPin: { subject: {}, said: {} },
+  hangout: { subject: { id: "h1" }, said: {} },
+};
+const KINDS = Object.keys(SUBJECT_ACTIONS) as SubjectKind[];
+const ALL_SURFACES = Object.keys(SURFACES) as Surface[];
+const CLIENTS: Client[] = ["web", "app"];
+
+function all<K extends SubjectKind>(
+  kind: K,
+  surface: Surface,
+  client: Client = "web",
+  thing: { subject: Subjects[K]; said: Said[K] } = FULL[kind],
+) {
+  const { front, more, own } = offers(kind, thing.subject, thing.said, { surface, client });
+  return { front, more, own, slots: [...front, ...more, ...own] };
+}
+const friendSlot = (id: string, answers: Partial<Said["friend"]> = {}) =>
+  all("friend", "mapCard", "web", { subject: friend, said: { ...said, ...answers } }).slots.find(
+    (slot) => slot.id === id,
+  );
+
+describe("the actions of each subject", () => {
+  it("have one fixed order", () => {
+    const order = Object.fromEntries(
+      KINDS.map((kind) => [kind, SUBJECT_ACTIONS[kind].map((action) => action.id).join(" ")]),
+    );
+    expect(order).toEqual({
+      friend:
+        "message call wayThere react bump buzz knock plan hangout reel showOnMap alert profile share ghost report",
+      place: "happened checkIn note plan wayThere save share showOnMap",
+      point: "note plan wayThere share addPlace showOnMap",
+      me: "note story short live moment plan hangout video",
+      post: "react answer comments share save showOnMap place author open report",
+      plan: "join wayThere comments share showOnMap",
+      event: "joinCommunity join wayThere comments share showOnMap",
+      community: "joinCommunity thread event invite share report",
+      group: "message call plan showOnMap invite",
+      gathering: "wayThere react plan showOnMap",
+      ownPin: "checkIn note plan reel shareLocation ghost",
+      hangout: "invite",
+    });
+  });
+
+  it("name each action once per subject, and use every action", () => {
+    const used = new Set<string>();
+    for (const kind of KINDS) {
+      const ids = SUBJECT_ACTIONS[kind].map((action) => action.id);
+      expect(new Set(ids).size, kind).toBe(ids.length);
+      for (const id of ids) used.add(id);
+    }
+    expect([...used].sort()).toEqual(Object.keys(ACTIONS).sort());
+  });
+});
+
+/** The text of an i18next key in one language's strings. */
+function textOf(language: string, key: string): unknown {
+  const strings: Record<string, object | undefined> = Object(
+    (languages as Record<string, unknown>)[language],
+  );
+  const [namespace = "", path = ""] = key.split(":");
+  return path.split(".").reduce<unknown>((at, part) => Object(at)[part], strings[namespace]);
+}
+
+describe("words", () => {
+  it("name every action, and every reason, in every language", () => {
+    const labels = Object.values(ACTIONS).map(({ label }) => label);
+    const reasons = readFileSync(new URL("./subjects.ts", import.meta.url), "utf8").match(
+      /"(map|errors):[\w.]+"/g,
+    );
+    expect(reasons?.length).toBeGreaterThan(5);
+    const keys = [...labels, ...(reasons ?? []).map((key) => key.slice(1, -1))];
+    for (const language of SUPPORTED_LANGUAGES)
+      for (const key of keys)
+        expect(textOf(language, key), `${language} ${key}`).toEqual(expect.stringMatching(/./));
+  });
+
+  it("give no two actions of one subject the same name", () => {
+    for (const kind of KINDS) {
+      const labels = SUBJECT_ACTIONS[kind].map(({ id }) => textOf("ja", ACTIONS[id].label));
+      expect(new Set(labels).size, kind).toBe(labels.length);
+    }
+  });
+});
+
+describe("what waits", () => {
+  it("names the issue that builds it", () => {
+    for (const client of CLIENTS)
+      for (const { waits, subject, action } of leads(client))
+        if (waits !== undefined)
+          expect(
+            [2140, 2141, 2212, 2223, 2224, 2225, 2226, 2227, 2228, 2229],
+            `${subject} ${action}`,
+          ).toContain(waits);
+  });
+
+  it("is on no surface", () => {
+    for (const client of CLIENTS)
+      for (const { waits, subject, action } of leads(client)) {
+        if (waits === undefined || subject === "post") continue;
+        for (const surface of ALL_SURFACES)
+          expect(all(subject, surface, client).slots.map((slot) => slot.id)).not.toContain(action);
+      }
+  });
+});
+
+describe("offers", () => {
+  it("keeps the subject's order on every surface, with nothing twice", () => {
+    for (const kind of KINDS)
+      for (const surface of ALL_SURFACES)
+        for (const client of CLIENTS) {
+          const order = SUBJECT_ACTIONS[kind].map((action) => action.id);
+          const { front, more, own, slots } = all(kind, surface, client);
+          for (const part of [[...front, ...more], own]) {
+            const places = part.map((slot) => order.indexOf(slot.id));
+            expect(places, `${kind} ${surface}`).toEqual([...places].sort((a, b) => a - b));
+          }
+          expect(new Set(slots.map((slot) => slot.id)).size).toBe(slots.length);
+        }
+  });
+
+  it("puts what is past the front under more, and never one alone", () => {
+    for (const kind of KINDS)
+      for (const surface of ALL_SURFACES) {
+        const { front, more } = all(kind, surface);
+        expect(more.length, `${kind} ${surface}`).not.toBe(1);
+        if (more.length > 0) expect(front.length).toBe(SURFACES[surface].front);
+      }
+  });
+
+  it("leaves what a viewer never has off every surface", () => {
+    const stranger = { ...said, relationship: Relationship.NONE };
+    for (const surface of ALL_SURFACES) {
+      const ids = all("friend", surface, "web", { subject: friend, said: stranger }).slots.map(
+        (slot) => slot.id,
+      );
+      for (const id of ["wayThere", "react", "bump", "buzz", "knock", "plan", "ghost", "alert"])
+        expect(ids, `${id} ${surface}`).not.toContain(id);
+    }
+  });
+
+  it("leaves out what the app does not have yet", () => {
+    expect(all("friend", "mapCard", "app").slots.map((slot) => slot.id)).toEqual([
+      "message",
+      "call",
+      "plan",
+      "profile",
+      "share",
+      "report",
+      "ghost",
+    ]);
+  });
+
+  it("keeps a refused slot in its place, and says why", () => {
+    const seen = all("friend", "mapCard");
+    const unseen = all("friend", "mapCard", "web", {
+      subject: friend,
+      said: { ...said, location: undefined, own: null },
+    });
+    expect(unseen.slots.map((slot) => slot.id)).toEqual(seen.slots.map((slot) => slot.id));
+    expect(seen.slots.filter((slot) => slot.dimmed)).toEqual([]);
+    expect(friendSlot("wayThere", { location: undefined })?.dimmed).toEqual({
+      key: "map:rules.trip",
+    });
+    expect(friendSlot("bump", { location: undefined })?.dimmed).toEqual({
+      key: "map:rules.needPrecise",
+    });
+    const hidden = create(geo.GetGhostSettingsResponseSchema, {
+      everyone: { mode: geo.GhostMode.BLURRED },
+    });
+    expect(friendSlot("wayThere", { ghost: hidden })?.dimmed).toEqual({
+      key: "map:rules.hiddenFromThem",
+    });
+    expect(friendSlot("bump", { ghost: hidden })?.dimmed).toEqual({ key: "map:rules.needPrecise" });
+    expect(friendSlot("bump", { own: null })?.dimmed).toEqual({ key: "map:rules.needLocation" });
+    expect(friendSlot("reel", { reel: false })?.dimmed).toEqual({ key: "map:stories.empty" });
+  });
+
+  it("measures each poke by its own radius", () => {
+    const close = { location: at(CLOSE) };
+    expect(friendSlot("bump", close)?.dimmed?.key).toBe("map:rules.tooFar");
+    expect(friendSlot("bump", close)?.dimmed?.distanceMeters).toBeGreaterThan(60);
+    expect(friendSlot("buzz", close)?.dimmed).toBeUndefined();
+    expect(friendSlot("buzz", { location: at(FAR) })?.dimmed?.key).toBe("map:rules.tooFar");
+    expect(friendSlot("knock", { location: undefined })?.dimmed).toBeUndefined();
+  });
+
+  it("leaves messages and calls out without a word, and keeps them while nothing is known", () => {
+    expect(friendSlot("message", { messages: false })).toBeUndefined();
+    expect(friendSlot("call", { calls: false })).toBeUndefined();
+    for (const told of [true, "unknown"] as const) {
+      expect(friendSlot("message", { messages: told })?.dimmed).toBeUndefined();
+      expect(friendSlot("call", { calls: told })?.dimmed).toBeUndefined();
+    }
+  });
+
+  it("gives a post the actions of its kind", () => {
+    const ids = (kind: Subjects["post"]["kind"], mine = false) =>
+      all("post", "postRow", "web", {
+        subject: post(kind),
+        said: { mine, comments: true },
+      }).slots.map((slot) => slot.id);
+    expect(ids("note")).toContain("answer");
+    expect(ids("note")).not.toContain("comments");
+    expect(ids("video")).toContain("comments");
+    expect(ids("video")).not.toContain("answer");
+    expect(ids("moment")).not.toContain("save");
+    expect(ids("moment", true)).not.toContain("react");
+    expect(ids("note", true)).not.toContain("report");
+  });
+
+  it("asks who is not a member to join where a member answers", () => {
+    const ids = (status: community.MembershipStatus) =>
+      all("community", "page", "web", {
+        subject: { handle: "cats" },
+        said: { viewer: viewer(status), now: NOW },
+      }).slots.map((slot) => slot.id);
+    expect(ids(community.MembershipStatus.MEMBER)).toEqual([
+      "thread",
+      "event",
+      "invite",
+      "share",
+      "report",
+    ]);
+    expect(ids(community.MembershipStatus.NONE)).toEqual(["joinCommunity", "share", "report"]);
+    expect(ids(community.MembershipStatus.BANNED)).toEqual(["share", "report"]);
+  });
+
+  it("dims a member's actions while they are timed out", () => {
+    const { slots } = all("community", "page", "web", {
+      subject: { handle: "cats" },
+      said: {
+        viewer: viewer(community.MembershipStatus.MEMBER, {
+          timeoutUntil: timestampFromMs(NOW + 1000),
+        }),
+        now: NOW,
+      },
+    });
+    expect(slots.find((slot) => slot.id === "thread")?.dimmed).toEqual({ key: "errors:TIMED_OUT" });
+  });
+});
+
+describe("next steps", () => {
+  const ALL = { ...AFTER, ...ABOUT };
+
+  it("are actions the thing has", () => {
+    for (const [what, steps] of Object.entries(ALL))
+      for (const { subject, action } of steps)
+        expect(
+          SUBJECT_ACTIONS[subject].map(({ id }) => id),
+          `${what}: ${subject}`,
+        ).toContain(action);
+  });
+
+  it("lead a notification about a person to them on the map", () => {
+    expect(nextStep(ABOUT["social.buzz"], { friend }, "web")?.path).toBe("/map?friend=u1");
+    expect(nextStep(ABOUT["geo.sos"], { friend: { ...friend, sosId: "x1" } }, "web")?.path).toBe(
+      "/map?friend=u1&sos=x1",
+    );
+  });
+
+  it("fall back to what the thing at hand has", () => {
+    // Showing a post on the map waits for its issue, so its page is the step until then.
+    expect(nextStep(AFTER.notePosted, { post: post("note") }, "web")?.path).toBe("/notes/p1");
+    expect(nextStep(AFTER.planMade, { plan: { id: "l1" } }, "web")?.id).toBe("share");
+    expect(nextStep(AFTER.planMade, { plan: { id: "l1", at: HERE } }, "app")?.id).toBe("wayThere");
+    expect(nextStep(AFTER.liveEnded, {}, "web")).toBeUndefined();
+  });
+});

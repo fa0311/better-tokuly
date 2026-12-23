@@ -11,13 +11,18 @@ import { planTimeZone } from "../dates";
 import { type PlanDraft, takePlanDraft } from "../draft";
 import { PLAN_FIELD_OF_REASON, PlanFields } from "./plan-form";
 
-/** `/plans/new`: a new plan, empty or started from somewhere else ("あそぼ！", a day of the calendar). */
-export function PlanNewScreen() {
+/**
+ * `/plans/new`: a new plan, empty, with a friend invited (`inviteId`, from the address) or started
+ * from somewhere else ("あそぼ！", a day of the calendar).
+ */
+export function PlanNewScreen({ inviteId }: { inviteId?: string }) {
   const { t } = useTranslation("plans");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const friends = useFriends();
-  const [draft] = useState<PlanDraft | null>(() => takePlanDraft());
+  const [draft] = useState<PlanDraft | null>(
+    () => takePlanDraft() ?? (inviteId ? { inviteeIds: [inviteId] } : null),
+  );
 
   // Until the person types, the form follows the draft (its invitees appear once the friends are
   // known): an untouched form takes new default values.

@@ -344,7 +344,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/notes/n1")).toBe("/notes/n1");
     expect(screenFor("/notes/tags/ramen")).toBe("/notes/tag/ramen");
     expect(screenFor("/shorts/s567?via=notification")).toBe("/shorts/shared/s567?via=notification");
-    expect(screenFor("/shorts/new")).toBeNull();
+    expect(screenFor("/shorts/new?tag=ramen")).toBe("/shorts/new?tag=ramen");
     expect(screenFor("/shorts/studio")).toBe("/shorts/mine");
     expect(screenFor("/shorts/studio/s1")).toBe("/shorts/studio/s1");
     expect(screenFor("/shorts/studio/analytics?short=s1")).toBe(

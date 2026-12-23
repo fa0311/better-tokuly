@@ -1,0 +1,505 @@
+import { type chat, community, geo, identity, type moments, plans, toMillis } from "@tokuly/api";
+import { shareSurfaces } from "../engagement";
+import { BUMP_RADIUS_M, BUZZ_RADIUS_M, distanceTo, ghostRuleFor, seeEachOther } from "../map";
+import type { ActionId } from "./vocabulary";
+
+/**
+ * What a person can do with what is in front of them, per kind of thing: the actions in their one
+ * order, where each leads with the thing filled in, and what of the server's answers decides
+ * whether this viewer has it (`docs/develop/ui.md`, "Navigation"). `offers` reads this for a
+ * surface; nothing else decides what a button row holds.
+ */
+
+export interface Point {
+  lat: number;
+  lng: number;
+}
+
+/** The kinds of post, as their pages are told apart. */
+export type PostKind = "note" | "short" | "video" | "stream" | "story" | "moment";
+
+/** What identifies each subject: enough to lead somewhere with it filled in. */
+export interface Subjects {
+  /** A person: a friend, or a stranger on their profile (`said.relationship`). */
+  friend: { id: string; handle: string /** Their running SOS. */; sosId?: string };
+  place: { id: string };
+  /** A point on the map nobody named. */
+  point: Point & { name?: string };
+  /** The viewer, now: the create sheet. */
+  me: Record<never, never>;
+  post: {
+    kind: PostKind;
+    id: string;
+    /** Only where the response carries one (`PlaceTag.location`, `Moment.location`); never derived. */
+    at?: Point;
+    /** `PlaceTag.place_id`. */
+    placeId?: string;
+    /** Whose page the author's name opens: a person's or a channel's. */
+    author?: { handle: string; channel?: boolean };
+  };
+  plan: { id: string; at?: Point };
+  event: { id: string; community: string; at?: Point };
+  /** By its handle. */
+  community: { handle: string };
+  /** A group chat, and those of its members who are the viewer's friends: only they can be invited. */
+  group: { conversationId: string; friendIds: readonly string[] };
+  /** Friends in one spot. */
+  gathering: { id: string; memberIds: readonly string[] };
+  /** The viewer's own pin. */
+  ownPin: Record<never, never>;
+  /** A hangout just made; its page is its home. */
+  hangout: { id: string };
+}
+
+export type SubjectKind = keyof Subjects;
+
+/** What the server says about something it may decide: `unknown` while no response carries it. */
+export type Told = boolean | "unknown";
+
+/** The server's answers each subject's actions are decided by. */
+export interface Said {
+  friend: {
+    /** `identity.Profile.relationship`; an entry of `FriendService/ListFriends` is `FRIENDS`. */
+    relationship: identity.Relationship;
+    /**
+     * Whether this person takes messages and calls from the viewer, by the reach policy
+     * (`DirectMessage`, `Call`). No response says it yet (#2223), so it is `unknown` and the slot
+     * stays: `OpenDirect` and `StartCall` refuse. A `false` never says why, and neither does a
+     * screen: a setting and an age look the same.
+     */
+    messages: Told;
+    calls: Told;
+    /** `LocationService/ListFriendLocations`, kept current by `geo` frames. */
+    location: geo.FriendLocation | undefined;
+    /** This device's position, which the server must know too. */
+    own: Point | null;
+    /** `LocationService/GetGhostSettings`. */
+    ghost: geo.GetGhostSettingsResponse | undefined;
+    /** `MapStoryService/GetMapStoryTray` has an entry of theirs. */
+    reel: Told;
+    now: number;
+  };
+  /** `PlaceService/GetPlace` answered, so the viewer may see it; it withholds nothing more. */
+  place: Record<never, never>;
+  point: Record<never, never>;
+  me: Record<never, never>;
+  post: {
+    /** `Moment.mine`; for the rest the author is the viewer. */
+    mine: boolean;
+    /** `comments_enabled` of a short, a video and an `Engagement`. */
+    comments: Told;
+    /** `Moment.locked`: the viewer has not posted theirs yet. */
+    locked?: moments.Moment["locked"];
+  };
+  /** `PlanService/GetPlan`. */
+  plan: Pick<plans.Plan, "myRole" | "status" | "over">;
+  /** `CommunityEventService/GetEvent`, and the community's `viewer`. */
+  event: Pick<community.CalendarEvent, "cancelled" | "endsAt"> & {
+    viewer: CommunityViewer | undefined;
+    now: number;
+  };
+  /** `CommunityService/GetCommunity`. */
+  community: { viewer: CommunityViewer | undefined; now: number };
+  /** `ConversationService/GetConversation`. */
+  group: Pick<chat.Conversation, "readOnly">;
+  gathering: Record<never, never>;
+  ownPin: Record<never, never>;
+  hangout: Record<never, never>;
+}
+
+type CommunityViewer = Pick<community.CommunityViewer, "status" | "permissions" | "timeoutUntil">;
+
+/** Why an action is refused for now: an i18next key, and the distance it speaks of. */
+export interface Reason {
+  key: string;
+  distanceMeters?: number;
+}
+
+/** Yes; never for this subject; or not right now, and why. */
+export type Answer = true | "never" | Reason;
+
+/** Where an action's target exists: the two apps, which do not grow at the same pace. */
+export type Client = "web" | "app";
+
+export interface Action<K extends SubjectKind> {
+  id: ActionId;
+  /**
+   * The web's path, the subject filled in (the app maps it to its own screen, as every path);
+   * `undefined` when the subject lacks what it needs, and the action is then left out. Without a
+   * `path` the action is no navigation, or opens over the page: the app's own function for `id`.
+   */
+  path?(subject: Subjects[K]): string | undefined;
+  /** Whether this very subject has it at all (its kind, a position it may lack); every one, when missing. */
+  fits?(subject: Subjects[K]): boolean;
+  /** Whether this viewer has it, by what the server said; always, when missing. */
+  allowed?(said: Said[K], subject: Subjects[K]): Answer;
+  /** The issue that builds the target, for an app that lacks it: until then it is left out there. */
+  waits?: Waits | ((subject: Subjects[K]) => Waits);
+}
+
+export type Waits = Partial<Record<Client, number>>;
+
+const both = (issue: number) => ({ web: issue, app: issue });
+const seg = encodeURIComponent;
+const when = (condition: boolean): Answer => (condition ? true : "never");
+
+/** An address with its query; what is missing is left out. */
+function address(path: string, query: Record<string, string | undefined>): string {
+  const search = Object.entries(query)
+    .flatMap(([key, value]) => (value ? [`${key}=${seg(value)}`] : []))
+    .join("&");
+  return search ? `${path}?${search}` : path;
+}
+
+const latLng = (at: Point | undefined) => at && `${at.lat},${at.lng}`;
+
+// ── A friend ─────────────────────────────────────────────────────────────────────────────────
+
+type FriendSaid = Said["friend"];
+
+const { Relationship } = identity;
+
+const friendsOnly = (said: FriendSaid) => when(said.relationship === Relationship.FRIENDS);
+
+const reachable = (said: FriendSaid, told: Told) =>
+  when(
+    told !== false &&
+      said.relationship !== Relationship.SELF &&
+      said.relationship !== Relationship.BLOCKED,
+  );
+
+const notSelf = (said: FriendSaid) => when(said.relationship !== Relationship.SELF);
+
+/** Why what needs the two to see each other cannot be done now, if so; `rule` says what it needs. */
+function unseen(said: FriendSaid, userId: string, rule: string): Reason | undefined {
+  if (!seeEachOther(said.location, ghostRuleFor(said.ghost, userId, said.now), said.now))
+    return { key: rule };
+  return said.own ? undefined : { key: "map:rules.needLocation" };
+}
+
+/** Whether only the viewer's own ghost mode stands between the two. */
+const hiding = ({ location, ghost, now }: FriendSaid, userId: string) =>
+  location !== undefined &&
+  seeEachOther(location, geo.GhostMode.PRECISE, now) &&
+  ghostRuleFor(ghost, userId, now) !== geo.GhostMode.PRECISE;
+
+/** Within `radius` of each other. */
+const near =
+  (radius: number) =>
+  (said: FriendSaid, { id }: Subjects["friend"]): Answer => {
+    if (friendsOnly(said) === "never") return "never";
+    const hidden = unseen(said, id, "map:rules.needPrecise");
+    if (hidden) return hidden;
+    const distance = distanceTo(said.own, said.location) ?? 0;
+    return distance <= radius || { key: "map:rules.tooFar", distanceMeters: distance };
+  };
+
+const FRIEND: readonly Action<"friend">[] = [
+  // `ConversationService/OpenDirect`
+  { id: "message", allowed: (said) => reachable(said, said.messages) },
+  // `CallService/StartCall`; a call that already runs is joined.
+  { id: "call", allowed: (said) => reachable(said, said.calls) },
+  {
+    // `TripService/StartTrip`
+    id: "wayThere",
+    allowed: (said, { id }) =>
+      friendsOnly(said) === "never"
+        ? "never"
+        : (unseen(said, id, hiding(said, id) ? "map:rules.hiddenFromThem" : "map:rules.trip") ??
+          true),
+    waits: { app: 2141 },
+  },
+  // `social.InteractionService/SendMapReaction`, `Bump`, `Buzz`, `Knock`
+  { id: "react", allowed: friendsOnly, waits: { app: 2140 } },
+  { id: "bump", allowed: near(BUMP_RADIUS_M), waits: { app: 2140 } },
+  { id: "buzz", allowed: near(BUZZ_RADIUS_M), waits: { app: 2140 } },
+  { id: "knock", allowed: friendsOnly, waits: { app: 2140 } },
+  {
+    // `PlanService/CreatePlan`. The handle finds them among more friends than one page holds.
+    id: "plan",
+    path: ({ id, handle }) => address("/plans/new", { invite: id, handle }),
+    allowed: friendsOnly,
+  },
+  // `HangoutService/CreateHangout`
+  { id: "hangout", allowed: friendsOnly, waits: both(2223) },
+  {
+    // `MapStoryService/ListMapStories`
+    id: "reel",
+    allowed: (said) =>
+      friendsOnly(said) === "never"
+        ? "never"
+        : said.reel === false
+          ? { key: "map:stories.empty" }
+          : true,
+    waits: { app: 2212 },
+  },
+  {
+    id: "showOnMap",
+    path: ({ id, sosId }) => address("/map", { friend: id, sos: sosId }),
+    allowed: friendsOnly,
+    waits: { app: 2229 },
+  },
+  // `SafetyService/CreatePlaceAlert`
+  { id: "alert", allowed: friendsOnly, waits: { app: 2141 } },
+  { id: "profile", path: ({ handle }) => `/u/${seg(handle)}` },
+  { id: "share" },
+  // `LocationService/SetGhostMode`
+  { id: "ghost", allowed: friendsOnly },
+  { id: "report", allowed: notSelf },
+];
+
+// ── A place, a point, me ─────────────────────────────────────────────────────────────────────
+
+const PLACE: readonly Action<"place">[] = [
+  { id: "happened", path: ({ id }) => address("/map", { place: id }), waits: both(2224) },
+  // `PlaceService/CheckIn`
+  { id: "checkIn" },
+  // `NoteService/CreateNote`; the composer says where a public note takes no place.
+  { id: "note", waits: both(2224) },
+  { id: "plan", path: ({ id }) => address("/plans/new", { place: id }), waits: both(2227) },
+  { id: "wayThere" },
+  // `PlaceService/SavePlace`
+  { id: "save" },
+  { id: "share" },
+  { id: "showOnMap", path: ({ id }) => address("/map", { place: id }), waits: both(2224) },
+];
+
+const POINT: readonly Action<"point">[] = [
+  { id: "note", waits: both(2224) },
+  {
+    id: "plan",
+    path: (point) => address("/plans/new", { at: latLng(point), name: point.name }),
+    waits: both(2227),
+  },
+  { id: "wayThere", waits: both(2224) },
+  { id: "share", waits: both(2224) },
+  {
+    id: "addPlace",
+    path: ({ lat, lng, name }) =>
+      address("/places/new", { lat: String(lat), lng: String(lng), name }),
+  },
+  {
+    id: "showOnMap",
+    path: (point) => address("/map", { at: latLng(point) }),
+    waits: both(2224),
+  },
+];
+
+/** Nothing here depends on the viewer in a lasting way; a missing channel is made on the way. */
+const ME: readonly Action<"me">[] = [
+  { id: "note" },
+  { id: "story", waits: { web: 2225 } },
+  { id: "short", path: () => "/shorts/new" },
+  { id: "live", path: () => "/studio/live/new" },
+  { id: "moment", path: () => "/moments/camera" },
+  { id: "plan", path: () => "/plans/new" },
+  { id: "hangout", waits: both(2225) },
+  { id: "video", path: () => "/studio/upload" },
+];
+
+const OWN_PIN: readonly Action<"ownPin">[] = [
+  { id: "checkIn" },
+  { id: "note" },
+  { id: "plan", path: () => "/plans/new" },
+  { id: "reel", waits: { app: 2212 } },
+  // `LocationService/CreateLiveShare`
+  { id: "shareLocation", waits: { app: 2141 } },
+  { id: "ghost" },
+];
+
+// ── A post ───────────────────────────────────────────────────────────────────────────────────
+
+/** Answered in words of one's own; the other kinds have comments below them. */
+const ANSWERED: readonly PostKind[] = ["note", "story", "moment"];
+const SAVED: readonly PostKind[] = ["note", "short", "video", "stream"];
+/** Nobody reacts to or answers these of their own. */
+const FOR_OTHERS: readonly PostKind[] = ["story", "moment"];
+
+const POST_PAGE: Record<PostKind, string> = {
+  note: "/notes",
+  short: "/shorts",
+  video: "/watch",
+  stream: "/live",
+  story: "/stories",
+  moment: "/moments",
+};
+
+const LOCKED: Reason = { key: "errors:MOMENT_LOCKED" };
+
+const toOthers = (said: Said["post"], kind: PostKind): Answer =>
+  said.mine && FOR_OTHERS.includes(kind) ? "never" : said.locked ? LOCKED : true;
+
+const POST: readonly Action<"post">[] = [
+  { id: "react", allowed: (said, { kind }) => toOthers(said, kind) },
+  {
+    // One slot: an answer or the comments, by the kind.
+    id: "answer",
+    fits: ({ kind }) => ANSWERED.includes(kind),
+    allowed: (said, { kind }) => toOthers(said, kind),
+    waits: ({ kind }) => (kind === "moment" ? both(2226) : kind === "story" ? { web: 2226 } : {}),
+  },
+  {
+    id: "comments",
+    fits: ({ kind }) => !ANSWERED.includes(kind),
+    allowed: (said) => when(said.comments !== false),
+  },
+  {
+    id: "share",
+    fits: ({ kind }) => shareSurfaces(SHARED_AS[kind]).length > 0,
+    waits: ({ kind }) => (kind === "story" || kind === "moment" ? both(2226) : {}),
+  },
+  { id: "save", fits: ({ kind }) => SAVED.includes(kind) },
+  {
+    id: "showOnMap",
+    path: ({ kind, id, at }) => at && address("/map", { at: latLng(at), post: `${kind}:${id}` }),
+    waits: both(2226),
+  },
+  { id: "place", path: ({ placeId }) => placeId && `/places/${seg(placeId)}` },
+  {
+    id: "author",
+    path: ({ author }) => author && `/${author.channel ? "c" : "u"}/${seg(author.handle)}`,
+  },
+  {
+    id: "open",
+    path: ({ kind, id }) => `${POST_PAGE[kind]}/${seg(id)}`,
+    waits: ({ kind }) => (kind === "story" ? { app: 2229 } : {}),
+  },
+  { id: "report", allowed: (said) => when(!said.mine) },
+];
+
+const SHARED_AS = {
+  note: "note",
+  short: "short",
+  video: "video",
+  stream: "live",
+  story: "story",
+  moment: "moment",
+} as const satisfies Record<PostKind, Parameters<typeof shareSurfaces>[0]>;
+
+// ── A plan, an event ─────────────────────────────────────────────────────────────────────────
+
+const PLAN: readonly Action<"plan">[] = [
+  {
+    // `PlanService/RespondToPlan`; the host is coming anyway.
+    id: "join",
+    allowed: (said) =>
+      said.myRole === plans.PlanRole.HOST
+        ? "never"
+        : said.status === plans.PlanStatus.CANCELLED
+          ? { key: "errors:PLAN_CANCELLED" }
+          : said.over
+            ? { key: "errors:PLAN_OVER" }
+            : true,
+  },
+  { id: "wayThere", fits: ({ at }) => Boolean(at), waits: { web: 2227 } },
+  { id: "comments" },
+  { id: "share" },
+  {
+    id: "showOnMap",
+    path: ({ at }) => at && address("/map", { at: latLng(at) }),
+    waits: both(2227),
+  },
+];
+
+const { MembershipStatus, Permission } = community;
+
+const isMember = (viewer: CommunityViewer | undefined) =>
+  viewer?.status === MembershipStatus.MEMBER;
+
+/** Joining: for whoever is not in, unless they were put out. A request on its way is its state. */
+const mayJoin = (viewer: CommunityViewer | undefined) =>
+  when(!isMember(viewer) && viewer?.status !== MembershipStatus.BANNED);
+
+/** A member's action: not theirs without the permission, and not while they are timed out. */
+function asMember(
+  { viewer, now }: { viewer: CommunityViewer | undefined; now: number },
+  permission?: community.Permission,
+): Answer {
+  if (!viewer || !isMember(viewer)) return "never";
+  if (permission !== undefined && !viewer.permissions.includes(permission)) return "never";
+  return toMillis(viewer.timeoutUntil) > now ? { key: "errors:TIMED_OUT" } : true;
+}
+
+const EVENT: readonly Action<"event">[] = [
+  // One slot: who is not a member joins the community where a member answers.
+  { id: "joinCommunity", allowed: ({ viewer }) => mayJoin(viewer), waits: both(2227) },
+  {
+    // `CommunityEventService/Rsvp`
+    id: "join",
+    allowed: (said) => {
+      const member = asMember(said);
+      if (member === "never") return member;
+      if (said.cancelled) return { key: "errors:EVENT_CANCELLED" };
+      return toMillis(said.endsAt) <= said.now ? { key: "errors:EVENT_ENDED" } : member;
+    },
+  },
+  { id: "wayThere", fits: ({ at }) => Boolean(at), waits: both(2227) },
+  { id: "comments" },
+  { id: "share", waits: { app: 2227 } },
+  {
+    id: "showOnMap",
+    path: ({ at }) => at && address("/map", { at: latLng(at) }),
+    waits: both(2227),
+  },
+];
+
+// ── A community, a group ─────────────────────────────────────────────────────────────────────
+
+const COMMUNITY: readonly Action<"community">[] = [
+  { id: "joinCommunity", allowed: ({ viewer }) => mayJoin(viewer) },
+  // `CommunityBoardService/CreateThread`; asking the community is a thread too. Boards say `can_post`.
+  { id: "thread", allowed: (said) => asMember(said, Permission.POST) },
+  // `CommunityEventService/CreateEvent`
+  { id: "event", allowed: (said) => asMember(said, Permission.CREATE_EVENT) },
+  { id: "invite", allowed: (said) => asMember(said, Permission.CREATE_INVITE) },
+  { id: "share" },
+  { id: "report" },
+];
+
+const GROUP: readonly Action<"group">[] = [
+  { id: "message", path: ({ conversationId }) => `/chat/${seg(conversationId)}` },
+  { id: "call", allowed: ({ readOnly }) => when(!readOnly) },
+  {
+    // `CreatePlan` refuses everyone when one is not a friend, so only friends are filled in.
+    id: "plan",
+    path: ({ friendIds }) => address("/plans/new", { invite: friendIds.join(",") }),
+    waits: both(2228),
+  },
+  {
+    id: "showOnMap",
+    path: ({ conversationId }) => address("/map", { group: conversationId }),
+    waits: both(2228),
+  },
+  // `ConversationService/AddMembers`
+  { id: "invite", allowed: ({ readOnly }) => when(!readOnly) },
+];
+
+const GATHERING: readonly Action<"gathering">[] = [
+  { id: "wayThere", waits: both(2223) },
+  { id: "react", waits: { app: 2140 } },
+  {
+    id: "plan",
+    path: ({ memberIds }) => address("/plans/new", { invite: memberIds.join(",") }),
+    waits: both(2223),
+  },
+  { id: "showOnMap", path: ({ id }) => address("/map", { gathering: id }), waits: both(2229) },
+];
+
+/** `HangoutService/InviteToHangout` */
+const HANGOUT: readonly Action<"hangout">[] = [{ id: "invite" }];
+
+/** Every subject and its actions, in the one order they have on every surface. */
+export const SUBJECT_ACTIONS: { readonly [K in SubjectKind]: readonly Action<K>[] } = {
+  friend: FRIEND,
+  place: PLACE,
+  point: POINT,
+  me: ME,
+  post: POST,
+  plan: PLAN,
+  event: EVENT,
+  community: COMMUNITY,
+  group: GROUP,
+  gathering: GATHERING,
+  ownPin: OWN_PIN,
+  hangout: HANGOUT,
+};
