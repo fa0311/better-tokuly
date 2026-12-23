@@ -157,7 +157,7 @@ case "${1:-}" in
     # Metro for the debug build of the app (an Android dev client, android/builds/tokuly-debug-*.apk) on :8081:
     # the app loads its JavaScript from here, over `adb reverse tcp:58085`. It serves the checkout this
     # script is in, and talks to the shared web server on :53000 (the address the APK is built for).
-    cd "$REPO/apps/mobile"; node scripts/seams.js >/dev/null
+    cd "$REPO/apps/mobile"; pnpm run --silent generated >/dev/null
     stop_one metro
     EXPO_PUBLIC_TOKULY_URL=http://localhost:53000 EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
       setsid nohup pnpm exec expo start --dev-client --port 58085 --host localhost >"$LOGS/metro.log" 2>&1 & record_pid metro
@@ -170,7 +170,7 @@ case "${1:-}" in
     name=${2:?name}; port=${3:?port}
     stop_one "metro-$name"
     extra_server_gate metro "$name"
-    cd "$(git rev-parse --show-toplevel)/apps/mobile"; node scripts/seams.js >/dev/null
+    cd "$(git rev-parse --show-toplevel)/apps/mobile"; pnpm run --silent generated >/dev/null
     EXPO_PUBLIC_TOKULY_URL=http://localhost:53000 EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
       setsid nohup pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/metro-$name.log" 2>&1 & record_pid "metro-$name"
     for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/metro-$name.log" 2>/dev/null && break; sleep 1; done
