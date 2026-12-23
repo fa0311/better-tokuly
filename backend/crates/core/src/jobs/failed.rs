@@ -11,7 +11,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 
-use super::{JobKind, Kind, Schedule, Tick, wake};
+use super::{JobKind, Kind, Schedule, Tick};
 use crate::{
     Core,
     dead_letters::{DeadLetter, MAX_ERROR_CHARS},
@@ -108,19 +108,15 @@ pub(crate) async fn count(db: &PgPool) -> AppResult<u64> {
 /// Has the job tried again from the start, now. `false`: it is not there any more.
 pub(crate) async fn redrive(db: &PgPool, id: i64, tries: i16) -> AppResult<bool> {
     let redriven = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "WITH redriven AS (
-             UPDATE graphile_worker._private_jobs j
-             SET attempts = 0, max_attempts = $2, run_at = now(), updated_at = now()
-             WHERE j.id = $1 AND {GIVEN_UP} RETURNING j.task_id)
-         SELECT pg_notify($3, t.identifier)
-         FROM redriven JOIN graphile_worker._private_tasks t ON t.id = redriven.task_id"
+        "UPDATE graphile_worker._private_jobs j
+         SET attempts = 0, max_attempts = $2, run_at = now(), updated_at = now()
+         WHERE j.id = $1 AND {GIVEN_UP}"
     )))
     .bind(id)
     .bind(tries)
-    .bind(wake::CHANNEL)
-    .fetch_optional(db)
+    .execute(db)
     .await?;
-    Ok(redriven.is_some())
+    Ok(redriven.rows_affected() > 0)
 }
 
 /// Removes the jobs that nobody will do any more and that mention one of

@@ -1,11 +1,8 @@
 //! Does the jobs of one kind in this process.
 //!
 //! Each kind has a worker of the library of its own, so a kind with a flood of
-//! jobs takes no slot of another. It does cost the others: they all read one
-//! index, in the order of time, and step over what waits for somebody else
-//! (about 1 ms for every 1,000 to 1,500 jobs, at every look). A worker takes jobs
-//! when it is told of them ([`super::wake`]) and looks by itself every
-//! [`POLL_EVERY`], which is what finds jobs whose time has come.
+//! jobs takes no slot of another. A worker takes jobs when it is told that there
+//! are some ([`super::wake`]); [`POLL_EVERY`] is only in case it was not.
 //!
 //! It says every [`HEARTBEAT_EVERY`] that it lives. The jobs of one that has
 //! been silent for [`MISSED_AFTER`] are taken over by the others and count as
@@ -32,8 +29,7 @@ use tokio_util::sync::CancellationToken;
 use super::{Jobs, Kind, NOT_FOUND_TRIES, Retries, Schedule, ServeOptions, Taking, count_run, failed};
 use crate::error::AppResult;
 
-/// How late a job whose time has come can start.
-const POLL_EVERY: Duration = Duration::from_secs(5);
+const POLL_EVERY: Duration = Duration::from_secs(60);
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(20);
 const MISSED_AFTER: Duration = Duration::from_secs(120);
 const LOOK_FOR_MISSED_EVERY: Duration = Duration::from_secs(60);

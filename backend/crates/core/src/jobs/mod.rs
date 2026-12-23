@@ -19,7 +19,7 @@
 //! Kinds that have not moved yet are on JetStream ([`JobOptions`],
 //! [`Jobs::handle`], [`Jobs::enqueue`]).
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     future::Future,
     sync::{Arc, LazyLock},
     time::{Duration, Instant},
@@ -35,6 +35,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     bus::Bus,
+    ensure,
     error::{AppError, AppResult},
     settings::Process,
 };
@@ -183,30 +184,92 @@ pub async fn enqueue<K: Kind>(
     payload: &K::Payload,
     options: EnqueueOptions,
 ) -> AppResult<()> {
-    put::<K>(tx, payload, options).await
+    put::<K>(tx, std::slice::from_ref(payload), options).await
+}
+
+/// Queues several jobs of one kind in one statement. Of those with the same
+/// key the last one counts.
+///
+/// Not for one job per recipient of something: that is one job which names the
+/// audience and goes through it page by page ([`finish`]).
+pub async fn enqueue_all<K: Kind>(
+    tx: &mut Transaction<'_, Postgres>,
+    _kind: K,
+    payloads: &[K::Payload],
+    options: EnqueueOptions,
+) -> AppResult<()> {
+    put::<K>(tx, payloads, options).await
+}
+
+/// Keys are one namespace for all kinds.
+fn whole_key<K: Kind>(payload: &K::Payload) -> Option<String> {
+    K::key(payload).map(|key| format!("{}:{key}", K::KIND.name))
+}
+
+fn encode<K: Kind>(payload: &K::Payload) -> AppResult<serde_json::Value> {
+    serde_json::to_value(payload).map_err(|e| AppError::internal(anyhow::anyhow!("job encode: {e}")))
 }
 
 async fn put<K: Kind>(
     tx: &mut Transaction<'_, Postgres>,
-    payload: &K::Payload,
+    payloads: &[K::Payload],
     options: EnqueueOptions,
 ) -> AppResult<()> {
-    let name = K::KIND.name;
-    let body = serde_json::to_value(payload).map_err(|e| AppError::internal(anyhow::anyhow!("job encode: {e}")))?;
-    sqlx::query(
-        "SELECT graphile_worker.add_job($1, payload := $2::json, run_at := $3, max_attempts := $4, job_key := $5),
-                pg_notify($6, $1)",
-    )
-    .bind(name)
-    .bind(body)
-    .bind(options.run_at)
-    .bind(i32::from(K::RETRIES.tries))
-    // Keys are one namespace for all kinds.
-    .bind(K::key(payload).map(|key| format!("{name}:{key}")))
-    .bind(wake::CHANNEL)
-    .execute(&mut **tx)
-    .await?;
+    let (mut bodies, mut keys) = (Vec::with_capacity(payloads.len()), Vec::with_capacity(payloads.len()));
+    let mut taken = HashSet::new();
+    for payload in payloads.iter().rev() {
+        let key = whole_key::<K>(payload);
+        if key.as_ref().is_none_or(|key| taken.insert(key.clone())) {
+            bodies.push(encode::<K>(payload)?);
+            keys.push(key);
+        }
+    }
+    if bodies.is_empty() {
+        return Ok(());
+    }
+    bodies.reverse();
+    keys.reverse();
+    sqlx::query("SELECT enqueue_jobs($1, $2, $3, $4, $5)")
+        .bind(K::KIND.name)
+        .bind(bodies)
+        .bind(keys)
+        .bind(options.run_at)
+        .bind(i32::from(K::RETRIES.tries))
+        .execute(&mut **tx)
+        .await?;
     Ok(())
+}
+
+/// Ends the run of `job` in the transaction that holds what it did, and queues
+/// `next` in its place, if there is more to do. For a handler that must not do
+/// its work twice: a job whose process dies after this commits is not run
+/// again, while otherwise it would be.
+///
+/// It is how work goes through an audience: each run does one page, and
+/// commits it together with the job of the next one, under the same key.
+///
+/// The kind has a key, and `job` is what the handler was given. Fails when no
+/// such job is being done, since another process took it over and ended it, or
+/// it was queued anew meanwhile: the caller's work is then rolled back.
+pub async fn finish<K: Kind>(
+    tx: &mut Transaction<'_, Postgres>,
+    _kind: K,
+    job: &K::Payload,
+    next: Option<&K::Payload>,
+) -> AppResult<()> {
+    let name = K::KIND.name;
+    let key = whole_key::<K>(job)
+        .ok_or_else(|| AppError::internal(anyhow::anyhow!("jobs of {name} have no key to be finished by")))?;
+    let ours: bool = sqlx::query_scalar("SELECT finish_job($1, $2)")
+        .bind(key)
+        .bind(encode::<K>(job)?)
+        .fetch_one(&mut **tx)
+        .await?;
+    ensure!(ours, unavailable, "JOB_ENDED_ELSEWHERE", "this run of {name} was ended or replaced meanwhile");
+    match next {
+        Some(next) => put::<K>(tx, std::slice::from_ref(next), EnqueueOptions::default()).await,
+        None => Ok(()),
+    }
 }
 
 #[derive(Clone)]
@@ -237,13 +300,11 @@ struct Declared {
 }
 
 impl Jobs {
-    /// `database_url` is for the one connection that listens for new jobs
-    /// (LISTEN needs a session: not through a transaction pooler).
-    pub fn new(bus: Bus, db: PgPool, database_url: &str) -> Self {
+    pub fn new(bus: Bus, db: PgPool) -> Self {
         Self {
             bus,
             db,
-            wakes: wake::Wakes::new(database_url),
+            wakes: Default::default(),
             declared: Default::default(),
             taking: Default::default(),
             round_at: Default::default(),
@@ -331,7 +392,7 @@ impl Jobs {
             }
         }
         if mine.iter().any(|d| d.retries.is_some()) {
-            self.wakes.listen(cancel);
+            self.wakes.look(self.db.clone(), cancel);
         }
         mine.into_iter().map(|d| d.kind).collect()
     }
