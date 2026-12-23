@@ -34,6 +34,11 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
 - While memguard has killed builds in the last hour, or the container's `oom_kill` count
   (`/sys/fs/cgroup/memory.events`) rose, start no new heavy agent. Lower the count by not handing out the next
   item, never by cancelling work in flight.
+- A second build machine, when one is set up (the SSH host `tokuly-build`), takes Rust builds and tests off
+  this box: `tools/agent/machine/build-box.sh <name> cargo test -p <crate>` copies the worktree as it is and
+  runs there, with the backing services of that machine. An agent that builds only there is not one of the 3
+  heavy ones here; that machine takes 3 such agents of its own. What needs this box stays here: the emulator,
+  browsers, a server someone looks at, the GPU.
 
 ## Every agent on this box
 
@@ -43,6 +48,9 @@ Copy this section into each delegate's brief.
   `CARGO_INCREMENTAL=0`; delete `debug/incremental` and the directory when done; never `cargo clean` anything
   else. A big compilation waits for memory in `rustc-gate` by itself (`rustc-gate: … waits for memory`): no wait
   loops of your own.
+- Told to build on the second machine: every `cargo` command goes through
+  `tools/agent/machine/build-box.sh <name> <command>` and none runs here; `build-box.sh <name> --drop` when done.
+  When the machine is not reachable (exit code 255), say so and build here.
 - Type checks wait their turn: `pnpm typecheck` (and any `pnpm` script that runs `tsc`) goes through `tsc-gate`,
   pnpm's script shell on this box, which lets two run at once machine-wide and starts one when 5.5 GB are free
   (`tsc-gate: waits for …` names what it waits for). One `tsc` takes about 2.6 GB. `pnpm exec tsc` and `npx tsc` skip the
