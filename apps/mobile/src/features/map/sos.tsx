@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { SOS_HOLD_MS, sosEnded, sosTold } from "@tokuly/core/map";
+import { mapKeys, SOS_HOLD_MS, SOS_TIMEOUT_MS, sosEnded, sosTold } from "@tokuly/core/map";
 import { router } from "expo-router";
 import { MessageCircle, Navigation, Siren } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -88,11 +88,14 @@ export function SosCountdown() {
   const queryClient = useQueryClient();
   const { left, message } = useCountdown();
   const { mutate, reset, isPending, isError, error } = useMutation({
-    mutationFn: () => safetyClient().triggerSos({ message: message.trim() }),
+    mutationFn: () =>
+      safetyClient().triggerSos({ message: message.trim() }, { timeoutMs: SOS_TIMEOUT_MS }),
     onSuccess: ({ sos }) => {
       if (sos) sosTold(queryClient, sos, sos.user?.id);
       endCountdown();
     },
+    // It may have gone out although no answer came back: then the map shows it running.
+    onError: () => void queryClient.invalidateQueries({ queryKey: mapKeys.sos }),
   });
   const waiting = left !== null && !isPending && !isError;
   useEffect(() => {
@@ -202,7 +205,7 @@ function MySos({ sos }: { sos: geo.Sos }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const resolve = useMutation({
-    mutationFn: () => safetyClient().resolveSos({ sosId: sos.id }),
+    mutationFn: () => safetyClient().resolveSos({ sosId: sos.id }, { timeoutMs: SOS_TIMEOUT_MS }),
     onSuccess: () => {
       sosEnded(queryClient, sos.id);
       toast.success(t("sos.resolved"));
@@ -319,10 +322,11 @@ export function SosPanel() {
 
 /**
  * Over the card of a friend whose card was opened for their SOS: what they
- * wrote, and the ways to answer. When it is over it says so in its place.
+ * wrote, and the ways to answer. When it is over it says so in its place, and
+ * one they send after it takes that place.
  */
 export function SosAnswer({
-  sos,
+  sos: opened,
   position,
   now,
 }: {
@@ -334,7 +338,9 @@ export function SosAnswer({
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const { data } = useActiveSos();
-  const running = data?.friends.some(({ id }) => id === sos.id) ?? false;
+  const current = data?.friends.find(({ user }) => user?.id === opened.user?.id);
+  const running = current !== undefined;
+  const sos = current ?? opened;
   const direct = useOpenDirect((id) => router.push({ pathname: "/chat/[id]", params: { id } }));
   const [going, setGoing] = useState(false);
   const name = nameOf({ user: sos.user });

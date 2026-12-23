@@ -13,6 +13,12 @@ import { mapKeys } from "./keys";
 export const SOS_HOLD_MS = 1_200;
 /** Seconds to change one's mind before the SOS goes out. */
 export const SOS_COUNTDOWN_SECONDS = 5;
+/**
+ * The longest sending or ending one may take. A connection that died under it (a tunnel) neither
+ * answers nor refuses, and the sender must be told so while they can still try again. Sending twice
+ * is safe: the server answers with the one that runs.
+ */
+export const SOS_TIMEOUT_MS = 15_000;
 
 /** What reading the running SOS needs of the safety service. */
 export interface SosClient {
@@ -40,7 +46,7 @@ async function readActiveSos(client: SosClient, signal?: AbortSignal): Promise<A
   return active(mine, friends);
 }
 
-/** The query both apps read the running SOS with; pushes reach it through `sosPushed`. */
+/** The query both apps read the running SOS with; pushes reach it through `sosTold`. */
 export const activeSosQuery = (client: () => SosClient) => ({
   queryKey: mapKeys.sos,
   queryFn: ({ signal }: { signal: AbortSignal }) => readActiveSos(client(), signal),

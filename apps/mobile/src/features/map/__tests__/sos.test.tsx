@@ -132,6 +132,16 @@ describe("a friend's SOS", () => {
     await push(create(geo.SosSchema, { ...theirs, resolvedAt: timestampFromMs(Date.now()) }));
     await waitFor(() => expect(screen.queryByTestId("sos-friend")).toBeNull());
     expect(screen.getByTestId("sos-answer")).toHaveTextContent(/あおいのSOSは解決したよ/);
+
+    // They need help again while the card is open: it does not go on saying that all is well.
+    const again = create(geo.SosSchema, { ...theirs, id: "s3", message: "まだこわい" });
+    mockGetActiveSos.mockResolvedValue(running([again]));
+    await push(again);
+    await waitFor(() =>
+      expect(screen.getByTestId("sos-answer")).toHaveTextContent(
+        /あおいがSOSを出してる！.*まだこわい/,
+      ),
+    );
   });
 
   it("opened from its push names the person before the friends are read, and goes to them once their pin is there", async () => {

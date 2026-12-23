@@ -75,6 +75,7 @@ export {
   findSos,
   SOS_COUNTDOWN_SECONDS,
   SOS_HOLD_MS,
+  SOS_TIMEOUT_MS,
   type SosClient,
   sosEnded,
   sosTold,

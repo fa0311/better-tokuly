@@ -1600,6 +1600,11 @@ test("a failed SOS stays on screen with a retry", async ({ page, me, request }) 
     ).friends?.length ?? 0;
   expect(await active()).toBe(0);
 
+  // A link that opens something else on the map takes the panel's place, not the SOS's.
+  await page.evaluate((path) => history.pushState({}, "", path), `/map?friend=${aoi.userId}`);
+  await expect(page.getByTestId("friend-sheet")).toBeVisible();
+  await expect(page.getByTestId("sos-failed")).toBeVisible();
+
   await page.unroute("**/tokuly.geo.v1.SafetyService/TriggerSos");
   await dialog.getByRole("button", { name: "もう一度送る" }).click();
   await expect(page.getByTestId("sos-mine")).toContainText("SOS発信中");

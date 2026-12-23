@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { geo, toMillis } from "@tokuly/api";
-import { pinState, SOS_COUNTDOWN_SECONDS, SOS_HOLD_MS, sosEnded, sosTold } from "@tokuly/core/map";
+import { pinState, SOS_HOLD_MS, SOS_TIMEOUT_MS, sosEnded } from "@tokuly/core/map";
 import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -9,7 +9,6 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -33,6 +32,7 @@ import {
   usePlaceAlerts,
 } from "./data";
 import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
+import { startSosCountdown } from "./sos-countdown";
 import { useMapUi } from "./ui-store";
 
 type Where = "home" | "work" | "school" | "theirSpot" | "mySpot" | `place:${string}`;
@@ -314,33 +314,15 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
 }
 
 /**
- * The SOS button: hold it, then a countdown you can still cancel, then every
- * friend gets your exact live position — whatever ghost mode says — until you
- * resolve it.
+ * The SOS button: hold it, then a countdown you can still cancel
+ * (`SosCountdown`), then every friend gets your exact live position — whatever
+ * ghost mode says — until you resolve it.
  */
 function SosTrigger() {
   const vibrate = useVibrate();
   const { t } = useTranslation("map");
-  const queryClient = useQueryClient();
   const [progress, setProgress] = useState(0);
-  const [counting, setCounting] = useState<number | null>(null);
-  const [message, setMessage] = useState("");
   const hold = useRef<{ startedAt: number; frame: number } | null>(null);
-
-  const trigger = useMutation({
-    mutationFn: () => safetyClient().triggerSos({ message: message.trim() }),
-    onSuccess: (response) => {
-      // The banner goes up from what the server answered, not from a second request that might fail.
-      if (response.sos) sosTold(queryClient, response.sos, response.sos.user?.id);
-      setCounting(null);
-      setMessage("");
-    },
-    // A failed SOS stays on screen (see the dialog): nobody may think help is on the way when it is not.
-  });
-  const cancel = () => {
-    setCounting(null);
-    trigger.reset();
-  };
 
   const stopHold = () => {
     if (hold.current) cancelAnimationFrame(hold.current.frame);
@@ -356,7 +338,7 @@ function SosTrigger() {
       if (done >= 1) {
         stopHold();
         vibrate(80);
-        setCounting(SOS_COUNTDOWN_SECONDS);
+        startSosCountdown();
         return;
       }
       if (hold.current) hold.current.frame = requestAnimationFrame(tick);
@@ -364,20 +346,6 @@ function SosTrigger() {
     hold.current = { startedAt, frame: requestAnimationFrame(tick) };
   };
   useEffect(() => stopHold, []);
-
-  // The countdown: one step a second, then it goes out.
-  useEffect(() => {
-    if (counting === null || trigger.isPending) return;
-    if (counting <= 0) {
-      trigger.mutate();
-      return;
-    }
-    const timer = setTimeout(
-      () => setCounting((value) => (value === null ? null : value - 1)),
-      1000,
-    );
-    return () => clearTimeout(timer);
-  }, [counting]);
 
   return (
     <>
@@ -408,54 +376,6 @@ function SosTrigger() {
       <p className="mt-1.5 text-[11px] leading-relaxed font-bold text-ink-faint">
         {t("sos.explain")}
       </p>
-
-      <Dialog
-        open={counting !== null}
-        onOpenChange={(open) => !open && !trigger.isPending && cancel()}
-        title={trigger.isError ? t("sos.failedTitle") : t("sos.countdownTitle")}
-        description={trigger.isError ? undefined : t("sos.countdownBody")}
-        footer={
-          <>
-            <Button variant="secondary" onClick={cancel} disabled={trigger.isPending}>
-              {t("sos.cancel")}
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => (counting === 0 ? trigger.mutate() : setCounting(0))}
-              loading={trigger.isPending}
-            >
-              {trigger.isError ? t("sos.retry") : t("sos.sendNow")}
-            </Button>
-          </>
-        }
-      >
-        {trigger.isError ? (
-          <div
-            role="alert"
-            data-testid="sos-failed"
-            className="rounded-2xl border-2 border-danger bg-danger/10 p-4 text-sm leading-relaxed font-bold text-danger"
-          >
-            <p className="font-black">{t("sos.failedBody")}</p>
-            <p className="mt-1">{errorMessage(trigger.error, { namespace: "map" })}</p>
-          </div>
-        ) : (
-          <p
-            className="text-center text-7xl font-black text-danger tabular-nums"
-            data-testid="sos-countdown"
-            aria-live="assertive"
-          >
-            {Math.max(0, counting ?? 0)}
-          </p>
-        )}
-        <TextField
-          className="mt-4"
-          label={t("sos.messageLabel")}
-          placeholder={t("sos.messagePlaceholder")}
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          maxLength={200}
-        />
-      </Dialog>
     </>
   );
 }
@@ -465,7 +385,8 @@ function useResolveSos() {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (sosId: string) => safetyClient().resolveSos({ sosId }),
+    mutationFn: (sosId: string) =>
+      safetyClient().resolveSos({ sosId }, { timeoutMs: SOS_TIMEOUT_MS }),
     onSuccess: (_, sosId) => {
       // The server said it is over: the banner comes down now, not after a second request.
       sosEnded(queryClient, sosId);
