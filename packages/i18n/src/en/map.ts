@@ -221,7 +221,7 @@ export default {
     // Sharing is on, but the server does not take the positions (no connection, mostly).
     undelivered: {
       title: "Your location is not getting through",
-      body: "Friends see where you were {{when}}. It is sent again by itself once you are connected.",
+      body: "Friends still see your last spot, from {{when}}. It is sent again by itself once you are connected.",
       never:
         "You are not on your friends' maps yet. It is sent again by itself once you are connected.",
     },

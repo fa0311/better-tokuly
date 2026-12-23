@@ -214,7 +214,7 @@ export default {
     // Sharing is on, but the server does not take the positions (no connection, mostly).
     undelivered: {
       title: "いまの場所がとどいてないよ",
-      body: "ともだちに見えてるのは{{when}}の場所だよ。つながったら自動で送りなおすね。",
+      body: "ともだちには前の場所が見えてるよ。最後にとどいたのは{{when}}。つながったら自動で送りなおすね。",
       never: "ともだちのマップにはまだ出てないよ。つながったら自動で送りなおすね。",
     },
     starting: { title: "現在地をさがしてるよ…", body: "すこしだけ待ってね。" },
