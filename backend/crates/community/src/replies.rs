@@ -229,7 +229,7 @@ impl Community {
                     .execute(&mut *tx)
                     .await?;
                 let (actor, event) = created_event(community, thread, &reply);
-                core_events::emit(&mut *tx, events::REPLY_CREATED, actor, &event).await?;
+                core_events::emit(&mut *tx, events::REPLY_CREATED, Key::of("thread", thread.id), actor, &event).await?;
                 for recipient in &mentioned {
                     let notice = notices::mention(*recipient, &speaker, community, thread, Some(&reply));
                     outbound::notify(&mut *tx, &notice).await?;

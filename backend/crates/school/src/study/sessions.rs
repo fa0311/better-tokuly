@@ -423,6 +423,7 @@ impl School {
         events::emit(
             &mut **tx,
             SESSION_ENDED,
+            Key::of("study_session", session.id),
             Some(user_id),
             &SessionEnded {
                 user_id,
@@ -495,7 +496,7 @@ impl School {
                     goal_minutes: settings.daily_goal_minutes,
                     streak_days: progress.streak_days,
                 };
-                events::emit(&mut **tx, GOAL_REACHED, Some(user_id), &reached).await?;
+                events::emit(&mut **tx, GOAL_REACHED, Key::of("user", user_id), Some(user_id), &reached).await?;
             }
         }
         Ok(())

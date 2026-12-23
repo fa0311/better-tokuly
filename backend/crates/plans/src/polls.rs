@@ -648,7 +648,7 @@ impl Plans {
             invitee_ids: invitees.clone(),
             slot_count: candidates.len() as i32,
         };
-        bus::emit(&mut *tx, POLL_CREATED, Some(user_id), &created).await?;
+        bus::emit(&mut *tx, POLL_CREATED, Key::of("poll", row.id), Some(user_id), &created).await?;
         tx.commit().await?;
 
         self.push_poll(row.id, true).await?;
@@ -1095,7 +1095,7 @@ impl Plans {
         .await?;
         let finalized =
             PollFinalized { poll_id: poll.id, creator_id: user_id, plan_id: plan.id, answered_count: answered as i32 };
-        bus::emit(&mut *tx, POLL_FINALIZED, Some(user_id), &finalized).await?;
+        bus::emit(&mut *tx, POLL_FINALIZED, Key::of("poll", poll.id), Some(user_id), &finalized).await?;
         tx.commit().await?;
 
         self.push_poll(poll.id, false).await?;

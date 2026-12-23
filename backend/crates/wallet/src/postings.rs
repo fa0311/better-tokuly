@@ -284,6 +284,7 @@ pub(crate) async fn announce(
     tokuly_core::events::emit(
         &mut **tx,
         crate::events::BALANCE_CHANGED,
+        Key::of("user", user_id),
         Some(user_id),
         &BalanceChanged {
             user_id,

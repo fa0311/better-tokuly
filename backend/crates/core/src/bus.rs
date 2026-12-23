@@ -210,33 +210,6 @@ impl Bus {
         Ok(())
     }
 
-    /// [`Self::publish_durable`] for many messages at once, each with its
-    /// deduplication ID: sends them all, then waits for JetStream to have
-    /// stored every one, so a batch costs one round trip rather than one per
-    /// message. On an error some may have been stored; sending the batch
-    /// again stores none of them twice.
-    pub async fn publish_durable_all(
-        &self,
-        messages: impl IntoIterator<Item = (String, Bytes, String)>,
-    ) -> AppResult<()> {
-        let unavailable = |e: String| AppError::unavailable("BUS_UNAVAILABLE", format!("durable publish failed: {e}"));
-        let mut acks = Vec::new();
-        for (subject, payload, dedupe_id) in messages {
-            let mut headers = async_nats::HeaderMap::new();
-            headers.insert("Nats-Msg-Id", dedupe_id.as_str());
-            let ack = self
-                .js
-                .publish_with_headers(self.subject(&subject), headers, payload)
-                .await
-                .map_err(|e| unavailable(e.to_string()))?;
-            acks.push(ack);
-        }
-        futures::future::try_join_all(acks.into_iter().map(std::future::IntoFuture::into_future))
-            .await
-            .map_err(|e| unavailable(e.to_string()))?;
-        Ok(())
-    }
-
     /// A durable pull consumer on `stream_name`. It is created if missing,
     /// starting at `start`, and brought up to date if it exists with other
     /// settings: a consumer keeps its position, so a release that subscribes
@@ -248,6 +221,36 @@ impl Bus {
         filter_subjects: Vec<String>,
         ack_wait: Duration,
         max_deliver: i64,
+        start: StartAt,
+    ) -> AppResult<consumer::Consumer<pull::Config>> {
+        let config = pull::Config { filter_subjects, ack_wait, max_deliver, ..Default::default() };
+        self.pull_consumer(stream_name, durable, config, start).await
+    }
+
+    /// [`Self::durable_consumer`] with one message in flight at a time across
+    /// everyone who reads it: the next is handed out once the one before is
+    /// acknowledged or terminated. A negative acknowledgement keeps it in
+    /// flight, also while its delay lasts, and so does silence: after
+    /// `ack_wait` it is delivered again, still ahead of the rest. The server
+    /// never gives up on a message; the reader has to.
+    pub async fn ordered_consumer(
+        &self,
+        stream_name: &str,
+        durable: &str,
+        filter_subjects: Vec<String>,
+        ack_wait: Duration,
+        start: StartAt,
+    ) -> AppResult<consumer::Consumer<pull::Config>> {
+        let config =
+            pull::Config { filter_subjects, ack_wait, max_deliver: -1, max_ack_pending: 1, ..Default::default() };
+        self.pull_consumer(stream_name, durable, config, start).await
+    }
+
+    async fn pull_consumer(
+        &self,
+        stream_name: &str,
+        durable: &str,
+        config: pull::Config,
         start: StartAt,
     ) -> AppResult<consumer::Consumer<pull::Config>> {
         let unavailable = |e: String| AppError::unavailable("BUS_UNAVAILABLE", format!("consumer setup failed: {e}"));
@@ -263,11 +266,9 @@ impl Bus {
         stream
             .create_consumer(pull::Config {
                 durable_name: Some(durable.to_owned()),
-                filter_subjects: filter_subjects.iter().map(|s| self.subject(s)).collect(),
-                ack_wait,
-                max_deliver,
+                filter_subjects: config.filter_subjects.iter().map(|s| self.subject(s)).collect(),
                 deliver_policy,
-                ..Default::default()
+                ..config
             })
             .await
             .map_err(|e| unavailable(e.to_string()))

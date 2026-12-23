@@ -3,7 +3,6 @@
 //! left out the profile fields that no longer reach everyone, and before
 //! places were left out up to 18. A test binary of
 //! its own: the migrations touch every document of the database.
-#[allow(dead_code)]
 #[path = "search/common.rs"]
 mod common;
 use common::*;

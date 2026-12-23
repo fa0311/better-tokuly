@@ -492,7 +492,7 @@ impl EmojiAdminService for Emoji {
             };
             if changed.rows_affected() == 1 {
                 let change = SubmitterTrust { user_id, trusted, moderator_id };
-                events::emit(&mut *tx, SUBMITTER_TRUST_CHANGED, Some(moderator_id), &change).await?;
+                events::emit(&mut *tx, SUBMITTER_TRUST_CHANGED, Key::of("user", user_id), Some(moderator_id), &change).await?;
                 if trusted {
                     let notice = NotificationRequest::new(
                         user_id,

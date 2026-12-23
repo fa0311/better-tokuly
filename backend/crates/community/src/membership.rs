@@ -200,6 +200,7 @@ impl Community {
         core_events::emit(
             &mut **tx,
             events::MEMBER_JOINED,
+            Key::of("community", community.id),
             Some(user_id),
             &MemberChanged { community_id: community.id, user_id, public: community.is_public(), cause: String::new() },
         )
@@ -242,6 +243,7 @@ impl Community {
         core_events::emit(
             &mut **tx,
             events::MEMBER_LEFT,
+            Key::of("community", community.id),
             Some(user_id),
             &MemberChanged {
                 community_id: community.id,

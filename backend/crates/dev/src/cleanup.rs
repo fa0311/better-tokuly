@@ -182,7 +182,8 @@ impl Dev {
         )
         .subject(SubjectType::SUBJECT_TYPE_APP, app_id);
         outbound::notify(&mut *tx, &notice).await?;
-        events::emit(&mut *tx, "dev.app.disabled", None, &AppEvent { app_id, owner_id }).await?;
+        events::emit(&mut *tx, "dev.app.disabled", Key::of("app", app_id), None, &AppEvent { app_id, owner_id })
+            .await?;
         tx.commit().await?;
         self.forget_app_tokens(app_id).await
     }

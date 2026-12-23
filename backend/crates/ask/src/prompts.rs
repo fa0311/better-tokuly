@@ -290,6 +290,7 @@ impl Ask {
         events::emit(
             &mut *tx,
             PROMPT_OPENED,
+            Key::of("prompt", prompt.id),
             Some(owner),
             &PromptOpened { prompt_id: prompt.id, owner_id: owner, closes_at },
         )
@@ -475,7 +476,14 @@ impl Ask {
         if let Some((asset_id, _)) = &image {
             assets::attach(&mut *tx, *asset_id, &response_holder(response.id)).await?;
         }
-        events::emit(&mut *tx, RESPONSE_STORED, None, &Stored { id: response.id }).await?;
+        events::emit(
+            &mut *tx,
+            RESPONSE_STORED,
+            Key::of("prompt_response", response.id),
+            None,
+            &Stored { id: response.id },
+        )
+        .await?;
         tx.commit().await?;
         Ok(response)
     }

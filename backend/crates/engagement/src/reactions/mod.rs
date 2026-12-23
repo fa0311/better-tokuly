@@ -530,7 +530,7 @@ impl Engagement {
         let owner_id = Some(subject.info.owner_id);
         let changed = change(&mut tx, &mut effects, user_id, subject.key, owner_id, Change::Add(new, &rules)).await?;
         for event in change_events(user_id, subject.key, owner_id, &changed) {
-            events::emit(&mut *tx, REACTION_CHANGED, Some(user_id), &event).await?;
+            events::emit(&mut *tx, REACTION_CHANGED, Key::of("subject", subject.key.id), Some(user_id), &event).await?;
         }
         if changed.added.is_some()
             && let Some(owner_id) = owner_to_tell
@@ -592,7 +592,7 @@ impl Engagement {
         let mut effects = Effects::default();
         let changed = change(&mut tx, &mut effects, user_id, subject.key, owner_id, request).await?;
         for event in change_events(user_id, subject.key, owner_id, &changed) {
-            events::emit(&mut *tx, REACTION_CHANGED, Some(user_id), &event).await?;
+            events::emit(&mut *tx, REACTION_CHANGED, Key::of("subject", subject.key.id), Some(user_id), &event).await?;
         }
         tx.commit().await?;
         self.apply(effects).await;

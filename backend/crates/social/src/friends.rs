@@ -114,7 +114,8 @@ pub(crate) async fn end_friendship(tx: &mut Transaction<'_, Postgres>, a: Uuid, 
     for (user_id, friend_id, muted) in &sides {
         if *muted {
             let unmuted = FriendPrefsChanged { user_id: *user_id, friend_id: *friend_id, muted: false };
-            events::emit(&mut **tx, FRIEND_PREFS_CHANGED, Some(*user_id), &unmuted).await?;
+            events::emit(&mut **tx, FRIEND_PREFS_CHANGED, Key::pair(*user_id, *friend_id), Some(*user_id), &unmuted)
+                .await?;
         }
     }
     Ok(!sides.is_empty())
@@ -306,8 +307,14 @@ impl Social {
         if !end_friendship(&mut tx, user_id, friend_id).await? {
             return Err(not_friends());
         }
-        events::emit(&mut *tx, FRIEND_REMOVED, Some(user_id), &FriendRemoved { user_id, friend_id, blocked: false })
-            .await?;
+        events::emit(
+            &mut *tx,
+            FRIEND_REMOVED,
+            Key::pair(user_id, friend_id),
+            Some(user_id),
+            &FriendRemoved { user_id, friend_id, blocked: false },
+        )
+        .await?;
         // A friend who does not follow is no longer someone to share with.
         let exits = circles::untie_both(&mut tx, user_id, friend_id).await?;
         tx.commit().await?;
@@ -418,6 +425,7 @@ impl Social {
             events::emit(
                 &mut *tx,
                 FRIEND_PREFS_CHANGED,
+                Key::pair(user_id, friend_id),
                 Some(user_id),
                 &FriendPrefsChanged { user_id, friend_id, muted },
             )

@@ -121,6 +121,7 @@ impl Chat {
             events::emit(
                 &mut *tx,
                 MEMBER_JOINED,
+                Key::of("conversation", conversation_id),
                 Some(user_id),
                 &MemberJoined { conversation_id, user_id: *member, added_by: user_id },
             )
@@ -167,6 +168,7 @@ impl Chat {
         events::emit(
             &mut **tx,
             MEMBER_LEFT,
+            Key::of("conversation", conversation_id),
             removed_by.or(Some(user_id)),
             &MemberLeft { conversation_id, user_id, removed_by },
         )

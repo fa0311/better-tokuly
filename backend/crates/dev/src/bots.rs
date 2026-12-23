@@ -184,7 +184,8 @@ impl Dev {
             .bind(bot_id)
             .execute(&mut *tx)
             .await?;
-        events::emit(&mut *tx, "dev.bot.deleted", actor, &BotEvent { bot_id, owner_id }).await?;
+        events::emit(&mut *tx, "dev.bot.deleted", Key::of("bot", bot_id), actor, &BotEvent { bot_id, owner_id })
+            .await?;
         tx.commit().await?;
         let hashes: Vec<String> = revoked.into_iter().map(|(hash, _)| hash).collect();
         self.forget_tokens(&hashes).await;
@@ -239,7 +240,14 @@ impl BotService for Dev {
             let bot_id =
                 tokuly_identity::bots::create_bot_account(&mut tx, owner, &handle, &display_name, &bio).await?;
             sqlx::query("INSERT INTO dev_bots (user_id) VALUES ($1)").bind(bot_id).execute(&mut *tx).await?;
-            events::emit(&mut *tx, "dev.bot.created", Some(owner), &BotEvent { bot_id, owner_id: owner }).await?;
+            events::emit(
+                &mut *tx,
+                "dev.bot.created",
+                Key::of("bot", bot_id),
+                Some(owner),
+                &BotEvent { bot_id, owner_id: owner },
+            )
+            .await?;
             tx.commit().await?;
             // The owner's blocks are the bot's from now on.
             self.bot_owner_changed(bot_id, &[owner]).await;
@@ -327,7 +335,7 @@ impl BotService for Dev {
                 let e = AppError::from(e);
                 if e.is_already_exists() { AppError::already_exists("HANDLE_TAKEN", "this handle is already in use") } else { e }
             })?;
-            events::emit(&mut *tx, "dev.bot.updated", Some(owner), &BotEvent { bot_id: bot.user_id, owner_id: owner }).await?;
+            events::emit(&mut *tx, "dev.bot.updated", Key::of("bot", bot.user_id), Some(owner), &BotEvent { bot_id: bot.user_id, owner_id: owner }).await?;
             tx.commit().await?;
             ok(UpdateBotResponse { bot: self.bot_proto(bot.user_id, owner).await?.into(), ..Default::default() })
         })

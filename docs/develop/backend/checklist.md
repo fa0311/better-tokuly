@@ -49,8 +49,9 @@ request which items led to a change.
    aggregate over one person is that person's value. Such features have a minimum group size.
 9. **Retention and purge clocks.** A purge that counts from creation instead of removal deletes evidence the
    moment the owner removes something old, and a report filed just before cannot be acted on.
-10. **Events arrive at least once and out of order.** Every consumer gives the same result when an event
-    arrives twice, late, or after its row is gone ([events](cross-domain.md#events)).
+10. **Events arrive at least once, and in order only per key.** Every consumer gives the same result when an
+    event arrives twice, or after its row is gone, and expects an order only between events of one key whose
+    producers lock the keyed entity ([keys](cross-domain.md#keys-and-order)). A redriven event is late.
 11. **A rule each service has to remember.** A rule that holds for every domain (who may open something to
     everyone, who may reach whom, what an age may see, what a block hides) asked by a call in each service is
     kept only where someone remembered the call, and the service that forgets still compiles and passes its

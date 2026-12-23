@@ -532,7 +532,7 @@ impl Ask {
         .fetch_one(&mut *tx)
         .await?;
         // No actor: the event stream must not say who voted.
-        events::emit(&mut *tx, FLAME_STORED, None, &Stored { id: flame_id }).await?;
+        events::emit(&mut *tx, FLAME_STORED, Key::of("flame", flame_id), None, &Stored { id: flame_id }).await?;
         sqlx::query("UPDATE ask_poll_questions SET use_count = use_count + 1 WHERE id = $1")
             .bind(poll.question_id)
             .execute(&mut *tx)
@@ -657,7 +657,7 @@ impl Ask {
             skipped: round.poll_count() - round.votes,
             coins: reward,
         };
-        events::emit(&mut *tx, ROUND_COMPLETED, Some(user), &completed).await?;
+        events::emit(&mut *tx, ROUND_COMPLETED, Key::of("round", round.id), Some(user), &completed).await?;
         tx.commit().await?;
         let round = self.settle_reward(user, round).await?;
         Ok(self.cooldown_view(&round))

@@ -147,7 +147,7 @@ impl Dev {
         .fetch_one(&mut *tx)
         .await?;
         let event = TokenEvent { token_id: row.id, user_id: row.user_id, kind: kind.to_owned(), reason: String::new() };
-        events::emit(&mut *tx, "dev.token.created", Some(new.created_by), &event).await?;
+        events::emit(&mut *tx, "dev.token.created", Key::of("token", row.id), Some(new.created_by), &event).await?;
         Ok((row, secret))
     }
 
@@ -202,7 +202,7 @@ impl Dev {
                 kind: token.kind.clone(),
                 reason: reason.to_owned(),
             };
-            events::emit(&mut *tx, "dev.token.revoked", actor, &event).await?;
+            events::emit(&mut *tx, "dev.token.revoked", Key::of("token", token.id), actor, &event).await?;
         }
         Ok(rows)
     }
@@ -262,7 +262,7 @@ impl Dev {
                 kind: row.token.kind.clone(),
                 reason: "password_changed".to_owned(),
             };
-            events::emit(&mut *tx, "dev.token.revoked", None, &event).await?;
+            events::emit(&mut *tx, "dev.token.revoked", Key::of("token", row.token.id), None, &event).await?;
         }
         tx.commit().await?;
         let hashes: Vec<String> = rows.into_iter().map(|row| row.token_hash).collect();

@@ -525,7 +525,7 @@ impl Social {
             lat: bump.lat,
             lng: bump.lng,
         };
-        events::emit(&mut *tx, BUMP_CREATED, Some(bump.first), &created).await?;
+        events::emit(&mut *tx, BUMP_CREATED, Key::pair(bump.first, bump.second), Some(bump.first), &created).await?;
 
         if bump.friends {
             for (user_id, partner_id, partner) in

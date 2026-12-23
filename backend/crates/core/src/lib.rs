@@ -69,6 +69,7 @@ pub mod prelude {
     pub use crate::core::Core;
     pub use crate::ctx::CtxExt as _;
     pub use crate::error::{AppError, AppResult, OrNotFound as _};
+    pub use crate::events::Key;
     pub use crate::ids::{new_id, parse_id, parse_ids, parse_opt_id};
     pub use crate::page::Page;
     pub use crate::rpc::{handle, ok};

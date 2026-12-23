@@ -308,7 +308,7 @@ impl Spaces {
             if existing.is_none() && role != role::HOST {
                 let joined =
                     RoomJoined { space_id, user_id, host_id: space.host_id, audience: i32::from(space.audience) };
-                events::emit(&mut *tx, ROOM_JOINED, Some(user_id), &joined).await?;
+                events::emit(&mut *tx, ROOM_JOINED, Key::of("space", space_id), Some(user_id), &joined).await?;
             }
             tx.commit().await?;
             Ok(Entered::Now(space, row))

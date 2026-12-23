@@ -204,7 +204,8 @@ impl Federation {
     async fn removed(&self, tx: &mut PgConnection, removed: Vec<Removed>) -> AppResult<()> {
         for gone in removed.iter().filter(|gone| gone.kind == "reply" || gone.kind == "mention") {
             let payload = InteractionWithdrawn { interaction_id: gone.id, user_id: gone.user_id };
-            tokuly_core::events::emit(&mut *tx, INTERACTION_WITHDRAWN, None, &payload).await?;
+            tokuly_core::events::emit(&mut *tx, INTERACTION_WITHDRAWN, Key::of("interaction", gone.id), None, &payload)
+                .await?;
         }
         self.recount(tx, &removed.into_iter().filter_map(|gone| gone.note_id).collect::<Vec<_>>()).await
     }
@@ -227,7 +228,14 @@ impl Federation {
         let edited_at = post.edited_at.unwrap_or_else(now);
         for (interaction_id, user_id) in told {
             let payload = InteractionEdited { interaction_id, user_id, body: body.clone(), edited_at };
-            tokuly_core::events::emit(&mut *tx, INTERACTION_EDITED, None, &payload).await?;
+            tokuly_core::events::emit(
+                &mut *tx,
+                INTERACTION_EDITED,
+                Key::of("interaction", interaction_id),
+                None,
+                &payload,
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(())

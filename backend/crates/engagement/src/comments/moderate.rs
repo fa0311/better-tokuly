@@ -68,7 +68,14 @@ impl Engagement {
                 if row.notified_at.is_none() {
                     self.announce_published(&mut tx, &row, &found.subject, &audience, &sender).await?;
                 }
-                events::emit(&mut *tx, COMMENT_PUBLISHED, Some(user_id), &comment_event(&row)).await?;
+                events::emit(
+                    &mut *tx,
+                    COMMENT_PUBLISHED,
+                    Key::of("comment", row.id),
+                    Some(user_id),
+                    &comment_event(&row),
+                )
+                .await?;
             }
         }
         tx.commit().await?;

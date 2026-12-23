@@ -5,45 +5,97 @@
 //! `EVENTS` JetStream stream, and any number of services consume them with
 //! [`consume`] — notifications, the activity log, search indexing, analytics.
 //! Delivery is at-least-once; consumers must be idempotent (event IDs are
-//! stable). An event a consumer keeps failing on is retried for about
-//! twenty minutes and then buried ([`crate::dead_letters`]), not dropped.
+//! stable).
+//!
+//! Events with the same [`Key`] reach each consumer in the order their
+//! transactions committed, one at a time, across every instance of it:
+//!
+//! - the outbox numbers its rows (`seq`), and one relay at a time publishes
+//!   them in that order;
+//! - the subject is `evt.<partition>.<topic>`, the partition a function of the
+//!   key ([`PARTITIONS`]);
+//! - a consumer is one JetStream consumer per partition, each with a single
+//!   event in flight. An event that fails holds its partition until it is
+//!   handled or buried ([`crate::dead_letters`]).
+//!
+//! The order is as good as the lock behind the key: it holds for transactions
+//! that serialize on the keyed entity (they lock or update its row). It ends
+//! for an event that was buried and redriven: that one arrives late, so a
+//! handler that must be right even then compares with what it knows.
 //!
 //! Topics are dotted lowercase names `<domain>.<entity>.<verb>`, e.g.
 //! `social.friend.accepted`. The payload is JSON; the producing crate exposes
 //! the payload struct in its `events` module. See `docs/develop/backend/cross-domain.md`.
-use std::{
-    future::Future,
-    sync::atomic::{AtomicI64, Ordering},
-    time::Duration,
-};
+mod consumer;
+mod drain;
+mod relay;
 
-use async_nats::jetstream::{self, AckKind};
 use chrono::{DateTime, Utc};
-use futures::StreamExt as _;
+use connectrpc::ErrorCode;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use sqlx::{PgExecutor, PgPool};
-use tokio_util::sync::CancellationToken;
+use sqlx::PgExecutor;
 use uuid::Uuid;
 
+pub(crate) use self::consumer::parse_name as parse_consumer_name;
+pub use self::{
+    consumer::{ConsumeOptions, consume},
+    relay::{relay_running, run_outbox_relay},
+};
 use crate::{
-    bus::{Bus, STREAM_EVENTS, StartAt},
-    dead_letters,
+    bus::Bus,
     error::{AppError, AppResult},
 };
 
-const OUTBOX_CHANNEL: &str = "tokuly_outbox";
+/// Into how many partitions events are divided by their key: at most this
+/// many are in flight at a time per consumer.
+///
+/// Changing it moves keys to other partitions while events of theirs are
+/// still unhandled in the old ones, and the two are not ordered with each
+/// other. A change therefore needs what the introduction of partitions had:
+/// a release that drains what was published under the old number before (or
+/// next to, with handlers that stand the crossing) reading the new one. Fewer
+/// partitions also leave consumers (`<durable>-p<k>`) and buried letters
+/// behind on numbers nobody reads.
+pub const PARTITIONS: u8 = 16;
 
-/// When this process's relay last got through a round (Unix milliseconds;
-/// 0 before the first): a round that finds nothing to move counts, one
-/// that fails does not.
-static RELAY_ROUND_AT: AtomicI64 = AtomicI64::new(0);
+/// What an event is about, for the order it is handed out in: events with the
+/// same key arrive in the order their transactions committed.
+///
+/// The key is the entity whose row the emitting transaction locks or updates;
+/// a transaction that serializes on nothing can promise no order. The kind
+/// names that entity (`"note"`, `"user"`): every producer of a topic uses the
+/// same one, which `crates/server/tests/server/event_keys.rs` checks against the table in
+/// `docs/develop/backend/cross-domain.md`. Only the ID is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Key {
+    kind: &'static str,
+    id: Option<Uuid>,
+}
 
-/// Whether the outbox relay of this process got through a round within
-/// `within` (the worker's health check). An idle relay goes round every
-/// two seconds.
-pub fn relay_running(within: Duration) -> bool {
-    let at = RELAY_ROUND_AT.load(Ordering::Relaxed);
-    at > 0 && Utc::now().timestamp_millis() - at <= within.as_millis() as i64
+impl Key {
+    /// The entity of `kind` with this ID.
+    pub fn of(kind: &'static str, id: Uuid) -> Self {
+        Self { kind, id: Some(id) }
+    }
+
+    /// A relation between two users, whichever way round: the lower ID, for
+    /// transactions that lock the pair.
+    pub fn pair(a: Uuid, b: Uuid) -> Self {
+        Self::of("pair", a.min(b))
+    }
+
+    /// Nothing in particular: the event has no order with any other.
+    pub fn none() -> Self {
+        Self { kind: "none", id: None }
+    }
+
+    pub fn id(&self) -> Option<Uuid> {
+        self.id
+    }
+
+    pub fn kind(&self) -> &'static str {
+        self.kind
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,28 +109,37 @@ pub struct Event {
 }
 
 impl Event {
-    /// Deserializes the payload into the consumer's view of it.
+    /// Deserializes the payload into the consumer's view of it. One that does
+    /// not fit is an error no retry cures ([`AppError::is_permanent`]).
     pub fn data<T: DeserializeOwned>(&self) -> AppResult<T> {
-        serde_json::from_value(self.data.clone())
-            .map_err(|e| AppError::internal(anyhow::anyhow!("event {} payload mismatch: {e}", self.topic)))
+        serde_json::from_value(self.data.clone()).map_err(|e| AppError {
+            code: ErrorCode::InvalidArgument,
+            ..AppError::internal(anyhow::anyhow!("event {} payload mismatch: {e}", self.topic))
+        })
     }
+}
+
+/// Whether `topic` can be a topic: dotted lowercase tokens. The first is a
+/// name, never a number, which is what keeps `evt.<topic>` (how events were
+/// published before partitions) apart from `evt.<partition>.<topic>`.
+fn is_topic(topic: &str) -> bool {
+    topic.split('.').count() >= 2
+        && topic.starts_with(|c: char| c.is_ascii_lowercase())
+        && topic.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_')
 }
 
 /// Records an event in the outbox. Pass the open transaction so the event is
 /// published if and only if the surrounding change commits.
-pub async fn emit<'e, E, T>(executor: E, topic: &str, actor_id: Option<Uuid>, data: &T) -> AppResult<()>
+pub async fn emit<'e, E, T>(executor: E, topic: &str, key: Key, actor_id: Option<Uuid>, data: &T) -> AppResult<()>
 where
     E: PgExecutor<'e>,
     T: Serialize + ?Sized,
 {
-    debug_assert!(
-        topic.split('.').count() >= 2
-            && topic.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_'),
-        "event topics look like `domain.entity.verb`: {topic}"
-    );
+    debug_assert!(is_topic(topic), "event topics look like `domain.entity.verb`: {topic}");
     let data = serde_json::to_value(data).map_err(|e| AppError::internal(anyhow::anyhow!("event serialize: {e}")))?;
-    sqlx::query("INSERT INTO outbox (topic, actor_id, data) VALUES ($1, $2, $3)")
+    sqlx::query("INSERT INTO outbox (topic, key, actor_id, data) VALUES ($1, $2, $3, $4)")
         .bind(topic)
+        .bind(key.id)
         .bind(actor_id)
         .bind(data)
         .execute(executor)
@@ -86,68 +147,47 @@ where
     Ok(())
 }
 
-#[derive(sqlx::FromRow)]
-struct OutboxRow {
-    id: Uuid,
-    topic: String,
-    actor_id: Option<Uuid>,
-    data: serde_json::Value,
-    occurred_at: DateTime<Utc>,
+/// Publishes an event on the bus directly, past the outbox: what the relay
+/// does with a row, and tests with an event of their own.
+pub async fn publish(bus: &Bus, key: Key, event: &Event) -> AppResult<()> {
+    let payload = serde_json::to_vec(event).map_err(|e| AppError::internal(anyhow::anyhow!("event encode: {e}")))?;
+    bus.publish_durable(subject(key.id, event.id, &event.topic), payload, Some(&event.id.to_string())).await
 }
 
-/// Moves outbox rows to JetStream until cancelled. Several instances may run
-/// concurrently (`SKIP LOCKED`); each event is published at least once.
-pub async fn run_outbox_relay(db: PgPool, bus: Bus, cancel: CancellationToken) {
-    let mut listener = match sqlx::postgres::PgListener::connect_with(&db).await {
-        Ok(mut l) => match l.listen(OUTBOX_CHANNEL).await {
-            Ok(()) => Some(l),
-            Err(e) => {
-                tracing::warn!(error = %e, "outbox LISTEN failed; falling back to polling");
-                None
-            }
-        },
-        Err(e) => {
-            tracing::warn!(error = %e, "outbox listener unavailable; falling back to polling");
-            None
-        }
-    };
-    tracing::info!("outbox relay started");
-    loop {
-        let round = relay_batch(&db, &bus).await;
-        if round.is_ok() {
-            RELAY_ROUND_AT.store(Utc::now().timestamp_millis(), Ordering::Relaxed);
-        }
-        match round {
-            Ok(n) if n >= BATCH => continue, // more waiting
-            Ok(_) => {}
-            Err(e) => {
-                tracing::error!(error = %e, "outbox relay batch failed");
-                tokio::time::sleep(Duration::from_secs(1)).await;
-            }
-        }
-        let wake = async {
-            match listener.as_mut() {
-                Some(l) => {
-                    // A lost notification connection just degrades to the poll interval.
-                    let _ = tokio::time::timeout(Duration::from_secs(2), l.recv()).await;
-                }
-                None => tokio::time::sleep(Duration::from_millis(250)).await,
-            }
-        };
-        tokio::select! {
-            _ = cancel.cancelled() => break,
-            _ = wake => {}
-        }
+/// The partition of a key, or of the event itself when it has none: the
+/// lowest bits of the ID, which are random in every version we make.
+fn partition(key: Option<Uuid>, event_id: Uuid) -> u8 {
+    (key.unwrap_or(event_id).as_u128() % u128::from(PARTITIONS)) as u8
+}
+
+/// The subject an event is published on.
+fn subject(key: Option<Uuid>, event_id: Uuid, topic: &str) -> String {
+    format!("evt.{}.{topic}", partition(key, event_id))
+}
+
+/// The partition and the topic of an event's subject (without the
+/// deployment's namespace), or `None` for a subject that is no event's. The
+/// partition is missing from events published before there were any.
+pub fn parse_subject(subject: &str) -> Option<(Option<u8>, &str)> {
+    let rest = subject.strip_prefix("evt.")?;
+    match rest.split_once('.') {
+        Some((first, topic)) if first.bytes().all(|b| b.is_ascii_digit()) => Some((first.parse().ok(), topic)),
+        _ => Some((None, rest)),
     }
-    tracing::info!("outbox relay stopped");
 }
 
-const BATCH: usize = 200;
-
-/// The largest message NATS takes when the server does not say (its default).
-const DEFAULT_MAX_PAYLOAD: usize = 1024 * 1024;
-/// Room left for the headers that go with a message.
-const HEADER_ROOM: usize = 4096;
+/// Where a buried event goes back to: the subject it was published on. One
+/// published before there were partitions goes to the partition of its ID,
+/// as nothing reads the old subjects once they are drained.
+pub(crate) fn redrive_subject(subject: &str, payload: &serde_json::Value) -> String {
+    match parse_subject(subject) {
+        Some((None, topic)) => {
+            let id = payload["id"].as_str().and_then(|id| id.parse().ok()).unwrap_or_default();
+            self::subject(None, id, topic)
+        }
+        _ => subject.to_owned(),
+    }
+}
 
 /// Who besides an owner may still see content, as producers name them in
 /// events that withdraw notifications and feed entries (`visible_to`), at
@@ -179,248 +219,55 @@ pub fn bounded_audience(members: Vec<Uuid>, told: Option<&[Uuid]>) -> Vec<Uuid> 
     members
 }
 
-/// Whether an encoded event is too large for the bus to take: such a row
-/// can never be published, and retrying it would hold back every row after
-/// it.
-fn too_large(payload_len: usize, max_payload: usize) -> bool {
-    let max = if max_payload == 0 { DEFAULT_MAX_PAYLOAD } else { max_payload };
-    payload_len > max.saturating_sub(HEADER_ROOM)
-}
-
-async fn relay_batch(db: &PgPool, bus: &Bus) -> AppResult<usize> {
-    let mut tx = db.begin().await?;
-    let rows: Vec<OutboxRow> = sqlx::query_as(
-        "DELETE FROM outbox WHERE id IN (
-             SELECT id FROM outbox ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED
-         ) RETURNING id, topic, actor_id, data, occurred_at",
-    )
-    .bind(BATCH as i64)
-    .fetch_all(&mut *tx)
-    .await?;
-    if rows.is_empty() {
-        return Ok(0);
-    }
-    let mut rows = rows;
-    rows.sort_by_key(|r| r.id);
-    let count = rows.len();
-    let max_payload = bus.client.server_info().max_payload;
-    let mut messages = Vec::with_capacity(count);
-    for row in rows {
-        let event = Event {
-            id: row.id,
-            topic: row.topic,
-            actor_id: row.actor_id,
-            occurred_at: row.occurred_at,
-            data: row.data,
-        };
-        let payload =
-            serde_json::to_vec(&event).map_err(|e| AppError::internal(anyhow::anyhow!("event encode: {e}")))?;
-        if too_large(payload.len(), max_payload) {
-            // Recorded and dropped: it would fail every time and stop the relay.
-            tracing::error!(
-                event_id = %event.id,
-                topic = %event.topic,
-                bytes = payload.len(),
-                max_payload,
-                "dropping an event too large for the bus"
-            );
-            continue;
-        }
-        messages.push((format!("evt.{}", event.topic), payload.into(), event.id.to_string()));
-    }
-    // One round trip for the batch: the rows stay locked only that long. If
-    // publishing fails the transaction rolls back and the rows are retried.
-    bus.publish_durable_all(messages).await?;
-    tx.commit().await?;
-    Ok(count)
-}
-
-/// Options for a durable event consumer.
-#[derive(Debug, Clone)]
-pub struct ConsumeOptions {
-    /// How long a handler may run before the event is redelivered.
-    pub ack_wait: Duration,
-    /// Deliveries before the consumer gives up on the event and buries it
-    /// ([`crate::dead_letters`]).
-    pub max_deliver: i64,
-    /// Events handled concurrently.
-    pub concurrency: usize,
-    /// Where a consumer that does not exist yet starts: by default with the
-    /// events published from now on.
-    pub start: StartAt,
-}
-
-impl Default for ConsumeOptions {
-    fn default() -> Self {
-        Self {
-            ack_wait: Duration::from_secs(30),
-            // With `retry_delay`: about twenty minutes of retries, enough
-            // for a restart of the database or the search engine.
-            max_deliver: 12,
-            concurrency: 8,
-            start: StartAt::New,
-        }
-    }
-}
-
-/// Consumes events matching `topics` (NATS wildcards allowed, e.g.
-/// `"chat.>"`, `"*.*.created"`) under the durable name `durable` until
-/// cancelled. Instances sharing a durable name share the work.
-pub async fn consume<F, Fut>(
-    bus: Bus,
-    durable: &str,
-    topics: &[&str],
-    options: ConsumeOptions,
-    cancel: CancellationToken,
-    handler: F,
-) where
-    F: Fn(Event) -> Fut + Send + Sync + Clone + 'static,
-    Fut: Future<Output = AppResult<()>> + Send + 'static,
-{
-    let filters: Vec<String> = topics.iter().map(|t| format!("evt.{t}")).collect();
-    loop {
-        if cancel.is_cancelled() {
-            return;
-        }
-        let consumer = match bus
-            .durable_consumer(
-                STREAM_EVENTS,
-                durable,
-                filters.clone(),
-                options.ack_wait,
-                options.max_deliver,
-                options.start,
-            )
-            .await
-        {
-            Ok(c) => c,
-            Err(e) => {
-                tracing::error!(durable, error = %e, "event consumer setup failed; retrying");
-                tokio::time::sleep(Duration::from_secs(2)).await;
-                continue;
-            }
-        };
-        let mut messages = match consumer.messages().await {
-            Ok(m) => m,
-            Err(e) => {
-                tracing::error!(durable, error = %e, "event consumer stream failed; retrying");
-                tokio::time::sleep(Duration::from_secs(2)).await;
-                continue;
-            }
-        };
-        tracing::info!(durable, ?topics, "event consumer started");
-        let limiter = std::sync::Arc::new(tokio::sync::Semaphore::new(options.concurrency.max(1)));
-        loop {
-            let next = tokio::select! {
-                _ = cancel.cancelled() => return,
-                next = messages.next() => next,
-            };
-            let message = match next {
-                Some(Ok(m)) => m,
-                Some(Err(e)) => {
-                    tracing::warn!(durable, error = %e, "event consumer error; reconnecting");
-                    break;
-                }
-                None => break,
-            };
-            let permit = limiter.clone().acquire_owned().await.expect("semaphore is never closed");
-            let handler = handler.clone();
-            let durable = durable.to_owned();
-            let max_deliver = options.max_deliver;
-            let bus = bus.clone();
-            tokio::spawn(async move {
-                let _permit = permit;
-                handle_message(&bus, message, &durable, max_deliver, handler).await;
-            });
-        }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-}
-
-/// How long a failed event waits for its next delivery: 2 s, doubling up
-/// to 5 minutes.
-fn retry_delay(delivered: i64) -> Duration {
-    Duration::from_secs((1u64 << delivered.clamp(1, 9)).min(300))
-}
-
-async fn handle_message<F, Fut>(bus: &Bus, message: jetstream::Message, durable: &str, max_deliver: i64, handler: F)
-where
-    F: Fn(Event) -> Fut,
-    Fut: Future<Output = AppResult<()>>,
-{
-    if dead_letters::redriven_for_another(&message, durable) {
-        let _ = message.ack().await;
-        return;
-    }
-    let delivered = message.info().map(|i| i.delivered).unwrap_or(1);
-    let event: Event = match serde_json::from_slice(&message.payload) {
-        Ok(e) => e,
-        Err(e) => {
-            dead_letters::bury_or_log(
-                bus,
-                durable,
-                &message.subject,
-                &message.payload,
-                &format!("undecodable event: {e}"),
-                delivered,
-            )
-            .await;
-            let _ = message.ack_with(AckKind::Term).await;
-            return;
-        }
-    };
-    let topic = event.topic.clone();
-    let id = event.id;
-    match handler(event).await {
-        Ok(()) => {
-            if let Err(e) = message.ack().await {
-                tracing::warn!(durable, %topic, error = %e, "event ack failed");
-            }
-        }
-        Err(e) if delivered >= max_deliver => {
-            dead_letters::bury_or_log(bus, durable, &message.subject, &message.payload, &e.to_string(), delivered)
-                .await;
-            let _ = message.ack_with(AckKind::Term).await;
-        }
-        Err(e) => {
-            let delay = retry_delay(delivered);
-            tracing::warn!(durable, %topic, %id, delivered, retry_in = ?delay, error = %e, "event handler failed; will retry");
-            let _ = message.ack_with(AckKind::Nak(Some(delay))).await;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_relay_runs_while_its_rounds_are_recent() {
-        let now = Utc::now().timestamp_millis();
-        RELAY_ROUND_AT.store(now - 5_000, Ordering::Relaxed);
-        assert!(relay_running(Duration::from_secs(30)));
-        RELAY_ROUND_AT.store(now - 60_000, Ordering::Relaxed);
-        assert!(!relay_running(Duration::from_secs(30)), "stuck or failing for a minute");
+    fn a_key_keeps_its_partition_for_ever() {
+        let id = |text: &str| Some(text.parse::<Uuid>().unwrap());
+        // Written out: a change of the function would reorder what is in flight.
+        let event = Uuid::from_u128(5);
+        assert_eq!(partition(id("0197a3b2-7c1d-7e0f-8a4b-3c5d6e7f8090"), event), 0);
+        assert_eq!(partition(id("0197a3b2-7c1d-7e0f-8a4b-3c5d6e7f809b"), event), 11);
+        assert_eq!(partition(id("ffffffff-ffff-ffff-ffff-ffffffffffff"), event), 15);
+        assert_eq!(partition(None, event), 5, "without a key: the event's own");
+        assert_eq!(subject(None, event, "notes.note.created"), "evt.5.notes.note.created");
     }
 
     #[test]
-    fn a_failing_event_is_retried_for_about_twenty_minutes() {
-        assert_eq!(retry_delay(1), Duration::from_secs(2));
-        assert_eq!(retry_delay(8), Duration::from_secs(256));
-        assert_eq!(retry_delay(9), Duration::from_secs(300));
-        assert_eq!(retry_delay(40), Duration::from_secs(300));
-        let retries = 1..ConsumeOptions::default().max_deliver;
-        let waited: Duration = retries.map(retry_delay).sum();
-        assert!((Duration::from_secs(15 * 60)..Duration::from_secs(30 * 60)).contains(&waited), "{waited:?}");
+    fn keys_spread_over_every_partition() {
+        let mut counts = [0; PARTITIONS as usize];
+        for _ in 0..16_000 {
+            counts[usize::from(partition(Some(Uuid::now_v7()), Uuid::nil()))] += 1;
+        }
+        assert!(counts.iter().all(|count| (700..1_300).contains(count)), "{counts:?}");
     }
 
     #[test]
-    fn events_too_large_for_the_bus_are_told_apart() {
-        assert!(!too_large(1_000, 0), "an unknown limit is the NATS default");
-        assert!(too_large(DEFAULT_MAX_PAYLOAD, 0));
-        assert!(!too_large(500_000, 1024 * 1024));
-        assert!(too_large(1024 * 1024 - 10, 1024 * 1024), "headers need room too");
-        assert!(too_large(9 * 1024 * 1024, 8 * 1024 * 1024));
+    fn a_pair_is_the_same_whichever_way_round() {
+        let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        assert_eq!(Key::pair(a, b), Key::pair(b, a));
+        assert_eq!(Key::pair(b, a).id(), Some(a));
+    }
+
+    #[test]
+    fn subjects_with_and_without_a_partition_cannot_be_mixed_up() {
+        assert_eq!(parse_subject("evt.11.notes.note.created"), Some((Some(11), "notes.note.created")));
+        assert_eq!(parse_subject("evt.notes.note.created"), Some((None, "notes.note.created")));
+        assert_eq!(parse_subject("evt.subject.deleted"), Some((None, "subject.deleted")));
+        assert_eq!(parse_subject("job.media.transcode"), None);
+        assert!(is_topic("notes.note.created") && is_topic("subject.deleted"));
+        assert!(!is_topic("3.note.created"), "no domain is named by a number");
+        assert!(!is_topic("notes"));
+    }
+
+    #[test]
+    fn a_letter_from_before_the_partitions_goes_to_the_one_of_its_id() {
+        let payload = serde_json::json!({ "id": Uuid::from_u128(0x1b) });
+        assert_eq!(redrive_subject("evt.notes.note.created", &payload), "evt.11.notes.note.created");
+        assert_eq!(redrive_subject("evt.3.notes.note.created", &payload), "evt.3.notes.note.created");
+        assert_eq!(redrive_subject("job.media.transcode", &payload), "job.media.transcode");
     }
 
     #[test]
@@ -437,6 +284,6 @@ mod tests {
         // An event naming the most people allowed stays far under the bus limit.
         let longest: Vec<String> = many[..MAX_VISIBLE_TO].iter().map(Uuid::to_string).collect();
         let bytes = serde_json::to_vec(&serde_json::json!({ "visible_to": longest })).unwrap().len();
-        assert!(!too_large(bytes, DEFAULT_MAX_PAYLOAD), "{bytes} bytes");
+        assert!(!relay::too_large(bytes, relay::DEFAULT_MAX_PAYLOAD), "{bytes} bytes");
     }
 }

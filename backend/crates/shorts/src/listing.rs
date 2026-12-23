@@ -200,7 +200,7 @@ pub(crate) async fn emit_visibility_changed_in(
     let mut short = row.event(false, "");
     short.visibility = row.effective_visibility();
     let payload = ShortVisibilityChanged { short, visible_to, changed_at };
-    core_events::emit(&mut **tx, SHORT_VISIBILITY_CHANGED, Some(row.owner_id), &payload).await
+    core_events::emit(&mut **tx, SHORT_VISIBILITY_CHANGED, Key::of("short", row.id), Some(row.owner_id), &payload).await
 }
 
 /// Brings everything derived from a short up to date after a change to it.
@@ -243,7 +243,14 @@ pub(crate) async fn after_change_in(
         outbound::activity(&mut **tx, &activity_entry(&row, channel, context)).await?;
     }
     if went_live || announce {
-        core_events::emit(&mut **tx, SHORT_PUBLISHED, Some(row.owner_id), &row.event(announce, "")).await?;
+        core_events::emit(
+            &mut **tx,
+            SHORT_PUBLISHED,
+            Key::of("short", row.id),
+            Some(row.owner_id),
+            &row.event(announce, ""),
+        )
+        .await?;
     }
     if let Some(channel) = channel {
         notify_mentions_in(tx, &mut row, channel, context).await?;

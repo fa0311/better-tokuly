@@ -38,6 +38,7 @@ async fn spawned_workers_push_balance_changes_and_close_deleted_wallets() {
     tokuly_core::events::emit(
         &app.core.db,
         "identity.user.deleted",
+        tokuly_core::events::Key::of("user", streamer.id),
         Some(streamer.id),
         &serde_json::json!({ "user_id": streamer.id }),
     )

@@ -676,7 +676,14 @@ impl CheckedVideo {
             assets::attach(&mut **tx, thumbnail_asset_id, &holder(video_id)).await?;
         }
         let row = find_in(tx, video_id).await?.ok_or_else(not_found)?;
-        core_events::emit(&mut **tx, VIDEO_CREATED, Some(channel.owner_id), &row.event(false)).await?;
+        core_events::emit(
+            &mut **tx,
+            VIDEO_CREATED,
+            Key::of("video", row.id),
+            Some(channel.owner_id),
+            &row.event(false),
+        )
+        .await?;
         if new.publish {
             request_publish_in(tx, &row, None, proof).await?;
         }
@@ -801,7 +808,14 @@ pub(crate) async fn after_visible_change_in(
         }
     }
     if went_live || announce {
-        core_events::emit(&mut **tx, VIDEO_PUBLISHED, Some(row.owner_id), &row.event(announce)).await?;
+        core_events::emit(
+            &mut **tx,
+            VIDEO_PUBLISHED,
+            Key::of("video", row.id),
+            Some(row.owner_id),
+            &row.event(announce),
+        )
+        .await?;
     }
     Ok(row)
 }
@@ -883,7 +897,7 @@ pub(crate) async fn emit_visibility_changed_in(
     let mut video = row.event(false);
     video.visibility = row.effective_visibility();
     let payload = crate::events::VideoVisibilityChanged { video, visible_to, changed_at };
-    core_events::emit(&mut **tx, VIDEO_VISIBILITY_CHANGED, Some(row.owner_id), &payload).await
+    core_events::emit(&mut **tx, VIDEO_VISIBILITY_CHANGED, Key::of("video", row.id), Some(row.owner_id), &payload).await
 }
 
 /// The audience a creator is about to give a video, and who is in it, read
@@ -963,7 +977,14 @@ pub(crate) async fn unpublish_in(
         let channel =
             channels::find_in(tx, row.channel_id).await?.or_not_found("CHANNEL_NOT_FOUND", "channel not found")?;
         search::sync_video(tx, video.is_public(), &row, &channel).await?;
-        core_events::emit(&mut **tx, VIDEO_UNPUBLISHED, Some(row.owner_id), &row.event(false)).await?;
+        core_events::emit(
+            &mut **tx,
+            VIDEO_UNPUBLISHED,
+            Key::of("video", row.id),
+            Some(row.owner_id),
+            &row.event(false),
+        )
+        .await?;
     }
     Ok(row)
 }
@@ -1214,7 +1235,7 @@ pub async fn delete_in(
     // public, and removing a document that does not exist costs nothing.
     outbound::unindex(&mut **tx, "video", video.id).await?;
     let deleted = VideoEvent { taken_down: force_assets, ..video.event(false) };
-    core_events::emit(&mut **tx, VIDEO_DELETED, actor, &deleted).await?;
+    core_events::emit(&mut **tx, VIDEO_DELETED, Key::of("video", video.id), actor, &deleted).await?;
     outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_VIDEO, video.id).await?;
     let (asset_id, replacement, retired) = files.unwrap_or((video.asset_id, None, None));
     let uploads = std::iter::once(asset_id).chain(replacement).chain(retired);

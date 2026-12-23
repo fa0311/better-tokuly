@@ -138,7 +138,7 @@ impl Admin {
                 secret: def.secret,
                 live: def.live,
             };
-            core_events::emit(&mut *tx, SERVER_SETTING_CHANGED, Some(staff.id), &payload).await?;
+            core_events::emit(&mut *tx, SERVER_SETTING_CHANGED, Key::none(), Some(staff.id), &payload).await?;
         }
         tx.commit().await?;
         if change.is_some() {

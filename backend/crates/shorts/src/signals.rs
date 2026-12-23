@@ -520,7 +520,7 @@ impl Shorts {
                 let owners: Vec<Uuid> = impressions.iter().map(|impression| impression.owner_id).collect();
                 let verified = tokuly_identity::users::verified_among(&mut *tx, &owners).await?;
                 for impression in impressions.into_iter().filter(|impression| verified.contains(&impression.owner_id)) {
-                    events::emit(&mut *tx, SHORT_VIEWED, Some(viewer_id), &impression).await?;
+                    events::emit(&mut *tx, SHORT_VIEWED, Key::none(), Some(viewer_id), &impression).await?;
                 }
                 tx.commit().await?;
             }

@@ -23,7 +23,7 @@ async fn bury_event(app: &TestApp, consumer: &str, secret: &str) -> Event {
         data: serde_json::json!({ "text": secret }),
     };
     let payload = serde_json::to_vec(&event).unwrap();
-    let subject = app.core.bus.subject("evt.chat.message.sent");
+    let subject = app.core.bus.subject("evt.3.chat.message.sent");
     dead_letters::bury(&app.core.bus, consumer, &subject, &payload, "the search engine is down", 12).await.unwrap();
     event
 }
@@ -61,7 +61,7 @@ async fn staff_see_where_and_why_a_message_died_but_not_what_it_carried() {
     let listed = list(&app, &boss, &consumer).await;
     assert_eq!(listed.letters.len(), 1, "only the consumer asked for");
     let letter = &listed.letters[0];
-    assert_eq!((letter.consumer.as_str(), letter.subject.as_str()), (consumer.as_str(), "evt.chat.message.sent"));
+    assert_eq!((letter.consumer.as_str(), letter.subject.as_str()), (consumer.as_str(), "evt.3.chat.message.sent"));
     assert_eq!((letter.error.as_str(), letter.deliveries), ("the search engine is down", 12));
     assert_eq!(letter.event_id, event.id.to_string());
     assert!(letter.occurred_at.as_option().is_some() && letter.died_at.as_option().is_some());

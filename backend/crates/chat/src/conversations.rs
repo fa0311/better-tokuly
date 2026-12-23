@@ -125,7 +125,7 @@ impl Chat {
         .execute(&mut *tx)
         .await?;
         let created = ConversationCreated { conversation_id, kind: i32::from(kind::DIRECT), member_ids: vec![a, b] };
-        events::emit(&mut *tx, CONVERSATION_CREATED, actor, &created).await?;
+        events::emit(&mut *tx, CONVERSATION_CREATED, Key::of("conversation", conversation_id), actor, &created).await?;
         tx.commit().await?;
         Ok(conversation_id)
     }
@@ -273,6 +273,7 @@ impl Chat {
         events::emit(
             &mut *tx,
             CONVERSATION_CREATED,
+            Key::of("conversation", conversation_id),
             Some(user_id),
             &ConversationCreated { conversation_id, kind: i32::from(kind::GROUP), member_ids },
         )
@@ -281,6 +282,7 @@ impl Chat {
             events::emit(
                 &mut *tx,
                 MEMBER_JOINED,
+                Key::of("conversation", conversation_id),
                 Some(user_id),
                 &MemberJoined { conversation_id, user_id: *other, added_by: user_id },
             )

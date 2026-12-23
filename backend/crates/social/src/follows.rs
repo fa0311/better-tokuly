@@ -185,7 +185,7 @@ pub(crate) async fn end_follows_between(
     for (follower_id, followee_id) in &follows {
         let removed =
             FollowRemoved { follower_id: *follower_id, followee_id: *followee_id, reason: FollowEndReason::Blocked };
-        events::emit(&mut **tx, FOLLOW_REMOVED, Some(a), &removed).await?;
+        events::emit(&mut **tx, FOLLOW_REMOVED, Key::pair(*follower_id, *followee_id), Some(a), &removed).await?;
     }
     let requests: Vec<(Uuid, Uuid, Uuid, bool)> = sqlx::query_as(
         "DELETE FROM follow_requests WHERE (follower_id = $1 AND followee_id = $2) OR (follower_id = $2 AND followee_id = $1)
@@ -201,6 +201,7 @@ pub(crate) async fn end_follows_between(
             events::emit(
                 &mut **tx,
                 FOLLOW_REQUEST_WITHDRAWN,
+                Key::pair(follower_id, followee_id),
                 Some(a),
                 &FollowRequestWithdrawn { request_id, follower_id, followee_id },
             )
@@ -268,6 +269,7 @@ impl Social {
                 events::emit(
                     &mut *tx,
                     FOLLOW_SETTINGS_CHANGED,
+                    Key::of("user", user_id),
                     Some(user_id),
                     &FollowSettingsChanged { user_id, locked: true },
                 )
@@ -345,6 +347,7 @@ impl Social {
             events::emit(
                 &mut *tx,
                 FOLLOW_REQUESTED,
+                Key::pair(follower, followee),
                 Some(follower),
                 &FollowRequested { request_id: request.id, follower_id: follower, followee_id: followee },
             )
@@ -380,6 +383,7 @@ impl Social {
         events::emit(
             &mut *tx,
             FOLLOW_CREATED,
+            Key::pair(follower, followee),
             Some(follower),
             &FollowCreated { follower_id: follower, followee_id: followee, approved: false },
         )
@@ -428,7 +432,7 @@ impl Social {
         if unfollowed {
             let removed =
                 FollowRemoved { follower_id: follower, followee_id: followee, reason: FollowEndReason::Unfollowed };
-            events::emit(&mut *tx, FOLLOW_REMOVED, Some(follower), &removed).await?;
+            events::emit(&mut *tx, FOLLOW_REMOVED, Key::pair(follower, followee), Some(follower), &removed).await?;
         }
         let withdrawn = self.withdraw_request_in(&mut tx, follower, followee).await?;
         let exits = circles::untie_from_circles(&mut tx, followee, follower).await?;
@@ -462,6 +466,7 @@ impl Social {
                 events::emit(
                     &mut **tx,
                     FOLLOW_REQUEST_WITHDRAWN,
+                    Key::pair(follower, followee),
                     Some(follower),
                     &FollowRequestWithdrawn { request_id, follower_id: follower, followee_id: followee },
                 )
@@ -511,7 +516,7 @@ impl Social {
             > 0;
         if removed {
             let event = FollowRemoved { follower_id: follower, followee_id: owner, reason: FollowEndReason::Removed };
-            events::emit(&mut *tx, FOLLOW_REMOVED, Some(owner), &event).await?;
+            events::emit(&mut *tx, FOLLOW_REMOVED, Key::pair(follower, owner), Some(owner), &event).await?;
         }
         let exits = circles::untie_from_circles(&mut tx, owner, follower).await?;
         tx.commit().await?;
@@ -964,7 +969,7 @@ impl Social {
                 muted_until: next.muted_until,
                 notify_level: i32::from(next.notify_level),
             };
-            events::emit(&mut *tx, FOLLOW_PREFS_CHANGED, Some(follower), &event).await?;
+            events::emit(&mut *tx, FOLLOW_PREFS_CHANGED, Key::pair(follower, followee), Some(follower), &event).await?;
         }
         tx.commit().await?;
         Ok(next.to_proto(now))
@@ -992,8 +997,14 @@ impl Social {
             .execute(&mut *tx)
             .await?;
         if was_locked != locked {
-            events::emit(&mut *tx, FOLLOW_SETTINGS_CHANGED, Some(user_id), &FollowSettingsChanged { user_id, locked })
-                .await?;
+            events::emit(
+                &mut *tx,
+                FOLLOW_SETTINGS_CHANGED,
+                Key::of("user", user_id),
+                Some(user_id),
+                &FollowSettingsChanged { user_id, locked },
+            )
+            .await?;
         }
         if !locked {
             // Requests declined earlier go without a word: their senders now
@@ -1099,6 +1110,7 @@ async fn approve_requests(
         events::emit(
             &mut **tx,
             FOLLOW_CREATED,
+            Key::pair(follower, approver_id),
             Some(approver_id),
             &FollowCreated { follower_id: follower, followee_id: approver_id, approved: true },
         )

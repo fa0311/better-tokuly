@@ -200,7 +200,7 @@ impl Engagement {
             effects.count(subject.key, Counter::Bookmark, 1);
             let event =
                 BookmarkChanged { user_id, subject_type: subject.key.kind, subject_id: subject.key.id, saved: true };
-            events::emit(&mut *tx, BOOKMARK_CHANGED, Some(user_id), &event).await?;
+            events::emit(&mut *tx, BOOKMARK_CHANGED, Key::of("user", user_id), Some(user_id), &event).await?;
         }
         if let Some(named) = &named {
             put(&mut tx, user_id, named, subject.key, limit).await?;
@@ -241,7 +241,7 @@ impl Engagement {
                     stats::add(&mut tx, key, owner_id, Counter::Bookmark, -1).await?;
                     effects.count(key, Counter::Bookmark, -1);
                     let event = BookmarkChanged { user_id, subject_type: key.kind, subject_id: key.id, saved: false };
-                    events::emit(&mut *tx, BOOKMARK_CHANGED, Some(user_id), &event).await?;
+                    events::emit(&mut *tx, BOOKMARK_CHANGED, Key::of("user", user_id), Some(user_id), &event).await?;
                 }
                 false
             }

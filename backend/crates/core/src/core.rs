@@ -244,8 +244,14 @@ impl Core {
 
     /// Emits a domain event outside of a transaction. Prefer
     /// [`events::emit`] with the open transaction when one exists.
-    pub async fn emit<T: Serialize + ?Sized>(&self, topic: &str, actor_id: Option<Uuid>, data: &T) -> AppResult<()> {
-        events::emit(&self.db, topic, actor_id, data).await
+    pub async fn emit<T: Serialize + ?Sized>(
+        &self,
+        topic: &str,
+        key: events::Key,
+        actor_id: Option<Uuid>,
+        data: &T,
+    ) -> AppResult<()> {
+        events::emit(&self.db, topic, key, actor_id, data).await
     }
 
     /// Absolute URL of a path in the web app.

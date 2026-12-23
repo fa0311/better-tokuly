@@ -58,15 +58,7 @@ async fn workers_consume_events_run_jobs_and_lift_expired_suspensions() {
 
     // Events: a report published on the event stream (as the outbox relay does) becomes a case.
     let event = report_event(reporter.id, (NOTE, Uuid::now_v7()), owner.id, "SPAM", "ストリーム経由");
-    app.core
-        .bus
-        .publish_durable(
-            format!("evt.{}", event.topic),
-            serde_json::to_vec(&event).unwrap(),
-            Some(&event.id.to_string()),
-        )
-        .await
-        .unwrap();
+    tokuly_core::events::publish(&app.core.bus, tokuly_core::events::Key::none(), &event).await.unwrap();
     wait_until("the report is filed", || async { !case_of_owner(&app, &moderator, owner.id).await.is_empty() }).await;
     assert_eq!(case_of_owner(&app, &moderator, owner.id).await[0].report_count, 1);
 

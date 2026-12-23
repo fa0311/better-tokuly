@@ -242,7 +242,7 @@ impl Social {
         friends.dedup();
         for friend_id in &friends {
             let removed = FriendRemoved { user_id, friend_id: *friend_id, blocked: false };
-            events::emit(&mut *tx, FRIEND_REMOVED, Some(user_id), &removed).await?;
+            events::emit(&mut *tx, FRIEND_REMOVED, Key::pair(user_id, *friend_id), Some(user_id), &removed).await?;
         }
         for delete in DELETES {
             sqlx::query(*delete).bind(user_id).execute(&mut *tx).await?;

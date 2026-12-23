@@ -24,6 +24,9 @@
 //! notify people again of what happened weeks ago. A redriven job goes back
 //! on its queue.
 //!
+//! A redriven event is late: events of the same key that came after it were
+//! handled meanwhile, so the order of [`crate::events`] does not hold for it.
+//!
 //! A letter keeps its payload, so it must not outlive an erased account:
 //! identity calls [`erase_users`] when it erases one.
 use std::time::Duration;
@@ -35,6 +38,7 @@ use uuid::Uuid;
 use crate::{
     bus::{Bus, STREAM_DEAD},
     error::{AppError, AppResult},
+    events::{self, redrive_subject},
 };
 
 /// The header naming the one consumer a redriven event is for.
@@ -51,7 +55,7 @@ pub(crate) fn redriven_for_another(message: &async_nats::Message, consumer: &str
 pub const DEFAULT_RETENTION: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// The event that erases an account. Its letters survive [`erase_users`].
-const ERASURE_SUBJECT: &str = "evt.identity.user.deleted";
+const ERASURE_TOPIC: &str = "identity.user.deleted";
 
 /// The most text kept of the error a message died of.
 const MAX_ERROR_CHARS: usize = 2_000;
@@ -63,7 +67,7 @@ pub struct DeadLetter {
     /// (`job-media-transcode`) it failed in.
     pub consumer: String,
     /// The subject it was published on, without the deployment's namespace
-    /// (`evt.identity.user.deleted`, `job.media.transcode`): where a redrive
+    /// (`evt.7.identity.user.deleted`, `job.media.transcode`): where a redrive
     /// sends it.
     pub subject: String,
     /// The last error, or why it could not be read.
@@ -194,7 +198,10 @@ pub async fn redrive(bus: &Bus, consumer_prefix: Option<&str>, limit: usize) -> 
         // No deduplication ID: the stream may still remember the original's.
         let mut headers = async_nats::HeaderMap::new();
         headers.insert(REDRIVE_FOR, letter.consumer.as_str());
-        match bus.publish_durable_with_headers(letter.subject.clone(), headers, payload).await {
+        match bus
+            .publish_durable_with_headers(redrive_subject(&letter.subject, &letter.payload), headers, payload)
+            .await
+        {
             Ok(()) => {
                 if let Err(e) = stream.delete_message(sequence).await {
                     tracing::warn!(sequence, error = %e, "redriven message could not be removed from the dead letters");
@@ -239,10 +246,14 @@ pub async fn erase_users(bus: &Bus, user_ids: &[Uuid]) -> AppResult<usize> {
     Ok(erased)
 }
 
+fn is_erasure(subject: &str) -> bool {
+    events::parse_subject(subject).is_some_and(|(_, topic)| topic == ERASURE_TOPIC)
+}
+
 /// Whether a stored letter mentions one of `mentions` (lowercase IDs) and is
 /// not an erasure itself. A letter that cannot be read is judged by its text.
 fn concerns(stored: &[u8], mentions: &[String]) -> bool {
-    if serde_json::from_slice::<DeadLetter>(stored).is_ok_and(|letter| letter.subject == ERASURE_SUBJECT) {
+    if serde_json::from_slice::<DeadLetter>(stored).is_ok_and(|letter| is_erasure(&letter.subject)) {
         return false;
     }
     let text = String::from_utf8_lossy(stored).to_lowercase();
@@ -287,6 +298,7 @@ mod tests {
         let other = serde_json::json!({ "user_id": Uuid::now_v7() });
         assert!(!concerns(&stored("evt.notes.note.created", other, None), &mentions));
         let erasure = serde_json::json!({ "data": { "user_id": id } });
-        assert!(!concerns(&stored(ERASURE_SUBJECT, erasure, None), &mentions));
+        assert!(!concerns(&stored("evt.7.identity.user.deleted", erasure.clone(), None), &mentions));
+        assert!(!concerns(&stored("evt.identity.user.deleted", erasure, None), &mentions));
     }
 }

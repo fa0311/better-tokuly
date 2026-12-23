@@ -983,9 +983,10 @@ async fn lock_extras(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
 
 async fn emit_profile_updated(tx: &mut PgConnection, user_id: Uuid, changed: &[&str]) -> AppResult<()> {
     let payload = ProfileUpdated { user_id, changed: changed.iter().map(|c| (*c).to_owned()).collect() };
-    events::emit(&mut *tx, "identity.profile.updated", Some(user_id), &payload).await?;
+    events::emit(&mut *tx, "identity.profile.updated", Key::of("user", user_id), Some(user_id), &payload).await?;
     // The account's public face changed: search rebuilds its document on this.
-    events::emit(&mut *tx, "identity.user.updated", Some(user_id), &UserRef { user_id }).await?;
+    events::emit(&mut *tx, "identity.user.updated", Key::of("user", user_id), Some(user_id), &UserRef { user_id })
+        .await?;
     Ok(())
 }
 

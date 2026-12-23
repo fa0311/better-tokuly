@@ -250,7 +250,7 @@ impl Social {
         if is_news {
             let requested =
                 FriendRequested { request_id: row.id, from_user_id: from, to_user_id: to, source: source as i32 };
-            events::emit(&mut *tx, FRIEND_REQUESTED, Some(from), &requested).await?;
+            events::emit(&mut *tx, FRIEND_REQUESTED, Key::pair(from, to), Some(from), &requested).await?;
             let sender = &parties.accepter.summary; // `from`, see above
             let text = copy::friend_request(&people::name_of(sender), source);
             outbound::notify(
@@ -351,7 +351,8 @@ impl Social {
             .execute(&mut **tx)
             .await?;
         let accepted = FriendAccepted { user_id: accepter.id, friend_id: requester.id, source: source as i32 };
-        events::emit(&mut **tx, FRIEND_ACCEPTED, Some(accepter.id), &accepted).await?;
+        events::emit(&mut **tx, FRIEND_ACCEPTED, Key::pair(accepter.id, requester.id), Some(accepter.id), &accepted)
+            .await?;
 
         let text = copy::friend_accepted(&people::name_of(&accepter.summary));
         outbound::notify(

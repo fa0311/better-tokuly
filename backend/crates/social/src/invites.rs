@@ -255,8 +255,14 @@ impl Social {
                 .bind(SuggestionReason::Invited.as_str())
                 .execute(&mut *tx)
                 .await?;
-            events::emit(&mut *tx, INTRO_CREATED, Some(user_id), &IntroCreated { inviter_id: inviter, user_id })
-                .await?;
+            events::emit(
+                &mut *tx,
+                INTRO_CREATED,
+                Key::of("user", user_id),
+                Some(user_id),
+                &IntroCreated { inviter_id: inviter, user_id },
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(())

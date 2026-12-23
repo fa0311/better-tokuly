@@ -122,7 +122,8 @@ impl Moments {
             if *live {
                 let deleted =
                     MomentDeleted { moment_id: *moment_id, owner_id: user_id, reason: reason::ACCOUNT_DELETED.into() };
-                tokuly_core::events::emit(&mut *tx, MOMENT_DELETED, None, &deleted).await?;
+                tokuly_core::events::emit(&mut *tx, MOMENT_DELETED, Key::of("moment", *moment_id), None, &deleted)
+                    .await?;
             }
         }
         for reaction_id in &reactions {
@@ -146,7 +147,7 @@ impl Moments {
             if *live {
                 let deleted =
                     VlogDeleted { vlog_id: *vlog_id, owner_id: user_id, reason: reason::ACCOUNT_DELETED.into() };
-                tokuly_core::events::emit(&mut *tx, VLOG_DELETED, None, &deleted).await?;
+                tokuly_core::events::emit(&mut *tx, VLOG_DELETED, Key::of("vlog", *vlog_id), None, &deleted).await?;
             }
         }
         sqlx::query("DELETE FROM moment_vlog_deliveries WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;

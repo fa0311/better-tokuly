@@ -65,7 +65,14 @@ pub async fn install(
             .execute(&mut **tx)
             .await?;
         stats::bump_daily(tx, pack.id, 1, 0, 0).await?;
-        events::emit(&mut **tx, PACK_INSTALLED, Some(user_id), &PackInstall { pack_id: pack.id, user_id }).await?;
+        events::emit(
+            &mut **tx,
+            PACK_INSTALLED,
+            Key::of("stamp_pack", pack.id),
+            Some(user_id),
+            &PackInstall { pack_id: pack.id, user_id },
+        )
+        .await?;
     }
     Ok(inserted)
 }
@@ -92,7 +99,14 @@ pub async fn uninstall(
         // An install undone the same day does not count for that day, so
         // installing and uninstalling in a loop cannot push a pack up the ranking.
         stats::retract_daily_install(tx, pack.id).await?;
-        events::emit(&mut **tx, PACK_UNINSTALLED, Some(user_id), &PackInstall { pack_id: pack.id, user_id }).await?;
+        events::emit(
+            &mut **tx,
+            PACK_UNINSTALLED,
+            Key::of("stamp_pack", pack.id),
+            Some(user_id),
+            &PackInstall { pack_id: pack.id, user_id },
+        )
+        .await?;
     }
     Ok(removed)
 }

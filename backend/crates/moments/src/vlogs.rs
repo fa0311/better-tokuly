@@ -160,7 +160,7 @@ impl Moments {
         assets::attach(&mut *tx, asset_id, &vlog_holder(vlog_id)).await?;
         let posted =
             VlogPosted { vlog_id, owner_id: user_id, date: local.date_naive(), audience: i32::from(stored_audience) };
-        events::emit(&mut *tx, VLOG_POSTED, Some(user_id), &posted).await?;
+        events::emit(&mut *tx, VLOG_POSTED, Key::of("vlog", vlog_id), Some(user_id), &posted).await?;
         tx.commit().await?;
 
         let vlog = self.find_vlog(vlog_id).await?.or_not_found("VLOG_NOT_FOUND", "vlog not found")?;
@@ -197,7 +197,7 @@ impl Moments {
         .await?;
         let Some(vlog) = withdrawn else { return Ok(()) };
         let deleted = VlogDeleted { vlog_id, owner_id: vlog.user_id, reason: reason.to_owned() };
-        events::emit(&mut *tx, VLOG_DELETED, actor, &deleted).await?;
+        events::emit(&mut *tx, VLOG_DELETED, Key::of("vlog", vlog_id), actor, &deleted).await?;
         tx.commit().await?;
         let mut told = if vlog.fresh() { self.vlog_audience_ids(&vlog).await? } else { Vec::new() };
         told.push(vlog.user_id);

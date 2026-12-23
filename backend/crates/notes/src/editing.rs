@@ -190,6 +190,7 @@ impl Notes {
         events::emit(
             &mut *tx,
             crate::events::NOTE_EDITED,
+            Key::of("note", updated.id),
             Some(user_id),
             &crate::events::NoteEditedEvent {
                 note_id: updated.id,

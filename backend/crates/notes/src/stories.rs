@@ -335,6 +335,7 @@ impl Notes {
         events::emit(
             &mut *tx,
             STORY_CREATED,
+            Key::of("story", story.id),
             Some(owner),
             &StoryCreated {
                 story_id: story.id,
@@ -397,7 +398,14 @@ impl Notes {
         let mut removed = Vec::with_capacity(gone.len());
         for (id, owner_id, story_audience, live) in gone {
             assets::detach_holder(&mut **tx, &story_holder(id)).await?;
-            events::emit(&mut **tx, STORY_DELETED, actor, &StoryDeleted { story_id: id, owner_id, reason }).await?;
+            events::emit(
+                &mut **tx,
+                STORY_DELETED,
+                Key::of("story", id),
+                actor,
+                &StoryDeleted { story_id: id, owner_id, reason },
+            )
+            .await?;
             let chosen = (story_audience == AUDIENCE_CLOSE_FRIENDS).then(|| {
                 audience.iter().filter(|(story_id, _)| *story_id == id).map(|(_, user_id)| *user_id).collect()
             });

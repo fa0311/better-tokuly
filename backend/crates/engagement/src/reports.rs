@@ -169,7 +169,7 @@ impl Engagement {
             reported_content: subject.info.title.clone(),
             forward_to_remote,
         };
-        events::emit(&mut *tx, REPORT_CREATED, Some(reporter_id), &event).await?;
+        events::emit(&mut *tx, REPORT_CREATED, Key::of("report", report.id), Some(reporter_id), &event).await?;
         tx.commit().await?;
 
         let mut tracked = AnalyticsEvent::new("engagement.report")

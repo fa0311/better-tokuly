@@ -62,13 +62,21 @@ impl Social {
             events::emit(
                 &mut *tx,
                 FRIEND_REMOVED,
+                Key::pair(user_id, target),
                 Some(user_id),
                 &FriendRemoved { user_id, friend_id: target, blocked: true },
             )
             .await?;
         }
         if newly_blocked {
-            events::emit(&mut *tx, USER_BLOCKED, Some(user_id), &BlockChanged { user_id, blocked_id: target }).await?;
+            events::emit(
+                &mut *tx,
+                USER_BLOCKED,
+                Key::pair(user_id, target),
+                Some(user_id),
+                &BlockChanged { user_id, blocked_id: target },
+            )
+            .await?;
         }
         tx.commit().await?;
 
@@ -95,8 +103,14 @@ impl Social {
             .execute(&mut *tx)
             .await?;
         if unblocked.rows_affected() > 0 {
-            events::emit(&mut *tx, USER_UNBLOCKED, Some(user_id), &BlockChanged { user_id, blocked_id: target })
-                .await?;
+            events::emit(
+                &mut *tx,
+                USER_UNBLOCKED,
+                Key::pair(user_id, target),
+                Some(user_id),
+                &BlockChanged { user_id, blocked_id: target },
+            )
+            .await?;
         }
         tx.commit().await?;
         idcache::blocks_changed(&self.core, &[user_id, target]).await;

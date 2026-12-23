@@ -954,6 +954,7 @@ async fn report_viewed(core: &Core, cfg: &crate::LiveConfig, stream: &StreamRow,
         events::emit(
             &mut *tx,
             STREAM_VIEWED,
+            Key::none(),
             Some(viewer_id),
             &StreamViewed { stream_id: stream.id, owner_id: stream.owner_id, viewer_id },
         )

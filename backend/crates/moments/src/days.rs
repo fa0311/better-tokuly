@@ -368,6 +368,7 @@ pub(crate) async fn announce(
     events::emit(
         &mut *tx,
         PROMPT_SENT,
+        Key::of("moment_day", day_id),
         sent_by,
         &PromptSent { day_id, region: region.to_owned(), date, prompt_at: now },
     )

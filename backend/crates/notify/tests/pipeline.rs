@@ -5,7 +5,7 @@
 //! must not pick up jobs that other tests only queue.
 use std::time::{Duration, Instant};
 
-use tokuly_core::outbound;
+use tokuly_core::{events::Key, outbound};
 use tokuly_notify::events::{FRIEND_PREFS_CHANGED_TOPIC, FriendPrefsChanged};
 use tokuly_proto::notify::*;
 
@@ -61,6 +61,7 @@ async fn a_notification_requested_by_another_domain_reaches_the_inbox_and_the_br
     // The consumer also follows the social domain's friend preferences.
     core.emit(
         FRIEND_PREFS_CHANGED_TOPIC,
+        Key::pair(alice.id, carol.id),
         Some(alice.id),
         &FriendPrefsChanged { user_id: alice.id, friend_id: carol.id, muted: true },
     )
@@ -79,4 +80,69 @@ async fn a_notification_requested_by_another_domain_reaches_the_inbox_and_the_br
     // Nothing was pushed twice along the way.
     assert_eq!(push_service.requests().len(), 1);
     core.shutdown.cancel();
+}
+
+/// How fast a fan-out about one subject is delivered, with the recipient as
+/// the key and, to compare, with the subject. Measured by hand:
+///
+/// ```text
+/// cargo test -p tokuly-notify --test pipeline -- --ignored --nocapture fan_out_throughput
+/// ```
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a measurement, run by hand"]
+async fn fan_out_throughput() {
+    use tokuly_core::outbound::{Localized, NotificationRequest};
+    use tokuly_proto::common::SubjectType;
+    use uuid::Uuid;
+
+    const REQUESTS: usize = 2_000;
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let mut followers = Vec::new();
+    for n in 0..64 {
+        followers.push(ctx.app.user(&format!("follower{n}")).await.id);
+    }
+    ctx.notify.spawn_workers();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    for by_subject in [false, true] {
+        let stream = Uuid::now_v7();
+        let mut tx = core.db.begin().await.unwrap();
+        for n in 0..REQUESTS {
+            let text = Localized::same("Live");
+            let request = NotificationRequest::new(followers[n % 64], "live.started", text.clone(), text, "/live")
+                .subject(SubjectType::SUBJECT_TYPE_LIVE_STREAM, stream);
+            outbound::notify(&mut *tx, &request).await.unwrap();
+        }
+        if by_subject {
+            sqlx::query("UPDATE outbox SET key = $1 WHERE topic = 'notify.requested'")
+                .bind(stream)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        let stop = core.shutdown.child_token();
+        let started = Instant::now();
+        let relay =
+            tokio::spawn(tokuly_core::events::run_outbox_relay(core.db.clone(), core.bus.clone(), stop.clone()));
+        loop {
+            let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE subject_id = $1")
+                .bind(stream)
+                .fetch_one(&core.db)
+                .await
+                .unwrap();
+            if stored as usize >= REQUESTS {
+                break;
+            }
+            assert!(started.elapsed() < Duration::from_secs(300), "only {stored} were delivered");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        println!(
+            "key {}: {REQUESTS} notifications about one subject, {:.0}/s",
+            if by_subject { "subject" } else { "recipient" },
+            REQUESTS as f64 / started.elapsed().as_secs_f64()
+        );
+        stop.cancel();
+        relay.await.unwrap();
+    }
 }

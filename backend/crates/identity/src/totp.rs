@@ -175,7 +175,7 @@ impl Identity {
              ), logged AS (
                  INSERT INTO security_events (user_id, type) SELECT id, 'RECOVERY_CODES_REVOKED' FROM forgotten
              ), told AS (
-                 INSERT INTO outbox (topic, data) SELECT $1, jsonb_build_object('user_id', id) FROM forgotten
+                 INSERT INTO outbox (topic, key, data) SELECT $1, id, jsonb_build_object('user_id', id) FROM forgotten
              )
              SELECT count(*) FROM forgotten",
         )

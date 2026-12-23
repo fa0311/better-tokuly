@@ -333,7 +333,8 @@ impl Community {
             if visible {
                 count_thread(&mut tx, &thread, 1, true).await?;
                 let (actor, event) = created_event(community, &thread);
-                core_events::emit(&mut *tx, events::THREAD_CREATED, actor, &event).await?;
+                core_events::emit(&mut *tx, events::THREAD_CREATED, Key::of("thread", thread.id), actor, &event)
+                    .await?;
                 outbound::index(&mut *tx, search_doc(community, &thread)).await?;
                 for recipient in recipients {
                     outbound::notify(&mut *tx, &notices::mention(recipient, &speaker, community, &thread, None))
@@ -608,6 +609,7 @@ impl Community {
         core_events::emit(
             &mut **tx,
             events::THREAD_DELETED,
+            Key::of("thread", thread.id),
             actor,
             &PostDeleted { community_id: thread.community_id, thread_id: thread.id },
         )

@@ -310,7 +310,14 @@ impl Engagement {
         lifecycle::inserted(&mut tx, &mut effects, &row, thread.as_mut()).await?;
         if row.in_public_view(thread.as_ref()) {
             self.announce_published(&mut tx, &row, subject, &draft.audience, &draft.sender).await?;
-            events::emit(&mut *tx, COMMENT_PUBLISHED, Some(row.author_id), &comment_event(&row)).await?;
+            events::emit(
+                &mut *tx,
+                COMMENT_PUBLISHED,
+                Key::of("comment", row.id),
+                Some(row.author_id),
+                &comment_event(&row),
+            )
+            .await?;
         } else if row.is_held() {
             self.announce_held(&mut tx, &row, subject).await?;
         }
@@ -417,7 +424,7 @@ impl Engagement {
             owner_notice,
             edited_at,
         };
-        events::emit(&mut *tx, COMMENT_EDITED, Some(user_id), &edited).await?;
+        events::emit(&mut *tx, COMMENT_EDITED, Key::of("comment", row.id), Some(user_id), &edited).await?;
         tx.commit().await?;
         self.apply(effects).await;
         Ok((row, found.subject))
@@ -446,7 +453,8 @@ impl Engagement {
         // What the people who read it read stays reportable.
         kept::keep_deleted(&mut tx, &row).await?;
         let removed = lifecycle::delete(&mut tx, &mut effects, &row, parent.as_mut()).await?;
-        events::emit(&mut *tx, COMMENT_DELETED, Some(user_id), &comment_event(&row)).await?;
+        events::emit(&mut *tx, COMMENT_DELETED, Key::of("comment", row.id), Some(user_id), &comment_event(&row))
+            .await?;
         tx.commit().await?;
         self.apply(effects).await;
         Ok(removed)

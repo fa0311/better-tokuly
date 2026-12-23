@@ -42,13 +42,11 @@ impl Quest {
         tokio::spawn(async move {
             let handler = quest.clone();
             let topics = ingest::event_topics();
-            // Deeds are cheap and independent: handle many at once.
-            let options = ConsumeOptions { concurrency: 32, ..Default::default() };
             events::consume(
                 quest.core.bus.clone(),
                 DURABLE,
                 &topics,
-                options,
+                ConsumeOptions::default(),
                 quest.core.shutdown.clone(),
                 move |event| {
                     let quest = handler.clone();

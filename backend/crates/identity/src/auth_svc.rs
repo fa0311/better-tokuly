@@ -364,6 +364,7 @@ async fn confirm_address_on(conn: &mut PgConnection, user_id: Uuid, email: &str)
         events::emit(
             &mut *conn,
             "identity.user.email_verified",
+            Key::of("user", user_id),
             Some(user_id),
             &crate::maintenance::UserRef { user_id },
         )
@@ -447,6 +448,7 @@ impl AuthService for Identity {
         events::emit(
             &mut *tx,
             "identity.user.created",
+            Key::of("user", user.id),
             Some(user.id),
             &crate::maintenance::UserCreated {
                 user_id: user.id,
@@ -852,7 +854,7 @@ impl AuthService for Identity {
                 .await?;
             }
             if verified_at.is_some() {
-                events::emit(&mut *tx, "identity.user.email_verified", Some(user_id), &crate::maintenance::UserRef { user_id }).await?;
+                events::emit(&mut *tx, "identity.user.email_verified", Key::of("user", user_id), Some(user_id), &crate::maintenance::UserRef { user_id }).await?;
             }
             tx.commit().await?;
             self.account_changed(AccountChanged::of(user_id)).await;

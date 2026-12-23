@@ -80,13 +80,7 @@ async fn the_workers_pick_up_signals_jobs_and_events() {
         occurred_at: chrono::Utc::now(),
         data: serde_json::json!({ "user_id": hanako.id, "blocked_id": taro.id }),
     };
-    bus.publish_durable(
-        "evt.social.user.blocked",
-        serde_json::to_vec(&blocked).unwrap(),
-        Some(&blocked.id.to_string()),
-    )
-    .await
-    .unwrap();
+    tokuly_core::events::publish(bus, tokuly_core::events::Key::pair(hanako.id, taro.id), &blocked).await.unwrap();
     wait_for(
         &mut hanako_events,
         "read-only conversation",

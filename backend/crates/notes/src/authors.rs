@@ -175,6 +175,7 @@ impl Notes {
                 events::emit(
                     &mut *tx,
                     NOTE_VISIBILITY_CHANGED,
+                    Key::of("note", row.id),
                     Some(author),
                     &NoteVisibilityChanged {
                         note_id: row.id,

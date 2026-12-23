@@ -6,6 +6,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
     bus::STREAM_DEAD,
     dead_letters::{self, Buried},
+    events,
     prelude::*,
 };
 use tokuly_proto::admin::*;
@@ -150,9 +151,8 @@ fn consumer_prefix(raw: &str) -> AppResult<Option<&str>> {
 /// A dead letter as staff see it: where and why, not what it carried. An
 /// event names its ID and time; a job nothing more.
 fn dead_letter_to_proto(Buried { sequence, letter }: Buried) -> DeadLetter {
-    let event = letter
-        .subject
-        .starts_with("evt.")
+    let event = events::parse_subject(&letter.subject)
+        .is_some()
         .then(|| serde_json::from_value::<tokuly_core::events::Event>(letter.payload.clone()).ok())
         .flatten();
     DeadLetter {

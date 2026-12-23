@@ -63,7 +63,7 @@ impl Engagement {
                     REPORT_RESOLVED,
                 ],
                 // Erasing an account or purging a busy subject takes a while.
-                ConsumeOptions { ack_wait: Duration::from_secs(120), ..Default::default() },
+                ConsumeOptions::default(),
                 engagement.core.shutdown.clone(),
                 move |event| {
                     let engagement = handler.clone();

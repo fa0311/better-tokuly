@@ -483,7 +483,7 @@ impl Stamp {
             net: payment.net,
             entry_id: payment.entry_id,
         };
-        events::emit(&mut **tx, PACK_PURCHASED, Some(buyer_id), &purchase).await?;
+        events::emit(&mut **tx, PACK_PURCHASED, Key::of("stamp_pack", pack.id), Some(buyer_id), &purchase).await?;
         let Some(creator_id) = pack.creator_id else { return Ok(()) };
         let notice = NotificationRequest::new(
             creator_id,

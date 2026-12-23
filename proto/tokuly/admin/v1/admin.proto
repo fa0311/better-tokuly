@@ -1094,7 +1094,18 @@ message ModerationStats {
   google.protobuf.Timestamp oldest_open_case_at = 5;
 }
 
-// A durable consumer of a stream and how far behind it is.
+// A partition of an event consumer in which every later event waits for one
+// that failed and is being tried again.
+message BlockedPartition {
+  int32 partition = 1;
+  string event_id = 2;
+  string topic = 3;
+  // When the event was published.
+  google.protobuf.Timestamp since = 4;
+}
+
+// A durable consumer of a stream and how far behind it is. A consumer of
+// events is one entry, whatever the number of its partitions.
 message ConsumerStats {
   string name = 1;
   // Messages not yet delivered to the consumer (its lag).
@@ -1103,6 +1114,11 @@ message ConsumerStats {
   int64 ack_pending = 3;
   // Messages being redelivered after a failure or timeout.
   int64 redelivered = 4;
+  // Events only: when the oldest one it has not handled was published. Unset
+  // when it has handled everything.
+  google.protobuf.Timestamp oldest_at = 5;
+  // Events only: the partitions that wait for an event that failed.
+  repeated BlockedPartition blocked = 6;
 }
 
 // A JetStream stream (`EVENTS`, `JOBS`, `ANALYTICS`, `LOCATIONS`).

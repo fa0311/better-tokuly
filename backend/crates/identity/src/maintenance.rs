@@ -261,7 +261,14 @@ impl Identity {
                 .bind(user_id)
                 .execute(&mut *tx)
                 .await?;
-            events::emit(&mut *tx, "identity.user.deleted", Some(user_id), &UserRef { user_id }).await?;
+            events::emit(
+                &mut *tx,
+                "identity.user.deleted",
+                Key::of("user", user_id),
+                Some(user_id),
+                &UserRef { user_id },
+            )
+            .await?;
             if let Some(handle) = &handle {
                 // Nobody gets to answer to the departed account's handle right away.
                 crate::users::hold_handle(&self.core, handle, user_id).await?;
@@ -342,6 +349,7 @@ impl Identity {
                     .await?;
                 core.emit(
                     "identity.export.ready",
+                    Key::of("export", job.export_id),
                     Some(job.user_id),
                     &serde_json::json!({ "user_id": job.user_id, "export_id": job.export_id }),
                 )
