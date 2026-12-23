@@ -25,7 +25,7 @@ import {
 import { openHappening } from "./open";
 import { Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
-import { lookOf, ringLook, useSpriteOf, useSprites } from "./sprites";
+import { lookOf, ringLook, useSpriteOf, useSprites, useWanted } from "./sprites";
 import { popped, useHappenings } from "./store";
 
 /** One swing of what bobs, one beat of what is live. */
@@ -72,22 +72,20 @@ export function HappeningsSync() {
   return null;
 }
 
-/** What the layer draws in this view of the map, and where. */
-export function useDrawnHappenings({
-  pins,
-  crowds,
-  own,
-  view,
-  size,
-  pinHeight,
-}: {
+interface Ground {
   pins: Parameters<typeof hostsOf>[0]["pins"];
   crowds: readonly Crowd[];
   own: Spot | null;
   view: MapView;
   size: { width: number; height: number };
   pinHeight: number;
-}): { things: Placed[]; lines: Spot[][] } {
+}
+
+/** What the layer draws in this view of the map, and where. */
+function useDrawn({ pins, crowds, own, view, size, pinHeight }: Ground): {
+  things: Placed[];
+  lines: Spot[][];
+} {
   const viewerId = useMe()?.user?.id ?? "";
   const { layer, calm, popping } = useHappenings();
   if (size.width === 0) return { things: [], lines: [] };
@@ -117,8 +115,25 @@ export function useDrawnHappenings({
  * pins, bubbles beside them. The engine keeps them on the ground while the
  * camera moves; JavaScript speaks to it only when something changes. What has
  * just happened bursts out as a view of its own for a moment (`Pop`).
+ *
+ * The layout is worked out in here, not in the screen: what happens draws the
+ * layer again and leaves the pins, views each, alone.
  */
 export function HappeningsLayer({
+  onOpen,
+  ...ground
+}: Ground & {
+  onOpen(entry: Drawn): void;
+}) {
+  const { things, lines } = useDrawn(ground);
+  useLayoutEffect(() => {
+    useWanted.setState({ wanted: things.map(({ entry }) => entry) });
+  }, [things]);
+  useEffect(() => () => useWanted.setState({ wanted: [] }), []);
+  return <Engine things={things} lines={lines} width={ground.size.width} onOpen={onOpen} />;
+}
+
+function Engine({
   things,
   lines,
   width,

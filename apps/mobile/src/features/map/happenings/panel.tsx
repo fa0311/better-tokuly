@@ -1,5 +1,5 @@
-import type { Happening } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { nameOf, UserFace } from "#/components/identity";
@@ -7,15 +7,25 @@ import { mediaUrl } from "#/lib/config";
 import { openHappening } from "./open";
 import { useHappenings } from "./store";
 
-/** The things of these on the layer now: what left it (a pin no longer seen) is not listed either. */
-export function useShownHappenings(ids: readonly string[] | undefined): readonly Happening[] {
-  const shown = useHappenings((state) => state.layer.shown);
-  return ids ? shown.filter((thing) => ids.includes(thing.id)) : shown;
-}
-
-/** Everything at one pin or place, or on the whole map (`ids` unset). */
-export function HappeningsPanel({ things }: { things: readonly Happening[] }) {
+/**
+ * Everything at one pin or place, or on the whole map (`ids` unset). What left
+ * the layer (a pin no longer seen) is not listed either; with the last of it
+ * the list closes.
+ */
+export function HappeningsPanel({
+  ids,
+  onEmpty,
+}: {
+  ids: readonly string[] | undefined;
+  onEmpty(): void;
+}) {
   const { t } = useTranslation("map");
+  const shown = useHappenings((state) => state.layer.shown);
+  const things = ids ? shown.filter((thing) => ids.includes(thing.id)) : shown;
+  const empty = things.length === 0;
+  useEffect(() => {
+    if (empty) onEmpty();
+  }, [empty, onEmpty]);
   return (
     <View testID="happenings-panel" className="gap-1">
       {things.map((thing) => {

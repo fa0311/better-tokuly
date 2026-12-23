@@ -82,6 +82,9 @@ const ringSubject = (ring: Ring): Subject => ({
   draw: (colors) => <RingAround ring={ring} colors={colors} />,
 });
 
+/** What the layer draws now, whose pictures it needs. */
+export const useWanted = create<{ wanted: readonly Drawn[] }>(() => ({ wanted: [] }));
+
 /** The pictures there are, by look (in the theme they were drawn in). */
 export const useSprites = create<Readonly<Record<string, Sprite & { done: boolean }>>>(() => ({}));
 
@@ -125,7 +128,8 @@ function usePaint(): string {
  * picture is taken. What is no longer wanted is forgotten, so nothing of a
  * person outlives their part of the layer.
  */
-export function SpriteStudio({ wanted }: { wanted: readonly Drawn[] }) {
+export function SpriteStudio() {
+  const wanted = useWanted((state) => state.wanted);
   const { colors } = useTheme();
   const paint = usePaint();
   const sprites = useSprites();

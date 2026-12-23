@@ -43,9 +43,7 @@ import {
   middleOf,
   openDrawn,
   SpriteStudio,
-  useDrawnHappenings,
   useHappenings,
-  useShownHappenings,
 } from "./happenings";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
@@ -134,19 +132,6 @@ export function MapScreen() {
   const crowds = crowdsAt(pins, zoom, selected);
   const crowded = new Set(crowds.flatMap((crowd) => crowd.members.map((member) => member.userId)));
   const alone = pins.filter((location) => !crowded.has(location.userId));
-  const happenings = useDrawnHappenings({
-    pins: alone,
-    crowds,
-    own,
-    view: { center: mapView.middle, zoom, bearing: mapView.bearing },
-    size: mapSize,
-    pinHeight,
-  });
-  const listed = useShownHappenings(panel?.kind === "happenings" ? panel.ids : undefined);
-  const nothingListed = panel?.kind === "happenings" && listed.length === 0;
-  useEffect(() => {
-    if (nothingListed) setPanel(null);
-  }, [nothingListed]);
   const readAloud = useScreenReader();
 
   const focus = (lng: number, lat: number, withSheet = false) =>
@@ -254,9 +239,12 @@ export function MapScreen() {
       >
         <Camera ref={camera} initialViewState={{ center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }} />
         <HappeningsLayer
-          things={happenings.things}
-          lines={happenings.lines}
-          width={mapSize.width}
+          pins={alone}
+          crowds={crowds}
+          own={own}
+          view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
+          size={mapSize}
+          pinHeight={pinHeight}
           onOpen={(entry) => openDrawn(entry, (ids) => setPanel({ kind: "happenings", ids }))}
         />
         {own && (
@@ -292,7 +280,7 @@ export function MapScreen() {
         ))}
       </MapLibre>
       <HappeningsSync />
-      <SpriteStudio wanted={happenings.things.map(({ entry }) => entry)} />
+      <SpriteStudio />
 
       <View
         pointerEvents="box-none"
@@ -438,7 +426,7 @@ export function MapScreen() {
               onClose={closePanel}
             >
               {panel.kind === "happenings" ? (
-                <HappeningsPanel things={listed} />
+                <HappeningsPanel ids={panel.ids} onEmpty={closePanel} />
               ) : panel.kind === "friend" ? (
                 <FriendCard
                   friend={friends[panel.userId]}
