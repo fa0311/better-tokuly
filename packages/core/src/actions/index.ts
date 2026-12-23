@@ -21,4 +21,4 @@ export {
   type Subjects,
   type Told,
 } from "./subjects";
-export { ACTIONS, type ActionId } from "./vocabulary";
+export { ACTIONS, type ActionIconName, type ActionId } from "./vocabulary";

@@ -8,7 +8,7 @@ import {
   type Subjects,
   type Waits,
 } from "./subjects";
-import { ACTIONS, type ActionId } from "./vocabulary";
+import { ACTIONS, type ActionIconName, type ActionId } from "./vocabulary";
 
 /** Where actions stand. */
 export type Surface =
@@ -54,7 +54,7 @@ export interface Slot {
   id: ActionId;
   /** i18next key, with its namespace. */
   label: string;
-  icon: (typeof ACTIONS)[ActionId]["icon"];
+  icon: ActionIconName;
   /** Where it leads; without one, the app's own function for `id`. */
   path?: string;
   /** Why it is refused right now. */

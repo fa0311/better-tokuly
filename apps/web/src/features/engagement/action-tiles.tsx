@@ -3,12 +3,12 @@ import type { ActionId, Offers, Slot } from "@tokuly/core/actions";
 import { Ellipsis } from "lucide-react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { toast } from "sonner";
-import { NavIcon } from "#/components/nav-icon";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { namespacesOf } from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
+import { ActionIcon } from "./action-icon";
 import { useOpenPath } from "./open-path";
 
 /** What an action without an address does here; a list is a choice first (the ways to share). */
@@ -52,7 +52,7 @@ export function ActionTiles({
     const run = runs[slot.id];
     const reason = reasonOf(slot);
     const look = {
-      icon: <NavIcon name={slot.icon} className="size-5" />,
+      icon: <ActionIcon name={slot.icon} className="size-5" />,
       label: t(slot.label),
       className: index === 0 ? "bg-brand text-on-brand" : "bg-surface",
     };
@@ -111,7 +111,7 @@ function MoreTile({
       {
         id: slot.id,
         label: t(slot.label),
-        icon: <NavIcon name={slot.icon} />,
+        icon: <ActionIcon name={slot.icon} />,
         onSelect: () => {
           if (reason) toast(reason);
           else if (slot.path) openPath(slot.path);

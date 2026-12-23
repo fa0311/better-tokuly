@@ -157,18 +157,19 @@ const latLng = (at: Point | undefined) => at && `${at.lat},${at.lng}`;
 
 type FriendSaid = Said["friend"];
 
-const { Relationship } = identity;
+// The API's enums are read as `identity.X.Y` here, never taken apart at the top of the module: that
+// keeps every message of the package in the web's first load.
 
-const friendsOnly = (said: FriendSaid) => when(said.relationship === Relationship.FRIENDS);
+const friendsOnly = (said: FriendSaid) => when(said.relationship === identity.Relationship.FRIENDS);
 
 const reachable = (said: FriendSaid, told: Told) =>
   when(
     told !== false &&
-      said.relationship !== Relationship.SELF &&
-      said.relationship !== Relationship.BLOCKED,
+      said.relationship !== identity.Relationship.SELF &&
+      said.relationship !== identity.Relationship.BLOCKED,
   );
 
-const notSelf = (said: FriendSaid) => when(said.relationship !== Relationship.SELF);
+const notSelf = (said: FriendSaid) => when(said.relationship !== identity.Relationship.SELF);
 
 /** Why what needs the two to see each other cannot be done now, if so; `rule` says what it needs. */
 function unseen(said: FriendSaid, userId: string, rule: string): Reason | undefined {
@@ -401,14 +402,12 @@ const PLAN: readonly Action<"plan">[] = [
   },
 ];
 
-const { MembershipStatus, Permission } = community;
-
 const isMember = (viewer: CommunityViewer | undefined) =>
-  viewer?.status === MembershipStatus.MEMBER;
+  viewer?.status === community.MembershipStatus.MEMBER;
 
 /** Joining: for whoever is not in, unless they were put out. A request on its way is its state. */
 const mayJoin = (viewer: CommunityViewer | undefined) =>
-  when(!isMember(viewer) && viewer?.status !== MembershipStatus.BANNED);
+  when(!isMember(viewer) && viewer?.status !== community.MembershipStatus.BANNED);
 
 /** A member's action: not theirs without the permission, and not while they are timed out. */
 function asMember(
@@ -448,10 +447,10 @@ const EVENT: readonly Action<"event">[] = [
 const COMMUNITY: readonly Action<"community">[] = [
   { id: "joinCommunity", allowed: ({ viewer }) => mayJoin(viewer) },
   // `CommunityBoardService/CreateThread`; asking the community is a thread too. Boards say `can_post`.
-  { id: "thread", allowed: (said) => asMember(said, Permission.POST) },
+  { id: "thread", allowed: (said) => asMember(said, community.Permission.POST) },
   // `CommunityEventService/CreateEvent`
-  { id: "event", allowed: (said) => asMember(said, Permission.CREATE_EVENT) },
-  { id: "invite", allowed: (said) => asMember(said, Permission.CREATE_INVITE) },
+  { id: "event", allowed: (said) => asMember(said, community.Permission.CREATE_EVENT) },
+  { id: "invite", allowed: (said) => asMember(said, community.Permission.CREATE_INVITE) },
   { id: "share" },
   { id: "report" },
 ];
