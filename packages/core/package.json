@@ -26,6 +26,7 @@
     "./footprints": "./src/footprints/index.ts",
     "./footprints/hexes": "./src/footprints/hexes.ts",
     "./friends": "./src/friends/index.ts",
+    "./happenings": "./src/happenings/index.ts",
     "./history": "./src/history/index.ts",
     "./identity": "./src/identity/index.ts",
     "./map": "./src/map/index.ts",

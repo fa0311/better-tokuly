@@ -26,17 +26,17 @@ export interface PinStack {
 }
 
 /**
- * The pins that overlap at `zoom`, as supercluster stacks them (by distance on
- * the Web Mercator map, the same on web and mobile). A pin on its own is not
- * a stack.
+ * The pins that overlap at `zoom` (closer than `points` on screen), as
+ * supercluster stacks them (by distance on the Web Mercator map, the same on
+ * web and mobile). A pin on its own is not a stack.
  */
-export function pinStacks(pins: StackPin[], zoom: number): PinStack[] {
+export function pinStacks(pins: StackPin[], zoom: number, points = STACK_POINTS): PinStack[] {
   const level = Math.floor(zoom);
   const index = new Supercluster<{ id: string }>({
     // supercluster keeps one level per whole zoom. The map is shown 2^(zoom - level) times
     // larger than that level, so the radius there is that much smaller: 46 points on screen
     // at the zoom the map is at, not up to twice that just below the next whole zoom.
-    radius: STACK_POINTS / 2 ** (zoom - level),
+    radius: points / 2 ** (zoom - level),
     extent: 512,
     maxZoom: CLOSEST_ZOOM,
     minPoints: 2,
