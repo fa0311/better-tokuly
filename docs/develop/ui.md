@@ -130,6 +130,29 @@ to its `fallback` when nothing is under the screen (it was opened by a link or a
 controls are `IconButton`s with `look="bar"`. `apps/mobile/lint/no-hand-rolled-back.grit` fails a way back
 written in a screen.
 
+## Nothing moves once it is shown
+
+Owner (12/24): a menu that disappears, a control that changes place and a layout that shifts are faults, not
+polish.
+
+- **What is on the screen stays where it is.** Content that arrives later (a picture, a count, a name, a banner,
+  an error, the next page of a list) takes room that was kept for it: a fixed size or aspect ratio, a
+  placeholder of the final size, a line that is always there and empty until needed. Nothing already shown is
+  pushed down, sideways or out from under the finger.
+- **A control keeps its place and its size in every state**: idle, loading, disabled, done and failed. A button
+  does not shrink to its spinner, a label that changes keeps the button's width, and a row of actions has the
+  same entries in the same order whoever looks; an entry that does not apply is absent from the start, not
+  removed after the answer comes.
+- **A menu, sheet or dialog stays open and in place until the person closes it or its answer arrives.** A
+  reread of the data behind it, an event from the server, a rotation or the keyboard does not close it, move
+  its anchor or reorder its entries. If the thing it is about is gone, it says so inside itself.
+- **A list keeps its order and its scroll position** across a reread; new entries appear where the rule of the
+  list puts them without moving the row being read or pressed.
+- **Checked by looking, on both clients**: a changed screen is photographed with the screenshot gallery
+  ([`testing.md`](testing.md#screenshot-gallery), `--only` its area) before and after, in its loading, empty,
+  loaded and failed states, and the shots are compared; on the web a browser test of a screen that loads data
+  asserts no layout shift where one was found once.
+
 ## Scroll
 
 - A page opens at its top. Going back returns to where the person was. Another thing shown (another profile,
