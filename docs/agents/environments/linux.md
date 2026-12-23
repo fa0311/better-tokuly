@@ -142,7 +142,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 gh auth login && gh auth setup-git
 git clone https://github.com/fa0311/better-tokuly.git ~/better-tokuly && cd ~/better-tokuly   # the main checkout
 mkdir -p $TOKULY_DEV_HOME/{bin,wt,target,run,logs}
-tools/agent/machine/provision.sh               # system packages, buf, the pinned Rust
+tools/agent/machine/provision.sh               # system packages, Chrome, ffmpeg, fonts, buf, the pinned Rust
 tools/agent/machine/setup-build.sh             # sccache and the gates
 pnpm install --frozen-lockfile && pnpm --filter @tokuly/api run generate
 tools/dev/infra.sh install && tools/dev/infra.sh up
@@ -152,8 +152,9 @@ tools/agent/machine/keepalive.sh --start
 tools/agent/machine/env-check.sh               # every line must be ok, after a minute
 ```
 
-Then the app's debug build ([below](#emulator-vm-gpu)), Chrome for browser tests, and `vm/create-vm.sh` where Docker
-has to run in a VM. Things a machine may have of its own:
+Then the app's debug build ([below](#emulator-vm-gpu)), and `vm/create-vm.sh` where Docker has to run in a VM. Every
+worktree runs the `pnpm install … generate` line once of its own: without the generated API a web build fails on
+`./gen/…`. Things a machine may have of its own:
 
 - **The shared web's port is taken** (`ss -ltn` may show nothing: under WSL's mirrored networking a Windows program
   on the port counts too, and answers): put `P_WEB=<free port>` into `$TOKULY_DEV_HOME/ports.env`. `dev.sh`,

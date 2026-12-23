@@ -17,6 +17,19 @@ sudo -E apt-get install -y -qq --no-install-recommends \
   libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev \
   libayatana-appindicator3-dev libxdo-dev libdbus-1-dev file xdg-utils
 
+# Web work: the dev API converts pictures, sound and videos with ffmpeg;
+# the fonts keep Japanese text and emoji from being drawn as boxes in a picture.
+sudo -E apt-get install -y -qq --no-install-recommends ffmpeg fonts-noto-cjk fonts-noto-color-emoji
+# The browser tests, the gallery and the icons run the real Chrome (`channel: "chrome"`), which no
+# distribution packages. Google's package adds its own apt source, so later upgrades come with apt.
+if ! command -v google-chrome >/dev/null; then
+  chrome=$(mktemp -d)
+  curl -fsSL -o "$chrome/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+  chmod 0755 "$chrome"
+  sudo -E apt-get install -y -qq --no-install-recommends "$chrome/chrome.deb"
+  rm -rf "$chrome"
+fi
+
 # The packaged services must not grab the default ports; tools/dev/infra.sh runs its own instances.
 # Where systemd runs, it would start them again with the machine.
 for service in postgresql valkey-server; do
@@ -44,4 +57,4 @@ as=(); [ -w "${RUSTUP_HOME:-$HOME/.rustup}" ] || as=(sudo)
 "${as[@]}" env RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$(dirname "$(dirname "$RUSTUP_BIN")")}" "$RUSTUP_BIN" toolchain install "$RUST_VERSION" \
   --profile minimal -c clippy -c rustfmt >/dev/null
 
-echo "provisioned: $(/usr/lib/postgresql/18/bin/postgres --version), $(valkey-server --version | cut -d' ' -f1-3), buf $(buf --version), rust $RUST_VERSION, $(qemu-system-x86_64 --version | head -1)"
+echo "provisioned: $(/usr/lib/postgresql/18/bin/postgres --version), $(valkey-server --version | cut -d' ' -f1-3), buf $(buf --version), rust $RUST_VERSION, $(qemu-system-x86_64 --version | head -1), $(google-chrome --version)"
