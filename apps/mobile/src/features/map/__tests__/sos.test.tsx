@@ -118,6 +118,7 @@ describe("a friend's SOS", () => {
     const room = screen.getByTestId("sos-line").props.style;
     mockGetActiveSos.mockResolvedValue(running([theirs]));
     await push(theirs);
+    await waitFor(() => expect(screen.getByTestId("sos-friend")).toBeOnTheScreen());
     expect(screen.getByTestId("sos-friend")).toHaveTextContent(
       /あおいがSOSを出してる！.*道にまよった/,
     );
@@ -128,7 +129,7 @@ describe("a friend's SOS", () => {
     expect(screen.getByTestId("sos-chat")).toBeEnabled();
     mockGetActiveSos.mockResolvedValue(running());
     await push(create(geo.SosSchema, { ...theirs, resolvedAt: timestampFromMs(Date.now()) }));
-    expect(screen.queryByTestId("sos-friend")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("sos-friend")).toBeNull());
     expect(screen.getByTestId("sos-answer")).toHaveTextContent(/あおいのSOSは解決したよ/);
   });
 
