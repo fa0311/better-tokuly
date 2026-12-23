@@ -150,7 +150,6 @@ export default {
     posted: "投稿数",
     onTime: "時間内",
     activeMonths: "投稿した月",
-    loadError: "一年分の瞬間を読み込めなかったよ。",
     loadingMonth: "{{month}}を読み込み中",
     monthLoadError: "{{month}}を読み込めなかったよ",
     monthSummary: "{{month}}：{{posted}}件、時間内{{onTime}}件",
@@ -207,14 +206,12 @@ export default {
   notFound: "この瞬間は見られないよ",
   friends: {
     open: "ともだちの瞬間を見る",
-    loadError: "ともだちの瞬間を読み込めなかったよ。",
     someone: "ともだち",
     lockedCard: "{{name}}さんのロック中の瞬間",
     openCard: "{{name}}さんの瞬間を見る",
     lockedCardHint: "自分もシェアすると、写真とひとことが見られるよ。",
     ownCard: "自分の今日の瞬間を見る",
     yours: "自分の投稿",
-    detailError: "この瞬間を読み込めなかったよ。",
   },
   vlog: {
     title: "2秒Vlog",

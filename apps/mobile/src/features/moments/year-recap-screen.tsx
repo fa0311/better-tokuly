@@ -7,9 +7,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
@@ -86,10 +85,7 @@ export function MomentYearRecapScreen() {
   if (today.isLoadingError) {
     return (
       <Page testID="moment-year-recap">
-        <ErrorNote>{t("recap.loadError")}</ErrorNote>
-        <Button variant="secondary" onPress={() => void today.refetch()}>
-          {t("composer.retry")}
-        </Button>
+        <LoadFailed error={today.error} retry={() => void today.refetch()} />
       </Page>
     );
   }
@@ -105,19 +101,15 @@ export function MomentYearRecapScreen() {
   return (
     <Page testID="moment-year-recap">
       {monthError && (
-        <>
-          <ErrorNote>{t("recap.loadError")}</ErrorNote>
-          <Button
-            variant="secondary"
-            onPress={() => {
-              for (const query of months) {
-                if (query.isError) void query.refetch();
-              }
-            }}
-          >
-            {t("composer.retry")}
-          </Button>
-        </>
+        <LoadFailed
+          compact
+          error={months.find((month) => month.isError)?.error}
+          retry={() => {
+            for (const query of months) {
+              if (query.isError) void query.refetch();
+            }
+          }}
+        />
       )}
       <View className="flex-row items-center justify-between rounded-card bg-surface p-3">
         <IconButton

@@ -58,7 +58,6 @@ export default {
     collectionNamePlaceholder: "たとえば「行きたいカフェ」",
     saveName: "変更する",
     cancel: "キャンセル",
-    retry: "もう一度",
     empty: "まだ何も保存してないよ",
     emptyBody: "ノートや動画の 🔖 をタップすると、ここにたまっていくよ！",
     emptyCollection: "このコレクションはからっぽ",

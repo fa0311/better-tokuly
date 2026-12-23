@@ -1,8 +1,7 @@
 import { contextOfSearch, validateShortSearch } from "@tokuly/core/shorts";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { Button } from "#/components/button";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { DarkStage } from "#/components/stage";
 import { useShort } from "./data";
 import { ShortsFeed } from "./feed";
@@ -13,25 +12,19 @@ export function SharedShortScreen({ id, via }: { id: string; via?: string }) {
   const query = useShort(id);
   const context = contextOfSearch(validateShortSearch({ via }));
   const short = query.data;
-  let content = <Spinner />;
-  if (!query.isPending) {
-    content =
-      short && !short.viewer?.notInterested ? (
+  return (
+    <DarkStage>
+      {short && !short.viewer?.notInterested ? (
         <ShortsFeed context={context} pinned={short} />
       ) : (
         <View className="flex-1 justify-center">
-          <EmptyState
-            emoji="🫥"
-            title={t("feed.gone")}
-            body={t("feed.goneBody")}
-            action={
-              query.isLoadingError ? (
-                <Button onPress={() => void query.refetch()}>{t("feed.retry")}</Button>
-              ) : undefined
-            }
-          />
+          {notRead(query) ? (
+            <NotRead query={query} namespace="shorts" />
+          ) : (
+            <EmptyState emoji="🫥" title={t("feed.gone")} body={t("feed.goneBody")} />
+          )}
         </View>
-      );
-  }
-  return <DarkStage>{content}</DarkStage>;
+      )}
+    </DarkStage>
+  );
 }

@@ -151,7 +151,6 @@ export default {
     posted: "Posted",
     onTime: "On time",
     activeMonths: "Active months",
-    loadError: "Couldn't load Moments for this year.",
     loadingMonth: "Loading {{month}}",
     monthLoadError: "Couldn't load {{month}}",
     monthSummary: "{{month}}, {{posted}} Moments, {{onTime}} on time",
@@ -208,14 +207,12 @@ export default {
   notFound: "You can't see this moment",
   friends: {
     open: "See friends' Moments",
-    loadError: "Couldn't load friends' Moments.",
     someone: "A friend",
     ownCard: "View your Moment today",
     yours: "Yours",
     lockedCard: "Locked Moment from {{name}}",
     openCard: "View {{name}}'s Moment",
     lockedCardHint: "Share yours to reveal both photos and the note.",
-    detailError: "Couldn't load this Moment.",
   },
   vlog: {
     title: "2-second vlog",

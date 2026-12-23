@@ -5,7 +5,6 @@ import { realmojiGlyph } from "@tokuly/core/moments";
 import { X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -44,15 +43,8 @@ export function MomentReactionsSheet({
   const footer = reactions.isFetchingNextPage ? (
     <Spinner />
   ) : reactions.isFetchNextPageError ? (
-    <View className="gap-3 px-4 py-3">
-      <LoadFailed error={reactions.error} retry={() => void reactions.refetch()} />
-      <Button
-        variant="secondary"
-        onPress={() => void reactions.fetchNextPage()}
-        accessibilityLabel={t("composer.retry")}
-      >
-        {t("composer.retry")}
-      </Button>
+    <View className="px-4 py-3">
+      <LoadFailed compact error={reactions.error} retry={() => void reactions.fetchNextPage()} />
     </View>
   ) : null;
 
@@ -83,16 +75,7 @@ export function MomentReactionsSheet({
             <Spinner />
           </View>
         ) : hideCachedRows ? (
-          <View className="gap-3 px-4 py-3">
-            <LoadFailed error={reactions.error} retry={() => void reactions.refetch()} />
-            <Button
-              variant="secondary"
-              onPress={() => void reactions.refetch()}
-              accessibilityLabel={t("composer.retry")}
-            >
-              {t("composer.retry")}
-            </Button>
-          </View>
+          <LoadFailed error={reactions.error} retry={() => void reactions.refetch()} />
         ) : visibleRows.length === 0 ? (
           <EmptyState emoji="💬" title={t("reactions.empty")} />
         ) : (

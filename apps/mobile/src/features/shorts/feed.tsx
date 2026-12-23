@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead } from "#/components/page";
 import { useIsCurrentPage } from "#/components/tabs";
 import { useAppInFront } from "#/lib/app-state";
 import { useShortList } from "./data";
@@ -31,16 +31,10 @@ export function ShortsFeed({
   const entries: FeedEntry[] = pinned
     ? [{ short: pinned }, ...feedEntries.filter((entry) => entry.short.id !== pinned.id)]
     : feedEntries;
-  if (!pinned && list.isPending) return <Spinner />;
-  if (!pinned && list.isLoadingError)
+  if (!pinned && (list.isPending || list.isLoadingError))
     return (
       <View className="flex-1 justify-center">
-        <EmptyState
-          emoji="😵"
-          title={t("feed.gone")}
-          body={t("feed.goneBody")}
-          action={<Button onPress={() => void list.refetch()}>{t("feed.retry")}</Button>}
-        />
+        <NotRead query={list} namespace="shorts" testID="shorts-feed" />
       </View>
     );
   if (entries.length === 0)

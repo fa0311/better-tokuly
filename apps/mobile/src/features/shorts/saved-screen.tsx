@@ -2,9 +2,8 @@ import type { FeedContext } from "@tokuly/core/shorts";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { useShortList } from "./data";
 import { ShortGrid, watch } from "./grid";
@@ -37,20 +36,7 @@ function SavedList({ kind }: { kind: SavedTab }) {
   const { t } = useTranslation("shorts");
   const context: FeedContext = { kind };
   const list = useShortList(context);
-  if (list.isPending) return <Spinner />;
-  if (list.isLoadingError)
-    return (
-      <EmptyState
-        emoji="😵"
-        title={t("feed.gone")}
-        body={t("feed.goneBody")}
-        action={
-          <Button size="sm" variant="secondary" onPress={() => void list.refetch()}>
-            {t("feed.retry")}
-          </Button>
-        }
-      />
-    );
+  if (list.isPending || list.isLoadingError) return <NotRead query={list} namespace="shorts" />;
   const items = list.data.pages.flatMap((page) => page.entries.map((entry) => entry.short));
   return (
     <ShortGrid

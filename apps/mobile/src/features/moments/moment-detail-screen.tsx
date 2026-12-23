@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { MomentReportSheet } from "./actions";
@@ -49,16 +49,13 @@ export function MomentDetailScreen() {
   if ((query.isError && !moment) || (waitingForUnlockCheck && today.isError)) {
     return (
       <Page testID="moment-detail">
-        <ErrorNote>{t("friends.detailError")}</ErrorNote>
-        <Button
-          variant="secondary"
-          onPress={() => {
+        <LoadFailed
+          error={query.error ?? today.error}
+          retry={() => {
             void query.refetch();
             void today.refetch();
           }}
-        >
-          {t("composer.retry")}
-        </Button>
+        />
       </Page>
     );
   }

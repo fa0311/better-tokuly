@@ -10,7 +10,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -36,17 +36,14 @@ export function MomentFriendsScreen() {
 
   if (shouldShowError) {
     return (
-      <View className="flex-1 gap-4 bg-bg px-4 pt-4" testID="moment-friends">
-        <ErrorNote>{t("friends.loadError")}</ErrorNote>
-        <Button
-          variant="secondary"
-          onPress={() => {
+      <View className="flex-1 bg-bg" testID="moment-friends">
+        <LoadFailed
+          error={friends.error ?? today.error}
+          retry={() => {
             void friends.refetch();
             void today.refetch();
           }}
-        >
-          {t("composer.retry")}
-        </Button>
+        />
       </View>
     );
   }

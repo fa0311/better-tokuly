@@ -193,12 +193,7 @@ export function MomentCalendarScreen() {
       {query.isPending ? (
         <Spinner />
       ) : query.isLoadingError ? (
-        <View className="gap-2">
-          <LoadFailed error={query.error} namespace="moments" retry={() => void query.refetch()} />
-          <Button variant="secondary" onPress={() => void query.refetch()}>
-            {t("composer.retry")}
-          </Button>
-        </View>
+        <LoadFailed error={query.error} namespace="moments" retry={() => void query.refetch()} />
       ) : (
         <View className="gap-2">
           {entries.length === 0 && (

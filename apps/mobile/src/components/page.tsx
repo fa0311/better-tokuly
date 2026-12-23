@@ -225,14 +225,16 @@ export function LoadFailed({
           {message}
         </Text>
         {body && <Text className="text-center text-xs text-ink-soft">{body}</Text>}
-        <Button
-          size="sm"
-          variant="secondary"
-          testID={testID ? `${testID}-retry` : undefined}
-          onPress={retry}
-        >
-          {t("common:actions.retry")}
-        </Button>
+        <View>
+          <Button
+            size="sm"
+            variant="secondary"
+            testID={testID ? `${testID}-retry` : undefined}
+            onPress={retry}
+          >
+            {t("common:actions.retry")}
+          </Button>
+        </View>
       </View>
     );
   return (
