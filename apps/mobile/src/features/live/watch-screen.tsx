@@ -5,10 +5,10 @@ import { addChatMessages, isOpenStreamVisibility, refreshStream } from "@tokuly/
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
-import { Bell, BellRing, Swords } from "lucide-react-native";
+import { Bell, BellRing, ChevronDown, Swords } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
@@ -22,6 +22,7 @@ import {
   ContentActions,
   LikeAction,
   MoreAction,
+  SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
 import { useEngagement, useLike } from "#/features/engagement/data";
@@ -31,10 +32,12 @@ import { webScreenHref } from "#/features/web/handoff";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl, webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
 import { ChatLine } from "./chat-line";
 import { LiveChat } from "./chat-panel";
 import { chatClient, streamClient, useGiftTiers, useStream } from "./data";
+import { StreamDetailsSheet } from "./details-sheet";
 import { Countdown, formatMoment, LiveMark, StreamCard, thumbnailOf, ViewerCount } from "./parts";
 import { LivePlayer } from "./player";
 import { useLiveRoom, useWatchingReport } from "./room";
@@ -445,9 +448,11 @@ function StreamLike({ stream }: { stream: live.Stream }) {
   );
 }
 
-/** The line under the picture: who, what, how many, and what can be done. */
+/** The line under the picture: who, what, how many (a tap opens the details), and what can be done. */
 function StreamInfo({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
+  const { colors } = useTheme();
+  const [details, setDetails] = useState(false);
   const summary = stream.summary;
   if (!summary) return null;
   const subject: Subject = { type: common.SubjectType.LIVE_STREAM, id: summary.id };
@@ -499,27 +504,37 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
     <View className="gap-2 border-b-2 border-line px-3 py-2">
       <View className="flex-row items-center gap-2.5">
         {channel && <UserFace testID="live-channel" channel={channel} size="sm" />}
-        <View className="min-w-0 flex-1">
-          <Text testID="live-title" numberOfLines={1} className="text-sm font-black text-ink">
-            {summary.title}
-          </Text>
-          <View className="flex-row items-center gap-2">
-            {onAir && <LiveMark />}
-            {onAir ? (
-              <ViewerCount count={summary.viewerCount} />
-            ) : (
-              <Text className="text-xs font-bold text-ink-soft">
-                {t(summary.status === StreamStatus.ENDED ? "status.ended" : "status.upcoming")}
-              </Text>
-            )}
-            {channel && (
-              <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-faint">
-                {channel.name}
-              </Text>
-            )}
+        <Pressable
+          testID="live-info"
+          accessibilityRole="button"
+          accessibilityLabel={t("info.open")}
+          onPress={() => setDetails(true)}
+          className="min-w-0 flex-1 flex-row items-center gap-2 active:opacity-70"
+        >
+          <View className="min-w-0 flex-1">
+            <Text testID="live-title" numberOfLines={1} className="text-sm font-black text-ink">
+              {summary.title}
+            </Text>
+            <View className="flex-row items-center gap-2">
+              {onAir && <LiveMark />}
+              {onAir ? (
+                <ViewerCount count={summary.viewerCount} />
+              ) : (
+                <Text className="text-xs font-bold text-ink-soft">
+                  {t(summary.status === StreamStatus.ENDED ? "status.ended" : "status.upcoming")}
+                </Text>
+              )}
+              {channel && (
+                <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-faint">
+                  {channel.name}
+                </Text>
+              )}
+            </View>
           </View>
-        </View>
+          <ChevronDown size={20} color={colors["ink-soft"]} />
+        </Pressable>
       </View>
+      <StreamDetailsSheet stream={stream} visible={details} onClose={() => setDetails(false)} />
       <ContentActions className="flex-nowrap">
         <StreamLike stream={stream} />
         {/* Live chat while on air; afterwards the recording is commented on like any video. */}
@@ -532,6 +547,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           record={async () => webLink(`/live/${summary.shortId}`)}
           testID="live-share"
         />
+        <SaveAction subject={subject} testID="live-save" />
         <View className="flex-1" />
         <MoreAction
           subject={subject}

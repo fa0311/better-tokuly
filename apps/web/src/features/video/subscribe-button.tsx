@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, video } from "@tokuly/api";
+import { liveKeys } from "@tokuly/core/live";
 import { Bell, BellOff, BellRing, UserMinus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -53,6 +54,8 @@ export function SubscribeButton({
     void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
     void queryClient.invalidateQueries({ queryKey: videoKeys.videos });
     void queryClient.invalidateQueries({ queryKey: videoKeys.subscriptionsFeed });
+    // An open stream page says whether the viewer subscribes to its channel.
+    void queryClient.invalidateQueries({ queryKey: liveKeys.streams });
   };
   const onError = (error: unknown) => {
     setLocal(null);

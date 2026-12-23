@@ -1,6 +1,15 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Code, isApiError, type shorts, shorts as shortsApi, toMillis, video } from "@tokuly/api";
+import {
+  Code,
+  isApiError,
+  type live,
+  type shorts,
+  shorts as shortsApi,
+  toMillis,
+  video,
+} from "@tokuly/api";
+import { channelStreamOrder } from "@tokuly/core/live";
 import { formatCount, imageUrl } from "@tokuly/core/video";
 import { router, Stack } from "expo-router";
 import { Plus } from "lucide-react-native";
@@ -9,9 +18,13 @@ import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
+import { ClipStrip } from "#/features/live/clips";
+import { useChannelStreams } from "#/features/live/data";
+import { StreamCard } from "#/features/live/parts";
 import { listQuery } from "#/features/shorts/data";
 import { ShortTile, watch } from "#/features/shorts/grid";
 import { useTheme } from "#/lib/theme";
@@ -23,7 +36,7 @@ import { VideoCard } from "./video-card";
 const { ChannelVideoSort, TrafficSource } = video;
 const { ChannelShortSort } = shortsApi;
 
-const TABS = ["videos", "shorts", "playlists", "about"] as const;
+const TABS = ["videos", "shorts", "live", "playlists", "about"] as const;
 type Tab = (typeof TABS)[number];
 
 const SORTS = [
@@ -43,17 +56,19 @@ const SHORTS_PER_ROW = 3;
 type Row =
   | { kind: "video"; video: video.VideoSummary }
   | { kind: "shorts"; shorts: shorts.Short[] }
+  | { kind: "stream"; stream: live.StreamSummary }
   | { kind: "playlist"; playlist: video.Playlist }
   | { kind: "about" };
 
 /**
  * `/c/<handle>` (`?tab=` opens a tab other than the videos): the channel's banner, face and numbers, subscribe, and its
- * videos (newest, popular, oldest), shorts (newest, most viewed), public
+ * videos (newest, popular, oldest), shorts (newest, most viewed), streams with the clips cut from it, public
  * playlists and about tab. The
  * owner edits it in the studio on the web.
  */
 export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: string }) {
   const { t, i18n } = useTranslation("video");
+  const { t: tLive } = useTranslation("live");
   const { t: tShorts } = useTranslation("shorts");
   const { width } = useWindowDimensions();
   const page = useChannelPage(handle);
@@ -63,6 +78,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
   const [sort, setSort] = useState<video.ChannelVideoSort>(ChannelVideoSort.NEWEST);
   const videos = useChannelVideos(handle, tab === "videos" ? summary?.id : undefined, sort);
   const playlists = useChannelPlaylists(handle, tab === "playlists" ? summary?.id : undefined);
+  const streams = useChannelStreams(tab === "live" ? (summary?.id ?? "") : "");
   const [shortSort, setShortSort] = useState<shorts.ChannelShortSort>(ChannelShortSort.LATEST);
   const shortContext = { kind: "channel", key: handle } as const;
   const channelShorts = useInfiniteQuery({
@@ -100,20 +116,26 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
         ? chunk(
             channelShorts.data?.pages.flatMap((p) => p.entries.map((entry) => entry.short)) ?? [],
           ).map((row) => ({ kind: "shorts", shorts: row }))
-        : tab === "playlists"
-          ? (playlists.data?.pages.flatMap((p) => p.playlists) ?? []).map((entry) => ({
-              kind: "playlist",
-              playlist: entry,
-            }))
-          : [{ kind: "about" }];
+        : tab === "live"
+          ? channelStreamOrder(streams.data?.pages.flatMap((p) => p.streams) ?? []).map(
+              (stream) => ({ kind: "stream", stream }),
+            )
+          : tab === "playlists"
+            ? (playlists.data?.pages.flatMap((p) => p.playlists) ?? []).map((entry) => ({
+                kind: "playlist",
+                playlist: entry,
+              }))
+            : [{ kind: "about" }];
   const active =
     tab === "videos"
       ? videos
       : tab === "shorts"
         ? channelShorts
-        : tab === "playlists"
-          ? playlists
-          : null;
+        : tab === "live"
+          ? streams
+          : tab === "playlists"
+            ? playlists
+            : null;
   const banner = imageUrl(channel.banner, width);
   const isOwner = channel.viewer?.isOwner ?? false;
 
@@ -125,13 +147,15 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
         keyExtractor={(row, index) =>
           row.kind === "video"
             ? row.video.id
-            : row.kind === "playlist"
-              ? row.playlist.id
-              : row.kind === "shorts"
-                ? (row.shorts[0]?.id ?? `${index}`)
-                : `${index}`
+            : row.kind === "stream"
+              ? row.stream.id
+              : row.kind === "playlist"
+                ? row.playlist.id
+                : row.kind === "shorts"
+                  ? (row.shorts[0]?.id ?? `${index}`)
+                  : `${index}`
         }
-        onEndReached={() => active?.hasNextPage && void active.fetchNextPage()}
+        onEndReached={() => active && loadMore(active)}
         ListHeaderComponent={
           <View className="gap-3 pb-3">
             <ProfileHeader
@@ -182,7 +206,12 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                   onChange={setTab}
                   items={TABS.map((key) => ({
                     value: key,
-                    label: key === "shorts" ? tShorts("channel.tab") : t(`channel.tabs.${key}`),
+                    label:
+                      key === "shorts"
+                        ? tShorts("channel.tab")
+                        : key === "live"
+                          ? tLive("channel.tab")
+                          : t(`channel.tabs.${key}`),
                   }))}
                 />
               }
@@ -209,6 +238,16 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
             ) : null}
           </View>
         }
+        ListFooterComponent={
+          <View className="gap-4 pb-6">
+            {active && rows.length > 0 ? <LoadMore query={active} /> : null}
+            {tab === "live" ? (
+              <View className="px-4">
+                <ClipStrip of="channel" id={summary.id} />
+              </View>
+            ) : null}
+          </View>
+        }
         ListEmptyComponent={
           active?.isPending ? (
             <Spinner />
@@ -216,7 +255,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
             <LoadFailed
               testID="channel-tab-failed"
               error={active.error}
-              namespace={tab === "shorts" ? "shorts" : "video"}
+              namespace={tab === "shorts" || tab === "live" ? tab : "video"}
               retry={() => void active.refetch()}
             />
           ) : tab === "videos" ? (
@@ -226,6 +265,12 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
               emoji="⚡"
               title={tShorts(isOwner ? "channel.emptyOwn" : "channel.empty")}
               body={isOwner ? tShorts("channel.emptyOwnBody") : undefined}
+            />
+          ) : tab === "live" ? (
+            <EmptyState
+              emoji="📡"
+              title={tLive("channel.emptyTitle")}
+              body={tLive("channel.emptyBody")}
             />
           ) : (
             <EmptyState emoji="📂" title={t("channel.noPlaylists")} />
@@ -243,6 +288,10 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                   onPress={() => watch(shortContext, short)}
                 />
               ))}
+            </View>
+          ) : item.kind === "stream" ? (
+            <View className="px-4 pb-5">
+              <StreamCard summary={item.stream} />
             </View>
           ) : item.kind === "playlist" ? (
             <PlaylistRow playlist={item.playlist} />

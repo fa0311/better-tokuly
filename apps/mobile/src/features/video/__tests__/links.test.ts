@@ -9,6 +9,7 @@ describe("video links", () => {
     expect(screenFor("/c/natsu")).toBe("/c/natsu");
     expect(screenFor("/c/natsu/videos")).toBe("/c/natsu?tab=videos");
     expect(screenFor("/c/natsu/shorts")).toBe("/c/natsu?tab=shorts");
+    expect(screenFor("/c/natsu/live")).toBe("/c/natsu?tab=live");
     expect(screenFor("/playlist/WL")).toBe("/playlist/WL");
   });
 

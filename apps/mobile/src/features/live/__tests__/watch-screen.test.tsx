@@ -2,7 +2,7 @@ import { clone } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { create, live } from "@tokuly/api";
+import { common, create, live } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
@@ -87,6 +87,16 @@ function account(name: string, stream = STREAM) {
         return { viewerCount: 4n, status: live.StreamStatus.LIVE, reportIntervalSeconds: 15 };
       },
       getEngagement: async () => ({}),
+      listTopSupporters: async () => ({
+        supporters: [{ user: { id: "fan", handle: "fan", displayName: "ファン" }, coins: 500n }],
+      }),
+      listClips: async ({ filter }: { filter: { case: string; value: string } }) => ({
+        clips:
+          filter.case === "streamId" && filter.value === "s1"
+            ? [create(live.ClipSchema, { id: "k1", shortId: "k1", title: "名場面" })]
+            : [],
+        page: {},
+      }),
       getGiftTiers: async () => ({ tiers: [] }),
       sendChatMessage: async (request: { text: string }) => {
         sent.push({ name, text: request.text });
@@ -125,6 +135,20 @@ const push = (event: live.LiveEvent["event"]) =>
   });
 
 describe("WatchLiveScreen", () => {
+  it("shows the details behind the line under the picture: the text, who gave, the clips", async () => {
+    const stream = clone(live.StreamSchema, STREAM);
+    stream.description = "ゆっくり話すよ";
+    stream.tags = ["雑談"];
+    if (stream.summary) stream.summary.visibility = common.Visibility.PUBLIC;
+    signIn(account("a", stream), "session-a");
+    await open();
+    await fireEvent.press(await screen.findByTestId("live-info"));
+    expect(await screen.findByText("ゆっくり話すよ")).toBeOnTheScreen();
+    expect(screen.getByText("#雑談")).toBeOnTheScreen();
+    expect(await screen.findByTestId("top-supporters")).toBeOnTheScreen();
+    expect(await screen.findByTestId("clip-card-k1")).toBeOnTheScreen();
+  });
+
   it("leads the streamer and a moderator to the moderation of the stream's channel, and nobody else", async () => {
     const stream = (viewer: { isOwner?: boolean; isModerator?: boolean }) => {
       const own = clone(live.StreamSchema, STREAM);

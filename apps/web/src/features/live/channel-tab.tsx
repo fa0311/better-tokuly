@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { live, type video } from "@tokuly/api";
+import { channelStreamOrder } from "@tokuly/core/live";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import type { ChannelTab } from "#/features/video";
@@ -22,11 +23,7 @@ function ChannelLive({ channel }: { channel: video.Channel }) {
     getNextPageParam: nextCursor,
     enabled: channelId !== "",
   });
-  const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
-  const rank = (stream: live.StreamSummary) =>
-    stream.status === StreamStatus.LIVE ? 0 : stream.status === StreamStatus.UPCOMING ? 1 : 2;
-  // The server's order (newest first) holds inside each group.
-  const ordered = [...streams].sort((a, b) => rank(a) - rank(b));
+  const ordered = channelStreamOrder(query.data?.pages.flatMap((page) => page.streams) ?? []);
   return (
     <div data-testid="channel-live">
       {query.isPending ? (
