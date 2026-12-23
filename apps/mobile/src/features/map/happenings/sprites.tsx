@@ -35,10 +35,15 @@ export interface Sprite {
   scale: number;
 }
 
-/** What a bubble or badge looks like; the same look is drawn once. */
+/**
+ * What a bubble or badge looks like. Things that look the same share one
+ * picture: a full map then needs a dozen, not one for each friend.
+ */
 export function lookOf({ form, top, more, host }: Drawn): string {
-  const count = form === "bubble" ? more : more > 0;
-  return `${form}|${host}|${top.id}|${count}|${top.picture ?? ""}|${top.emoji}`;
+  if (form === "badge") return `badge|${top.kind}|${top.emoji}|${more > 0}`;
+  const inside = top.picture ?? tintIndex(top.id);
+  const whose = host === "place" ? `${top.user?.id}|${top.user?.avatar?.url}` : "";
+  return `bubble|${top.kind}|${top.emoji}|${inside}|${more}|${whose}`;
 }
 
 export type Ring = "live" | "story";
@@ -80,6 +85,28 @@ const ringSubject = (ring: Ring): Subject => ({
 /** The pictures there are, by look (in the theme they were drawn in). */
 export const useSprites = create<Readonly<Record<string, Sprite & { done: boolean }>>>(() => ({}));
 
+/** Pictures finished together reach the map together: each time, it lays its symbols out again. */
+const TOGETHER_MS = 120;
+let finished: Record<string, Sprite & { done: boolean }> = {};
+let handing: ReturnType<typeof setTimeout> | undefined;
+
+function handIn(look: string, sprite: Sprite & { done: boolean }): void {
+  finished[look] = sprite;
+  handing ??= setTimeout(() => {
+    handing = undefined;
+    const all = finished;
+    finished = {};
+    useSprites.setState(all);
+  }, TOGETHER_MS);
+}
+
+function forgetSprites(): void {
+  clearTimeout(handing);
+  handing = undefined;
+  finished = {};
+  useSprites.setState({}, true);
+}
+
 /** The look's picture in the current theme, once it is drawn. */
 export function useSpriteOf(): (look: string) => Sprite | undefined {
   const sprites = useSprites();
@@ -113,7 +140,7 @@ export function SpriteStudio({ wanted }: { wanted: readonly Drawn[] }) {
     const rest = all.filter(([look]) => kept.has(look));
     if (rest.length < all.length) useSprites.setState(Object.fromEntries(rest), true);
   }, [looks]);
-  useEffect(() => () => useSprites.setState({}, true), []);
+  useEffect(() => forgetSprites, []);
 
   const open = [...subjects].filter(([look]) => !sprites[look]?.done).slice(0, AT_ONCE);
   return (
@@ -129,9 +156,7 @@ export function SpriteStudio({ wanted }: { wanted: readonly Drawn[] }) {
           subject={subject}
           colors={colors}
           onPicture={(uri, version, done) =>
-            useSprites.setState({
-              [look]: { name: `${look}#${version}`, uri, scale: DENSITY, done },
-            })
+            handIn(look, { name: `${look}#${version}`, uri, scale: DENSITY, done })
           }
         />
       ))}
@@ -417,7 +442,9 @@ function Face({
   );
 }
 
+const TINTS = ["lime", "pink", "sky", "sun", "coral", "mint"] as const;
+const tintIndex = (id: string) => faceTint(id, TINTS.length);
+
 export function tint(id: string, colors: Colors): string {
-  const tints = [colors.lime, colors.pink, colors.sky, colors.sun, colors.coral, colors.mint];
-  return tints[faceTint(id, tints.length)] as string;
+  return colors[TINTS[tintIndex(id)] ?? "lime"];
 }

@@ -23,7 +23,7 @@ import {
   type Spot,
 } from "./geometry";
 import { openHappening } from "./open";
-import { Pop } from "./pop";
+import { Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
 import { lookOf, ringLook, useSpriteOf, useSprites } from "./sprites";
 import { popped, useHappenings } from "./store";
@@ -226,7 +226,6 @@ export function HappeningsLayer({
           placed={thing}
           width={width}
           onOpen={() => onOpen(thing.entry)}
-          onDone={popped}
         />
       ))}
     </>
@@ -346,19 +345,25 @@ function usePops(): void {
   useEffect(() => {
     if (quiet) return;
     const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = (ms: number, then: () => void) => {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        then();
+      }, ms);
+      timers.add(timer);
+    };
+    const burst = (id: string) => {
+      const { layer, popping } = useHappenings.getState();
+      const thing = layer.shown.find((other) => other.id === id);
+      if (!thing) return;
+      latest.current("light");
+      useHappenings.setState({ popping: [...popping, id] });
+      later(popLasts(thing), () => popped(id));
+    };
     const off = useHappenings.subscribe((next, previous) => {
       if (next.layer === previous.layer) return;
       const fresh = arrivals(previous.layer, next.layer, Date.now()).slice(0, POPS);
-      for (const [index, { id }] of fresh.entries()) {
-        const timer = setTimeout(() => {
-          timers.delete(timer);
-          const { layer, popping } = useHappenings.getState();
-          if (!layer.shown.some((thing) => thing.id === id)) return;
-          latest.current("light");
-          useHappenings.setState({ popping: [...popping, id] });
-        }, index * POP_AFTER_MS);
-        timers.add(timer);
-      }
+      for (const [index, { id }] of fresh.entries()) later(index * POP_AFTER_MS, () => burst(id));
     });
     return () => {
       off();

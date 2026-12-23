@@ -1,5 +1,5 @@
 import { Marker } from "@maplibre/maplibre-react-native";
-import { BUBBLE_POINTS } from "@tokuly/core/happenings";
+import { BUBBLE_POINTS, type Happening } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
 import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -20,6 +20,7 @@ import { tint } from "./sprites";
 const SPEECH_MS = 4_500;
 /** Without words there is nothing to read. */
 const BURST_MS = 1_200;
+export const popLasts = ({ title }: Happening) => (title ? SPEECH_MS : BURST_MS);
 const SPARKS = 12;
 const WIDTH = 250;
 const HEIGHT = 150;
@@ -44,31 +45,25 @@ export function Pop({
   placed: { entry, spot, offset },
   width,
   onOpen,
-  onDone,
 }: {
   placed: Placed;
   /** The map's. */
   width: number;
   onOpen(): void;
-  onDone(id: string): void;
 }) {
   const { colors } = useTheme();
   const { top } = entry;
   const scale = useSharedValue(0);
   const burst = useSharedValue(0);
-  const lasts = top.title ? SPEECH_MS : BURST_MS;
+  const lasts = popLasts(top);
   useEffect(() => {
     scale.value = withSpring(1, { damping: 9, stiffness: 190, mass: 0.7 });
     burst.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
     const settling = setTimeout(() => {
       scale.value = withTiming(0.3, { duration: 200 });
     }, lasts - 200);
-    const done = setTimeout(() => onDone(top.id), lasts);
-    return () => {
-      clearTimeout(settling);
-      clearTimeout(done);
-    };
-  }, [scale, burst, lasts, onDone, top.id]);
+    return () => clearTimeout(settling);
+  }, [scale, burst, lasts]);
   const card = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const picture = mediaUrl(top.picture);
   return (
