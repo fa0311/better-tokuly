@@ -54,7 +54,10 @@ export function videoMeta(summary: video.VideoSummary, withChannel = true): stri
     return parts.join(" · ");
   }
   parts.push(
-    i18n.t("video:app.views", { formatted: formatCount(i18n.language, summary.viewCount) }),
+    i18n.t("video:card.views", {
+      count: Number(summary.viewCount),
+      formatted: formatCount(i18n.language, summary.viewCount),
+    }),
   );
   if (summary.publishedAt) parts.push(formatAge(i18n, toMillis(summary.publishedAt)));
   return parts.join(" · ");
