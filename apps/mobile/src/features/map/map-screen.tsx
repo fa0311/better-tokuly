@@ -188,13 +188,14 @@ export function MapScreen() {
       focus(west, south);
       return;
     }
-    // Leave room for the tall markers, status controls and bottom toolbar.
+    // Leave room for the pins and their bubbles, the title, the round buttons and the bottom toolbar.
     const side = Math.min(48, mapSize.width / 6);
-    const vertical = Math.min(104, mapSize.height / 3);
+    const right = Math.min(insets.right + 96, mapSize.width / 4);
+    const vertical = Math.min(insets.top + 250, mapSize.height / 3);
     camera.current?.fitBounds([west, south, east, north], {
       padding: {
         top: vertical,
-        right: side,
+        right,
         bottom: Math.min(overlayBottom + 84, mapSize.height / 3),
         left: side,
       },
@@ -247,6 +248,7 @@ export function MapScreen() {
         <HappeningsLayer
           things={happenings.things}
           lines={happenings.lines}
+          width={mapSize.width}
           onOpen={(entry) => openDrawn(entry, (ids) => setPanel({ kind: "happenings", ids }))}
         />
         {own && (

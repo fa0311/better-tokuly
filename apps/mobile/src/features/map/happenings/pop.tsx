@@ -23,6 +23,17 @@ const BURST_MS = 1_200;
 const SPARKS = 12;
 const WIDTH = 250;
 const HEIGHT = 150;
+/** The round buttons along the map's right edge: what is said stays clear of them. */
+const BUTTONS_POINTS = 72;
+
+/** How far the card moves aside so that all of it is on the map; its tail stays at the pin. */
+function aside(x: number, title: string, width: number): number {
+  const half = (62 + Math.min(168, Array.from(title).length * 13)) / 2;
+  const right = width - BUTTONS_POINTS - half;
+  const middle = Math.max(half + 8, Math.min(x, right));
+  // The tail needs an edge of the card to hang from.
+  return Math.max(-half + 22, Math.min(half - 22, middle - x));
+}
 
 /**
  * What just happened, for the moment it happens: it springs out of the pin
@@ -31,10 +42,13 @@ const HEIGHT = 150;
  */
 export function Pop({
   placed: { entry, spot, offset },
+  width,
   onOpen,
   onDone,
 }: {
   placed: Placed;
+  /** The map's. */
+  width: number;
   onOpen(): void;
   onDone(id: string): void;
 }) {
@@ -86,7 +100,10 @@ export function Pop({
             accessibilityLabel={top.title}
             onPress={onOpen}
             className="min-h-[52px] max-w-[230px] flex-row items-center gap-2 rounded-[18px] bg-surface p-1.5"
-            style={sticker(colors)}
+            style={[
+              sticker(colors),
+              { transform: [{ translateX: aside(entry.x, top.title, width) }] },
+            ]}
           >
             {picture ? (
               <Image

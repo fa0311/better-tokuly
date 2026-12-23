@@ -116,10 +116,13 @@ export function useDrawnHappenings({
 export function HappeningsLayer({
   things,
   lines,
+  width,
   onOpen,
 }: {
   things: readonly Placed[];
   lines: readonly Spot[][];
+  /** The map's, in points. */
+  width: number;
   onOpen(entry: Drawn): void;
 }) {
   const { colors } = useTheme();
@@ -218,6 +221,7 @@ export function HappeningsLayer({
         <Pop
           key={thing.entry.top.id}
           placed={thing}
+          width={width}
           onOpen={() => onOpen(thing.entry)}
           onDone={done}
         />
