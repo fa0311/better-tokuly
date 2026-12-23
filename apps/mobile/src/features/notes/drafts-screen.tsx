@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
 import { toast } from "#/components/toast";
 import { reasonText } from "#/lib/errors";
@@ -43,7 +43,7 @@ export function DraftsScreen() {
     });
   const list = drafts.data?.pages.flatMap((page) => page.drafts) ?? [];
 
-  if (drafts.isPending) return <Spinner />;
+  if (notRead(drafts)) return <NotRead query={drafts} />;
   return (
     <View className="flex-1 bg-bg" testID="drafts-screen">
       <FlashList

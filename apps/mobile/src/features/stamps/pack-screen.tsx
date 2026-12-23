@@ -7,7 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { errorMessage } from "#/lib/errors";
@@ -27,7 +27,7 @@ export function PackScreen({ packId }: { packId: string }) {
   const { t } = useTranslation(NS);
   const pack = usePack(packId);
   const [opened, setOpened] = useState<stamp.Stamp>();
-  if (pack.isPending) return <Spinner />;
+  if (notRead(pack)) return <NotRead query={pack} />;
   if (!pack.data)
     return (
       <EmptyState

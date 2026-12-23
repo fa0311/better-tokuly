@@ -137,7 +137,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
             >
               {shown ? t("badge.hide") : t("badge.show")}
             </Button>
-            {mine.isError && (
+            {mine.isLoadingError && (
               <View className="flex-row flex-wrap items-center justify-center gap-2">
                 <Text className="text-sm font-bold text-ink-soft">{t("badges.error")}</Text>
                 <Button variant="secondary" size="sm" onPress={() => void mine.refetch()}>

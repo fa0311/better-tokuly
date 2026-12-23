@@ -15,7 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserName, UserRow } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { TextLinkCard } from "#/features/engagement/link-card";
@@ -40,7 +40,7 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
   const query = useEvent(eventId);
   const event = query.data;
   const when = useEventTime();
-  if (query.isPending) return <Spinner />;
+  if (notRead(query)) return <NotRead query={query} />;
   if (!event || (c && event.communityId !== c.id))
     return <EmptyState emoji="🫥" title={t("event.gone")} />;
   const phase = eventPhase(event, Date.now());
@@ -271,8 +271,8 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
         className="gap-1 rounded-card bg-surface p-2"
         style={sticker(colors, "sm")}
       >
-        {attendees.isPending ? (
-          <Spinner />
+        {notRead(attendees) ? (
+          <NotRead query={attendees} compact />
         ) : people.length === 0 ? (
           <Text className="py-4 text-center text-sm font-bold text-ink-soft">
             {t("event.nobody")}

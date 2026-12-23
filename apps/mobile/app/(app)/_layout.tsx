@@ -2,7 +2,7 @@ import { Redirect, Stack, useIsFocused, usePathname } from "expo-router";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmHost } from "#/components/confirm";
-import { OfflineNote } from "#/components/offline-note";
+import { HeaderTitle } from "#/components/offline-note";
 import { ModalSheetHost } from "#/components/sheet";
 import { navLabelOf } from "#/features/navigation/destinations";
 import { SectionFrame } from "#/features/navigation/section-switcher";
@@ -71,7 +71,7 @@ function SignedIn() {
                   headerTintColor: colors.ink,
                   headerStyle: { backgroundColor: colors.bg },
                   headerShadowVisible: false,
-                  headerTitleStyle: { fontWeight: "900" },
+                  headerTitle: ({ children }) => <HeaderTitle>{children}</HeaderTitle>,
                   contentStyle: { backgroundColor: colors.bg },
                 }}
                 screenLayout={({ route, options, children }) =>
@@ -94,7 +94,6 @@ function SignedIn() {
             </FirstRunGate>
           </TermsGate>
         </BirthdateGate>
-        <OfflineNote />
       </VerifyEmailGate>
     </TooYoungGate>
   );

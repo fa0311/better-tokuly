@@ -16,7 +16,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
-import { Page, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useTheme } from "#/lib/theme";
@@ -34,7 +34,8 @@ type Flag = "boxOpen" | "allowSigned" | "allowImages" | "inPolls" | "allowHints"
 export function SettingsScreen() {
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
-  const { data: settings, isPending } = useSettings();
+  const read = useSettings();
+  const settings = read.data;
   const [saving, setSaving] = useState(false);
 
   /** Saves a change as the account in use now; `then` runs once it is saved. */
@@ -64,10 +65,10 @@ export function SettingsScreen() {
     void save({ [field]: value });
   };
 
-  if (isPending || !settings) {
+  if (!settings) {
     return (
       <Page testID="ask-settings">
-        <Spinner />
+        <NotRead query={read} />
       </Page>
     );
   }
@@ -307,8 +308,8 @@ function SenderBlocks() {
 
   return (
     <Section title={t("settings.blocks")} lead={t("settings.blocksLead")}>
-      {query.isPending ? (
-        <Spinner />
+      {notRead(query) ? (
+        <NotRead query={query} />
       ) : blocks.length === 0 ? (
         <Text className="px-4 py-6 text-center text-sm font-bold text-ink-soft">
           🕊️ {t("settings.blocksEmpty")}

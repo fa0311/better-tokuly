@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import { buildRows, type Row } from "@tokuly/core/chat";
 import { useEffect, useMemo, useState } from "react";
+import { notRead } from "#/components/page";
 import { pager, useTimeline } from "./data";
 import { previewMessage, useOutgoing } from "./outbox";
 
@@ -50,8 +51,9 @@ export function useMessageWindow(
 
   return {
     rows,
-    loading: timeline.isPending,
-    failed: timeline.isError,
+    timeline,
+    /** Nothing to show yet, not even a message on its way. */
+    unread: notRead(timeline) && rows.length === 0,
     hasOlder: loaded?.hasOlder ?? false,
     hasNewer: loaded?.hasNewer ?? false,
     newest: loaded?.messages.at(-1),

@@ -83,7 +83,7 @@ beforeEach(() => {
 describe("the message window", () => {
   it("opens on the newest page, and keeps the read cursors it brought", async () => {
     const { result } = await render();
-    await waitFor(() => expect(result.current.loading).toBe(false));
+    await waitFor(() => expect(result.current.unread).toBe(false));
     expect(seqs(result.current.rows)).toEqual(Array.from({ length: 20 }, (_, i) => 41 + i));
     expect(asked).toEqual(["aroundUnread:true"]);
     expect(useLive.getState().cursors.c1?.aoi).toBe(55n);
@@ -91,7 +91,7 @@ describe("the message window", () => {
 
   it("pages older messages in at the top, once however often scrolling asks", async () => {
     const { result } = await render();
-    await waitFor(() => expect(result.current.loading).toBe(false));
+    await waitFor(() => expect(result.current.unread).toBe(false));
     await act(async () => {
       result.current.loadOlder();
       result.current.loadOlder();
@@ -110,7 +110,7 @@ describe("the message window", () => {
 
   it("draws a message on its way after the newest one", async () => {
     const { result } = await render();
-    await waitFor(() => expect(result.current.loading).toBe(false));
+    await waitFor(() => expect(result.current.unread).toBe(false));
     await act(async () =>
       useOutbox.setState({
         items: {

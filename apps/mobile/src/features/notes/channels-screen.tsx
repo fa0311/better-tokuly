@@ -196,7 +196,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   // A read that failed is not "not found": it says so and can be tried again.
   if (channel.isLoadingError && !notThere(channel.error))
     return <LoadFailed error={channel.error} retry={() => void channel.refetch()} />;
-  if (channel.isError || !data)
+  if (notThere(channel.error) || !data)
     return <EmptyState emoji="📺" title={t("notFound")} body={t("notFoundBody")} />;
   const pages = timeline.data?.pages ?? [];
   const pinned = pages[0]?.pinned ?? [];
@@ -208,7 +208,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
     <View className="flex-1 bg-bg" testID="channel-screen">
       <NoteList
         notes={list}
-        pending={timeline.isPending}
+        query={timeline}
         empty={{
           emoji: "🫧",
           title: t("timelineEmpty"),

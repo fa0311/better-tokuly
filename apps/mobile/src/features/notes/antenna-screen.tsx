@@ -15,7 +15,7 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
   // A read that failed is not "not found": it says so and can be tried again.
   if (antenna.isLoadingError && !notThere(antenna.error))
     return <LoadFailed error={antenna.error} retry={() => void antenna.refetch()} />;
-  if (antenna.isError || antenna.data === null)
+  if (notThere(antenna.error) || antenna.data === null)
     return <EmptyState emoji="📡" title={t("antennas.notFound")} />;
   return (
     <View className="flex-1 bg-bg" testID="antenna-screen">

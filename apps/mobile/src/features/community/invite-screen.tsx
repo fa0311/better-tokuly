@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, communityClient, NS, useInvitePreview } from "./data";
@@ -25,7 +25,7 @@ export function InviteScreen({ code }: { code: string }) {
   const [joining, setJoining] = useState(false);
   const c = preview.data?.community;
 
-  if (preview.isPending) return <Spinner />;
+  if (notRead(preview)) return <NotRead query={preview} />;
   if (!c)
     return (
       <View className="flex-1 bg-bg" testID="invite-invalid">

@@ -359,9 +359,6 @@ function MomentComposer() {
     return (
       <Page testID="moment-composer">
         <LoadFailed error={today.error} retry={() => void today.refetch()} />
-        <Button variant="secondary" onPress={() => void today.refetch()}>
-          {t("composer.retry")}
-        </Button>
       </Page>
     );
   }

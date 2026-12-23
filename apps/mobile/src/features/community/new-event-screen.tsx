@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
-import { Page, Section, Spinner } from "#/components/page";
+import { NotRead, Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
@@ -30,7 +30,8 @@ import { asAccount, eventClient, NS, useCommunity } from "./data";
 export function NewEventScreen({ handle }: { handle: string }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const c = useCommunity(handle).data;
+  const community = useCommunity(handle);
+  const c = community.data;
   const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
   const [draft, setDraft] = useState<EventDraft>(() => newEventDraft(Date.now(), zone));
   const update = (patch: Partial<EventDraft>) => setDraft({ ...draft, ...patch });
@@ -54,7 +55,7 @@ export function NewEventScreen({ handle }: { handle: string }) {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
-  if (!c) return <Spinner />;
+  if (!c) return <NotRead query={community} />;
   const half = (children: React.ReactNode) => <View className="flex-1">{children}</View>;
   return (
     <Page testID="new-event">

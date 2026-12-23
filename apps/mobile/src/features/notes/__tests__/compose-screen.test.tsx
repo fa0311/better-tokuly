@@ -207,15 +207,12 @@ describe("ComposeScreen", () => {
     expect(alice.calls).toContainEqual({ method: "agreeToNoteRules", request: { version: 3 } });
   });
 
-  it("says that the rules could not be read, and reads them again", async () => {
-    let down = true;
-    const alice = account({ rulesFail: () => down });
+  it("lets the words be written while the rules cannot be read", async () => {
+    const alice = account({ rulesFail: () => true });
     jest.mocked(api).mockReturnValue(alice.object as never);
     await open(<ComposeScreen />);
-    expect(await screen.findByTestId("note-composer-failed")).toBeOnTheScreen();
-    down = false;
-    await fireEvent.press(screen.getByTestId("note-composer-failed-retry"));
-    expect(await screen.findByTestId("note-text")).toBeOnTheScreen();
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "電車の中で");
+    expect(loadDraft("note:new")).toBe("電車の中で");
   });
 
   it("keeps what was written while rules that changed are agreed to again", async () => {

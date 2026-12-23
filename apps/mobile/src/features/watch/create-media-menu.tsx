@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { OfflineLine } from "#/components/offline-note";
 import { useTheme } from "#/lib/theme";
 
 export function CreateMediaMenu() {
@@ -12,7 +13,10 @@ export function CreateMediaMenu() {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   return (
-    <View className="items-end px-4 pt-2">
+    <View className="flex-row items-center justify-between px-4 pt-2">
+      <View>
+        <OfflineLine />
+      </View>
       <Button
         testID="media-create"
         size="sm"

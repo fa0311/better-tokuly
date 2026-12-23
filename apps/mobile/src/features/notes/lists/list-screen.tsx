@@ -38,7 +38,8 @@ export function ListScreen({ listId }: { listId: string }) {
     return (
       <LoadFailed error={query.error} namespace="notelists" retry={() => void query.refetch()} />
     );
-  if (query.isError || list === null) return <EmptyState emoji="🫥" title={t("list.notFound")} />;
+  if (notThere(query.error) || list === null)
+    return <EmptyState emoji="🫥" title={t("list.notFound")} />;
   if (!list) return <Spinner />;
   const own = Boolean(myId && list.owner?.id === myId);
   const header = <ListHeader list={list} own={own} tab={tab} onTab={setTab} />;

@@ -142,7 +142,7 @@ export function FreeStrip() {
           );
         })}
       </ScrollView>
-      {board.paging.isSuccess && statuses.length === 0 && (
+      {board.paging.data !== undefined && statuses.length === 0 && (
         <Text className="px-1 text-xs font-bold text-ink-soft">{t("free.emptyBody")}</Text>
       )}
       {setting && <SetFreeSheet current={mine} onClose={() => setSetting(false)} />}

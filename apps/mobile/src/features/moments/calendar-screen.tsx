@@ -80,7 +80,8 @@ export function MomentCalendarScreen() {
 
   return (
     <Page testID="moment-calendar">
-      {today.isLoadingError && (
+      {/* One sign, when both reads failed: the calendar's own, below. */}
+      {today.isLoadingError && !query.isLoadingError && (
         <LoadFailed error={today.error} namespace="moments" retry={() => void today.refetch()} />
       )}
       <Card className="gap-2 p-3">
@@ -193,12 +194,14 @@ export function MomentCalendarScreen() {
       {query.isPending ? (
         <Spinner />
       ) : query.isLoadingError ? (
-        <View className="gap-2">
-          <LoadFailed error={query.error} namespace="moments" retry={() => void query.refetch()} />
-          <Button variant="secondary" onPress={() => void query.refetch()}>
-            {t("composer.retry")}
-          </Button>
-        </View>
+        <LoadFailed
+          error={query.error}
+          namespace="moments"
+          retry={() => {
+            void query.refetch();
+            if (today.isLoadingError) void today.refetch();
+          }}
+        />
       ) : (
         <View className="gap-2">
           {entries.length === 0 && (

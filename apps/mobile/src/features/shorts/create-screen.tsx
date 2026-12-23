@@ -21,7 +21,7 @@ import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
-import { EmptyState, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useClip } from "#/features/live/clips";
@@ -188,7 +188,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
     }
   };
 
-  if (channels.isPending) return <Spinner />;
+  if (notRead(channels)) return <NotRead query={channels} />;
   if (!channel)
     return (
       <View className="flex-1 justify-center bg-bg">

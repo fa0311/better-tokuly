@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -134,8 +134,8 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
           </View>
         }
         ListEmptyComponent={
-          query.isPending ? (
-            <Spinner />
+          notRead(query) ? (
+            <NotRead query={query} />
           ) : (
             <FeedEmpty feed={feed} filtered={category !== VideoCategory.UNSPECIFIED} />
           )

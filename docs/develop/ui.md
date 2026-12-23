@@ -244,7 +244,14 @@ an icon, a description or a third choice.
   was read (`isLoadingError`, never `isError`: that one is also true over loaded rows). A next page that failed
   says so under the rows with another try (the app's `LoadMore`, given the query); a re-read that failed leaves
   the rows and says so once, quietly (the app: one toast from the query cache, `lib/query.ts`).
-
+- **Offline, the app's reads fail at once and say so**, and are read again by themselves when the network is back:
+  what was read before stays on screen, a page that was never read says it is offline and comes back by itself
+  (`NotRead` with `notRead(query)`, for every screen whose content is a query), and a read the network swallowed
+  gives up after a time. Nothing spins without an end. A composer opens without what it would like to know first:
+  the server refuses what is not allowed.
+- **The sign that the phone is offline has a line the screen keeps for it** (the app's `OfflineLine`: under the
+  header's title, `HeaderTitle`; a screen with a header of its own gives it a place there). It covers nothing and
+  moves nothing when it comes and goes.
 - **A write made without a network fails at once and says "You're offline"** (`errorMessage` knows), where its
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").

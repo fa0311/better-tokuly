@@ -114,6 +114,7 @@ export default {
     empty: "まだ何もないよ",
     endOfList: "ここまでで全部だよ！",
     offline: "オフラインだよ",
+    offlineBody: "電波が戻ったら、ひとりでに出てくるよ",
     reconnecting: "再接続中...",
     notLoaded: "うまく読み込めなかった… つながったらもう一度ためしてね！",
     moreFailed: "つづきを読み込めなかった…",

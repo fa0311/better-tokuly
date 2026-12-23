@@ -51,7 +51,7 @@ export function PromptScreen() {
   // A read that failed is not "not found": it says so and can be tried again.
   if (query.isLoadingError && !notThere(query.error))
     return <LoadFailed error={query.error} retry={() => void query.refetch()} />;
-  if (query.isError || !prompt?.owner)
+  if (notThere(query.error) || !prompt?.owner)
     return (
       <EmptyState
         emoji="🍃"

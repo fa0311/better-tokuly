@@ -14,7 +14,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
 import { toast } from "#/components/toast";
@@ -104,8 +104,8 @@ export function HistorySheet({ note, onClose }: { note: notes.Note; onClose(): v
     <Sheet visible onClose={onClose} testID="note-history">
       <View className="flex-shrink gap-3 px-2 pt-1">
         <Text className="text-center text-base font-black text-ink">{t("edit.history")}</Text>
-        {query.isPending ? (
-          <Spinner />
+        {notRead(query) ? (
+          <NotRead query={query} compact />
         ) : (
           <ScrollView contentContainerClassName="gap-3 pb-4">
             {(query.data ?? []).map((edit) => (

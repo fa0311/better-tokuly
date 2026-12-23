@@ -4,7 +4,7 @@ import { compactAge } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
 import { UserRow } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import i18n from "#/lib/i18n";
 import { useStoryViewers } from "./data";
@@ -33,8 +33,8 @@ export function ViewersSheet({
             {t("viewers.summary", { views: first.viewCount, reactions: first.reactionCount })}
           </Text>
         )}
-        {viewers.isPending ? (
-          <Spinner />
+        {notRead(viewers) ? (
+          <NotRead query={viewers} compact />
         ) : rows.length === 0 ? (
           <EmptyState emoji="👀" title={t("viewers.empty")} body={t("viewers.emptyBody")} />
         ) : (

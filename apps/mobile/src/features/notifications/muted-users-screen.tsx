@@ -8,7 +8,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserRow } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -26,8 +26,8 @@ export function MutedUsersScreen() {
   return (
     <View className="flex-1 bg-bg" testID="muted-users-screen">
       <Text className="px-4 pt-3 pb-1 text-sm text-ink-soft">{t("muted.lead")}</Text>
-      {query.isPending ? (
-        <Spinner />
+      {notRead(query) ? (
+        <NotRead query={query} />
       ) : (
         <FlashList
           data={users}

@@ -15,11 +15,9 @@ import { Lock, Megaphone, MessageCircle, Pin } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
@@ -250,20 +248,11 @@ export function CommunityMissing({
   const { t } = useTranslation(NS);
   if (query.isPending) return <Spinner />;
   const missing = !query.error || errorReason(query.error) === "COMMUNITY_NOT_FOUND";
+  if (!missing)
+    return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;
   return (
     <View className="flex-1 bg-bg" testID="community-not-found">
-      <EmptyState
-        emoji={missing ? "🫥" : "🌧️"}
-        title={missing ? t("notFound.title") : errorMessage(query.error, { namespace: NS })}
-        body={missing ? t("notFound.body") : undefined}
-        action={
-          missing ? undefined : (
-            <Button variant="secondary" onPress={() => void query.refetch()}>
-              {t("retry")}
-            </Button>
-          )
-        }
-      />
+      <EmptyState emoji="🫥" title={t("notFound.title")} body={t("notFound.body")} />
     </View>
   );
 }

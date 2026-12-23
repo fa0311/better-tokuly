@@ -21,7 +21,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { currentAccount } from "#/features/session/account";
@@ -55,8 +55,8 @@ export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
       <Stack.Screen options={{ title: hangout ? `${hangout.emoji} ${hangout.name}`.trim() : "" }} />
       {exit ? (
         <ExitNotice exit={exit} />
-      ) : query.isPending ? (
-        <Spinner />
+      ) : notRead(query) ? (
+        <NotRead query={query} />
       ) : !hangout ? (
         <EmptyState emoji="🔍" title={t("hangout.notFound")} body={t("hangout.notFoundBody")} />
       ) : hangout.viewer?.state === Member.INVITED ? (

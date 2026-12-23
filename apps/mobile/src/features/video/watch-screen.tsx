@@ -29,7 +29,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { CommentsSheet } from "#/features/comments";
 import {
   CommentAction,
@@ -80,7 +80,7 @@ function openEditor(shortId: string): void {
 export function WatchScreen({ videoId, params }: { videoId: string; params: WatchParams }) {
   const { t } = useTranslation("video");
   const query = useVideo(videoId);
-  if (query.isPending) return <Spinner />;
+  if (notRead(query)) return <NotRead query={query} />;
   const item = query.data;
   if (!item?.summary)
     return (
@@ -280,8 +280,8 @@ function Watch({
 
         <View className="-mx-4 gap-1">
           <Text className="px-4 text-base font-black text-ink">{t("watch.related")}</Text>
-          {related.isPending ? (
-            <Spinner />
+          {notRead(related) ? (
+            <NotRead query={related} />
           ) : related.data && related.data.length > 0 ? (
             related.data.map((entry) => (
               <VideoCard key={entry.id} summary={entry} source={TrafficSource.RELATED} />

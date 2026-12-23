@@ -421,7 +421,7 @@ function CommentRow({
                   reply
                 />
               ))}
-            {replies.isError && (
+            {replies.isLoadingError && (
               <Text className="pl-11 text-sm font-bold text-ink-faint">{t("replies.error")}</Text>
             )}
             {replies.hasNextPage && (

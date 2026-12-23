@@ -21,7 +21,7 @@ import type { MarkedDates } from "react-native-calendars/src/types";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace } from "#/components/identity";
-import { Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { sticker, useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
@@ -144,8 +144,8 @@ export function CalendarScreen() {
             {formatDay(day, i18n.language, today)}
           </Text>
         </View>
-        {calendar.isPending ? (
-          <Spinner />
+        {notRead(calendar) ? (
+          <NotRead query={calendar} />
         ) : dayEntries.length === 0 ? (
           <Text className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
             {t("calendar.emptyDay")}

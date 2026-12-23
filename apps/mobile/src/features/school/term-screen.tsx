@@ -24,7 +24,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { Page, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Section } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -42,7 +42,7 @@ export function TermScreen() {
   const terms = useTerms();
   const { date: today } = useAccountNow(60_000);
   const { t } = useTranslation(NS);
-  if (termId && terms.isPending) return <Spinner />;
+  if (termId && notRead(terms)) return <NotRead query={terms} />;
   const term = termId ? terms.data?.find((item) => item.id === termId) : undefined;
   const season = termSeason(today);
   const start = term

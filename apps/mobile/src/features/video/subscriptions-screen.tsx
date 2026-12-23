@@ -3,7 +3,7 @@ import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { UserRow } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useSubscriptions } from "./data";
 
 /** Every channel the viewer subscribes to; a tap opens its page. */
@@ -18,8 +18,8 @@ export function SubscriptionsScreen() {
         keyExtractor={(row) => row.channel?.id ?? ""}
         onEndReached={() => subscriptions.hasNextPage && void subscriptions.fetchNextPage()}
         ListEmptyComponent={
-          subscriptions.isPending ? (
-            <Spinner />
+          notRead(subscriptions) ? (
+            <NotRead query={subscriptions} />
           ) : (
             <EmptyState
               emoji="📺"

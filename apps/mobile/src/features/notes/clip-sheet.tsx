@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
 import { useTheme } from "#/lib/theme";
@@ -29,8 +29,8 @@ export function ClipSheet({ noteId, onClose }: { noteId: string; onClose(): void
       <View className="flex-shrink gap-3 px-2 pt-1">
         <Text className="text-center text-base font-black text-ink">{t("sheet.title")}</Text>
         <ScrollView contentContainerClassName="gap-1" keyboardShouldPersistTaps="handled">
-          {clips.isPending ? (
-            <Spinner />
+          {notRead(clips) ? (
+            <NotRead query={clips} compact />
           ) : list.length === 0 ? (
             <Text className="py-2 text-center text-sm text-ink-soft">{t("sheet.empty")}</Text>
           ) : (

@@ -142,12 +142,7 @@ function Saved({ collection }: { collection: string }) {
           ) : query.isPending ? (
             <ListSkeleton rows={4} />
           ) : query.isLoadingError ? (
-            <View className="gap-3">
-              <LoadFailed error={query.error} retry={() => void query.refetch()} />
-              <Button variant="secondary" onPress={() => void query.refetch()}>
-                {t("bookmarks.retry")}
-              </Button>
-            </View>
+            <LoadFailed error={query.error} retry={() => void query.refetch()} />
           ) : collectionId ? (
             <EmptyState
               emoji="🗂️"

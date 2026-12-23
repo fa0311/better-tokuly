@@ -31,7 +31,7 @@ export function useLinkCard(url: string | undefined): Card | undefined {
     staleTime: 60_000,
   });
   if (query.isLoadingError) return { status: "plain" };
-  return query.isSuccess ? toLinkCard(query.data) : undefined;
+  return query.data ? toLinkCard(query.data) : undefined;
 }
 
 export interface LinkCardProps {

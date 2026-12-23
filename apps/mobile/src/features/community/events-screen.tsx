@@ -10,7 +10,7 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
 import { itemsOf, NS, useCommunity, useEvents } from "./data";
@@ -29,7 +29,7 @@ export function EventsScreen({ handle }: { handle: string }) {
   const [past, setPast] = useState(false);
   const events = useEvents(c?.id ?? "", past);
   const list = itemsOf(events.data);
-  if (query.isPending) return <Spinner />;
+  if (notRead(query)) return <NotRead query={query} />;
   if (!c) return <EmptyState emoji="🫥" title={t("notFound.title")} body={t("notFound.body")} />;
   const tab = (value: boolean, label: string, testID: string) => (
     <Pressable
@@ -70,8 +70,8 @@ export function EventsScreen({ handle }: { handle: string }) {
             </Button>
           )}
         </View>
-        {events.isPending ? (
-          <Spinner />
+        {notRead(events) ? (
+          <NotRead query={events} />
         ) : list.length === 0 ? (
           <EmptyState
             emoji="🗓️"

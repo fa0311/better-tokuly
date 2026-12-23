@@ -147,9 +147,9 @@ function FriendFootprints({ userId }: { userId: string }) {
   const pending = profile.isPending || stats.isPending;
   const gone = personGone(profile.error) || personGone(stats.error);
   const withheld = !gone && footprintsWithheld(stats.error);
-  const failed = !gone && !withheld && (profile.isError || stats.isError);
+  const failed = !gone && !withheld && (profile.isLoadingError || stats.isLoadingError);
   const retry = () => {
-    for (const query of [profile, stats]) if (query.isError) void query.refetch();
+    for (const query of [profile, stats]) if (query.isLoadingError) void query.refetch();
   };
 
   if (pending) return <Spinner />;

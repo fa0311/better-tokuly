@@ -22,7 +22,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserName } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { sticker, useTheme } from "#/lib/theme";
 import { BurstLayer, EmojiRow, ROOM_EMOJI, sendBurst } from "./bursts";
@@ -60,8 +60,8 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
       <Stack.Screen options={{ title: space?.title ?? "" }} />
       {exit ? (
         <ExitNotice exit={exit} />
-      ) : query.isPending ? (
-        <Spinner />
+      ) : notRead(query) ? (
+        <NotRead query={query} />
       ) : !space ? (
         <EmptyState emoji="🔍" title={t("room.notFound")} body={t("room.notFoundBody")} />
       ) : space.state === spaces.SpaceState.LIVE ? (

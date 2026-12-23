@@ -7,6 +7,7 @@ jest.mock("#/platform/secure-storage", () => ({
   readJson: async (key: string, _schema: unknown, fallback: unknown) =>
     mockStored.has(key) ? JSON.parse(mockStored.get(key) ?? "") : fallback,
   writeJson: async (key: string, value: unknown) => void mockStored.set(key, JSON.stringify(value)),
+  readSecureNow: () => null,
 }));
 jest.mock("expo-router", () => ({ usePathname: () => "/chats" }));
 jest.mock("#/lib/realtime", () => ({

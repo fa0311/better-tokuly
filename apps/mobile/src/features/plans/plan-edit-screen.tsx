@@ -11,7 +11,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { asViewer, showPlanError } from "./actions";
 import { usePlan, usePlanZone } from "./data";
 import { PlanForm } from "./plan-form";
@@ -22,8 +22,9 @@ import { PlanForm } from "./plan-form";
  */
 export function PlanEditScreen({ planId }: { planId: string }) {
   const { t } = useTranslation("plans");
-  const { data: plan, isPending } = usePlan(planId);
-  if (isPending) return <Spinner />;
+  const query = usePlan(planId);
+  if (notRead(query)) return <NotRead query={query} />;
+  const plan = query.data;
   if (!plan) return <EmptyState emoji="🫥" title={t("plan.notFound")} />;
   return <EditForm plan={plan} />;
 }

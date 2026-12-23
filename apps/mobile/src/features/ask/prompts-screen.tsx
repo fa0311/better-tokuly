@@ -7,7 +7,7 @@ import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { promptClient } from "./data";
@@ -48,8 +48,8 @@ export function PromptsScreen() {
         </Button>
         <View className="gap-3">
           <Text className="px-1 text-lg font-black text-ink">{t("prompts.friends")}</Text>
-          {friends.isPending ? (
-            <Spinner />
+          {notRead(friends) ? (
+            <NotRead query={friends} compact />
           ) : friendPrompts.length === 0 ? (
             <Text className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
               {`🍃 ${t("prompts.friendsEmpty")}`}
@@ -65,8 +65,8 @@ export function PromptsScreen() {
         </View>
         <View className="gap-3">
           <Text className="px-1 text-lg font-black text-ink">{t("prompts.mine")}</Text>
-          {mine.isPending ? (
-            <Spinner />
+          {notRead(mine) ? (
+            <NotRead query={mine} compact />
           ) : myPrompts.length === 0 ? (
             <EmptyState
               emoji="💭"

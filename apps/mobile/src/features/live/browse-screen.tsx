@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { realtime } from "#/lib/realtime";
@@ -147,8 +147,8 @@ function LiveNow() {
         </View>
       )}
       ListEmptyComponent={
-        query.isPending ? (
-          <Spinner />
+        notRead(query) ? (
+          <NotRead query={query} />
         ) : (
           <EmptyState
             emoji="📡"
@@ -191,8 +191,8 @@ function Upcoming() {
         </View>
       )}
       ListEmptyComponent={
-        query.isPending ? (
-          <Spinner />
+        notRead(query) ? (
+          <NotRead query={query} />
         ) : (
           <EmptyState
             emoji="🗓️"

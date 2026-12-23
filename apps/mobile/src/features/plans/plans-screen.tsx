@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
-import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { CountdownList } from "./countdowns/countdown-list";
@@ -102,8 +102,8 @@ function PlanList() {
           { value: "past", label: t("plans:plan.filter.past") },
         ]}
       />
-      {list.paging.isPending ? (
-        <Spinner />
+      {notRead(list.paging) ? (
+        <NotRead query={list.paging} />
       ) : list.plans?.length ? (
         <View className="gap-3">
           {list.plans.map((plan) => (

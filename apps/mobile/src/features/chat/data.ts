@@ -25,6 +25,7 @@ import {
 } from "@tokuly/core/chat";
 import { journal } from "@tokuly/core/query";
 import { api } from "#/lib/api";
+import { notThere } from "#/lib/errors";
 import { useLive } from "./live";
 
 export const conversationClient = () => api().service(chat.ConversationService);
@@ -112,13 +113,17 @@ export function useConversationList(filter: ListFilter, { enabled = true } = {})
 /** One conversation for the screen that has it open: a list row draws at once, the answer refreshes it. */
 export function useConversation(id: string) {
   const queryClient = useQueryClient();
-  return useQuery({
+  const query = useQuery({
     queryKey: chatKeys.conversation(id),
     queryFn: ({ signal }) => fetchConversation(queryClient, id, signal),
     placeholderData: () => findInLists(queryClient, id),
     staleTime: 60_000,
     persister: journal,
   });
+  // The library lets go of the placeholder once the read failed: without a network the
+  // conversation still opens with what the list knows of it.
+  const known = query.isLoadingError && !notThere(query.error);
+  return known ? { ...query, data: findInLists(queryClient, id) } : query;
 }
 
 /**

@@ -40,7 +40,7 @@ import {
   UserRow,
 } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
@@ -71,9 +71,10 @@ export function ConversationInfoScreen({ conversationId }: { conversationId: str
   const me = useMe()?.user;
   const conversation = useConversation(conversationId);
   if (!me) return null;
-  if (conversation.isError && !conversation.data)
+  if (notRead(conversation) && !conversation.data)
+    return <NotRead query={conversation} namespace="chat" />;
+  if (!conversation.data)
     return <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />;
-  if (!conversation.data) return <Spinner />;
   return <Info conversation={conversation.data} me={me} />;
 }
 

@@ -7,7 +7,7 @@ import {
   QueryObserver,
 } from "@tanstack/react-query";
 import { journal } from "@tokuly/core/query";
-import { addNetworkStateListener } from "expo-network";
+import { addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import { AppState, type AppStateStatus } from "react-native";
 import { useSessionStore } from "#/features/session/store";
 import { resetApi } from "#/lib/api";
@@ -72,13 +72,109 @@ describe("the query cache follows the phone", () => {
     queryClient.clear();
   });
 
-  it("lets a journaled query wait for the network like any other", () => {
-    const options = createQueryClient().defaultQueryOptions({
-      queryKey: ["journaled"],
-      queryFn: () => 1,
-      persister: journal,
+  it("asks for the network it starts with, and keeps a change that came before the answer", async () => {
+    // The phone tells of changes only: one that starts without a network says nothing by itself.
+    const answer = jest.mocked(getNetworkStateAsync);
+    const start = async (change?: { isConnected: boolean }) => {
+      onlineManager.setOnline(true);
+      answer.mockResolvedValueOnce({ isConnected: false });
+      const off = onlineManager.subscribe(() => {});
+      if (change) networkListener()(change);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const online = onlineManager.isOnline();
+      off();
+      return online;
+    };
+    expect(await start()).toBe(false);
+    expect(await start({ isConnected: true })).toBe(true);
+    onlineManager.setOnline(true);
+  });
+
+  it("fails a read at once without a network, and reads it again when it is back", async () => {
+    const queryClient = createQueryClient();
+    queryClient.mount();
+    let network = false;
+    let reads = 0;
+    // One in the realtime journal, one plain: the same for both.
+    const observers = [undefined, journal].map(
+      (persister, index) =>
+        new QueryObserver(queryClient, {
+          queryKey: ["never-read", index],
+          queryFn: async () => {
+            reads += 1;
+            if (!network) throw new TypeError("Network request failed");
+            return "rows";
+          },
+          persister,
+        }),
+    );
+    onlineManager.setOnline(false);
+    const offs = observers.map((observer) => observer.subscribe(() => {}));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Not asked twice: nothing changes until the network does.
+    expect(reads).toBe(2);
+    for (const observer of observers)
+      expect(observer.getCurrentResult()).toMatchObject({
+        isLoadingError: true,
+        fetchStatus: "idle",
+      });
+
+    network = true;
+    onlineManager.setOnline(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (const observer of observers) expect(observer.getCurrentResult().data).toBe("rows");
+    for (const off of offs) off();
+    queryClient.unmount();
+    queryClient.clear();
+  });
+
+  it("gives up a read that is never answered", async () => {
+    jest.useFakeTimers();
+    try {
+      const queryClient = createQueryClient();
+      let reads = 0;
+      const observer = new QueryObserver(queryClient, {
+        queryKey: ["dead-connection"],
+        queryFn: () => {
+          reads += 1;
+          return new Promise(() => {});
+        },
+      });
+      const off = observer.subscribe(() => {});
+      await jest.advanceTimersByTimeAsync(29_000);
+      expect(observer.getCurrentResult().isPending).toBe(true);
+      await jest.advanceTimersByTimeAsync(2_000);
+      expect(observer.getCurrentResult().isLoadingError).toBe(true);
+      expect(reads).toBe(1);
+      off();
+      queryClient.clear();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("says nothing of failed re-reads while the phone is offline: the screen does", async () => {
+    const queryClient = createQueryClient();
+    queryClient.mount();
+    let fails = false;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: ["kept-rows"],
+      queryFn: async () => {
+        if (fails) throw new TypeError("Network request failed");
+        return "rows";
+      },
     });
-    expect(options.networkMode).toBe("online");
+    const off = observer.subscribe(() => {});
+    await observer.refetch();
+    fails = true;
+    onlineManager.setOnline(false);
+    await observer.refetch();
+    expect(observer.getCurrentResult()).toMatchObject({ data: "rows", isLoadingError: false });
+    expect(said).not.toHaveBeenCalled();
+    onlineManager.setOnline(true);
+    off();
+    queryClient.unmount();
+    queryClient.clear();
   });
 
   it("says once, quietly, that a re-read over what is on screen failed; a first read is the screen's to say", async () => {

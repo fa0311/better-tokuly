@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Page, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Section } from "#/components/page";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { RemoteAccountView } from "./remote-account";
@@ -20,9 +20,9 @@ export function RemoteProfileScreen() {
       normalizeAddress(decodeURIComponent(address)),
     ),
   );
-  if (lookup.isPending) return <Spinner />;
   const account = lookup.data?.account;
   const off = errorReason(lookup.error) === "FEDERATION_OFF";
+  if (!off && notRead(lookup)) return <NotRead query={lookup} namespace="federation" />;
   return (
     <Page testID="remote-profile-screen">
       {account ? (

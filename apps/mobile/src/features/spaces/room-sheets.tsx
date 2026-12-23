@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -262,8 +262,8 @@ export function InvitesSheet({
       <Sheet visible={visible && !picking} onClose={onClose} testID="space-invites-sheet">
         <View className="gap-3 px-3 pt-1 pb-2">
           <Text className="text-xl font-black text-ink">{t("invites.title")}</Text>
-          {invites.isPending ? (
-            <Spinner />
+          {notRead(invites) ? (
+            <NotRead query={invites} compact />
           ) : invited.length === 0 ? (
             <Text className="py-6 text-center text-sm font-bold text-ink-faint">
               {t("invites.empty")}

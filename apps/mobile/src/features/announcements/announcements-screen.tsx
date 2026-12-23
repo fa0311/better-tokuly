@@ -24,7 +24,7 @@ export function AnnouncementsScreen({ category }: { category?: admin.Announcemen
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <FlashList
         testID="announcements"
-        data={list.isSuccess ? announcements : []}
+        data={announcements}
         keyExtractor={(announcement) => announcement.id}
         renderItem={({ item }) => (
           <View className="pb-4">

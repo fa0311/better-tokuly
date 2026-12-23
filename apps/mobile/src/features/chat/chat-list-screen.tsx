@@ -9,7 +9,7 @@ import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { PostsPill } from "#/features/media/posts-pill";
@@ -125,7 +125,7 @@ function ConversationList({ filter }: { filter: ListFilter }) {
     };
   };
 
-  if (list.isPending) return <Spinner />;
+  if (notRead(list)) return <NotRead query={list} />;
   return (
     <>
       <ActionSheet

@@ -58,7 +58,6 @@ export default {
     collectionNamePlaceholder: "Say, “Cafés to try”",
     saveName: "Rename",
     cancel: "Cancel",
-    retry: "Try again",
     empty: "Nothing saved yet",
     emptyBody: "Tap 🔖 on a note or a video and it lands here!",
     emptyCollection: "This collection is empty",

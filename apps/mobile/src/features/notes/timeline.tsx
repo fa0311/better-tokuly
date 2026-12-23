@@ -141,7 +141,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
     latestLook.current = look;
   });
   // The first page is there: look now if a hint came while it was on its way.
-  const loaded = timeline.isSuccess;
+  const loaded = timeline.data !== undefined;
   useEffect(() => {
     if (!loaded || !lookAgain.current) return;
     lookAgain.current = false;

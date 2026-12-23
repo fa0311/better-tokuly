@@ -8,9 +8,8 @@ import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
-import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { useFollowedLists, useLists, useListsContainingMe } from "./data";
@@ -85,8 +84,7 @@ function MyLists({ onCreate }: { onCreate(): void }) {
   const { t } = useTranslation("notelists");
   const { colors } = useTheme();
   const lists = useLists();
-  if (lists.isPending) return <Spinner />;
-  if (lists.isLoadingError) return <EmptyState emoji="😵" title={errorMessage(lists.error, NS)} />;
+  if (!lists.data) return <NotRead query={lists} {...NS} />;
   if (lists.data.length === 0)
     return (
       <EmptyState
@@ -121,8 +119,7 @@ function PagedLists({
   query: ReturnType<typeof useFollowedLists> | ReturnType<typeof useListsContainingMe>;
   empty: ReactNode;
 }) {
-  if (query.isPending) return <Spinner />;
-  if (query.isLoadingError) return <EmptyState emoji="😵" title={errorMessage(query.error, NS)} />;
+  if (!query.data) return <NotRead query={query} {...NS} />;
   const lists = query.data.pages.flatMap((page) => page.lists);
   if (lists.length === 0) return empty;
   return (

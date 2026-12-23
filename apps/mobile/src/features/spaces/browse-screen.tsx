@@ -8,7 +8,7 @@ import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { CountBadge, EmptyState, Spinner } from "#/components/page";
+import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -95,7 +95,7 @@ function Discover() {
   );
   const mineShown = new Set(myPlanned.map((space) => space.id));
   const audioOff = config.data?.audioEnabled === false;
-  const loading = friends.isPending || trending.isPending;
+  const unread = [friends, trending].find(notRead);
   return (
     <>
       <ScrollView
@@ -143,8 +143,8 @@ function Discover() {
           ))}
         </Shelf>
         <LoadMore button query={trending} />
-        {loading ? (
-          <Spinner />
+        {unread ? (
+          <NotRead query={unread} />
         ) : friendRooms.length + publicRooms.length === 0 ? (
           <EmptyState emoji="🎙️" title={t("discover.empty")} body={t("discover.emptyBody")} />
         ) : null}
@@ -261,8 +261,8 @@ function Hangouts() {
       {hangouts.map((hangout) => (
         <HangoutCard key={hangout.id} hangout={hangout} />
       ))}
-      {board.isPending ? (
-        <Spinner />
+      {notRead(board) ? (
+        <NotRead query={board} />
       ) : hangouts.length + invitations.length === 0 ? (
         <EmptyState emoji="🛋️" title={t("hangouts.empty")} body={t("hangouts.emptyBody")} />
       ) : null}

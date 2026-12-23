@@ -9,6 +9,7 @@ import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { notThere } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { alertError } from "../data";
 import { Thumbnail } from "../video-card";
@@ -85,7 +86,7 @@ export function PartyScreen({ code }: { code: string }) {
         <Spinner />
       </View>
     );
-  if (preview.isError || !preview.data?.party)
+  if (notThere(preview.error) || !preview.data?.party)
     return (
       <View className="flex-1 justify-center bg-bg" testID="party-gone">
         {title}

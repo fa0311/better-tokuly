@@ -14,7 +14,7 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
@@ -58,7 +58,7 @@ export function FlamesScreen() {
       .catch(() => {});
   }, [unseen, listed, queryClient]);
 
-  if (flames.isPending) return <Spinner />;
+  if (notRead(flames)) return <NotRead query={flames} />;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView testID="ask-flames" contentContainerClassName="gap-4 px-4 pt-4 pb-12">

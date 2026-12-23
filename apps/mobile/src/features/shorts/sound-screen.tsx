@@ -1,7 +1,7 @@
 import { type FeedContext, soundTitle } from "@tokuly/core/shorts";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useShortList, useSound } from "./data";
 import { ShortGrid, watch } from "./grid";
 
@@ -12,7 +12,8 @@ export function SoundScreen({ soundId }: { soundId: string }) {
   const sound = useSound(soundId);
   const list = useShortList(context);
   const items = list.data?.pages.flatMap((page) => page.entries.map((entry) => entry.short)) ?? [];
-  if (sound.isPending || list.isPending) return <Spinner />;
+  const waiting = [sound, list].find(notRead);
+  if (waiting) return <NotRead query={waiting} />;
   return (
     <View className="flex-1 bg-bg" testID="sound-screen">
       <ShortGrid

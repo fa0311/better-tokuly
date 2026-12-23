@@ -39,7 +39,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import {
   saveDraft as keepUnsent,
@@ -85,7 +85,9 @@ const COUNT_FROM = NOTE_MAX_CHARS - 200;
 
 /**
  * Writing a note: a new one, a reply or a quote, or going on with a draft.
- * The rules come first if the account has not agreed to them yet.
+ * The rules come first if the account has not agreed to them yet. Where they cannot be read (no
+ * network, and never told before) the words can be written all the same: the server refuses a note
+ * before the agreement, and the rules then come up over what was written.
  */
 export function ComposeScreen(params: ComposeParams) {
   const { t } = useTranslation("notes");
@@ -102,21 +104,9 @@ export function ComposeScreen(params: ComposeParams) {
     (replyToId && replyTo.isPending) ||
     (quoteId && quote.isPending);
   if (loading) return <Spinner />;
-  // Nothing is said to be gone, and no rules skipped, because a read failed: it is tried again.
-  const failed = [rules, draft, replyTo, quote].find(
-    (read) =>
-      read.isLoadingError &&
-      !(read.error instanceof ConnectError && read.error.code === Code.NotFound),
-  );
-  if (failed || !rules.data)
-    return (
-      <LoadFailed
-        testID="note-composer-failed"
-        namespace="notes"
-        error={(failed ?? rules).error}
-        retry={() => void (failed ?? rules).refetch()}
-      />
-    );
+  // Nothing is said to be gone because a read failed: it is tried again.
+  const failed = [draft, replyTo, quote].find((read) => read.isLoadingError && notRead(read));
+  if (failed) return <NotRead testID="note-composer-failed" namespace="notes" query={failed} />;
   // The note to answer or quote, or the draft, is gone or hidden: nothing to write against.
   // (A draft whose note went away still opens: the server says so when it is posted.)
   if (
@@ -252,7 +242,7 @@ function Composer({
   channelId: forChannel,
 }: {
   /** Until they are agreed to they stand in place of the composer, which keeps what it has. */
-  rules: notes.GetNoteRulesResponse;
+  rules: notes.GetNoteRulesResponse | undefined;
   replyTo?: notes.Note;
   quote?: notes.Note;
   draft?: notes.Draft;
@@ -511,7 +501,7 @@ function Composer({
     edit(before + spaced + text.slice(at));
     setCaret(at + spaced.length);
   };
-  const mustAgree = !rules.agreed;
+  const mustAgree = rules !== undefined && !rules.agreed;
   const title = mustAgree
     ? t("rules.title")
     : replyTo

@@ -177,7 +177,8 @@ before the network answers, and at all without one:
   first request once the server answers;
 - per account, the queries `@tokuly/core/query` names (`isKept`: the chat list and the last
   message windows, the friends and where each was last seen on the map, the home timeline, the
-  notification inbox, the own profile),
+  notification inbox, the own profile, the rules of notes and the usual audience the composer
+  opens with),
   shortened and bounded in size and age, restored into the account's query cache before its
   screens draw and read again as soon as they are shown;
 - per account, the chat messages still on their way that are text, a stamp or a place (a file
