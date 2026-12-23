@@ -118,12 +118,7 @@ impl ConversationService for Chat {
             let filter = request.filter.as_known().unwrap_or(ConversationFilter::CONVERSATION_FILTER_INBOX);
             let page = page_of(request.page.as_option(), 30, 100);
             let (conversations, page) = self.list_conversations(user_id, filter, &page).await?;
-            ok(ListConversationsResponse {
-                conversations,
-                page: page.into(),
-                unread: self.unread_counts(user_id).await?.into(),
-                ..Default::default()
-            })
+            ok(ListConversationsResponse { conversations, page: page.into(), ..Default::default() })
         })
         .await
     }
@@ -285,13 +280,32 @@ impl ConversationService for Chat {
         request: ServiceRequest<'_, MarkReadRequest>,
     ) -> ServiceResult<MarkReadResponse> {
         handle(async {
-            ok(Chat::mark_read(
+            let state = Chat::mark_read(
                 self,
                 ctx.user_id()?,
                 parse_id(request.conversation_id)?,
                 parse_opt_id(request.message_id)?,
             )
-            .await?)
+            .await?;
+            ok(MarkReadResponse { state: state.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn set_marked_unread(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, SetMarkedUnreadRequest>,
+    ) -> ServiceResult<SetMarkedUnreadResponse> {
+        handle(async {
+            let state = Chat::set_marked_unread(
+                self,
+                ctx.user_id()?,
+                parse_id(request.conversation_id)?,
+                request.marked_unread,
+            )
+            .await?;
+            ok(SetMarkedUnreadResponse { state: state.into(), ..Default::default() })
         })
         .await
     }
@@ -301,12 +315,6 @@ impl ConversationService for Chat {
         ctx: RequestContext,
         _request: ServiceRequest<'_, GetUnreadCountsRequest>,
     ) -> ServiceResult<GetUnreadCountsResponse> {
-        handle(async {
-            ok(GetUnreadCountsResponse {
-                unread: self.unread_counts(ctx.user_id()?).await?.into(),
-                ..Default::default()
-            })
-        })
-        .await
+        handle(async { ok(self.unread_counts(ctx.user_id()?).await?) }).await
     }
 }

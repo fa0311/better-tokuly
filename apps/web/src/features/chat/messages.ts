@@ -3,15 +3,16 @@ import type { chat } from "@tokuly/api";
 import {
   MessagePager,
   type Position,
+  markRead as sharedMarkRead,
+  setMarkedUnread as sharedSetMarkedUnread,
   toggleReaction as sharedToggleReaction,
   storeAnswer,
   storeCreated as storeCreatedIn,
-  storeOwnRead,
 } from "@tokuly/core/chat";
 import { journal } from "@tokuly/core/query";
 import { loadNow } from "#/lib/load-module";
 import { chatKeys, conversationClient, messageClient } from "./api";
-import { applyUnread, readConversation, unreadTotals, unreadVersion } from "./conversations";
+import { readConversation } from "./conversations";
 import { useLive } from "./live";
 import type { Payload } from "./secret/payload";
 
@@ -20,7 +21,7 @@ import type { Payload } from "./secret/payload";
  * change them. The cache edits are `@tokuly/core/chat`, re-exported here for
  * the folder.
  */
-export { readTimeline, storeOwnRead, storeReaction, storeUpdated } from "@tokuly/core/chat";
+export { readTimeline, storeReaction, storeUpdated } from "@tokuly/core/chat";
 
 /** Messages fetched per request. */
 const PAGE = 40;
@@ -84,21 +85,13 @@ export function storeCreated(queryClient: QueryClient, message: chat.Message): b
   return stored.known;
 }
 
-/**
- * Marks the conversation read: everything, or up to `messageId`. The unread
- * badge follows from the answer.
- */
-export async function markRead(
-  queryClient: QueryClient,
-  conversationId: string,
-  messageId = "",
-): Promise<void> {
-  const askedAt = unreadVersion();
-  const response = await conversationClient().markRead({ conversationId, messageId });
-  storeOwnRead(queryClient, conversationId, response.readSeq, response.unreadCount);
-  unreadTotals.markedRead(queryClient, conversationId, response.readSeq);
-  applyUnread(queryClient, response.unread, askedAt);
-}
+/** Marks the conversation read: everything, or up to `messageId`. */
+export const markRead = (queryClient: QueryClient, conversationId: string, messageId?: string) =>
+  sharedMarkRead(queryClient, conversationClient, conversationId, messageId);
+
+/** Puts the viewer's own unread mark on the conversation. */
+export const markUnread = (queryClient: QueryClient, conversationId: string) =>
+  sharedSetMarkedUnread(queryClient, conversationClient, conversationId, true);
 
 /** Adds or removes the viewer's reaction, showing it at once and settling on the server's answer. */
 export const toggleReaction = (queryClient: QueryClient, message: chat.Message, emoji: string) =>

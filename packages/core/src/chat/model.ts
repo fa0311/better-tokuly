@@ -44,6 +44,11 @@ export function isMuted(viewer: chat.ViewerState | undefined, nowMs = Date.now()
   return !viewer.mutedUntil || toMillis(viewer.mutedUntil) > nowMs;
 }
 
+/** Whether any list shows it: a direct conversation only once somebody wrote in it. */
+export function isListed(conversation: Pick<chat.Conversation, "kind" | "lastSeq">): boolean {
+  return isGroup(conversation) || isSecret(conversation) || conversation.lastSeq > 0n;
+}
+
 /**
  * The list a conversation shows up in for its viewer, as the server lists
  * them. `null`: in none (hidden, declined, or a direct conversation nobody
@@ -52,7 +57,7 @@ export function isMuted(viewer: chat.ViewerState | undefined, nowMs = Date.now()
 export function listOf(conversation: chat.Conversation): ListFilter | null {
   const viewer = conversation.viewer;
   if (!viewer || viewer.hidden) return null;
-  if (!isGroup(conversation) && conversation.lastSeq <= 0n) return null;
+  if (!isListed(conversation)) return null;
   switch (viewer.requestState) {
     case chat.RequestState.PENDING:
       return "requests";
@@ -90,7 +95,12 @@ export function manages(role: chat.MemberRole | undefined): boolean {
 
 /** Whether a message adds to other members' unread counts (as the server counts). */
 export function countsAsUnread(message: chat.Message): boolean {
-  return Boolean(message.sender) && message.kind !== chat.MessageKind.SYSTEM && !message.deleted;
+  return (
+    Boolean(message.sender) &&
+    message.kind !== chat.MessageKind.SYSTEM &&
+    !message.deleted &&
+    !message.encrypted?.control
+  );
 }
 
 /** Whether a message mentions `userId`, by handle or through `@all`. */

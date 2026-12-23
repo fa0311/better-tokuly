@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
-import { conversationClient, markRead, respondToRequest, unreadTotals } from "./data";
+import { conversationClient, markRead, markUnread, respondToRequest } from "./data";
 
 /** How long a mute lasts; `null` = until the person unmutes. */
 export type MuteFor = number | null;
@@ -13,7 +13,7 @@ export type MuteFor = number | null;
 /**
  * What a member can do with a conversation as a whole, as the web's
  * `useConversationActions`: their preferences (pin, mute, archive), marking
- * read, hiding, leaving, answering a message request. Each write is the account's that tapped
+ * read or unread, hiding, leaving, answering a message request. Each write is the account's that tapped
  * (`asAccount`): what comes back after another account took over is neither
  * stored nor said. A failure is a toast; the promise resolves to whether it worked.
  */
@@ -51,9 +51,6 @@ export function useConversationActions() {
           archived: change.archived,
         }),
       );
-      // Muting and archiving move messages in and out of the totals.
-      if (change.muted !== undefined || change.archived !== undefined)
-        unreadTotals.refresh(queryClient);
     }, done);
 
   return {
@@ -71,6 +68,8 @@ export function useConversationActions() {
       update(conversation, { archived }, archived ? t("toast.archived") : t("toast.unarchived")),
     markRead: (conversation: chat.Conversation) =>
       attempt(() => markRead(queryClient, conversation.id)),
+    markUnread: (conversation: chat.Conversation) =>
+      attempt(() => markUnread(queryClient, conversation.id)),
     hide: (conversation: chat.Conversation, clearHistory: boolean) =>
       attempt(
         async () => {
@@ -79,7 +78,6 @@ export function useConversationActions() {
             clearHistory,
           });
           dropConversation(queryClient, conversation.id);
-          unreadTotals.refresh(queryClient);
         },
         clearHistory ? t("toast.cleared") : t("toast.hidden"),
       ),
@@ -87,7 +85,6 @@ export function useConversationActions() {
       attempt(async () => {
         await conversationClient().leaveConversation({ conversationId: conversation.id });
         dropConversation(queryClient, conversation.id);
-        unreadTotals.refresh(queryClient);
       }, t("toast.left")),
     /** Answers a message request. Declining is silent for the sender and drops the conversation. */
     respond: (conversation: chat.Conversation, accept: boolean) =>

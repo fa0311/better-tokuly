@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type chat, toMillis } from "@tokuly/api";
-import { isGroup, isMuted, isSecret, peerOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isSecret, isUnread, peerOf } from "@tokuly/core/chat";
 import {
   ArrowUpToLine,
   AtSign,
@@ -30,7 +30,7 @@ import type { ListFilter } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
-import { useConversationList, useUnread } from "./conversations";
+import { useConversationList, useUnread, useUnreadOf } from "./conversations";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { NewChatDialog } from "./new-chat-dialog";
@@ -191,12 +191,12 @@ function ConversationRow({
 }) {
   const { t } = useTranslation("chat");
   const actions = useConversationActions();
-  const menu = useConversationMenu(conversation, onDialog);
+  const menu = useConversationMenu(conversation, onDialog, { inList: true });
   const typing = useTyping(conversation.id, myId);
   const link = useNamedLink(conversation.lastMessage?.text, conversation);
   const viewer = conversation.viewer;
   const group = isGroup(conversation);
-  const unread = viewer?.unreadCount ?? 0;
+  const unread = useUnreadOf(conversation);
   const muted = isMuted(viewer);
   const title = titleOf(conversation, myId);
   const preview = conversation.activeCallId
@@ -260,14 +260,14 @@ function ConversationRow({
                     ? "font-bold text-success"
                     : typing.length > 0
                       ? "font-bold text-brand"
-                      : unread > 0
+                      : isUnread(unread)
                         ? "font-bold text-ink"
                         : "text-ink-soft",
                 )}
               >
                 {preview || " "}
               </span>
-              {(viewer?.unreadMentionCount ?? 0) > 0 && (
+              {unread.mentions > 0 && (
                 <span
                   className="grid size-5 shrink-0 place-items-center rounded-full bg-brand text-on-brand"
                   role="img"
@@ -277,9 +277,19 @@ function ConversationRow({
                 </span>
               )}
               <CountBadge
-                count={unread}
+                count={unread.count}
                 className={cn("shrink-0 border-0", muted && "bg-ink-faint")}
               />
+              {/* Marked by the viewer with nothing new in it: a dot, in the place of the count. */}
+              {unread.marked && unread.count === 0 && (
+                <span
+                  className="grid size-5 shrink-0 place-items-center"
+                  role="img"
+                  aria-label={t("list.markedUnread")}
+                >
+                  <span className={cn("size-2.5 rounded-full bg-pink", muted && "bg-ink-faint")} />
+                </span>
+              )}
             </span>
           </span>
         </Link>

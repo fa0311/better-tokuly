@@ -18,6 +18,7 @@ export default {
     muted: "Muted",
     pinned: "Kept at the top",
     mentioned: "You were mentioned",
+    markedUnread: "Unread",
     empty: {
       inbox: { title: "No chats yet", body: "Send a friend your first message!" },
       requests: {
@@ -87,6 +88,7 @@ export default {
     conversation: "Chat options",
     more: "Options for {{name}}",
     markRead: "Mark as read",
+    markUnread: "Mark as unread",
     pin: "Keep at the top",
     unpin: "Stop keeping at the top",
     mute: "Mute",

@@ -129,7 +129,7 @@ async fn a_message_request_waits_until_it_is_accepted() {
     let requests = ctx.list(&hanako, ConversationFilter::CONVERSATION_FILTER_REQUESTS).await;
     assert_eq!(ids(&requests.conversations), vec![conversation.id.clone()]);
     assert_eq!(requests.conversations[0].viewer.unread_count, 2);
-    let unread = requests.unread.as_option().unwrap();
+    let unread = ctx.unread(&hanako).await;
     assert_eq!((unread.badge, unread.pending_requests), (0, 1));
 
     // Looking at a request tells its sender nothing.
@@ -456,7 +456,7 @@ async fn the_list_shows_pinned_conversations_first_then_the_latest() {
     assert_eq!(newest.last_message.text, "third より");
     assert_eq!(newest.last_message.sender.id, conversations[2].1.id.to_string(), "the preview says who wrote it");
     assert_eq!(newest.viewer.unread_count, 1);
-    let unread = inbox.unread.as_option().unwrap();
+    let unread = ctx.unread(&me).await;
     assert_eq!((unread.badge, unread.unread_conversations), (3, 3));
 
     // My own reply shows as the preview ("あなた: …" on the client) and clears what was unread.
@@ -465,7 +465,7 @@ async fn the_list_shows_pinned_conversations_first_then_the_latest() {
     assert_eq!(inbox.conversations[0].id, conversations[0].0);
     assert_eq!(inbox.conversations[0].last_message.sender.id, me.id.to_string());
     assert_eq!(inbox.conversations[0].viewer.unread_count, 0);
-    assert_eq!(inbox.unread.badge, 2);
+    assert_eq!(ctx.unread(&me).await.badge, 2);
 
     // Pinned conversations lead, whatever happens later.
     let pin = UpdatePreferencesRequest {
@@ -1095,19 +1095,26 @@ async fn reading_moves_the_cursor_forward_and_clears_what_was_unread() {
         ..Default::default()
     };
     let read: MarkReadResponse = ctx.call("Conversation", "MarkRead", &taro, &up_to(&second)).await.unwrap();
-    assert_eq!((read.read_seq, read.unread_count, read.unread.badge), (second.seq, 1, 1));
-    for events in [ctx.events(&mut hanako_events).await, ctx.events(&mut taro_events).await] {
-        assert!(
-            matches!(events.as_slice(), [Push::ReadReceipt(receipt)] if receipt.user_id == taro.id.to_string() && receipt.read_seq == second.seq),
-            "the sender and the reader's other devices learn about it"
-        );
-    }
+    assert_eq!((read.state.read_seq, read.state.unread_count), (second.seq, 1));
+    assert_eq!(ctx.unread(&taro).await.badge, 1);
+    let events = ctx.events(&mut hanako_events).await;
+    assert!(
+        matches!(events.as_slice(), [Push::ReadReceipt(receipt)] if receipt.user_id == taro.id.to_string() && receipt.read_seq == second.seq),
+        "the sender learns how far it was read, and nothing else: {events:?}"
+    );
+    let events = ctx.events(&mut taro_events).await;
+    assert!(
+        matches!(events.as_slice(), [Push::ReadState(changed)] if changed.state == read.state),
+        "the reader's other devices get the state the answer had: {events:?}"
+    );
 
     // The cursor never moves back.
     let back: MarkReadResponse = ctx.call("Conversation", "MarkRead", &taro, &up_to(&first)).await.unwrap();
-    assert_eq!((back.read_seq, back.unread_count), (second.seq, 1));
+    assert_eq!(back.state, read.state, "nothing changed, the version included");
     let all = ctx.mark_read(&taro, &conversation.id).await;
-    assert_eq!((all.read_seq, all.unread_count, all.unread.badge), (third.seq, 0, 0));
+    assert_eq!((all.state.read_seq, all.state.unread_count), (third.seq, 0));
+    assert!(all.state.version > read.state.version);
+    assert_eq!(ctx.unread(&taro).await.badge, 0);
 
     // What the others see: cursors on the chat screen, readers of one message.
     let screen = ctx.conversation(&hanako, &conversation.id).await;
@@ -1133,6 +1140,151 @@ async fn reading_moves_the_cursor_forward_and_clears_what_was_unread() {
     let elsewhere = ctx.direct(&other, &friend).await;
     let foreign = ctx.text(&other, &elsewhere.id, "別の話").await;
     assert_eq!(ctx.reason("Conversation", "MarkRead", &taro, &up_to(&foreign)).await, "MESSAGE_NOT_FOUND");
+}
+
+#[tokio::test]
+async fn a_conversation_marked_as_unread_counts_once_until_it_is_read() {
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let conversation = ctx.direct(&taro, &hanako).await;
+    let message = ctx.text(&hanako, &conversation.id, "あとで返事ちょうだい").await;
+    let read = ctx.mark_read(&taro, &conversation.id).await;
+
+    let mut hanako_events = ctx.listen(&hanako).await;
+    let mut taro_events = ctx.listen(&taro).await;
+    let marked = ctx.set_marked_unread(&taro, &conversation.id, true).await;
+    assert!(marked.marked_unread && marked.version > read.state.version);
+    assert_eq!((marked.unread_count, marked.read_seq), (0, message.seq), "the read cursor stays");
+    let unread = ctx.unread(&taro).await;
+    assert_eq!((unread.badge, unread.unread_conversations), (1, 1));
+    let row = ctx.list(&taro, ConversationFilter::CONVERSATION_FILTER_INBOX).await.conversations.remove(0);
+    assert_eq!((row.viewer.marked_unread, row.viewer.version), (true, marked.version));
+
+    // The reader's other devices follow; the other person gets nothing, and what they knew stands.
+    let events = ctx.events(&mut taro_events).await;
+    assert!(matches!(events.as_slice(), [Push::ReadState(changed)] if *changed.state == marked), "{events:?}");
+    assert!(ctx.events(&mut hanako_events).await.is_empty());
+    assert_eq!(ctx.message(&hanako, &message.id).await.read_count, 1, "a receipt is not taken back");
+    let screen = ctx.conversation(&hanako, &conversation.id).await;
+    let cursor = screen.read_cursors.iter().find(|cursor| cursor.user_id == taro.id.to_string()).unwrap();
+    assert_eq!(cursor.read_seq, message.seq);
+    assert!(!screen.conversation.viewer.marked_unread);
+
+    // Marked twice is marked once, and new messages count instead of the mark, not on top of it.
+    assert_eq!(ctx.set_marked_unread(&taro, &conversation.id, true).await, marked);
+    ctx.text(&hanako, &conversation.id, "ねえ").await;
+    let second = ctx.text(&hanako, &conversation.id, "まだ？").await;
+    assert_eq!(ctx.unread(&taro).await.badge, 2);
+
+    // Reading takes it back, also where the cursor stands already; taking back the mark alone reads nothing.
+    let back = ctx.set_marked_unread(&taro, &conversation.id, false).await;
+    assert_eq!((back.marked_unread, back.unread_count, back.read_seq), (false, 2, message.seq));
+    ctx.mark_read(&taro, &conversation.id).await;
+    ctx.set_marked_unread(&taro, &conversation.id, true).await;
+    let mut hanako_events = ctx.listen(&hanako).await;
+    let again = ctx.mark_read(&taro, &conversation.id).await;
+    assert_eq!((again.state.marked_unread, again.state.read_seq), (false, second.seq));
+    assert!(ctx.events(&mut hanako_events).await.is_empty(), "nothing new was read");
+    assert_eq!(ctx.unread(&taro).await.badge, 0);
+
+    // So does answering, and hiding the conversation.
+    ctx.set_marked_unread(&taro, &conversation.id, true).await;
+    ctx.text(&taro, &conversation.id, "いま返す！").await;
+    assert_eq!(ctx.unread(&taro).await.badge, 0);
+    ctx.set_marked_unread(&taro, &conversation.id, true).await;
+    let hide = HideConversationRequest { conversation_id: conversation.id.clone(), ..Default::default() };
+    let _: HideConversationResponse = ctx.call("Conversation", "HideConversation", &taro, &hide).await.unwrap();
+    assert_eq!(ctx.unread(&taro).await.badge, 0);
+    assert!(!ctx.conversation(&taro, &conversation.id).await.conversation.viewer.marked_unread);
+}
+
+#[tokio::test]
+async fn an_unread_mark_counts_where_the_conversation_is_and_only_for_members() {
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let conversation = ctx.direct(&taro, &hanako).await;
+    ctx.text(&taro, &conversation.id, "メモ").await;
+    ctx.set_marked_unread(&taro, &conversation.id, true).await;
+    let set = |muted: Option<bool>, archived: Option<bool>| UpdatePreferencesRequest {
+        conversation_id: conversation.id.clone(),
+        muted,
+        archived,
+        ..Default::default()
+    };
+    let _: UpdatePreferencesResponse =
+        ctx.call("Conversation", "UpdatePreferences", &taro, &set(Some(true), None)).await.unwrap();
+    let unread = ctx.unread(&taro).await;
+    assert_eq!((unread.badge, unread.unread_conversations), (0, 1), "muted: out of the badge, as its messages are");
+    let _: UpdatePreferencesResponse =
+        ctx.call("Conversation", "UpdatePreferences", &taro, &set(None, Some(true))).await.unwrap();
+    let unread = ctx.unread(&taro).await;
+    assert_eq!((unread.unread_conversations, unread.archived_unread), (0, 1));
+
+    let mark =
+        |id: &str| SetMarkedUnreadRequest { conversation_id: id.to_owned(), marked_unread: true, ..Default::default() };
+    let outsider = ctx.app.user("outsider").await;
+    assert_eq!(
+        ctx.reason("Conversation", "SetMarkedUnread", &outsider, &mark(&conversation.id)).await,
+        "CONVERSATION_NOT_FOUND"
+    );
+    ctx.anonymous_reason("Conversation", "SetMarkedUnread", &mark(&conversation.id)).await;
+
+    // A message request is waiting anyway; it has no mark.
+    ctx.open_to_everyone(&taro).await;
+    let request = ctx.direct(&outsider, &taro).await;
+    assert_eq!(ctx.unread(&taro).await.pending_requests, 0, "nobody wrote yet: no list shows it");
+    ctx.text(&outsider, &request.id, "はじめまして").await;
+    assert_eq!(ctx.unread(&taro).await.pending_requests, 1);
+    assert_eq!(ctx.reason("Conversation", "SetMarkedUnread", &taro, &mark(&request.id)).await, "REQUEST_PENDING");
+}
+
+/// Two devices of one account and a sender at once: whatever the order was, every state that was answered
+/// is one the versions put in order, and the newest one is what is stored.
+#[tokio::test]
+async fn marking_and_reading_from_two_devices_at_once_agree_on_the_last_state() {
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let conversation = ctx.direct(&taro, &hanako).await;
+    let id = conversation.id.as_str();
+    ctx.text(&hanako, id, "はじめ").await;
+    for round in 0..8 {
+        let mut devices = ctx.listen(&taro).await;
+        let (marked, read, sent) = tokio::join!(
+            ctx.set_marked_unread(&taro, id, true),
+            ctx.mark_read(&taro, id),
+            ctx.text(&hanako, id, "同時に"),
+        );
+        let read = read.state.as_option().unwrap().clone();
+        let states = ctx.unread_states(&taro).await;
+        let row = ctx.conversation(&taro, id).await.conversation;
+        let newest = if marked.version > read.version { &marked } else { &read };
+        assert_ne!(marked.version, read.version, "round {round}");
+        assert_eq!(row.viewer.marked_unread, newest.marked_unread, "round {round}: the later one stands");
+
+        // The count is what the cursor leaves, whichever came first: a message is never lost or counted twice.
+        let left = i32::from(row.viewer.read_seq < sent.seq);
+        assert_eq!(row.viewer.unread_count, left, "round {round}");
+        assert_eq!(states.len(), usize::from(left > 0 || row.viewer.marked_unread), "round {round}");
+        for state in [&marked, &read] {
+            if state.last_seq >= sent.seq {
+                assert_eq!(state.unread_count, i32::from(state.read_seq < sent.seq), "round {round}: {state:?}");
+            }
+        }
+
+        // The other devices, keeping the highest version they are told, end where the server is.
+        let told = ctx
+            .events(&mut devices)
+            .await
+            .into_iter()
+            .filter_map(|event| match event {
+                Push::ReadState(changed) => changed.state.as_option().cloned(),
+                _ => None,
+            })
+            .max_by_key(|state| state.version)
+            .expect("a state was pushed");
+        assert_eq!(told.marked_unread, row.viewer.marked_unread, "round {round}");
+        ctx.mark_read(&taro, id).await;
+    }
 }
 
 #[tokio::test]

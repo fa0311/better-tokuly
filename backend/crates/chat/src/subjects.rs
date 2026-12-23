@@ -212,7 +212,7 @@ impl DataExporter for ChatExporter {
         Ok(serde_json::json!({
             "conversations": section(
                 "SELECT jsonb_build_object('id', c.id, 'kind', c.kind, 'name', c.name, 'role', m.role, 'request_state', m.request_state,
-                        'joined_at', m.joined_at, 'pinned', m.pinned_at IS NOT NULL, 'muted', m.muted, 'archived', m.archived_at IS NOT NULL,
+                        'joined_at', m.joined_at, 'pinned', m.pinned_at IS NOT NULL, 'muted', m.muted, 'archived', m.archived_at IS NOT NULL, 'marked_unread', m.marked_unread,
                         'ai_left_out_at', m.ai_left_out_at, 'ai_question_put_off_at', m.ai_question_put_off_at)
                  FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
                  WHERE m.user_id = $1 ORDER BY m.joined_at, c.id"

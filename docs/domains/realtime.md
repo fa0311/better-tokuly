@@ -173,7 +173,8 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    order, so rules 1 and 2 need nothing from the server. A version is needed
    where frames may be dropped or overtake each other, or one value has several
    writers: the map's `removalSequence` and snapshot tickets (droppable pins),
-   wallet `revision`, chat `seq` / `readSeq`, watch-party `sequence`, the emoji
+   wallet `revision`, chat `seq` / `readSeq` and
+   `ReadState.version`, watch-party `sequence`, the emoji
    catalogue's `version`. Where it exists, compare it on pushes and on reads.
 
 The helpers, in `@tokuly/core/query`:

@@ -30,8 +30,7 @@ use tokuly_social::{InteractionKind, graph};
 use tokuly_stamp::SendContext;
 
 use crate::{
-    Chat,
-    access::{self, Audience},
+    Chat, access,
     model::{ConversationRow, MSG, MentionRef, MessageRow, SystemPayload, msg, muted_now, request},
     notices, render,
 };
@@ -349,7 +348,8 @@ impl Chat {
                          WHERE conversation_id = $1 AND user_id = $2 FOR UPDATE
                      )
                      UPDATE chat_members m SET
-                         read_seq = $3, read_at = now(), unread_count = 0, unread_mention_count = 0, hidden_at = NULL,
+                         read_seq = $3, read_at = now(), unread_count = 0, unread_mention_count = 0, marked_unread = false,
+                         hidden_at = NULL,
                          request_state = $4, request_messages = m.request_messages + $5
                      FROM old WHERE m.conversation_id = $1 AND m.user_id = $2
                      RETURNING old.read_seq, old.request_state, old.request_messages",
@@ -398,14 +398,7 @@ impl Chat {
         self.push_message_created(row).await;
         let Some(sender_id) = row.sender_id else { return };
         if posted.read_skipped {
-            let event = pb::ReadReceiptChanged {
-                conversation_id: conv.id.to_string(),
-                user_id: sender_id.to_string(),
-                read_seq: row.seq,
-                read_at: ts(row.created_at),
-                ..Default::default()
-            };
-            self.push_members(conv.id, Audience::Accepted, event).await;
+            self.push_read_receipt(conv.id, sender_id, row.seq, Some(row.created_at)).await;
         }
         if posted.accepted_now {
             self.push_conversation_to(conv.id, sender_id).await;

@@ -61,13 +61,10 @@ pub async fn direct_members(core: &Core, conversation_id: Uuid) -> AppResult<Opt
     Ok(pair.and_then(|(lo, hi)| lo.zip(hi)))
 }
 
-#[derive(sqlx::FromRow)]
-pub(crate) struct ListedConversation {
-    #[sqlx(flatten)]
-    pub conv: ConversationRow,
-    #[sqlx(flatten)]
-    pub me: MemberRow,
-}
+/// A condition on `m` and `c`: the conversation is in one of the member's
+/// lists. Direct conversations nobody wrote in yet are not listed; a secret
+/// talk is, from the invitation on.
+pub(crate) const LISTED: &str = "m.hidden_at IS NULL AND (c.kind IN (2, 3) OR c.last_seq > 0)";
 
 /// Position of a conversation in a user's list: pinned first, then by
 /// latest activity.
@@ -521,6 +518,8 @@ impl Chat {
                         -1
                     },
                     ask_ai_message_use: ask_ai_message_use && question_open(me),
+                    marked_unread: me.marked_unread,
+                    version: me.state_version,
                     ..Default::default()
                 }
             });
@@ -582,17 +581,13 @@ impl Chat {
             Some(ListCursor(pinned, activity, id)) => (Some(pinned), Some(activity), Some(id)),
             None => (None, None, None),
         };
-        // Direct conversations nobody wrote in yet are not listed; a secret
-        // talk is, from the invitation on.
-        let mut rows: Vec<ListedConversation> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let mut rows: Vec<Access> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {CONV}, {MEMBER}
              FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
-             WHERE m.user_id = $1 AND {scope} AND m.hidden_at IS NULL AND (c.kind IN ({group}, {secret}) OR c.last_seq > 0)
+             WHERE m.user_id = $1 AND {scope} AND {LISTED}
                AND ($2::int IS NULL OR ((m.pinned_at IS NOT NULL)::int, c.last_activity_at, c.id) < ($2, $3, $4))
              ORDER BY (m.pinned_at IS NOT NULL)::int DESC, c.last_activity_at DESC, c.id DESC
-             LIMIT $5",
-            group = kind::GROUP,
-            secret = kind::SECRET
+             LIMIT $5"
         )))
         .bind(user_id)
         .bind(pinned)

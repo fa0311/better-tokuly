@@ -1642,6 +1642,39 @@ for (const blocked of [false, true])
     await expect(page.getByText("ひみつの下書き")).toHaveCount(0);
   });
 
+test("a conversation marked as unread shows a dot and counts once, until it is opened", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  await sendText(request, friend, conversationId, "あとで返すね");
+  await rpc(request, `${CONVERSATIONS}/MarkRead`, { conversationId }, me);
+  await page.goto("/chat");
+  const row = page.getByTestId("conversation-row").filter({ hasText: "aoi" });
+  const dot = row.getByRole("img", { name: "未読" });
+  await expect(row).toContainText("あとで返すね");
+  await expect(chatBadge(page).getByText(/\d/)).toHaveCount(0);
+  const before = await row.boundingBox();
+
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "未読にする" }).click();
+  await expect(dot).toBeVisible();
+  await expect(chatBadge(page)).toContainText("1");
+  // The row keeps its place and its height.
+  expect(await row.boundingBox()).toEqual(before);
+  // It is kept by the server.
+  await page.reload();
+  await expect(dot).toBeVisible();
+
+  await row.click();
+  await expect(bubble(page, "あとで返すね")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId("conversation-list")).toBeVisible();
+  await expect(dot).toHaveCount(0);
+  await expect(chatBadge(page).getByText(/\d/)).toHaveCount(0);
+});
+
 test("only what was on screen counts as read", async ({ page, request, me }) => {
   const { friend, conversationId } = await withFriend(request, me);
   for (let index = 1; index <= 40; index++)

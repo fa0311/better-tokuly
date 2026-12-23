@@ -230,6 +230,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("HideConversation", Write, SignedIn),
         ("RespondToRequest", Write, SignedIn),
         ("MarkRead", Write, SignedIn),
+        ("SetMarkedUnread", Write, SignedIn),
         ("GetUnreadCounts", Read, SignedIn),
     ]),
     ("tokuly.chat.v1.MessageService", &[

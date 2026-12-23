@@ -3,9 +3,9 @@ import { type chat, fromDate } from "@tokuly/api";
 import { toast } from "sonner";
 import { useTranslation } from "#/lib/use-translation";
 import { conversationClient } from "./api";
-import { dropConversation, putAnswer, refreshUnread } from "./conversations";
+import { dropConversation, putAnswer } from "./conversations";
 import { errorMessage } from "./errors";
-import { markRead } from "./messages";
+import { markRead, markUnread } from "./messages";
 
 /** How long a mute lasts; `null` = until the person unmutes. */
 export type MuteFor = number | null;
@@ -46,8 +46,6 @@ export function useConversationActions() {
           archived: change.archived,
         }),
       );
-      // Muting and archiving move messages in and out of the totals.
-      if (change.muted !== undefined || change.archived !== undefined) refreshUnread(queryClient);
     }, done);
 
   return {
@@ -65,6 +63,8 @@ export function useConversationActions() {
       update(conversation, { archived }, archived ? t("toast.archived") : t("toast.unarchived")),
     markRead: (conversation: chat.Conversation) =>
       attempt(() => markRead(queryClient, conversation.id)),
+    markUnread: (conversation: chat.Conversation) =>
+      attempt(() => markUnread(queryClient, conversation.id)),
     hide: (conversation: chat.Conversation, clearHistory: boolean) =>
       attempt(
         async () => {
@@ -73,7 +73,6 @@ export function useConversationActions() {
             clearHistory,
           });
           dropConversation(queryClient, conversation.id);
-          refreshUnread(queryClient);
         },
         clearHistory ? t("toast.cleared") : t("toast.hidden"),
       ),
@@ -81,7 +80,6 @@ export function useConversationActions() {
       attempt(async () => {
         await conversationClient().leaveConversation({ conversationId: conversation.id });
         dropConversation(queryClient, conversation.id);
-        refreshUnread(queryClient);
       }, t("toast.left")),
     /** Answers a message request. Declining is silent for the sender. */
     respond: (conversation: chat.Conversation, accept: boolean) =>
@@ -94,7 +92,6 @@ export function useConversationActions() {
             await respond();
             dropConversation(queryClient, conversation.id);
           }
-          refreshUnread(queryClient);
         },
         accept ? t("toast.requestAccepted") : t("toast.requestDeclined"),
       ),
