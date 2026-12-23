@@ -49,6 +49,7 @@ export {
   giftEntry,
   maskSecret,
   maskUrl,
+  mayRestrictViewer,
   mentionOf,
   mergePoll,
   newIdempotencyKey,
@@ -91,6 +92,8 @@ export {
 export {
   checkPoll,
   cleanPollText,
+  POLL_DURATION_DEFAULT,
+  POLL_DURATIONS,
   POLL_RULES,
   type PollCheck,
   type PollProblem,

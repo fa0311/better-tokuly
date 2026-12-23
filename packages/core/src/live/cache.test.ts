@@ -88,6 +88,18 @@ describe("pushed events", () => {
     );
   });
 
+  it("have the received gifts read again when a gift comes in, not when a line does", () => {
+    const { chats } = slowChat();
+    const queryClient = new QueryClient();
+    const key = liveKeys.receivedGifts("c1", "s1");
+    queryClient.setQueryData(key, { pages: [], pageParams: [] });
+    chats.apply(queryClient, "s1", { case: "chatMessage", value: line("a", 1) });
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    const gift = { ...line("b", 2), kind: live.ChatMessageKind.GIFT };
+    chats.apply(queryClient, "s1", { case: "chatMessage", value: gift });
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
   it("change the stream under whichever ID it was opened with", () => {
     const { chats } = slowChat();
     const queryClient = new QueryClient();

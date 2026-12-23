@@ -13,6 +13,7 @@ import {
   giftEntry,
   maskSecret,
   maskUrl,
+  mayRestrictViewer,
   mentionOf,
   mergePoll,
   newIdempotencyKey,
@@ -258,6 +259,18 @@ describe("chat line rights", () => {
     expect(chatLineRights(line(live.ChatRole.MODERATOR, "m2"), moderator, "m").restrict).toBe(
       false,
     );
+  });
+
+  it("applies the same rule to the people of the viewer list", () => {
+    const person = (role: live.ChatRole, id: string) =>
+      create(live.ViewerSchema, { role, user: { id } });
+    const { VIEWER, MODERATOR, OWNER } = live.ChatRole;
+    expect(mayRestrictViewer(person(VIEWER, "v"), moderator, "m")).toBe(true);
+    expect(mayRestrictViewer(person(MODERATOR, "m2"), moderator, "m")).toBe(false);
+    expect(mayRestrictViewer(person(MODERATOR, "m2"), owner, "o")).toBe(true);
+    expect(mayRestrictViewer(person(OWNER, "o"), moderator, "m")).toBe(false);
+    expect(mayRestrictViewer(person(VIEWER, "m"), moderator, "m")).toBe(false);
+    expect(mayRestrictViewer(person(VIEWER, "v"), viewer, "x")).toBe(false);
   });
 
   it("lets a viewer delete only their own lines, never a gift, and pin nothing", () => {

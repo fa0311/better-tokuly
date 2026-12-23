@@ -40,6 +40,7 @@ import { chatClient, streamClient, useGiftTiers, useStream } from "./data";
 import { StreamDetailsSheet } from "./details-sheet";
 import { Countdown, formatMoment, LiveMark, StreamCard, thumbnailOf, ViewerCount } from "./parts";
 import { LivePlayer } from "./player";
+import { PollSheet } from "./poll-sheet";
 import { useLiveRoom, useWatchingReport } from "./room";
 
 const { StreamStatus, ArchiveStatus } = live;
@@ -453,11 +454,13 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const [details, setDetails] = useState(false);
+  const [polling, setPolling] = useState(false);
   const summary = stream.summary;
   if (!summary) return null;
   const subject: Subject = { type: common.SubjectType.LIVE_STREAM, id: summary.id };
   const channel = summary.channel;
   const onAir = summary.status === StreamStatus.LIVE;
+  const ended = summary.status === StreamStatus.ENDED;
   const owner = Boolean(stream.viewer?.isOwner);
   // The last minutes of a stream on air with rewinding, or the recording of one that is over.
   const clipSource =
@@ -488,6 +491,9 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
               }),
           },
         ]
+      : []),
+    ...(stream.viewer?.isModerator && !ended && !(stream.activePoll && !stream.activePoll.endedAt)
+      ? [{ key: "poll", label: t("poll.create"), onPress: () => setPolling(true) }]
       : []),
     ...(clipSource && isOpenStreamVisibility(summary.visibility)
       ? [
@@ -535,6 +541,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
         </Pressable>
       </View>
       <StreamDetailsSheet stream={stream} visible={details} onClose={() => setDetails(false)} />
+      {polling && !ended && <PollSheet streamId={summary.id} onClose={() => setPolling(false)} />}
       <ContentActions className="flex-nowrap">
         <StreamLike stream={stream} />
         {/* Live chat while on air; afterwards the recording is commented on like any video. */}

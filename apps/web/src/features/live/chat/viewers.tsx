@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { common, live } from "@tokuly/api";
+import { liveQueries, mayRestrictViewer } from "@tokuly/core/live";
 import { Timer } from "lucide-react";
 import { useState } from "react";
 import { nameOf, UserRow } from "#/components/identity";
@@ -9,7 +10,7 @@ import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { liveKeys, nextCursor, streamClient } from "../api";
+import { streamClient } from "../api";
 import { ROLE_KEYS } from "../labels";
 import { formatCount } from "../parts";
 import { RestrictDialog } from "./moderation";
@@ -20,14 +21,7 @@ export function ViewerList({ stream }: { stream: live.Stream }) {
   const me = useMe();
   const streamId = stream.summary?.id ?? "";
   const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
-  const query = useInfiniteQuery({
-    queryKey: liveKeys.viewers(streamId),
-    queryFn: ({ pageParam }) =>
-      streamClient().listViewers({ streamId, page: { cursor: pageParam, limit: 50 } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    refetchInterval: 15_000,
-  });
+  const query = useInfiniteQuery(liveQueries.viewers(streamClient, streamId));
   const viewers = query.data?.pages.flatMap((page) => page.viewers) ?? [];
   const total = query.data?.pages[0]?.viewerCount ?? 0n;
   // All signed-in viewers, as the server counts them: the list loads them a page at a time.
@@ -61,7 +55,7 @@ export function ViewerList({ stream }: { stream: live.Stream }) {
                   detail={roleKey ? t(`chatRole.${roleKey}`) : undefined}
                   className="px-2 py-2"
                 >
-                  {user.id !== me?.user?.id && (
+                  {mayRestrictViewer(viewer, stream.viewer, me?.user?.id) && (
                     <button
                       type="button"
                       aria-label={t("moderation.restrictUser", { name: nameOf({ user }) })}

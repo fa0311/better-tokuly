@@ -4,6 +4,8 @@ import { durationClock } from "@tokuly/core/format";
 import {
   checkPoll,
   liveQueries,
+  POLL_DURATION_DEFAULT,
+  POLL_DURATIONS,
   POLL_RULES,
   type PollProblem,
   pollShares,
@@ -138,9 +140,6 @@ function PollResult({ poll, canEnd }: { poll: live.Poll; canEnd: boolean }) {
   );
 }
 
-/** What the server takes: 15 s to 30 min; these are the usual ones. */
-const DURATIONS = [30, 60, 120, 300, 600] as const;
-
 /** Opens a poll: a question, two to five options, how long it runs. */
 function CreatePollDialog({
   streamId,
@@ -155,7 +154,7 @@ function CreatePollDialog({
   const queryClient = useQueryClient();
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState(["", ""]);
-  const [duration, setDuration] = useState<number>(60);
+  const [duration, setDuration] = useState<number>(POLL_DURATION_DEFAULT);
   // The server's rules, checked as the streamer types (graphemes, repeated options).
   const check = checkPoll(question, options);
   const problem = (kind: PollProblem | undefined, max: number) =>
@@ -236,7 +235,7 @@ function CreatePollDialog({
         )}
         <fieldset className="flex flex-wrap gap-2">
           <legend className="mb-2 text-sm font-bold">{t("poll.duration")}</legend>
-          {DURATIONS.map((seconds) => (
+          {POLL_DURATIONS.map((seconds) => (
             <button
               key={seconds}
               type="button"

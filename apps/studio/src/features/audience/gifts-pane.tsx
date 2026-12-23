@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type live, toMillis } from "@tokuly/api";
-import { liveKeys } from "@tokuly/core/live";
+import { liveQueries } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
@@ -8,24 +8,14 @@ import { giftClient } from "#/lib/api";
 
 /**
  * The gifts this stream received, newest first, with the total and what
- * reaches the streamer after the fee. The room reads it again with every
- * pushed gift (`useStudioRoom`).
+ * reaches the streamer after the fee. Read again with every
+ * pushed gift (`LiveChats.apply`).
  */
 export function GiftsPane({ stream }: { stream: live.Stream }) {
   const { t, i18n } = useTranslation("live");
   const streamId = stream.summary?.id ?? "";
   const channelId = stream.summary?.channel?.id ?? "";
-  const query = useInfiniteQuery({
-    queryKey: liveKeys.receivedGifts(channelId, streamId),
-    queryFn: ({ pageParam, signal }) =>
-      giftClient().listReceivedGifts(
-        { channelId, streamId, page: { cursor: pageParam, limit: 30 } },
-        { signal },
-      ),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-    enabled: channelId !== "",
-  });
+  const query = useInfiniteQuery(liveQueries.receivedGifts(giftClient, channelId, streamId));
   const gifts = query.data?.pages.flatMap((page) => page.gifts) ?? [];
   const first = query.data?.pages[0];
   const count = (value: bigint) => formatCount(i18n.language, value);

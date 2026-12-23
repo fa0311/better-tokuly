@@ -4,7 +4,14 @@ import { compactCount } from "@tokuly/core/engagement";
 import { liveKeys, STREAM_END_REASON_KEYS, storeStream } from "@tokuly/core/live";
 import { useKeepAwake } from "expo-keep-awake";
 import { router } from "expo-router";
-import { ChartNoAxesColumn, ExternalLink, Pencil, Wifi, WifiOff } from "lucide-react-native";
+import {
+  ChartNoAxesColumn,
+  ExternalLink,
+  Pencil,
+  Swords,
+  Wifi,
+  WifiOff,
+} from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -21,15 +28,20 @@ import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { LiveChat } from "../chat-panel";
 import { analyticsClient, type streamClient, useStream } from "../data";
+import { ReceivedGifts } from "../gift-list";
 import { clock } from "../parts";
 import { useLiveRoom } from "../room";
 import { closeBroadcast, useBroadcast } from "./broadcast";
 import { BroadcastPanel } from "./broadcast-panel";
 import { ViewerChart } from "./parts";
+import { PollsPane } from "./polls-pane";
+import { RaidSheet } from "./raid-sheet";
+import { ViewersPane } from "./viewers-pane";
 
 const { StreamStatus } = live;
 
-type Pane = "stream" | "chat";
+const PANES = ["stream", "chat", "viewers", "polls", "gifts"] as const;
+type Pane = (typeof PANES)[number];
 
 /** `/studio/live/<id>`: the streamer's control room for one stream of theirs. */
 export function ControlRoomScreen({ streamId }: { streamId: string }) {
@@ -83,15 +95,13 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
       <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="control-pane"
-          items={[
-            { value: "stream", label: t("control.panes.stream") },
-            { value: "chat", label: t("control.panes.chat") },
-          ]}
+          items={PANES.map((value) => ({ value, label: t(`control.panes.${value}`) }))}
           value={pane}
           onChange={setPane}
         />
       </View>
-      {/* Both panes stay mounted: leaving the stream pane must not stop the camera. */}
+      {/* The stream pane stays mounted, since leaving it must not stop the camera, and so does the
+          chat, with what is being written in it. The others are read when they are shown. */}
       <View className={pane === "stream" ? "flex-1" : "hidden"}>
         <ScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-12">
           <BroadcastColumn stream={stream} />
@@ -100,6 +110,14 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
       <View className={pane === "chat" ? "flex-1" : "hidden"}>
         <LiveChat stream={stream} />
       </View>
+      {pane === "viewers" && <ViewersPane stream={stream} />}
+      {pane === "polls" && <PollsPane stream={stream} />}
+      {pane === "gifts" && (
+        <ReceivedGifts
+          channelId={stream.summary?.channel?.id ?? ""}
+          streamId={stream.summary?.id ?? ""}
+        />
+      )}
     </View>
   );
 }
@@ -111,6 +129,7 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
   const queryClient = useQueryClient();
   const summary = stream.summary;
   const [busy, setBusy] = useState(false);
+  const [raiding, setRaiding] = useState(false);
   const over = summary?.status === StreamStatus.ENDED;
   // A stream that is over takes no picture: the camera and the microphone go back.
   useEffect(() => {
@@ -240,6 +259,17 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
                 {t("control.end")}
               </Button>
             )}
+            {onAir && (
+              <Button
+                testID="control-raid"
+                variant="secondary"
+                disabled={busy}
+                icon={<Swords size={16} color={colors.ink} />}
+                onPress={() => setRaiding(true)}
+              >
+                {t("raid.action")}
+              </Button>
+            )}
             {status === StreamStatus.UPCOMING && (
               <Button
                 testID="control-cancel"
@@ -300,6 +330,7 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
       </Section>
       {!ended && <BroadcastPanel streamId={streamId} />}
       {onAir && <Health streamId={streamId} />}
+      {onAir && raiding && <RaidSheet streamId={streamId} onClose={() => setRaiding(false)} />}
     </>
   );
 }

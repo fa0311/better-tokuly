@@ -55,10 +55,7 @@ export function useStudioRoom(stream: live.Stream): void {
       const event = frame.body.value.event;
       liveChats.apply(queryClient, streamId, event);
       if (event.case === "chatMessage" && event.value.kind === ChatMessageKind.GIFT)
-        void reread(queryClient, [
-          liveKeys.realtimeStats(streamId),
-          liveKeys.receivedGifts(channelId, streamId),
-        ]);
+        void reread(queryClient, [liveKeys.realtimeStats(streamId)]);
     });
     const { release } = realtime.subscribe(topic, {
       onSubscribed: () => {

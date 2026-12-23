@@ -15,7 +15,7 @@ import { clock } from "./parts";
 /**
  * A poll in a stream: tap an option to cast the one vote, then watch the
  * bars move as everyone's votes come in. The streamer and moderators can
- * close it early (polls are started from the web's control room).
+ * close it early.
  */
 export function PollCard({
   poll,

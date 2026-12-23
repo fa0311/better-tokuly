@@ -78,6 +78,39 @@ export const liveQueries = {
       (await client().listPolls({ streamId, page: { limit: 30 } }, { signal })).polls,
   }),
 
+  /**
+   * Who is watching a stream on air, for the streamer and the channel's moderators. Nothing pushes
+   * the list: it is read again every 15 seconds while it is shown.
+   */
+  viewers: (client: ClientSource<typeof live.LiveStreamService>, streamId: string) => ({
+    queryKey: liveKeys.viewers(streamId),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listViewers({ streamId, page: { cursor: pageParam, limit: 50 } }, { signal }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    refetchInterval: 15_000,
+  }),
+
+  /**
+   * The gifts a channel received (`streamId`: on that stream alone), newest first, each page with
+   * what they add up to. Read again with every pushed gift (`LiveChats.apply`).
+   */
+  receivedGifts: (
+    client: ClientSource<typeof live.LiveGiftService>,
+    channelId: string,
+    streamId = "",
+  ) => ({
+    queryKey: liveKeys.receivedGifts(channelId, streamId),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listReceivedGifts(
+        { channelId, streamId, page: { cursor: pageParam, limit: 30 } },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: channelId !== "",
+  }),
+
   /** Who helps keep a channel's chats in order. */
   moderators: (client: ClientSource<typeof live.LiveChatService>, channelId: string) => ({
     queryKey: liveKeys.moderators(channelId),
@@ -341,7 +374,11 @@ export class LiveChats {
         const message = event.value;
         if (fromBlocked(message)) break;
         this.update(queryClient, streamId, (messages) => addChatMessages(messages, [message]));
-        if (message.kind === ChatMessageKind.GIFT) addHighlight(queryClient, message);
+        if (message.kind === ChatMessageKind.GIFT) {
+          addHighlight(queryClient, message);
+          // Only whoever has the gifts of a channel of theirs open has such a list.
+          void reread(queryClient, [liveKeys.received]);
+        }
         break;
       }
       case "chatMessageDeleted": {
@@ -402,7 +439,7 @@ function addHighlight(queryClient: QueryClient, message: live.ChatMessage): void
   }));
 }
 
-/** A poll the server answered with (a vote, an end) in the stream's page. */
+/** A poll the server answered with (a new one, a vote, an end) in the stream's page. */
 export function storePoll(queryClient: QueryClient, poll: live.Poll | undefined): void {
   if (!poll) return;
   patchStream(queryClient, poll.streamId, (stream) => ({

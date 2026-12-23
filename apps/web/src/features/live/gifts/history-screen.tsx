@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type live, toMillis } from "@tokuly/api";
-import { tierByLevel } from "@tokuly/core/live";
+import { liveQueries, tierByLevel } from "@tokuly/core/live";
 import { useState } from "react";
 import { UserByline } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
@@ -146,18 +146,7 @@ export function ReceivedGifts({
   streamId?: string;
 }) {
   const { t, i18n } = useTranslation("live");
-  const query = useInfiniteQuery({
-    queryKey: liveKeys.receivedGifts(channelId, streamId),
-    queryFn: ({ pageParam }) =>
-      giftClient().listReceivedGifts({
-        channelId,
-        streamId,
-        page: { cursor: pageParam, limit: 30 },
-      }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled: channelId !== "",
-  });
+  const query = useInfiniteQuery(liveQueries.receivedGifts(giftClient, channelId, streamId));
   const first = query.data?.pages[0];
   return (
     <>

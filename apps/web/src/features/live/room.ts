@@ -91,7 +91,11 @@ export function useLiveRoom(stream: live.Stream): LiveRoom {
       // missed): a poll that opened or closed meanwhile.
       onSubscribed: () => {
         refreshStream(queryClient, streamId);
-        void reread(queryClient, [liveKeys.chat(streamId), liveKeys.polls(streamId)]);
+        void reread(queryClient, [
+          liveKeys.chat(streamId),
+          liveKeys.polls(streamId),
+          liveKeys.received,
+        ]);
       },
       // Blocked by the streamer, unfriended, narrowed to members, deleted: the page reads the
       // stream again and lands where a stranger would (as when a watching report says so).

@@ -122,13 +122,13 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | web route | app screen | status |
 |---|---|---|
 | `/live` | `live/index` | partial |
-| `/live/$streamId` on air | `live/[id]`; the line under the picture opens the details, as on the web's phone layout (the text, tags, subscribe, top supporters, the clips cut from it) | partial |
+| `/live/$streamId` on air | `live/[id]`; the line under the picture opens the details, as on the web's phone layout (the text, tags, subscribe, top supporters, the clips cut from it); the streamer and moderators start a poll from its menu, the viewer list outside the control room is the web's | partial |
 | `/live/$streamId` upcoming | `live/[id]` | same |
 | `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording; the details with its clips) | partial |
 | `/live/gifts` | `live/gifts` | same |
 | `/live/clips/new` (the clip editor) | `live/clips/new` | same |
 | `/studio/live/new` | `studio/live/new` | same |
-| `/studio/live/$streamId` | `studio/live/[id]` | partial |
+| `/studio/live/$streamId` | `studio/live/[id]` (going live from the phone, chat, viewers with timing out and banning, polls, the gifts of the stream, the raid); the encoder's server and key for OBS, the monitor of what viewers get and the numbers of a picture that comes in before the start are the web's | partial |
 | `/studio/live/$streamId/edit` | `studio/live/[id]/edit` | same |
 | `/studio/live`, `/studio/live/$streamId/analytics` | `studio/live/index`, `studio/live/[id]/analytics` | same |
 | `/studio/live/moderation` | `studio/live/moderation` (`?channel=` opens one channel, also one the person only moderates; timing out or banning someone starts at their chat line, as on the web) | same |

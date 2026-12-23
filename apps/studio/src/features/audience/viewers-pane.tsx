@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type common, live } from "@tokuly/api";
-import { CHAT_ROLE_KEYS, liveKeys } from "@tokuly/core/live";
+import { CHAT_ROLE_KEYS, liveQueries } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { Timer } from "lucide-react";
 import { useState } from "react";
@@ -20,12 +20,8 @@ export function ViewersPane({ stream }: { stream: live.Stream }) {
   const onAir = stream.summary?.status === live.StreamStatus.LIVE;
   const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
   const query = useInfiniteQuery({
-    queryKey: liveKeys.viewers(streamId),
-    queryFn: ({ pageParam, signal }) =>
-      streamClient().listViewers({ streamId, page: { cursor: pageParam, limit: 50 } }, { signal }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-    refetchInterval: onAir ? 15_000 : false,
+    ...liveQueries.viewers(streamClient, streamId),
+    enabled: onAir,
   });
   const viewers = query.data?.pages.flatMap((page) => page.viewers) ?? [];
   const total = query.data?.pages[0]?.viewerCount ?? 0n;

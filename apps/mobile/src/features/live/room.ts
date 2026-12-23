@@ -55,7 +55,11 @@ export function useLiveRoom(stream: live.Stream): live.Raid | null {
       // In effect (first, or back after a gap): what was read before may lack what was pushed in between.
       onSubscribed: () => {
         refreshStream(queryClient, streamId);
-        void reread(queryClient, [liveKeys.chat(streamId)]);
+        void reread(queryClient, [
+          liveKeys.chat(streamId),
+          liveKeys.polls(streamId),
+          liveKeys.received,
+        ]);
       },
       // Blocked by the streamer, unfriended, narrowed to members, deleted: the screen reads the
       // stream again and lands where a stranger would.

@@ -23,6 +23,8 @@ export const liveKeys = {
   tiers: ["live", "tiers"] as const,
   gifts: ["live", "gifts"] as const,
   sentGifts: ["live", "gifts", "sent"] as const,
+  /** Every list of received gifts, a whole channel's and one stream's. */
+  received: ["live", "gifts", "received"] as const,
   receivedGifts: (channelId: string, streamId: string) =>
     ["live", "gifts", "received", channelId, streamId] as const,
   clips: ["live", "clip"] as const,

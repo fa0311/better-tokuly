@@ -233,6 +233,24 @@ export function chatLineRights(
   };
 }
 
+/**
+ * Whether the viewer may time a person of the viewer list out or ban them, by the rule of
+ * `chatLineRights`: nobody restricts themselves or the streamer, and a moderator no other moderator.
+ */
+export function mayRestrictViewer(
+  person: Pick<live.Viewer, "user" | "role">,
+  viewer: live.StreamViewerState | undefined,
+  selfId: string | undefined,
+): boolean {
+  return (
+    Boolean(viewer?.isModerator || viewer?.isOwner) &&
+    person.user !== undefined &&
+    person.user.id !== selfId &&
+    person.role !== live.ChatRole.OWNER &&
+    (Boolean(viewer?.isOwner) || person.role !== live.ChatRole.MODERATOR)
+  );
+}
+
 /** Who a chat line is from, as text: the channel for the streamer, the person otherwise. */
 export function authorName(message: live.ChatMessage): string {
   return message.author?.channel?.name || message.author?.user?.displayName || "";
