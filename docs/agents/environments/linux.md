@@ -6,6 +6,9 @@ outside the repository lives under `$TOKULY_DEV_HOME` (default `~/tokuly-dev`) o
 installed with `apt` is lost when the container is recreated. The scripts are in `tools/agent/machine/`, each
 with its usage in its header.
 
+A second machine (WSL2 with systemd and `/dev/kvm`, no card for the emulator) is set up with the same scripts
+([below](#a-new-machine)); what differs there the scripts find out themselves.
+
 ## Its lane
 
 Everything CI can check, design, auth, money, location and reviews; backend, web, Android and Docker run here.
@@ -94,21 +97,24 @@ Copy this section into each delegate's brief.
 
 ```sh
 tools/agent/machine/provision.sh               # system packages and the pinned Rust
-setsid nohup tools/agent/machine/keepalive.sh >> $TOKULY_DEV_HOME/logs/keepalive.log 2>&1 < /dev/null &
+tools/agent/machine/keepalive.sh --start       # the shared services and the guards
 tools/agent/machine/env-check.sh               # every line must be ok, after a minute
 ```
 
-`keepalive.sh` is run once, from the main checkout, and brings up everything the others use: the native
+`keepalive.sh --start` is run once, from the main checkout (with systemd it is the user service `tokuly-keepalive`,
+which also starts with the machine), and brings up everything the others use: the native
 services (`TOKULY_DEV_MEDIAMTX=1 TOKULY_DEV_TILES=1 tools/dev/infra.sh up`; the map's tiles on :58090, two small archives of greater Tokyo
 and a low-zoom world made once under `data/tiles/` from the newest Protomaps build, reached through the web's `/tiles`), memguard and diskguard, the shared dev API :58081 and the
-shared web :53000 (`dev.sh api`, `dev.sh web`). It looks every fifteen seconds and starts a service that
+shared web :53000 or `P_WEB` (`dev.sh api`, `dev.sh web`). It looks every fifteen seconds and starts a service that
 stayed down for two looks again, at most every two minutes, and writes down when and what in
 `logs/keepalive.log`, with the load, the memory left and whether the kernel's OOM killer ran (which large
 processes vanished with it) or something else ended the process. It skips a server an agent is starting.
-Restart it after pulling a change to the scripts it runs.
+Run `keepalive.sh --start` again after pulling a change to the scripts it runs: it takes over from the old one.
 
-On a new machine, first `setup-build.sh`, `setup-android.sh` and `vm/create-vm.sh`. A machine-wide setting
-lives in machine configuration and in `env-check.sh`, which the hourly `tools/agent/watchdog.sh` also runs.
+What runs for everyone is started through `tools/dev/detached`: out of the starting agent's session and, with
+systemd, out of its scope, which is stopped whole when the agent ends.
+
+A machine-wide setting lives in machine configuration and in `env-check.sh`, which the hourly `tools/agent/watchdog.sh` also runs.
 `dev.sh api fresh` recreates the dev database (after a migration that already ran was edited).
 
 The shared API (:58081) is built here from `origin/main`, because CI no longer publishes an image per push and
@@ -120,6 +126,42 @@ than main's last backend or proto change and no build runs (`run/dev-api-refresh
 by hand right after merging a backend change that someone needs to see running; it does nothing when the
 binary already has main's last backend change (`run/dev-api.sha` names the commit it was built from).
 `dev-api-from-ci.sh` (CI's image through the Docker VM) stays for a fresh box that has none yet.
+
+## A new machine
+
+Ubuntu 26.04 (x86-64) with `sudo` and, for the emulator, `/dev/kvm`. In this order; every step can be repeated:
+
+```sh
+export TOKULY_DEV_HOME=$HOME/tokuly-dev CARGO_INCREMENTAL=0 PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH
+sudo apt-get update && sudo apt-get install -y build-essential curl ca-certificates git gh gnupg locales python3
+sudo locale-gen en_US.UTF-8                                                        # Postgres' databases use it
+curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
+curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash - && sudo apt-get install -y nodejs
+sudo npm install -g pnpm@<the version in package.json's packageManager>
+curl -LsSf https://astral.sh/uv/install.sh | sh
+gh auth login && gh auth setup-git
+git clone https://github.com/fa0311/better-tokuly.git ~/better-tokuly && cd ~/better-tokuly   # the main checkout
+mkdir -p $TOKULY_DEV_HOME/{bin,wt,target,run,logs}
+tools/agent/machine/provision.sh               # system packages, buf, the pinned Rust
+tools/agent/machine/setup-build.sh             # sccache and the gates
+pnpm install --frozen-lockfile && pnpm --filter @tokuly/api run generate
+tools/dev/infra.sh install && tools/dev/infra.sh up
+tools/agent/machine/setup-android.sh           # after pnpm install: it reads React Native's NDK and CMake versions
+tools/agent/machine/dev-api-build.sh           # the shared API, a quarter of an hour
+tools/agent/machine/keepalive.sh --start
+tools/agent/machine/env-check.sh               # every line must be ok, after a minute
+```
+
+Then the app's debug build ([below](#emulator-vm-gpu)), Chrome for browser tests, and `vm/create-vm.sh` where Docker
+has to run in a VM. Things a machine may have of its own:
+
+- **The shared web's port is taken** (`ss -ltn` may show nothing: under WSL's mirrored networking a Windows program
+  on the port counts too, and answers): put `P_WEB=<free port>` into `$TOKULY_DEV_HOME/ports.env`. `dev.sh`,
+  `keepalive.sh`, `env-check.sh` and `infra.sh` read it; write that port wherever this file says 53000.
+- **WSL with mirrored networking**: a connection to a loopback port nobody listens on hangs instead of being
+  refused. Give `curl` a `-m`, and start the emulator with `android.sh` before using `adb`: an `adb` that finds no
+  server waits for minutes.
+- **No card for the emulator**: `android.sh` then renders in software, as CI does.
 
 ## What keeps parallel agents from breaking the machine
 
@@ -171,7 +213,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
 
 ## Emulator, VM, GPU
 
-- **Android** (needs `/dev/kvm`; the emulator renders with `-gpu host`, 0.1 cores idle against 0.5 in SwiftShader, and
+- **Android** (needs `/dev/kvm`; with a card the emulator renders with `-gpu host`, 0.1 cores idle against 0.5 in SwiftShader, and
   `TOKULY_EMULATOR_GPU=swiftshader_indirect` goes back to software): `setup-android.sh` installs the JDK, SDK, CI's system image, the AVDs and
   Maestro under `$TOKULY_DEV_HOME`. `tools/agent/android.sh start`, then `android.sh use <command…>`; `small` and
   `fold` run a command on a small phone or a foldable instead; `status` names who holds the lock. Nothing
@@ -180,7 +222,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   local stack, build with `EXPO_PUBLIC_TOKULY_URL=http://localhost:<web port>` and `adb reverse` that port plus
   the realtime, media and LiveKit ports the API hands out.
 - **The app's debug build** is a development client built for the local stack
-  (`EXPO_PUBLIC_TOKULY_URL=http://localhost:53000`), left as `$TOKULY_DEV_HOME/android/builds/tokuly-debug-<sha>.apk`; its
+  (`EXPO_PUBLIC_TOKULY_URL=http://localhost:53000`; Metro puts its own address into the bundle, so the same APK serves another `P_WEB`), left as `$TOKULY_DEV_HOME/android/builds/tokuly-debug-<sha>.apk`; its
   JavaScript comes from Metro (`dev.sh metro`, :58085, kept up by `keepalive.sh`, serving the main checkout). Install and open it:
   `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 9996 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
   (the first start bundles for a few minutes; dismiss the developer menu's Continue). Maestro flows run against it with
@@ -199,7 +241,8 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
 
   A current client is rebuilt in the worktree `$TOKULY_DEV_HOME/wt/debug-apk` (x86_64 only, which is all the emulator
   needs; its `apps/mobile/android/` keeps Gradle's output, which a rebuild reuses: run
-  `expo prebuild` without `--clean`; a build from nothing took 8 minutes). When a native module, `app.config.ts` or the Expo SDK changed since the
+  `expo prebuild` without `--clean`; a build from nothing took 8 minutes). The first time:
+  `git worktree add --detach $TOKULY_DEV_HOME/wt/debug-apk origin/main && mkdir -p $TOKULY_DEV_HOME/android/builds`. When a native module, `app.config.ts` or the Expo SDK changed since the
   APK on disk (a change of JavaScript alone needs none: Metro serves it):
 
   ```sh

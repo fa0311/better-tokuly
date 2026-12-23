@@ -4,6 +4,9 @@
 # Run by the lead's hourly watchdog and after every restart.
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -u
+# The shared web's port: 53000 unless $TOKULY_DEV_HOME/ports.env sets P_WEB (tools/dev/infra.sh reads it too).
+[ -f "$TOKULY_DEV_HOME/ports.env" ] && . "$TOKULY_DEV_HOME/ports.env"
+: "${P_WEB:=53000}"
 fail=0
 ok()   { printf 'ok    %s\n' "$1"; }
 bad()  { printf 'FAIL  %s\n' "$1"; fail=1; }
@@ -83,8 +86,8 @@ metros=$(pgrep -fc 'expo/bin/cli start' 2>/dev/null || true)
 [ "${metros:-0}" -le 2 ] && note "Metro servers running: ${metros:-0} (the shared one, and at most one extra)" || bad "${metros} Metro processes: more than one extra server (dev.sh metro-here)"
 
 # The map: the shared web's /tiles reaches the tile server infra.sh starts (TOKULY_DEV_TILES=1).
-curl -fsS -m 10 -o /dev/null http://127.0.0.1:53000/tiles/world.json 2>/dev/null && ok "the map's tiles answer through the shared web (/tiles/world.json on :53000)" \
-  || bad "no map tiles through the shared web: /tiles/world.json on :53000 (tiles service of tools/dev/infra.sh, started by keepalive.sh)"
+curl -fsS -m 10 -o /dev/null http://127.0.0.1:$P_WEB/tiles/world.json 2>/dev/null && ok "the map's tiles answer through the shared web (/tiles/world.json on :$P_WEB)" \
+  || bad "no map tiles through the shared web: /tiles/world.json on :$P_WEB (tiles service of tools/dev/infra.sh, started by keepalive.sh)"
 
 # The prepaid API key file: not used any more, but while it is on disk it stays
 # private and out of the repo.
@@ -99,9 +102,9 @@ fi
 # Facts about the machine that briefs and replies rely on.
 free_gb=$(df -BG --output=avail /home | tail -1 | tr -dc 0-9)
 [ "$free_gb" -ge 40 ] && ok "disk free ${free_gb} GB" || bad "disk free ${free_gb} GB (< 40)"
-# KVM: the Android emulator and the Docker VM depend on it (compose: devices /dev/kvm, group 994).
+# KVM: the Android emulator and the Docker VM depend on it.
 if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then ok "/dev/kvm usable (Android emulator, Docker VM)"
-else bad "/dev/kvm missing or not writable: check the agent container's compose (devices: /dev/kvm, group_add: 994)"; fi
+else bad "/dev/kvm missing or not writable: run setup-android.sh; a container needs the device and its group passed in (devices: /dev/kvm, group_add: the host's kvm group)"; fi
 [ -x "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/emulator/emulator" ] && [ -x "$HOME/.maestro/bin/maestro" ] \
   && ok "Android SDK, emulator and Maestro installed (tools/agent/android.sh)" \
   || bad "Android tooling missing ($TOKULY_DEV_HOME/android, ~/.maestro)"

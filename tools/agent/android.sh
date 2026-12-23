@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The local Android emulator (needs /dev/kvm; the dev container has it).
-# Same device as CI: API 34, google_apis, x86_64, Pixel 6, headless, software GPU.
+# The local Android emulator (needs /dev/kvm).
+# Same device as CI: API 34, google_apis, x86_64, Pixel 6, headless.
 #   android.sh start | stop | status | env | locale <ja-JP|en-US> | shot <file.png>
 #   android.sh use <command…>   run a command (an APK install, a Maestro run) holding the emulator alone;
 #                               others wait for it. Starts the emulator if it is stopped (keepalive.sh
@@ -64,9 +64,20 @@ boot() { # <avd>
   [ -f "$LOG" ] && mv -f "$LOG" "$LOG.1"
   # `host` renders on the machine: Vulkan on the card, GLES through the host's Mesa (llvmpipe, there is no
   # display for the card's GL): idle 0.1 cores instead of 0.5, a scrolling Settings 40% quicker.
-  # TOKULY_EMULATOR_GPU=swiftshader_indirect is the software mode (CI's), also where there is no GPU.
-  local gpu=${TOKULY_EMULATOR_GPU:-$([ -e /dev/dri/renderD128 ] && echo host || echo swiftshader_indirect)}
-  nohup emulator -avd "$1" -no-window -no-audio -no-boot-anim -gpu "$gpu" \
+  # TOKULY_EMULATOR_GPU=swiftshader_indirect is the software mode (CI's), also where there is no GPU: a
+  # render node of the kernel's `vgem` (WSL has one) has no card behind it, and `host` hangs on it.
+  local node=/dev/dri/renderD128 gpu=swiftshader_indirect
+  if [ -r "$node" ] && [ -w "$node" ] && [[ $(readlink -f "/sys/class/drm/${node##*/}") != */vgem/* ]]; then gpu=host; fi
+  gpu=${TOKULY_EMULATOR_GPU:-$gpu}
+  # Both outlive the agent that starts them (the adb server holds everyone's `adb reverse`). The server is
+  # run as itself: a client that has to start one first asks a port nobody listens on, and where WSL
+  # shares the loopback with Windows ("mirrored" networking) that is not refused but hangs for minutes.
+  local detached; detached=$(dirname "$(readlink -f "$0")")/../dev/detached
+  if [ -z "$(ss -Hltn 'sport = :5037')" ]; then
+    "$detached" adb nodaemon server >"${LOG%/*}/adb.log" 2>&1 9>&- &
+    for _ in $(seq 50); do [ -n "$(ss -Hltn 'sport = :5037')" ] && break; sleep 0.2; done
+  fi
+  "$detached" emulator -avd "$1" -no-window -no-audio -no-boot-anim -gpu "$gpu" \
     -camera-front emulated -camera-back emulated -no-snapshot-save >"$LOG" 2>&1 9>&- &
   echo $! >"$PID"
   adb wait-for-device

@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Keeps the shared dev services and the guards up, and writes down what happened when one went away:
-# the infrastructure (`tools/dev/infra.sh`, with the map's tile server on :58090), the dev API on :58081, the dev web server on :53000, Metro for the app's debug build on :58085,
+# the infrastructure (`tools/dev/infra.sh`, with the map's tile server on :58090), the dev API on :58081, the dev web server on :53000 (or P_WEB of ports.env), Metro for the app's debug build on :58085,
 # memguard and diskguard. A service that stays down for two looks (about 30 s) is started again by
 # the same command as after a container restart; the log says when, what, and what the machine was
 # doing: the kernel's OOM killer (the cgroup's oom_kill count rose, and which large processes
 # vanished with it) or something else, and the load and the memory left.
 # Run it once, from the main checkout (it starts the dev servers from there):
-#   setsid nohup tools/agent/machine/keepalive.sh >> $TOKULY_DEV_HOME/logs/keepalive.log 2>&1 &
+#   tools/agent/machine/keepalive.sh --start
+# Where a systemd runs the user's processes that is a user service, `tokuly-keepalive`, which also comes up
+# with the machine (`journalctl` has nothing: the log is the file); elsewhere a detached process. Either
+# way it writes logs/keepalive.log. Again after pulling a change to this script: it takes over.
 # The Android emulator is stopped after TOKULY_EMULATOR_IDLE_MIN (20) minutes in which nobody held
 # its lock: idle, it still takes a core and more; `android.sh use` starts it again.
 # Services are also given a low OOM score every few looks where the container allows it (it does not
@@ -21,13 +24,56 @@ set -u
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 export TOKULY_DEV_HOME
+# The shared web's port: 53000 unless $TOKULY_DEV_HOME/ports.env sets P_WEB (tools/dev/infra.sh reads it too).
+[ -f "$TOKULY_DEV_HOME/ports.env" ] && . "$TOKULY_DEV_HOME/ports.env"
+: "${P_WEB:=53000}"
 RUN="$TOKULY_DEV_HOME/run"; LOGS="$TOKULY_DEV_HOME/logs"
-INFRA="$HERE/../../dev/infra.sh"; DEV="$HERE/dev.sh"
+INFRA="$HERE/../../dev/infra.sh"; DETACHED="$HERE/../../dev/detached"; DEV="$HERE/dev.sh"
 INTERVAL=${TOKULY_KEEPALIVE_INTERVAL:-5}
 COOLDOWN=${TOKULY_KEEPALIVE_COOLDOWN:-120}
 mkdir -p "$RUN" "$LOGS"
+
+# Starts this script in the background, for good, in place of one that runs.
+if [ "${1:-}" = --start ]; then
+  unit=tokuly-keepalive.service
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  old=$(cat "$RUN/keepalive.pid" 2>/dev/null)
+  if [ -n "$old" ] && ps -o args= -p "$old" 2>/dev/null | grep -q 'machine/keepalive\.sh'; then
+    systemctl --user stop "$unit" 2>/dev/null || true
+    kill "$old" 2>/dev/null
+    while kill -0 "$old" 2>/dev/null; do sleep 0.2; done
+  fi
+  # Its helpers end a moment after it. One from before this option wrote no PID: it is stopped by hand.
+  flock -w 10 "$RUN/keepalive.lock" true || { echo "another keepalive holds $RUN/keepalive.lock: stop it, then run this again" >&2; exit 1; }
+  if systemctl --user show-environment >/dev/null 2>&1; then
+    dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"; mkdir -p "$dir"
+    # KillMode: what it starts leaves for a scope of its own (tools/dev/detached); its own helpers end with it.
+    cat >"$dir/$unit" <<UNIT
+[Unit]
+Description=Tokuly's shared development services
+[Service]
+Environment=TOKULY_DEV_HOME=$TOKULY_DEV_HOME
+Environment=PATH=$HOME/.cargo/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=$HERE/keepalive.sh
+StandardOutput=append:$LOGS/keepalive.log
+StandardError=append:$LOGS/keepalive.log
+Restart=on-failure
+[Install]
+WantedBy=default.target
+UNIT
+    # Without lingering the user's services wait for a login and end with it.
+    [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || sudo loginctl enable-linger "$(id -un)"
+    systemctl --user daemon-reload && systemctl --user enable -q "$unit" && systemctl --user restart "$unit" || exit 1
+  else
+    "$DETACHED" "$HERE/keepalive.sh" >>"$LOGS/keepalive.log" 2>&1 </dev/null &
+  fi
+  echo "keepalive started: $LOGS/keepalive.log"
+  exit 0
+fi
 exec 9>"$RUN/keepalive.lock"
 flock -n 9 || { echo "keepalive is running already"; exit 0; }
+
+echo $$ >"$RUN/keepalive.pid"
 
 say() { echo "$(date '+%F %T') $*"; }
 
@@ -217,7 +263,7 @@ while :; do
   postgres_up || infra_down="postgres"
   for s in $infra_ports; do port_open "${s#*:}" || infra_down="$infra_down ${s%%:*}"; done
   # A looked-at service that is up resets its count; any one down counts the whole group.
-  if [ -n "$infra_down" ]; then check infra 0 env TOKULY_DEV_MEDIAMTX=1 TOKULY_DEV_TILES=1 P_TILES=58090 P_WEB=53000 "$INFRA" up; [ "${fails[infra]}" = 1 ] && say "infrastructure down: $infra_down"
+  if [ -n "$infra_down" ]; then check infra 0 env TOKULY_DEV_MEDIAMTX=1 TOKULY_DEV_TILES=1 P_TILES=58090 P_WEB="$P_WEB" "$INFRA" up; [ "${fails[infra]}" = 1 ] && say "infrastructure down: $infra_down"
   else check infra 1; fi
 
   # The servers need the infrastructure, and are left alone while someone starts them (an agent's
@@ -226,12 +272,12 @@ while :; do
   if pgrep -f 'dev\.sh (api|web)( |$)|dev-api-from-ci' >/dev/null; then continue; fi
   api_up && ok=1 || ok=0
   check api "$ok" setsid -w "$DEV" api
-  port_open 53000 && ok=1 || ok=0
+  port_open "$P_WEB" && ok=1 || ok=0
   check web "$ok" setsid -w "$DEV" web
   port_open 58085 && ok=1 || ok=0
   check metro "$ok" setsid -w "$DEV" metro
   guard_up memguard && ok=1 || ok=0
-  check memguard "$ok" bash -c "setsid nohup '$HERE/memguard.sh' >>'$LOGS/memguard.log' 2>&1 &"
+  check memguard "$ok" bash -c "'$DETACHED' '$HERE/memguard.sh' >>'$LOGS/memguard.log' 2>&1 &"
   guard_up diskguard && ok=1 || ok=0
-  check diskguard "$ok" bash -c "setsid nohup '$HERE/diskguard.sh' >>'$LOGS/diskguard.log' 2>&1 &"
+  check diskguard "$ok" bash -c "'$DETACHED' '$HERE/diskguard.sh' >>'$LOGS/diskguard.log' 2>&1 &"
 done

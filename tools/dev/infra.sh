@@ -218,16 +218,13 @@ protect() { # pid
   [ -w "/proc/$1/oom_score_adj" ] && echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$1/oom_score_adj" 2>/dev/null || true
 }
 
-# Long-lived services run detached, each in a session of its own (setsid), so that nothing that
-# ends the command that started them (a timeout, the end of an agent's call) takes them down.
+# Long-lived services run detached (tools/dev/detached), so that nothing that ends the command that
+# started them (a timeout, the end of an agent's call or of the agent) takes them down.
+DETACHED="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/detached"
 start() { # name command...
   local name="$1"; shift
   if running "$name"; then echo "  $name already running"; return; fi
-  if command -v setsid >/dev/null; then
-    setsid nohup "$@" >"$LOGS/$name.log" 2>&1 &
-  else
-    nohup "$@" >"$LOGS/$name.log" 2>&1 &
-  fi
+  "$DETACHED" "$@" >"$LOGS/$name.log" 2>&1 &
   echo $! >"$RUN/$name.pid"
   started_at $! >"$RUN/$name.start"
   protect $!
@@ -281,7 +278,7 @@ shared_buffers = 512MB
 EOF
   fi
   if ! postgres_alive; then
-    "$PG_BIN/pg_ctl" -D "$dir" -l "$LOGS/postgres.log" -w start >/dev/null
+    "$DETACHED" "$PG_BIN/pg_ctl" -D "$dir" -l "$LOGS/postgres.log" -w start >/dev/null
     echo "  started postgres"
   else
     echo "  postgres already running"

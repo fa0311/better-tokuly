@@ -18,7 +18,7 @@
 # Docker VM (every agent shares them: a kill fails all their runs at once), agents and editors.
 # The kernel's own counters (oom, oom_kill, max) are written to run/memory.prom (Prometheus text) and
 # logs/oom-counters.tsv when they rise, so a rise is visible; env-check.sh and the watchdog read them.
-#   setsid nohup tools/agent/machine/memguard.sh >> $TOKULY_DEV_HOME/logs/memguard.log 2>&1 &
+#   tools/dev/detached tools/agent/machine/memguard.sh >> $TOKULY_DEV_HOME/logs/memguard.log 2>&1 &
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -u
 RUN="$TOKULY_DEV_HOME/run"; LOGS="$TOKULY_DEV_HOME/logs"

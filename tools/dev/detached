@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Runs a long-lived service outside whatever started it: `detached <command…>` (in the background: `detached … &`).
+# It gets a session of its own and, where a systemd runs the user's processes, a scope of its own in
+# `tokuly.slice`. An agent may live in a scope there, which is stopped whole when the agent ends or the
+# OOM killer takes one of its processes; a server started from its shell would go with it. This script
+# always becomes the command, so in a script the PID the caller sees ($!) is the service's. Without a
+# user systemd (a container, macOS) the session is all there is to leave.
+set -u
+session=()
+command -v setsid >/dev/null && session=(setsid)
+if [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/private" ] && command -v systemd-run >/dev/null; then
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  # Probed first: a systemd that cannot make a scope must not keep the service from starting.
+  if systemd-run --user --scope --quiet --collect --slice=tokuly.slice true 2>/dev/null; then
+    exec "${session[@]}" nohup systemd-run --user --scope --quiet --collect --slice=tokuly.slice "$@"
+  fi
+fi
+exec "${session[@]}" nohup "$@"
