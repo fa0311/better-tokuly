@@ -772,7 +772,7 @@ service AccessBlockService {
   // carrier shares one among many. An address blocked already is left as it
   // is. Lifting the suspension, by an appeal too, does not lift these.
   // Errors: those of ListSuspendedUserAddresses, ADDRESS_NOT_OFFERED (not one
-  // of them), OWN_ADDRESS_NOT_CONFIRMED (the caller is at one of them),
+  // of them), BLOCK_RISK_NOT_CONFIRMED (one has `risks` not in `confirmed`),
   // BLOCK_DURATION_INVALID.
   rpc BlockSuspendedUserAddresses(BlockSuspendedUserAddressesRequest) returns (BlockSuspendedUserAddressesResponse);
 }
@@ -794,6 +794,9 @@ enum AccessBlockRisk {
   ACCESS_BLOCK_RISK_OWN_MAIL_DOMAIN = 2;
   // The domain this server sends its mail from or is reached at.
   ACCESS_BLOCK_RISK_SERVER_DOMAIN = 3;
+  // An address of a private network or of one of the server's own proxies.
+  // Where a proxy does not name its clients, everybody comes from there.
+  ACCESS_BLOCK_RISK_INTERNAL_ADDRESS = 4;
 }
 
 message AccessBlock {
@@ -873,8 +876,8 @@ message SignInAddress {
   google.protobuf.Timestamp last_signed_in_at = 2;
   // Other accounts that signed in from it in the same time.
   int32 other_accounts = 3;
-  // The caller is at this address right now.
-  bool own = 4;
+  // Why blocking it takes a second yes.
+  repeated AccessBlockRisk risks = 4;
   bool blocked = 5;
   // Unset although `blocked`: until it is lifted.
   google.protobuf.Timestamp blocked_until = 6;
@@ -900,8 +903,8 @@ message BlockSuspendedUserAddressesRequest {
   bool covers_sign_in = 3;
   // From 1 hour to 365 days.
   int64 duration_seconds = 4;
-  // The caller was told that their own address is among them.
-  bool own_address_confirmed = 5;
+  // The `risks` of these addresses the caller was told of and accepts.
+  repeated AccessBlockRisk confirmed = 5;
 }
 
 message BlockSuspendedUserAddressesResponse {

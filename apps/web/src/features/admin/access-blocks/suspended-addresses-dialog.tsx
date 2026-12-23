@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { admin } from "@tokuly/api";
+import { admin } from "@tokuly/api";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -85,14 +85,16 @@ function ChooseAddresses({
     () =>
       new Set(
         found.addresses
-          .filter((entry) => !entry.blocked && !entry.own && entry.otherAccounts === 0)
+          .filter((entry) => !entry.blocked && entry.risks.length === 0 && entry.otherAccounts === 0)
           .map((entry) => entry.address),
       ),
   );
   const [coversSignIn, setCoversSignIn] = useState(false);
   const [seconds, setSeconds] = useState(DEFAULT_BLOCK_SECONDS);
   const [warned, setWarned] = useState(false);
-  const own = found.addresses.some((entry) => entry.own && chosen.has(entry.address));
+  const risky = found.addresses
+    .filter((entry) => entry.risks.length > 0 && chosen.has(entry.address))
+    .map((entry) => ({ target: entry.address, risks: entry.risks }));
 
   const block = useMutation({
     mutationFn: () =>
@@ -101,7 +103,7 @@ function ChooseAddresses({
         addresses: [...chosen],
         coversSignIn,
         durationSeconds: BigInt(seconds),
-        ownAddressConfirmed: own && warned,
+        confirmed: warned ? risky.flatMap((entry) => entry.risks) : [],
       }),
     onSuccess: (response) => {
       toast.success(t("accessBlocks.toast.addresses", { count: response.blocks.length }));
@@ -133,7 +135,7 @@ function ChooseAddresses({
           loading={block.isPending}
           disabled={chosen.size === 0}
           onCancel={() => onOpenChange(false)}
-          onBlock={() => (own && !warned ? setWarned(true) : block.mutate())}
+          onBlock={() => (risky.length > 0 && !warned ? setWarned(true) : block.mutate())}
         />
       }
     >
@@ -171,7 +173,7 @@ function ChooseAddresses({
                             ? t("accessBlocks.offer.others", { count: entry.otherAccounts })
                             : t("accessBlocks.offer.noOthers")}
                         </ToneChip>
-                        {entry.own && (
+                        {entry.risks.includes(admin.AccessBlockRisk.OWN_ADDRESS) && (
                           <ToneChip tone="danger">{t("accessBlocks.offer.own")}</ToneChip>
                         )}
                         {entry.blocked && (
@@ -190,7 +192,7 @@ function ChooseAddresses({
               value={seconds}
               onChange={setSeconds}
             />
-            {warned && <RiskNotice>{t("accessBlocks.offer.ownWarning")}</RiskNotice>}
+            {warned && <RiskNotice targets={risky} />}
           </>
         )}
       </div>

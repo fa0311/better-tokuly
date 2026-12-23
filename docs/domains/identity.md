@@ -1,7 +1,7 @@
 # identity — アカウント・プロフィール
 
 Crate `tokuly-identity`, migrations `0100_identity.sql`,
-`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0107_identity_access_blocks.sql`,
+`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0109_identity_event_networks_index.sql`,
 API `tokuly.identity.v1` (`AuthService`, `AccountService`, `ProfileService`).
 Depends on `core`, `proto` and `media`. Every other domain depends on it.
 

@@ -586,6 +586,8 @@ export default {
       ownAddress: "The address you are at right now is in {{target}}.",
       ownMailDomain: "This is the domain of your own email address ({{target}}).",
       serverDomain: "This server uses this domain itself ({{target}}).",
+      internalAddress:
+        "{{target}} includes addresses of a private network or of this server's own proxies. If the server does not see who is behind them, this stops everyone.",
       other: "Blocking {{target}} would affect you or this server too.",
     },
     lift: {
@@ -612,7 +614,6 @@ export default {
       blocked: "Blocked",
       sharedHint:
         "A school or a mobile network shares one address among many people. Avoid addresses with many other accounts.",
-      ownWarning: "The address you are at right now is among them.",
     },
     toast: {
       created: "{{target}} is blocked",

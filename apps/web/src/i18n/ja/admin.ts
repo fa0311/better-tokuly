@@ -583,6 +583,8 @@ export default {
       ownAddress: "いまのあなたのアドレスが {{target}} に入っているよ。",
       ownMailDomain: "あなたのメールアドレスのドメイン（{{target}}）だよ。",
       serverDomain: "このサーバーが使っているドメイン（{{target}}）だよ。",
+      internalAddress:
+        "{{target}} には、内部のネットワークやこのサーバーのプロキシのアドレスが入っているよ。相手の本当のアドレスが見えていないと、全員が止まってしまうよ。",
       other: "{{target}} をブロックすると、あなたやサーバーにも影響があるよ。",
     },
     lift: {
@@ -609,7 +611,6 @@ export default {
       blocked: "ブロック中",
       sharedHint:
         "学校や携帯の回線は、たくさんの人が同じアドレスを使っているよ。ほかのアカウントが多いアドレスは避けてね。",
-      ownWarning: "いまのあなたのアドレスも入っているよ。",
     },
     toast: {
       created: "{{target}} をブロックしたよ",

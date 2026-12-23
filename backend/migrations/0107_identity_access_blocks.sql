@@ -1,13 +1,7 @@
 -- Which network a security event came from, as blocks and the count of the other accounts there see
 -- it: an IPv4 address itself, the /64 of an IPv6 one (`tokuly_core::proxies::network_of`). Kept
--- beside the address and gone with it. Written with the event from now on.
+-- beside the address and gone with it. Written with the event from now on; 0108 fills in the earlier ones.
 ALTER TABLE security_events ADD COLUMN network cidr;
-
-UPDATE security_events
-SET network = network(set_masklen(ip::inet, CASE family(ip::inet) WHEN 6 THEN 64 ELSE 32 END))
-WHERE ip <> '' AND pg_input_is_valid(ip, 'inet');
-
-CREATE INDEX security_events_network ON security_events (network, created_at) WHERE network IS NOT NULL;
 
 -- Who may not sign up here (and, where chosen, not sign in): one address range or one mail domain
 -- each. Asked through `Identity::admit` only.

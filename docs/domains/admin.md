@@ -82,7 +82,8 @@ the person sees is [identity](identity.md#behaviour)'s.
   whose they were, and the address may be blocked for another person too. Whoever lifts the suspension looks under
   「登録のブロック」; the dialog says so.
 - *Locking oneself out* takes a second yes that names the fact: the moderator's own address, the domain of their own
-  mail address, or a domain this server uses (`needs_confirmation`, `OWN_ADDRESS_NOT_CONFIRMED`). The way back in
+  mail address, a domain this server uses, or a range with addresses of a private network or of the server's own
+  proxies, where everybody may seem to come from (`needs_confirmation`, `BLOCK_RISK_NOT_CONFIRMED`). The way back in
   without the console is [the command line](../operate/configuration.md#who-may-sign-up).
 - *On record*: making and lifting (`access_block.*`) and every look at an account's addresses
   (`user.addresses_viewed`). Making them counts against a moderator's hourly limit of sanctions, looking against the

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { admin } from "@tokuly/api";
 import { Button } from "#/components/ui/button";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
@@ -25,14 +25,32 @@ export function CoversSignInSwitch({
   );
 }
 
-/** What the block would do to the moderator or the server; read out as it appears. */
-export function RiskNotice({ children }: { children: ReactNode }) {
+const RISK_KEYS: Partial<Record<admin.AccessBlockRisk, string>> = {
+  [admin.AccessBlockRisk.OWN_ADDRESS]: "accessBlocks.risks.ownAddress",
+  [admin.AccessBlockRisk.OWN_MAIL_DOMAIN]: "accessBlocks.risks.ownMailDomain",
+  [admin.AccessBlockRisk.SERVER_DOMAIN]: "accessBlocks.risks.serverDomain",
+  [admin.AccessBlockRisk.INTERNAL_ADDRESS]: "accessBlocks.risks.internalAddress",
+};
+
+/** What blocking these would do to the moderator or the server; read out as it appears. */
+export function RiskNotice({
+  targets,
+}: {
+  targets: { target: string; risks: admin.AccessBlockRisk[] }[];
+}) {
+  const { t } = useTranslation("admin");
   return (
     <div
       role="alert"
       className="flex flex-col gap-1 rounded-2xl border-2 border-danger p-3 text-sm font-bold"
     >
-      {children}
+      {targets.flatMap(({ target, risks }) =>
+        risks.map((risk) => (
+          <p key={`${target} ${risk}`} className="[overflow-wrap:anywhere]">
+            {t(RISK_KEYS[risk] ?? "accessBlocks.risks.other", { target })}
+          </p>
+        )),
+      )}
     </div>
   );
 }

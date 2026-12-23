@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { admin } from "@tokuly/api";
+import type { admin } from "@tokuly/api";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Dialog } from "#/components/ui/dialog";
@@ -10,12 +10,6 @@ import { accessBlockClient } from "../api";
 import { REASON_MAX } from "../ui/action-dialog";
 import { DurationSelect } from "../ui/duration";
 import { BlockFooter, CoversSignInSwitch, DEFAULT_BLOCK_SECONDS, RiskNotice } from "./parts";
-
-const RISK_KEYS: Partial<Record<admin.AccessBlockRisk, string>> = {
-  [admin.AccessBlockRisk.OWN_ADDRESS]: "accessBlocks.risks.ownAddress",
-  [admin.AccessBlockRisk.OWN_MAIL_DOMAIN]: "accessBlocks.risks.ownMailDomain",
-  [admin.AccessBlockRisk.SERVER_DOMAIN]: "accessBlocks.risks.serverDomain",
-};
 
 /**
  * Blocks an address, a range or a mail domain. Where that would stop the
@@ -129,15 +123,7 @@ export function CreateBlockDialog({
           }}
         />
         {/* Last, right above the button it is about: it pushes nothing down. */}
-        {asked && (
-          <RiskNotice>
-            {asked.risks.map((risk) => (
-              <p key={risk}>
-                {t(RISK_KEYS[risk] ?? "accessBlocks.risks.other", { target: asked.target })}
-              </p>
-            ))}
-          </RiskNotice>
-        )}
+        {asked && <RiskNotice targets={[asked]} />}
       </div>
     </Dialog>
   );

@@ -98,7 +98,7 @@ export default {
   BLOCK_TARGET_INVALID: "IPアドレス・範囲・メールのドメインを入力してね",
   BLOCK_TOO_WIDE: "範囲が広すぎるよ。IPv4は /8、IPv6は /19 までだよ",
   ADDRESS_NOT_OFFERED: "そのアドレスはこのアカウントが使ったものではないよ。開きなおしてね",
-  OWN_ADDRESS_NOT_CONFIRMED: "いまのあなたのアドレスが入っているよ。もう一度たしかめてね",
+  BLOCK_RISK_NOT_CONFIRMED: "あなたかサーバーのアドレスが入っているよ。もう一度たしかめてね",
   CANNOT_DEMOTE_SELF: "自分の管理者ロールは外せないよ",
   CANNOT_SANCTION_SELF: "自分自身には使えないよ",
   CASE_ALREADY_RESOLVED: "このケースはもう解決済みだよ",

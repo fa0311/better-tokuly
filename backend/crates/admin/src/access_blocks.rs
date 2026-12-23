@@ -9,7 +9,7 @@
 use std::{net::IpAddr, time::Duration};
 
 use chrono::Utc;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, proxies};
 use tokuly_identity::access_blocks::{self, Block, NewBlock, Target};
 use tokuly_proto::admin::{AccessBlock, AccessBlockKind, AccessBlockRisk};
 
@@ -57,6 +57,11 @@ impl Admin {
         let mut risks = Vec::new();
         if target.covers(staff.ip.parse::<IpAddr>().ok(), None) {
             risks.push(AccessBlockRisk::ACCESS_BLOCK_RISK_OWN_ADDRESS);
+        }
+        if let Target::Network(network) = target
+            && (proxies::holds_internal(network) || self.core.cfg.trusted_proxies()?.any_in(network))
+        {
+            risks.push(AccessBlockRisk::ACCESS_BLOCK_RISK_INTERNAL_ADDRESS);
         }
         if matches!(target, Target::Domain(_)) {
             let own = self.target(staff.id).await?.email;

@@ -443,10 +443,22 @@ async fn a_blocked_passkey_answers_as_one_nobody_has() {
     };
     let worked = sign_in(&device).await;
     assert_eq!(worked.0, 200, "{}", worked.2);
+    let last_used = async || {
+        sqlx::query_scalar::<_, Option<chrono::DateTime<chrono::Utc>>>(
+            "SELECT last_used_at FROM passkeys WHERE user_id = $1",
+        )
+        .bind(user.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap()
+    };
+    let used = last_used().await;
+    assert!(used.is_some());
     let made = block(&app, &app.ip.to_string(), true).await;
     let unknown = sign_in(&Authenticator::new()).await;
     assert_eq!(unknown.0, 401);
     assert_eq!(sign_in(&device).await, unknown);
+    assert_eq!(last_used().await, used, "the owner's list of passkeys does not say that it was the right one");
     assert_eq!(stopped(&app, made.id, 1).await, (0, 1, 0));
 }
 

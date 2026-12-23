@@ -9,10 +9,11 @@ use uuid::Uuid;
 
 use crate::common::*;
 
-const RISKS: [AccessBlockRisk; 3] = [
+const RISKS: [AccessBlockRisk; 4] = [
     AccessBlockRisk::ACCESS_BLOCK_RISK_OWN_ADDRESS,
     AccessBlockRisk::ACCESS_BLOCK_RISK_OWN_MAIL_DOMAIN,
     AccessBlockRisk::ACCESS_BLOCK_RISK_SERVER_DOMAIN,
+    AccessBlockRisk::ACCESS_BLOCK_RISK_INTERNAL_ADDRESS,
 ];
 
 /// An address of the documentation range of IPv6 nobody else in this module has.
@@ -204,6 +205,7 @@ async fn locking_oneself_or_the_server_out_takes_a_second_yes() {
         |cfg| {
             cfg.mail_from = "Tokuly <no-reply@mail.tokuly-instance.example>".into();
             cfg.public_url = "https://app.tokuly-web.example".into();
+            cfg.trusted_proxies = vec!["198.18.7.0/24".into()];
         },
         |core, identity, router| {
             let admin = tokuly_admin::Admin::new(core.clone(), identity.clone(), Default::default()).unwrap();
@@ -221,12 +223,15 @@ async fn locking_oneself_or_the_server_out_takes_a_second_yes() {
         .execute(&app.core.db)
         .await
         .unwrap();
-    let [own_address, own_mail, server] = RISKS;
+    let [own_address, own_mail, server, internal] = RISKS;
     for (target, stored, risk) in [
         (app.ip.to_string(), app.ip.to_string(), own_address),
         (own_domain.clone(), own_domain.clone(), own_mail),
         ("tokuly-instance.example".into(), "tokuly-instance.example".into(), server),
         ("www.tokuly-web.example".into(), "tokuly-web.example".into(), server),
+        // Private, and the CDN in front of the server.
+        ("172.16.0.0/12".into(), "172.16.0.0/12".into(), internal),
+        ("198.18.7.9".into(), "198.18.7.9".into(), internal),
     ] {
         let mut request = wanted(&target);
         let asked = create(&app, &moderator, &request).await;
@@ -355,7 +360,7 @@ async fn a_moderator_at_the_same_address_is_asked_and_staff_are_out_of_reach() {
     signed_in_from(&app, banned.id, "SIGN_IN", &shared).await;
     suspend(&app, &moderator, &banned).await;
     app.ip = shared.replace("::1", "::abcd").parse().unwrap();
-    assert!(addresses(&app, &moderator, &banned).await.unwrap().addresses[0].own);
+    assert!(addresses(&app, &moderator, &banned).await.unwrap().addresses[0].risks == [RISKS[0]]);
     let call = format!("{ACCESS_BLOCKS}/BlockSuspendedUserAddresses");
     let mut request = BlockSuspendedUserAddressesRequest {
         user_id: banned.id.to_string(),
@@ -366,8 +371,8 @@ async fn a_moderator_at_the_same_address_is_asked_and_staff_are_out_of_reach() {
     };
     let refused =
         app.call::<_, BlockSuspendedUserAddressesResponse>(&call, Some(&moderator), &request).await.unwrap_err();
-    assert_eq!(refused.reason, "OWN_ADDRESS_NOT_CONFIRMED");
-    request.own_address_confirmed = true;
+    assert_eq!(refused.reason, "BLOCK_RISK_NOT_CONFIRMED");
+    request.confirmed = vec![RISKS[0].into()];
     let done: BlockSuspendedUserAddressesResponse = app.call(&call, Some(&moderator), &request).await.unwrap();
     assert!(done.blocks[0].covers_sign_in);
 
