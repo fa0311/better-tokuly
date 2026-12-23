@@ -207,6 +207,19 @@ test("a stranger's profile does not tell an adult who is a minor; the refusal le
   }
   expect(offered[1]).toEqual(offered[0]);
 
+  // A 15-year-old's account is locked: a follow is asked for and waits, as with any locked account.
+  await follow.click();
+  await expect(follow).toContainText("申請中");
+  await page.reload();
+  await expect(follow).toContainText("申請中");
+  const { requests } = await rpc<{ requests?: unknown[] }>(
+    request,
+    "tokuly.social.v1.FollowService/ListFollowRequests",
+    { direction: "FOLLOW_REQUEST_DIRECTION_INCOMING" },
+    teen,
+  );
+  expect(requests ?? []).toEqual([]);
+
   await friend.click();
   await expect(
     page.getByText("知り合いなら、QRコードか招待リンクでともだちになれるよ。"),

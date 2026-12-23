@@ -326,7 +326,10 @@ export default {
     },
     groups: {
       birthday: { title: "Birthday", lead: "You decide who gets to celebrate with you" },
-      connect: { title: "Connecting", lead: "Who can find you and become your friend." },
+      connect: {
+        title: "Connecting",
+        lead: "Who can find you, follow you and become your friend.",
+      },
       talk: { title: "Messages and calls" },
       map: {
         title: "What you share on the map",
