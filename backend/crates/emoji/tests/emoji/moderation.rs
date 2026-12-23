@@ -520,6 +520,7 @@ async fn who_decided_is_not_for_the_author_to_know_even_as_a_moderator() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
+    ctx.app.core.tokens.forget_accounts(&[author.id]).await;
     let promoted = ctx.app.sign_in(author.id).await;
 
     // They see the history of other people's emoji, like any moderator…

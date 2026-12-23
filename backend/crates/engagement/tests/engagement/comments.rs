@@ -316,7 +316,7 @@ async fn mentions_are_linked_and_announced_to_those_who_can_see_the_subject() {
 
     let to_carol = ctx.notifications(carol.id, "engagement.mention").await;
     assert_eq!(to_carol.len(), 1);
-    assert_eq!(to_carol[0]["title"]["ja"], "Bobがコメントであなたをメンションしたよ！");
+    assert_eq!(to_carol[0]["title"]["ja"], "Bobさんがコメントであなたをメンションしたよ！");
     assert!(ctx.notification_kinds(dave.id).await.is_empty(), "dave cannot see the subject");
     assert!(ctx.notification_kinds(bob.id).await.is_empty());
 }
