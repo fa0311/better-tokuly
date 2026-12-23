@@ -56,6 +56,15 @@ apply() {
 
 for db in upgraded fresh; do
   psql -q "$SERVER" -c "DROP DATABASE IF EXISTS tokuly_migrations_$db" -c "CREATE DATABASE tokuly_migrations_$db"
+  # The job queue's schema is there before our files and is not theirs: its library migrates it
+  # (docs/develop/backend/jobs.md). They only call this function of it.
+  psql -q -X -v ON_ERROR_STOP=1 "$(database "tokuly_migrations_$db")" <<'SQL'
+CREATE SCHEMA graphile_worker;
+CREATE FUNCTION graphile_worker.add_job(identifier text, payload json DEFAULT NULL, queue_name text DEFAULT NULL,
+  run_at timestamptz DEFAULT NULL, max_attempts integer DEFAULT NULL, job_key text DEFAULT NULL,
+  priority integer DEFAULT NULL, flags text[] DEFAULT NULL, job_key_mode text DEFAULT 'replace') RETURNS void
+  LANGUAGE sql AS 'SELECT';
+SQL
 done
 if [ -z "$DEMO" ] && tools/ci/demo-data.sh fetch "$release" "$WORK/demo.dump"; then DEMO="$WORK/demo.dump"; fi
 echo "== $release"
@@ -76,7 +85,7 @@ WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_s
   AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
 \gexec
 SQL
-  pg_restore --data-only --disable-triggers --no-owner --exit-on-error -d "$(database tokuly_migrations_upgraded)" \
+  pg_restore --data-only --disable-triggers --no-owner --exit-on-error -N graphile_worker -d "$(database tokuly_migrations_upgraded)" \
     -L <(pg_restore -l "$DEMO" | grep -v ' _sqlx_migrations ') "$DEMO"
 else
   echo "::warning::No demo data of $release: the upgrade runs on empty tables."

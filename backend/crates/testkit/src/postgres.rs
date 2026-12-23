@@ -1,5 +1,5 @@
-//! The run's PostgreSQL database, `tokuly_test_<started>_<id>`, with only
-//! the migrations the test binary asked for.
+//! The run's PostgreSQL database, `tokuly_test_<started>_<id>`, with the job
+//! queue and only the migrations the test binary asked for.
 use std::path::PathBuf;
 
 use sqlx::{Connection as _, PgConnection};
@@ -46,6 +46,10 @@ pub(crate) async fn create(cfg: &Config, run: &Run, migrations: &[String]) -> St
     drop(admin);
 
     let database_url = with_database(&cfg.database_url, &name);
+    // The job queue's schema first, as `tokuly migrate` does.
+    let pool = sqlx::PgPool::connect(&database_url).await.expect("testkit: connect to the test database");
+    tokuly_core::db::migrate_jobs(&pool).await.expect("testkit: the schema of the job queue");
+    pool.close().await;
     let mut conn = PgConnection::connect(&database_url).await.expect("testkit: connect to the test database");
     let mut files: Vec<PathBuf> = std::fs::read_dir(migrations_dir())
         .expect("testkit: backend/migrations is readable")

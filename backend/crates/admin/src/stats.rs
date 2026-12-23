@@ -274,11 +274,15 @@ impl Admin {
     async fn one_stream(&self, name: &'static str) -> Result<StreamStats, String> {
         let stream = self.core.bus.js.get_stream(self.core.bus.stream_name(name)).await.map_err(|e| e.to_string())?;
         let state = &stream.cached_info().state;
-        let consumers = backlog::consumers(&self.core.bus, name).await.map_err(|e| e.to_string())?;
+        let consumers = backlog::consumers(&self.core.db, &self.core.bus, name).await.map_err(|e| e.to_string())?;
         let consumers = consumers.into_iter().map(consumer_to_proto).collect();
+        let queued = match name {
+            STREAM_JOBS => backlog::queued_jobs(&self.core.db).await.map_err(|e| e.to_string())?,
+            _ => 0,
+        };
         Ok(StreamStats {
             name: name.to_owned(),
-            messages: state.messages as i64,
+            messages: (state.messages + queued) as i64,
             bytes: state.bytes as i64,
             consumers,
             ..Default::default()

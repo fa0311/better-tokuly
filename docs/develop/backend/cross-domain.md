@@ -195,7 +195,8 @@ person under 16 gets instead.
 | Activity log, friends feed | `outbound::activity(&mut *tx, &ActivityEntry::new(…))` |
 | Make something searchable | `outbound::index(&mut *tx, SearchDoc { … })` / `outbound::unindex` |
 | Push to connected clients | `core.rt` ([below](#realtime-pushes)) |
-| Background work | `core.jobs.enqueue(TRANSCODE_JOB, &payload)`, handled by the handler the domain declared with `core.jobs.handle(…)` ([below](#jobs)) |
+| Background work, now or at a time | `jobs::enqueue(&mut tx, Deliver, &payload, opts)`, done by the handler the domain declared with `core.jobs.serve(…)` ([jobs](jobs.md)) |
+| Do something every hour or day | `core.jobs.every(Housekeeping, Schedule::HourlyAt(37), handler)` ([timers](jobs.md#timers)) |
 | Ask an ML model while a person waits | a `ModelService` registered with `core.models` ([below](#models)) |
 | Fetch a URL that comes from outside (previews, feeds, webhooks, push endpoints) | `tokuly_core::egress`: `check_url`, `client_builder(Some(policy), timeout)` (guarded resolver, no redirects, no proxy), `check_peer`, `read_capped` |
 | Product analytics | `core.analytics.track(AnalyticsEvent::new("video.view").user(…).subject("video", id))` |
@@ -223,7 +224,7 @@ are JSON.
   nothing to do about (the row is gone) is answered `Ok(())`; it does not belong among the dead letters.
 - A handler has a time limit (`ConsumeOptions::time_limit`, five minutes), after which the try has failed. One that
   hangs every time holds its partition for that long at each of the twelve tries, so the limit is no longer than the
-  work needs, and long work is a [job](#jobs).
+  work needs, and long work is a [job](jobs.md).
 
 ### Keys and order
 
@@ -335,19 +336,7 @@ and have no keys and no order.
 
 ## Jobs
 
-A kind of job is a constant that says which process does it, `JobKind::worker("geo.import")` or
-`JobKind::media("media.transcode")`: the media role does what runs FFmpeg or decodes media, and may run out of
-memory without stopping events; the worker does everything else.
-
-- The domain declares its handlers while it is constructed (`core.jobs.handle(kind, options, handler)`), so every
-  process knows every kind. The server starts those of its roles after the consumers (`Core::start_jobs`);
-  `tokuly all` starts all of them. Which kinds a role does is written nowhere else.
-- A new role is a variant of `Process`, listed in `JOB_ROLES`, with a constructor on `JobKind`, a command of the
-  binary and a Compose service.
-- Every process that does jobs announces which kinds it takes, and checks once a minute that each declared kind and
-  each kind with jobs on the queue is taken by someone (`tokuly_core::job_coverage`). A kind nobody takes is an error
-  in the log that names it and the role to start, and `tokuly.jobs.unserved`.
-- The media role is healthy while it takes its jobs (`/healthz`, on the same `TOKULY_WORKER_HEALTH_LISTEN`).
+Background work and timers have a page of their own: [jobs and timers](jobs.md).
 
 ## Models
 
@@ -359,7 +348,7 @@ stop the API or the worker (`tokuly_core::model_calls`).
   loads nothing and needs no file. The models role serves what is registered; `tokuly all` answers itself. Which models
   the role serves is written nowhere else.
 - A person who waits within one request is answered through the `ModelHandle` that registering returns. Work nobody
-  waits for is a [job](#jobs) of this role, not a call.
+  waits for is a [job](jobs.md) of this role, not a call.
 - Every way of not getting an answer is `unavailable` with `MODEL_UNREACHABLE`, `MODEL_BUSY` or `MODEL_TIMED_OUT`, and
   is not tried again. The domain turns it into what its clients already know (the cut-out's `CUTOUT_UNAVAILABLE`) or
   does without (the news ranker). The timeout is shorter than the API's own.
@@ -374,17 +363,19 @@ stop the API or the worker (`tokuly_core::model_calls`).
 ## Dead letters
 
 A failing event is retried with a growing delay for about twenty minutes (a minute for "not found", not at all for an
-error no retry cures), a job up to its `max_deliver`; then it is buried on the `DEAD` stream with its payload, the consumer it failed in and the last error, for
-`TOKULY_DEAD_LETTER_RETENTION_DAYS`. Once the cause is fixed:
+error no retry cures); then it is buried on the `DEAD` stream with its payload, the consumer it failed in and the
+last error, for `TOKULY_DEAD_LETTER_RETENTION_DAYS`. A [job](jobs.md) that used up its tries stays in its table for as
+long. Operators see one list of both, in which a job's ID starts with `job-` and its consumer is `job-<kind>`. Once the
+cause is fixed:
 
 ```sh
 tokuly dead-letters list             # what is buried, where it failed and why
-tokuly dead-letters redrive          # publish everything again
+tokuly dead-letters redrive          # try everything again
 tokuly dead-letters redrive notify   # only what failed in consumers whose name starts with notify
 ```
 
 The staff console shows the same to admins, without payloads. A redriven event reaches only the consumer it
-failed in (header `Tokuly-Redrive-For`), out of order with what came after it. When an account is erased, identity removes every letter that
+failed in (header `Tokuly-Redrive-For`), out of order with what came after it; a redriven job starts over with all its tries. When an account is erased, identity removes every letter that
 mentions it except `identity.user.deleted` itself, which holds only the ID: redriving it is how a consumer
 that failed still erases its part.
 

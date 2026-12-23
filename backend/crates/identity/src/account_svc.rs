@@ -3,7 +3,12 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{events, prelude::*, storage::Bucket};
+use tokuly_core::{
+    events,
+    jobs::{self, EnqueueOptions},
+    prelude::*,
+    storage::Bucket,
+};
 use tokuly_media::{assets, events::AssetEvent};
 use tokuly_proto::{identity::*, media::AssetKind, media::AssetPurpose};
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -11,7 +16,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use crate::{
     Identity,
     mailer::SecurityNotice,
-    maintenance::{EXPORT_JOB, EXPORT_LINK_LIFETIME, ExportJob, UserRef},
+    maintenance::{EXPORT_LINK_LIFETIME, Export, ExportJob, UserRef},
     moderation::BirthdateFrom,
     session_source::AccountChanged,
     settings, totp,
@@ -728,15 +733,14 @@ impl AccountService for Identity {
         handle(async {
             let user_id = ctx.user_id()?;
             self.core.cache.rate_limit(&format!("export:{user_id}"), 2, Duration::from_secs(24 * 3600)).await?;
+            let mut tx = self.core.db.begin().await.map_err(AppError::from)?;
             let export_id: Uuid = sqlx::query_scalar("INSERT INTO data_exports (user_id) VALUES ($1) RETURNING id")
                 .bind(user_id)
-                .fetch_one(&self.core.db)
+                .fetch_one(&mut *tx)
                 .await
                 .map_err(AppError::from)?;
-            self.core
-                .jobs
-                .enqueue_unique(EXPORT_JOB, &export_id.to_string(), &ExportJob { export_id, user_id })
-                .await?;
+            jobs::enqueue(&mut tx, Export, &ExportJob { export_id, user_id }, EnqueueOptions::default()).await?;
+            tx.commit().await.map_err(AppError::from)?;
             ok(RequestDataExportResponse { export_id: export_id.to_string(), ..Default::default() })
         })
         .await

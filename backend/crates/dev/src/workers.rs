@@ -1,35 +1,53 @@
-//! Background loops of the developer platform (worker processes only).
+//! Background work of the developer platform (worker processes only).
 use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions},
-    jobs::JobOptions,
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    prelude::*,
 };
 
-use crate::{Dev, cleanup, delivery::DELIVER_JOB, events::DeliverJob, fanout};
+use crate::{Dev, cleanup, delivery::Deliver, events::DeliverJob, fanout};
 
-/// How often deliveries whose retry is due are queued.
-const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
-const HOUSEKEEPING_INTERVAL: Duration = Duration::from_secs(3600);
+/// Removes what is past its keep-by date, every hour.
+struct Housekeeping;
+
+impl Kind for Housekeeping {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("dev.housekeeping");
+}
 
 impl Dev {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let dev = self.clone();
-        // The lease outlasts the slowest attempt: a connect and a full timeout.
-        let options = JobOptions {
-            concurrency: 16,
-            lease: dev.cfg.webhook_timeout() * 2 + Duration::from_secs(30),
-            max_deliver: 3,
-        };
-        self.core.jobs.handle(DELIVER_JOB, options, move |job: DeliverJob| {
+        // Longer than the slowest attempt: a connect and a full timeout.
+        let time_limit = dev.cfg.webhook_timeout() * 2 + Duration::from_secs(30);
+        self.core.jobs.serve(Deliver, ServeOptions { concurrency: 16, time_limit }, move |job: DeliverJob| {
             let dev = dev.clone();
-            async move { dev.deliver(job.delivery_id).await.map(|_| ()) }
+            async move { dev.deliver(job.delivery_id).await.map(drop) }
+        });
+        let dev = self.clone();
+        self.core.jobs.every(Housekeeping, Schedule::HourlyAt(37), move || {
+            let dev = dev.clone();
+            async move { dev.housekeep().await }
         });
     }
 
+    /// Each part is tried whatever becomes of the others; one that failed has
+    /// the whole tried again.
+    async fn housekeep(&self) -> AppResult<()> {
+        let deliveries = self.purge_old_deliveries().await;
+        let tokens = self.purge_dead_oauth_tokens().await;
+        let bots = self.purge_bot_records().await;
+        deliveries?;
+        tokens?;
+        bots?;
+        Ok(())
+    }
+
     /// Starts the event consumers (webhook fan-out; account bans, deletions,
-    /// takedowns and bot hand-overs), the delivery job, the retry sweep and housekeeping.
+    /// takedowns and bot hand-overs).
     pub fn spawn_workers(&self) {
         let core = &self.core;
 
@@ -59,33 +77,6 @@ impl Dev {
                 },
             )
             .await;
-        });
-
-        let dev = self.clone();
-        tokio::spawn(async move {
-            let mut sweep = tokio::time::interval(SWEEP_INTERVAL);
-            let mut housekeeping = tokio::time::interval(HOUSEKEEPING_INTERVAL);
-            loop {
-                tokio::select! {
-                    _ = dev.core.shutdown.cancelled() => break,
-                    _ = sweep.tick() => {
-                        if let Err(e) = dev.queue_due_deliveries().await {
-                            tracing::warn!(error = %e, "webhook retry sweep failed");
-                        }
-                    }
-                    _ = housekeeping.tick() => {
-                        if let Err(e) = dev.purge_old_deliveries().await {
-                            tracing::warn!(error = %e, "webhook log cleanup failed");
-                        }
-                        if let Err(e) = dev.purge_dead_oauth_tokens().await {
-                            tracing::warn!(error = %e, "OAuth token cleanup failed");
-                        }
-                        if let Err(e) = dev.purge_bot_records().await {
-                            tracing::warn!(error = %e, "bot record cleanup failed");
-                        }
-                    }
-                }
-            }
         });
     }
 }

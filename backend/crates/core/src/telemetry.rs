@@ -70,8 +70,10 @@ fn resource(service: &str) -> Resource {
 /// traces, e.g. `tokuly-api`.
 pub fn init(cfg: &Config, service: &str) -> TelemetryGuard {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        EnvFilter::new("info,tokuly=debug,tokuly_core=debug,sqlx=warn,async_nats=warn,hyper=warn,h2=warn,aws_smithy_runtime=warn,aws_sdk_s3=warn")
-    });
+        EnvFilter::new("info,tokuly=debug,tokuly_core=debug,sqlx=warn,async_nats=warn,hyper=warn,h2=warn,aws_smithy_runtime=warn,aws_sdk_s3=warn,graphile_worker=warn")
+    })
+    // Logs the payload of every job that fails; `core::jobs` logs the failure without it.
+    .add_directive("graphile_worker::runner=off".parse().expect("a directive"));
 
     let fmt_layer = if cfg.log_format == "json" {
         tracing_subscriber::fmt::layer().json().with_current_span(true).boxed()

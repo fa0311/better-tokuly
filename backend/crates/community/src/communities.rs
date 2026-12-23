@@ -463,6 +463,7 @@ impl Community {
             .await?;
             outbound::index(&mut *tx, search_doc(&updated)).await?;
         }
+        self.sweep_after_visibility_change(&mut tx, current, &updated).await?;
         tx.commit().await?;
 
         if !changes.is_empty() {
@@ -472,14 +473,23 @@ impl Community {
         Ok(updated)
     }
 
+    /// Threads are searchable only while the community is public: they follow
+    /// a change of its visibility in the background. Nothing when it is the same.
+    async fn sweep_after_visibility_change(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        before: &CommunityRow,
+        updated: &CommunityRow,
+    ) -> AppResult<()> {
+        if before.visibility != updated.visibility {
+            self.queue_sweep(tx, SweepJob { community_id: updated.id, channel_id: None }).await?;
+        }
+        Ok(())
+    }
+
     /// What follows a change of visibility once it is committed, by an edit
     /// or with a new owner ([`Self::set_owner`]); nothing when it is the same.
     pub(crate) async fn after_visibility_change(&self, before: &CommunityRow, updated: &CommunityRow) {
-        if before.visibility == updated.visibility {
-            return;
-        }
-        // Threads are searchable only while the community is public.
-        self.queue_sweep(SweepJob { community_id: updated.id, channel_id: None }).await;
         if before.is_public() && !updated.is_public() {
             // No longer public: whoever followed it without being a member stops.
             // (Between the other two, only members follow it either way.)
@@ -518,14 +528,14 @@ impl Community {
             &changed(community),
         )
         .await?;
+        // Its threads leave the search index in the background.
+        self.queue_sweep(tx, SweepJob { community_id: community.id, channel_id: None }).await?;
         Ok(true)
     }
 
-    /// What follows the closing of a community once it is committed: its
-    /// threads leave the search index (in the background), and everyone
+    /// What follows the closing of a community once it is committed: everyone
     /// watching is told.
     pub(crate) async fn after_close(&self, community_id: Uuid) {
-        self.queue_sweep(SweepJob { community_id, channel_id: None }).await;
         self.push_community_changed(community_id).await;
         // After `community_changed { deleted }`, which travels the same way.
         self.core.rt.close_topic(&crate::model::topic(community_id)).await;
@@ -597,6 +607,7 @@ impl Community {
         .await?;
         // Names the new owner; one that is hidden leaves the index.
         outbound::index(&mut **tx, search_doc(&updated)).await?;
+        self.sweep_after_visibility_change(tx, community, &updated).await?;
         Ok(updated)
     }
 

@@ -20,7 +20,7 @@ use crate::{
     Core,
     bus::STREAM_JOBS,
     error::{AppError, AppResult},
-    jobs::JobKind,
+    jobs::{JobKind, queued},
 };
 
 /// How often a process says what it takes.
@@ -41,7 +41,7 @@ pub struct Unserved {
     /// The role that would do it; `None` for jobs on the queue whose kind
     /// this binary does not know.
     pub role: Option<&'static str>,
-    /// Jobs of the kind on the queue.
+    /// Jobs of the kind that wait, on either queue.
     pub waiting: u64,
 }
 
@@ -69,6 +69,18 @@ pub async fn unserved(core: &Core) -> AppResult<Vec<Unserved>> {
     while let Some((subject, count)) = waiting.try_next().await.map_err(|e| unavailable(e.to_string()))? {
         let Some(job) = core.bus.plain_subject(&subject).strip_prefix("job.") else { continue };
         known.entry(job.to_owned()).or_insert((None, 0)).1 = count as u64;
+    }
+    for queued in queued::by_kind(&core.db).await? {
+        // The table remembers every kind it ever held; one this binary does
+        // not know matters only while something waits.
+        let waiting = (queued.ready + queued.later).unsigned_abs();
+        match known.get_mut(&queued.name) {
+            Some((_, on_the_bus)) => *on_the_bus += waiting,
+            None if waiting > 0 => {
+                known.insert(queued.name, (None, waiting));
+            }
+            None => {}
+        }
     }
     let mut unserved = Vec::new();
     for (job, (role, waiting)) in known {

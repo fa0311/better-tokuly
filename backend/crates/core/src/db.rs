@@ -14,9 +14,20 @@ pub async fn connect(url: &str, max_connections: u32) -> anyhow::Result<PgPool> 
         .map_err(|e| anyhow::anyhow!("cannot connect to PostgreSQL: {e}"))
 }
 
-/// Applies pending migrations from `migrator` (embedded by the server binary). Safe to run from several processes at once
+/// The schema of the job queue ([`crate::jobs`]), which its library migrates
+/// itself: to the version of the library in this binary, or not at all when
+/// the database is there already. Before ours, which queue jobs.
+pub async fn migrate_jobs(pool: &PgPool) -> anyhow::Result<()> {
+    graphile_worker::WorkerUtils::new(pool.clone(), "graphile_worker")
+        .migrate()
+        .await
+        .map_err(|e| anyhow::anyhow!("the schema of the job queue was not migrated: {e}"))
+}
+
+/// Applies pending migrations: those of the job queue, then ours from `migrator` (embedded by the server binary). Safe to run from several processes at once
 /// (sqlx takes an advisory lock).
 pub async fn migrate(pool: &PgPool, migrator: &sqlx::migrate::Migrator) -> anyhow::Result<()> {
+    migrate_jobs(pool).await?;
     migrator.run(pool).await.map_err(|e| anyhow::anyhow!("database migration failed: {e}"))?;
     Ok(())
 }

@@ -1340,10 +1340,11 @@ message ListAuditLogResponse {
   tokuly.common.v1.PageInfo page = 2;
 }
 
-// A message its handler gave up on.
+// A message or a job its handler gave up on.
 message DeadLetter {
-  // Its place on the `DEAD` stream.
-  int64 sequence = 1;
+  reserved 1;
+  // Its place: a number on the `DEAD` stream, `job-<number>` in the job queue.
+  string id = 9;
   // The durable consumer (`notify-events`) or job queue
   // (`job-media-transcode`) it failed in.
   string consumer = 2;
@@ -1368,7 +1369,7 @@ message ListDeadLettersRequest {
 
 message ListDeadLettersResponse {
   repeated DeadLetter letters = 1;
-  // Messages on the `DEAD` stream, whatever the filter.
+  // How many there are, whatever the filter.
   int64 total = 2;
 }
 

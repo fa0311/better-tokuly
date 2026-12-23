@@ -126,6 +126,7 @@ impl Ask {
         subjects::register(&core);
         core.exporters.register(Arc::new(export::AskExporter::new(&core, ask.retention_days())));
         identity.add_profile_extension(Arc::new(ask.clone()));
+        ask.register_jobs();
         Ok(ask)
     }
 

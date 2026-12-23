@@ -154,7 +154,7 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
               label={t("deadLetters.title")}
               columns={columns}
               rows={rows}
-              rowKey={(row) => String(row.sequence)}
+              rowKey={(row) => row.id}
             />
           </>
         )}

@@ -219,7 +219,8 @@ Inbox + push, `subject` set to the subject, `data` carries the comment and the v
 ## Background work
 
 `Engagement::spawn_workers`: the durable consumer (a long `ack_wait`, since account erasure and purges of busy
-subjects take a while) and an hourly purge of removed-comment texts 30 days after the edit or deletion
+subjects take a while) and the hourly timer
+`engagement.purge_removed_texts`: removed-comment texts go 30 days after the edit or deletion
 (`Engagement::purge_removed_comment_texts`).
 
 ## Registrations

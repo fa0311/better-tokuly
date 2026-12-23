@@ -756,7 +756,8 @@ message RevokeBotTokenResponse {}
 // HMAC-SHA256(secret, "<t>.<body>"). Check the signature and refuse old
 // timestamps. Any 2xx answer within the timeout counts as delivered;
 // redirects are not followed. Failed deliveries are retried with growing
-// pauses, and an endpoint that keeps failing is disabled. One person's
+// pauses, and an endpoint that keeps failing is disabled. Deliveries are not
+// in order (go by `time`), and one may arrive twice (go by `id`). One person's
 // webhooks (their bots' included) send a limited number of events per
 // minute to the same host; events beyond that are dropped, not queued.
 //

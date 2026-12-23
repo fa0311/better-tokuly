@@ -280,8 +280,8 @@ impl Community {
             .detail("name", &channel.name)
             .detail("threads", states.len());
         modlog::record(&mut *tx, &entry).await?;
+        self.queue_sweep(&mut tx, SweepJob { community_id, channel_id: Some(channel.id) }).await?;
         tx.commit().await?;
-        self.queue_sweep(SweepJob { community_id, channel_id: Some(channel.id) }).await;
         self.push_channels_changed(community_id).await;
         Ok(())
     }

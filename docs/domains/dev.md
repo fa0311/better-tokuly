@@ -1,7 +1,7 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2406` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
-tables, `2406` the bot's owner moved onto its account), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+Crate `tokuly-dev`, migrations `2400`–`2407` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`). Depends on `identity`.
 
 The whole API is open to the people who use it: personal access tokens, OAuth 2.1 applications (authorization code
@@ -66,6 +66,9 @@ so a corrected address receives what was waiting.
 - Any 2xx in time is success; redirects are failures and never followed. A failed attempt is retried with a
   fourfold-growing pause up to a maximum number of attempts. A webhook whose recent attempts all failed over a long
   enough time is disabled: waiting deliveries are settled as failed and its owner notified, exactly once.
+- Deliveries come in no particular order (several go to one endpoint at a time, and a retried one comes after newer
+  ones), and one may arrive twice. Receivers go by `time` for the order and `id` for what they have seen. Neither was
+  promised before.
 - Only `https` URLs, connected to an address verified public when resolved (no loopback, private, link-local, CGNAT,
   multicast or reserved ranges), without proxy. All webhooks of one person (bots included) may send a capped number of
   deliveries a minute to one host; the rest are dropped, not queued, so webhooks cannot be aimed at someone's server
@@ -138,7 +141,7 @@ dev.bot_owner_at(bot_id, time) -> AppResult<Option<Uuid>>
 dev.set_app_rate_tier(app_id, "standard" | "elevated") -> AppResult<()>
 ```
 
-Worker bodies (`fan_out`, `on_account_event`, `deliver`, `queue_due_deliveries`) are public for tests. Also public:
+Worker bodies (`fan_out`, `on_account_event`, `deliver`) are public for tests. Also public:
 `tokuly_dev::{scopes, secrets, delivery, webhooks}` (scope catalogue, secret formats, signatures, the event-type
 catalogue). No event is emitted in identity's name: a bot is not announced as `identity.user.created`.
 
@@ -218,8 +221,8 @@ System notices (no actor, inbox + push):
 ## Background work
 
 Two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
-delivery, claimed in the database first so it is idempotent); a retry sweep every 15 s that queues deliveries whose next
-attempt is due; hourly housekeeping (delivery log past its retention, OAuth token pairs that are used up, the
+delivery, claimed in the database first so it is idempotent), queued in the transaction that stores the delivery or
+records the attempt before it, at the time the retry is due; hourly job `dev.housekeeping` (delivery log past its retention, OAuth token pairs that are used up, the
 ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners). Attempts at one webhook are settled one at a time (row lock), so
 a webhook is disabled and its owner told exactly once and an attempt in flight meanwhile is recorded but not retried.
 

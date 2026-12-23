@@ -1,11 +1,10 @@
 //! Background work of the notify domain: the event consumer, the push job
 //! runner, the retention sweep, account deletion and data export.
-use std::time::Duration;
-
 use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions},
     export::DataExporter,
+    jobs::{JobKind, Kind, Schedule, Tick},
     prelude::*,
 };
 
@@ -16,7 +15,14 @@ use crate::{
     devices,
 };
 
-const RETENTION_INTERVAL: Duration = Duration::from_secs(3600);
+/// Removes what is past its keep-by date, every hour.
+struct Retention;
+
+impl Kind for Retention {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("notify.retention");
+}
+
 /// Rows deleted per statement, so a large backlog never holds one long lock.
 const SWEEP_BATCH: i64 = 5000;
 /// Handled-event markers are kept a day longer than the event stream keeps
@@ -45,11 +51,20 @@ impl Notify {
             let notify = notify.clone();
             async move { notify.run_push_job(job).await }
         });
+        let notify = self.clone();
+        self.core.jobs.every(Retention, Schedule::HourlyAt(22), move || {
+            let notify = notify.clone();
+            async move {
+                let report = notify.run_retention().await?;
+                if report != RetentionReport::default() {
+                    tracing::info!(?report, "notify retention sweep");
+                }
+                Ok(())
+            }
+        });
     }
 
-    /// Starts the notify workers (worker processes only):
-    /// the event consumer, the `notify.push` job runner and the hourly
-    /// retention sweep.
+    /// Starts the event consumer (worker processes only).
     pub fn spawn_workers(&self) {
         let notify = self.clone();
         tokio::spawn(async move {
@@ -66,21 +81,6 @@ impl Notify {
                 },
             )
             .await;
-        });
-
-        let notify = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(RETENTION_INTERVAL);
-            loop {
-                tokio::select! {
-                    _ = notify.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => match notify.run_retention().await {
-                        Ok(report) if report == RetentionReport::default() => {}
-                        Ok(report) => tracing::info!(?report, "notify retention sweep"),
-                        Err(e) => tracing::error!(error = %e, "notify retention sweep failed"),
-                    },
-                }
-            }
         });
     }
 

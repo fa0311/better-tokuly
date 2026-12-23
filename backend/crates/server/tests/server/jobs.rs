@@ -1,0 +1,455 @@
+//! Background jobs on the PostgreSQL queue, against the dev infrastructure.
+//! Every test has kinds of its own: the tests of a binary share the queue.
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+    },
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+use tokio_util::sync::CancellationToken;
+use tokuly_core::{
+    AppError, AppResult, Core, backlog,
+    dead_letters::Found,
+    job_coverage,
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Schedule, ServeOptions, Tick},
+};
+use tokuly_testkit::TestApp;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Item {
+    id: Uuid,
+    n: i32,
+}
+
+/// Two tries, quickly.
+const SOON: Retries = Retries { tries: 2, first: Duration::from_millis(1), longest: Duration::from_millis(1) };
+
+macro_rules! kind {
+    ($name:ident, $job:literal, $payload:ty $(, $const:ident: $type:ty = $value:expr)*) => {
+        struct $name;
+        impl Kind for $name {
+            type Payload = $payload;
+            const KIND: JobKind = JobKind::worker($job);
+            $(const $const: $type = $value;)*
+        }
+    };
+}
+
+async fn app() -> TestApp {
+    TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await
+}
+
+async fn enqueue<K: Kind>(core: &Core, kind: K, payload: &K::Payload) {
+    let mut tx = core.db.begin().await.unwrap();
+    jobs::enqueue(&mut tx, kind, payload, EnqueueOptions::default()).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// The rows of a kind: attempts, the most there are, whether somebody has it.
+async fn rows(core: &Core, name: &str) -> Vec<(i16, i16, bool)> {
+    sqlx::query_as(
+        "SELECT attempts, max_attempts, locked_at IS NOT NULL FROM graphile_worker._private_jobs
+         WHERE task_id = (SELECT id FROM graphile_worker._private_tasks WHERE identifier = $1) ORDER BY id",
+    )
+    .bind(name)
+    .fetch_all(&core.db)
+    .await
+    .unwrap()
+}
+
+async fn letters(core: &Core, name: &str) -> Vec<Found> {
+    core.dead_letters(Some(&format!("job-{}", name.replace('.', "-"))), 100).await.unwrap()
+}
+
+async fn until(what: &str, mut done: impl AsyncFnMut() -> bool) {
+    let started = Instant::now();
+    while !done().await {
+        assert!(started.elapsed() < Duration::from_secs(40), "timed out waiting until {what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+kind!(Committed, "jobtest.committed", Item);
+
+#[tokio::test]
+async fn a_job_is_there_when_its_transaction_commits_and_never_was_when_it_does_not() {
+    let app = app().await;
+    let core = &app.core;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    core.jobs.serve(Committed, ServeOptions::default(), move |item: Item| {
+        sink.lock().unwrap().push(item.n);
+        async { Ok(()) }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Committed::KIND, &stop);
+
+    let mut tx = core.db.begin().await.unwrap();
+    jobs::enqueue(&mut tx, Committed, &Item { id: Uuid::now_v7(), n: 1 }, EnqueueOptions::default()).await.unwrap();
+    tx.rollback().await.unwrap();
+    enqueue(core, Committed, &Item { id: Uuid::now_v7(), n: 2 }).await;
+    until("the job is done", async || !seen.lock().unwrap().is_empty()).await;
+    until("a job that is done is gone", async || rows(core, "jobtest.committed").await.is_empty()).await;
+    assert_eq!(*seen.lock().unwrap(), [2]);
+    stop.cancel();
+}
+
+kind!(Refused, "jobtest.refused", Item);
+
+#[tokio::test]
+async fn an_error_no_retry_cures_ends_the_job_where_an_operator_sees_it_and_can_send_it_again() {
+    let app = app().await;
+    let core = &app.core;
+    let (fixed, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
+    let (is_fixed, count) = (fixed.clone(), done.clone());
+    core.jobs.serve(Refused, ServeOptions::default(), move |_: Item| {
+        let result = if is_fixed.load(SeqCst) {
+            count.fetch_add(1, SeqCst);
+            Ok(())
+        } else {
+            Err(AppError::invalid("BAD_ITEM", "this item cannot be done"))
+        };
+        async { result }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Refused::KIND, &stop);
+    let before = core.dead_letter_count().await.unwrap();
+    let user = Uuid::now_v7();
+    enqueue(core, Refused, &Item { id: user, n: 1 }).await;
+    // One that this release cannot read.
+    sqlx::query("SELECT graphile_worker.add_job('jobtest.refused', '{\"old\": true}'), pg_notify('tokuly_jobs', 'jobtest.refused')")
+        .execute(&core.db)
+        .await
+        .unwrap();
+
+    until("both are given up on", async || letters(core, "jobtest.refused").await.len() == 2).await;
+    assert!(core.dead_letter_count().await.unwrap() >= before + 2);
+    let found = letters(core, "jobtest.refused").await;
+    let refused = found.iter().find(|f| f.letter.payload["n"] == 1).expect("the refused one");
+    assert!(refused.id.starts_with("job-"), "{}", refused.id);
+    assert_eq!(
+        (refused.letter.consumer.as_str(), refused.letter.subject.as_str(), refused.letter.deliveries),
+        ("job-jobtest-refused", "job.jobtest.refused", 1),
+        "at the first try"
+    );
+    assert!(refused.letter.error.contains("this item cannot be done"), "{}", refused.letter.error);
+    let unread = found.iter().find(|f| f.letter.payload["old"] == true).expect("the unreadable one");
+    assert!(unread.letter.error.starts_with("undecodable job"), "{}", unread.letter.error);
+    let backlog = backlog::measure(&core.db, &core.bus).await.unwrap();
+    let row = backlog.consumers.iter().find(|c| c.consumer == "job-jobtest-refused").expect("shown with the others");
+    assert_eq!((row.pending, row.unacknowledged), (0, 0), "what was given up on does not wait");
+
+    fixed.store(true, SeqCst);
+    let redriven = core.redrive_dead_letters(Some("job-jobtest-refused"), 100).await.unwrap();
+    assert_eq!((redriven.sent, redriven.failed), (2, 0));
+    until("the redriven one is done", async || done.load(SeqCst) == 1).await;
+    until("the unreadable one is given up on again", async || letters(core, "jobtest.refused").await.len() == 1).await;
+    stop.cancel();
+}
+
+kind!(Flaky, "jobtest.flaky", Item, RETRIES: Retries = SOON);
+
+#[tokio::test]
+async fn a_job_that_fails_or_panics_is_tried_again_and_kept_after_its_last_try() {
+    let app = app().await;
+    let core = &app.core;
+    let runs = Arc::new(AtomicUsize::new(0));
+    let count = runs.clone();
+    core.jobs.serve(Flaky, ServeOptions::default(), move |item: Item| {
+        let run = count.fetch_add(1, SeqCst);
+        async move {
+            assert!(item.n != 1 || run > 0, "the first run panics");
+            if item.n == 1 { Ok(()) } else { Err(AppError::unavailable("DOWN", "the other side is down")) }
+        }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Flaky::KIND, &stop);
+    enqueue(core, Flaky, &Item { id: Uuid::now_v7(), n: 1 }).await;
+    until("the second run is done", async || rows(core, "jobtest.flaky").await.is_empty()).await;
+    assert_eq!(runs.load(SeqCst), 2);
+
+    let user = Uuid::now_v7();
+    enqueue(core, Flaky, &Item { id: user, n: 2 }).await;
+    until("the job is given up on", async || letters(core, "jobtest.flaky").await.len() == 1).await;
+    let found = letters(core, "jobtest.flaky").await;
+    assert_eq!(found[0].letter.deliveries, 2);
+    assert!(found[0].letter.error.contains("the other side is down"));
+
+    // It goes with the account it mentions.
+    assert_eq!(core.erase_dead_letters_about(&[Uuid::now_v7()]).await.unwrap(), 0);
+    assert_eq!(core.erase_dead_letters_about(&[user]).await.unwrap(), 1);
+    assert!(letters(core, "jobtest.flaky").await.is_empty());
+    stop.cancel();
+}
+
+struct Keyed;
+
+impl Kind for Keyed {
+    type Payload = Item;
+    const KIND: JobKind = JobKind::worker("jobtest.keyed");
+    const RETRIES: Retries = Retries { tries: 5, ..Retries::DEFAULT };
+
+    fn key(item: &Item) -> Option<String> {
+        Some(item.id.to_string())
+    }
+}
+
+#[tokio::test]
+async fn jobs_with_one_key_are_one_job_and_one_that_runs_is_followed_by_the_next() {
+    let app = app().await;
+    let core = &app.core;
+    let (seen, go_on) = (Arc::new(Mutex::new(Vec::new())), Arc::new(tokio::sync::Semaphore::new(0)));
+    let (sink, gate) = (seen.clone(), go_on.clone());
+    core.jobs.serve(Keyed, ServeOptions::default(), move |item: Item| {
+        sink.lock().unwrap().push(item.n);
+        let gate = gate.clone();
+        async move {
+            gate.acquire().await.unwrap().forget();
+            // The one that is followed fails: the next one counts.
+            if item.n == 2 { Err(AppError::unavailable("DOWN", "down")) } else { Ok(()) }
+        }
+    });
+    let id = Uuid::now_v7();
+    enqueue(core, Keyed, &Item { id, n: 1 }).await;
+    enqueue(core, Keyed, &Item { id, n: 2 }).await;
+    assert_eq!(rows(core, "jobtest.keyed").await, [(0, 5, false)], "the second replaced the first");
+
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Keyed::KIND, &stop);
+    until("it runs", async || *seen.lock().unwrap() == [2]).await;
+    enqueue(core, Keyed, &Item { id, n: 3 }).await;
+    until("the next one runs", async || *seen.lock().unwrap() == [2, 3]).await;
+    go_on.add_permits(2);
+    until("nothing is left of either", async || rows(core, "jobtest.keyed").await.is_empty()).await;
+    assert_eq!(*seen.lock().unwrap(), [2, 3]);
+    stop.cancel();
+}
+
+kind!(Hourly, "jobtest.hourly", Tick);
+
+#[tokio::test]
+async fn the_clock_runs_a_kind_once_whatever_the_number_of_processes() {
+    let app = app().await;
+    let other = Core::connect(app.core.cfg.clone()).await.unwrap();
+    // As if the last process had stopped two hours ago: the time that passed
+    // since is made up for.
+    sqlx::query("INSERT INTO graphile_worker._private_known_crontabs (identifier, known_since, last_execution) VALUES ('jobtest.hourly', now() - interval '3 days', now() - interval '2 hours')")
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    let (runs, at_once, most) =
+        (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let stop = CancellationToken::new();
+    // Not a time that comes while this runs.
+    let minute = (chrono::Timelike::minute(&chrono::Utc::now()) + 30) % 60;
+    for core in [&app.core, &other] {
+        let (runs, at_once, most) = (runs.clone(), at_once.clone(), most.clone());
+        core.jobs.every(Hourly, Schedule::HourlyAt(minute), move || {
+            let (runs, at_once, most) = (runs.clone(), at_once.clone(), most.clone());
+            async move {
+                most.fetch_max(at_once.fetch_add(1, SeqCst) + 1, SeqCst);
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                at_once.fetch_sub(1, SeqCst);
+                runs.fetch_add(1, SeqCst);
+                Ok(())
+            }
+        });
+        core.jobs.start_kind(Hourly::KIND, &stop);
+    }
+    until("it ran", async || runs.load(SeqCst) > 0).await;
+    tokio::time::sleep(Duration::from_secs(7)).await;
+    assert_eq!((runs.load(SeqCst), most.load(SeqCst)), (1, 1));
+    stop.cancel();
+}
+
+kind!(Moved, "jobtest.moved", Item, WAS_ON_THE_BUS: bool = true);
+
+#[tokio::test]
+async fn what_the_release_before_put_on_the_bus_is_done() {
+    let app = app().await;
+    let core = &app.core;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    let handler = move |item: Item| {
+        sink.lock().unwrap().push(item.n);
+        async { AppResult::Ok(()) }
+    };
+    // Before the upgrade, and while it is rolled out.
+    core.jobs.enqueue(Moved::KIND, &Item { id: Uuid::now_v7(), n: 1 }).await.unwrap();
+    core.jobs.serve(Moved, ServeOptions::default(), handler);
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Moved::KIND, &stop);
+    until("the old one is done", async || *seen.lock().unwrap() == [1]).await;
+    core.jobs.enqueue(Moved::KIND, &Item { id: Uuid::now_v7(), n: 2 }).await.unwrap();
+    until("one of an old instance is done", async || *seen.lock().unwrap() == [1, 2]).await;
+    stop.cancel();
+}
+
+kind!(Orphaned, "jobtest.orphaned", Item);
+
+#[tokio::test]
+async fn the_job_of_a_process_that_died_is_taken_over_and_has_failed_once() {
+    let app = app().await;
+    let core = &app.core;
+    enqueue(core, Orphaned, &Item { id: Uuid::now_v7(), n: 1 }).await;
+    sqlx::query("INSERT INTO graphile_worker._private_workers (id, started_at, last_heartbeat_at) VALUES ('died', now() - interval '1 hour', now() - interval '10 minutes')")
+        .execute(&core.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE graphile_worker._private_jobs SET locked_by = 'died', locked_at = now() - interval '11 minutes', attempts = 1
+         WHERE task_id = (SELECT id FROM graphile_worker._private_tasks WHERE identifier = 'jobtest.orphaned')",
+    )
+    .execute(&core.db)
+    .await
+    .unwrap();
+    let attempts = Arc::new(Mutex::new(Vec::new()));
+    let (sink, db) = (attempts.clone(), core.db.clone());
+    core.jobs.serve(Orphaned, ServeOptions::default(), move |_: Item| {
+        let (sink, db) = (sink.clone(), db.clone());
+        async move {
+            let attempt: i16 = sqlx::query_scalar(
+                "SELECT attempts FROM graphile_worker._private_jobs
+                 WHERE task_id = (SELECT id FROM graphile_worker._private_tasks WHERE identifier = 'jobtest.orphaned')",
+            )
+            .fetch_one(&db)
+            .await?;
+            sink.lock().unwrap().push(attempt);
+            Ok(())
+        }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Orphaned::KIND, &stop);
+    until("somebody else does it", async || *attempts.lock().unwrap() == [2]).await;
+    stop.cancel();
+}
+
+kind!(Slow, "jobtest.slow", Item);
+
+#[tokio::test]
+async fn a_process_told_to_stop_gives_back_what_it_was_doing_and_the_try_does_not_count() {
+    let app = app().await;
+    let core = &app.core;
+    let started = Arc::new(AtomicUsize::new(0));
+    let count = started.clone();
+    core.jobs.serve(Slow, ServeOptions::default(), move |_: Item| {
+        count.fetch_add(1, SeqCst);
+        async {
+            tokio::time::sleep(Duration::from_secs(600)).await;
+            Ok(())
+        }
+    });
+    assert!(
+        job_coverage::unserved(core).await.unwrap().iter().any(|u| u.job == "jobtest.slow" && u.waiting == 0),
+        "nobody does it"
+    );
+    enqueue(core, Slow, &Item { id: Uuid::now_v7(), n: 1 }).await;
+    let unserved = job_coverage::unserved(core).await.unwrap();
+    assert!(unserved.iter().any(|u| u.job == "jobtest.slow" && u.waiting == 1 && u.role == Some("worker")));
+
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Slow::KIND, &stop);
+    until("it runs", async || started.load(SeqCst) == 1).await;
+    job_coverage::announce(core).await.unwrap();
+    assert!(job_coverage::unserved(core).await.unwrap().iter().all(|u| u.job != "jobtest.slow"), "somebody does it");
+    stop.cancel();
+    core.jobs.stopped(Duration::from_secs(20)).await;
+    assert_eq!(rows(core, "jobtest.slow").await, [(0, 12, false)]);
+}
+
+kind!(Endless, "jobtest.endless", Item);
+
+#[tokio::test]
+async fn a_run_has_a_time_limit_and_old_failures_are_forgotten() {
+    let app = app().await;
+    let core = &app.core;
+    let options = ServeOptions { concurrency: 1, time_limit: Duration::from_millis(100) };
+    core.jobs.serve(Endless, options, |_: Item| std::future::pending());
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Endless::KIND, &stop);
+    enqueue(core, Endless, &Item { id: Uuid::now_v7(), n: 1 }).await;
+    until("it is stopped", async || rows(core, "jobtest.endless").await == [(1, 12, false)]).await;
+    stop.cancel();
+    core.jobs.stopped(Duration::from_secs(20)).await;
+
+    let of_this_kind = "task_id = (SELECT id FROM graphile_worker._private_tasks WHERE identifier = 'jobtest.endless')";
+    let given_up = async |since: &str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE graphile_worker._private_jobs SET attempts = max_attempts, updated_at = now() - interval '{since}' WHERE {of_this_kind}"
+        )))
+        .execute(&core.db)
+        .await
+        .unwrap();
+    };
+    // A core of its own: this one's workers have stopped.
+    let other = Core::connect(core.cfg.clone()).await.unwrap();
+    let prune = JobKind::worker("core.prune_failed_jobs");
+    let (stop, run) = (
+        CancellationToken::new(),
+        "SELECT graphile_worker.add_job('core.prune_failed_jobs'), pg_notify('tokuly_jobs', 'core.prune_failed_jobs')",
+    );
+    other.jobs.start_kind(prune, &stop);
+    given_up("6 days").await;
+    sqlx::query(run).execute(&core.db).await.unwrap();
+    until("it was looked for", async || rows(core, prune.name()).await.is_empty()).await;
+    assert_eq!(letters(core, "jobtest.endless").await.len(), 1, "kept for a week");
+    given_up("8 days").await;
+    sqlx::query(run).execute(&core.db).await.unwrap();
+    until("it is forgotten", async || letters(core, "jobtest.endless").await.is_empty()).await;
+    stop.cancel();
+}
+
+kind!(Bench, "jobtest.bench", Item);
+
+/// `cargo test -p tokuly-server --test server --release -- --ignored --nocapture jobs_throughput`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement"]
+async fn jobs_throughput() {
+    let app = app().await;
+    let core = &app.core;
+    let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+    core.jobs.serve(Bench, ServeOptions { concurrency: 16, ..Default::default() }, move |item: Item| {
+        tell.send((item.n, Instant::now())).unwrap();
+        async { Ok(()) }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Bench::KIND, &stop);
+    enqueue(core, Bench, &Item { id: Uuid::now_v7(), n: -1 }).await;
+    told.recv().await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    let mut waits = Vec::new();
+    for n in 0..300 {
+        enqueue(core, Bench, &Item { id: Uuid::now_v7(), n }).await;
+        let queued = Instant::now();
+        let (_, started) = told.recv().await.unwrap();
+        waits.push(started.saturating_duration_since(queued));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    waits.sort();
+    println!("commit to start: p50 {:?}, p95 {:?}, most {:?}", waits[150], waits[285], waits[299]);
+
+    const JOBS: i32 = 5_000;
+    let writing = Instant::now();
+    let writers = (0..8).map(|w| async move {
+        for n in 0..JOBS / 8 {
+            enqueue(core, Bench, &Item { id: Uuid::now_v7(), n: w * JOBS + n }).await;
+        }
+    });
+    futures::future::join_all(writers).await;
+    let written = writing.elapsed();
+    for _ in 0..JOBS {
+        told.recv().await.unwrap();
+    }
+    let done = writing.elapsed();
+    println!(
+        "{JOBS} jobs, 8 writers: written {:.0}/s, done {:.0}/s",
+        f64::from(JOBS) / written.as_secs_f64(),
+        f64::from(JOBS) / done.as_secs_f64()
+    );
+    stop.cancel();
+}
