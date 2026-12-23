@@ -17,8 +17,8 @@ import { errorMessage } from "./errors";
 import { Lightbox, type LightboxItem } from "./lightbox";
 import { FileRow, VisualTile, VoicePlayer } from "./media-parts";
 import { useMessageActions } from "./messages";
+import { useNamedLink } from "./named-link";
 import { SearchField } from "./parts";
-
 import { contentText } from "./preview";
 import { dateTime } from "./text";
 
@@ -91,7 +91,8 @@ function MessageResult({
   onOpen(): void;
   trailing?: ReactNode;
 }) {
-  const { me } = useConversationContext();
+  const { me, conversation } = useConversationContext();
+  const link = useNamedLink(message.text, conversation);
   return (
     <div
       className="flex items-center gap-1 rounded-2xl hover:bg-surface-2"
@@ -113,7 +114,7 @@ function MessageResult({
             </span>
           </span>
           <span className="line-clamp-2 text-sm text-ink-soft [overflow-wrap:anywhere]">
-            {contentText(message, me.id)}
+            {contentText(message, me.id, link)}
           </span>
         </span>
       </button>

@@ -29,6 +29,7 @@ import type { ConversationDialog } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
 import type { PanelKind } from "./info-panel";
 import { useLive, useLiveCall, usePresent, useTyping } from "./live";
+import { useNamedLink } from "./named-link";
 import { titleOf, useOnline } from "./people";
 import { useCountdown } from "./pov";
 import { contentText } from "./preview";
@@ -266,6 +267,7 @@ function PinnedBar({ onOpen }: { onOpen(): void }) {
   });
   const messages = pinned.data?.pages.flatMap((page) => page.messages) ?? [];
   const latest = messages[0];
+  const link = useNamedLink(latest?.text, conversation);
   if (!latest) return null;
   return (
     <button
@@ -279,7 +281,7 @@ function PinnedBar({ onOpen }: { onOpen(): void }) {
         <span className="font-black">
           <UserName user={latest.sender} link={false} />
         </span>{" "}
-        <span className="text-ink-soft">{contentText(latest, me.id)}</span>
+        <span className="text-ink-soft">{contentText(latest, me.id, link)}</span>
       </span>
       {messages.length > 1 && (
         <span className="shrink-0 rounded-full bg-surface-2 px-2 text-xs font-bold text-ink-soft">

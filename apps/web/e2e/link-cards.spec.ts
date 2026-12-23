@@ -82,13 +82,35 @@ test("a link to a note in chat is its card for who may see it, and says nothing 
   await expect(hidden).toContainText("ここからは見られないよ");
   await expect(page.getByText("じぶんだけのメモ")).toHaveCount(0);
 
+  // In the chat list the line names the thing, or says that it cannot be seen; never the address.
+  await page.goto("/chat");
+  const row = page.getByTestId("conversation-row").first();
+  await expect(row).toContainText("こっちは？ 🫥 ここからは見られないよ");
+  await expect(row).not.toContainText("/notes/");
+
+  // A message that is nothing but the link is the card alone.
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    {
+      conversationId: conversation.id,
+      text: `${origin}/notes/${open}`,
+      clientId: crypto.randomUUID(),
+    },
+    alice,
+  );
+  await expect(row).toContainText("📝 ノート: みんなに見えるノートだよ！");
+  await openConversation(page, conversation.id);
+  await expect(shown).toHaveCount(2);
+  await expect(page.locator(`a[href$="/notes/${open}"]`)).toHaveCount(1);
+
   // A tap opens the note in the app.
-  await shown.click();
+  await shown.first().click();
   await expect(page).toHaveURL(new RegExp(`/notes/${open}$`));
 
   // The sender sees both.
   await signInAs(page, alice);
   await openConversation(page, conversation.id);
-  await expect(page.locator('[data-testid="link-card"][data-status="available"]')).toHaveCount(2);
-  await expect(page.getByTestId("link-card").last()).toContainText("じぶんだけのメモ");
+  await expect(page.locator('[data-testid="link-card"][data-status="available"]')).toHaveCount(3);
+  await expect(page.getByTestId("link-card").nth(1)).toContainText("じぶんだけのメモ");
 });

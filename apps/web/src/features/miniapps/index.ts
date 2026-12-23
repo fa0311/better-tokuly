@@ -7,8 +7,7 @@
  *
  *   <MiniAppLinkCard link={readMiniAppLink(href, origin)} conversationId={id} fallback={<Preview />} />
  *
- * `useLinkedMiniApp(message)` names the mini app a message is nothing but
- * the link of, for a chat list's preview.
+ * `useMiniApp(id)` reads one mini app, for the line that names it in a chat list.
  *
  * `<MiniAppPicker>` is the store as a chat's picker: the mini app picked is
  * handed back for the chat to send (`miniAppMessage`).
@@ -16,5 +15,6 @@
  * The page that runs a mini app is `/miniapps/<id>` (`./screen`), the staff
  * review `/admin/mini-apps`.
  */
-export { MiniAppLinkCard, useLinkedMiniApp } from "./link-card";
+export { useMiniApp } from "./api";
+export { MiniAppLinkCard } from "./link-card";
 export { MiniAppPicker } from "./store-picker";

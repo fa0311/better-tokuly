@@ -7,6 +7,7 @@ export const {
   systemText,
   callText,
   attachmentsText,
+  miniAppLink,
   contentText,
   previewText,
   replyText,

@@ -88,4 +88,4 @@ export {
 } from "./sharing";
 export { GenericSubjectCard, registerSubjectCard, type SubjectCardProps } from "./subject-card";
 export { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";
-export { LinkCard, TextLinkCard } from "./text-link-card";
+export { LinkCard, LinkCardPending, TextLinkCard } from "./text-link-card";

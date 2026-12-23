@@ -1,11 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { SUBJECT_TYPE_EMOJI } from "@tokuly/core/engagement";
-import {
-  type LinkCard as Card,
-  linkTargetKeys,
-  linkTargetLoader,
-  toLinkCard,
-} from "@tokuly/core/link-cards";
+import type { LinkCard as Card } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -13,38 +7,31 @@ import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { cn } from "#/lib/cn";
 import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
-import { engagementClient } from "./api";
+import { linkCardOf, useLinkTarget } from "./link-target";
 import { useOpenPath } from "./open-path";
-
-/** The links of one moment (a conversation opening, a timeline page) are asked for together. */
-const loadLinkTarget = linkTargetLoader(engagementClient);
 
 /** What a link to this app names, as the viewer may see it. */
 export function useLinkCard(url: string | undefined): Card | undefined {
-  const query = useQuery({
-    queryKey: linkTargetKeys.target(url ?? ""),
-    queryFn: () => loadLinkTarget(url ?? ""),
-    enabled: Boolean(url),
-    // A stream goes on air and ends; a minute is fresh enough for a card.
-    staleTime: 60_000,
-  });
+  const query = useLinkTarget(url);
   useHold(query);
-  if (query.isError) return { status: "plain" };
-  return query.isSuccess ? toLinkCard(query.data) : undefined;
+  return linkCardOf(query);
 }
 
 export interface LinkCardProps {
   /** An address of this app, as written in a text. */
   url: string;
-  /** Shown when the link names no thing, and while that is not known yet (the preview of any link). */
+  /** Shown when the link names no thing (the preview of any link), and without `pending` until that is known. */
   fallback?: ReactNode;
+  /** Shown until it is known what the link names, where the card may not push what is on screen. */
+  pending?: ReactNode;
   /** Opens the page (default: this app's router). */
   onOpen?(url: string): void;
   className?: string;
 }
 
+// One height for every card and for the room kept while it loads (`LinkCardPending`).
 const FRAME =
-  "flex w-80 max-w-full items-center gap-3 rounded-2xl border-2 bg-surface p-3 text-left text-ink";
+  "flex min-h-28 w-80 max-w-full items-center gap-3 rounded-2xl border-2 bg-surface p-3 text-left text-ink";
 
 /**
  * The card of a link to one of this app's own things (a note, a video, a
@@ -55,12 +42,19 @@ const FRAME =
  *
  *   <LinkCard url="https://…/notes/…" fallback={<Preview />} />
  */
-export function LinkCard({ url, fallback = null, onOpen, className }: LinkCardProps) {
+export function LinkCard({
+  url,
+  fallback = null,
+  pending = fallback,
+  onOpen,
+  className,
+}: LinkCardProps) {
   const { t } = useTranslation("engagement");
   const openPath = useOpenPath();
   const card = useLinkCard(url);
   const [imageFailed, setImageFailed] = useState(false);
-  if (!card || card.status === "plain") return fallback;
+  if (!card) return pending;
+  if (card.status === "plain") return fallback;
 
   if (card.status === "unavailable") {
     return (

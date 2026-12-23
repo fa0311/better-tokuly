@@ -1,5 +1,7 @@
 import { type ReactNode, Suspense } from "react";
 import { onDemand } from "#/components/on-demand";
+import { Skeleton } from "#/components/ui/page";
+import { cn } from "#/lib/cn";
 import type { LinkCardProps } from "./link-card";
 
 // The card's code, and the link finder with it, load with the first text that names this app's address.
@@ -9,10 +11,15 @@ const FirstLinkCard = onDemand(
   "nothing",
 );
 
+/** The room of a card whose link is being read (`pending` of `LinkCard`), as large as every card. */
+export function LinkCardPending({ className }: { className?: string }): ReactNode {
+  return <Skeleton className={cn("h-28 w-80 max-w-full rounded-2xl", className)} />;
+}
+
 /** `LinkCard` for one link, loaded when it is first drawn; `fallback` shows meanwhile. */
 export function LinkCard(props: LinkCardProps): ReactNode {
   return (
-    <Suspense fallback={props.fallback ?? null}>
+    <Suspense fallback={props.pending ?? props.fallback ?? null}>
       <Card {...props} />
     </Suspense>
   );

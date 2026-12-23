@@ -21,7 +21,6 @@ import { EmptyState, FillPage, HeaderButton, Skeleton } from "#/components/ui/pa
 import { Scroller } from "#/components/ui/scroller";
 import { ShowTogether } from "#/components/ui/show-together";
 import { Tabs } from "#/components/ui/tabs";
-import { useLinkedMiniApp } from "#/features/miniapps";
 import { FreeFriendsStrip } from "#/features/plans";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -33,6 +32,7 @@ import { type ConversationDialog, ConversationDialogs } from "./conversation-dia
 import { useConversationMenu } from "./conversation-menu";
 import { useConversationList, useUnread } from "./conversations";
 import { useTyping } from "./live";
+import { useNamedLink } from "./named-link";
 import { NewChatDialog } from "./new-chat-dialog";
 import { useOpenDirect } from "./open-direct";
 import { SearchField, SectionTitle } from "./parts";
@@ -193,7 +193,7 @@ function ConversationRow({
   const actions = useConversationActions();
   const menu = useConversationMenu(conversation, onDialog);
   const typing = useTyping(conversation.id, myId);
-  const miniApp = useLinkedMiniApp(conversation.lastMessage);
+  const link = useNamedLink(conversation.lastMessage?.text, conversation);
   const viewer = conversation.viewer;
   const group = isGroup(conversation);
   const unread = viewer?.unreadCount ?? 0;
@@ -205,7 +205,7 @@ function ConversationRow({
       ? t("typing.short")
       : isSecret(conversation)
         ? t("secret.preview")
-        : previewText(conversation.lastMessage, myId, group, miniApp);
+        : previewText(conversation.lastMessage, myId, group, link);
 
   return (
     <div className="group relative">

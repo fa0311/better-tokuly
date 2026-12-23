@@ -98,7 +98,7 @@ export {
   sendRetryDelay,
 } from "./outgoing";
 export { type FetchPage, MessagePager, type Position } from "./pager";
-export { chatSentences, type LinkedMiniApp } from "./preview";
+export { chatSentences } from "./preview";
 export { chatTimes, mentionAt, playTime, type Token, tokenize } from "./text";
 export {
   buildRows,

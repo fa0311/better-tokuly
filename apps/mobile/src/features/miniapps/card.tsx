@@ -1,5 +1,6 @@
 import { chat } from "@tokuly/api";
-import { type LinkedMiniApp, tokenize } from "@tokuly/core/chat";
+import { chatSentences, tokenize } from "@tokuly/core/chat";
+import type { NamedLink } from "@tokuly/core/link-cards";
 import { type MiniAppLink, miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
 import { Sparkles } from "lucide-react-native";
@@ -7,6 +8,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { WEB_URL } from "#/lib/config";
+import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { useMiniApp } from "./api";
 import { AppIcon } from "./parts";
@@ -27,7 +29,7 @@ export function miniAppAlone(text: string): MiniAppLink | undefined {
  * other message, and for a link whose app cannot be opened (the bubble shows
  * the address then, and so does the list).
  */
-export function useLinkedMiniApp(message: chat.Message | undefined): LinkedMiniApp | undefined {
+export function useLinkedMiniApp(message: chat.Message | undefined): NamedLink | undefined {
   const link =
     message?.kind === chat.MessageKind.TEXT && !message.deleted
       ? miniAppAlone(message.text)
@@ -35,8 +37,9 @@ export function useLinkedMiniApp(message: chat.Message | undefined): LinkedMiniA
   const query = useMiniApp(link?.appId ?? "");
   if (!link) return undefined;
   const miniApp = query.data?.miniApp;
-  if (miniApp) return { name: miniApp.name };
-  return query.isPending ? { name: "" } : undefined;
+  const named = (name: string) => chatSentences(i18n).miniAppLink(message?.text.trim() ?? "", name);
+  if (miniApp) return named(miniApp.name);
+  return query.isPending ? named("") : undefined;
 }
 
 /** Opens a mini app; with the conversation it was opened from, it can share a card back. */

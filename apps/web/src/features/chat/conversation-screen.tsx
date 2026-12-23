@@ -64,9 +64,9 @@ import {
   useMessageActions,
   useTimeline,
 } from "./messages";
+import { useNamedLink } from "./named-link";
 import { previewMessage, send, useOutgoing } from "./outbox";
 import { MediaPanel, PinnedPanel, SearchPanel, SidePanel } from "./panels";
-
 import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
@@ -193,6 +193,7 @@ function OpenConversation({
   const [reacting, setReacting] = useState<chat.Message | null>(null);
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
+  const reportedLink = useNamedLink(reporting?.text, conversation);
   const [removing, setRemoving] = useState<chat.Message | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
   const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
@@ -562,7 +563,7 @@ function OpenConversation({
             subject={{ type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
             open
             onOpenChange={(open) => !open && setReporting(null)}
-            label={`${nameOf({ user: reporting.sender })}: ${contentText(reporting, me.id)}`}
+            label={`${nameOf({ user: reporting.sender })}: ${contentText(reporting, me.id, reportedLink)}`}
             attached={
               reporting.encrypted
                 ? `${nameOf({ user: reporting.sender })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
