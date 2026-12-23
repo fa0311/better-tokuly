@@ -1,4 +1,4 @@
-import { common, type shorts } from "@tokuly/api";
+import { common, live, type shorts } from "@tokuly/api";
 
 /** Who sees a short and what others may do with it. */
 export interface ShortSettings {
@@ -118,6 +118,11 @@ export function soundInput(
   }
   const title = choice.title.trim();
   return title ? { sound: { case: "originalTitle", value: title } } : undefined;
+}
+
+/** Whether a short can be made of a clip: it is ready, and the viewer's (only its creator is told its media). */
+export function canMakeShort(clip: live.Clip): boolean {
+  return clip.status === live.ClipStatus.READY && clip.assetId !== "";
 }
 
 /** What a link to the post form asks it to start from. */

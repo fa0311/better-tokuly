@@ -1,6 +1,7 @@
-import { common } from "@tokuly/api";
+import { common, create, live } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  canMakeShort,
   carryShortEdits,
   circleOf,
   DEFAULT_SETTINGS,
@@ -106,5 +107,14 @@ describe("validateCreateSearch", () => {
     });
     expect(validateCreateSearch({ remix: "s" })).toEqual({ remix: "s", kind: "remix" });
     expect(validateCreateSearch({ sound: "", clip: 3 })).toEqual({});
+  });
+});
+
+describe("canMakeShort", () => {
+  it("takes a clip that is ready and whose media the viewer is told", () => {
+    const clip = create(live.ClipSchema, { status: live.ClipStatus.READY, assetId: "a1" });
+    expect(canMakeShort(clip)).toBe(true);
+    expect(canMakeShort({ ...clip, assetId: "" })).toBe(false);
+    expect(canMakeShort({ ...clip, status: live.ClipStatus.PROCESSING })).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, shorts, video } from "@tokuly/api";
+import { create, live, shorts, video } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
@@ -22,6 +22,10 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => true,
 }));
 jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn(), trimVideo: jest.fn() }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual<object>("#/features/session/store"),
+  useMe: () => ({ user: { id: "u1" } }),
+}));
 jest.mock("#/features/media/posts", () => ({ submitPost: jest.fn() }));
 
 const PUBLIC_HINT = "おすすめやタグ、検索にも出るよ";
@@ -34,7 +38,9 @@ function channel(id: string, name: string) {
 }
 
 /** The API of the account in use: its follow settings, channels and one remixable short. */
-function account(options: { locked?: boolean; channels?: video.Channel[] } = {}) {
+function account(
+  options: { locked?: boolean; channels?: video.Channel[]; clips?: live.Clip[] } = {},
+) {
   jest.mocked(api).mockReturnValue({
     service: () => ({
       getFollowSettings: async () => ({ settings: { locked: options.locked ?? false } }),
@@ -45,6 +51,8 @@ function account(options: { locked?: boolean; channels?: video.Channel[] } = {})
       getSound: async () => ({ sound: { id: "snd-1", title: "夏", reusable: true } }),
       suggestSounds: async () => ({ sounds: [] }),
       suggestHashtags: async () => ({ hashtags: [] }),
+      getClip: async () => ({ clip: options.clips?.[0] }),
+      listClips: async () => ({ clips: options.clips ?? [] }),
       listCircles: async () => ({ circles: [] }),
     }),
   } as never);
@@ -123,6 +131,39 @@ describe("CreateShortScreen", () => {
         remix: { shortId: "s-1", kind: "duet" },
       },
     });
+  });
+
+  const clip = (id: string, title: string, status = live.ClipStatus.READY) =>
+    create(live.ClipSchema, {
+      id,
+      shortId: id,
+      title,
+      status,
+      durationSeconds: 30,
+      assetId: status === live.ClipStatus.READY ? `asset-${id}` : "",
+      playback: { mp4Url: `/media/${id}.mp4` },
+    });
+
+  it("posts one of the creator's clips, without a file", async () => {
+    account({ clips: [clip("k0", "まだ", live.ClipStatus.PROCESSING), clip("k1", "神プレイ")] });
+    await open();
+    await fireEvent.press(await screen.findByTestId("short-from-clip"));
+    await fireEvent.press(await screen.findByTestId("clip-choice-k1"));
+    expect(screen.queryByTestId("clip-choice-k0")).not.toBeOnTheScreen();
+    expect(await screen.findByTestId("short-video")).toHaveTextContent("クリップ「神プレイ」");
+    await fireEvent.press(screen.getByTestId("short-post"));
+    await waitFor(() => expect(submitPost).toHaveBeenCalled());
+    const [draft, files] = jest.mocked(submitPost).mock.calls[0]!;
+    expect(draft).toMatchObject({ short: { clip: { id: "k1", assetId: "asset-k1" } } });
+    expect(files).toEqual([]);
+  });
+
+  it("starts from the clip of the link, and lets go of it", async () => {
+    account({ clips: [clip("k1", "神プレイ")] });
+    await open({ clip: "k1" });
+    expect(await screen.findByTestId("short-video")).toHaveTextContent("クリップ「神プレイ」");
+    await fireEvent.press(screen.getByText("動画をえらびなおす"));
+    expect(await screen.findByTestId("short-from-clip")).toBeOnTheScreen();
   });
 
   it("posts a moment of the video as the cover", async () => {

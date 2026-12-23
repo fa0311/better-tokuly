@@ -11,6 +11,7 @@ export { playbackSourceKey, SHORT_DAILY_METRICS, type ShortDailyMetric } from ".
 export { forgetShorts, patchShortEverywhere, patchViewer, removeShortEverywhere } from "./cache";
 export {
   type CreateSearch,
+  canMakeShort,
   carryShortEdits,
   circleOf,
   DEFAULT_SETTINGS,

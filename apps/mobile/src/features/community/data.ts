@@ -97,9 +97,12 @@ export function useThread(threadId: string) {
   return useQuery(communityQueries.thread(boardClient, threadId));
 }
 
-/** A thread's replies, oldest first. */
-export function useReplies(threadUuid: string, enabled = true) {
-  return useInfiniteQuery({ ...communityQueries.replies(boardClient, threadUuid, false), enabled });
+/** A thread's replies, in the order chosen. */
+export function useReplies(threadUuid: string, newestFirst: boolean, enabled = true) {
+  return useInfiniteQuery({
+    ...communityQueries.replies(boardClient, threadUuid, newestFirst),
+    enabled,
+  });
 }
 
 /** Every item of a paged list. */

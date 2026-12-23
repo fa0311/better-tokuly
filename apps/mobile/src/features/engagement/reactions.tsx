@@ -14,7 +14,7 @@ import {
   toPicture,
 } from "@tokuly/core/engagement";
 import { compactAge } from "@tokuly/core/format";
-import { UsersRound } from "lucide-react-native";
+import { SmilePlus, UsersRound } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
@@ -28,6 +28,7 @@ import { EmojiImage } from "#/features/emoji/emoji-image";
 import { type EmojiOffer, EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { useTheme } from "#/lib/theme";
+import { ActionButton, ContentActions, LikeAction } from "./content-actions";
 import { reactionClient, useEngagement, useReactionChange } from "./data";
 
 /** Chips beyond this many are folded into the "who reacted" button. */
@@ -174,6 +175,45 @@ export function ReactionSheet({
         }}
       />
     </>
+  );
+}
+
+/** The "add a reaction" button of a `ContentActions` row, where the subject takes emoji: it opens `ReactionSheet`. */
+export function ReactAction({ subject, testID }: { subject: Subject; testID?: string }) {
+  const { t } = useTranslation("engagement");
+  const { data } = useEngagement(subject);
+  const [open, setOpen] = useState(false);
+  if (data?.rules.emoji === false) return null;
+  return (
+    <>
+      <ActionButton
+        icon={SmilePlus}
+        label={t("reactions.add")}
+        disabled={data ? !data.interactionsEnabled : false}
+        onPress={() => setOpen(true)}
+        testID={testID}
+      />
+      {open && <ReactionSheet subject={subject} visible onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/**
+ * The reactions of a subject in one row, as the web's `ReactionBar`: the
+ * like, the emoji people reacted with, and adding one. Nothing for a subject
+ * the viewer cannot see. In a list that draws other rows in the same view
+ * give it the subject's ID as its `key`, or an open sheet moves to another
+ * subject.
+ */
+export function ReactionBar({ subject, testID }: { subject: Subject; testID: string }) {
+  const { data } = useEngagement(subject);
+  if (data === null) return null;
+  return (
+    <ContentActions className="flex-1">
+      <LikeAction subject={subject} testID={`${testID}-like`} />
+      <ReactionChips subject={subject} />
+      <ReactAction subject={subject} testID={`${testID}-react`} />
+    </ContentActions>
   );
 }
 

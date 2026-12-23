@@ -17,7 +17,6 @@ import {
   PinOff,
   Repeat2,
   RotateCcw,
-  SmilePlus,
   Trash2,
 } from "lucide-react-native";
 import { useState } from "react";
@@ -33,8 +32,7 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
-import { useEngagement } from "#/features/engagement/data";
-import { ReactionSheet } from "#/features/engagement/reactions";
+import { ReactAction } from "#/features/engagement/reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { canCopy } from "#/lib/clipboard";
@@ -65,9 +63,8 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
   const { t } = useTranslation("notes");
   const like = useLike();
   const renote = useRenote();
-  const [sheet, setSheet] = useState<"renote" | "react" | "more" | MenuSheet>();
+  const [sheet, setSheet] = useState<"renote" | "more" | MenuSheet>();
   const subject = noteSubject(note.id);
-  const engagement = useEngagement(subject).data;
   const link = `${SERVER_URL}/notes/${note.id}`;
   const liked = note.viewer?.liked ?? false;
   const renoted = note.viewer?.renoted ?? false;
@@ -117,15 +114,7 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
         }}
         testID="note-like"
       />
-      {engagement?.rules.emoji !== false && (
-        <ActionButton
-          icon={SmilePlus}
-          label={t("engagement:reactions.add")}
-          disabled={engagement ? !engagement.interactionsEnabled : false}
-          onPress={() => setSheet("react")}
-          testID="note-react"
-        />
-      )}
+      <ReactAction subject={subject} testID="note-react" />
       <ShareAction subject={subject} record={async () => link} testID="note-share" />
       <SaveAction subject={subject} testID="note-save" />
       <ActionButton
@@ -140,9 +129,6 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
         actions={renoteActions}
         onClose={() => setSheet(undefined)}
       />
-      {sheet === "react" && (
-        <ReactionSheet subject={subject} visible onClose={() => setSheet(undefined)} />
-      )}
       {sheet === "more" && (
         <MoreSheet
           note={note}
