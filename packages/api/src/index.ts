@@ -12,6 +12,7 @@ export * from "./errors.js";
 export * as admin from "./gen/tokuly/admin/v1/admin_pb.js";
 export * as ask from "./gen/tokuly/ask/v1/ask_pb.js";
 export * as chat from "./gen/tokuly/chat/v1/chat_pb.js";
+export * as groupInvites from "./gen/tokuly/chat/v1/invites_pb.js";
 export * as common from "./gen/tokuly/common/v1/common_pb.js";
 export * as community from "./gen/tokuly/community/v1/community_pb.js";
 export * as emoji from "./gen/tokuly/emoji/v1/emoji_pb.js";

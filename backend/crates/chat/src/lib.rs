@@ -23,6 +23,7 @@
 //! | [`send`] | the message pipeline every new message goes through |
 //! | [`render`] | stored messages → API messages, per viewer |
 //! | [`conversations`], [`members`], [`state`] | conversations, group membership, each member's private state |
+//! | [`invites`] | joining a group by an invite link or QR code, with a manager's approval where the group asks |
 //! | [`messages`], [`reactions`], [`links`] | editing, deleting, paging, search, forwards; reactions and pins; link previews |
 //! | [`signals`] | typing and co-presence from the realtime gateway |
 //! | [`pov`] | POV requests |
@@ -50,6 +51,8 @@ mod cleanup;
 mod conversation_svc;
 mod conversations;
 mod extra_svc;
+mod invites;
+mod invites_svc;
 mod links;
 mod members;
 mod message_svc;
@@ -128,6 +131,7 @@ impl Chat {
             bot: tokio::sync::OnceCell::new(),
             personal_plans: std::sync::RwLock::new(None),
         }));
+        subjects::register_invites(&chat);
         chat.register_jobs();
         Ok(chat)
     }
@@ -135,8 +139,8 @@ impl Chat {
     /// Registers the chat services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::chat::{
-            AssistAdminServiceExt, AssistServiceExt, CallServiceExt, ConversationServiceExt, MessageServiceExt,
-            PovServiceExt, SecretTalkServiceExt,
+            AssistAdminServiceExt, AssistServiceExt, CallServiceExt, ConversationServiceExt, GroupInviteServiceExt,
+            MessageServiceExt, PovServiceExt, SecretTalkServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = ConversationServiceExt::register(me.clone(), router);
@@ -145,6 +149,7 @@ impl Chat {
         let router = CallServiceExt::register(me.clone(), router);
         let router = AssistServiceExt::register(me.clone(), router);
         let router = SecretTalkServiceExt::register(me.clone(), router);
+        let router = GroupInviteServiceExt::register(me.clone(), router);
         AssistAdminServiceExt::register(me, router)
     }
 

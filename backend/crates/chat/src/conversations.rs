@@ -15,6 +15,7 @@ use crate::{
     assist::consent::question_open,
     content,
     events::{CONVERSATION_CREATED, ConversationCreated, MEMBER_JOINED, MemberJoined},
+    invites,
     model::{CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, request, role},
     notices,
     render::View,
@@ -74,6 +75,15 @@ struct ListCursor(i32, Time, Uuid);
 /// Position of a member in the member list: owner, admins, then by join time.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct MemberCursor(i16, Time, Uuid);
+
+/// What an update of a group changes about joining it by an invite.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Joining {
+    /// Joiners wait for a manager's approval.
+    pub approval: Option<bool>,
+    /// Every member may make invites.
+    pub members_can_invite: Option<bool>,
+}
 
 impl Chat {
     // ───────────────────────────── direct conversations ─────────────────────────────
@@ -282,7 +292,7 @@ impl Chat {
                 MEMBER_JOINED,
                 Key::of("conversation", conversation_id),
                 Some(user_id),
-                &MemberJoined { conversation_id, user_id: *other, added_by: user_id },
+                &MemberJoined { conversation_id, user_id: *other, added_by: Some(user_id) },
             )
             .await?;
             outbound::notify(&mut *tx, &notices::added_to_group(*other, &creator, user_id, &conv)).await?;
@@ -300,6 +310,7 @@ impl Chat {
         conversation_id: Uuid,
         name: Option<&str>,
         icon_asset_id: Option<&str>,
+        joining: Joining,
     ) -> AppResult<Access> {
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
@@ -356,8 +367,21 @@ impl Chat {
                 announcements.push(self.post(&mut tx, &mut current, Draft::system(payload)).await?);
             }
         }
+        // How people join is the managers' matter: no line in the conversation.
+        let approval = joining.approval.unwrap_or(conv.join_approval);
+        let members_can_invite = joining.members_can_invite.unwrap_or(conv.members_can_invite);
+        let joining_changed = (approval, members_can_invite) != (conv.join_approval, conv.members_can_invite);
+        if joining_changed {
+            sqlx::query("UPDATE chat_conversations SET join_approval = $2, members_can_invite = $3 WHERE id = $1")
+                .bind(conversation_id)
+                .bind(approval)
+                .bind(members_can_invite)
+                .execute(&mut *tx)
+                .await?;
+            invites::end_unentitled_tx(&mut tx, conversation_id).await?;
+        }
         tx.commit().await?;
-        if !announcements.is_empty() {
+        if !announcements.is_empty() || joining_changed {
             self.push_conversation_shared(conversation_id).await;
             for posted in &announcements {
                 self.announce(posted).await;
@@ -535,6 +559,8 @@ impl Chat {
                 last_activity_at: ts(conv.last_activity_at),
                 created_at: ts(conv.created_at),
                 read_only: conv.read_only,
+                join_approval: conv.join_approval,
+                members_can_invite: conv.members_can_invite,
                 active_call_id: live_calls.get(&conv.id).map(|id| id.to_string()).unwrap_or_default(),
                 viewer: viewer_state.into(),
                 ..Default::default()

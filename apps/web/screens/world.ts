@@ -266,7 +266,8 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
   });
 
   // ── Chat ───────────────────────────────────────────────────────────────
-  const chat = await step("chat", { direct: "", group: "" }, async () => {
+  const noChat = { direct: "", group: "", groupInvite: { id: "", code: "" } };
+  const chat = await step("chat", noChat, async () => {
     const send = (conversationId: string, from: Account, text: string) =>
       rpc(
         request,
@@ -320,7 +321,13 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
       [yui, "賛成！"],
     ] as [Account, string][])
       await send(group.id, from, text);
-    return { direct, group: group.id };
+    const { invite: groupInvite } = await rpc<{ invite: { id: string; code: string } }>(
+      request,
+      "tokuly.chat.v1.GroupInviteService/CreateGroupInvite",
+      { conversationId: group.id },
+      me,
+    );
+    return { direct, group: group.id, groupInvite };
   });
   const circle = await step("circle", "", async () => {
     const { circle } = await rpc<{ circle: { id: string } }>(

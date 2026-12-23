@@ -167,6 +167,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
       }),
     }),
     "_app/chat.calls.tsx": member(),
+    "join.group.$code.tsx": guest({ params: (w) => ({ code: w.chat.groupInvite.code }) }),
     "_app/circles.index.tsx": member(),
     "_app/circles.$circleId.tsx": owner({ params: (w) => ({ circleId: w.circle }) }),
   }),

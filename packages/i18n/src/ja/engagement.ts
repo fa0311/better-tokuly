@@ -158,6 +158,7 @@ export default {
     moment: "いまの瞬間",
     vlog: "2秒Vlog",
     watchParty: "ウォッチパーティー",
+    groupInvite: "グループへの招待",
     other: "コンテンツ",
     untitled: "(タイトルなし)",
     unavailable: "もう見られなくなったみたい",

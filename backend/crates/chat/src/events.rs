@@ -28,12 +28,14 @@ pub struct ConversationCreated {
     pub member_ids: Vec<Uuid>,
 }
 
-/// `chat.member.joined`: a user was added to a group.
+/// `chat.member.joined`: a user became a member of a group: added by a
+/// member (`added_by`, also the manager who approved a request to join), or
+/// by an invite on their own (`added_by` unset).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MemberJoined {
     pub conversation_id: Uuid,
     pub user_id: Uuid,
-    pub added_by: Uuid,
+    pub added_by: Option<Uuid>,
 }
 
 /// `chat.member.left`: a user left a group (`removed_by` unset), was removed

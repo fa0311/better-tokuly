@@ -53,6 +53,16 @@ export {
   readConversation,
 } from "./conversation-cache";
 export { applyChatEvent, type ChatSync, type EventContext, resynchronize } from "./events";
+export {
+  canInvite,
+  GROUP_INVITE_EXPIRIES,
+  GROUP_INVITE_EXPIRY_DEFAULT,
+  GROUP_INVITE_USES,
+  groupInviteExpiryKey,
+  groupInviteHref,
+  groupInviteQueries,
+  groupInviteSubject,
+} from "./invites";
 export { chatKeys, LIST_FILTERS, type ListFilter } from "./keys";
 export {
   readTimeline,

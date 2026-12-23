@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { chat } from "@tokuly/api";
+import { chat, groupInvites } from "@tokuly/api";
 import {
   type ChatSync,
   capabilitiesOf,
@@ -36,6 +36,7 @@ import { notThere } from "#/lib/errors";
 import { useLive } from "./live";
 
 export const conversationClient = () => api().service(chat.ConversationService);
+export const inviteClient = () => api().service(groupInvites.GroupInviteService);
 export const messageClient = () => api().service(chat.MessageService);
 export const callClient = () => api().service(chat.CallService);
 export const povClient = () => api().service(chat.PovService);

@@ -4,10 +4,15 @@ import type { ScreenEntry } from "#/seams/screens";
 export default [
   { name: "chat/[id]/index", options: () => ({ headerShown: false }) },
   { name: "chat/[id]/info", options: () => ({ title: i18n.t("chat:panel.info") }) },
+  { name: "chat/[id]/invites/index", options: () => ({ title: i18n.t("chat:invite.title") }) },
+  { name: "chat/[id]/invites/[invite]", options: () => ({ title: i18n.t("chat:invite.title") }) },
   { name: "chat/[id]/media", options: () => ({ title: i18n.t("chat:panel.media") }) },
   { name: "chat/[id]/pins", options: () => ({ title: i18n.t("chat:panel.pinned") }) },
+  { name: "chat/[id]/removed", options: () => ({ title: i18n.t("chat:invite.removed") }) },
+  { name: "chat/[id]/requests", options: () => ({ title: i18n.t("chat:invite.requests") }) },
   { name: "chat/[id]/search", options: () => ({ title: i18n.t("chat:panel.search") }) },
   { name: "chat/calls", options: () => ({ title: i18n.t("chat:calls.history") }) },
+  { name: "chat/join/[code]", options: () => ({ title: i18n.t("chat:invite.title") }) },
   { name: "debug-ring", options: () => ({ title: "debug-ring" }) },
   {
     name: "new-chat",

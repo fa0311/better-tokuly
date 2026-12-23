@@ -1,0 +1,62 @@
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type groupInvites, toMillis } from "@tokuly/api";
+import { chatKeys, groupInviteQueries } from "@tokuly/core/chat";
+import { useTranslation } from "react-i18next";
+import { Text, View } from "react-native";
+import { Button } from "#/components/button";
+import { nameOf, UserRow } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { toast } from "#/components/toast";
+import { errorMessage } from "#/lib/errors";
+import { inviteClient } from "./data";
+import { dateTime } from "./text";
+
+/** Who a manager removed: no invite lets them back in until a manager says so. */
+export function RemovedMembersScreen({ conversationId }: { conversationId: string }) {
+  const { t } = useTranslation("chat");
+  const queryClient = useQueryClient();
+  const removed = useInfiniteQuery(groupInviteQueries.removed(inviteClient, conversationId));
+  const allow = useMutation({
+    mutationFn: (member: groupInvites.RemovedMember) =>
+      inviteClient().allowRemovedMember({
+        conversationId,
+        userId: member.user?.id ?? "",
+      }),
+    onSuccess: (_answer, member) =>
+      toast.success(t("invite.allowed", { name: nameOf({ user: member.user }) })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: chatKeys.removedMembers(conversationId) }),
+  });
+  if (notRead(removed)) return <NotRead query={removed} namespace="chat" />;
+  const rows = removed.data?.pages.flatMap((page) => page.members) ?? [];
+  return (
+    <Page testID="removed-members" refresh={() => removed.refetch()}>
+      <Text className="px-1 text-sm leading-5 text-ink-soft">{t("invite.removedLead")}</Text>
+      {rows.length === 0 ? (
+        <EmptyState emoji="🕊️" title={t("invite.removedNone")} />
+      ) : (
+        <View className="overflow-hidden rounded-card bg-surface">
+          {rows.map((member) => (
+            <View key={member.user?.id} className="border-b border-line">
+              <UserRow user={member.user} detail={dateTime(toMillis(member.removedAt))} />
+              <View className="px-4 py-3">
+                <Button
+                  testID={`allow-${member.user?.handle}`}
+                  size="sm"
+                  variant="secondary"
+                  disabled={allow.isPending}
+                  onPress={() => allow.mutate(member)}
+                >
+                  {t("invite.allow")}
+                </Button>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+      <LoadMore query={removed} button />
+    </Page>
+  );
+}

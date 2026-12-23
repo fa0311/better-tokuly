@@ -5,7 +5,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::{chat::*, common::PageRequestView};
 
-use crate::{Chat, content, reactions::MAX_PINNED_MESSAGES, state::PreferenceChange};
+use crate::{Chat, content, conversations::Joining, reactions::MAX_PINNED_MESSAGES, state::PreferenceChange};
 
 /// A page request with this RPC's default and maximum size.
 pub(crate) fn page_of(page: Option<&PageRequestView<'_>>, default: i64, max: i64) -> Page {
@@ -137,6 +137,7 @@ impl ConversationService for Chat {
                     parse_id(&req.conversation_id)?,
                     req.name.as_deref(),
                     req.icon_asset_id.as_deref(),
+                    Joining { approval: req.join_approval, members_can_invite: req.members_can_invite },
                 )
                 .await?;
             ok(UpdateGroupResponse { conversation: self.conversation_for(&access).await?.into(), ..Default::default() })

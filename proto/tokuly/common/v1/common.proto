@@ -201,6 +201,9 @@ enum SubjectType {
   // A watch party (tokuly.video.v1.PartyService), named by its join code: a
   // link to it shows what it is. It takes no comments, reactions or reports.
   SUBJECT_TYPE_WATCH_PARTY = 32;
+  // An invite to a group chat (tokuly.chat.v1.GroupInvite), named by its code:
+  // a link to it shows the group. It takes no comments, reactions or reports.
+  SUBJECT_TYPE_GROUP_INVITE = 33;
 }
 
 // Polymorphic reference to a subject.

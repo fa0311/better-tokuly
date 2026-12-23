@@ -193,6 +193,20 @@ impl Chat {
             }
         }
         sqlx::query("DELETE FROM chat_reactions WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        // What they asked to join (with the use of the invite it held), the
+        // invites they joined by, and where they were removed. The invites
+        // they made ended with their memberships.
+        sqlx::query(
+            "WITH gone AS (DELETE FROM chat_join_requests WHERE user_id = $1 RETURNING invite_id, declined_at)
+             UPDATE chat_invites i SET use_count = i.use_count - held.uses
+             FROM (SELECT invite_id, count(*)::int AS uses FROM gone WHERE declined_at IS NULL GROUP BY invite_id) held
+             WHERE i.id = held.invite_id",
+        )
+        .bind(user_id)
+        .execute(&core.db)
+        .await?;
+        sqlx::query("DELETE FROM chat_invite_uses WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        sqlx::query("DELETE FROM chat_removed_members WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         // Where they were in calls (after the loop above took them out of
         // live ones); the calls themselves stay for the others.
         sqlx::query("DELETE FROM chat_call_participants WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
