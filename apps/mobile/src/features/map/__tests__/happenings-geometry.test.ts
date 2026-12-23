@@ -4,6 +4,7 @@ import {
   gatheredLines,
   type Host,
   hostsOf,
+  middleOf,
   placed,
   projector,
 } from "../happenings/geometry";
@@ -17,6 +18,13 @@ it("projects like the engine: the centre in the middle, north up, east right", (
   // 0.001° of longitude at zoom 15: 512 × 2^15 / 360 000 points.
   expect(project({ lng: HERE.lng + 0.001, lat: HERE.lat }).x).toBeCloseTo(200 + 46.6, 1);
   expect(project({ lng: HERE.lng, lat: HERE.lat + 0.001 }).y).toBeLessThan(400);
+});
+
+it("finds the middle of the screen from what is visible, whatever the padding of the camera", () => {
+  const [lng, lat] = middleOf([139.6, 0, 139.8, 60]);
+  expect(lng).toBeCloseTo(139.7);
+  // Halfway up a Mercator map from the equator to 60° north is 35.26°, not 30°.
+  expect(lat).toBeCloseTo(35.264, 2);
 });
 
 it("turns with the map: with east up, what lies east is above", () => {

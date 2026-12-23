@@ -28,6 +28,16 @@ const mercator = ({ lng, lat }: Spot) => ({
   y: 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI),
 });
 
+/** The coordinate in the middle of what is visible, `[west, south, east, north]`. */
+export function middleOf([west, south, east, north]: readonly [number, number, number, number]): [
+  number,
+  number,
+] {
+  const y = (mercator({ lng: 0, lat: south }).y + mercator({ lng: 0, lat: north }).y) / 2;
+  const lat = (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90;
+  return [(west + east) / 2, lat];
+}
+
 /**
  * Where a coordinate is on the screen, in points: the layout is worked out in
  * JavaScript, the engine then draws at the coordinate itself. A tilted map is

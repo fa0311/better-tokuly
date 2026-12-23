@@ -1,7 +1,7 @@
 import { GeoJSONSource, Images, Layer } from "@maplibre/maplibre-react-native";
 import { arrivals, type Drawn, layOut, nextLayer } from "@tokuly/core/happenings";
 import type { FeatureCollection } from "geojson";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "react-native-reanimated";
 import { useMe } from "#/features/session/store";
 import { useHaptics } from "#/features/settings/preferences";
@@ -26,7 +26,7 @@ import { openHappening } from "./open";
 import { Pop } from "./pop";
 import { useHappeningSources } from "./sources";
 import { lookOf, ringLook, useSpriteOf, useSprites } from "./sprites";
-import { useHappenings } from "./store";
+import { popped, useHappenings } from "./store";
 
 /** One swing of what bobs, one beat of what is live. */
 const SWING_MS = 1_300;
@@ -49,12 +49,13 @@ export function HappeningsSync() {
   const { happenings, withdrawn, viewerRooms } = useHappeningSources(viewerId, useWatched());
   const pins = useLocations((state) => state.friends);
   const friendIds = Object.keys(useFriendsById()).sort().join();
+  usePops();
   // Things run out and pins grow old by themselves.
   const tick = useNow(10_000);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `tick` is the clock that asks again.
   useLayoutEffect(() => {
-    useHappenings.setState(({ layer }) => ({
-      layer: nextLayer(layer, {
+    useHappenings.setState(({ layer: before, popping }) => {
+      const layer = nextLayer(before, {
         viewerId,
         now: Date.now(),
         friendIds: new Set(friendIds.split(",")),
@@ -62,8 +63,11 @@ export function HappeningsSync() {
         happenings,
         withdrawn,
         viewerRooms,
-      }),
-    }));
+      });
+      // What left the layer is gone in the middle of its burst, and never bursts out later.
+      const there = new Set(layer.shown.map(({ id }) => id));
+      return { layer, popping: popping.filter((id) => there.has(id)) };
+    });
   }, [viewerId, happenings, withdrawn, viewerRooms, pins, friendIds, tick]);
   return null;
 }
@@ -85,7 +89,7 @@ export function useDrawnHappenings({
   pinHeight: number;
 }): { things: Placed[]; lines: Spot[][] } {
   const viewerId = useMe()?.user?.id ?? "";
-  const { layer, calm } = useHappenings();
+  const { layer, calm, popping } = useHappenings();
   if (size.width === 0) return { things: [], lines: [] };
   const project = projector(view, size.width, size.height);
   const hosts = hostsOf({ pins, crowds, own, viewerId, pinHeight, project });
@@ -99,6 +103,7 @@ export function useDrawnHappenings({
     width: size.width,
     height: size.height,
     calm,
+    popping: new Set(popping),
   });
   return {
     things: placed(drawn, hosts, project),
@@ -131,16 +136,14 @@ export function HappeningsLayer({
   const lively = useWatched() && !calm && !still;
   const sprites = useSprites();
   const spriteOf = useSpriteOf();
-  const { popping, done } = usePops(calm);
+  const popping = useHappenings((state) => state.popping);
   const swing = useSwing(lively && things.length > 0);
 
   const pops = things.filter(
     ({ entry }) => entry.form === "bubble" && popping.includes(entry.top.id),
   );
-  const bubbles = featuresOf(
-    things,
-    (thing) => !pops.includes(thing) && spriteOf(lookOf(thing.entry))?.name,
-  );
+  // A bubble stays under the card that pops: the engine shows it a moment after it is told to.
+  const bubbles = featuresOf(things, ({ entry }) => spriteOf(lookOf(entry))?.name);
   const rings = ringsOf(things, (ring) => spriteOf(ringLook(ring))?.name);
   const beats = rings.features.filter((ring) => ring.properties?.kind === "live");
   const faceLift = beats[0]?.properties?.offset?.[1] ?? 0;
@@ -223,7 +226,7 @@ export function HappeningsLayer({
           placed={thing}
           width={width}
           onOpen={() => onOpen(thing.entry)}
-          onDone={done}
+          onDone={popped}
         />
       ))}
     </>
@@ -239,7 +242,7 @@ const at = ({ lng, lat }: Spot) => ({ type: "Point" as const, coordinates: [lng,
 
 function featuresOf(
   things: readonly Placed[],
-  imageOf: (thing: Placed) => string | false | undefined,
+  imageOf: (thing: Placed) => string | undefined,
 ): FeatureCollection {
   return collection(
     things.flatMap((thing, index) => {
@@ -329,9 +332,9 @@ function useSwing(lively: boolean): boolean {
   return lively && side;
 }
 
-/** The things that burst out right now: they were just posted, and somebody looks at the map. */
-function usePops(calm: boolean): { popping: readonly string[]; done(id: string): void } {
-  const [popping, setPopping] = useState<readonly string[]>([]);
+/** Lets things burst out: they were just posted, and somebody looks at the map. */
+function usePops(): void {
+  const calm = useHappenings((state) => state.calm);
   const watched = useWatched();
   const still = useReducedMotion();
   const vibrate = useHaptics();
@@ -341,25 +344,18 @@ function usePops(calm: boolean): { popping: readonly string[]; done(id: string):
   });
   const quiet = calm || still || !watched;
   useEffect(() => {
-    if (quiet) {
-      setPopping([]);
-      return;
-    }
+    if (quiet) return;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const off = useHappenings.subscribe((next, previous) => {
       if (next.layer === previous.layer) return;
-      // What left the layer is gone in the middle of its burst, and never bursts out later.
-      const there = new Set(next.layer.shown.map(({ id }) => id));
-      setPopping((all) =>
-        all.every((id) => there.has(id)) ? all : all.filter((id) => there.has(id)),
-      );
       const fresh = arrivals(previous.layer, next.layer, Date.now()).slice(0, POPS);
       for (const [index, { id }] of fresh.entries()) {
         const timer = setTimeout(() => {
           timers.delete(timer);
-          if (!useHappenings.getState().layer.shown.some((thing) => thing.id === id)) return;
+          const { layer, popping } = useHappenings.getState();
+          if (!layer.shown.some((thing) => thing.id === id)) return;
           latest.current("light");
-          setPopping((all) => [...all, id]);
+          useHappenings.setState({ popping: [...popping, id] });
         }, index * POP_AFTER_MS);
         timers.add(timer);
       }
@@ -367,13 +363,9 @@ function usePops(calm: boolean): { popping: readonly string[]; done(id: string):
     return () => {
       off();
       for (const timer of timers) clearTimeout(timer);
+      useHappenings.setState({ popping: [] });
     };
   }, [quiet]);
-  const done = useCallback(
-    (id: string) => setPopping((all) => all.filter((other) => other !== id)),
-    [],
-  );
-  return { popping, done };
 }
 
 /** Opens the one thing there is, or the list of all of them. */

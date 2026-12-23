@@ -40,6 +40,7 @@ import {
   HappeningsLayer,
   HappeningsPanel,
   HappeningsSync,
+  middleOf,
   openDrawn,
   SpriteStudio,
   useDrawnHappenings,
@@ -100,6 +101,8 @@ export function MapScreen() {
     center: DEFAULT_CENTER,
     zoom: DEFAULT_ZOOM,
     bearing: 0,
+    /** What is in the middle of the screen: `center` is in the middle of what a sheet leaves free. */
+    middle: DEFAULT_CENTER,
   });
   const [pinHeight, setPinHeight] = useState(PIN_HEIGHT);
   const calm = useHappenings((state) => state.calm);
@@ -135,7 +138,7 @@ export function MapScreen() {
     pins: alone,
     crowds,
     own,
-    view: { ...mapView, zoom },
+    view: { center: mapView.middle, zoom, bearing: mapView.bearing },
     size: mapSize,
     pinHeight,
   });
@@ -241,7 +244,12 @@ export function MapScreen() {
         onRegionIsChanging={(event) => setZoom(Math.round(event.nativeEvent.zoom * 4) / 4)}
         onRegionDidChange={({ nativeEvent: view }) => {
           setZoom(Math.round(view.zoom * 4) / 4);
-          setMapView({ center: view.center, zoom: view.zoom, bearing: view.bearing });
+          setMapView({
+            center: view.center,
+            zoom: view.zoom,
+            bearing: view.bearing,
+            middle: middleOf(view.bounds),
+          });
         }}
       >
         <Camera ref={camera} initialViewState={{ center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }} />
