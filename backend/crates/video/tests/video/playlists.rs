@@ -2,7 +2,10 @@
 use crate::common;
 
 use common::*;
-use tokuly_proto::{common::Visibility, video::*};
+use tokuly_proto::{
+    common::{SubjectType, Visibility},
+    video::*,
+};
 use tokuly_testkit::{RpcError, TestUser};
 use tokuly_video::VideoConfig;
 
@@ -431,7 +434,7 @@ async fn playlists_can_be_edited_and_deleted_by_their_owner() {
     assert_eq!(updated.channel.as_option().unwrap().id, channel.summary.id);
     let doc = search_docs(&ctx, &playlist.id).await.last().cloned().unwrap().expect("now public and searchable");
     assert_eq!(doc["title"], "after");
-    assert!(doc["image_url"].as_str().is_some_and(|url| !url.is_empty()));
+    assert!(doc["image_url"].is_null(), "the picture is asked for on read, never stored");
 
     // An empty channel makes it personal again; the description was never touched.
     let request = UpdatePlaylistRequest {
@@ -482,32 +485,25 @@ async fn playlists_can_be_edited_and_deleted_by_their_owner() {
     let deleted = ctx.app.events_by("video.playlist.deleted", alice.id).await;
     assert_eq!(deleted.len(), 1);
     assert_eq!(deleted[0].data["playlist_id"], playlist.id);
-    assert!(ctx.app.subject_deleted(tokuly_proto::common::SubjectType::SUBJECT_TYPE_PLAYLIST, &playlist.id).await);
+    assert!(ctx.app.subject_deleted(SubjectType::SUBJECT_TYPE_PLAYLIST, &playlist.id).await);
 }
 
 #[tokio::test]
-async fn a_playlists_search_picture_never_shows_a_video_that_left_the_public() {
+async fn a_playlists_picture_in_search_is_what_a_visitor_gets_now() {
     let ctx = start().await;
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     let channel = ctx.channel(&alice, "ch").await;
     let image_of = |video: &Video| card(video).thumbnail.as_option().unwrap().url.clone();
-    let picture = async |playlist: &Playlist| {
-        // What the worker does: the stale events become refresh jobs.
-        for event in ctx.app.events("video.playlists.stale").await {
-            let stale: tokuly_video::events::PlaylistsStale = serde_json::from_value(event.data).unwrap();
-            let mut job = Some(tokuly_video::events::PlaylistSearchJob {
-                video_id: stale.video_id,
-                playlist_ids: stale.playlist_ids,
-                after: None,
-            });
-            while let Some(next) = job {
-                job = tokuly_video::playlists::refresh_search(&ctx.app.core, &next).await.unwrap();
-            }
-        }
-        let docs = search_docs(&ctx, &playlist.id).await;
-        let doc = docs.last().cloned().flatten().expect("a public playlist is searchable");
-        doc["image_url"].as_str().map(str::to_owned)
+    // What search asks when it shows the hit; the document itself has neither.
+    let shown = async |playlist: &Playlist| {
+        let doc =
+            search_docs(&ctx, &playlist.id).await.last().cloned().flatten().expect("a public playlist is searchable");
+        assert!(doc["image_url"].is_null() && doc["extra"]["item_count"].is_null());
+        let list = uuid::Uuid::parse_str(&playlist.id).unwrap();
+        let mut now = ctx.app.core.subjects.shown_now(SubjectType::SUBJECT_TYPE_PLAYLIST, &[list]).await.unwrap();
+        now.remove(&list).expect("a playlist that exists")
     };
+    let picture = async |playlist: &Playlist| shown(playlist).await.image_url;
 
     // Made private.
     let secret = ctx.public_video(&alice, &channel, "soon private").await;
@@ -528,8 +524,26 @@ async fn a_playlists_search_picture_never_shows_a_video_that_left_the_public() {
     add(&ctx, &bob, &list.id, &doomed).await;
     assert_eq!(picture(&list).await, Some(image_of(&doomed)));
     let request = DeleteVideoRequest { video_id: card(&doomed).id.clone(), ..Default::default() };
+    assert_eq!(shown(&list).await.extra["item_count"], 1);
     ctx.call::<_, DeleteVideoResponse>(VIDEOS, "DeleteVideo", Some(&alice), &request).await.unwrap();
     assert_eq!(picture(&list).await, None);
+    assert_eq!(shown(&list).await.extra["item_count"], 0);
+
+    // Its owner closed: under 16, and open again at 16, without an event.
+    let young = ctx.app.user("young").await;
+    let theirs = ctx.channel(&young, "ch").await;
+    let early = ctx.public_video(&young, &theirs, "from before").await;
+    let list = create(&ctx, &bob, "mix 5", Visibility::VISIBILITY_PUBLIC).await;
+    add(&ctx, &bob, &list.id, &early).await;
+    for (years, open) in [(30, true), (15, false), (16, true)] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(young.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(picture(&list).await, open.then(|| image_of(&early)), "{years}");
+    }
 
     // Its owner suspended.
     let banned = ctx.public_video(&alice, &channel, "owner banned").await;

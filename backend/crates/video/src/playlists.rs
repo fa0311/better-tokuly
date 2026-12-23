@@ -9,14 +9,14 @@ use std::collections::HashMap;
 use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*};
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
-    common::{SubjectType, Visibility},
+    common::{Image, SubjectType, Visibility},
     video::{Playlist, PlaylistKind},
 };
 
 use crate::{
     access::{self, Viewer, watchable},
     channels,
-    events::{PLAYLIST_DELETED, PLAYLISTS_STALE, PlaylistEvent, PlaylistSearchJob, PlaylistsStale},
+    events::{PLAYLIST_DELETED, PlaylistEvent},
     search,
 };
 
@@ -277,131 +277,13 @@ pub(crate) async fn move_item_in(
     Ok(true)
 }
 
-/// Thumbnail URL of the first public video in a playlist (for its search document).
-pub(crate) async fn public_thumbnail_in(tx: &mut Tx<'_>, playlist_id: Uuid) -> AppResult<Option<String>> {
-    let thumbnail: Option<serde_json::Value> = sqlx::query_scalar(
-        "SELECT v.thumbnail FROM playlist_items i JOIN videos v ON v.id = i.video_id
-         WHERE i.playlist_id = $1 AND v.status = 3 AND v.visibility = 1 AND NOT v.suspended AND NOT v.owner_locked
-           AND v.thumbnail IS NOT NULL
-         ORDER BY i.position, i.video_id LIMIT 1",
-    )
-    .bind(playlist_id)
-    .fetch_optional(&mut **tx)
-    .await?;
-    Ok(image_from_json(thumbnail.as_ref()).map(|image| image.url).filter(|url| !url.is_empty()))
-}
-
 /// Refreshes the search document of a playlist after a change.
 pub(crate) async fn sync_search_in(tx: &mut Tx<'_>, was_public: bool, playlist_id: Uuid) -> AppResult<()> {
     let Some(playlist) = find_in(tx, playlist_id).await? else { return Ok(()) };
     if playlist.is_public() || was_public {
-        let image = public_thumbnail_in(tx, playlist.id).await?;
-        search::sync_playlist(tx, was_public, &playlist, image).await?;
+        search::sync_playlist(tx, was_public, &playlist).await?;
     }
     Ok(())
-}
-
-/// Playlists one `video.playlists.search` job refreshes, and IDs one
-/// `video.playlists.stale` event names.
-pub const SEARCH_BATCH: usize = 200;
-
-/// The public playlists that list `video_id`, whose search documents show
-/// the thumbnail of their first public video.
-pub(crate) async fn public_lists_of_video_in(tx: &mut Tx<'_>, video_id: Uuid) -> AppResult<Vec<Uuid>> {
-    Ok(sqlx::query_scalar(
-        "SELECT i.playlist_id FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
-         WHERE i.video_id = $1 AND p.kind = 1 AND p.visibility = 1
-         ORDER BY i.playlist_id",
-    )
-    .bind(video_id)
-    .fetch_all(&mut **tx)
-    .await?)
-}
-
-/// After a video stopped (or started) being public or changed its
-/// thumbnail: the playlists listing it get their search picture again, so
-/// it never shows a video that left the public. Only an event is written
-/// here; the `video.playlists.search` job does the work, in batches and
-/// without locking the playlists.
-pub(crate) async fn sync_search_of_video_in(tx: &mut Tx<'_>, video_id: Uuid) -> AppResult<()> {
-    let stale = PlaylistsStale { video_id: Some(video_id), playlist_ids: Vec::new() };
-    core_events::emit(&mut **tx, PLAYLISTS_STALE, None, &stale).await
-}
-
-/// [`sync_search_of_video_in`] for playlists named by ID (the lists of a
-/// video about to be deleted).
-pub(crate) async fn sync_search_of_lists_in(tx: &mut Tx<'_>, playlist_ids: &[Uuid]) -> AppResult<()> {
-    for chunk in playlist_ids.chunks(SEARCH_BATCH) {
-        let stale = PlaylistsStale { video_id: None, playlist_ids: chunk.to_vec() };
-        core_events::emit(&mut **tx, PLAYLISTS_STALE, None, &stale).await?;
-    }
-    Ok(())
-}
-
-/// Handles one `video.playlists.search` job: rewrites the search documents
-/// of one batch of playlists from their current state, read without locks.
-/// Returns the job of the next batch, if there is one.
-pub async fn refresh_search(core: &Core, job: &PlaylistSearchJob) -> AppResult<Option<PlaylistSearchJob>> {
-    let (ids, next): (Vec<Uuid>, Option<PlaylistSearchJob>) = match job.video_id {
-        Some(video_id) if job.playlist_ids.is_empty() => {
-            let ids: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT i.playlist_id FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
-                 WHERE i.video_id = $1 AND p.kind = 1 AND p.visibility = 1 AND ($2::uuid IS NULL OR i.playlist_id > $2)
-                 ORDER BY i.playlist_id LIMIT $3",
-            )
-            .bind(video_id)
-            .bind(job.after)
-            .bind(SEARCH_BATCH as i64)
-            .fetch_all(&core.db)
-            .await?;
-            let next = (ids.len() == SEARCH_BATCH).then(|| PlaylistSearchJob {
-                video_id: Some(video_id),
-                playlist_ids: Vec::new(),
-                after: ids.last().copied(),
-            });
-            (ids, next)
-        }
-        _ => (job.playlist_ids.clone(), None),
-    };
-    let rows: Vec<PlaylistRow> =
-        sqlx::query_as(concat!("SELECT ", playlist_columns!(), " FROM playlists p WHERE p.id = ANY($1)"))
-            .bind(&ids)
-            .fetch_all(&core.db)
-            .await?;
-    let mut pictured = Vec::with_capacity(rows.len());
-    for row in rows.into_iter().filter(PlaylistRow::is_public) {
-        let image = public_thumbnail(core, row.id).await?;
-        pictured.push((row, image));
-    }
-    // Only the write holds the rows, briefly and shared: a playlist that
-    // stopped being public since it was read is left to its own change,
-    // whose document then comes after this one.
-    let mut tx = core.db.begin().await?;
-    let ids: Vec<Uuid> = pictured.iter().map(|(row, _)| row.id).collect();
-    let still_public: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM playlists WHERE id = ANY($1) AND kind = 1 AND visibility = 1 FOR SHARE")
-            .bind(&ids)
-            .fetch_all(&mut *tx)
-            .await?;
-    for (row, image) in pictured.iter().filter(|(row, _)| still_public.contains(&row.id)) {
-        search::sync_playlist(&mut tx, false, row, image.clone()).await?;
-    }
-    tx.commit().await?;
-    Ok(next)
-}
-
-/// Thumbnail URL of the first public video in a playlist, read without locks.
-async fn public_thumbnail(core: &Core, playlist_id: Uuid) -> AppResult<Option<String>> {
-    let thumbnail: Option<serde_json::Value> = sqlx::query_scalar(
-        "SELECT v.thumbnail FROM playlist_items i JOIN videos v ON v.id = i.video_id
-         WHERE i.playlist_id = $1 AND v.status = 3 AND v.visibility = 1 AND NOT v.suspended AND NOT v.owner_locked
-           AND v.thumbnail IS NOT NULL
-         ORDER BY i.position, i.video_id LIMIT 1",
-    )
-    .bind(playlist_id)
-    .fetch_optional(&core.db)
-    .await?;
-    Ok(image_from_json(thumbnail.as_ref()).map(|image| image.url).filter(|url| !url.is_empty()))
 }
 
 /// Deletes a playlist inside `tx`.
@@ -429,23 +311,16 @@ struct ThumbnailRow {
     owner_locked: Option<bool>,
 }
 
-/// Playlists as `viewer` sees them, in order. `contains_video` fills
-/// `Playlist.contains_video` for that video.
-pub async fn to_protos(
-    core: &Core,
-    viewer: &Viewer,
-    rows: &[PlaylistRow],
-    contains_video: Option<Uuid>,
-) -> AppResult<Vec<Playlist>> {
-    if rows.is_empty() {
-        return Ok(Vec::new());
-    }
-    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-    // The picture comes from the first video the viewer may watch. Owners of
-    // videos they reach only as anyone would are asked about, and those who
-    // are closed passed over ($8).
+/// The picture of each of `playlist_ids` as `viewer` gets it right now: the
+/// thumbnail of the first video in it that they may watch. The one place a
+/// playlist's picture is chosen, asked at every read and never stored: whether
+/// a video's owner is closed changes without an event
+/// ([`access::closed_among`]). A playlist without such a video has no entry.
+pub async fn pictures(core: &Core, viewer: &Viewer, playlist_ids: &[Uuid]) -> AppResult<HashMap<Uuid, Image>> {
+    // Owners of videos the viewer reaches only as anyone would are asked
+    // about, and those who are closed passed over ($8).
     let mut passed_over: Vec<Uuid> = Vec::new();
-    let thumbnails = loop {
+    let found = loop {
         let found: Vec<ThumbnailRow> = viewer
             .query_as(concat!(
                 "SELECT p.id, t.thumbnail, t.owner_id, t.open, t.owner_locked FROM unnest($7::uuid[]) AS p(id)
@@ -458,7 +333,7 @@ pub async fn to_protos(
                 " ORDER BY i.position, i.video_id LIMIT 1
                  ) t ON true"
             ))
-            .bind(&ids)
+            .bind(playlist_ids)
             .bind(&passed_over)
             .fetch_all(&core.db)
             .await?;
@@ -474,9 +349,26 @@ pub async fn to_protos(
         }
         passed_over.extend(closed);
     };
-    let thumbnails: Vec<(Uuid, Option<serde_json::Value>)> =
-        thumbnails.into_iter().map(|row| (row.id, row.thumbnail)).collect();
-    let thumbnails: HashMap<Uuid, Option<serde_json::Value>> = thumbnails.into_iter().collect();
+    Ok(found
+        .into_iter()
+        .filter_map(|row| Some((row.id, image_from_json(row.thumbnail.as_ref())?)))
+        .filter(|(_, image)| !image.url.is_empty())
+        .collect())
+}
+
+/// Playlists as `viewer` sees them, in order. `contains_video` fills
+/// `Playlist.contains_video` for that video.
+pub async fn to_protos(
+    core: &Core,
+    viewer: &Viewer,
+    rows: &[PlaylistRow],
+    contains_video: Option<Uuid>,
+) -> AppResult<Vec<Playlist>> {
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let mut pictures = pictures(core, viewer, &ids).await?;
     let containing: Vec<Uuid> = match contains_video {
         Some(video_id) => {
             sqlx::query_scalar("SELECT playlist_id FROM playlist_items WHERE video_id = $1 AND playlist_id = ANY($2)")
@@ -504,7 +396,7 @@ pub async fn to_protos(
             description: row.description.clone(),
             visibility: row.visibility.into(),
             item_count: row.item_count,
-            thumbnail: image_from_json(thumbnails.get(&row.id).and_then(|thumbnail| thumbnail.as_ref())).into(),
+            thumbnail: pictures.remove(&row.id).into(),
             owner: owners.get(&row.owner_id).cloned().into(),
             channel: row.channel_id.and_then(|id| channel_summaries.get(&id).cloned()).into(),
             like_count: row.like_count,

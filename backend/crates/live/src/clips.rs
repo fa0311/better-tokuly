@@ -543,6 +543,25 @@ pub async fn closed_to(core: &Core, viewer: &Viewer, clip_ids: &[Uuid]) -> AppRe
     Ok(clips.into_iter().filter(|(_, owner_id, _)| closed.contains(owner_id)).map(|(id, _, _)| id).collect())
 }
 
+/// Everyone a clip reaches while its source's owner is closed right now:
+/// whom [`closed_to`] does not leave out (the owner, whoever is tied to them
+/// and whoever cut the clip). `None` while the owner is not closed, or the
+/// clip is gone.
+pub async fn reached_while_closed(core: &Core, clip_id: Uuid) -> AppResult<Option<HashSet<Uuid>>> {
+    let clip: Option<(Uuid, Uuid)> = sqlx::query_as("SELECT owner_id, creator_id FROM live_clips WHERE id = $1")
+        .bind(clip_id)
+        .fetch_optional(&core.db)
+        .await?;
+    let Some((owner_id, creator_id)) = clip else { return Ok(None) };
+    if !tokuly_video::access::is_closed_now(core, owner_id).await? {
+        return Ok(None);
+    }
+    let tied =
+        tokuly_social::graph::audience_member_ids(core, owner_id, tokuly_social::graph::ContentAudience::Followers)
+            .await?;
+    Ok(Some(tied.into_iter().chain([owner_id, creator_id]).collect()))
+}
+
 /// One clip as `viewer` sees it (`CLIP_NOT_FOUND` when they may not).
 pub async fn to_proto(core: &Core, viewer: &Viewer, row: &ClipRow) -> AppResult<Clip> {
     to_protos(core, viewer, std::slice::from_ref(row)).await?.pop().ok_or_else(not_found)

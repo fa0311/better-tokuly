@@ -77,14 +77,10 @@ pub async fn sync_video(tx: &mut Tx<'_>, was_public: bool, video: &VideoRow, cha
     Ok(())
 }
 
-/// Like [`sync_video`], for a playlist. `image_url` is the thumbnail of its
-/// first public video, if the caller has it at hand.
-pub async fn sync_playlist(
-    tx: &mut Tx<'_>,
-    was_public: bool,
-    playlist: &PlaylistRow,
-    image_url: Option<String>,
-) -> AppResult<()> {
+/// Like [`sync_video`], for a playlist. The document says nothing of the
+/// videos in it, which are anyone's: its picture and their number are asked
+/// when a hit is shown (`SubjectResolver::shown_now`).
+pub async fn sync_playlist(tx: &mut Tx<'_>, was_public: bool, playlist: &PlaylistRow) -> AppResult<()> {
     if !(playlist.is_public() || was_public) {
         return Ok(());
     }
@@ -102,13 +98,12 @@ pub async fn sync_playlist(
         tags: Vec::new(),
         owner_id: Some(playlist.owner_id),
         public: playlist.is_public(),
-        image_url,
+        image_url: None,
         path: playlist.path(),
         created_at: playlist.created_at.timestamp(),
         score: playlist.like_count as f64,
         extra: serde_json::json!({
             "short_id": playlist.short_id,
-            "item_count": playlist.item_count,
             "channel_id": playlist.channel_id,
             "channel_handle": channel.as_ref().map(|c| c.handle.clone()),
             "channel_name": channel.as_ref().map(|c| c.name.clone()),

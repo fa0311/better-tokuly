@@ -860,7 +860,7 @@ impl Shorts {
 
     async fn apply_ready(&self, short: &ShortRow, asset: &AssetRow, info: &VideoInfo) -> AppResult<()> {
         let core = &self.core;
-        let context = listing::Context::load(core, short).await?;
+        let context = listing::Context::load(self, short).await?;
         // The audience is settled again as the short goes out.
         let proof = tokuly_video::access::publishing_proof(core, short.owner_id).await?;
         let mut tx = core.db.begin().await?;
@@ -1036,7 +1036,7 @@ impl Shorts {
             }
             None => short.circle_id,
         };
-        let context = listing::Context::of(core, short.channel_id, short.owner_id, circle_id).await?;
+        let context = listing::Context::shared_with(self, short, circle_id).await?;
         let mut aftermath = Aftermath::default();
         let mut tx = core.db.begin().await?;
         let current =

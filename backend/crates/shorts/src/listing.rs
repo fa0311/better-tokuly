@@ -39,6 +39,7 @@ use std::collections::HashSet;
 use tokuly_social::graph::ContentAudience;
 
 use crate::{
+    Shorts,
     access::{self, FRIENDS, PUBLIC},
     events::{SHORT_PUBLISHED, SHORT_VISIBILITY_CHANGED, ShortVisibilityChanged},
     shorts::{self, ShortRow, Tx},
@@ -70,16 +71,25 @@ pub struct Context {
     pub circle: Option<(Uuid, HashSet<Uuid>)>,
     /// Users in a block with the owner, either way.
     pub hidden: Vec<Uuid>,
+    /// For a short that plays a clip whose source's owner is closed right
+    /// now: whom the clip still reaches
+    /// ([`crate::ClipDirectory::reached_while_closed`]).
+    pub clip_reaches: Option<HashSet<Uuid>>,
 }
 
 impl Context {
-    pub async fn load(core: &Core, short: &ShortRow) -> AppResult<Self> {
-        Self::of(core, short.channel_id, short.owner_id, short.circle_id).await
+    pub async fn load(shorts: &Shorts, short: &ShortRow) -> AppResult<Self> {
+        Self::shared_with(shorts, short, short.circle_id).await
     }
 
-    /// `circle_id`: the circle the short is or will be shared with, if any.
-    pub async fn of(core: &Core, channel_id: Uuid, owner_id: Uuid, circle_id: Option<Uuid>) -> AppResult<Self> {
-        let channel = channels::find_by_id(core, channel_id).await?;
+    /// `circle_id`: the circle the short will be shared with, if any.
+    pub async fn shared_with(shorts: &Shorts, short: &ShortRow, circle_id: Option<Uuid>) -> AppResult<Self> {
+        let (core, owner_id) = (&shorts.core, short.owner_id);
+        let channel = channels::find_by_id(core, short.channel_id).await?;
+        let clip_reaches = match (shorts.clip_directory(), short.clip_played()) {
+            (Some(clips), Some(clip_id)) => clips.reached_while_closed(clip_id).await?,
+            _ => None,
+        };
         let (friends, tied, close_friends, hidden, locked, closed) = tokio::try_join!(
             graph::friend_ids(core, owner_id),
             graph::audience_member_ids(core, owner_id, ContentAudience::Followers),
@@ -107,6 +117,7 @@ impl Context {
             close_friends: close_friends.into_iter().collect(),
             circle,
             hidden,
+            clip_reaches,
         })
     }
 
@@ -129,8 +140,13 @@ impl Context {
         Some(members)
     }
 
-    /// Whether `user_id` (not the owner) may open `row` as it is now.
+    /// Whether `user_id` (not the owner) may open `row` as it is now: what
+    /// [`shorts::can_watch_now`] answers them. Whoever is told about a short
+    /// is asked about here.
     pub fn reaches(&self, row: &ShortRow, user_id: Uuid) -> bool {
+        if self.clip_reaches.as_ref().is_some_and(|reached| !reached.contains(&user_id)) {
+            return false;
+        }
         if row.status != access::PUBLISHED || row.suspended || self.hidden.contains(&user_id) {
             return false;
         }
@@ -207,7 +223,7 @@ pub(crate) async fn after_change_in(
                 .fetch_one(&mut **tx)
                 .await?;
         row.announced_at = Some(at);
-        outbound::activity(&mut **tx, &activity_entry(&row, channel)).await?;
+        outbound::activity(&mut **tx, &activity_entry(&row, channel, context)).await?;
     }
     if went_live || announce {
         core_events::emit(&mut **tx, SHORT_PUBLISHED, Some(row.owner_id), &row.event(announce, "")).await?;
@@ -354,7 +370,7 @@ pub(crate) fn short_data(row: &ShortRow, channel: &ChannelRow) -> serde_json::Va
 /// The activity entry for a newly announced short. It goes to the owner's
 /// friends only, also for public shorts: a channel does not reveal which
 /// account is behind it to strangers.
-fn activity_entry(row: &ShortRow, channel: &ChannelRow) -> outbound::ActivityEntry {
+fn activity_entry(row: &ShortRow, channel: &ChannelRow, context: &Context) -> outbound::ActivityEntry {
     let caption = text::excerpt(&row.caption, 60);
     let summary = if caption.is_empty() {
         outbound::Localized::new("ショートを投稿したよ！", "posted a short")
@@ -362,8 +378,10 @@ fn activity_entry(row: &ShortRow, channel: &ChannelRow) -> outbound::ActivityEnt
         outbound::Localized::new(format!("ショートを投稿したよ！「{caption}」"), format!("posted a short: {caption}"))
     };
     // Friends are inside the public, followers and friends audiences; the
-    // feed cannot tell who is in a circle, so those entries are the owner's.
-    let audience = if matches!(row.visibility, access::CLOSE_FRIENDS | access::CIRCLE) {
+    // feed cannot tell who is in a circle, nor whom a clip of a closed owner
+    // reaches, so those entries are the owner's.
+    let audience = if matches!(row.visibility, access::CLOSE_FRIENDS | access::CIRCLE) || context.clip_reaches.is_some()
+    {
         outbound::ActivityAudience::Private
     } else {
         outbound::ActivityAudience::Friends

@@ -99,6 +99,11 @@ pub trait ClipDirectory: Send + Sync + 'static {
     /// is not tied to. A short that plays such a clip's media does not exist
     /// for them, card included; whoever cut the clip keeps it.
     async fn closed_to(&self, viewer: &access::Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>>;
+
+    /// [`Self::closed_to`] the other way round, for telling people about a
+    /// short: everyone the clip reaches while its source's owner is closed
+    /// right now, or `None` while they are not (the clip is closed to nobody).
+    async fn reached_while_closed(&self, clip_id: Uuid) -> AppResult<Option<HashSet<Uuid>>>;
 }
 
 /// The [`ClipDirectory`] once the server has handed it over, shared with the

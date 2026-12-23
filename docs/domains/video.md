@@ -210,7 +210,6 @@ Consumed (durable consumer `video`, every handler idempotent):
   are deleted (an upload by force); other types are ignored.
 - `video.video.published` (own) — with `first_publication` queues the first
   `video.announce` job.
-- `video.playlists.stale` (own) — queues a `video.playlists.search` job.
 
 ## Realtime
 
@@ -256,15 +255,15 @@ channel does not reveal its owner to everyone.
 
 Search: `channel` (owner not suspended), `video` (published, public, owner
 neither suspended nor locked), `playlist` (custom, public, owner neither
-suspended nor locked).
+suspended nor locked). A playlist's document says nothing of the videos in it,
+which are anyone's: its picture and their number are asked when a hit is shown
+(`PlaylistSubjects::shown_now`, the picture as a visitor gets it from
+`playlists::pictures`).
 
 ## Background work
 
 - `video.announce` — one batch of `video.published` notifications per job,
   then queues the next.
-- `video.playlists.search` — rewrites the search documents of public
-  playlists listing a video, so their picture never shows a video that left
-  the public.
 - Publishing sweep — publishes due scheduled videos, catches up videos and
   replacements whose `media.asset.*` event was missed, and deletes files
   replaced more than ten minutes ago.

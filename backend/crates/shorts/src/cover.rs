@@ -25,7 +25,7 @@ use crate::{
     Shorts,
     events::CoverJob,
     listing,
-    shorts::{self, COVER_FRAME, holder},
+    shorts::{self, COVER_FRAME, ShortRow, holder, short_columns},
 };
 
 /// Longest a single ffmpeg run may take.
@@ -130,13 +130,13 @@ impl Shorts {
             _ => None,
         };
         // Everything the change needs from elsewhere is read before the transaction.
-        let waiting: Option<(Uuid, Uuid, Option<Uuid>)> =
-            sqlx::query_as("SELECT channel_id, owner_id, circle_id FROM shorts WHERE cover_pending_asset_id = $1")
+        let waiting: Option<ShortRow> =
+            sqlx::query_as(concat!("SELECT ", short_columns!(), " FROM shorts s WHERE s.cover_pending_asset_id = $1"))
                 .bind(asset_id)
                 .fetch_optional(&core.db)
                 .await?;
-        let Some((channel_id, owner_id, circle_id)) = waiting else { return Ok(false) };
-        let context = listing::Context::of(core, channel_id, owner_id, circle_id).await?;
+        let Some(waiting) = waiting else { return Ok(false) };
+        let context = listing::Context::load(self, &waiting).await?;
         let mut tx = core.db.begin().await?;
         let short_id: Option<Uuid> = match &frame {
             Some(image) => {

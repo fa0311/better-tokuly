@@ -408,6 +408,10 @@ impl ClipDirectory for ClipsForShorts {
     async fn closed_to(&self, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         tokuly_live::clips::closed_to(&self.core, viewer, clip_ids).await
     }
+
+    async fn reached_while_closed(&self, clip_id: Uuid) -> AppResult<Option<HashSet<Uuid>>> {
+        tokuly_live::clips::reached_while_closed(&self.core, clip_id).await
+    }
 }
 
 /// Reported content in the case view: admin asks, engagement keeps the

@@ -16,7 +16,10 @@
 use tokuly_core::prelude::*;
 use tokuly_social::graph::ContentAudience;
 
-use crate::{Shorts, listing, shorts};
+use crate::{
+    Shorts, listing,
+    shorts::{self, ShortRow, short_columns},
+};
 
 /// Shorts re-checked per transaction.
 const BATCH: i64 = 100;
@@ -31,10 +34,11 @@ impl Shorts {
         loop {
             // Everything from elsewhere is read before a transaction opens;
             // the context carries the lock and the owner's audiences.
-            let pending: Vec<(Uuid, Uuid, Option<Uuid>)> = sqlx::query_as(
-                "SELECT id, channel_id, circle_id FROM shorts
-                 WHERE owner_id = $1 AND owner_locked <> $2 ORDER BY id LIMIT $3",
-            )
+            let pending: Vec<ShortRow> = sqlx::query_as(concat!(
+                "SELECT ",
+                short_columns!(),
+                " FROM shorts s WHERE s.owner_id = $1 AND s.owner_locked <> $2 ORDER BY s.id LIMIT $3"
+            ))
             .bind(owner_id)
             .bind(tokuly_video::access::is_locked_now(core, owner_id).await?)
             .bind(BATCH)
@@ -43,8 +47,9 @@ impl Shorts {
             if pending.is_empty() {
                 return Ok(changed);
             }
-            for (short_id, channel_id, circle_id) in pending {
-                let context = listing::Context::of(core, channel_id, owner_id, circle_id).await?;
+            for short in pending {
+                let short_id = short.id;
+                let context = listing::Context::load(self, &short).await?;
                 let mut tx = core.db.begin().await?;
                 let Some(before) = shorts::find_in(&mut tx, short_id).await? else { continue };
                 if before.owner_locked == context.locked {

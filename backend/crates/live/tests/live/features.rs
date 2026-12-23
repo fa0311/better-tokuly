@@ -1822,6 +1822,10 @@ async fn under_sixteen_clips_of_what_was_open_before_follow_it() {
             let loaded = tokuly_video::access::Viewer::load(&ctx.app.core, user_id).await.unwrap();
             let closed = clips::closed_to(&ctx.app.core, &loaded, &[id(&clip.id)]).await.unwrap();
             assert_eq!(closed.is_empty(), reached, "{years}: a short from it");
+            // Whom one is told to: the same people.
+            let told = clips::reached_while_closed(&ctx.app.core, id(&clip.id)).await.unwrap();
+            let told = user_id.map_or(told.is_none(), |user_id| told.is_none_or(|told| told.contains(&user_id)));
+            assert_eq!(told, reached, "{years}: told of a short from it");
         }
         // What search asks for a page of hits.
         let open = ctx.app.core.subjects.open_among(SubjectType::SUBJECT_TYPE_CLIP, &[id(&clip.id)]).await.unwrap();

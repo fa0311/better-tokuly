@@ -41,7 +41,7 @@ use tokuly_proto::{
 
 use crate::{
     access::Viewer,
-    channels, playlists, search,
+    channels, search,
     videos::{self, FAILED, PROCESSING, VideoRow, video_columns},
 };
 
@@ -268,12 +268,11 @@ async fn switch(core: &Core, video_id: Uuid, asset: &AssetRow) -> AppResult<()> 
         .execute(&mut *tx)
         .await?;
     let row = videos::find_in(&mut tx, video_id).await?.or_not_found("VIDEO_NOT_FOUND", "video not found")?;
-    // Search documents and public playlists show the new picture and length.
-    if row.is_public() {
-        if let Some(channel) = channels::find_in(&mut tx, row.channel_id).await? {
-            search::sync_video(&mut tx, true, &row, &channel).await?;
-        }
-        playlists::sync_search_of_video_in(&mut tx, row.id).await?;
+    // The search document shows the new picture and length.
+    if row.is_public()
+        && let Some(channel) = channels::find_in(&mut tx, row.channel_id).await?
+    {
+        search::sync_video(&mut tx, true, &row, &channel).await?;
     }
     let mut request = outbound::NotificationRequest::new(
         row.owner_id,
