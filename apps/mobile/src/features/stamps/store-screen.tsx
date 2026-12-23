@@ -7,7 +7,7 @@ import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useShelf, useStoreHome } from "./data";
 import { PackRow, SearchField, Shelf } from "./parts";
@@ -63,7 +63,7 @@ export function StoreScreen({
 function Home({ onTag }: { onTag(tag: string): void }) {
   const { t } = useTranslation(NS);
   const home = useStoreHome();
-  if (home.isPending) return <Spinner />;
+  if (notRead(home)) return <NotRead query={home} />;
   if (!home.data) return <EmptyState emoji="😵" title={t("store.error")} />;
   const { featured, popular, newest, tags } = home.data;
   if (featured.length + popular.length + newest.length === 0)
@@ -121,8 +121,8 @@ function Results({ query, tag, onClearTag }: { query: string; tag: string; onCle
         ) : undefined
       }
       ListEmptyComponent={
-        shelf.isPending ? (
-          <Spinner />
+        notRead(shelf) ? (
+          <NotRead query={shelf} />
         ) : (
           <EmptyState
             emoji="🔍"

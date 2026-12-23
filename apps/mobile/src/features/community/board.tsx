@@ -2,7 +2,7 @@ import { community } from "@tokuly/api";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { NS, useChannels, useThreads } from "./data";
 import { ThreadCard } from "./parts";
@@ -96,7 +96,7 @@ export function boardRows(board: Board): community.Thread[] {
 
 export function BoardEmpty({ board, member }: { board: Board; member: boolean }) {
   const { t } = useTranslation(NS);
-  if (board.threads.isPending) return <Spinner />;
+  if (notRead(board.threads)) return <NotRead query={board.threads} />;
   return (
     <EmptyState
       emoji="🪧"

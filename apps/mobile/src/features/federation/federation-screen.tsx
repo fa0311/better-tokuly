@@ -15,7 +15,7 @@ import { Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { Page, Row, Section, Spinner } from "#/components/page";
+import { NotRead, Page, Row, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -37,10 +37,10 @@ export function FederationScreen() {
   const { t } = useTranslation("federation");
   const { colors } = useTheme();
   const query = useQueryClient();
-  const { data } = useQuery(federationQueries.settings(() => service(api())));
+  const read = useQuery(federationQueries.settings(() => service(api())));
   const [saving, setSaving] = useState(false);
-  const settings = data?.settings;
-  if (!settings) return <Spinner />;
+  const settings = read.data?.settings;
+  if (!settings) return <NotRead query={read} />;
   const unavailable = unavailableText(settings.unavailableReason);
 
   const save = async (enabled: boolean) => {

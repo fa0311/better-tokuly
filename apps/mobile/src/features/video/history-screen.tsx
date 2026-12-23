@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Switch, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useForget, useHistory, useHistorySettings } from "./data";
 import { VideoCard } from "./video-card";
 
@@ -59,8 +59,8 @@ export function HistoryScreen() {
           </View>
         }
         ListEmptyComponent={
-          history.isPending ? (
-            <Spinner />
+          notRead(history) ? (
+            <NotRead query={history} />
           ) : paused ? (
             <EmptyState
               emoji="⏸️"

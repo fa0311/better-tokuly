@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import {
   ProfileBio,
   ProfileCount,
@@ -225,8 +225,8 @@ function Inside({ community: c }: { community: community.Community }) {
           tab === "boards" ? (
             <BoardEmpty board={board} member={isMember(c)} />
           ) : tab === "news" ? (
-            news.isPending ? (
-              <Spinner />
+            notRead(news) ? (
+              <NotRead query={news} />
             ) : (
               <EmptyState emoji="📣" title={t("news.empty")} body={t("news.emptyBody")} />
             )

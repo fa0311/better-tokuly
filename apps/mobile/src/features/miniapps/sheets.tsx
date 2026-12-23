@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { useFriends } from "#/features/friends/data";
@@ -199,8 +199,8 @@ export function FriendsSheet({
         autoCapitalize="none"
       />
       <ScrollView className="max-h-72" keyboardShouldPersistTaps="handled">
-        {friends.isPending ? (
-          <Spinner />
+        {notRead(friends) ? (
+          <NotRead query={friends} compact />
         ) : people.length === 0 ? (
           <Text className="py-6 text-center text-sm text-ink-soft">
             {query ? t("miniApps.friends.noMatch") : t("miniApps.friends.none")}

@@ -36,10 +36,10 @@ export function CircleField({ value, onChange }: { value: string; onChange(id: s
   if (circles.isPending) return <Spinner />;
   const custom = (circles.data ?? []).filter((circle) => !isCloseFriends(circle));
   const known = custom.some((circle) => circle.id === value);
-  if (circles.isError || custom.length === 0)
+  if (circles.isLoadingError || custom.length === 0)
     return (
       <Text testID="editor-circle-none" className="px-4 py-3 text-sm text-ink-soft">
-        {circles.isError ? errorMessage(circles.error) : t("visibility.circleNone")}
+        {circles.isLoadingError ? errorMessage(circles.error) : t("visibility.circleNone")}
       </Text>
     );
   return (

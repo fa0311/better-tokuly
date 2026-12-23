@@ -3,7 +3,7 @@ import { Clapperboard, History, Tv } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Page, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Section } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { useMyPlaylists } from "./data";
 import { PlaylistRow } from "./playlist-row";
@@ -40,8 +40,8 @@ export function LibraryScreen() {
         />
       </Section>
       <Section title={t("playlist.libraryTitle")}>
-        {playlists.isPending ? (
-          <Spinner />
+        {notRead(playlists) ? (
+          <NotRead query={playlists} compact />
         ) : (
           <View className="py-2">
             {playlists.data?.map((playlist) => (

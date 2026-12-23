@@ -14,12 +14,50 @@ import { useSessionStore } from "#/features/session/store";
 import i18n from "#/lib/i18n";
 
 /**
+ * The longest a read may take. The phone's own requests have no limit: one whose connection went
+ * dead under it (a tunnel, a server that vanished) is neither answered nor refused.
+ */
+const READ_LIMIT_MS = 30_000;
+
+/** The read had its time. It reads as a request that got no answer (`errorMessage`). */
+class ReadTooLong extends TypeError {}
+
+function within<Args extends unknown[], T>(
+  ms: number,
+  read: (...args: Args) => T | Promise<T>,
+): (...args: Args) => Promise<T> {
+  return async (...args) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLong = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new ReadTooLong("Network request failed")), ms);
+    });
+    try {
+      return await Promise.race([read(...args), tooLong]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
+/** `WriteClient`, whose every read ends: answered, refused, or given up after `READ_LIMIT_MS`. */
+class AccountClient extends WriteClient {
+  // biome-ignore lint/suspicious/noExplicitAny: the signature of the method it overrides.
+  override defaultQueryOptions(options: any): any {
+    if (options._defaulted) return options;
+    const asked = super.defaultQueryOptions(options);
+    return typeof asked.queryFn === "function"
+      ? { ...asked, queryFn: within(READ_LIMIT_MS, asked.queryFn) }
+      : asked;
+  }
+}
+
+/**
  * A client for whoever is signed in now, and nobody after: its writes are sent at the tap or
- * fail, once, and only as that account (`WriteClient`).
+ * fail, once, and only as that account (`WriteClient`), and its reads end.
  */
 export function accountQueryClient(config?: QueryClientConfig): QueryClient {
   const { generation } = useSessionStore.getState();
-  return new WriteClient(() => ownerOf(generation), config);
+  return new AccountClient(() => ownerOf(generation), config);
 }
 
 /** One per signed-in account: switching accounts starts with an empty cache. */
@@ -32,6 +70,8 @@ export function createQueryClient(): QueryClient {
       onError: (_error, query) => {
         if (query.state.data === undefined || query.getObserversCount() === 0) return;
         if (query.state.fetchMeta?.fetchMore) return;
+        // Without a network every screen says so already (`OfflineLine`).
+        if (!onlineManager.isOnline()) return;
         toast(i18n.t("common:state.rereadFailed"), { id: "reread-failed" });
       },
     }),
@@ -39,11 +79,17 @@ export function createQueryClient(): QueryClient {
       queries: {
         staleTime: 30_000,
         gcTime: 5 * 60_000,
-        retry: shouldRetry,
+        // Without a network a read fails at once, and the screen says so (`LoadFailed`) or keeps
+        // what it has. The library's own way is to pause it, which no screen can tell from a slow
+        // answer: it showed its loading state for as long as the network was away.
+        networkMode: "always",
+        retry: (failures, error) =>
+          onlineManager.isOnline() &&
+          !(error instanceof ReadTooLong) &&
+          shouldRetry(failures, error),
         retryDelay,
-        // Said out loud: TanStack Query makes a query with a `persister` (the realtime journal)
-        // "offlineFirst" otherwise, and it would fail offline instead of waiting like the rest.
-        networkMode: "online",
+        // What is on screen is read again by itself once the network is back.
+        refetchOnReconnect: true,
       },
       // A change is sent once, unless the server refused it before doing anything.
       mutations: { retry: shouldRetryMutation, retryDelay },
@@ -52,8 +98,8 @@ export function createQueryClient(): QueryClient {
 }
 
 // What a browser tells TanStack Query by itself, the phone tells it here: back in front, what is
-// on screen and stale is read again; offline, queries wait instead of failing, and go on when
-// the network is back. A network of unknown state counts as online.
+// on screen and stale is read again; without a network, queries fail at once, and are read again
+// when it is back. A network of unknown state counts as online.
 focusManager.setEventListener((setFocused) => {
   const subscription = AppState.addEventListener("change", (state) =>
     setFocused(state === "active"),

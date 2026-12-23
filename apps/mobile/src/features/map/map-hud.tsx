@@ -8,6 +8,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
+import { OfflineLine, useOnline } from "#/components/offline-note";
 import { placeClient } from "#/features/places/data";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
@@ -25,6 +26,7 @@ export function MapTitle({
   const { t, i18n } = useTranslation("map");
   const { t: common } = useTranslation("common");
   const { colors } = useTheme();
+  const online = useOnline();
   const precision = zoom >= 12 ? 3 : zoom >= 8 ? 2 : 1;
   const longitude = Number(lng.toFixed(precision));
   const latitude = Number(lat.toFixed(precision));
@@ -66,14 +68,18 @@ export function MapTitle({
       >
         {name}
       </Text>
-      <Text
-        numberOfLines={1}
-        accessibilityElementsHidden={!subtitle}
-        importantForAccessibility={subtitle ? "auto" : "no"}
-        className="text-sm font-bold text-ink-soft"
-      >
-        {subtitle || "\u00a0"}
-      </Text>
+      {/* The line is always there; what a place was called when the phone was online waits for it. */}
+      <View className="justify-center">
+        <Text
+          numberOfLines={1}
+          accessibilityElementsHidden={!subtitle || !online}
+          importantForAccessibility={subtitle && online ? "auto" : "no-hide-descendants"}
+          className="text-sm font-bold text-ink-soft"
+        >
+          {(online && subtitle) || "\u00a0"}
+        </Text>
+        <OfflineLine className="absolute" />
+      </View>
     </View>
   );
 }

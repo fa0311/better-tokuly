@@ -2,8 +2,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { WifiOff } from "lucide-react-native";
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Platform, Text, View } from "react-native";
 import { useTheme } from "#/lib/theme";
 
 const subscribe = (changed: () => void) => onlineManager.subscribe(changed);
@@ -15,30 +14,53 @@ export function useOnline(): boolean {
 }
 
 /**
- * Over every signed-in screen while the phone is offline: what is on screen is what was last
- * seen, not what is true now. It takes no touches and goes when the network is back (the
- * screens read again by themselves then).
+ * Says that the phone is offline: what is on screen is what was last seen, not what is true now.
+ * It stands in a line the screen keeps for it (under the header's title, `HeaderTitle`; the second
+ * line of a conversation's header; the map's line under the place), so that it covers nothing and
+ * moves nothing when the network comes and goes. The screens read again by themselves then.
  */
-export function OfflineNote() {
+export function OfflineLine({ className = "" }: { className?: string }) {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
   const online = useOnline();
   const { colors } = useTheme();
   if (online) return null;
   return (
     <View
-      pointerEvents="none"
-      className="absolute right-0 left-0 items-center"
-      style={{ top: insets.top + 2 }}
+      testID="offline-note"
+      accessible
+      accessibilityRole="alert"
+      accessibilityLabel={t("common:state.offline")}
+      className={`flex-row items-center gap-1 ${className}`}
     >
-      <View
-        testID="offline-note"
-        accessibilityRole="alert"
-        className="flex-row items-center gap-1.5 rounded-full bg-ink px-3 py-1"
+      <WifiOff size={11} color={colors["ink-soft"]} />
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.2}
+        className="text-[11px] leading-[13px] font-black text-ink-soft"
       >
-        <WifiOff size={12} color={colors.surface} />
-        <Text className="text-[11px] font-black text-surface">{t("common:state.offline")}</Text>
-      </View>
+        {t("common:state.offline")}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The title in the navigator's header (`headerTitle` of both navigators), with the room under it
+ * for `OfflineLine`: the title itself stands where the system's would.
+ */
+export function HeaderTitle({ children }: { children?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View className="justify-center">
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.2}
+        style={{ color: colors.ink, fontWeight: "900", fontSize: Platform.OS === "ios" ? 17 : 20 }}
+      >
+        {children}
+      </Text>
+      <OfflineLine className="absolute top-full right-0 left-0 -mt-0.5" />
     </View>
   );
 }

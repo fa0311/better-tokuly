@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserName } from "#/components/identity";
-import { EmptyState, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ConversationAvatar } from "#/features/chat/conversation-row";
 import { useConversationList } from "#/features/chat/data";
@@ -154,8 +154,8 @@ export function ShareScreen() {
       </Section>
 
       <Section title={t("shareIn.chats")}>
-        {chats.isPending ? (
-          <Spinner />
+        {notRead(chats) ? (
+          <NotRead query={chats} compact />
         ) : conversations.length === 0 ? (
           <Text className="text-sm text-ink-soft">{t("shareIn.noChats")}</Text>
         ) : (

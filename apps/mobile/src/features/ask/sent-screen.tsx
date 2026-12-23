@@ -9,7 +9,7 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { boxAs, stillActive, useAskedQuestions } from "./data";
@@ -30,8 +30,8 @@ export function SentScreen() {
       contentContainerClassName="gap-3 px-4 pt-4 pb-12"
       refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
     >
-      {query.isPending ? (
-        <Spinner />
+      {notRead(query) ? (
+        <NotRead query={query} />
       ) : questions.length === 0 ? (
         <EmptyState emoji="✉️" title={t("sent.empty")} body={t("sent.emptyBody")} />
       ) : (

@@ -10,7 +10,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -109,8 +109,8 @@ function Folder({ tab }: { tab: Tab }) {
       contentContainerClassName="gap-3 px-4 pt-2 pb-12"
       refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
     >
-      {query.isPending ? (
-        <Spinner />
+      {notRead(query) ? (
+        <NotRead query={query} />
       ) : questions.length === 0 ? (
         <EmptyState
           emoji={EMPTY_EMOJI[tab]}

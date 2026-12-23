@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { CommentThread } from "#/features/comments";
 import { useEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
@@ -39,7 +39,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const note = first?.note;
   const earlierComments = useEngagement(noteSubject(noteId)).data?.commentCount ?? 0;
 
-  if (thread.isPending) return <Spinner />;
+  if (notRead(thread)) return <NotRead query={thread} />;
   if (!note || deleted.has(note.id))
     return (
       <View className="flex-1 bg-bg" testID="note-not-found">

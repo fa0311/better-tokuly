@@ -16,7 +16,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { PostsPill } from "#/features/media/posts-pill";
 import { useMe } from "#/features/session/store";
@@ -38,7 +38,7 @@ export function StudioScreen() {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const { query, channels, channel, maxChannels, select } = useStudioChannel();
-  if (query.isPending) return <Spinner />;
+  if (notRead(query)) return <NotRead query={query} />;
   const summary = channel?.summary;
   if (!channel || !summary) return <Welcome />;
   return (
@@ -283,8 +283,8 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
           </View>
         }
         ListEmptyComponent={
-          list.isPending ? (
-            <Spinner />
+          notRead(list) ? (
+            <NotRead query={list} />
           ) : filter === "all" ? (
             <EmptyState
               emoji="📹"

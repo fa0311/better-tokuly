@@ -5,7 +5,7 @@ import { render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, fromDate, identity } from "@tokuly/api";
 import { AppState, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { OfflineNote } from "#/components/offline-note";
+import { OfflineLine } from "#/components/offline-note";
 import { useConversationList, useTimeline } from "#/features/chat/data";
 import { VAULT } from "#/features/session/vault";
 import { resetApi } from "#/lib/api";
@@ -110,7 +110,7 @@ const app = () =>
     >
       <AccountScope>
         <Chats />
-        <OfflineNote />
+        <OfflineLine />
       </AccountScope>
     </SafeAreaProvider>,
   );

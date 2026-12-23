@@ -67,7 +67,7 @@ export function NewsScreen({
     <View className="flex-1 bg-bg" testID="news">
       <Header inWatchTab={inWatchTab} />
       <FlatList
-        data={list.isSuccess ? articles : []}
+        data={articles}
         keyExtractor={(article) => article.id}
         renderItem={({ item }) => (
           <View className="px-4 pb-3">

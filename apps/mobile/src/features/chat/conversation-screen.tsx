@@ -14,7 +14,8 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserName } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { EmptyState, Spinner } from "#/components/page";
+import { OfflineLine, useOnline } from "#/components/offline-note";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
@@ -74,7 +75,7 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
   const conversation = useConversation(conversationId);
   if (!me) return null;
   // The header keeps its place, with the way back, while the conversation is read and when it is gone.
-  if (conversation.isError && !conversation.data)
+  if (!conversation.data && !notRead(conversation))
     return (
       <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
@@ -90,7 +91,7 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
     return (
       <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
-        <Spinner />
+        <NotRead query={conversation} namespace="chat" />
       </SafeAreaView>
     );
   // Secret talks are end-to-end encrypted; the app cannot read them yet.
@@ -116,6 +117,7 @@ function Header({
 }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
+  const online = useOnline();
   const typing = useTyping(conversation.id, myId);
   const names = typing
     .map((id) => nameOf({ user: conversation.members.find((member) => member.id === id) }))
@@ -162,7 +164,9 @@ function Header({
           ) : (
             <UserName testID="conversation-title" user={peer} link={false} />
           )}
-          {typing.length > 0 ? (
+          {!online ? (
+            <OfflineLine className="h-4" />
+          ) : typing.length > 0 ? (
             <Text
               testID="conversation-typing"
               numberOfLines={1}
@@ -300,7 +304,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   // Where the list opens, decided once its first messages are there: the row of "unread from
   // here" (`null`: nothing was unread, it opens at the newest message).
   const [opensAt, setOpensAt] = useState<number | null>();
-  if (opensAt === undefined && !window.loading) {
+  if (opensAt === undefined && !window.unread) {
     const unread = window.rows.findIndex((row) => row.type === "unread");
     setOpensAt(unread >= 0 ? unread : null);
   }
@@ -362,7 +366,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   }, [jump, rows]);
 
   // Reading: at the bottom of a conversation on screen, what arrives is read as it comes.
-  const reading = active && atEnd && !window.hasNewer && !window.loading;
+  const reading = active && atEnd && !window.hasNewer && !window.unread;
   useEffect(() => {
     useLive.getState().setReading(reading ? id : null);
     return () => useLive.getState().setReading(null);
@@ -580,8 +584,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
           <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />
           <View className="flex-1">
-            {window.loading || opensAt === undefined ? (
-              <Spinner />
+            {window.unread || opensAt === undefined ? (
+              <NotRead query={window.timeline} namespace="chat" />
             ) : (
               <FlashList
                 ref={list}

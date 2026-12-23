@@ -14,7 +14,7 @@ import * as v from "valibot";
 import { Button } from "#/components/button";
 import { nameOf, UserRow } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -101,8 +101,8 @@ export function NewChatScreen() {
           className="mx-4 my-2 h-11 py-0 rounded-full bg-surface px-4 text-ink"
         />
         {!query && <TalkToBotCard />}
-        {friends.isPending ? (
-          <Spinner />
+        {notRead(friends) ? (
+          <NotRead query={friends} />
         ) : (
           <FlashList
             data={list}

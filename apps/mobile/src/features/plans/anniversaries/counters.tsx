@@ -11,7 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
 import { useAnniversaries, useBirthdays, usePlansSettings } from "../data";
@@ -37,8 +37,8 @@ export function CountersSection() {
           {t("anniv.add")}
         </Button>
       </View>
-      {anniversaries.isPending ? (
-        <Spinner />
+      {notRead(anniversaries) ? (
+        <NotRead query={anniversaries} compact />
       ) : anniversaries.data?.length ? (
         anniversaries.data.map((anniversary) => (
           <AnniversaryCard key={anniversary.id} anniversary={anniversary} />
@@ -146,8 +146,8 @@ export function BirthdaysSection() {
     <View testID="birthdays" className="gap-2">
       <Text className="px-1 text-base font-black text-ink">{t("birthday.title")}</Text>
       <View className="rounded-card bg-surface p-1.5">
-        {birthdays.isPending ? (
-          <Spinner />
+        {notRead(birthdays) ? (
+          <NotRead query={birthdays} compact />
         ) : birthdays.data?.length ? (
           birthdays.data.map((birthday) => (
             <Pressable

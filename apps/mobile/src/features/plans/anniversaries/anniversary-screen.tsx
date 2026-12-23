@@ -20,7 +20,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -41,7 +41,7 @@ export function AnniversaryScreen({ anniversaryId }: { anniversaryId: string }) 
   const { t } = useTranslation("plans");
   const anniversaries = useAnniversaries();
   const anniversary = anniversaries.data?.find((item) => item.id === anniversaryId);
-  if (anniversaries.isPending) return <Spinner />;
+  if (notRead(anniversaries)) return <NotRead query={anniversaries} />;
   if (!anniversary) {
     return (
       <Page testID="anniversary-missing">

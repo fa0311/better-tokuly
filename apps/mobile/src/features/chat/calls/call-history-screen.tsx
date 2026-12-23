@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import i18n from "#/lib/i18n";
@@ -58,8 +58,8 @@ function Calls({ filter }: { filter: Filter }) {
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
   const rows = calls.data?.pages.flatMap((page) => page.calls) ?? [];
-  return calls.isPending ? (
-    <Spinner />
+  return notRead(calls) ? (
+    <NotRead query={calls} />
   ) : rows.length === 0 ? (
     <EmptyState
       emoji={missedOnly ? "🙌" : "📞"}

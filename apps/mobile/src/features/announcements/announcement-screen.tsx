@@ -4,8 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { EmptyState, Page, Skeleton } from "#/components/page";
-import { errorMessage } from "#/lib/errors";
+import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useAnnouncement } from "./data";
 import { Markdown } from "./markdown";
@@ -28,12 +27,18 @@ export function AnnouncementScreen({ announcementId }: { announcementId: string 
         <Skeleton className="h-72 w-full rounded-card" />
       </Page>
     );
+  if (notRead(detail))
+    return (
+      <Page testID="announcement-failed">
+        <NotRead query={detail} />
+      </Page>
+    );
   if (!announcement)
     return (
       <Page testID="announcement-gone" refresh={() => detail.refetch()}>
         <EmptyState
           emoji="🧭"
-          title={detail.isError ? errorMessage(detail.error) : t("errors:ANNOUNCEMENT_NOT_FOUND")}
+          title={t("errors:ANNOUNCEMENT_NOT_FOUND")}
           action={
             <Button testID="announcement-back" onPress={() => router.replace("/announcements")}>
               {t("backToList")}

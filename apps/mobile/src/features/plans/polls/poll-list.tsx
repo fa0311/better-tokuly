@@ -3,7 +3,7 @@ import { Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { usePlanZone, usePolls } from "../data";
 import { PollCard } from "./poll-card";
@@ -23,8 +23,8 @@ export function PollList() {
       >
         {t("plans:poll.new")}
       </Button>
-      {paging.isPending ? (
-        <Spinner />
+      {notRead(paging) ? (
+        <NotRead query={paging} compact />
       ) : polls?.length ? (
         <>
           {polls.map((poll) => (

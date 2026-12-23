@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, create } from "@tokuly/api";
+import { Code, ConnectError, chat, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -251,9 +251,16 @@ describe("the ways to find something in it", () => {
 
 describe("a conversation that is gone", () => {
   it("says so instead of the info", async () => {
-    server(new Error("not found"));
+    server(new ConnectError("not found", Code.NotFound));
     await show("g1");
     expect(await screen.findByText("このトークはひらけないよ")).toBeTruthy();
+  });
+
+  it("is not said of one that only could not be read", async () => {
+    server(new TypeError("Network request failed"));
+    await show("g1");
+    expect(await screen.findByText("もう一度")).toBeTruthy();
+    expect(screen.queryByText("このトークはひらけないよ")).toBeNull();
   });
 });
 

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
 import { useAddMember } from "./actions";
@@ -49,8 +49,8 @@ function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): v
           <Text className="text-center text-xs text-ink-soft">{t("profile.addLead")}</Text>
         </View>
         <ScrollView contentContainerClassName="gap-1 pb-2">
-          {lists.isPending ? (
-            <Spinner />
+          {notRead(lists) ? (
+            <NotRead query={lists} />
           ) : rows.length === 0 ? (
             <EmptyState
               emoji="📋"
@@ -121,7 +121,7 @@ export function ProfileLists({ user }: { user: common.UserSummary }) {
   const { t } = useTranslation("notelists");
   const lists = useLists(user.id);
   const shown = (lists.data ?? []).filter((list) => list.public);
-  if (lists.isPending) return <Spinner />;
+  if (notRead(lists)) return <NotRead query={lists} />;
   if (shown.length === 0) return <EmptyState emoji="📋" title={t("profile.noPublicLists")} />;
   return (
     <View testID="profile-lists" className="gap-2">

@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileLink } from "#/components/profile";
 import { useHold } from "#/components/show-together";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -33,7 +33,7 @@ function ProfileAnswers({ user }: ProfileSectionProps) {
   const { t } = useTranslation("ask");
   const answers = useAnswers(user.id);
   const questions = answers.data?.pages[0]?.questions ?? [];
-  if (answers.isPending) return <Spinner />;
+  if (notRead(answers)) return <NotRead query={answers} />;
   if (questions.length === 0) return <EmptyState emoji="💌" title={t("profile.empty")} />;
   const more = questions.length > SHOWN || Boolean(answers.hasNextPage);
   return (

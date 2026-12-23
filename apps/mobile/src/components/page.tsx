@@ -15,7 +15,8 @@ import { ActivityIndicator, Animated, Pressable, Text, View } from "react-native
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
-import { errorMessage } from "#/lib/errors";
+import { useOnline } from "#/components/offline-note";
+import { errorMessage, notThere } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 
@@ -190,7 +191,8 @@ export function EmptyState({
 
 /**
  * A read that failed, in place of the content: what went wrong in the person's words
- * (`errorMessage`) and the way to try again; `compact` for a card among others on a page. Not
+ * (`errorMessage`) and the way to try again; `compact` for a card among others on a page. Without
+ * a network it says that, and that the content comes by itself once there is one (`lib/query.ts`). Not
  * for a thing that is not there: that is an `EmptyState` of its own. Shown on `isLoadingError`,
  * never on `isError`: with rows on screen a failed next page is `LoadMore`'s to say, a failed
  * re-read the query cache's (`lib/query.ts`), and the rows stay.
@@ -211,13 +213,18 @@ export function LoadFailed({
   testID?: string;
 }) {
   const { t } = useTranslation();
-  const message = errorMessage(error, namespace ? { namespace } : undefined);
+  const online = useOnline();
+  const message = online
+    ? errorMessage(error, namespace ? { namespace } : undefined)
+    : t("common:state.offline");
+  const body = online ? undefined : t("common:state.offlineBody");
   if (compact)
     return (
       <View testID={testID} className="items-center gap-3 rounded-2xl bg-surface-2 px-4 py-5">
         <Text accessibilityRole="alert" className="text-center text-sm font-bold text-ink-soft">
           {message}
         </Text>
+        {body && <Text className="text-center text-xs text-ink-soft">{body}</Text>}
         <Button
           size="sm"
           variant="secondary"
@@ -232,8 +239,9 @@ export function LoadFailed({
     <View testID={testID}>
       <EmptyState
         alert
-        emoji="😵‍💫"
+        emoji={online ? "😵‍💫" : "📡"}
         title={message}
+        body={body}
         action={
           <Button
             variant="secondary"
@@ -245,6 +253,40 @@ export function LoadFailed({
         }
       />
     </View>
+  );
+}
+
+/** The part of a TanStack query that tells whether it has something to show. */
+export interface FirstRead {
+  isPending: boolean;
+  isLoadingError: boolean;
+  error: unknown;
+  refetch(): unknown;
+}
+
+/**
+ * Whether a query has nothing to show yet: it is on its way, or it failed. Not when the server says
+ * that the thing is not there (`notThere`): that is an answer, and the screen's own to say.
+ */
+export const notRead = (query: FirstRead): boolean =>
+  query.isPending || (query.isLoadingError && !notThere(query.error));
+
+/**
+ * In place of the content while `notRead(query)`: `loading` (a spinner, or the screen's own
+ * skeleton), then `LoadFailed` with its other try if the read failed.
+ */
+export function NotRead({
+  query,
+  loading = <Spinner />,
+  ...failed
+}: {
+  query: FirstRead;
+  loading?: ReactNode;
+} & Pick<Parameters<typeof LoadFailed>[0], "namespace" | "compact" | "testID">) {
+  return query.isPending ? (
+    loading
+  ) : (
+    <LoadFailed error={query.error} retry={() => void query.refetch()} {...failed} />
   );
 }
 

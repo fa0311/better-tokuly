@@ -77,7 +77,7 @@ export function PollsScreen() {
         }
       />
     );
-  if (query.isError || !round)
+  if (!round)
     return (
       <EmptyState
         emoji="😴"

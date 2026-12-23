@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { BirthdaysSection, CountersSection } from "../anniversaries/counters";
 import { useCountdowns } from "../data";
@@ -31,8 +31,8 @@ export function CountdownList() {
       >
         {t("plans:countdown.newTitle")}
       </Button>
-      {countdowns.isPending ? (
-        <Spinner />
+      {notRead(countdowns) ? (
+        <NotRead query={countdowns} compact />
       ) : rows.length > 0 ? (
         rows.map(([left, right]) => (
           <View key={left.id} className="flex-row gap-3">

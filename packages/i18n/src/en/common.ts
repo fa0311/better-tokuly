@@ -111,6 +111,7 @@ export default {
     empty: "Nothing here yet",
     endOfList: "You're all caught up",
     offline: "You're offline",
+    offlineBody: "It loads by itself once you're back online",
     reconnecting: "Reconnecting...",
     notLoaded: "Couldn't load this. Try again once you're connected.",
     moreFailed: "Couldn't load the rest…",

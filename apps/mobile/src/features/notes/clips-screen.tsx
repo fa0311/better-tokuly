@@ -64,13 +64,13 @@ export function ClipScreen({ clipId }: { clipId: string }) {
   // A read that failed is not "not found": it says so and can be tried again.
   if (clip.isLoadingError && !notThere(clip.error))
     return <LoadFailed error={clip.error} retry={() => void clip.refetch()} />;
-  if (clip.isError || clip.data === null)
+  if (notThere(clip.error) || clip.data === null)
     return <EmptyState emoji="📎" title={t("notFound")} body={t("notFoundBody")} />;
   return (
     <View className="flex-1 bg-bg" testID="clip-screen">
       <NoteList
         notes={notes.data?.pages.flatMap((page) => page.notes) ?? []}
-        pending={notes.isPending}
+        query={notes}
         empty={{ emoji: "📎", title: t("notesEmpty"), body: t("notesEmptyBody") }}
         header={
           clip.data ? (

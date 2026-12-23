@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { HeaderTitle } from "#/components/offline-note";
 import { TabBar } from "#/components/tab-bar";
 import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { useTheme } from "#/lib/theme";
@@ -29,7 +30,7 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.ink,
         headerShadowVisible: false,
-        headerTitleStyle: { fontWeight: "900" },
+        headerTitle: ({ children }) => <HeaderTitle>{children}</HeaderTitle>,
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >

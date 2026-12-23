@@ -37,8 +37,9 @@ const isTimeline = (key: QueryKey) => startsWith(key, "chat", "timeline");
 /**
  * Whether a query is kept: the chat list and its conversations, their message
  * windows, the unread counts, the friends and their last pins, the home timeline, the
- * notification inbox, the viewer's own profile (`handle`) and their settings (the
- * app starts in the look they chose).
+ * notification inbox, the viewer's own profile (`handle`), their settings (the
+ * app starts in the look they chose), and what a new note asks for: the note rules with the
+ * viewer's agreement, and their usual audience.
  */
 export function isKept(key: QueryKey, viewer: { handle: string }): boolean {
   return (
@@ -51,6 +52,8 @@ export function isKept(key: QueryKey, viewer: { handle: string }): boolean {
     (startsWith(key, "notes", "timeline", "home") && key.length === 3) ||
     startsWith(key, "notify", "inbox", "all") ||
     startsWith(key, "notify", "unread") ||
+    startsWith(key, "notes", "rules") ||
+    startsWith(key, "notes", "default-audience") ||
     startsWith(key, "identity", "settings") ||
     (viewer.handle !== "" && startsWith(key, "identity", "profile", viewer.handle))
   );
@@ -71,20 +74,39 @@ export function keptPrefixes(viewer: { handle: string }): QueryKey[] {
     ["notes", "timeline", "home"],
     ["notify", "inbox", "all"],
     ["notify", "unread"],
+    ["notes", "rules"],
+    ["notes", "default-audience"],
     ["identity", "settings"],
     ...(viewer.handle ? [["identity", "profile", viewer.handle]] : []),
   ];
 }
 
-/** For `dehydrate`: kept queries that hold an answer. */
+/**
+ * For `dehydrate`: kept queries that hold an answer, also when the last read again failed (without a
+ * network all of them do: what was kept stays kept).
+ */
 export function shouldKeep(viewer: { handle: string }) {
   return (query: Query): boolean =>
-    query.state.status === "success" &&
-    query.state.data !== undefined &&
-    isKept(query.queryKey, viewer);
+    query.state.data !== undefined && isKept(query.queryKey, viewer);
 }
 
 type Kept = DehydratedState["queries"][number];
+
+/** The answer alone, without how the last read again went. */
+function answered(query: Kept): Kept {
+  if (query.state.status === "success" && query.state.fetchStatus === "idle") return query;
+  return {
+    ...query,
+    state: {
+      ...query.state,
+      status: "success",
+      fetchStatus: "idle",
+      error: null,
+      fetchFailureCount: 0,
+      fetchFailureReason: null,
+    },
+  };
+}
 
 /** The first page of a paged query; the newest messages of a window; anything else as it is. */
 function shortened(query: Kept): Kept {
@@ -128,6 +150,7 @@ export function keptState(state: DehydratedState): DehydratedState {
     mutations: [],
     queries: state.queries
       .filter((query) => !isTimeline(query.queryKey) || windows.includes(query))
+      .map(answered)
       .map(shortened),
   };
 }

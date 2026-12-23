@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { create } from "zustand";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
 import { useTheme } from "#/lib/theme";
@@ -74,8 +74,8 @@ function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone():
       <Text className="px-4 pb-2 text-lg font-black text-ink">{t("save.title")}</Text>
       {/* The rows scroll, so the new playlist's field stays in view when the keyboard leaves less room. */}
       <ScrollView contentContainerClassName="gap-1" keyboardShouldPersistTaps="handled">
-        {playlists.isPending ? (
-          <Spinner />
+        {notRead(playlists) ? (
+          <NotRead query={playlists} compact />
         ) : (
           playlists.data
             ?.filter((playlist) => playlist.kind !== video.PlaylistKind.LIKED)

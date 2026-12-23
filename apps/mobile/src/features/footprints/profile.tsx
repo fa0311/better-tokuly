@@ -32,7 +32,7 @@ function FootprintsLink({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("footprints");
   const stats = useFootprintStats(isSelf ? "" : user.id);
   useHold(stats);
-  if (isSelf || !stats.isSuccess || Number(stats.data.totalCellCount) === 0) return null;
+  if (isSelf || !stats.data || Number(stats.data.totalCellCount) === 0) return null;
   return (
     <ProfileLink
       testID="profile-footprints"

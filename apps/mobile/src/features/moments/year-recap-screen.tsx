@@ -48,7 +48,7 @@ export function MomentYearRecapScreen() {
   }, [currentYear, minimumYear]);
 
   const monthCount =
-    !currentMonth || !today.data || today.isError
+    !currentMonth || !today.data
       ? 0
       : selectedYear < currentMonth.year
         ? 12
@@ -83,7 +83,7 @@ export function MomentYearRecapScreen() {
     );
   }
 
-  if (today.isError) {
+  if (today.isLoadingError) {
     return (
       <Page testID="moment-year-recap">
         <ErrorNote>{t("recap.loadError")}</ErrorNote>

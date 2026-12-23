@@ -102,7 +102,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
       </View>
       {tracks.isPending ? (
         <Spinner />
-      ) : tracks.isError ? (
+      ) : tracks.isLoadingError ? (
         <LoadFailed
           testID="subtitles-failed"
           error={tracks.error}
