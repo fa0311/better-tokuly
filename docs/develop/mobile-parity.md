@@ -13,6 +13,15 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `web only` | stays on the web by decision |
 | `unchecked` | the app has a screen, not yet compared with the web line by line |
 
+## First run and the map
+
+| web route | app screen | status |
+|---|---|---|
+| `/signup` | `(auth)/sign-up`; the birthday is typed, the terms do not open, errors are not at their fields (#2143) | partial |
+| `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no trips, arrival alerts, link sharing or own sheet (#2141), no friends' stories | partial |
+| a friend's card on the map | the friend card; no message, way there, reactions or pokes (#2140) | partial |
+| ghost mode | the ghost sheet; no row per friend (#2141) | partial |
+
 ## Settings, me, activity, history
 
 | web route | app screen | status |
@@ -52,15 +61,15 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/chat` (talk, requests, archive; pin and archive by swipe) | `(tabs)/chats` | partial |
-| `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]` | partial |
+| `/chat` (talk, requests, archive; pin and archive by swipe) | `(tabs)/chats`; no search, no ひま！ row, no button in the empty list (#2168) | partial |
+| `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]`; no online line in the header, no 手を振る button (#2165); the call screen has no duration (#2162) | partial |
 | a conversation's info panel (search, pins, media; pin, mute, archive; a group's name, icon and members; hide, leave) | `chat/[id]/info`, from the header, with `chat/[id]/search`, `chat/[id]/pins` and `chat/[id]/media`; the header's menu and a row's long press share the web's entries | same |
 | the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ with photos and videos, up to ten, ファイル, 位置情報) and ミニアプリ; pasting or dropping a picture is the web's alone (the phone's text field hands none over) | same |
 | a message's sheet (reply, react, copy, pin, edit, delete, 転送, 通報する, 既読メンバー, リアクションした人, 翻訳する) | the message sheet, with the translation under the bubble | same |
 | the composer (voice messages, @mention picker in groups, emoji suggestions after `:`, what is left of the text and of a message request, drafts kept per conversation, POV request, AI reply suggestions and rewriting) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); POVをリクエスト in the add sheet and the header's menu, with the request card, the banner, the camera answer and saving; a voice message by a tap or by holding the microphone in the send button's place; AI reply suggestions while the field is empty and rewriting once something is typed, in the add sheet | same |
-| new chat, new group | `new-chat` | unchecked |
+| new chat, new group | `new-chat`; the keyboard covers a new group's name (#2146) | partial |
 | `/chat/calls` | `chat/calls` (すべて, 不在着信, the empty state) | partial |
-| `/friends` (friends, requests) | `friends` | partial |
+| `/friends` (friends, requests) | `friends`; people are not found by name when adding (#2144) | partial |
 | `/friends/follow-requests` | `friends/follow-requests`, and under the friends screen's requests tab (承認, 削除, キャンセル; the settings stay on the web) | same |
 | `/u/$handle` | `u/[handle]` (the counts open their lists; フォローされているよ and the known followers, as on the web; the tabs ノート, 返信, メディア, ショート, いいね and lists are whole lists read on as the page scrolls; and ログ) | same |
 | `/u/$handle/followers`, `/following`, `/mutuals`, `/known-followers` | `u/[handle]/follows` (the four lists in one swipeable rail) | same |
@@ -73,7 +82,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/notes` (home, following, global, mentions) | `(tabs)/notes` | partial |
+| `/notes` (home, following, global, mentions) | `(tabs)/notes`; no ホーム with the friends' log and the stories (#2163, #2164) | partial |
 | `/notes/$noteId` | `notes/[id]` | partial |
 | note menu | note actions sheet: every entry of the web's menu, each a sheet of the app (the link, who liked and renoted it, its history, muting, clips, edit, redraft, pin, who sees it, its numbers, delete, report) | same |
 | a note's reactions (the full picker, custom emoji, My deck) | the reaction row (the deck in one tap) and the whole picker (`features/emoji/quick-reactions.tsx`, `picker.tsx`), the reaction chips under a note and who reacted; not yet the web's bursts on a tap and pop-ups of others' reactions | partial |
@@ -133,7 +142,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/studio/live`, `/studio/live/$streamId/analytics` | `studio/live/index`, `studio/live/[id]/analytics` | same |
 | `/studio/live/moderation` | `studio/live/moderation` (`?channel=` opens one channel, also one the person only moderates; timing out or banning someone starts at their chat line or in the control room's viewers, as on the web) | same |
 | `/studio/live/overlays` | `studio/live/overlays` (the preview is the web's own page, `/overlay/preview`, in a web view) | same |
-| `/spaces` | `spaces/index` | partial |
+| `/spaces` | `spaces/index`; no じぶんの tab and no language filter | partial |
 | `/spaces/$spaceId` | `spaces/[id]` | partial |
 | `/spaces/hangouts/$hangoutId`, `/hangouts/$hangoutId` | `spaces/hangouts/[id]` | partial |
 | `/news`, `/news/$articleId`, `/news/interests`, `/news/sources` | `news/index`, `news/[id]`, `news/interests`, `news/sources` | same |
@@ -175,7 +184,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/sound/$soundId` | `shorts/sound/[id]` | partial |
 | a creator's shorts (profile, channel tab) | the profile's ショート tab (the whole list, ぜんぶ見る to the channel) and the channel's ショート tab (新着, 人気; 投稿する for the owner) | same |
 | `/stories/$storyId` | `stories/[userId]` (a person's reel; one story by its id, where a notification or a report points, opens on the web) | partial |
-| the story viewer | `stories/[userId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, delete, report, highlights) | partial |
+| the story viewer | `stories/[userId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, delete, report, highlights); the web has no reply in words and other quick reactions (#2164) | partial |
 | the story composer | `stories/new` | partial |
 | `/stories/archive` | `stories/archive` (calendar, one day or all, のこす), from ログ's shortcuts | same |
 | highlights (profile) | the profile's highlights row; `stories/highlights` (reorder, edit, delete), `stories/highlights/edit` (name, stories in order), ハイライトに追加 in the viewer | same |
