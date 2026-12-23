@@ -801,10 +801,9 @@ fn offered_tools(stub: &Stub) -> bool {
 async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_conversation() {
     let (ctx, stub) = start_with_stub(|_| {}).await;
     let taro = ctx.app.user("taro").await;
-    // A plan of a host who lets AI services read their words, one of a host who does not, and the asker's own.
+    // A plan of a host who lets AI services read their words, one of a host who never answered, and the asker's own.
     let (hana, ken) = (ctx.app.user("hana").await, ctx.app.user("ken").await);
     consent(&ctx, &hana, true).await;
-    consent(&ctx, &ken, false).await;
     ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![
         plan("カラオケ", "渋谷駅 ハチ公前", &[&hana], false),
         plan("ひみつの会", "ken の家", &[&ken], false),

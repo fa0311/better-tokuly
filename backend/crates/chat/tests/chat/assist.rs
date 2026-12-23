@@ -1165,6 +1165,10 @@ async fn no_age_says_yes_for_anybody() {
         ctx.reason("Assist", "TranslateMessage", &taro, &translate(&message.id, "en")).await,
         "SENDER_DISALLOWS_AI"
     );
+    let suggested: SuggestRepliesResponse =
+        ctx.call("Assist", "SuggestReplies", &taro, &suggest(&direct.id)).await.unwrap();
+    assert!(suggested.replies.is_empty());
+    assert_eq!(suggested.skipped_messages, 1, "the asker is told that something was left out");
     assert_eq!(stub.count(), 0);
 }
 
