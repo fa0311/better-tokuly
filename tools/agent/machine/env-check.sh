@@ -86,7 +86,8 @@ grep -q machine-gate "$repo/apps/web/playwright.config.ts" 2>/dev/null \
 # is in a directory that not every shell has on its PATH).
 runtime="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/onnxruntime"
 PATH="$PATH:/usr/lib/wsl/lib"
-if [ ! -e "$runtime/libonnxruntime.so" ]; then bad "no ONNX Runtime, so uploads are not screened: run tools/dev/infra.sh install"
+if ! linux; then note "ONNX Runtime is installed on Linux only: uploads are not screened here (tools/dev/infra.sh)"
+elif [ ! -e "$runtime/libonnxruntime.so" ]; then bad "no ONNX Runtime, so uploads are not screened: run tools/dev/infra.sh install"
 elif ! nvidia-smi -L 2>/dev/null | grep -q '^GPU '; then ok "ONNX Runtime installed; no NVIDIA card answers: models and video encoding on the CPU"
 else
   [ -e "$runtime/libonnxruntime_providers_cuda.so" ] && ok "ONNX Runtime with CUDA installed" \
