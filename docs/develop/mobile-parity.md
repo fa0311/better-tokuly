@@ -18,7 +18,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | web route | app screen | status |
 |---|---|---|
 | `/signup` | `(auth)/sign-up`: the same rules, errors at their fields, the terms open in the in-app browser, the birthday on the platform's wheels | same |
-| `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no trips, arrival alerts, link sharing or own sheet (#2141). What friends do (`@tokuly/core/happenings`) is the web's layer: rings, bubbles, stacks, the line of a call, what pops, the calm switch; a story opens in its viewer instead of playing at the pin, no story tray, no SOS, the list of everything only with a screen reader | partial |
+| `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no trips, arrival alerts, link sharing or own sheet (#2141). What friends do (`@tokuly/core/happenings`) is the web's layer: rings, bubbles, stacks, the line of a call, what pops, the calm switch; a check-in plays the friend's reel; no tray of reels, no SOS, the list of everything only with a screen reader | partial |
 | a friend's card on the map | the friend card; no message, way there, reactions or pokes (#2140) | partial |
 | ghost mode | the ghost sheet; no row per friend (#2141) | partial |
 
