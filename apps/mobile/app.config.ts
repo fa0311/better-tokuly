@@ -69,7 +69,7 @@ const versionCode = Number(process.env.TOKULY_ANDROID_VERSION_CODE ?? 1);
 
 /**
  * Bluetooth headsets before Android 12 need the old BLUETOOTH permission;
- * from 12 on, BLUETOOTH_CONNECT (asked when a room opens) replaces it.
+ * from 12 on, BLUETOOTH_CONNECT (asked from the headset button of a call or a room) replaces it.
  * LiveKit's libraries declare BLUETOOTH for every version, and Expo's build
  * drops a maxSdkVersion that another manifest leaves out: the app's own
  * declaration replaces theirs.

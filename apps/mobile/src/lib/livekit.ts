@@ -1,15 +1,12 @@
 import { AndroidAudioTypePresets, AudioSession, registerGlobals } from "@livekit/react-native";
 import { Room } from "livekit-client";
-import { askPermission } from "#/components/permission";
-import i18n from "#/lib/i18n";
-import { permissionState } from "#/platform/permissions";
 
 /**
  * The phone's side of LiveKit, for rooms and calls alike: WebRTC's globals,
  * registered the first time a connection opens (not at start-up), and the
  * system's audio session around each connection — voice chat with the
  * loudspeaker as the default output, a Bluetooth headset first where the
- * person lets the app reach it.
+ * person lets the app reach it (`components/headset-button.tsx` asks).
  *
  * The phone has one microphone and one audio session: whoever opens a
  * connection takes them, and the one that held them is told to let go first
@@ -37,7 +34,6 @@ export async function takeVoice(owner: VoiceHolder): Promise<void> {
     await previous.letGo();
   }
   holder = owner;
-  await askForBluetooth();
   if (!registered) {
     registerGlobals();
     registered = true;
@@ -72,21 +68,12 @@ export async function closeRoom(room: Room): Promise<void> {
   await AudioSession.stopAudioSession().catch(() => {});
 }
 
-/** Asked at most once while the app runs: a "no" keeps the phone's own speaker and earpiece. */
-let bluetoothAsked = false;
-
 /**
- * Android 12 and later let the sound go to a Bluetooth headset only with BLUETOOTH_CONNECT, asked
- * when a room, a hangout or a call first takes the voice. The answer only changes where the sound
- * goes: entering never waits on a "yes", and a refusal is not asked about again.
+ * Takes the audio session again while a connection runs: the list of outputs is made when it
+ * starts, so a headset the app may use only now joins it, and gets the sound first.
  */
-async function askForBluetooth(): Promise<void> {
-  if (bluetoothAsked) return;
-  bluetoothAsked = true;
-  if ((await permissionState("bluetooth")) !== "ask") return;
-  await askPermission("bluetooth", {
-    title: i18n.t("mobile:spaces.bluetoothAsk.title"),
-    reason: i18n.t("mobile:spaces.bluetoothAsk.body"),
-    fallback: i18n.t("mobile:spaces.bluetoothAsk.fallback"),
-  });
+export async function takeHeadset(): Promise<void> {
+  if (!holder) return;
+  await AudioSession.stopAudioSession();
+  await AudioSession.startAudioSession();
 }

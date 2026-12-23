@@ -6,3 +6,7 @@ export async function bluetoothState(): Promise<"granted" | "ask" | "denied"> {
 export async function requestBluetooth(): Promise<"granted" | "ask" | "denied"> {
   return "granted";
 }
+
+export async function headsetConnected(): Promise<boolean> {
+  return false;
+}

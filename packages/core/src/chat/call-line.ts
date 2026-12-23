@@ -8,19 +8,22 @@ export type CallLine =
 
 /**
  * The line of a call on this device. Whoever started it hears and reads that the other side rings
- * from the start, not that their own device is still opening its connection.
+ * from the start, not that their own device is still opening its connection. Answered is not yet
+ * heard: the time runs once somebody else has been in the connection (`met`), and until then it
+ * says so on both sides.
  */
 export function callLine(
   active: {
     phase: "starting" | "connecting" | "connected" | "reconnecting";
     startedByMe: boolean;
+    met: boolean;
   },
   call: chat.Call | undefined,
 ): CallLine {
   if (active.phase === "reconnecting") return { kind: "reconnecting" };
   const answered = call?.state === chat.CallState.ACTIVE;
   if (active.startedByMe && !answered) return { kind: "calling" };
-  if (answered && active.phase === "connected" && call.answeredAt)
+  if (answered && active.phase === "connected" && active.met && call.answeredAt)
     return { kind: "talking", since: toMillis(call.answeredAt) };
   return { kind: "connecting" };
 }

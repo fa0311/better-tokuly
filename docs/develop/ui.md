@@ -414,6 +414,10 @@ app (`apps/mobile/scripts/cutout-page.js`) and has no network, and the controls 
 
 - **Our explanation comes before the system's prompt**: what is asked, why, and what works without it. The
   system prompt opens only from a tap on that explanation, never when a screen opens.
+- **Nobody else waits for the answer.** What a call needs is asked before the server hears of it: an incoming call
+  rings on, for the caller too, until the microphone is allowed; without it the call is not taken, and can still be
+  declined. What only one device needs (Bluetooth for a headset) is asked from a button that is there while that
+  device is connected (the app's `HeadsetButton`), never on the way in.
 - **A refusal is a state, not an error**: the screen says how to allow it later (the app opens the system
   settings; the web names the steps for the browser) and offers what works without it.
 - **After signing up, a short first run** sets the picture and name, offers location sharing, notifications
