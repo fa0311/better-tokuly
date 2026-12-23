@@ -29,6 +29,19 @@ export default {
     boat: "On a boat",
   },
   pin: { around: "Around here", paused: "Sharing off" },
+  happenings: {
+    title: "Happening now",
+    calm: "Calm map",
+    more: "{{count}} more",
+    kinds: {
+      live: "Live now",
+      together: "In a call with you",
+      plan: "Plan",
+      story: "New story",
+      post: "New post",
+      other: "News",
+    },
+  },
   cluster: { label: "{{count}} friends around here. Tap to spread them out" },
   controls: {
     label: "Map controls",

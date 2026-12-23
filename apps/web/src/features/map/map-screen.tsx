@@ -26,6 +26,7 @@ import {
   MoreHorizontal,
   Navigation,
   Plus,
+  Sparkles,
   UserRound,
   Users,
 } from "lucide-react";
@@ -63,6 +64,7 @@ import { FriendListPanel } from "./friend-list";
 import { FriendSheet } from "./friend-sheet";
 import { GatheringSheet } from "./gathering-sheet";
 import { GhostIndicator, GhostPanel } from "./ghost";
+import { useHappenings } from "./happenings-store";
 import { LAST_VIEW_KEY } from "./last-view";
 import { LocationAppCard } from "./location-app-card";
 import { DEFAULT_CENTER, fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
@@ -82,9 +84,14 @@ import { StoryPanel, StoryTray } from "./stories";
 import { TripChips, TripLayer, TripsPanel } from "./trips";
 import { useFocusedUserId, useMapUi } from "./ui-store";
 
-// Friends' moments of today: their own data and pictures, not in the map's first download.
-const MomentsOnMap = onDemand(() =>
-  import("#/features/moments").then((module) => module.MomentsOnMap),
+// What friends do in every feature: their own data and pictures, not in the map's first download.
+const HappeningsLayer = onDemand(() =>
+  import("./happenings").then((module) => module.HappeningsLayer),
+);
+const HappeningsPanel = onDemand(
+  () => import("./happenings").then((module) => module.HappeningsPanel),
+  "toast",
+  "nothing",
 );
 
 /** A stack drawn on the map, and the zoom at which its pins part (`Infinity`: not by zooming). */
@@ -157,12 +164,12 @@ export function MapScreen({ focusUserId }: { focusUserId?: string }) {
         <MapView initialCenter={view.center} initialZoom={view.zoom}>
           <Camera centerOnFirstFix={!view.remembered} />
           <RememberView />
-          <Suspense>
-            <MomentsOnMap />
-          </Suspense>
           <FriendLayer />
           <TripLayer />
           <OwnMarker />
+          <Suspense>
+            <HappeningsLayer />
+          </Suspense>
           <TopChrome />
           <MapButtons />
           <BottomChrome />
@@ -489,6 +496,7 @@ function FriendLayer() {
         gathering.center ? (
           <GatheringMarker
             key={gathering.id}
+            id={gathering.id}
             lat={gathering.center.lat}
             lng={gathering.center.lng}
             members={gathering.members
@@ -522,7 +530,12 @@ function OwnMarker() {
   if (!own || !me?.user) return null;
   const hidden = ghostSummary(ghost, now) !== null;
   return (
-    <MapPin lng={own.lng} lat={own.lat} zIndex={8}>
+    <MapPin
+      lng={own.lng}
+      lat={own.lat}
+      zIndex={8}
+      people={{ id: me.user.id, memberIds: [me.user.id] }}
+    >
       <button
         type="button"
         onClick={() => open({ kind: "me" })}
@@ -539,6 +552,7 @@ function OwnMarker() {
             aria-hidden
           />
           <span
+            data-pin-face
             className={cn(
               "sticker relative block rounded-[1.25rem] p-[3px] group-focus-visible:ring-4 group-focus-visible:ring-brand/50",
               sos?.mine ? "bg-danger" : "bg-brand",
@@ -754,7 +768,7 @@ function RoundButton({
   );
 }
 
-/** The column of round buttons: friends, locate me, everyone, ghost mode, more; compass and zoom where they help. */
+/** The column of round buttons: friends, locate me, everyone, ghost mode, more, calm; compass and zoom where they help. */
 function MapButtons() {
   const { t } = useTranslation("map");
   const map = useMap();
@@ -762,6 +776,7 @@ function MapButtons() {
   const flyTo = useFlyTo();
   const { open } = useMapUi();
   const { data: ghost } = useGhostSettings();
+  const { calm, setCalm } = useHappenings();
   const now = useNow(60_000);
   const rotated = useMapValue(
     (instance) => Math.abs(instance.getBearing()) > 1 || instance.getPitch() > 1,
@@ -835,6 +850,9 @@ function MapButtons() {
           { label: t("shares.title"), icon: <Link2 />, onSelect: () => open({ kind: "shares" }) },
         ]}
       />
+      <RoundButton label={t("happenings.calm")} active={calm} onClick={() => setCalm(!calm)}>
+        <Sparkles className="size-5" />
+      </RoundButton>
       {rotated && (
         <RoundButton
           label={t("controls.north")}
@@ -985,5 +1003,7 @@ function PanelHost() {
       return <SharesPanel />;
     case "story":
       return <StoryPanel key={panel.userId} userId={panel.userId} />;
+    case "happenings":
+      return <HappeningsPanel ids={panel.ids} />;
   }
 }

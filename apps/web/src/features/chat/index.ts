@@ -20,6 +20,7 @@
 /** 「AI に自分のメッセージを使ってもいい」, for the privacy settings. */
 export { AiMessageConsentSwitch } from "./ai-consent-switch";
 /** Ticking friends from the caller's friend list (the mini-app friend picker). */
+export { useCurrentCall } from "./calls/current";
 export { FriendPicker } from "./friend-picker";
 export { openDirectChat } from "./navigation";
 /** Choosing the one chat something goes on in (what another app shared with the installed app). */

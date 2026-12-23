@@ -1,0 +1,527 @@
+import {
+  BUBBLE_POINTS,
+  type Drawn,
+  drawnAt,
+  gatheredRooms,
+  type Happening,
+  layOut,
+  type PinHost,
+} from "@tokuly/core/happenings";
+import type { Map as MapLibreMap } from "maplibre-gl";
+import type { Playing } from "../happenings-store";
+import { facePoint, onPinsChanged, pinsOn } from "../pin-hosts";
+import { EDGE, readLook, type Sprite, Sprites } from "./sprites";
+
+/** The bubbles are laid out again at most this often while the map moves; they move with it anyway. */
+const LAYOUT_EVERY_MS = 120;
+const POP_MS = 650;
+/** How long what was just posted is read out before it settles into its bubble. */
+const SPEECH_MS = 4_500;
+/** The round buttons along the map's right edge: what is said stays clear of them. */
+const BUTTONS_POINTS = 76;
+/** Idle motion (rings, bobbing) is drawn every other frame of a 60 Hz screen. */
+const IDLE_FRAME_MS = 30;
+const SPARKS = 12;
+
+export interface LayerScene {
+  viewerId: string;
+  shown: readonly Happening[];
+  sosIds: ReadonlySet<string>;
+  playing: Playing | null;
+  calm: boolean;
+  /** How lively motion may be; 0 draws only when something changed. */
+  motion: number;
+  focusedKey: string | null;
+}
+
+/** A pop that runs: when it began, and with what it bursts. */
+interface Pop {
+  id: string;
+  at: number;
+}
+
+interface Speech {
+  entry: Drawn;
+  age: number;
+  sprite: Sprite;
+  x: number;
+  y: number;
+}
+
+/**
+ * Draws the happenings layer over the map: one canvas between the pins and
+ * the pins in front, repainted with the map's own frames while it moves and
+ * by its own clock while something on it does. Nothing runs while the page is
+ * hidden or nothing on the layer is in motion.
+ */
+export class HappeningsCanvas {
+  readonly element = document.createElement("canvas");
+  /** For browser tests and the console: what is really drawn, and what a frame costs. */
+  readonly probe = { drawn: [] as readonly Drawn[], frames: 0, spentMs: 0 };
+
+  private readonly context: CanvasRenderingContext2D;
+  private readonly density = Math.min(2, window.devicePixelRatio || 1);
+  private look = readLook();
+  private readonly sprites = new Sprites(this.look, this.density, () => this.touch());
+  private scene: LayerScene = {
+    viewerId: "",
+    shown: [],
+    sosIds: new Set(),
+    playing: null,
+    calm: false,
+    motion: 0,
+    focusedKey: null,
+  };
+  private drawn: readonly Drawn[] = [];
+  /** The cards on the map in the last frame: each is one thing to tap. */
+  private speaking: readonly Speech[] = [];
+  private keys = "";
+  private pops: Pop[] = [];
+  private laidOutAt = 0;
+  private stale = true;
+  private frame = 0;
+  private paintedAt = 0;
+  private movedAt = 0;
+  /** The map's size, asked for only when it changes: asking makes the browser lay the page out. */
+  private width = 0;
+  private height = 0;
+  private readonly undo: (() => void)[] = [];
+  private pressed: { x: number; y: number } | null = null;
+
+  constructor(
+    private readonly map: MapLibreMap,
+    private readonly on: {
+      /** What is drawn changed: other things, or in another form. */
+      drawn(drawn: readonly Drawn[]): void;
+      open(drawn: Drawn): void;
+    },
+  ) {
+    this.context = this.element.getContext("2d") as CanvasRenderingContext2D;
+    this.element.dataset.testid = "happenings";
+    this.element.setAttribute("aria-hidden", "true");
+    // Over the pins and stacks (10-14), under the gathering, the one looked at and the SOS (20-30).
+    this.element.style.cssText =
+      "position:absolute;left:0;top:0;pointer-events:none;z-index:16;contain:strict";
+    Object.assign(this.element, { tokulyHappenings: this.probe });
+    const container = map.getCanvasContainer();
+    container.append(this.element);
+
+    // The map moved within its own frame: the layer moves in the same one.
+    const moved = () => {
+      this.movedAt = performance.now();
+      this.paint(this.movedAt);
+    };
+    const touched = () => this.touch();
+    const resized = () => {
+      this.width = map.getContainer().clientWidth;
+      this.height = map.getContainer().clientHeight;
+      this.touch();
+    };
+    resized();
+    const visible = () => this.wake();
+    map.on("move", moved);
+    map.on("moveend", touched);
+    map.on("resize", resized);
+    document.addEventListener("visibilitychange", visible);
+    this.undo.push(
+      () => map.off("move", moved),
+      () => map.off("moveend", touched),
+      () => map.off("resize", resized),
+      () => document.removeEventListener("visibilitychange", visible),
+      onPinsChanged(map, touched),
+    );
+    const themed = new MutationObserver(() => {
+      this.look = readLook();
+      this.sprites.setLook(this.look);
+      this.touch();
+    });
+    themed.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-dopa"],
+    });
+    this.undo.push(() => themed.disconnect());
+
+    const press = (event: PointerEvent) => {
+      this.pressed = this.pointOf(event);
+    };
+    // Before the pins and the map hear of the tap: a bubble lies over both.
+    const tap = (event: MouseEvent) => {
+      const point = this.pointOf(event);
+      const from = this.pressed;
+      if (from && Math.hypot(from.x - point.x, from.y - point.y) > 8) return;
+      const hit = this.hit(point);
+      if (!hit) return;
+      event.stopPropagation();
+      event.preventDefault();
+      this.on.open(hit);
+    };
+    const hover = (event: MouseEvent) => {
+      if (event.buttons === 0)
+        map.getCanvas().style.cursor = this.hit(this.pointOf(event)) ? "pointer" : "";
+    };
+    container.addEventListener("pointerdown", press, true);
+    container.addEventListener("click", tap, true);
+    container.addEventListener("mousemove", hover);
+    this.undo.push(
+      () => container.removeEventListener("pointerdown", press, true),
+      () => container.removeEventListener("click", tap, true),
+      () => container.removeEventListener("mousemove", hover),
+    );
+  }
+
+  destroy(): void {
+    cancelAnimationFrame(this.frame);
+    for (const undo of this.undo) undo();
+    this.element.remove();
+  }
+
+  /** What the layer shows from now on. What is not in it is gone with this call, mid-animation too. */
+  show(scene: LayerScene): void {
+    this.scene = scene;
+    const ids = new Set(scene.shown.map((thing) => thing.id));
+    this.pops = this.pops.filter((pop) => ids.has(pop.id));
+    if (scene.playing) ids.add("playing");
+    this.element.dataset.playing = scene.playing?.user.id ?? "";
+    this.sprites.keep(ids);
+    this.stale = true;
+    this.paint(performance.now());
+    this.wake();
+  }
+
+  /** Lets things pop: they were just posted. */
+  pop(things: readonly Happening[]): void {
+    if (this.scene.motion === 0 || document.hidden) return;
+    const now = performance.now();
+    // Several at once follow each other, so that each is seen.
+    this.pops.push(...things.slice(0, 6).map(({ id }, index) => ({ id, at: now + index * 450 })));
+    this.wake();
+  }
+
+  private touch(): void {
+    this.stale = true;
+    this.wake();
+  }
+
+  private wake(): void {
+    if (!this.frame && !document.hidden) this.frame = requestAnimationFrame(this.tick);
+  }
+
+  private readonly tick = (now: number) => {
+    this.frame = 0;
+    if (document.hidden) return;
+    const busy = this.pops.length > 0;
+    // While the camera moves its frames paint the layer: once a frame, not twice.
+    if (performance.now() - this.movedAt < 50) return this.wake();
+    if (this.stale || busy || now - this.paintedAt >= IDLE_FRAME_MS) this.paint(now);
+    if (this.stale || busy || this.inMotion()) this.wake();
+  };
+
+  private inMotion(): boolean {
+    return this.scene.motion > 0 && !this.scene.calm && this.drawn.length > 0;
+  }
+
+  private pointOf(event: MouseEvent): { x: number; y: number } {
+    const box = this.map.getContainer().getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  }
+
+  private hit(point: { x: number; y: number }): Drawn | undefined {
+    const said = this.speaking.findLast(
+      ({ x, y, sprite }) =>
+        Math.abs(point.x - x) <= sprite.x - EDGE &&
+        point.y >= y - sprite.y + EDGE &&
+        point.y <= y + BUBBLE_POINTS / 2,
+    );
+    // The card is about its one thing, whatever else is at the pin.
+    if (said) return { ...said.entry, more: 0, things: [said.entry.top] };
+    return drawnAt(this.placed(), point.x, point.y);
+  }
+
+  private hosts(): Map<string, PinHost> {
+    const hosts = new Map<string, PinHost>();
+    for (const pin of pinsOn(this.map).values()) {
+      const at = facePoint(this.map, pin);
+      if (at.x < -200 || at.y < -200 || at.x > this.width + 200) continue;
+      if (at.y > this.height + 200) continue;
+      hosts.set(pin.id, { id: pin.id, memberIds: pin.memberIds, size: pin.face.size, ...at });
+    }
+    return hosts;
+  }
+
+  private layOut(hosts: Map<string, PinHost>, now: number): void {
+    const { shown, sosIds, calm } = this.scene;
+    this.laidOutAt = now;
+    this.stale = false;
+    this.drawn = layOut({
+      shown,
+      hosts: [...hosts.values()],
+      sosIds,
+      project: (point) => this.map.project([point.lng, point.lat]),
+      zoom: this.map.getZoom(),
+      width: this.width,
+      height: this.height,
+      calm,
+      popping: new Set(this.pops.filter(({ at }) => at <= now).map(({ id }) => id)),
+    });
+    this.probe.drawn = this.drawn;
+    const keys = this.drawn.map(({ key, top, more, form }) => `${key} ${top.id} ${more} ${form}`);
+    // A map on the move changes this many times a second: it is told once it rests (`moveend`).
+    if (keys.join() === this.keys || this.map.isMoving()) return;
+    this.keys = keys.join();
+    this.on.drawn(this.drawn);
+  }
+
+  /** The layout's things where the camera has them in this very frame. */
+  private placed(hosts = this.hosts()): Drawn[] {
+    return this.drawn.flatMap((entry) => {
+      if (entry.ground) {
+        const { x, y } = this.map.project([entry.ground.lng, entry.ground.lat]);
+        const lift = entry.form === "bubble" ? BUBBLE_POINTS / 2 + 8 : BUBBLE_POINTS / 2 - 4;
+        return [{ ...entry, x, y: y - lift }];
+      }
+      const host = hosts.get(entry.key.slice("pin:".length));
+      if (!host || !entry.face) return [];
+      const dx = host.x - entry.face.x;
+      const dy = host.y - entry.face.y;
+      return [{ ...entry, x: entry.x + dx, y: entry.y + dy, face: host }];
+    });
+  }
+
+  private paint(now: number): void {
+    if (document.hidden) return;
+    const begun = performance.now();
+    const { context, density } = this;
+    const width = Math.round(this.width * density);
+    const height = Math.round(this.height * density);
+    if (this.element.width !== width || this.element.height !== height) {
+      this.element.width = width;
+      this.element.height = height;
+      this.element.style.width = `${this.width}px`;
+      this.element.style.height = `${this.height}px`;
+    }
+    context.setTransform(density, 0, 0, density, 0, 0);
+    context.clearRect(0, 0, this.width, this.height);
+
+    const before = this.pops.length;
+    this.pops = this.pops.filter((pop) => now - pop.at < SPEECH_MS);
+    if (this.pops.length < before) this.stale = true;
+    const hosts = this.hosts();
+    if (this.stale || now - this.laidOutAt > LAYOUT_EVERY_MS) this.layOut(hosts, now);
+    const motion = this.scene.calm ? 0 : this.scene.motion;
+    const placed = this.placed(hosts);
+    this.lines(hosts, now, motion);
+    for (const entry of placed) this.ring(entry, now, motion);
+    this.takeTurns(placed, now);
+    const speaking: Speech[] = [];
+    // The most urgent last: it lies over the others.
+    for (const entry of [...placed].reverse()) {
+      const pop = this.pops.find(({ id }) => id === entry.top.id);
+      if (pop && now < pop.at) continue;
+      if (pop && entry.top.title && entry.form === "bubble") {
+        const speech = this.speechOf(entry, now - pop.at);
+        // Two at the same spot speak one after the other: the later one begins when it can be read.
+        if (speaking.some((other) => cover(speech, other))) pop.at = now;
+        else speaking.push(speech);
+      } else this.item(entry, pop ? now - pop.at : Number.POSITIVE_INFINITY, now, motion);
+    }
+    for (const speech of speaking) this.speech(speech, motion);
+    this.speaking = speaking;
+    this.reel();
+    this.paintedAt = now;
+    this.probe.frames += 1;
+    this.probe.spentMs += performance.now() - begun;
+  }
+
+  /** Several popped at one pin: each is shown in its turn, the next when the one before is done. */
+  private takeTurns(placed: readonly Drawn[], now: number): void {
+    for (const { top, things } of placed) {
+      if (things.length < 2 || !this.pops.some(({ id }) => id === top.id)) continue;
+      for (const pop of this.pops)
+        if (pop.id !== top.id && pop.at <= now && things.some(({ id }) => id === pop.id))
+          pop.at = now;
+    }
+  }
+
+  private stamp(sprite: Sprite, x: number, y: number, scale = 1, angle = 0): void {
+    const { context } = this;
+    context.save();
+    context.translate(x, y);
+    if (angle) context.rotate(angle);
+    if (scale !== 1) context.scale(scale, scale);
+    context.drawImage(sprite.image, -sprite.x, -sprite.y, sprite.width, sprite.height);
+    context.restore();
+  }
+
+  private item(entry: Drawn, age: number, now: number, motion: number): void {
+    const seed = phase(entry.key);
+    const bob = motion ? Math.sin(now / 620 + seed * 6) * 2 * motion : 0;
+    const tilt = entry.form === "bubble" ? (seed - 0.5) * 0.14 : 0;
+    const sprite = entry.form === "bubble" ? this.sprites.bubble(entry) : this.sprites.badge(entry);
+    this.stamp(sprite, entry.x, entry.y + bob, spring(age), tilt + (motion ? bob * 0.006 : 0));
+    if (age < POP_MS) this.sparks(entry.x, entry.y, age / POP_MS, motion);
+    if (entry.key !== this.scene.focusedKey) return;
+    const size = (entry.form === "bubble" ? BUBBLE_POINTS : 28) + 12;
+    this.stroke(entry.x, entry.y, size, 20, this.look.brand, 4);
+  }
+
+  /** The card of what was said, kept clear of the map's edges and buttons. */
+  private speechOf(entry: Drawn, age: number): Speech {
+    const half = this.sprites.speech(entry).width / 2;
+    const right = this.width - BUTTONS_POINTS - half + 12;
+    const x = Math.max(half - 8, Math.min(entry.x, right));
+    // In steps: each is a card of its own.
+    const sprite = this.sprites.speech(entry, Math.round((entry.x - x) / 8) * 8);
+    return { entry, age, sprite, x, y: entry.y };
+  }
+
+  private speech({ entry, age, sprite, x, y }: Speech, motion: number): void {
+    // Said, then drawn together into the bubble it settles as.
+    const scale = Math.min(spring(age), Math.max(0.3, Math.min(1, (SPEECH_MS - age) / 220)));
+    this.stamp(sprite, x, y, scale, Math.sin(age / 90) * 0.05 * Math.max(0, 1 - age / 700));
+    if (age < POP_MS) this.sparks(entry.x, y, age / POP_MS, motion);
+  }
+
+  private sparks(x: number, y: number, progress: number, motion: number): void {
+    if (!motion) return;
+    const { context, look } = this;
+    const colors = [look.pink, look.sun, look.lime, look.sky, look.brand];
+    const eased = 1 - (1 - progress) ** 3;
+    for (let index = 0; index < SPARKS; index++) {
+      const angle = (index / SPARKS) * Math.PI * 2 + 0.3;
+      const reach = 30 + eased * (34 + (index % 3) * 12) * motion;
+      context.globalAlpha = 1 - progress;
+      context.fillStyle = colors[index % colors.length] as string;
+      context.beginPath();
+      context.arc(
+        x + Math.cos(angle) * reach,
+        y + Math.sin(angle) * reach + progress * progress * 18,
+        (index % 2 ? 4.5 : 3) * (1 - progress * 0.5),
+        0,
+        Math.PI * 2,
+      );
+      context.fill();
+    }
+    context.globalAlpha = 1;
+  }
+
+  private stroke(
+    x: number,
+    y: number,
+    size: number,
+    radius: number,
+    color: string | CanvasGradient,
+    width: number,
+  ): void {
+    const { context } = this;
+    context.beginPath();
+    context.roundRect(x - size / 2, y - size / 2, size, size, radius);
+    context.strokeStyle = color;
+    context.lineWidth = width;
+    context.stroke();
+  }
+
+  /** Around the face: red and beating while they broadcast, the house's colours for a story. */
+  private ring({ ring, face, key }: Drawn, now: number, motion: number): void {
+    if (!ring || !face) return;
+    const { context, look } = this;
+    const size = face.size + 7;
+    if (ring === "live") {
+      if (motion)
+        for (const lag of [0, 0.5]) {
+          const beat = (now / 1500 + lag + phase(key)) % 1;
+          context.globalAlpha = (1 - beat) * 0.55;
+          this.stroke(face.x, face.y, size + beat * 34, 22 + beat * 16, look.danger, 5);
+        }
+      context.globalAlpha = 1;
+      this.stroke(face.x, face.y, size, 22, look.danger, 5);
+      return;
+    }
+    const turn = motion ? now / 1400 : 0.8;
+    const gradient = context.createConicGradient(turn, face.x, face.y);
+    for (const [at, color] of [
+      [0, look.brand],
+      [0.33, look.pink],
+      [0.66, look.sun],
+      [1, look.brand],
+    ] as const)
+      gradient.addColorStop(at, color);
+    this.stroke(face.x, face.y, size, 22, gradient, 5);
+  }
+
+  /** From the viewer to everyone who is in a call or a room with them, with voices running along. */
+  private lines(hosts: Map<string, PinHost>, now: number, motion: number): void {
+    const { context, look } = this;
+    const { viewerId, shown, sosIds } = this.scene;
+    const hostOf = (id: string) => [...hosts.values()].find((host) => host.memberIds.includes(id));
+    const mine = hostOf(viewerId);
+    if (!mine) return;
+    for (const people of gatheredRooms(shown).values())
+      for (const id of people) {
+        const theirs = sosIds.has(id) ? undefined : hostOf(id);
+        if (!theirs || theirs === mine) continue;
+        const bend = Math.min(70, Math.hypot(theirs.x - mine.x, theirs.y - mine.y) * 0.22);
+        const middle = { x: (mine.x + theirs.x) / 2, y: (mine.y + theirs.y) / 2 - bend };
+        // From the edge of one face to the edge of the other, never across them.
+        context.save();
+        context.beginPath();
+        context.rect(0, 0, this.width, this.height);
+        for (const { x, y, size } of [mine, theirs])
+          context.roundRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, 20);
+        context.clip("evenodd");
+        context.lineCap = "round";
+        for (const [color, width] of [
+          [look.ink, 8],
+          [look.mint, 4],
+        ] as const) {
+          context.beginPath();
+          context.moveTo(mine.x, mine.y);
+          context.quadraticCurveTo(middle.x, middle.y, theirs.x, theirs.y);
+          context.strokeStyle = color;
+          context.lineWidth = width;
+          context.stroke();
+        }
+        for (let index = 0; motion && index < 4; index++) {
+          const way = (now / 2200 + index / 4) % 1;
+          const t = index % 2 ? way : 1 - way;
+          const x = (1 - t) ** 2 * mine.x + 2 * (1 - t) * t * middle.x + t * t * theirs.x;
+          const y = (1 - t) ** 2 * mine.y + 2 * (1 - t) * t * middle.y + t * t * theirs.y;
+          context.beginPath();
+          context.arc(x, y, 5, 0, Math.PI * 2);
+          context.fillStyle = index % 2 ? look.sun : look.surface;
+          context.strokeStyle = look.ink;
+          context.lineWidth = 2;
+          context.fill();
+          context.stroke();
+        }
+        context.restore();
+      }
+  }
+
+  private reel(): void {
+    const { playing } = this.scene;
+    if (!playing) return;
+    const { x, y } = this.map.project([playing.lng, playing.lat]);
+    this.stamp(this.sprites.playing(playing.user, playing.label), x, y);
+  }
+}
+
+function cover(one: Speech, other: Speech): boolean {
+  return (
+    Math.abs(one.x - other.x) < (one.sprite.width + other.sprite.width) / 2 - 24 &&
+    Math.abs(one.y - other.y) < (one.sprite.height + other.sprite.height) / 2 - 24
+  );
+}
+
+/** Overshoots and comes to rest: how everything of the house appears. */
+function spring(age: number): number {
+  if (age >= POP_MS) return 1;
+  const t = age / POP_MS;
+  return Math.max(0, 1 - Math.exp(-6 * t) * Math.cos(11 * t));
+}
+
+/** 0 to 1 by the key: things next to each other do not move in step. */
+function phase(key: string): number {
+  let hash = 0;
+  for (let index = 0; index < key.length; index++) hash = (hash * 31 + key.charCodeAt(index)) | 0;
+  return Math.abs(hash % 1000) / 1000;
+}

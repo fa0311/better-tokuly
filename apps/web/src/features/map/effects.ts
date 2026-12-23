@@ -1,4 +1,7 @@
 import type { common, social } from "@tokuly/api";
+import { dopamineFactor } from "#/lib/appearance";
+import { useMediaQuery } from "#/lib/media-query";
+import { useHappenings } from "./happenings-store";
 
 /**
  * Things that happen on the map for a moment: a reaction flying to a pin, a
@@ -16,6 +19,19 @@ export type MapEffect =
   | { kind: "buzz"; from: common.UserSummary }
   | { kind: "bump"; id: string; with: common.UserSummary; pairCount: number; placeName: string }
   | { kind: "celebrate"; at?: { lat: number; lng: number } };
+
+/** How lively script-driven motion may be: the ドパガキ度 factor; 0 when the device asks for reduced motion or the map is calm. */
+export function motionFactor(): number {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+  return useHappenings.getState().calm ? 0 : dopamineFactor();
+}
+
+/** `motionFactor` for what draws by it: again when the device's setting or the calm switch changes. */
+export function useMotion(): number {
+  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const calm = useHappenings((state) => state.calm);
+  return reduced || calm ? 0 : dopamineFactor();
+}
 
 type Listener = (effect: MapEffect) => void;
 const listeners = new Set<Listener>();

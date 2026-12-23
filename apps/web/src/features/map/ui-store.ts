@@ -10,7 +10,9 @@ export type Panel =
   | { kind: "trips" }
   | { kind: "safety" }
   | { kind: "shares" }
-  | { kind: "story"; userId: string };
+  | { kind: "story"; userId: string }
+  /** The things at one pin or place of the happenings layer. */
+  | { kind: "happenings"; ids: string[] };
 
 interface MapUiStore {
   /** Panels opened on top of each other; "back" pops one. */

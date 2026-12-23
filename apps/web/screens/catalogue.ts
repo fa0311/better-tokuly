@@ -142,6 +142,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
           .getByRole("button", { name: "オンにする" })
           .click();
         await page.getByTestId("own-pin").waitFor({ timeout: 15_000 });
+        await page.getByTestId("happening").first().waitFor({ state: "attached", timeout: 15_000 });
       },
     }),
     "share.$token.tsx": guest({ params: (w) => ({ token: w.liveShareToken }) }),

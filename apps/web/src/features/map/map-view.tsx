@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { mountPin, pinsChanged } from "./pin-hosts";
 import { buildMapStyle } from "./tiles";
 
 setWorkerUrl(mapWorkerUrl);
@@ -164,7 +165,7 @@ export function MapView({
       {/* Sized, not positioned: the map library sets `position: relative` on its container. */}
       <div
         ref={container}
-        className="size-full not-data-credited:[&_.maplibregl-ctrl-attrib]:invisible"
+        className="size-full not-data-credited:[&_.maplibregl-ctrl-attrib]:hidden"
       />
       {map && (
         <MapContext.Provider value={map}>
@@ -357,6 +358,12 @@ export interface MapPinProps extends MapPoint {
   glide?: "settle" | "steady";
   /** Which point of the content sits on the coordinate. Default `"bottom"` (a pin with a tail). */
   anchor?: "bottom" | "center";
+  /**
+   * Whose pin this is, for what the happenings layer draws around it: the
+   * person, or the members of a stack or gathering. The content marks the
+   * face with `data-pin-face`.
+   */
+  people?: { id: string; memberIds: readonly string[] };
   children: ReactNode;
 }
 
@@ -371,6 +378,7 @@ export function MapPin({
   offset,
   glide = "settle",
   anchor = "bottom",
+  people,
   children,
 }: MapPinProps) {
   const map = useMap();
@@ -389,6 +397,18 @@ export function MapPin({
     };
   }, [element, anchor]);
 
+  const id = people?.id;
+  const memberIds = people?.memberIds.join();
+  useEffect(() => {
+    if (!marker.current || !id || memberIds === undefined) return;
+    return mountPin(map, element, {
+      id,
+      memberIds: memberIds.split(","),
+      marker: marker.current,
+      anchor,
+    });
+  }, [map, element, anchor, id, memberIds]);
+
   useEffect(() => {
     const instance = marker.current;
     if (!instance) return;
@@ -405,6 +425,7 @@ export function MapPin({
     if (animationsOff() || Math.abs(lng - from[0]) + Math.abs(lat - from[1]) > JUMP_DEGREES) {
       instance.setLngLat([lng, lat]);
       shown.current = [lng, lat];
+      pinsChanged(map);
       return;
     }
     const steady = glide === "steady";
@@ -419,6 +440,7 @@ export function MapPin({
       ];
       instance.setLngLat(position);
       shown.current = position;
+      pinsChanged(map);
       if (t < 1) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
@@ -428,7 +450,8 @@ export function MapPin({
   const [offsetX, offsetY] = offset ?? [0, 0];
   useEffect(() => {
     marker.current?.setOffset([offsetX, offsetY]);
-  }, [offsetX, offsetY]);
+    pinsChanged(map);
+  }, [map, offsetX, offsetY]);
 
   useEffect(() => {
     element.style.zIndex = String(zIndex ?? 1);

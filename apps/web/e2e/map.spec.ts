@@ -111,6 +111,29 @@ async function expectDrawnArea(page: Page, account: Account) {
 const pinOf = (page: Page, account: Account) =>
   page.locator(`[data-testid="friend-pin"][data-user-id="${account.userId}"]`);
 
+/** What the happenings layer draws for a person: the buttons it gives a screen reader. */
+const happeningOf = (page: Page, account: Account) =>
+  page.locator(`[data-testid="happening"][data-user-id="${account.userId}"]`);
+
+/**
+ * Taps what the canvas draws for a person, where it is drawn; the kind of the thing tapped, or
+ * nothing while there is none.
+ */
+async function tapHappening(page: Page, account: Account): Promise<string | undefined> {
+  const drawn = await page.getByTestId("happenings").evaluate((canvas, userId) => {
+    const { tokulyHappenings } = canvas as HTMLCanvasElement & {
+      tokulyHappenings: {
+        drawn: { x: number; y: number; top: { kind: string; user?: { id: string } } }[];
+      };
+    };
+    const box = canvas.getBoundingClientRect();
+    const entry = tokulyHappenings.drawn.find(({ top }) => top.user?.id === userId);
+    return entry && { kind: entry.top.kind, x: box.x + entry.x, y: box.y + entry.y };
+  }, account.userId);
+  if (drawn) await page.mouse.click(drawn.x, drawn.y);
+  return drawn?.kind;
+}
+
 /** Opens one of the panels behind the "more" button. */
 async function openFromMore(page: Page, label: string) {
   await page.getByRole("button", { name: "もっと" }).click();
@@ -172,15 +195,71 @@ test("a friend's moment of today sits on the map where it was taken and opens it
   const moment = await postMoment(request, aoi, {
     location: { lat: HERE.lat + 0.002, lng: HERE.lng - 0.002 },
   });
+  // What they do is drawn from their next position on (the server takes one a second).
+  await page.waitForTimeout(1_100);
+  await report(request, aoi, sample(HERE.lat + 0.002, HERE.lng - 0.002));
   // Mine unlocks theirs: before that the map shows none.
   await postMoment(request, me, { color: [40, 160, 220] });
 
   await openMap(page);
-  const pin = page.getByRole("button", { name: "Aoiさんの瞬間を見る" });
-  await expect(pin).toBeVisible({ timeout: 20_000 });
-  await pin.click();
-  await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`));
+  await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "post", { timeout: 20_000 });
+  await expect(async () => {
+    // The camera may still be on its way to the own pin.
+    await tapHappening(page, aoi);
+    await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`), { timeout: 1_500 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.getByTestId("moment-detail")).toBeVisible();
+});
+
+test("a friend's new note pops at their pin and opens; one who froze their pin shows nothing", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const aoi = await friendAt(request, me, "Aoi", 0.001, 0.002);
+  const ren = await friendAt(request, me, "Ren", -0.001, -0.002);
+  await rpc(
+    request,
+    "tokuly.geo.v1.LocationService/SetGhostMode",
+    { userIds: [me.userId], mode: "GHOST_MODE_FROZEN" },
+    ren,
+  );
+  const notes: Record<string, string> = {};
+  const service = "tokuly.notes.v1.NoteService";
+  for (const friend of [aoi, ren]) {
+    const { version } = await rpc<{ version: number }>(
+      request,
+      `${service}/GetNoteRules`,
+      {},
+      friend,
+    );
+    await rpc(request, `${service}/AgreeToNoteRules`, { version }, friend);
+    const { note } = await rpc<{ note: { id: string } }>(
+      request,
+      `${service}/CreateNote`,
+      { visibility: "VISIBILITY_FRIENDS", text: "カフェなう" },
+      friend,
+    );
+    notes[friend.userId] = note.id;
+    await page.waitForTimeout(1_100);
+    // The phone in their pocket goes on reporting, whoever may see it.
+    await report(request, friend, sample(HERE.lat + (friend === aoi ? 0.001 : -0.001), HERE.lng));
+  }
+  await openMap(page);
+  await expect(pinOf(page, ren)).toBeVisible();
+  await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "post", { timeout: 20_000 });
+  await expect(happeningOf(page, ren)).toHaveCount(0);
+
+  // Calm: what was posted waits in the feed, and the map is pins again.
+  const calm = page.getByRole("button", { name: "しずかなマップ" });
+  await calm.click();
+  await expect(calm).toHaveAttribute("aria-pressed", "true");
+  await expect(happeningOf(page, aoi)).toHaveCount(0);
+  await calm.click();
+  await expect(happeningOf(page, aoi)).toHaveCount(1);
+  expect(await tapHappening(page, aoi)).toBe("post");
+  await expect(page).toHaveURL(new RegExp(notes[aoi.userId] as string));
 });
 
 test("a pin shows battery and how long the friend has been there, and so does their sheet", async ({
@@ -1106,8 +1185,33 @@ test("map stories: the tray plays a friend's reel and remembers it was seen", as
     .click();
   const panel = page.getByTestId("story-panel");
   await expect(panel.getByTestId("story-item")).toContainText("チェックイン");
-  await expect(page.getByTestId("story-pin")).toBeVisible();
+  // The happenings layer stands the friend where it happened, for as long as it plays.
+  await expect(page.getByTestId("happenings")).toHaveAttribute("data-playing", aoi.userId);
   await expect.poll(unseen).toBe(0);
+});
+
+test("a check-in on the map has no page of its own: a tap plays the friend's reel", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  await rpc(
+    request,
+    "tokuly.geo.v1.PlaceService/CheckIn",
+    { position: { lat: HERE.lat + 0.002, lng: HERE.lng - 0.002 }, message: "タピオカなう" },
+    aoi,
+  );
+  await page.waitForTimeout(1_100);
+  await report(request, aoi, sample(HERE.lat + 0.0011, HERE.lng + 0.001));
+  await openMap(page);
+  await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "other", { timeout: 20_000 });
+  const panel = page.getByTestId("story-panel");
+  await expect(async () => {
+    // The camera may still be on its way to the own pin.
+    await tapHappening(page, aoi);
+    await expect(panel.getByTestId("story-item")).toContainText("チェックイン", { timeout: 1_500 });
+  }).toPass({ timeout: 20_000 });
 });
 
 test("the own pin sits in the middle of the part of the map nothing covers", async ({

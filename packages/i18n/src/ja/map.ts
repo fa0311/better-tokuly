@@ -29,6 +29,19 @@ export default {
     boat: "船の上",
   },
   pin: { around: "このへん", paused: "共有オフ" },
+  happenings: {
+    title: "いま起きてること",
+    calm: "しずかなマップ",
+    more: "ほか{{count}}件",
+    kinds: {
+      live: "ライブ配信中",
+      together: "いっしょに通話中",
+      plan: "予定",
+      story: "新しい記憶",
+      post: "新しい投稿",
+      other: "おしらせ",
+    },
+  },
   cluster: { label: "{{count}}人がこのあたり。タップで広げる" },
   controls: {
     label: "マップの操作",
