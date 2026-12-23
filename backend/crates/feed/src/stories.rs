@@ -1,8 +1,8 @@
 //! `MapStoryService`: friends' recent activity with a location, as reels.
 //!
-//! Nothing is stored for a map story: a reel is a read of the `activities`
-//! table (entries with a location from the last `TOKULY_FEED_MAP_STORY_HOURS`
-//! hours that the reader may see). The only state is which items a viewer has
+//! Nothing is stored for a map story: a reel is a reading of what happened on
+//! the map ([`crate::happenings`]) in the last `TOKULY_FEED_MAP_STORY_HOURS`
+//! hours. The only state is which items a viewer has
 //! watched (`map_story_views`), and that is private to the viewer: no event,
 //! notification or counter tells the author.
 use std::{
@@ -11,35 +11,28 @@ use std::{
 };
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::prelude::*;
-use tokuly_proto::{common::UserSummary, feed::*};
-use tokuly_social::{graph, reach};
+use tokuly_proto::{
+    common::{LatLng, UserSummary},
+    feed::*,
+};
+use tokuly_social::graph;
 
 use crate::{
     Feed,
-    activity::{
-        AUDIENCE_FRIENDS, AUDIENCE_PUBLIC, ActivityRow, Context, Reader, activity_columns, author_active, kind_shown,
-        push_not_involving, to_activity,
-    },
+    activity::{Context, Reader, to_activity},
+    happenings::OnMap,
 };
 
 /// Items one reel shows at most (the newest ones).
 const MAX_REEL_ITEMS: usize = 50;
 /// Rows read for one request, across all friends.
-const MAX_STORY_ROWS: i64 = 5000;
-
-#[derive(sqlx::FromRow)]
-struct StoryRow {
-    #[sqlx(flatten)]
-    row: ActivityRow,
-    seen: bool,
-}
+const MAX_STORY_ROWS: usize = 5000;
 
 /// One person's story items, oldest first.
 pub(crate) struct Reel {
     pub user_id: Uuid,
-    pub items: Vec<(ActivityRow, bool)>,
+    pub items: Vec<(OnMap, bool)>,
 }
 
 impl Reel {
@@ -48,7 +41,7 @@ impl Reel {
     }
 
     /// The newest item (reels are never empty).
-    pub fn latest(&self) -> &ActivityRow {
+    pub fn latest(&self) -> &OnMap {
         &self.items.last().expect("a reel has at least one item").0
     }
 }
@@ -56,16 +49,17 @@ impl Reel {
 /// Groups story rows (newest first) into reels: per person the newest
 /// [`MAX_REEL_ITEMS`] items, oldest first. Reels with something unseen come
 /// first, then the most recent ones.
-pub(crate) fn group_reels(rows: Vec<(ActivityRow, bool)>) -> Vec<Reel> {
+pub(crate) fn group_reels(items: Vec<(OnMap, bool)>) -> Vec<Reel> {
     let mut order: Vec<Uuid> = Vec::new();
-    let mut by_user: HashMap<Uuid, Vec<(ActivityRow, bool)>> = HashMap::new();
-    for (row, seen) in rows {
-        let items = by_user.entry(row.user_id).or_insert_with(|| {
-            order.push(row.user_id);
+    let mut by_user: HashMap<Uuid, Vec<(OnMap, bool)>> = HashMap::new();
+    for (item, seen) in items {
+        let user_id = item.row.user_id;
+        let items = by_user.entry(user_id).or_insert_with(|| {
+            order.push(user_id);
             Vec::new()
         });
         if items.len() < MAX_REEL_ITEMS {
-            items.push((row, seen));
+            items.push((item, seen));
         }
     }
     let mut reels: Vec<Reel> = order
@@ -76,59 +70,40 @@ pub(crate) fn group_reels(rows: Vec<(ActivityRow, bool)>) -> Vec<Reel> {
             Some(Reel { user_id, items })
         })
         .collect();
-    reels.sort_by(|a, b| (b.unseen() > 0).cmp(&(a.unseen() > 0)).then_with(|| b.latest().key().cmp(&a.latest().key())));
+    reels.sort_by(|a, b| {
+        (b.unseen() > 0).cmp(&(a.unseen() > 0)).then_with(|| b.latest().row.key().cmp(&a.latest().row.key()))
+    });
     reels
 }
 
 impl Feed {
-    /// Adds the conditions that make an entry `a` a map story the reader may
-    /// see: a location, inside the window, shown to friends. An entry
-    /// everyone may see is one only while its author is in `place_taggers`
-    /// (`reach::public_place_taggers_among`): otherwise its location is
-    /// withheld (`activity::Context::location`).
-    fn push_story_conditions(&self, query: &mut QueryBuilder<Postgres>, place_taggers: HashSet<Uuid>, reader: &Reader) {
-        query
-            .push(" AND a.lat IS NOT NULL AND a.occurred_at > now() - make_interval(hours => ")
-            .push_bind(self.cfg.map_story_hours as i32);
-        query.push(") AND a.audience >= ").push_bind(AUDIENCE_FRIENDS);
-        query.push(" AND (a.audience <> ").push_bind(AUDIENCE_PUBLIC).push(" OR a.user_id = ANY(");
-        query.push_bind(Vec::from_iter(place_taggers)).push("))");
-        query.push(concat!(" AND ", kind_shown!("a"), " AND ", author_active!("a")));
-        push_not_involving(query, "a", reader);
-    }
-
-    /// Asks what of `authors`' entries inside the window is withheld from the
-    /// reader ([`Self::push_story_conditions`] leaves it out).
-    async fn learn_withheld_stories(&self, reader: &mut Reader, authors: &[Uuid]) -> AppResult<()> {
-        let window = chrono::Duration::hours(i64::from(self.cfg.map_story_hours));
-        self.learn_withheld(reader, authors, Some(now() - window), None, 0).await?;
-        Ok(())
-    }
-
-    /// The reels of `authors` as `reader` sees them.
-    pub(crate) async fn load_reels(&self, reader: &mut Reader, authors: &[Uuid]) -> AppResult<Vec<Reel>> {
-        if authors.is_empty() {
-            return Ok(Vec::new());
-        }
-        self.learn_withheld_stories(reader, authors).await?;
-        let place_taggers = reach::public_place_taggers_among(&self.core, authors).await?;
-        let mut query: QueryBuilder<Postgres> = QueryBuilder::new(concat!(
-            "SELECT ",
-            activity_columns!(),
-            ", (v.activity_id IS NOT NULL) AS seen
-             FROM activities a LEFT JOIN map_story_views v ON v.activity_id = a.id AND v.viewer_id = "
-        ));
-        query.push_bind(reader.viewer).push(" WHERE a.user_id = ANY(").push_bind(authors.to_vec()).push(")");
-        self.push_story_conditions(&mut query, place_taggers, reader);
-        query.push(" ORDER BY a.occurred_at DESC, a.id DESC LIMIT ").push_bind(MAX_STORY_ROWS);
-        let rows: Vec<StoryRow> = query.build_query_as().fetch_all(&self.core.db).await?;
-        Ok(group_reels(rows.into_iter().map(|story| (story.row, story.seen)).collect()))
+    /// The reels of `authors` as the reader sees them.
+    pub(crate) async fn load_reels(&self, reader: &Reader, authors: &[Uuid]) -> AppResult<Vec<Reel>> {
+        let Some(viewer) = reader.viewer.filter(|_| !authors.is_empty()) else { return Ok(Vec::new()) };
+        let items = self.story_items(reader, authors, MAX_STORY_ROWS).await?;
+        let seen: HashSet<Uuid> = sqlx::query_scalar(
+            "SELECT activity_id FROM map_story_views WHERE viewer_id = $1 AND activity_id = ANY($2)",
+        )
+        .bind(viewer)
+        .bind(items.iter().map(|item| item.row.id).collect::<Vec<_>>())
+        .fetch_all(&self.core.db)
+        .await?
+        .into_iter()
+        .collect();
+        Ok(group_reels(
+            items
+                .into_iter()
+                .map(|item| {
+                    let seen = seen.contains(&item.row.id);
+                    (item, seen)
+                })
+                .collect(),
+        ))
     }
 
     /// The caller's own reel as friends see it. Own items never count as unseen.
     async fn own_reel(&self, reader: &Reader, user_id: Uuid) -> AppResult<Option<Reel>> {
-        let mut author = Reader { hidden: Vec::new(), ..reader.clone() };
-        let mut reels = self.load_reels(&mut author, &[user_id]).await?;
+        let mut reels = self.load_reels(reader, &[user_id]).await?;
         Ok(reels.pop().map(|mut reel| {
             reel.items.iter_mut().for_each(|(_, seen)| *seen = true);
             reel
@@ -136,10 +111,16 @@ impl Feed {
     }
 
     async fn reels_to_proto(&self, reader: &Reader, reels: &[Reel]) -> AppResult<Vec<MapStoryReel>> {
-        let rows: Vec<&ActivityRow> = reels.iter().flat_map(|reel| reel.items.iter().map(|(row, _)| row)).collect();
-        let context = self.context_of(&rows).await?;
+        let items: Vec<&OnMap> = reels.iter().flat_map(|reel| reel.items.iter().map(|(item, _)| item)).collect();
+        let mut context = self.people_of(items.iter().map(|item| &item.row)).await?;
+        context.wheres = items.iter().map(|item| (item.place.id, item.place.clone())).collect();
         Ok(reels.iter().map(|reel| reel_to_proto(reel, reader, &context)).collect())
     }
+}
+
+fn point_of(item: &OnMap) -> LatLng {
+    let (lat, lng) = item.place.point;
+    LatLng { lat, lng, ..Default::default() }
 }
 
 fn reel_to_proto(reel: &Reel, reader: &Reader, context: &Context) -> MapStoryReel {
@@ -149,15 +130,15 @@ fn reel_to_proto(reel: &Reel, reader: &Reader, context: &Context) -> MapStoryRee
         items: reel
             .items
             .iter()
-            .map(|(row, seen)| MapStoryItem {
-                activity: to_activity(row, reader, context, None).into(),
+            .map(|(item, seen)| MapStoryItem {
+                activity: to_activity(&item.row, reader, context, None).into(),
                 seen: *seen,
                 ..Default::default()
             })
             .collect(),
         unseen_count: reel.unseen() as i32,
-        latest_at: ts(latest.occurred_at),
-        latest_location: latest.location().into(),
+        latest_at: ts(latest.row.occurred_at),
+        latest_location: point_of(latest).into(),
         ..Default::default()
     }
 }
@@ -168,9 +149,9 @@ fn tray_entry(reel: &Reel, people: &HashMap<Uuid, UserSummary>) -> MapStoryTrayE
         user: tokuly_identity::users::pick(people, reel.user_id).into(),
         item_count: reel.items.len() as i32,
         unseen_count: reel.unseen() as i32,
-        latest_at: ts(latest.occurred_at),
-        latest_location: latest.location().into(),
-        preview_image_url: reel.items.iter().rev().find_map(|(row, _)| row.image_url.clone()).unwrap_or_default(),
+        latest_at: ts(latest.row.occurred_at),
+        latest_location: point_of(latest).into(),
+        preview_image_url: reel.items.iter().rev().find_map(|(item, _)| item.row.image_url.clone()).unwrap_or_default(),
         ..Default::default()
     }
 }
@@ -185,7 +166,7 @@ impl MapStoryService for Feed {
         handle(async {
             let user_id = ctx.user_id()?;
             let only = parse_opt_id(request.user_id)?;
-            let mut reader = self.reader_for(user_id).await?;
+            let reader = self.reader_for(user_id).await?;
 
             let authors = match only {
                 Some(other) if other == user_id => Vec::new(),
@@ -197,7 +178,7 @@ impl MapStoryService for Feed {
                 }
                 None => self.visible_friends(user_id, &reader.hidden).await?,
             };
-            let reels = self.load_reels(&mut reader, &authors).await?;
+            let reels = self.load_reels(&reader, &authors).await?;
             let own = self.own_reel(&reader, user_id).await?;
 
             let my_reel = match &own {
@@ -221,9 +202,9 @@ impl MapStoryService for Feed {
     ) -> ServiceResult<GetMapStoryTrayResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            let mut reader = self.reader_for(user_id).await?;
+            let reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
-            let reels = self.load_reels(&mut reader, &friends).await?;
+            let reels = self.load_reels(&reader, &friends).await?;
             let people =
                 tokuly_identity::summaries(&self.core, &reels.iter().map(|reel| reel.user_id).collect::<Vec<_>>())
                     .await?;
@@ -246,25 +227,32 @@ impl MapStoryService for Feed {
             let activity_ids = request.activity_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
             self.core.cache.rate_limit(&format!("feed:story-seen:{user_id}"), 120, Duration::from_secs(60)).await?;
 
-            let mut reader = self.reader_for(user_id).await?;
+            let reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
             if friends.is_empty() {
                 return ok(MarkMapStorySeenResponse::default());
             }
-            let place_taggers = reach::public_place_taggers_among(&self.core, &friends).await?;
-            self.learn_withheld_stories(&mut reader, &friends).await?;
             // Only what the caller could actually have watched is recorded:
             // a friend's item that is a map story for them right now.
-            let mut query: QueryBuilder<Postgres> =
-                QueryBuilder::new("INSERT INTO map_story_views (viewer_id, activity_id, author_id) SELECT ");
-            query
-                .push_bind(user_id)
-                .push(", a.id, a.user_id FROM activities a WHERE a.id = ANY(")
-                .push_bind(activity_ids);
-            query.push(") AND a.user_id = ANY(").push_bind(friends).push(")");
-            self.push_story_conditions(&mut query, place_taggers, &reader);
-            query.push(" ON CONFLICT DO NOTHING");
-            let marked = query.build().execute(&self.core.db).await?.rows_affected();
+            let watched: Vec<(Uuid, Uuid)> = self
+                .story_items(&reader, &friends, MAX_STORY_ROWS)
+                .await?
+                .into_iter()
+                .filter(|item| activity_ids.contains(&item.row.id))
+                .map(|item| (item.row.id, item.row.user_id))
+                .collect();
+            let (ids, author_ids): (Vec<Uuid>, Vec<Uuid>) = watched.into_iter().unzip();
+            let marked = sqlx::query(
+                "INSERT INTO map_story_views (viewer_id, activity_id, author_id)
+                 SELECT $1, activity_id, author_id FROM unnest($2::uuid[], $3::uuid[]) AS seen (activity_id, author_id)
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(user_id)
+            .bind(ids)
+            .bind(author_ids)
+            .execute(&self.core.db)
+            .await?
+            .rows_affected();
             ok(MarkMapStorySeenResponse { marked_count: marked as i32, ..Default::default() })
         })
         .await
@@ -276,8 +264,9 @@ mod tests {
     use chrono::Duration as Span;
 
     use super::*;
+    use crate::activity::{AUDIENCE_FRIENDS, ActivityRow};
 
-    fn item(user: Uuid, minutes_ago: i64, seen: bool) -> (ActivityRow, bool) {
+    fn item(user: Uuid, minutes_ago: i64, seen: bool) -> (OnMap, bool) {
         let row = ActivityRow {
             id: Uuid::now_v7(),
             user_id: user,
@@ -290,17 +279,30 @@ mod tests {
             summary_en: String::new(),
             path: String::new(),
             image_url: None,
-            lat: Some(35.0),
-            lng: Some(139.0),
+            where_id: Some(Uuid::now_v7()),
+            needs_where: false,
             data: serde_json::Value::Null,
             occurred_at: now() - Span::minutes(minutes_ago),
         };
-        (row, seen)
+        let place = tokuly_core::wheres::Where {
+            id: row.where_id.unwrap(),
+            owner_id: user,
+            subject: None,
+            source: tokuly_core::wheres::Source::OwnPosition,
+            point: (35.0, 139.0),
+            place_id: None,
+            place_name: String::new(),
+            route: None,
+            trip_id: None,
+            recap: false,
+            at: row.occurred_at,
+        };
+        (OnMap { row, place }, seen)
     }
 
     /// Rows as the query returns them: newest first.
-    fn newest_first(mut rows: Vec<(ActivityRow, bool)>) -> Vec<(ActivityRow, bool)> {
-        rows.sort_by_key(|row| std::cmp::Reverse(row.0.key()));
+    fn newest_first(mut rows: Vec<(OnMap, bool)>) -> Vec<(OnMap, bool)> {
+        rows.sort_by_key(|row| std::cmp::Reverse(row.0.row.key()));
         rows
     }
 
@@ -322,8 +324,8 @@ mod tests {
         );
         let b_reel = &reels[1];
         assert_eq!(b_reel.unseen(), 1);
-        assert!(b_reel.items[0].0.occurred_at < b_reel.items[1].0.occurred_at, "oldest first");
-        assert_eq!(b_reel.latest().id, b_reel.items[1].0.id);
+        assert!(b_reel.items[0].0.row.occurred_at < b_reel.items[1].0.row.occurred_at, "oldest first");
+        assert_eq!(b_reel.latest().row.id, b_reel.items[1].0.row.id);
         assert_eq!(reels[2].unseen(), 0);
     }
 
@@ -331,11 +333,11 @@ mod tests {
     fn a_reel_keeps_only_the_newest_items() {
         let user = Uuid::from_u128(7);
         let rows = newest_first((0..(MAX_REEL_ITEMS as i64 + 10)).map(|i| item(user, i, false)).collect());
-        let newest = rows[0].0.id;
+        let newest = rows[0].0.row.id;
         let reels = group_reels(rows);
         assert_eq!(reels.len(), 1);
         assert_eq!(reels[0].items.len(), MAX_REEL_ITEMS);
-        assert_eq!(reels[0].latest().id, newest);
+        assert_eq!(reels[0].latest().row.id, newest);
         assert!(group_reels(Vec::new()).is_empty());
     }
 
@@ -343,8 +345,8 @@ mod tests {
     fn the_tray_previews_the_newest_item_with_an_image() {
         let user = Uuid::from_u128(9);
         let mut rows = newest_first(vec![item(user, 1, false), item(user, 20, true), item(user, 40, false)]);
-        rows[1].0.image_url = Some("https://cdn.example/middle.webp".into());
-        rows[2].0.image_url = Some("https://cdn.example/oldest.webp".into());
+        rows[1].0.row.image_url = Some("https://cdn.example/middle.webp".into());
+        rows[2].0.row.image_url = Some("https://cdn.example/oldest.webp".into());
         let reels = group_reels(rows);
         let entry = tray_entry(&reels[0], &HashMap::new());
         assert_eq!((entry.item_count, entry.unseen_count), (3, 2));

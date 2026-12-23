@@ -185,7 +185,8 @@ Signing up is quiet: the `welcome` badge (`BadgeDef::quiet`) is stored and pushe
 keeps it that way: every badge the sign-up alone earns is quiet, and no other is.
 
 Activity entries (friends; private while the player keeps their progress off their profile): `quest.badge` (a badge
-that comes with a title; secret badges never) and `quest.level_up` (every fifth level).
+that comes with a title; secret badges never) and `quest.level_up` (every fifth level). They say nowhere
+where: a worker counts them later; a step done at a place is the check-in geo records ([`Where`](geo.md#where-things-happened)).
 
 Profile cards through `tokuly_identity::ProfileExtension`: `quest.level` (everyone who may see the profile, unless the
 owner switched `show_on_profile` off: level, title, showcase) and `quest.streak` (the friend the streak is with, while

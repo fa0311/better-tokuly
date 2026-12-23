@@ -14,6 +14,7 @@ use tokuly_core::{
     events,
     outbound::{self, ActivityAudience, ActivityEntry, Localized, SearchDoc},
     prelude::*,
+    wheres::SubjectKey,
 };
 use tokuly_media::assets::{self, image_from_json};
 use tokuly_proto::{
@@ -31,6 +32,11 @@ use crate::{
     },
     text,
 };
+
+/// The answer to a question, as what it is recorded on (`tokuly_core::wheres`).
+fn answer_subject(question_id: Uuid) -> SubjectKey {
+    (SubjectType::SUBJECT_TYPE_QUESTION as i32, question_id)
+}
 
 /// Uploads that may be attached to a question or an answer.
 pub(crate) const IMAGE_PURPOSES: &[AssetPurpose] =
@@ -128,6 +134,7 @@ impl Ask {
         image_asset_id: &str,
         stamp_id: &str,
         audience: EnumValue<AnswerAudience>,
+        on_map: bool,
     ) -> AppResult<QuestionRow> {
         let question = self.owned_question(owner, question_id).await?;
         ensure!(
@@ -156,6 +163,9 @@ impl Ask {
         let shown = assets::admit(&self.core, image_id.as_slice(), readers(draft.audience)).await?;
         let question_shown = self.admit_question_image(&question, draft.audience).await?;
 
+        // Where the answer was written; the question says nothing about the
+        // person who asked.
+        let spot = self.core.wheres.here(owner, now(), on_map).await?;
         let mut tx = self.core.db.begin().await?;
         let answered: Option<QuestionRow> = sqlx::query_as(concat!(
             "UPDATE ask_questions q
@@ -183,6 +193,7 @@ impl Ask {
             assets::attach(&mut *tx, *asset_id, &answer_holder(question_id), shown).await?;
         }
         assets::set_shown(&mut tx, &question_holder(question_id), question_shown).await?;
+        self.core.wheres.record(&mut tx, owner, Some(answer_subject(question_id)), spot).await?;
         self.announce_answer(&mut tx, &answered, Change::Answered).await?;
         tx.commit().await?;
 
@@ -345,6 +356,7 @@ impl Ask {
         // The question's picture was shown with it, and is private again.
         let asked = assets::Shown::chosen_unnamed_if(!answered.signed);
         assets::set_shown(tx, &question_holder(answered.id), asked).await?;
+        self.core.wheres.forget(tx, answer_subject(answered.id)).await?;
         if answered.answer_audience == PUBLIC {
             outbound::unindex(&mut **tx, SEARCH_KIND, answered.id).await?;
         }
@@ -402,7 +414,8 @@ impl Ask {
                 Some(url) => entry.image(url),
                 None => entry,
             };
-            outbound::activity(&mut **tx, &entry).await?;
+            let where_id = self.core.wheres.recorded(tx, answer.owner_id, answer_subject(answer.id)).await?;
+            outbound::activity(&mut **tx, &entry.happened_at(where_id)).await?;
         }
         Ok(())
     }

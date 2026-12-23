@@ -251,7 +251,10 @@ Consumed (durable consumer `video`, every handler idempotent):
 Activity: `video.published` — once per video, when first published and public
 or shared with an audience. The audience is friends of the owner (the owner
 alone for close-friends and circle videos), also for public videos, since a
-channel does not reveal its owner to everyone.
+channel does not reveal its owner to everyone. With `on_map` it carries where
+the owner was when they published it, never where it was filmed; a video
+published at a set time carries nothing
+([`Where`](geo.md#where-things-happened)).
 
 Search: `channel` (owner not suspended), `video` (published, public, owner
 neither suspended nor locked), `playlist` (custom, public, owner neither

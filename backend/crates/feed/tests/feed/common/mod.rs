@@ -3,6 +3,11 @@
 
 pub mod server;
 
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
 use chrono::{DateTime, Duration, Utc};
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_core::{
@@ -10,6 +15,7 @@ use tokuly_core::{
     outbound::{ActivityAudience, ActivityEntry, Localized},
 };
 use tokuly_feed::{Feed, FeedConfig, IngestOutcome};
+use tokuly_geo::{Geo, GeoConfig};
 use tokuly_proto::{
     common::{PageRequest, SubjectType},
     feed::*,
@@ -23,7 +29,7 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "1300"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "1300"];
 
 pub const ACTIVITY: &str = "tokuly.feed.v1.ActivityService";
 pub const STORIES: &str = "tokuly.feed.v1.MapStoryService";
@@ -37,6 +43,7 @@ const FRIENDS: &str = "tokuly.social.v1.FriendService";
 pub struct Ctx {
     pub app: TestApp,
     pub feed: Feed,
+    pub geo: Geo,
 }
 
 /// Settings for tests: the news fetcher may reach the local feed server,
@@ -60,7 +67,7 @@ pub async fn start_with(cfg: FeedConfig) -> Ctx {
 
 /// [`start_with`], asking the models process at `models_url`.
 pub async fn start_with_models_at(cfg: FeedConfig, models_url: Option<String>) -> Ctx {
-    let mut feed = None;
+    let mut domains = None;
     let configure = |core: &mut tokuly_core::config::Config| {
         if let Some(url) = models_url {
             core.models_url = url;
@@ -68,13 +75,15 @@ pub async fn start_with_models_at(cfg: FeedConfig, models_url: Option<String>) -
     };
     let app = TestApp::start_with(MIGRATIONS, configure, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social config");
-        let domain = Feed::new(core.clone(), identity.clone(), cfg).expect("feed config");
-        let router = domain.register(social.register(router));
-        feed = Some(domain);
+        let geo = Geo::new(core.clone(), identity.clone(), GeoConfig::default(), &social).expect("geo config");
+        let feed = Feed::new(core.clone(), identity.clone(), geo.clone(), cfg).expect("feed config");
+        let router = feed.register(geo.register(social.register(router)));
+        domains = Some((feed, geo));
         router
     })
     .await;
-    Ctx { app, feed: feed.expect("register ran") }
+    let (feed, geo) = domains.expect("register ran");
+    Ctx { app, feed, geo }
 }
 
 impl Ctx {
@@ -142,6 +151,21 @@ impl Ctx {
 
     /// Records an activity that happened at `at`; returns the entry's ID.
     pub async fn record_at(&self, entry: ActivityEntry, at: DateTime<Utc>) -> Uuid {
+        let place = entry.where_id.and_then(|id| Some((id, PLACES.lock().unwrap().remove(&id)?)));
+        if let Some((where_id, (lat, lng))) = place {
+            sqlx::query(
+                "INSERT INTO geo_wheres (id, owner_id, source, lat, lng, south, west, north, east, at)
+                 VALUES ($1, $2, 2, $3, $4, $3, $4, $3, $4, $5)",
+            )
+            .bind(where_id)
+            .bind(entry.user_id)
+            .bind(lat)
+            .bind(lng)
+            .bind(at)
+            .execute(&self.app.core.db)
+            .await
+            .expect("record the place");
+        }
         match self.deliver(&entry, at).await {
             IngestOutcome::Stored(id) => id,
             other => panic!("the entry was not stored: {other:?}"),
@@ -328,6 +352,27 @@ pub fn note(user: &TestUser) -> ActivityEntry {
     entry(user, "note.posted", ActivityAudience::Friends)
         .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
         .path(format!("/notes/{note_id}"))
+}
+
+/// Places of entries that are not recorded yet.
+static PLACES: LazyLock<Mutex<HashMap<Uuid, (f64, f64)>>> = LazyLock::new(Mutex::default);
+
+pub trait AtPlace {
+    /// The entry carries a place its author named there.
+    fn at(self, lat: f64, lng: f64) -> Self;
+}
+
+impl AtPlace for ActivityEntry {
+    fn at(self, lat: f64, lng: f64) -> Self {
+        let where_id = Uuid::now_v7();
+        PLACES.lock().unwrap().insert(where_id, (lat, lng));
+        self.happened_at(Some(where_id))
+    }
+}
+
+/// The point an activity shows its reader.
+pub fn point_of(activity: &Activity) -> Option<(f64, f64)> {
+    activity.r#where.as_option()?.point.as_option().map(|at| (at.lat, at.lng))
 }
 
 /// A bump of `user` with `partner`, as the social domain records it for `user`.

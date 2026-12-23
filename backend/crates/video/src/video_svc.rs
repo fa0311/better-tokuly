@@ -5,7 +5,11 @@ use std::time::Duration;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{ids::Ref, prelude::*};
 use tokuly_media::assets;
-use tokuly_proto::{common::Visibility, media::AssetPurpose, video::*};
+use tokuly_proto::{
+    common::{SubjectType, Visibility},
+    media::AssetPurpose,
+    video::*,
+};
 
 use crate::{
     Video,
@@ -227,7 +231,7 @@ impl VideoService for Video {
                 assets::set_shown(&mut tx, &videos::holder(video.id), shown).await?;
             }
             let row = videos::find_in(&mut tx, video.id).await?.ok_or_else(video_not_found)?;
-            let row = videos::after_visible_change_in(&mut tx, video.is_public(), row, false).await?;
+            let row = videos::after_visible_change_in(core, &mut tx, video.is_public(), row, false).await?;
             if let Some((_, _, planned)) = &audience {
                 videos::announce_visibility_in(&mut tx, &video, &row, planned).await?;
             }
@@ -262,10 +266,19 @@ impl VideoService for Video {
                 }
                 None => None,
             };
+            // What goes out later, on its own, says nothing of where its owner is.
+            let at_once = publish_at.is_none_or(|at| at <= now());
+            let spot = core.wheres.here(user_id, now(), req.on_map && at_once).await?;
 
             let mut tx = core.db.begin().await?;
             // Locked before anything is decided from it (see `update_video`).
             let video = videos::find_in(&mut tx, video.id).await?.ok_or_else(video_not_found)?;
+            if video.announced_at.is_none() {
+                // The request that publishes it decides, not an earlier one.
+                let subject = (SubjectType::SUBJECT_TYPE_VIDEO as i32, video.id);
+                core.wheres.forget(&mut tx, subject).await?;
+                core.wheres.record(&mut tx, user_id, Some(subject), spot).await?;
+            }
             if let Some((visibility, circle_id, _)) = &audience {
                 sqlx::query(
                     "UPDATE videos SET visibility = $2, circle_id = $3, allow_link = allow_link AND $2 = 4 WHERE id = $1",
@@ -283,12 +296,12 @@ impl VideoService for Video {
             let narrowed = videos::narrowed(&video, &row);
             if row.is_published() {
                 // Already live: only the visibility may have changed.
-                let row = videos::after_visible_change_in(&mut tx, video.is_public(), row, false).await?;
+                let row = videos::after_visible_change_in(core, &mut tx, video.is_public(), row, false).await?;
                 if let Some((_, _, planned)) = &audience {
                     videos::announce_visibility_in(&mut tx, &video, &row, planned).await?;
                 }
             } else {
-                videos::request_publish_in(&mut tx, &row, publish_at, proof).await?;
+                videos::request_publish_in(core, &mut tx, &row, publish_at, proof).await?;
             }
             tx.commit().await?;
             if narrowed {

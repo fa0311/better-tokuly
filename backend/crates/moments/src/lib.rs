@@ -34,9 +34,9 @@
 //! | `model` | database rows, stored numbers, media holds |
 //! | `days` | the bands' days drawn ahead, the prompt job, everyone's own day |
 //! | `posting` | posting and deleting moments |
-//! | `viewing` | who sees which moment, locked or not, with which location; rendering |
+//! | `viewing` | who sees which moment, locked or not, with which `Where`; rendering |
 //! | `reactions` | RealMoji and stamp reactions, the RealMoji library |
-//! | `settings` | per-account settings and the defaults by age group |
+//! | `settings` | per-account settings |
 //! | `calendar` | the owner's month |
 //! | `vlogs` | 2-second vlogs: posting, who sees which one, the owner's days |
 //! | `staff` | admins' view of the regions, a prompt sent now |

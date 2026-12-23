@@ -45,8 +45,6 @@ pub struct MomentRow {
     pub back: serde_json::Value,
     pub front: serde_json::Value,
     pub caption: String,
-    pub lat: Option<f64>,
-    pub lng: Option<f64>,
     pub retakes: i16,
     pub late_seconds: i64,
     pub audience: i16,
@@ -58,7 +56,7 @@ pub struct MomentRow {
     pub announced_at: Time,
 }
 
-pub const MOMENT_COLUMNS: &str = "m.id, m.user_id, m.day_id, m.back, m.front, m.caption, m.lat, m.lng, m.retakes,
+pub const MOMENT_COLUMNS: &str = "m.id, m.user_id, m.day_id, m.back, m.front, m.caption, m.retakes,
      m.late_seconds, m.audience, m.posted_at, m.deleted_at, d.region, d.date, d.announced_at";
 
 impl MomentRow {
@@ -68,10 +66,6 @@ impl MomentRow {
 
     pub fn front(&self) -> Image {
         serde_json::from_value(self.front.clone()).unwrap_or_default()
-    }
-
-    pub fn location(&self) -> Option<(f64, f64)> {
-        self.lat.zip(self.lng)
     }
 }
 

@@ -10,22 +10,21 @@
 //!   it, or the next prompt, locks again): the pictures are a blurred
 //!   placeholder (`rules::placeholder`), without caption, location or
 //!   reactions. The region of the day only on one's own moments.
-//! - **Location** goes to a viewer other than the owner only while that
-//!   viewer sees the owner's precise live location (`geoindex::seen_precisely`):
-//!   anything derived from where someone is follows the ghost rules of the
-//!   map, now rather than when the moment was taken.
+//! - **Where** it was taken: the geo domain's answer for the viewer at that
+//!   moment (`tokuly_core::wheres`). Anything derived from where someone is
+//!   follows the ghost rules of the map, now and when the moment was taken.
 //! - **Reactions** without people on either side of a block with the
 //!   viewer, and of suspended or deleted accounts.
 //!
 //! Every unlocked moment shown to someone other than its owner is recorded
 //! (`moment_deliveries`): they can still report it after it is gone.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use tokuly_core::{geoindex, prelude::*};
+use tokuly_core::{prelude::*, wheres::Where};
 use tokuly_identity::users;
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
-    common::LatLng,
+    common::SubjectType,
     moments::{Moment, MomentReaction, Realmoji, moment_reaction::Reaction},
 };
 use tokuly_social::graph;
@@ -94,13 +93,12 @@ impl Moments {
     }
 
     /// Friends' moments of their own days that `viewer` may see,
-    /// newest first. `with_location`: only those that carry one.
+    /// newest first.
     pub(crate) async fn friend_moments(
         &self,
         viewer: Uuid,
         after: Option<Cursor>,
         limit: i64,
-        with_location: bool,
     ) -> AppResult<Vec<MomentRow>> {
         let audience = tokuly_social::graph::AudienceViewer::load(&self.core, Some(viewer)).await?;
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -111,9 +109,8 @@ impl Moments {
              WHERE m.deleted_at IS NULL AND m.user_id = ANY($1) AND m.user_id <> ALL($2)
                AND (m.audience = {friends} OR m.user_id = ANY($3))
                AND ($4::timestamptz IS NULL OR (m.posted_at, m.id) < ($4, $5))
-               AND (NOT $6 OR m.lat IS NOT NULL)
              ORDER BY m.posted_at DESC, m.id DESC
-             LIMIT $7",
+             LIMIT $6",
             friends = audience::FRIENDS,
         )))
         .bind(audience.friend_ids())
@@ -121,10 +118,34 @@ impl Moments {
         .bind(audience.close_friend_of())
         .bind(after.as_ref().map(|cursor| cursor.posted_at))
         .bind(after.as_ref().map(|cursor| cursor.id))
-        .bind(with_location)
         .bind(limit)
         .fetch_all(&self.core.db)
         .await?)
+    }
+
+    /// Of `ids`, the moments whose content `viewer` gets now: their own, and
+    /// friends' ([`Self::visible_moment`]) once those are [`Self::unlocked`].
+    pub(crate) async fn open_moments(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let audience = tokuly_social::graph::AudienceViewer::load(&self.core, Some(viewer)).await?;
+        let seen: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT m.id FROM moments m
+             JOIN users u ON u.id = m.user_id
+             WHERE m.id = ANY($1) AND m.deleted_at IS NULL
+               AND (m.user_id = $2
+                    OR ($7 AND m.user_id = ANY($3) AND m.user_id <> ALL($4) AND (m.audience <> $5 OR m.user_id = ANY($6))
+                        AND u.deleted_at IS NULL AND u.banned_at IS NULL
+                        AND EXISTS (SELECT 1 FROM moment_people p WHERE p.user_id = m.user_id AND p.day_id = m.day_id)))",
+        )
+        .bind(ids)
+        .bind(viewer)
+        .bind(audience.friend_ids())
+        .bind(audience.hidden_ids())
+        .bind(audience::CLOSE_FRIENDS)
+        .bind(audience.close_friend_of())
+        .bind(self.unlocked(viewer).await?)
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(seen.into_iter().collect())
     }
 
     /// The moments as `viewer` sees them. `unlocked`: [`Self::unlocked`]
@@ -138,9 +159,7 @@ impl Moments {
         let mut people: Vec<Uuid> = rows.iter().map(|m| m.user_id).collect();
         people.extend(reactions.values().flat_map(|(_, shown)| shown.iter().map(|r| r.user_id)));
         let names = tokuly_identity::summaries(core, &people).await?;
-        let placed: Vec<Uuid> =
-            rows.iter().filter(|m| m.user_id != viewer && unlocked && m.lat.is_some()).map(|m| m.user_id).collect();
-        let seen = geoindex::seen_precisely(&core.cache, &placed, viewer).await?;
+        let wheres = core.wheres.of_subjects(viewer, SubjectType::SUBJECT_TYPE_MOMENT, &open).await?;
 
         let mut moments = Vec::with_capacity(rows.len());
         let mut delivered = Vec::new();
@@ -151,12 +170,6 @@ impl Moments {
                 (rules::placeholder(&row.back()), rules::placeholder(&row.front()))
             } else {
                 (row.back(), row.front())
-            };
-            let location = match row.location() {
-                Some((lat, lng)) if !locked && (mine || seen.contains(&row.user_id)) => {
-                    Some(LatLng { lat, lng, ..Default::default() })
-                }
-                _ => None,
             };
             let (count, shown) = reactions.get(&row.id).cloned().unwrap_or_default();
             let render = |r: &ReactionRow| reaction_view(r, &names, &stamps);
@@ -182,7 +195,7 @@ impl Moments {
                 back: back.into(),
                 front: front.into(),
                 caption: if locked { String::new() } else { row.caption.clone() },
-                location: location.into(),
+                r#where: wheres.get(&row.id).map(Where::to_proto).into(),
                 locked,
                 reaction_count: count,
                 // Newest first; the viewer's own, when older, comes after them.

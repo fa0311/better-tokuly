@@ -32,7 +32,7 @@
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use h3o::Resolution;
-use tokuly_core::prelude::*;
+use tokuly_core::{geoindex::LIVE_WINDOW, prelude::*};
 use tokuly_proto::geo::{Activity, FriendLocation, GhostMode, PlaceLabel};
 
 use crate::{
@@ -408,6 +408,22 @@ pub fn sees_precisely(ctx: &OwnerCtx, viewer: Uuid, now: DateTime<Utc>) -> bool 
     ctx.active && matches!(sight(ctx, viewer, now), Sight::Precise { .. })
 }
 
+/// Whether the pin says where its owner is now: they share it, and it is no
+/// older than the live window.
+pub fn is_live(pin: &Pin, now: DateTime<Utc>) -> bool {
+    pin.sharing && now.timestamp_millis() - pin.recorded_ms <= LIVE_WINDOW.num_milliseconds()
+}
+
+/// Whether `viewer` sees the subject's precise position live on their map
+/// this moment: the condition for being shown where the subject was when
+/// they posted something ([`crate::wheres`]). Stricter than
+/// [`sees_precisely`] by the pin's age: under FROZEN a person looks like one
+/// whose phone stopped reporting, so what is shown must not tell the two
+/// apart. Callers make sure the two are friends.
+pub fn sees_live(ctx: &OwnerCtx, pin: Option<&Pin>, viewer: Uuid, now: DateTime<Utc>) -> bool {
+    sees_precisely(ctx, viewer, now) && pin.is_some_and(|pin| is_live(pin, now))
+}
+
 /// The friends who see someone's true, live position at one moment: the
 /// only people who may be told anything derived from it.
 ///
@@ -428,7 +444,7 @@ impl Audience {
     /// Who sees the owner of `ctx` precisely at `now`.
     pub fn of(ctx: &OwnerCtx, now: DateTime<Utc>) -> Self {
         if !ctx.active {
-            return Self::Only(Vec::new());
+            return Self::nobody();
         }
         let now_ms = now.timestamp_millis();
         let alerted: &[Uuid] = ctx.sos.as_ref().map_or(&[], |sos| sos.notify.as_slice());
@@ -462,10 +478,49 @@ impl Audience {
         }
     }
 
+    /// Nobody at all.
+    pub fn nobody() -> Self {
+        Self::Only(Vec::new())
+    }
+
+    pub fn is_nobody(&self) -> bool {
+        matches!(self, Self::Only(shown) if shown.is_empty())
+    }
+
+    /// Those in both: who saw the person at one moment and at another.
+    pub fn and(self, other: &Self) -> Self {
+        match (self, other) {
+            (Self::Friends, other) => other.clone(),
+            (audience, Self::Friends) => audience,
+            (Self::FriendsExcept(mut hidden), Self::FriendsExcept(more)) => {
+                hidden.extend(more);
+                hidden.sort();
+                hidden.dedup();
+                Self::FriendsExcept(hidden)
+            }
+            (Self::Only(mut shown), other) => {
+                shown.retain(|friend| other.includes(*friend));
+                Self::Only(shown)
+            }
+            (hidden, Self::Only(shown)) => {
+                Self::Only(shown.iter().copied().filter(|friend| hidden.includes(*friend)).collect())
+            }
+        }
+    }
+
     /// Every friend sees the person precisely: the only case in which
     /// something may be published to "friends" as a whole (an activity entry).
     pub fn is_all_friends(&self) -> bool {
         matches!(self, Self::Friends)
+    }
+
+    /// Reads the form [`Self::to_stored`] wrote.
+    pub fn from_stored(kind: i16, ids: &[Uuid]) -> Self {
+        match kind {
+            0 => Self::Friends,
+            1 => Self::FriendsExcept(ids.to_vec()),
+            _ => Self::Only(ids.to_vec()),
+        }
     }
 
     /// The stored form: a kind number and the IDs that go with it.
@@ -1311,6 +1366,24 @@ pub(crate) mod tests {
             }
         }
         assert!(cases > 300);
+        let stranger = Uuid::now_v7();
+        let audiences = [
+            Audience::Friends,
+            Audience::FriendsExcept(vec![friends[0]]),
+            Audience::FriendsExcept(vec![friends[1], stranger]),
+            Audience::Only(vec![friends[0], stranger]),
+            Audience::Only(vec![friends[1]]),
+            Audience::nobody(),
+        ];
+        for one in &audiences {
+            for other in &audiences {
+                let both = one.clone().and(other);
+                for friend in friends.iter().chain([&stranger]) {
+                    let expected = one.includes(*friend) && other.includes(*friend);
+                    assert_eq!(both.includes(*friend), expected, "{one:?} and {other:?}");
+                }
+            }
+        }
         let mut gone = active_ctx();
         gone.active = false;
         assert_eq!(Audience::of(&gone, now), Audience::Only(Vec::new()));

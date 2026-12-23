@@ -138,8 +138,10 @@ pub struct RecapRow {
     pub subject_type: Option<i32>,
     pub subject_id: Option<Uuid>,
     pub with_user_ids: Vec<Uuid>,
-    pub lat: Option<f64>,
-    pub lng: Option<f64>,
+    pub where_id: Option<Uuid>,
+    /// The point of `where_id`, filled in from the geo domain.
+    #[sqlx(skip)]
+    pub at: Option<(f64, f64)>,
     pub place_name: Option<String>,
     pub region_name: Option<String>,
     pub region_code: Option<String>,
@@ -273,7 +275,8 @@ pub fn aggregate(rows: &[RecapRow], tz: Tz, generated_at: Time) -> RecapData {
     // Roughly one-kilometre cells: two decimals of a degree.
     let areas: HashSet<(i64, i64)> = rows
         .iter()
-        .filter_map(|row| Some(((row.lat? * 100.0).round() as i64, (row.lng? * 100.0).round() as i64)))
+        .filter_map(|row| row.at)
+        .map(|(lat, lng)| ((lat * 100.0).round() as i64, (lng * 100.0).round() as i64))
         .collect();
 
     RecapData {
@@ -400,8 +403,8 @@ impl Feed {
             )
             .await?;
         let (from, to) = period.bounds(tz);
-        let rows: Vec<RecapRow> = sqlx::query_as(
-            "SELECT kind, subject_type, subject_id, with_user_ids, lat, lng,
+        let mut rows: Vec<RecapRow> = sqlx::query_as(
+            "SELECT kind, subject_type, subject_id, with_user_ids, where_id,
                     COALESCE(data->>'place_name', CASE WHEN subject_type = $4 THEN data->>'name' END) AS place_name,
                     data->>'region_name' AS region_name, data->>'region_code' AS region_code, occurred_at
              FROM activities WHERE user_id = $1 AND occurred_at >= $2 AND occurred_at < $3
@@ -414,6 +417,11 @@ impl Feed {
         .bind(MAX_RECAP_ROWS)
         .fetch_all(&self.core.db)
         .await?;
+        let ids: Vec<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
+        let wheres = self.geo.seen_wheres(Some(user_id), &ids).await?;
+        for row in &mut rows {
+            row.at = row.where_id.and_then(|id| wheres.get(&id)).map(|place| place.point);
+        }
         let data = aggregate(&rows, tz, now());
         let ttl = if complete { COMPLETE_CACHE } else { Duration::from_secs(self.cfg.recap_cache_seconds.max(1)) };
         self.core.cache.set_json(&key, &data, Some(ttl)).await?;
@@ -700,8 +708,8 @@ mod tests {
             subject_type: None,
             subject_id: None,
             with_user_ids: Vec::new(),
-            lat: None,
-            lng: None,
+            where_id: None,
+            at: None,
             place_name: None,
             region_name: None,
             region_code: None,
@@ -714,8 +722,7 @@ mod tests {
             subject_type: Some(SubjectType::SUBJECT_TYPE_USER as i32),
             subject_id: Some(with),
             with_user_ids: vec![with],
-            lat: Some(35.6595),
-            lng: Some(139.7005),
+            at: Some((35.6595, 139.7005)),
             ..row(kinds::BUMPED, at)
         }
     }
@@ -734,8 +741,7 @@ mod tests {
             subject_type: id.map(|_| SubjectType::SUBJECT_TYPE_PLACE as i32),
             subject_id: id,
             place_name: (!name.is_empty()).then(|| name.to_owned()),
-            lat: Some(34.70),
-            lng: Some(135.50),
+            at: Some((34.70, 135.50)),
             ..row("geo.visit", at)
         }
     }
@@ -837,7 +843,7 @@ mod tests {
     #[test]
     fn areas_are_roughly_kilometre_cells() {
         let at = utc(2026, 10, 1, 1);
-        let located = |lat: f64, lng: f64| RecapRow { lat: Some(lat), lng: Some(lng), ..row("note.posted", at) };
+        let located = |lat: f64, lng: f64| RecapRow { at: Some((lat, lng)), ..row("note.posted", at) };
         let rows = vec![
             located(35.6595, 139.7005),
             located(35.6601, 139.7011),

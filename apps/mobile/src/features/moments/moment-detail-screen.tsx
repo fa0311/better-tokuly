@@ -76,7 +76,7 @@ export function MomentDetailScreen() {
         timeStyle: "short",
       }).format(new Date(toMillis(moment.postedAt)))
     : undefined;
-  const location = moment.location;
+  const location = moment.where?.point;
 
   return (
     <Page testID="moment-detail">

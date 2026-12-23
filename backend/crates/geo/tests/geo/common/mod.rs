@@ -5,10 +5,15 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use rand::RngExt as _;
-use tokuly_core::events::Event;
+use tokuly_core::{
+    events::Event,
+    outbound::{self, ActivityAudience, ActivityEntry, Localized},
+};
+use tokuly_feed::{Feed, FeedConfig};
 use tokuly_geo::{Geo, GeoConfig, math};
 use tokuly_proto::{
-    common::LatLng,
+    common::{LatLng, PageRequest, SubjectType},
+    feed::{FeedEvent, Happening, ListHappeningsRequest, ListHappeningsResponse, feed_event::Event as FeedPush},
     geo::{geo_event::Event as Push, *},
     identity::{PrivacyChange, UpdateSettingsRequest, UpdateSettingsResponse},
     social::{
@@ -20,7 +25,7 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{FrameListener, RpcError, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "1300"];
 
 /// How long to wait for a realtime frame that should arrive (generous: the
 /// machine may be busy compiling something else).
@@ -35,6 +40,7 @@ pub struct Ctx {
     pub app: TestApp,
     pub geo: Geo,
     pub social: Social,
+    pub feed: Feed,
 }
 
 pub async fn start() -> Ctx {
@@ -46,13 +52,14 @@ pub async fn start_with(cfg: GeoConfig) -> Ctx {
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social config");
         let geo = Geo::new(core.clone(), identity.clone(), cfg, &social).expect("geo config");
-        let router = geo.register(social.register(identity.register(router)));
-        domains = Some((geo, social));
+        let feed = Feed::new(core.clone(), identity.clone(), geo.clone(), FeedConfig::default()).expect("feed config");
+        let router = feed.register(geo.register(social.register(identity.register(router))));
+        domains = Some((geo, social, feed));
         router
     })
     .await;
-    let (geo, social) = domains.expect("register ran");
-    Ctx { app, geo, social }
+    let (geo, social, feed) = domains.expect("register ran");
+    Ctx { app, geo, social, feed }
 }
 
 impl Ctx {
@@ -61,6 +68,69 @@ impl Ctx {
     pub async fn open_app(&self, user: &TestUser) -> FrameListener {
         tokuly_core::presence::mark_online(&self.app.core.cache, user.id).await.unwrap();
         self.app.listen_user(user.id).await
+    }
+
+    // ── What happened on the map ──
+
+    /// `user` does something (`kind`, on a new subject) now, as every domain
+    /// records it; it arrives in the activity log. Returns the subject.
+    pub async fn act(
+        &self,
+        user: &TestUser,
+        kind: &str,
+        subject_type: SubjectType,
+        audience: ActivityAudience,
+        on_map: bool,
+    ) -> Uuid {
+        let core = &self.app.core;
+        let subject_id = Uuid::now_v7();
+        let spot = core.wheres.here(user.id, Utc::now(), on_map).await.expect("where they are");
+        let mut tx = core.db.begin().await.unwrap();
+        let where_id =
+            core.wheres.record(&mut tx, user.id, Some((subject_type as i32, subject_id)), spot).await.expect("record");
+        let entry = ActivityEntry::new(user.id, kind, audience, Localized::new(format!("{kind}した"), kind.to_owned()))
+            .subject(subject_type, subject_id)
+            .path(format!("/things/{subject_id}"))
+            .happened_at(where_id);
+        outbound::activity(&mut *tx, &entry).await.unwrap();
+        tx.commit().await.unwrap();
+        self.deliver_activity(user.id).await;
+        subject_id
+    }
+
+    /// A note of `user`'s for their friends.
+    pub async fn note(&self, user: &TestUser) -> Uuid {
+        self.act(user, "note.posted", SubjectType::SUBJECT_TYPE_NOTE, ActivityAudience::Friends, true).await
+    }
+
+    /// Hands the activity log what `user` did (each event counts once).
+    pub async fn deliver_activity(&self, user: Uuid) {
+        for event in self.app.events_by("activity.recorded", user).await {
+            self.feed.handle_event(event).await.expect("the activity log takes an entry");
+        }
+        for event in self.app.events(tokuly_geo::wheres::RECAP_DELETED).await {
+            if event.data["owner_id"] == serde_json::json!(user) {
+                self.feed.handle_event(event).await.expect("the activity log drops a recap");
+            }
+        }
+    }
+
+    pub async fn list_happenings(
+        &self,
+        viewer: &TestUser,
+        request: &ListHappeningsRequest,
+    ) -> Result<ListHappeningsResponse, RpcError> {
+        self.app.call("tokuly.feed.v1.HappeningService/ListHappenings", Some(viewer), request).await
+    }
+
+    /// The newest things on `viewer`'s map.
+    pub async fn happenings(&self, viewer: &TestUser) -> Vec<Happening> {
+        self.list_happenings(viewer, &ListHappeningsRequest::default()).await.expect("happenings").happenings
+    }
+
+    /// The subjects of what is on `viewer`'s map, newest first.
+    pub async fn on_map(&self, viewer: &TestUser) -> Vec<Uuid> {
+        self.happenings(viewer).await.iter().filter_map(subject_of).collect()
     }
 
     /// Calls an RPC of `tokuly.geo.v1.<service>`.
@@ -277,6 +347,26 @@ impl Ctx {
             .filter(|e| e.data["kind"] == serde_json::json!(kind))
             .collect()
     }
+}
+
+pub fn subject_of(happening: &Happening) -> Option<Uuid> {
+    happening.activity.as_option()?.subject.as_option()?.id.parse().ok()
+}
+
+/// Where a happening is shown.
+pub fn spot_of(happening: &Happening) -> Point {
+    let place = happening.activity.as_option().expect("an entry").r#where.as_option().expect("a place");
+    point(place.point.as_option())
+}
+
+pub fn page(limit: i32, cursor: &str) -> PageRequest {
+    PageRequest { limit, cursor: cursor.to_owned(), ..Default::default() }
+}
+
+/// What a listener is told happened, within `window`.
+pub async fn told(listener: &mut FrameListener, window: Duration) -> Vec<Happening> {
+    let events: Vec<FeedEvent> = listener.events(window).await;
+    events.into_iter().filter_map(|event| event.event.map(|FeedPush::Happened(happening)| *happening)).collect()
 }
 
 /// "Now" for a fix of `user`: the pipeline drops fixes less than a second

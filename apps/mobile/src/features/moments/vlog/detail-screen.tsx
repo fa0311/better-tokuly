@@ -112,7 +112,7 @@ export function VlogDetailScreen() {
     });
 
   const source = vlogSource(vlog);
-  const location = vlog.location;
+  const location = vlog.where?.point;
   const audienceKey = AUDIENCE_KEYS[vlog.audience];
 
   return (

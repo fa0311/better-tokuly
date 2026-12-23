@@ -35,6 +35,7 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Feed,
     activity::{AUDIENCE_FRIENDS, AUDIENCE_PRIVATE, AUDIENCE_PUBLIC},
+    maintenance::GoneEntry,
 };
 
 /// What an event says about the content entries point at.
@@ -224,14 +225,18 @@ impl Feed {
             Change::Gone => None,
             Change::Audience(audience) => Some(audience),
             Change::Withdrawn(kind) => {
-                let owners: Vec<Uuid> = sqlx::query_scalar(
-                    "DELETE FROM activities WHERE subject_type = $1 AND subject_id = $2 AND kind = $3 RETURNING user_id",
+                let mut tx = self.core.db.begin().await?;
+                let gone: Vec<GoneEntry> = sqlx::query_as(
+                    "DELETE FROM activities WHERE subject_type = $1 AND subject_id = $2 AND kind = $3
+                     RETURNING user_id, where_id",
                 )
                 .bind(change.subject_type)
                 .bind(change.subject_id)
                 .bind(kind)
-                .fetch_all(&self.core.db)
+                .fetch_all(&mut *tx)
                 .await?;
+                let owners = self.entries_gone(&mut tx, gone).await?;
+                tx.commit().await?;
                 self.invalidate_recaps_of(owners).await;
                 return Ok(());
             }
@@ -261,13 +266,14 @@ impl Feed {
         }
         let owners: Vec<Uuid> = match audience {
             None => {
-                sqlx::query_scalar(
-                    "DELETE FROM activities WHERE subject_type = $1 AND subject_id = $2 RETURNING user_id",
+                let gone: Vec<GoneEntry> = sqlx::query_as(
+                    "DELETE FROM activities WHERE subject_type = $1 AND subject_id = $2 RETURNING user_id, where_id",
                 )
                 .bind(change.subject_type)
                 .bind(change.subject_id)
                 .fetch_all(&mut *tx)
-                .await?
+                .await?;
+                self.entries_gone(&mut tx, gone).await?
             }
             Some(audience) => {
                 sqlx::query(
@@ -289,7 +295,7 @@ impl Feed {
         Ok(())
     }
 
-    async fn invalidate_recaps_of(&self, mut owners: Vec<Uuid>) {
+    pub(crate) async fn invalidate_recaps_of(&self, mut owners: Vec<Uuid>) {
         owners.sort_unstable();
         owners.dedup();
         for owner in owners {

@@ -74,7 +74,7 @@ impl NoteDraftService for Notes {
     ) -> ServiceResult<PublishDraftResponse> {
         handle(async {
             let (viewer, user_id) = self.signed_in(&ctx).await?;
-            let note = self.publish_draft(user_id, parse_id(request.draft_id)?).await?;
+            let note = self.publish_draft(user_id, parse_id(request.draft_id)?, request.on_map).await?;
             ok(PublishDraftResponse { note: self.hydrate_one(&viewer, &note).await?.into(), ..Default::default() })
         })
         .await

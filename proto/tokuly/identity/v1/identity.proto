@@ -889,6 +889,12 @@ message PrivacySettings {
   // anyone else the link looks like one that ended. Whoever a member adds is
   // not asked about.
   Audience group_joins_from = 21;
+  // Things I post (notes, stories, shorts, videos, streams, moments...) and
+  // the recaps of my trips carry where I was, for friends who see my precise,
+  // live position. On by default for adults; off for accounts under 18 or
+  // without a birthdate, who may turn it on. A birthdate corrected to a
+  // minor's turns it off and removes what was recorded.
+  bool share_posts_on_map = 22;
 }
 
 message AppearanceSettings {
@@ -1123,6 +1129,7 @@ message PrivacyChange {
     },
     (tokuly.common.v1.reason) = "SETTINGS_INVALID"
   ];
+  optional bool share_posts_on_map = 22;
 }
 
 // The appearance settings to change, each as in `AppearanceSettings`: a

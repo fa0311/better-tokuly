@@ -23,7 +23,7 @@ use crate::{
     Feed,
     activity::{
         AUDIENCE_FRIENDS, ActivityRow, Reader, activity_columns, author_active, kind_shown, push_kind_filter,
-        push_not_involving, to_activity,
+        push_not_involving, push_place_known, to_activity,
     },
     kinds,
 };
@@ -46,6 +46,8 @@ pub(crate) struct CardQuery<'a> {
     /// Whose entries: the reader's friends.
     pub authors: &'a [Uuid],
     pub kind_prefix: Option<&'a str>,
+    /// Trips' recaps the reader may see (`Geo::recaps_seen`).
+    pub recaps: &'a [Uuid],
     /// Keyset of the last head of the previous page.
     pub after: Option<(Time, Uuid)>,
     pub limit: i64,
@@ -108,6 +110,7 @@ impl Feed {
         query.push("::uuid[]) AS author(id) CROSS JOIN LATERAL (SELECT a.* FROM activities a WHERE a.user_id = author.id AND a.audience >= ").push_bind(AUDIENCE_FRIENDS);
         query.push(concat!(" AND ", author_active!("a"), " AND ", kind_shown!("a")));
         push_not_involving(&mut query, "a", reader);
+        push_place_known(&mut query, "a", q.recaps);
         push_kind_filter(&mut query, "a", q.kind_prefix);
         if let Some((at, id)) = q.after {
             query.push(" AND (a.occurred_at, a.id) < (").push_bind(at).push(", ").push_bind(id).push(")");
@@ -120,6 +123,7 @@ impl Feed {
             );
             query.push_bind(self.cfg.burst_minutes as i32).push(")");
             push_not_involving(&mut query, "n", reader);
+            push_place_known(&mut query, "n", q.recaps);
             query.push(")");
         }
         if q.home {
@@ -167,7 +171,12 @@ impl Feed {
     }
 
     /// Loads the older entries of each head's burst.
-    pub(crate) async fn bursts(&self, heads: Vec<ActivityRow>, reader: &Reader) -> AppResult<Vec<Burst>> {
+    pub(crate) async fn bursts(
+        &self,
+        heads: Vec<ActivityRow>,
+        reader: &Reader,
+        recaps: &[Uuid],
+    ) -> AppResult<Vec<Burst>> {
         if heads.is_empty() || self.cfg.burst_minutes == 0 {
             return Ok(heads.into_iter().map(|head| Burst { head, older: Vec::new() }).collect());
         }
@@ -182,6 +191,7 @@ impl Feed {
         ));
         query.push_bind(BURST_MAX_SPAN_HOURS).push(")");
         push_not_involving(&mut query, "m", reader);
+        push_place_known(&mut query, "m", recaps);
         query.push(" ORDER BY m.occurred_at DESC, m.id DESC LIMIT ").push_bind(BURST_MAX_MEMBERS);
         query.push(") a WHERE h.id = ANY(").push_bind(heads.iter().map(|head| head.id).collect::<Vec<_>>());
         query.push(") ORDER BY h.id, a.occurred_at DESC, a.id DESC");
@@ -207,7 +217,7 @@ impl Feed {
             .iter()
             .flat_map(|burst| std::iter::once(&burst.head).chain(burst.older.iter().take(CARD_MORE)))
             .collect();
-        let context = self.context_of(&shown).await?;
+        let context = self.context_of(reader, &shown).await?;
         Ok(bursts
             .iter()
             .map(|burst| ActivityCard {
@@ -272,8 +282,8 @@ mod tests {
             summary_en: String::new(),
             path: String::new(),
             image_url: None,
-            lat: None,
-            lng: None,
+            where_id: None,
+            needs_where: false,
             data: serde_json::Value::Null,
             occurred_at: at,
         }

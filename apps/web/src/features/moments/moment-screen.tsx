@@ -76,11 +76,11 @@ export function MomentScreen({ momentId }: { momentId: string }) {
               <EmojiText text={moment.caption} />
             </p>
           )}
-          {moment.location && (
+          {moment.where?.point && (
             <Suspense fallback={<Skeleton className="aspect-video" />}>
               <StaticMapPreview
-                lat={moment.location.lat}
-                lng={moment.location.lng}
+                lat={moment.where.point.lat}
+                lng={moment.where.point.lng}
                 label={t("card.place")}
                 className="aspect-video w-full rounded-2xl"
               />

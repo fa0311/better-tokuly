@@ -40,8 +40,8 @@ export async function postMoment(
   {
     color = [240, 120, 40],
     caption = "",
-    location,
-  }: { color?: Rgb; caption?: string; location?: { lat: number; lng: number } } = {},
+    onMap = false,
+  }: { color?: Rgb; caption?: string; onMap?: boolean } = {},
 ): Promise<string> {
   const [back, front] = await Promise.all([
     uploadPicture(request, as, discPicture("back.png", color, 256), "ASSET_PURPOSE_MOMENT"),
@@ -55,7 +55,7 @@ export async function postMoment(
   const { moment } = await rpc<{ moment: { id: string } }>(
     request,
     `${MOMENTS}/PostMoment`,
-    { backAssetId: back, frontAssetId: front, caption, location },
+    { backAssetId: back, frontAssetId: front, caption, onMap },
     as,
   );
   return moment.id;

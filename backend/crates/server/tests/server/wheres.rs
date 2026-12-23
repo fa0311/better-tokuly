@@ -1,0 +1,509 @@
+//! Every kind of thing that says where it happened, posted through its own
+//! domain's API: the friend who sees the author's precise, live position
+//! finds it on the map, the one who does not finds nothing, and no domain
+//! keeps or tells the position itself (`tokuly_core::wheres`).
+use std::{collections::HashSet, sync::Arc};
+
+use chrono::{Duration, Utc};
+use serde_json::{Value, json};
+use tokuly_ask::{Ask, AskConfig};
+use tokuly_community::{Community, CommunityConfig};
+use tokuly_core::{AppResult, Core};
+use tokuly_feed::{Feed, FeedConfig};
+use tokuly_geo::{Geo, GeoConfig};
+use tokuly_live::{Live, LiveConfig};
+use tokuly_media::{
+    Media, MediaConfig,
+    testing::{ready_image, ready_video},
+};
+use tokuly_notes::{Notes, NotesConfig};
+use tokuly_plans::{Plans, PlansConfig};
+use tokuly_proto::{common::SubjectType, media::AssetPurpose};
+use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach, Shorts, ShortsConfig};
+use tokuly_social::{Social, SocialConfig};
+use tokuly_testkit::{TestApp, TestUser};
+use tokuly_video::{Video, VideoConfig, access::Viewer};
+use tokuly_wallet::{Wallet, WalletConfig};
+use uuid::Uuid;
+
+const MIGRATIONS: &[&str] = &[
+    "0001", "0100", "0200", "0300", "0400", "0500", "0700", "0800", "0900", "1000", "1300", "1400", "1700", "1800",
+    "2000", "2300",
+];
+/// Where the author is: in the middle of nowhere.
+const SPOT: (f64, f64) = (-41.234567, -120.345678);
+const VENUE: (f64, f64) = (-40.5, -121.5);
+
+/// The live domain answers for clips, as in the server (`bridges.rs`).
+struct Clips(Core);
+
+#[async_trait::async_trait]
+impl ClipDirectory for Clips {
+    async fn clip_of(&self, _user_id: Uuid, _clip_id: &str) -> AppResult<Option<ClipMedia>> {
+        Ok(None)
+    }
+
+    async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+        let viewer = Viewer { user_id: viewer, ..Default::default() };
+        tokuly_live::clips::withheld_media(&self.0, &viewer, played).await
+    }
+
+    async fn closed_to(&self, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        tokuly_live::clips::closed_to(&self.0, viewer, clip_ids).await
+    }
+
+    async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
+        unreachable!("nobody is notified here")
+    }
+}
+
+struct World {
+    app: TestApp,
+    feed: Feed,
+    live: Live,
+    ask: Ask,
+    plans: Plans,
+    author: TestUser,
+    /// Sees the author's precise position.
+    near: TestUser,
+    /// The author is frozen for them.
+    far: TestUser,
+}
+
+impl World {
+    async fn start() -> Self {
+        let mut domains = None;
+        let app = TestApp::start(MIGRATIONS, |core, identity, mut router| {
+            let (c, i) = (|| core.clone(), || identity.clone());
+            let media = Media::new(c(), MediaConfig::default()).expect("media");
+            let social = Social::new(c(), i(), SocialConfig::default()).expect("social");
+            let geo = Geo::new(c(), i(), GeoConfig::default(), &social).expect("geo");
+            let wallet = Wallet::new(c(), i(), WalletConfig::default()).expect("wallet");
+            let feed = Feed::new(c(), i(), geo.clone(), FeedConfig::default()).expect("feed");
+            let notes = Notes::new(c(), i(), NotesConfig::default()).expect("notes");
+            let video = Video::new(c(), i(), VideoConfig::default()).expect("video");
+            let shorts = Shorts::new(c(), i(), ShortsConfig::default(), media.ffmpeg()).expect("shorts");
+            shorts.set_clip_directory(Arc::new(Clips(c())));
+            let live = Live::new(c(), i(), LiveConfig::default(), wallet, media.ffmpeg()).expect("live");
+            let ask = Ask::new(c(), i(), AskConfig::default()).expect("ask");
+            let plans = Plans::new(c(), i(), PlansConfig::default()).expect("plans");
+            let community = Community::new(c(), i(), CommunityConfig::default()).expect("community");
+            router = geo.register(social.register(identity.register(router)));
+            router = notes.register(feed.register(router));
+            router = shorts.register(video.register(router));
+            router = ask.register(live.register(router));
+            router = community.register(plans.register(router));
+            domains = Some((feed, live, ask, plans));
+            router
+        })
+        .await;
+        let (feed, live, ask, plans) = domains.expect("register ran");
+        let (author, near, far) = (app.user("author").await, app.user("near").await, app.user("far").await);
+        let world = Self { app, feed, live, ask, plans, author, near, far };
+        for friend in [&world.near, &world.far] {
+            for (from, to) in [(&world.author, friend), (friend, &world.author)] {
+                world.call(from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
+            }
+        }
+        let rules = world.call(&world.author, "notes.v1.NoteService/GetNoteRules", json!({})).await;
+        world
+            .call(&world.author, "notes.v1.NoteService/AgreeToNoteRules", json!({ "version": rules["version"] }))
+            .await;
+        let sample = json!({
+            "position": { "lat": SPOT.0, "lng": SPOT.1 },
+            "accuracyMeters": 8.0,
+            "recordedAt": Utc::now().to_rfc3339(),
+        });
+        world.call(&world.author, "geo.v1.LocationService/ReportLocations", json!({ "samples": [sample] })).await;
+        let freeze = json!({ "userIds": [world.far.id], "mode": "GHOST_MODE_FROZEN" });
+        world.call(&world.author, "geo.v1.LocationService/SetGhostMode", freeze).await;
+        world
+    }
+
+    async fn call(&self, user: &TestUser, path: &str, request: Value) -> Value {
+        self.app
+            .call(&format!("tokuly.{path}"), Some(user), &request)
+            .await
+            .unwrap_or_else(|error| panic!("{path}: {error}"))
+    }
+
+    async fn post(&self, path: &str, request: Value) -> Value {
+        self.call(&self.author, path, request).await
+    }
+
+    /// Hands the activity log what `user` did, and gives the subjects on
+    /// `viewer`'s map with where they are.
+    async fn map_of(&self, viewer: &TestUser) -> Vec<(String, Value)> {
+        for event in self.app.events_by("activity.recorded", self.author.id).await {
+            self.feed.handle_event(event).await.expect("the activity log takes an entry");
+        }
+        let listed = self.call(viewer, "feed.v1.HappeningService/ListHappenings", json!({})).await;
+        let happenings = listed["happenings"].as_array().cloned().unwrap_or_default();
+        happenings
+            .into_iter()
+            .map(|item| {
+                let activity = &item["activity"];
+                (activity["subject"]["id"].as_str().unwrap_or_default().to_owned(), activity["where"].clone())
+            })
+            .collect()
+    }
+
+    /// `subject` was just posted from where the author is.
+    async fn check_position(&self, what: &str, subject: &str) {
+        let near = self.map_of(&self.near).await;
+        let (_, place) = near.iter().find(|(id, _)| id == subject).unwrap_or_else(|| panic!("{what}: not on the map"));
+        assert_eq!(place["source"], "WHERE_SOURCE_OWN_POSITION", "{what}");
+        assert_eq!((place["point"]["lat"].as_f64(), place["point"]["lng"].as_f64()), (Some(SPOT.0), Some(SPOT.1)));
+        assert!(self.map_of(&self.far).await.is_empty(), "{what}: shown to a friend who does not see the author");
+    }
+
+    /// `subject` was posted without a position.
+    async fn check_nowhere(&self, what: &str, subject: &str) {
+        assert!(self.map_of(&self.author).await.iter().all(|(id, _)| id != subject), "{what}: recorded unasked");
+    }
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().unwrap_or_else(|| panic!("an ID in {value}")).to_owned()
+}
+
+/// Uploads of the author.
+async fn image(world: &World, purpose: AssetPurpose) -> Uuid {
+    ready_image(&world.app.core, world.author.id, purpose).await.expect("image").id
+}
+
+async fn video(world: &World, purpose: AssetPurpose) -> Uuid {
+    ready_video(&world.app.core, world.author.id, purpose).await.expect("video").id
+}
+
+#[tokio::test]
+async fn every_kind_is_on_the_map_of_those_who_see_its_author() {
+    let world = World::start().await;
+    let world = &world;
+    world.post("ask.v1.QuestionBoxService/UpdateSettings", json!({ "boxOpen": true })).await;
+    for on_map in [false, true] {
+        let mut posted: Vec<(&str, String)> = Vec::new();
+
+        let note = world.post("notes.v1.NoteService/CreateNote", json!({ "text": "いい天気", "onMap": on_map })).await;
+        posted.push(("note", text(&note["note"]["id"])));
+
+        let draft = json!({ "content": { "text": "下書き" } });
+        let draft = world.post("notes.v1.NoteDraftService/SaveDraft", draft).await;
+        let publish = json!({ "draftId": draft["draft"]["id"], "onMap": on_map });
+        let note = world.post("notes.v1.NoteDraftService/PublishDraft", publish).await;
+        posted.push(("draft", text(&note["note"]["id"])));
+
+        let items = json!([{ "assetId": image(world, AssetPurpose::ASSET_PURPOSE_STORY).await }]);
+        let story = json!({ "items": items, "audience": "STORY_AUDIENCE_FRIENDS", "onMap": on_map });
+        let story = world.post("notes.v1.StoryService/CreateStory", story).await;
+        posted.push(("story", text(&story["story"]["id"])));
+
+        let channel = format!("ch_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
+        let channel =
+            world.post("video.v1.ChannelService/CreateChannel", json!({ "handle": channel, "name": "散歩" })).await;
+        let channel_id = &channel["channel"]["summary"]["id"];
+
+        let short = json!({
+            "channelId": channel_id,
+            "assetId": video(world, AssetPurpose::ASSET_PURPOSE_SHORT).await,
+            "visibility": "VISIBILITY_FRIENDS",
+            "onMap": on_map,
+        });
+        let short = world.post("shorts.v1.ShortService/CreateShort", short).await;
+        posted.push(("short", text(&short["short"]["id"])));
+
+        let created = json!({
+            "channelId": channel_id,
+            "assetId": video(world, AssetPurpose::ASSET_PURPOSE_VIDEO).await,
+            "title": "散歩道",
+            "visibility": "VISIBILITY_FRIENDS",
+        });
+        let created = world.post("video.v1.VideoService/CreateVideo", created).await;
+        let video_id = text(&created["video"]["summary"]["id"]);
+        // Asked for with a time ahead and then at once: the last request decides.
+        let later = (Utc::now() + chrono::Duration::days(1)).to_rfc3339();
+        let schedule = json!({ "videoId": video_id, "publishAt": later, "onMap": true });
+        world.post("video.v1.VideoService/PublishVideo", schedule).await;
+        world.check_nowhere("a scheduled video", &video_id).await;
+        let publish = json!({ "videoId": video_id, "onMap": on_map });
+        world.post("video.v1.VideoService/PublishVideo", publish).await;
+        posted.push(("video", video_id));
+
+        let stream =
+            json!({ "channelId": channel_id, "title": "配信", "visibility": "VISIBILITY_FRIENDS", "onMap": on_map });
+        let stream = world.post("live.v1.LiveStreamService/CreateStream", stream).await;
+        let stream_id = text(&stream["stream"]["summary"]["id"]);
+        world.check_nowhere("a stream that is not on air", &stream_id).await;
+        world.live.go_live(stream_id.parse().unwrap()).await.unwrap().expect("on air");
+        posted.push(("stream", stream_id));
+
+        let question = json!({ "user": world.author.id, "text": "好きな食べ物は？", "signed": true });
+        let question = world.call(&world.near, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+        let question_id = text(&question["question"]["id"]);
+        for event in world.app.events("ask.question.stored").await {
+            if event.data["id"] != question_id.as_str() {
+                continue;
+            }
+            world.ask.handle_event(event).await.expect("the question arrives");
+        }
+        let answer = json!({ "questionId": question_id, "text": "カレー", "audience": "ANSWER_AUDIENCE_FRIENDS", "onMap": on_map });
+        world.post("ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+        posted.push(("answer", question_id));
+
+        for (what, subject) in &posted {
+            if on_map {
+                world.check_position(what, subject).await;
+            } else {
+                world.check_nowhere(what, subject).await;
+            }
+        }
+    }
+
+    // Neither an event nor a table of another domain has the position.
+    for event in world.app.events_by("", world.author.id).await {
+        let data = event.data.to_string();
+        assert!(!data.contains("41.234") && !data.contains("120.345"), "{}: {data}", event.topic);
+    }
+}
+
+/// What is deleted, or no longer for a friend, is off their map at the next
+/// look: no event about it is delivered in this test.
+#[tokio::test]
+async fn what_is_withdrawn_is_off_the_map_at_once() {
+    let world = World::start().await;
+    let world = &world;
+    world.post("ask.v1.QuestionBoxService/UpdateSettings", json!({ "boxOpen": true })).await;
+    let handle = format!("ch_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
+    let channel =
+        world.post("video.v1.ChannelService/CreateChannel", json!({ "handle": handle, "name": "散歩" })).await;
+    let channel_id = &channel["channel"]["summary"]["id"];
+    for narrow in [false, true] {
+        let mut withdraw: Vec<(&str, String, &str, Value)> = Vec::new();
+
+        let note = json!({ "text": "いい天気", "visibility": "VISIBILITY_FRIENDS", "onMap": true });
+        let note = text(&world.post("notes.v1.NoteService/CreateNote", note).await["note"]["id"]);
+        let (path, request) = if narrow {
+            let private = json!({ "noteId": note, "visibility": "VISIBILITY_PRIVATE" });
+            ("notes.v1.NoteService/SetNoteVisibility", private)
+        } else {
+            ("notes.v1.NoteService/DeleteNote", json!({ "noteId": note }))
+        };
+        withdraw.push(("note", note, path, request));
+
+        if !narrow {
+            let items = json!([{ "assetId": image(world, AssetPurpose::ASSET_PURPOSE_STORY).await }]);
+            let story = json!({ "items": items, "audience": "STORY_AUDIENCE_FRIENDS", "onMap": true });
+            let story = text(&world.post("notes.v1.StoryService/CreateStory", story).await["story"]["id"]);
+            let request = json!({ "storyId": story });
+            withdraw.push(("story", story, "notes.v1.StoryService/DeleteStory", request));
+        }
+
+        let short = json!({
+            "channelId": channel_id,
+            "assetId": video(world, AssetPurpose::ASSET_PURPOSE_SHORT).await,
+            "visibility": "VISIBILITY_FRIENDS",
+            "onMap": true,
+        });
+        let short = text(&world.post("shorts.v1.ShortService/CreateShort", short).await["short"]["id"]);
+        let (path, request) = if narrow {
+            ("shorts.v1.ShortService/UpdateShort", json!({ "shortId": short, "visibility": "VISIBILITY_PRIVATE" }))
+        } else {
+            ("shorts.v1.ShortService/DeleteShort", json!({ "shortId": short }))
+        };
+        withdraw.push(("short", short, path, request));
+
+        let created = json!({
+            "channelId": channel_id,
+            "assetId": video(world, AssetPurpose::ASSET_PURPOSE_VIDEO).await,
+            "title": "散歩道",
+            "visibility": "VISIBILITY_FRIENDS",
+        });
+        let created = world.post("video.v1.VideoService/CreateVideo", created).await;
+        let video_id = text(&created["video"]["summary"]["id"]);
+        world.post("video.v1.VideoService/PublishVideo", json!({ "videoId": video_id, "onMap": true })).await;
+        let (path, request) = if narrow {
+            ("video.v1.VideoService/UpdateVideo", json!({ "videoId": video_id, "visibility": "VISIBILITY_PRIVATE" }))
+        } else {
+            ("video.v1.VideoService/DeleteVideo", json!({ "videoId": video_id }))
+        };
+        withdraw.push(("video", video_id, path, request));
+
+        let stream =
+            json!({ "channelId": channel_id, "title": "配信", "visibility": "VISIBILITY_FRIENDS", "onMap": true });
+        let stream = world.post("live.v1.LiveStreamService/CreateStream", stream).await;
+        let stream_id = text(&stream["stream"]["summary"]["id"]);
+        world.live.go_live(stream_id.parse().unwrap()).await.unwrap().expect("on air");
+        let private = json!({ "streamId": stream_id, "visibility": "VISIBILITY_PRIVATE" });
+        withdraw.push(("stream", stream_id, "live.v1.LiveStreamService/UpdateStream", private));
+
+        let question = json!({ "user": world.author.id, "text": "好きな場所は？", "signed": true });
+        let question = world.call(&world.far, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+        let question_id = text(&question["question"]["id"]);
+        for event in world.app.events("ask.question.stored").await {
+            if event.data["id"] == question_id.as_str() {
+                world.ask.handle_event(event).await.expect("the question arrives");
+            }
+        }
+        let answer =
+            json!({ "questionId": question_id, "text": "公園", "audience": "ANSWER_AUDIENCE_FRIENDS", "onMap": true });
+        world.post("ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+        let (path, request) = if narrow {
+            let private = json!({ "questionId": question_id, "audience": "ANSWER_AUDIENCE_PRIVATE" });
+            ("ask.v1.QuestionBoxService/UpdateAnswer", private)
+        } else {
+            ("ask.v1.QuestionBoxService/DeleteAnswer", json!({ "questionId": question_id }))
+        };
+        withdraw.push(("answer", question_id, path, request));
+
+        for (what, subject, path, request) in withdraw {
+            world.check_position(what, &subject).await;
+            world.post(path, request).await;
+            let map = world.map_of(&world.near).await;
+            assert!(map.iter().all(|(id, _)| *id != subject), "{what}: still on the map after {path}");
+            let log = json!({ "userId": world.author.id, "page": { "limit": 100 } });
+            let log = world.call(&world.near, "feed.v1.ActivityService/ListUserActivity", log).await;
+            let entries = log["activities"].as_array().cloned().unwrap_or_default();
+            assert!(
+                entries
+                    .iter()
+                    .filter(|entry| entry["subject"]["id"] == subject.as_str())
+                    .all(|entry| entry["where"].is_null()),
+                "{what}: its entry still says where"
+            );
+        }
+    }
+}
+
+/// A short made from somebody else's clip is on the map of those its source
+/// reaches at that moment.
+#[tokio::test]
+async fn a_short_is_on_the_map_only_of_those_its_source_reaches() {
+    let world = World::start().await;
+    let world = &world;
+    let db = &world.app.core.db;
+    let channel_of = async |user: &TestUser| {
+        let handle = format!("ch_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
+        let channel = world
+            .call(user, "video.v1.ChannelService/CreateChannel", json!({ "handle": handle, "name": "散歩" }))
+            .await;
+        text(&channel["channel"]["summary"]["id"])
+    };
+    // Far's video is what the clip was cut from.
+    let film = ready_video(&world.app.core, world.far.id, AssetPurpose::ASSET_PURPOSE_VIDEO).await.expect("video").id;
+    let source = json!({
+        "channelId": channel_of(&world.far).await,
+        "assetId": film,
+        "title": "もとの動画",
+        "visibility": "VISIBILITY_PUBLIC",
+    });
+    let source = world.call(&world.far, "video.v1.VideoService/CreateVideo", source).await;
+    let source_id: Uuid = text(&source["video"]["summary"]["id"]).parse().unwrap();
+    world.call(&world.far, "video.v1.VideoService/PublishVideo", json!({ "videoId": source_id })).await;
+
+    let short = json!({
+        "channelId": channel_of(&world.author).await,
+        "assetId": video(world, AssetPurpose::ASSET_PURPOSE_SHORT).await,
+        "visibility": "VISIBILITY_FRIENDS",
+        "onMap": true,
+    });
+    let short = text(&world.post("shorts.v1.ShortService/CreateShort", short).await["short"]["id"]);
+    let clip = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO live_clips (id, short_id, creator_id, channel_id, owner_id, video_id, title, start_seconds,
+                                 duration_seconds, status, asset_id)
+         SELECT $1, left($1::text, 8), s.owner_id, v.channel_id, v.owner_id, v.id, '神回', 0, 5, 2, s.asset_id
+         FROM shorts s, videos v WHERE s.id = $2::uuid AND v.id = $3",
+    )
+    .bind(clip)
+    .bind(&short)
+    .bind(source_id)
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE shorts SET source_type = $2, source_id = $3, owns_asset = false WHERE id = $1::uuid")
+        .bind(&short)
+        .bind(SubjectType::SUBJECT_TYPE_CLIP as i32)
+        .bind(clip)
+        .execute(db)
+        .await
+        .unwrap();
+    let on_nears_map = async || world.map_of(&world.near).await.iter().any(|(id, _)| *id == short);
+    let near_is = async |years: i32| {
+        sqlx::query("UPDATE users SET birthdate = (current_date - make_interval(years => $2))::date WHERE id = $1")
+            .bind(world.near.id)
+            .bind(years)
+            .execute(db)
+            .await
+            .unwrap();
+    };
+    near_is(15).await;
+    assert!(on_nears_map().await, "the source is open");
+    sqlx::query("UPDATE videos SET age_restricted = true WHERE id = $1").bind(source_id).execute(db).await.unwrap();
+    assert!(!on_nears_map().await, "the source became age-restricted and Near is 15");
+    near_is(30).await;
+    assert!(on_nears_map().await, "an adult");
+    let closed = json!({ "videoId": source_id, "visibility": "VISIBILITY_PRIVATE" });
+    world.call(&world.far, "video.v1.VideoService/UpdateVideo", closed).await;
+    assert!(!on_nears_map().await, "the source closed");
+    assert!(world.map_of(&world.author).await.iter().any(|(id, _)| *id == short), "one's own stays");
+}
+
+#[tokio::test]
+async fn a_venue_somebody_named_is_no_position_of_theirs() {
+    let world = World::start().await;
+    let world = &world;
+    let venue = json!({ "name": "公園", "location": { "lat": VENUE.0, "lng": VENUE.1 } });
+    let named = |place: &Value| {
+        assert_eq!(place["source"], "WHERE_SOURCE_NAMED_PLACE");
+        assert_eq!(place["placeName"], "公園");
+        assert_eq!(place["point"]["lat"].as_f64(), Some(VENUE.0));
+    };
+    // A note's place tag wins over where its author is, and reaches the
+    // friends the note reaches.
+    let note = json!({ "text": "ここ", "place": venue, "visibility": "VISIBILITY_FRIENDS", "onMap": true });
+    world.post("notes.v1.NoteService/CreateNote", note).await;
+    for viewer in [&world.near, &world.far] {
+        let map = world.map_of(viewer).await;
+        assert_eq!(map.len(), 1);
+        named(&map[0].1);
+    }
+
+    // Plans and events are in one's own log only.
+    let starts = Utc::now() + Duration::minutes(30);
+    let plan = json!({
+        "title": "ピクニック",
+        "time": { "startAt": starts.to_rfc3339(), "timeZone": "Asia/Tokyo" },
+        "place": venue,
+        "inviteeIds": [world.near.id],
+    });
+    let plan = world.post("plans.v1.PlanService/CreatePlan", plan).await;
+    let plan_id = text(&plan["plan"]["id"]);
+    named(&world.map_of(&world.author).await.iter().find(|(id, _)| *id == plan_id).expect("the plan").1);
+    sqlx::query("UPDATE plans SET attended_due_at = now() - interval '1 second' WHERE id = $1::uuid")
+        .bind(&plan_id)
+        .execute(&world.app.core.db)
+        .await
+        .unwrap();
+    assert!(world.plans.run_due_work().await.unwrap().plans_attended >= 1);
+    let both = world.map_of(&world.author).await;
+    assert_eq!(both.iter().filter(|(id, _)| *id == plan_id).count(), 2, "planned, and been to");
+
+    let handle = format!("c_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
+    let community = json!({ "name": "散歩部", "handle": handle, "category": "COMMUNITY_CATEGORY_CLUB", "visibility": "COMMUNITY_VISIBILITY_PUBLIC" });
+    let community = world.post("community.v1.CommunityService/CreateCommunity", community).await;
+    let event = json!({
+        "communityId": community["community"]["id"],
+        "title": "朝の散歩",
+        "startsAt": starts.to_rfc3339(),
+        "place": venue,
+    });
+    let event = world.post("community.v1.CommunityEventService/CreateEvent", event).await;
+    let event_id = text(&event["event"]["id"]);
+    let going = json!({ "eventId": event_id, "answer": "RSVP_ANSWER_GOING" });
+    world.post("community.v1.CommunityEventService/Rsvp", going).await;
+    let code = world.post("community.v1.CommunityEventService/GetCheckInCode", json!({ "eventId": event_id })).await;
+    let check_in = json!({ "eventId": event_id, "code": code["code"] });
+    world.post("community.v1.CommunityEventService/CheckIn", check_in).await;
+    named(&world.map_of(&world.author).await.iter().find(|(id, _)| *id == event_id).expect("the event").1);
+    assert_eq!(world.map_of(&world.near).await.len(), 1, "nobody else's map has them");
+}

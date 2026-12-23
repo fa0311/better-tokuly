@@ -278,15 +278,19 @@ impl Geo {
                         // they are: friends' feeds get it only if every friend
                         // sees the precise pin right now (an activity entry
                         // cannot be withheld from some friends only).
-                        let everyone_sees = visibility::Audience::of(owner, Utc::now()).is_all_friends();
+                        let sees = visibility::Audience::of(owner, Utc::now());
+                        let everyone_sees = sees.is_all_friends();
                         let audience = if owner.privacy.footprints_audience == NOBODY || !everyone_sees {
                             ActivityAudience::Private
                         } else {
                             ActivityAudience::Friends
                         };
+                        let where_id = self
+                            .record_position(&mut tx, user_id, region.center, None, sees, owner.trip.as_ref())
+                            .await?;
                         let entry = ActivityEntry::new(user_id, "geo.new_region", audience, title.clone())
                             .path("/footprints")
-                            .at(region.center.0, region.center.1)
+                            .happened_at(Some(where_id))
                             // `region_code` and `region_name` are what the feed's recaps read.
                             .data(serde_json::json!({
                                 "region_id": region.id,

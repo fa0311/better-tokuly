@@ -1,7 +1,7 @@
 //! Reactions to other domains' events (see `docs/domains/geo.md`). Every
 //! handler is idempotent: events are delivered at least once.
 use chrono::{DateTime, Utc};
-use tokuly_core::{events::Event, geoindex, prelude::*};
+use tokuly_core::{events::Event, geoindex, outbound::SubjectDeleted, prelude::*, wheres::Whereabouts as _};
 use tokuly_identity::maintenance::{BirthdateGiven, UserCreated, UserRef};
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, geo::geo_event::Event as Push, media::AssetPurpose};
@@ -28,6 +28,7 @@ pub(crate) const USER_BLOCKED: &str = tokuly_social::events::USER_BLOCKED;
 pub(crate) const BUMP_CREATED: &str = tokuly_social::events::BUMP_CREATED;
 pub(crate) const CONTENT_REMOVED: &str = "admin.content.removed";
 pub(crate) const ASSET_DELETED: &str = "media.asset.deleted";
+pub(crate) const SUBJECT_DELETED: &str = tokuly_core::outbound::SUBJECT_DELETED_TOPIC;
 pub(crate) const REINDEX_REQUESTED: &str = "search.reindex.requested";
 /// The kind of our search documents (`SearchDoc::kind`).
 const SEARCH_KIND: &str = "place";
@@ -48,6 +49,7 @@ pub(crate) const TOPICS: &[&str] = &[
     BUMP_CREATED,
     CONTENT_REMOVED,
     ASSET_DELETED,
+    SUBJECT_DELETED,
     REINDEX_REQUESTED,
 ];
 
@@ -122,6 +124,13 @@ impl Geo {
                 }
             }
             ASSET_DELETED => self.asset_deleted(event.data()?).await,
+            // Where it happened goes with the thing. (An entry about someone
+            // else's place has a row of its own, without a subject.)
+            SUBJECT_DELETED => {
+                let deleted: SubjectDeleted = event.data()?;
+                let mut conn = self.core.db.acquire().await?;
+                self.forget(&mut conn, (deleted.subject_type, deleted.subject_id)).await
+            }
             REINDEX_REQUESTED => {
                 if event.data::<ReindexRequested>()?.kind == SEARCH_KIND {
                     let published = self.reindex_places().await?;
@@ -373,12 +382,19 @@ impl Geo {
         for day in memo_days {
             assets::detach_holder(&mut *tx, &format!("geo:day-memo:{user_id}:{day}")).await?;
         }
+        // Someone's trip towards them goes with them, so its recap does.
+        let towards: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM geo_trips WHERE dest_user_id = $1")
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
+        self.forget_recaps(&mut tx, &towards).await?;
         // Each statement removes the rows in which the user is either party.
         const DELETES: &[&str] = &[
             "DELETE FROM geo_ghost_rules WHERE owner_id = $1 OR viewer_id = $1",
             "DELETE FROM geo_saved_places WHERE user_id = $1",
             "DELETE FROM geo_nights WHERE user_id = $1",
             "DELETE FROM geo_visits WHERE user_id = $1",
+            "DELETE FROM geo_wheres WHERE owner_id = $1",
             "DELETE FROM geo_activity_hours WHERE user_id = $1",
             "DELETE FROM geo_day_memos WHERE user_id = $1",
             "DELETE FROM geo_cells WHERE user_id = $1",

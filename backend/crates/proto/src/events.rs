@@ -48,4 +48,5 @@ realtime_events! {
     "ask" => ask::AskEvent,
     "emoji" => emoji::EmojiEvent,
     "moments" => moments::MomentsEvent,
+    "feed" => feed::FeedEvent,
 }

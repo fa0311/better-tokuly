@@ -21,7 +21,7 @@ use tokuly_core::{
 use crate::{
     Moments,
     days::{Prompt, PromptJob},
-    events::{ASSET_DELETED, BIRTHDATE_GIVEN, CONTENT_REMOVED, USER_CREATED, USER_DELETED},
+    events::{ASSET_DELETED, CONTENT_REMOVED, USER_DELETED},
 };
 
 /// Removes what was kept for reports, every hour.
@@ -64,7 +64,7 @@ impl Moments {
             events::consume(
                 moments.core.bus.clone(),
                 "moments",
-                &[USER_CREATED, BIRTHDATE_GIVEN, USER_DELETED, CONTENT_REMOVED, ASSET_DELETED],
+                &[USER_DELETED, CONTENT_REMOVED, ASSET_DELETED],
                 ConsumeOptions::default(),
                 moments.core.shutdown.clone(),
                 move |event| {

@@ -467,6 +467,10 @@ export default {
       label: "What you are listening to",
       hint: "Shows the track playing on your connected music service",
     },
+    sharePostsOnMap: {
+      label: "Show on the map what you post",
+      hint: "Notes, stories, videos, streams, trip recaps and more carry where you were. Only friends who see your precise location on the map see it",
+    },
     recordHistory: {
       label: "Record footprints",
       hint: "Places you go stay on your map and your visits are kept",

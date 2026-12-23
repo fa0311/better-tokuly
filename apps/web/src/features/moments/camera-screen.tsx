@@ -11,7 +11,6 @@ import {
 import { ImagePlus, MapPin, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -26,9 +25,9 @@ import {
   useCameraAccess,
   useFilePicker,
 } from "#/features/media";
+import { useSettings } from "#/features/settings/data";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { currentPosition } from "#/lib/permissions";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
@@ -98,7 +97,10 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
   const [front, setFront] = useState<Shot | null>(null);
   const [retakes, setRetakes] = useState(0);
   const [caption, setCaption] = useState("");
-  const [withPlace, setWithPlace] = useState(settings?.shareLocation ?? false);
+  // The setting for everything posted; while it is off no place is recorded.
+  const placesOn = useSettings().data?.privacy?.sharePostsOnMap ?? false;
+  const [placeChoice, setPlaceChoice] = useState(true);
+  const withPlace = placesOn && placeChoice;
   const [audience, setAudience] = useState<Audience>(
     settings?.audience === moments.MomentAudience.CLOSE_FRIENDS ? "close" : "friends",
   );
@@ -211,17 +213,15 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
   const post = useMutation({
     mutationFn: async () => {
       if (!back || !front) throw new Error("two pictures");
-      const [location, backAsset, frontAsset] = await Promise.all([
-        withPlace ? here(t("camera.locationHint")).catch(() => null) : Promise.resolve(null),
+      const [backAsset, frontAsset] = await Promise.all([
         uploadAndProcess(named(back.blob, "back"), { purpose: media.AssetPurpose.MOMENT }),
         uploadAndProcess(named(front.blob, "front"), { purpose: media.AssetPurpose.MOMENT }),
       ]);
-      if (withPlace && !location) toast(t("camera.locationFailed"));
       return momentClient().postMoment({
         backAssetId: backAsset.id,
         frontAssetId: frontAsset.id,
         caption: cleaned ?? "",
-        location: location ?? undefined,
+        onMap: withPlace,
         retakes,
         audience:
           audience === "close"
@@ -232,6 +232,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
     onSuccess: ({ moment }) => {
       if (moment) rememberPostedMoment(queryClient, moment);
       toast.success(t("camera.posted"));
+      if (withPlace && !moment?.where) toast(t("camera.locationFailed"));
       void navigate({ to: "/moments" });
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -372,9 +373,10 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
                 {t("camera.location")}
               </span>
             }
-            hint={t("camera.locationHint")}
+            hint={placesOn ? t("camera.locationHint") : t("camera.locationOff")}
             checked={withPlace}
-            onChange={setWithPlace}
+            disabled={!placesOn}
+            onChange={setPlaceChoice}
           />
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-bold">{t("camera.audience")}</span>
@@ -412,14 +414,3 @@ const named = (blob: Blob, side: string) =>
   blob instanceof File
     ? blob
     : new File([blob], `moment-${side}-${Date.now()}.jpg`, { type: blob.type });
-
-/** Where the device is now, for a moment that carries its place (asked from the tap that posts). */
-async function here(reason: string): Promise<{ lat: number; lng: number } | null> {
-  if (!(await askPermission("location", { reason }))) return null;
-  const position = await currentPosition({
-    enableHighAccuracy: true,
-    timeout: 8000,
-    maximumAge: 30_000,
-  });
-  return { lat: position.coords.latitude, lng: position.coords.longitude };
-}

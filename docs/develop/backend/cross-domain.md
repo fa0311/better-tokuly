@@ -204,6 +204,7 @@ person under 16 gets instead.
 | React to another domain | `events::consume(bus, "durable-name", &["identity.user.deleted"], opts, cancel, handler)` in `spawn_workers` |
 | Notify a user (inbox and push) | `outbound::notify(&mut *tx, &NotificationRequest::new(user, "chat.message", title, body, path).actor(me))` |
 | Activity log, friends feed | `outbound::activity(&mut *tx, &ActivityEntry::new(…))` |
+| Say where something happened | `core.wheres.here(…)` before the transaction, `record(…)` inside, `.happened_at(…)` on the entry; never a position in your own tables ([geo](../../domains/geo.md#where-things-happened)) |
 | Make something searchable | `outbound::index(&mut *tx, SearchDoc { … })` / `outbound::unindex` |
 | Push to connected clients | `core.rt` ([below](#realtime-pushes)) |
 | Background work, now or at a time | `jobs::enqueue(&mut tx, Deliver, &payload, opts)`, done by the handler the domain declared with `core.jobs.serve(…)` ([jobs](jobs.md)) |
@@ -312,6 +313,7 @@ is an entity the transaction creates.
 | `engagement.reaction.changed`, `engagement.share.recorded` | `subject` | the statistics row of the subject |
 | `engagement.report.created` | `report` | new |
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
+| `geo.recap.deleted` | `user` | the traveller's recap and its trip |
 | `identity.export.ready` | `export` | the export |
 | `identity.profile.updated` | `user` | the account's `profile_extras` |
 | `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |

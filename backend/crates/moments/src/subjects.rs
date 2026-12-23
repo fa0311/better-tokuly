@@ -8,7 +8,7 @@
 //! and for everyone it was shown to unlocked — and a reaction also after it
 //! was replaced or taken back, for the moment's owner, the reactor and
 //! everyone the moment was shown to. Until the purge.
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -75,6 +75,14 @@ impl SubjectResolver for MomentSubjects {
         let Some(moment) = self.0.visible_moment(viewer, id).await? else { return Ok(None) };
         let locked = moment.user_id != viewer && !self.0.unlocked(viewer).await?;
         Ok(Some(moment_info(&moment, locked)))
+    }
+
+    /// Of someone else's locked moment nothing but the lock is to be seen.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        match viewer {
+            Some(viewer) => self.0.open_moments(viewer, ids).await,
+            None => Ok(HashSet::new()),
+        }
     }
 
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
@@ -159,6 +167,13 @@ impl SubjectResolver for VlogSubjects {
         Ok(self.0.visible_vlog(viewer, id).await?.as_ref().map(vlog_info))
     }
 
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        match viewer {
+            Some(viewer) => self.0.visible_vlogs(viewer, ids).await,
+            None => Ok(HashSet::new()),
+        }
+    }
+
     /// Also after it was deleted or its 24 hours are over, for its owner
     /// and everyone it was shown to; until the purge.
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
@@ -191,7 +206,7 @@ impl DataExporter for MomentsExporter {
             "moments": section(
                 "SELECT jsonb_build_object('id', m.id, 'date', d.date, 'region', d.region, 'posted_at', m.posted_at,
                         'late_seconds', m.late_seconds, 'retakes', m.retakes, 'caption', m.caption,
-                        'lat', m.lat, 'lng', m.lng, 'audience', m.audience, 'back', m.back, 'front', m.front,
+                        'audience', m.audience, 'back', m.back, 'front', m.front,
                         'deleted_at', m.deleted_at)
                  FROM moments m JOIN moment_days d ON d.id = m.day_id
                  WHERE m.user_id = $1 ORDER BY m.posted_at"
@@ -207,12 +222,12 @@ impl DataExporter for MomentsExporter {
             ).await?,
             "vlogs": section(
                 "SELECT jsonb_build_object('id', id, 'date', date, 'hour', hour, 'posted_at', posted_at,
-                        'caption', caption, 'lat', lat, 'lng', lng, 'audience', audience, 'circle_id', circle_id,
+                        'caption', caption, 'audience', audience, 'circle_id', circle_id,
                         'asset_id', asset_id, 'deleted_at', deleted_at)
                  FROM moment_vlogs WHERE user_id = $1 ORDER BY posted_at"
             ).await?,
             "settings": section(
-                "SELECT jsonb_build_object('share_location', share_location, 'audience', audience, 'prompts', prompts)
+                "SELECT jsonb_build_object('audience', audience, 'prompts', prompts)
                  FROM moment_settings WHERE user_id = $1"
             ).await?,
         }))

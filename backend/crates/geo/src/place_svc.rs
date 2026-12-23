@@ -921,9 +921,11 @@ impl PlaceService for Geo {
                 .with(named)
                 .path("/map")
                 .data(serde_json::json!({ "visit_id": row.id, "message": message, "place_name": place_name, "check_in": true }));
-            if open {
-                entry = entry.at(center.0, center.1);
-            }
+            // They said where they are themselves, whatever they do with posts.
+            let where_id = self
+                .record_position(&mut tx, user_id, center, shareable.map(|place| (Some(place.id), place.name.clone())), precise, owner_ctx.trip.as_ref())
+                .await?;
+            entry = entry.happened_at(Some(where_id));
             if let Some(place) = shareable {
                 entry = entry.subject(SubjectType::SUBJECT_TYPE_PLACE, place.id);
             }

@@ -60,6 +60,8 @@ pub struct StreamRow {
     pub visibility: i32,
     pub status: i32,
     pub scheduled_at: Option<Time>,
+    /// Whether its owner wants it on the map once it goes on air.
+    pub on_map: bool,
     pub low_latency: bool,
     pub dvr_enabled: bool,
     pub auto_archive: bool,
@@ -107,7 +109,7 @@ pub struct StreamRow {
 macro_rules! stream_columns {
     () => {
         "s.id, s.short_id, s.channel_id, s.owner_id, s.title, s.description, s.tags, s.category, s.game, s.thumbnail, \
-         s.thumbnail_asset_id, s.visibility, s.status, s.scheduled_at, s.low_latency, s.dvr_enabled, s.auto_archive, \
+         s.thumbnail_asset_id, s.visibility, s.status, s.scheduled_at, s.on_map, s.low_latency, s.dvr_enabled, s.auto_archive, \
          s.auto_start, s.gifts_enabled, s.chat, s.stream_key_sealed, s.stream_key_hash, s.key_rotated_at, \
          s.encoder_connected, s.encoder_protocol, s.encoder_lost_at, s.started_at, s.ended_at, s.end_reason, \
          s.viewer_count, s.ranked_viewer_count, s.peak_viewer_count, s.like_count, s.chat_message_count, s.gift_coins, s.gift_net_coins, \
@@ -501,6 +503,8 @@ pub struct StreamEdit {
     pub auto_start: Option<bool>,
     pub gifts_enabled: Option<bool>,
     pub chat: Option<ChatSettings>,
+    /// Record where the owner goes on air (`tokuly_core::wheres`); decided when it is created.
+    pub on_map: bool,
 }
 
 /// A planned start must lie in the future, at most a year ahead.
@@ -573,9 +577,9 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
         "INSERT INTO live_streams (id, short_id, channel_id, owner_id, title, description, tags, category, game, thumbnail,
                                    thumbnail_asset_id, visibility, scheduled_at, low_latency, dvr_enabled, auto_archive,
                                    auto_start, gifts_enabled, chat, stream_key_sealed, stream_key_hash, suspended,
-                                   circle_id, owner_locked)
+                                   circle_id, owner_locked, on_map)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-                 $23, $24)",
+                 $23, $24, $25)",
     )
     .bind(stream_id)
     .bind(tokuly_core::ids::new_short_id())
@@ -601,6 +605,7 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     .bind(channel.suspended)
     .bind(circle_id)
     .bind(owner_locked)
+    .bind(edit.on_map)
     .execute(&mut *tx)
     .await?;
     if let Some(thumbnail) = &thumbnail {

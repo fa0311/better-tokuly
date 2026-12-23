@@ -205,7 +205,9 @@ someone who muted the conversation; an edit announces only people mentioned for 
 
 Activity entries: `note.posted` (audience follows the note's: public if listed, friends for a friends or followers
 note and for a locked author's public note, private otherwise), `note.replied`, `story.posted` (friends; private for a
-close-friends story, since the feed cannot know who was chosen).
+close-friends story, since the feed cannot know who was chosen). A note's place tag is where it happened, as a named place;
+a note without one and a story carry where the author was when they asked for it (`on_map`) ([`Where`](geo.md#where-things-happened)). A scheduled
+note records nothing: nobody is there when it goes out.
 
 Search documents: `note` (while listed; replies included), `hashtag` (while at least one listed note carries it; the
 trends worker re-sends documents whose count moved), `note_channel` (public while not archived).

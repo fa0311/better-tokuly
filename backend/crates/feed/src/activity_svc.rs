@@ -12,7 +12,7 @@ use crate::{
     Feed,
     activity::{
         AUDIENCE_FRIENDS, AUDIENCE_PRIVATE, AUDIENCE_PUBLIC, ActivityRow, activity_columns, kind_shown,
-        push_kind_filter, push_not_involving,
+        push_kind_filter, push_not_involving, push_place_known,
     },
     cards::CardQuery,
     kinds,
@@ -141,12 +141,16 @@ impl ActivityService for Feed {
             let user_id = ctx.user_id()?;
             let activity_id = parse_id(request.activity_id)?;
             // Someone else's entry is "not found": whether it exists is not the caller's business.
-            let deleted = sqlx::query("DELETE FROM activities WHERE id = $1 AND user_id = $2")
-                .bind(activity_id)
-                .bind(user_id)
-                .execute(&self.core.db)
-                .await?;
-            ensure!(deleted.rows_affected() > 0, not_found, "ACTIVITY_NOT_FOUND", "activity not found");
+            let mut tx = self.core.db.begin().await?;
+            let deleted: Option<Option<Uuid>> =
+                sqlx::query_scalar("DELETE FROM activities WHERE id = $1 AND user_id = $2 RETURNING where_id")
+                    .bind(activity_id)
+                    .bind(user_id)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            let where_id = deleted.or_not_found("ACTIVITY_NOT_FOUND", "activity not found")?;
+            self.geo.forget_wheres(&mut tx, where_id.as_slice()).await?;
+            tx.commit().await?;
             self.invalidate_recaps(user_id).await;
             ok(DeleteActivityResponse::default())
         })
@@ -180,11 +184,16 @@ impl ActivityService for Feed {
             if let Some(to) = to {
                 query.push(" AND a.occurred_at < ").push_bind(to);
             }
-            let deleted = query.build().execute(&self.core.db).await?.rows_affected();
+            query.push(" RETURNING a.where_id");
+            let mut tx = self.core.db.begin().await?;
+            let gone: Vec<Option<Uuid>> = query.build_query_scalar().fetch_all(&mut *tx).await?;
+            let deleted = gone.len();
+            self.geo.forget_wheres(&mut tx, &gone.into_iter().flatten().collect::<Vec<_>>()).await?;
+            tx.commit().await?;
             if deleted > 0 {
                 self.invalidate_recaps(user_id).await;
             }
-            ok(ClearActivityResponse { deleted_count: deleted.min(i32::MAX as u64) as i32, ..Default::default() })
+            ok(ClearActivityResponse { deleted_count: deleted.min(i32::MAX as usize) as i32, ..Default::default() })
         })
         .await
     }
@@ -230,6 +239,10 @@ impl ActivityService for Feed {
                 return ok(ListUserActivityResponse::default());
             }
 
+            let recaps = match reader.viewer {
+                Some(viewer) if !own => self.geo.recaps_seen(viewer, &[owner_id]).await?,
+                _ => Vec::new(),
+            };
             // Read again while something on the page turns out to be withheld.
             let mut round = 0;
             let mut rows: Vec<ActivityRow> = loop {
@@ -239,6 +252,7 @@ impl ActivityService for Feed {
                 if !own {
                     query.push(concat!(" AND ", kind_shown!("a")));
                     push_not_involving(&mut query, "a", &reader);
+                    push_place_known(&mut query, "a", &recaps);
                 }
                 push_kind_filter(&mut query, "a", prefix.as_deref());
                 if let Some((at, id)) = after {
@@ -277,8 +291,10 @@ impl ActivityService for Feed {
             let mut reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
 
+            let recaps = self.geo.recaps_seen(user_id, &friends).await?;
             let query = CardQuery {
                 authors: &friends,
+                recaps: &recaps,
                 kind_prefix: prefix.as_deref(),
                 after,
                 limit: page.fetch(),
@@ -286,7 +302,7 @@ impl ActivityService for Feed {
             };
             let mut heads = self.card_heads(&mut reader, &query).await?;
             let info = page.finish(&mut heads, ActivityRow::key);
-            let bursts = self.bursts(heads, &reader).await?;
+            let bursts = self.bursts(heads, &reader, &recaps).await?;
             ok(ListFriendsActivityResponse {
                 cards: self.to_cards(&reader, &bursts).await?,
                 page: info.into(),

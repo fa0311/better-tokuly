@@ -536,7 +536,11 @@ async fn a_check_in_is_no_map_story_while_one_friend_is_frozen_out() {
     // And it is not a story on friends' maps: that could not leave Ren out.
     let story = ctx.activities_of(aoi.id, "geo.visit").await.pop().unwrap();
     assert_eq!(story.data["audience"], "private");
-    assert!(story.data["location"].is_null());
+    ctx.deliver_activity(aoi.id).await;
+    assert_eq!(ctx.happenings(&aoi).await.len(), 1);
+    for friend in [&ren, &mio] {
+        assert!(ctx.happenings(friend).await.is_empty());
+    }
 }
 
 /// #1161: a tag in a check-in says where the tagged friend is. Someone hiding from
@@ -1025,7 +1029,7 @@ async fn a_minor_no_event_was_handled_for_is_unseen_whatever_reports() {
         assert!(ctx.seen_by(&friend, user).await.is_none());
         // What other domains ask the position index.
         let cache = &ctx.app.core.cache;
-        assert!(!tokuly_core::geoindex::sees_precisely(cache, user.id, friend.id).await.unwrap());
+        assert!(!tokuly_core::geoindex::mutually_precise(cache, user.id, friend.id).await.unwrap());
         let apart = tokuly_core::geoindex::distance_between(cache, user.id, friend.id, SOON * 60).await.unwrap();
         assert_eq!(apart, None);
 
@@ -1100,7 +1104,7 @@ async fn a_timed_rule_over_the_minors_default_ends_back_in_it() {
         assert!(ctx.seen_by(&friend, &minor).await.is_none(), "swept: {swept}");
         assert!(ghost_settings(&ctx, &minor).await.everyone_by_default, "swept: {swept}");
         let cache = &ctx.app.core.cache;
-        assert!(!tokuly_core::geoindex::sees_precisely(cache, minor.id, friend.id).await.unwrap(), "swept: {swept}");
+        assert!(!tokuly_core::geoindex::mutually_precise(cache, minor.id, friend.id).await.unwrap(), "swept: {swept}");
     }
     // Over a lasting choice it ends in PRECISE, as for everyone.
     ctx.ghost(&minor, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();

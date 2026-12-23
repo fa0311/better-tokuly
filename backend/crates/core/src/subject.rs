@@ -119,6 +119,22 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(HashSet::new())
     }
 
+    /// Of `ids`, the subjects that are there for `viewer` (`None`: a visitor)
+    /// right now: they may see it and it was not removed. For things that must
+    /// vanish together with a subject. Asks one by one unless the domain can
+    /// answer for all at once.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let mut seen = HashSet::new();
+        for id in ids {
+            if self.resolve(&id.to_string(), viewer).await?.is_some()
+                && self.state(*id, viewer).await? != SubjectState::Removed
+            {
+                seen.insert(*id);
+            }
+        }
+        Ok(seen)
+    }
+
     /// Of `ids`, what `viewer` (`None`: a visitor) gets right now of the parts
     /// that are not the subject's own ([`ShownNow`]), for a page of a list. A
     /// subject that is gone has no entry.
@@ -231,6 +247,17 @@ impl Subjects {
             }
         }
         Ok(withheld)
+    }
+
+    /// Of `ids`, those that are there for `viewer` right now (see
+    /// [`SubjectResolver::seen_among`]).
+    pub async fn seen_among(
+        &self,
+        subject_type: SubjectType,
+        ids: &[Uuid],
+        viewer: Option<Uuid>,
+    ) -> AppResult<HashSet<Uuid>> {
+        self.resolver(subject_type)?.seen_among(ids, viewer).await
     }
 
     /// What `viewer` gets right now of the parts of `ids` that are not their

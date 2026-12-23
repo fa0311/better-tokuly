@@ -32,6 +32,7 @@ impl StoryService for Notes {
                 items,
                 audience: requested_audience(request.audience),
                 audience_user_ids: parse_ids(&request.audience_user_ids)?,
+                on_map: request.on_map,
             };
             let story = self.create_story_once(user_id, &request.idempotency_key, input).await?;
             let story = self.stories_to_proto(&viewer, std::slice::from_ref(&story)).await?.pop();

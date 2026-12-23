@@ -99,7 +99,8 @@ Requests to the generic domains (see [cross-domain](../develop/backend/cross-dom
   is deleted or taken down, the owner is deleted, or while the owner or the asker of a *signed* question is
   suspended.
 - `activity.recorded` — `ask.answered` when an answer first appears on the Q&A page (public or friends; private
-  records nothing).
+  records nothing). With `on_map` it carries where the owner answered
+  ([`Where`](geo.md#where-things-happened)); an asked question never says where it came from: it may be anonymous.
 
 Consumed (durable consumer `ask`, `Ask::handle_event`, every handler safe to repeat):
 

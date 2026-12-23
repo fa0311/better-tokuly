@@ -263,7 +263,8 @@ impl Plans {
                 bus::emit(&mut *tx, PLAN_ATTENDED, Key::of("plan", plan.id), Some(*user_id), &attended).await?;
                 // One entry per person, in their own log, naming the others:
                 // together the entries are visible to the participants and nobody else.
-                let mut entry = ActivityEntry::new(
+                let where_id = self.record_place(&mut tx, plan, *user_id, false).await?;
+                let entry = ActivityEntry::new(
                     *user_id,
                     "plans.attended",
                     ActivityAudience::Private,
@@ -271,10 +272,8 @@ impl Plans {
                 )
                 .subject(SubjectType::SUBJECT_TYPE_PLAN, plan.id)
                 .with(attendees.iter().copied().filter(|other| other != user_id).take(20))
-                .path(plan_path(plan.id));
-                if let Some((lat, lng)) = plan.place_lat.zip(plan.place_lng) {
-                    entry = entry.at(lat, lng);
-                }
+                .path(plan_path(plan.id))
+                .happened_at(where_id);
                 outbound::activity(&mut *tx, &entry).await?;
             }
         }

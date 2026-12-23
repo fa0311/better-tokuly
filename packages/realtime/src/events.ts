@@ -118,6 +118,11 @@ const EVENTS = {
     schema: () =>
       import("@tokuly/api/gen/tokuly/moments/v1/moments_pb.js").then((f) => f.MomentsEventSchema),
   },
+  feed: {
+    type: "tokuly.feed.v1.FeedEvent",
+    schema: () =>
+      import("@tokuly/api/gen/tokuly/feed/v1/feed_pb.js").then((f) => f.FeedEventSchema),
+  },
 } as const;
 
 type EventCase = keyof typeof EVENTS;

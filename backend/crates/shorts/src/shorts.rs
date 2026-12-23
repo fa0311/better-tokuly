@@ -413,6 +413,21 @@ pub async fn open_among(
         .collect())
 }
 
+/// Of `short_ids`, those `viewer` may watch right now: [`can_watch_now`] for
+/// a page of a list, asked once.
+pub(crate) async fn watchable_among(
+    core: &Core,
+    clips: Option<&dyn ClipDirectory>,
+    viewer: &Viewer,
+    short_ids: &[Uuid],
+) -> AppResult<HashSet<Uuid>> {
+    let mut rows = find_many(core, short_ids).await?;
+    rows.retain(|row| access::can_watch(viewer, &row.facts()));
+    viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
+    let withheld = hydrate::withheld_by_clip(clips, viewer, rows.iter()).await?;
+    Ok(rows.iter().map(|row| row.id).filter(|id| !withheld.contains(id)).collect())
+}
+
 /// The short a client named, which must belong to `owner_id` (and not have
 /// been deleted by them already).
 pub async fn find_owned(core: &Core, owner_id: Uuid, reference: &str) -> AppResult<ShortRow> {
@@ -567,6 +582,8 @@ pub struct NewShort {
     pub source: Option<(SubjectType, String)>,
     /// The short it is a remix or duet of, and the `RemixKind` number.
     pub remix: Option<(String, i32)>,
+    /// Record where the owner posts it from (`tokuly_core::wheres`).
+    pub on_map: bool,
 }
 
 /// The asset a new short will play.
@@ -612,6 +629,7 @@ impl Shorts {
         let uploads: Vec<Uuid> = std::iter::once(media.asset.id).chain(cover_asset_id).collect();
         let viewers = assets::Audience::with_visibility(new.visibility);
         let shown = assets::admit(core, &uploads, viewers).await?;
+        let spot = core.wheres.here(owner_id, now(), new.on_map).await?;
         let mut tx = core.db.begin().await?;
         sqlx::query(
             "INSERT INTO shorts (id, short_id, channel_id, owner_id, asset_id, owns_asset, caption, hashtags, mentions,
@@ -664,6 +682,7 @@ impl Shorts {
         let row = find_in(&mut tx, short_id).await?.ok_or_else(not_found)?;
         core_events::emit(&mut *tx, SHORT_CREATED, Key::of("short", row.id), Some(owner_id), &row.event(false, ""))
             .await?;
+        core.wheres.record(&mut tx, owner_id, Some((SubjectType::SUBJECT_TYPE_SHORT as i32, short_id)), spot).await?;
         let first_on_channel: bool =
             sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM shorts WHERE channel_id = $1 AND id <> $2)")
                 .bind(new.channel.id)
@@ -951,7 +970,7 @@ impl Shorts {
             // A silent video has no sound of its own to offer.
             sounds::drop_own_original_in(&mut tx, short.id).await?;
         }
-        let row = listing::after_change_in(&mut tx, short.id, true, &context).await?;
+        let row = listing::after_change_in(&self.core, &mut tx, short.id, true, &context).await?;
         tx.commit().await?;
         if let (COVER_FRAME, Some(offset_ms)) = (row.cover_kind, row.cover_offset_ms) {
             self.queue_cover(row.id, offset_ms).await?;
@@ -1168,7 +1187,7 @@ impl Shorts {
         if edit.visibility.is_some() {
             assets::set_shown(&mut tx, &holder(short.id), shown).await?;
         }
-        let row = listing::after_change_in(&mut tx, short.id, false, &context).await?;
+        let row = listing::after_change_in(&self.core, &mut tx, short.id, false, &context).await?;
         listing::announce_audience_in(&mut tx, &current, &row, &context).await?;
         tx.commit().await?;
         aftermath.run(core).await;

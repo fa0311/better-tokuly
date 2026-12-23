@@ -121,8 +121,9 @@ export default {
     dayAction: "Delete this day's history",
     title: "Delete history?",
     dayTitle: "Delete this day's history?",
-    body: "The routes and visits of the chosen days are removed",
-    allBody: "Every route and visit you have ever recorded is removed",
+    body: "The routes and visits of the chosen days are removed, and where you were from what you posted and from trip recaps",
+    allBody:
+      "Every route and visit you have ever recorded is removed, and where you were from everything you posted and from trip recaps",
     range: "Pick dates",
     all: "Everything",
     from: "From",

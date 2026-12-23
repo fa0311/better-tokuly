@@ -171,7 +171,7 @@ impl Shorts {
             assets::detach(&mut *tx, asset_id, &holder(short_id)).await?;
         }
         // The search document carries the cover.
-        listing::after_change_in(&mut tx, short_id, false, &context).await?;
+        listing::after_change_in(&self.core, &mut tx, short_id, false, &context).await?;
         tx.commit().await?;
         if frame.is_none() && asset.is_some() {
             // A frame that failed to process is of no use to anyone.

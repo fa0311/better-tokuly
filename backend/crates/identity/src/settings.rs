@@ -44,13 +44,15 @@ pub fn default_privacy() -> PrivacySettings {
         default_note_visibility: Visibility::VISIBILITY_PUBLIC.into(),
         birthday_visible_to: Audience::AUDIENCE_NOBODY.into(),
         birthday_show_year: false,
+        share_posts_on_map: true,
         ..Default::default()
     }
 }
 
 /// `privacy` with the defaults of an account under 18 in place: notes for
 /// followers at most, not discoverable by strangers nearby until they turn
-/// it on; the year of the birthday not shown to everyone. Discovery and
+/// it on; where they are not put on what they post; the year of the birthday
+/// not shown to everyone. Discovery and
 /// friend requests stay as they are: the reach policy lets other minors in
 /// and keeps adults to friends of friends. The defaults only narrow: what
 /// `privacy` already keeps tighter stays.
@@ -61,7 +63,13 @@ pub fn minor_defaults(privacy: PrivacySettings) -> PrivacySettings {
         Some(Visibility::VISIBILITY_FRIENDS | Visibility::VISIBILITY_PRIVATE) => privacy.default_note_visibility,
         _ => Visibility::VISIBILITY_FOLLOWERS.into(),
     };
-    PrivacySettings { birthday_show_year, default_note_visibility, nearby_discoverable: false, ..privacy }
+    PrivacySettings {
+        birthday_show_year,
+        default_note_visibility,
+        nearby_discoverable: false,
+        share_posts_on_map: false,
+        ..privacy
+    }
 }
 
 /// The privacy settings an account signs up with: the defaults, or for a
@@ -285,6 +293,7 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         discoverable_to,
         follows_from,
         group_joins_from,
+        share_posts_on_map,
         __buffa_unknown_fields: _,
     } = change;
     set_named!(settings:
@@ -308,6 +317,7 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         discoverable_to,
         follows_from,
         group_joins_from,
+        share_posts_on_map,
     );
 }
 
@@ -412,6 +422,7 @@ mod tests {
         assert_eq!(defaults.friend_requests_from, Audience::AUDIENCE_EVERYONE);
         assert_eq!(defaults.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
         assert!(!defaults.nearby_discoverable);
+        assert!(!defaults.share_posts_on_map && default_privacy().share_posts_on_map);
         let mut narrow = default_privacy();
         narrow.discoverable_to = Audience::AUDIENCE_NOBODY.into();
         narrow.default_note_visibility = Visibility::VISIBILITY_PRIVATE.into();

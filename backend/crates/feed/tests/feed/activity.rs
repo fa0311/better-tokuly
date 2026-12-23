@@ -118,7 +118,7 @@ async fn my_log_holds_everything_and_filters_by_kind_and_time() {
     assert_eq!(bump_entry.subject.as_option().unwrap().id, bob.id.to_string());
     assert_eq!(bump_entry.subject.as_option().unwrap().r#type, SubjectType::SUBJECT_TYPE_USER);
     assert_eq!(bump_entry.with_users.iter().map(|u| u.id.clone()).collect::<Vec<_>>(), vec![bob.id.to_string()]);
-    assert_eq!(bump_entry.location.as_option().map(|l| (l.lat, l.lng)), Some((35.1, 139.1)));
+    assert_eq!(point_of(bump_entry), Some((35.1, 139.1)));
     assert!(bump_entry.data_json.contains("bump_id"));
     assert_eq!(bump_entry.path, format!("/u/{}", bob.handle));
     assert_eq!(log[0].data_json, r#"{"region_name":"大阪府"}"#);
@@ -700,7 +700,7 @@ async fn the_location_of_a_public_entry_is_shown_only_while_its_author_is_eighte
     let public = ctx.record(entry(&author, "note.posted", ActivityAudience::Public).at(35.6595, 139.7005), 20).await;
     let located = |activities: &[Activity]| {
         let shown = activities.iter().find(|activity| activity.id == public.to_string()).expect("the entry is listed");
-        shown.location.as_option().is_some()
+        point_of(shown).is_some()
     };
     let in_feed = async || {
         let cards = ctx.friends_feed(&friend).await;
@@ -738,7 +738,7 @@ async fn the_location_of_a_public_entry_is_shown_only_while_its_author_is_eighte
     // What only friends see keeps its location, as footprints do.
     let visit = ctx.record(entry(&author, "geo.visit", ActivityAudience::Friends).at(34.7, 135.5), 10).await;
     let seen = ctx.profile(Some(&friend), author.id).await.unwrap();
-    assert!(seen.iter().find(|activity| activity.id == visit.to_string()).unwrap().location.as_option().is_some());
+    assert!(point_of(seen.iter().find(|activity| activity.id == visit.to_string()).unwrap()).is_some());
     assert_eq!(story_items().await, 1);
 
     // Nothing was removed: at 18 everyone sees it again.

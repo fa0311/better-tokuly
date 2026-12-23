@@ -56,7 +56,7 @@ export function activityHappenings(entries: readonly feed.Activity[]): Happening
 export function mapStoryHappenings(reels: readonly feed.MapStoryReel[]): Happening[] {
   return reels.flatMap((reel) =>
     reel.items.flatMap(({ activity }) =>
-      activity?.actor && activity.location
+      activity?.actor && activity.where?.point
         ? [fromEntry(activity, ENTRY_KINDS[activity.kind] ?? "other")]
         : [],
     ),
@@ -68,7 +68,7 @@ function fromEntry(entry: feed.Activity, kind: HappeningKind): Happening {
     id: `activity:${entry.id}`,
     kind,
     user: entry.actor,
-    at: entry.location ? { lat: entry.location.lat, lng: entry.location.lng } : "pin",
+    at: entry.where?.point ? { lat: entry.where.point.lat, lng: entry.where.point.lng } : "pin",
     startedAt: toMillis(entry.occurredAt),
     // A check-in's page is this very map: it has none of its own.
     path: entry.path === "/map" ? "" : entry.path,
@@ -155,13 +155,13 @@ export function storyHappenings(
 /** Friends' moments of today, where they were taken; a locked one shows no picture. */
 export function momentHappenings(list: readonly moments.Moment[]): Happening[] {
   return list.flatMap((moment) =>
-    moment.author && moment.location && !moment.mine
+    moment.author && moment.where?.point && !moment.mine
       ? [
           {
             id: `moment:${moment.id}`,
             kind: "post",
             user: moment.author,
-            at: { lat: moment.location.lat, lng: moment.location.lng },
+            at: { lat: moment.where.point.lat, lng: moment.where.point.lng },
             startedAt: toMillis(moment.postedAt),
             path: `/moments/${moment.id}`,
             emoji: "⚡",

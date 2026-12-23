@@ -124,6 +124,7 @@ impl ShortService for Shorts {
                 sound: sound_choice(req.sound.into_option())?,
                 source,
                 remix: req.remix.into_option().map(|remix| (remix.short_id, remix.kind.to_i32())),
+                on_map: req.on_map,
             };
             core.cache.rate_limit(&format!("shorts-create:{user_id}"), 30, Duration::from_secs(3600)).await?;
             let short_id = self.create(new).await?;

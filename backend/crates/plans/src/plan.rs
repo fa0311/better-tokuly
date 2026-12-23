@@ -19,6 +19,7 @@ use tokuly_core::{
     events as bus,
     outbound::{self, ActivityAudience, ActivityEntry, NotificationRequest},
     prelude::*,
+    wheres::NamedPlace,
 };
 use tokuly_identity::users;
 use tokuly_proto::{
@@ -853,7 +854,8 @@ impl Plans {
         };
         bus::emit(&mut *conn, PLAN_CREATED, Key::of("plan", row.id), Some(host), &created).await?;
         // Only the host sees the entry (in their own log): a plan is nobody else's business.
-        let mut entry = ActivityEntry::new(
+        let where_id = self.record_place(conn, &row, host, true).await?;
+        let entry = ActivityEntry::new(
             host,
             "plans.created",
             ActivityAudience::Private,
@@ -861,12 +863,31 @@ impl Plans {
         )
         .subject(SubjectType::SUBJECT_TYPE_PLAN, row.id)
         .with(invitees.iter().copied().take(20))
-        .path(plan_path(row.id));
-        if let Some((lat, lng)) = row.place_lat.zip(row.place_lng) {
-            entry = entry.at(lat, lng);
-        }
+        .path(plan_path(row.id))
+        .happened_at(where_id);
         outbound::activity(&mut *conn, &entry).await?;
         Ok(row)
+    }
+
+    /// The place of a plan, for an entry in `user_id`'s own log. It is a
+    /// place somebody named, not where anyone was. `own`: the plan is theirs.
+    pub(crate) async fn record_place(
+        &self,
+        conn: &mut PgConnection,
+        plan: &PlanRow,
+        user_id: Uuid,
+        own: bool,
+    ) -> AppResult<Option<Uuid>> {
+        let spot = plan.place_lat.zip(plan.place_lng).and_then(|(lat, lng)| {
+            self.core.wheres.named(NamedPlace {
+                place_id: plan.place_id.parse().ok(),
+                name: plan.place_name.clone(),
+                lat,
+                lng,
+            })
+        });
+        let subject = own.then_some((SubjectType::SUBJECT_TYPE_PLAN as i32, plan.id));
+        self.core.wheres.record(conn, user_id, subject, spot).await
     }
 
     /// Changes a plan (organizers only).

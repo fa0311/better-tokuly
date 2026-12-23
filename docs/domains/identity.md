@@ -170,6 +170,8 @@ beside rotating refresh tokens.
   it ends with the app's session and refreshes only while that session is live
   and not parked. Security log entry `WEB_SIGN_IN_FROM_APP`. The model is in
   `crates/identity/src/handoff.rs`.
+- **`share_posts_on_map`** is one setting for everything posted ([geo](geo.md#where-things-happened)): on for adults,
+  off for minors and without a birthdate, who may turn it on; a birthdate corrected to a minor's turns it off, one given later turns nothing on.
 - **No activity entries for profile edits**: an activity entry goes to friends
   as a whole, while each field has its own audience. Domains that want to react
   follow `identity.profile.updated` and read the field under its audience.

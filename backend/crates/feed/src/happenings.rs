@@ -1,0 +1,244 @@
+//! `HappeningService`: what happened where, for the map — and the one way
+//! from a `Where` to the entry it is on, which map stories and the realtime
+//! event use too.
+//!
+//! The geo domain says which `Where`s a reader may have right now
+//! (`tokuly_geo::wheres`); this module drops those whose entry the reader may
+//! not see. Nothing is said about either kind: what is left out leaves no
+//! trace, neither in the page's length nor in its cursor.
+use std::collections::{HashMap, HashSet};
+
+use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use sqlx::{Postgres, QueryBuilder};
+use tokuly_core::{
+    prelude::*,
+    presence,
+    wheres::{Source, Where},
+};
+use tokuly_geo::wheres::Nearby;
+use tokuly_proto::feed::{feed_event::Event as Push, *};
+use tokuly_social::{graph, reach};
+
+use crate::{
+    Feed,
+    activity::{
+        AUDIENCE_FRIENDS, AUDIENCE_PRIVATE, AUDIENCE_PUBLIC, ActivityRow, Reader, activity_columns, author_active,
+        kind_shown, push_not_involving, to_activity,
+    },
+    activity_svc::time_range,
+};
+
+const MAX_PAGE_SIZE: i64 = 100;
+const DEFAULT_SPAN: chrono::Duration = chrono::Duration::hours(48);
+const MAX_SPAN: chrono::Duration = chrono::Duration::days(31);
+/// `Where`s asked for at a time, and at most looked at for one page.
+const BATCH: i64 = 100;
+const MAX_BATCHES: usize = 20;
+
+/// An entry with where it happened, both of which the reader may have.
+#[derive(Debug, Clone)]
+pub(crate) struct OnMap {
+    pub row: ActivityRow,
+    pub place: Where,
+}
+
+impl OnMap {
+    fn key(&self) -> (Time, Uuid) {
+        (self.place.at, self.place.id)
+    }
+}
+
+/// A corner of a viewport as `(lat, lng)`.
+fn corner(at: Option<&tokuly_proto::common::LatLng>) -> AppResult<(f64, f64)> {
+    at.map(|at| (at.lat, at.lng))
+        .filter(|(lat, lng)| tokuly_core::geoindex::valid_coordinates(*lat, *lng))
+        .ok_or_else(|| AppError::invalid("INVALID_BOUNDS", "a viewport has two corners"))
+}
+
+impl Feed {
+    /// The entries of these `Where`s (which the reader may have) that the
+    /// reader may see, in the order given.
+    pub(crate) async fn on_map(&self, reader: &Reader, wheres: Vec<Where>) -> AppResult<Vec<OnMap>> {
+        let Some(viewer) = reader.viewer.filter(|_| !wheres.is_empty()) else { return Ok(Vec::new()) };
+        let mut query: QueryBuilder<Postgres> =
+            QueryBuilder::new(concat!("SELECT ", activity_columns!(), " FROM activities a WHERE a.where_id = ANY("));
+        query.push_bind(wheres.iter().map(|place| place.id).collect::<Vec<_>>());
+        query.push(") AND (a.user_id = ").push_bind(viewer);
+        query.push(" OR (a.audience >= ").push_bind(AUDIENCE_FRIENDS).push(concat!(" AND ", kind_shown!("a"), "))"));
+        query.push(concat!(" AND ", author_active!("a")));
+        push_not_involving(&mut query, "a", reader);
+        let rows: Vec<ActivityRow> = query.build_query_as().fetch_all(&self.core.db).await?;
+        // What a short was made from may be closed to the reader by now.
+        let made: Vec<(i32, Uuid)> = rows
+            .iter()
+            .filter(|row| row.user_id != viewer)
+            .filter_map(|row| row.subject_type.zip(row.subject_id))
+            .collect();
+        let withheld = self.core.subjects.withheld_by_source(made, reader.viewer).await?;
+        let open: Vec<Uuid> =
+            rows.iter().filter(|row| row.audience == AUDIENCE_PUBLIC).map(|row| row.user_id).collect();
+        let taggers = reach::public_place_taggers_among(&self.core, &open).await?;
+        let mut by_where: HashMap<Uuid, ActivityRow> = rows
+            .into_iter()
+            .filter(|row| row.user_id == viewer || row.subject_id.is_none_or(|id| !withheld.contains(&id)))
+            .filter_map(|row| row.where_id.map(|id| (id, row)))
+            .collect();
+        Ok(wheres
+            .into_iter()
+            .filter_map(|place| Some(OnMap { row: by_where.remove(&place.id)?, place }))
+            .filter(|item| shown_on(&item.row, &item.place, viewer, &taggers))
+            .collect())
+    }
+
+    /// The newest things of `owners` in the query's span and viewport that
+    /// the reader may have, up to `limit` of them.
+    async fn happened(&self, reader: &Reader, mut query: Nearby<'_>, limit: usize) -> AppResult<Vec<OnMap>> {
+        let Some(viewer) = reader.viewer else { return Ok(Vec::new()) };
+        query.limit = BATCH;
+        let mut items = Vec::new();
+        for _ in 0..MAX_BATCHES {
+            let found = self.geo.wheres_near(viewer, &query).await?;
+            items.extend(self.on_map(reader, found.wheres).await?);
+            query.after = found.next;
+            if items.len() >= limit || found.next.is_none() {
+                break;
+            }
+        }
+        items.truncate(limit);
+        Ok(items)
+    }
+
+    /// The items as the API shows them, a trip's recap with what happened
+    /// along it.
+    pub(crate) async fn to_happenings(&self, reader: &Reader, items: &[OnMap]) -> AppResult<Vec<Happening>> {
+        let Some(viewer) = reader.viewer else { return Ok(Vec::new()) };
+        let trips: Vec<Uuid> =
+            items.iter().filter(|item| item.place.recap).filter_map(|item| item.place.trip_id).collect();
+        let mut along: HashMap<Uuid, Vec<OnMap>> = HashMap::new();
+        for (trip_id, wheres) in self.geo.along_trips(viewer, &trips).await? {
+            along.insert(trip_id, self.on_map(reader, wheres).await?);
+        }
+        let all: Vec<&OnMap> = items.iter().chain(along.values().flatten()).collect();
+        let mut context = self.people_of(all.iter().map(|item| &item.row)).await?;
+        context.wheres = all.iter().map(|item| (item.place.id, item.place.clone())).collect();
+        let shown = |item: &OnMap| to_activity(&item.row, reader, &context, None);
+        Ok(items
+            .iter()
+            .map(|item| Happening {
+                activity: shown(item).into(),
+                along: item
+                    .place
+                    .trip_id
+                    .filter(|_| item.place.recap)
+                    .and_then(|trip_id| along.get(&trip_id))
+                    .map(|items| items.iter().map(shown).collect())
+                    .unwrap_or_default(),
+                ..Default::default()
+            })
+            .collect())
+    }
+
+    /// Map-story material: what `owners` did in the last hours that the
+    /// reader may have, the newest first.
+    pub(crate) async fn story_items(&self, reader: &Reader, owners: &[Uuid], limit: usize) -> AppResult<Vec<OnMap>> {
+        let now = now();
+        let query = Nearby {
+            owners,
+            from: now - chrono::Duration::hours(i64::from(self.cfg.map_story_hours)),
+            to: now + chrono::Duration::minutes(1),
+            bounds: None,
+            after: None,
+            limit: BATCH,
+        };
+        let mut items = self.happened(reader, query, limit).await?;
+        // The reader's own reel is what friends see of it.
+        items.retain(|item| item.row.audience > AUDIENCE_PRIVATE);
+        Ok(items)
+    }
+
+    /// Tells the open maps of those who may have it that something happened:
+    /// the author's own, and friends' by the same reading as the list. For
+    /// everyone else there is no event.
+    pub(crate) async fn tell_happened(&self, activity_id: Uuid) -> AppResult<()> {
+        let row: Option<(Uuid, i16, Uuid)> =
+            sqlx::query_as("SELECT user_id, audience, where_id FROM activities WHERE id = $1 AND where_id IS NOT NULL")
+                .bind(activity_id)
+                .fetch_optional(&self.core.db)
+                .await?;
+        let Some((owner, audience, where_id)) = row else { return Ok(()) };
+        let mut told = vec![owner];
+        if audience > AUDIENCE_PRIVATE {
+            let friends = graph::friend_ids(&self.core, owner).await?;
+            told.extend(self.geo.who_may_have(where_id, &friends).await?);
+        }
+        for viewer in presence::online_among(&self.core.cache, &told).await? {
+            let reader = self.reader_for(viewer).await?;
+            let place = self.geo.seen_wheres(Some(viewer), &[where_id]).await?.into_values().collect();
+            let items = self.on_map(&reader, place).await?;
+            for happening in self.to_happenings(&reader, &items).await? {
+                let event = FeedEvent { event: Some(Push::Happened(Box::new(happening))), ..Default::default() };
+                self.core.rt.notify_user(viewer, &event).await;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether an entry's place goes with it: a place named on an entry everyone
+/// may see only while its author may tag one publicly (the reach policy,
+/// from 18). The author always has their own.
+pub(crate) fn shown_on(row: &ActivityRow, place: &Where, viewer: Uuid, public_taggers: &HashSet<Uuid>) -> bool {
+    place.source != Source::NamedPlace
+        || row.audience != AUDIENCE_PUBLIC
+        || row.user_id == viewer
+        || public_taggers.contains(&row.user_id)
+}
+
+#[protovalidate_buffa::connect_impl]
+impl HappeningService for Feed {
+    async fn list_happenings(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListHappeningsRequest>,
+    ) -> ServiceResult<ListHappeningsResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let request = request.to_owned_message();
+            let (from, to) = time_range(request.from.as_option(), request.to.as_option())?;
+            let to = to.unwrap_or_else(|| now() + chrono::Duration::minutes(1));
+            let from = from.unwrap_or(to - DEFAULT_SPAN);
+            ensure!(from < to && to - from <= MAX_SPAN, invalid, "INVALID_RANGE", "a span is at most 31 days");
+            let bounds = match request.bounds.as_option() {
+                Some(bounds) => {
+                    let (south_west, north_east) =
+                        (corner(bounds.south_west.as_option())?, corner(bounds.north_east.as_option())?);
+                    ensure!(south_west.0 <= north_east.0, invalid, "INVALID_BOUNDS", "south is below north");
+                    Some((south_west, north_east))
+                }
+                None => None,
+            };
+            let page = Page::from_request(request.page.as_option(), MAX_PAGE_SIZE);
+            let after: Option<(Time, Uuid)> = page.decode()?;
+            let reader = self.reader_for(user_id).await?;
+            let mut owners = self.visible_friends(user_id, &reader.hidden).await?;
+            match parse_opt_id(&request.user_id)? {
+                Some(only) => {
+                    // Strangers, blocked people and unknown IDs all look the same.
+                    ensure!(only == user_id || owners.contains(&only), not_found, "USER_NOT_FOUND", "user not found");
+                    owners = vec![only];
+                }
+                None => owners.push(user_id),
+            }
+
+            let query = Nearby { owners: &owners, from, to, bounds, after, limit: BATCH };
+            let mut items = self.happened(&reader, query, page.fetch() as usize).await?;
+            let info = page.finish(&mut items, OnMap::key);
+            ok(ListHappeningsResponse {
+                happenings: self.to_happenings(&reader, &items).await?,
+                page: info.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+}

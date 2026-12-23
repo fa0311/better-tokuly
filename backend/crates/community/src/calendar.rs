@@ -3,7 +3,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events as core_events, keys::Keys, outbound, prelude::*};
+use tokuly_core::{events as core_events, keys::Keys, outbound, prelude::*, wheres::NamedPlace};
 use tokuly_media::assets::{self, image_from_json};
 use tokuly_proto::{
     common::{LatLng, PageInfo},
@@ -933,7 +933,13 @@ impl Community {
             &EventAttended { community_id: community.id, event_id: event.id, user_id, public: community.is_public() },
         )
         .await?;
-        outbound::activity(&mut **tx, &notices::attended_activity(user_id, community, event)).await?;
+        // The event's place, which its organiser named: not a position of the member.
+        let spot = event.place_lat.zip(event.place_lng).and_then(|(lat, lng)| {
+            self.core.wheres.named(NamedPlace { place_id: None, name: event.place_name.clone(), lat, lng })
+        });
+        let where_id = self.core.wheres.record(tx, user_id, None, spot).await?;
+        let entry = notices::attended_activity(user_id, community, event).happened_at(where_id);
+        outbound::activity(&mut **tx, &entry).await?;
         Ok(true)
     }
 

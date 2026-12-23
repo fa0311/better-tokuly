@@ -12,10 +12,15 @@ use std::time::Duration;
 
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_core::events::Event;
+use tokuly_geo::{Geo, GeoConfig};
 use tokuly_media::testing::{ready_image, ready_video};
 use tokuly_moments::{Moments, MomentsConfig, Sent};
 use tokuly_proto::{
     common::LatLng,
+    geo::{
+        GhostMode, LocationSample, ReportLocationsRequest, ReportLocationsResponse, SetGhostModeRequest,
+        SetGhostModeResponse,
+    },
     media::AssetPurpose,
     moments::*,
     social::{
@@ -27,7 +32,7 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "1400", "2500"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "1400", "2500"];
 
 /// How long to wait for a realtime frame that should arrive.
 pub const SOON: Duration = Duration::from_secs(5);
@@ -49,8 +54,9 @@ pub async fn start_with(cfg: MomentsConfig) -> Ctx {
         // Social is here for its RPCs: tests make friends and block people
         // the way clients do.
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social domain");
+        let geo = Geo::new(core.clone(), identity.clone(), GeoConfig::default(), &social).expect("geo domain");
         let moments = Moments::new(core.clone(), identity.clone(), cfg).expect("moments domain");
-        let router = moments.register(social.register(identity.register(router)));
+        let router = moments.register(geo.register(social.register(identity.register(router))));
         domain = Some(moments);
         router
     })
@@ -192,10 +198,50 @@ impl Ctx {
             back_asset_id: self.picture(user, AssetPurpose::ASSET_PURPOSE_MOMENT).await,
             front_asset_id: self.picture(user, AssetPurpose::ASSET_PURPOSE_MOMENT).await,
             caption: "放課後🍦".into(),
-            location: Some(LatLng { lat: 35.6595, lng: 139.7005, ..Default::default() }).into(),
+            on_map: true,
             retakes: 2,
             ..Default::default()
         }
+    }
+
+    /// `user`'s phone reports where it was `minutes` ago (each report must be
+    /// newer than the one before).
+    pub async fn report(&self, user: &TestUser, minutes: i64) {
+        let sample = LocationSample {
+            position: LatLng { lat: 10.5, lng: 20.5, ..Default::default() }.into(),
+            accuracy_meters: 8.0,
+            recorded_at: tokuly_core::time::ts(chrono::Utc::now() - chrono::Duration::minutes(minutes)),
+            ..Default::default()
+        };
+        let request = ReportLocationsRequest { samples: vec![sample], ..Default::default() };
+        let _: ReportLocationsResponse = self
+            .app
+            .call("tokuly.geo.v1.LocationService/ReportLocations", Some(user), &request)
+            .await
+            .expect("report a location");
+    }
+
+    /// `owner` freezes their pin for `viewers` (none: for everyone).
+    pub async fn freeze(&self, owner: &TestUser, viewers: &[&TestUser]) {
+        let request = SetGhostModeRequest {
+            user_ids: viewers.iter().map(|viewer| viewer.id.to_string()).collect(),
+            mode: GhostMode::GHOST_MODE_FROZEN.into(),
+            ..Default::default()
+        };
+        let _: SetGhostModeResponse = self
+            .app
+            .call("tokuly.geo.v1.LocationService/SetGhostMode", Some(owner), &request)
+            .await
+            .expect("ghost mode");
+    }
+
+    /// Makes the last report of `user`'s phone look `minutes` old.
+    pub async fn age_report(&self, user: &TestUser, minutes: i64) {
+        let key = format!("geo:state:{}", user.id.simple());
+        let cache = &self.app.core.cache;
+        let mut state: serde_json::Value = cache.get_json(&key).await.unwrap().expect("a live state");
+        state["pin"]["recorded_ms"] = (chrono::Utc::now().timestamp_millis() - minutes * 60_000).into();
+        cache.set_json(&key, &state, None).await.unwrap();
     }
 
     pub async fn try_post(&self, user: &TestUser) -> Result<Moment, RpcError> {

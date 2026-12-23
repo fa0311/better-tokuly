@@ -120,8 +120,8 @@ export function StoryPanel({ userId }: { userId: string }) {
 
   // Each item: move the map there and remember that it was watched.
   const activityId = activity?.id;
-  const lat = activity?.location?.lat;
-  const lng = activity?.location?.lng;
+  const lat = activity?.where?.point?.lat;
+  const lng = activity?.where?.point?.lng;
   useEffect(() => {
     if (!activityId) return;
     if (lat !== undefined && lng !== undefined) flyTo(lng, lat, 14.5);

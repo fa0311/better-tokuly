@@ -18,7 +18,8 @@ use crate::{
     Feed,
     events::{
         ACTIVITY_TOPIC, CONSUMER_NAME, CONTENT_REMOVED, ContentRemoved, FETCH_JOB, FRIEND_REMOVED, FetchSourceJob,
-        NOTE_EDITED, NoteEdited, USER_BLOCKED, USER_CREATED, USER_DELETED, consumed_topics,
+        NOTE_EDITED, NoteEdited, RECAP_DELETED, RecapDeleted, USER_BLOCKED, USER_CREATED, USER_DELETED,
+        consumed_topics,
     },
     news::ranking::AFFINITY_EPSILON,
     withdrawals,
@@ -166,6 +167,10 @@ impl Feed {
                 let removed: ContentRemoved = event.data()?;
                 self.handle_content_removed(&removed).await
             }
+            RECAP_DELETED => {
+                let deleted: RecapDeleted = event.data()?;
+                self.handle_recap_deleted(&deleted).await
+            }
             NOTE_EDITED => {
                 let edited: NoteEdited = event.data()?;
                 self.handle_note_edited(&edited).await
@@ -224,18 +229,40 @@ impl Feed {
         if removed.subject_type == SubjectType::SUBJECT_TYPE_USER as i32 {
             return Ok(());
         }
-        let owners: Vec<Uuid> =
-            sqlx::query_scalar("DELETE FROM activities WHERE subject_type = $1 AND subject_id = $2 RETURNING user_id")
-                .bind(removed.subject_type)
-                .bind(removed.subject_id)
-                .fetch_all(&self.core.db)
-                .await?;
-        let mut owners = owners;
-        owners.sort_unstable();
-        owners.dedup();
-        for owner in owners {
-            self.invalidate_recaps(owner).await;
-        }
+        let mut tx = self.core.db.begin().await?;
+        let gone: Vec<GoneEntry> = sqlx::query_as(
+            "DELETE FROM activities WHERE subject_type = $1 AND subject_id = $2 RETURNING user_id, where_id",
+        )
+        .bind(removed.subject_type)
+        .bind(removed.subject_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        let owners = self.entries_gone(&mut tx, gone).await?;
+        tx.commit().await?;
+        self.invalidate_recaps_of(owners).await;
+        Ok(())
+    }
+
+    /// Entries were deleted on this transaction: where they happened goes
+    /// with them. Returns their owners.
+    pub(crate) async fn entries_gone(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        gone: Vec<GoneEntry>,
+    ) -> AppResult<Vec<Uuid>> {
+        let wheres: Vec<Uuid> = gone.iter().filter_map(|entry| entry.where_id).collect();
+        self.geo.forget_wheres(conn, &wheres).await?;
+        Ok(gone.into_iter().map(|entry| entry.user_id).collect())
+    }
+
+    /// Handles `geo.recap.deleted`: a recap's entry is nothing without it.
+    pub async fn handle_recap_deleted(&self, deleted: &RecapDeleted) -> AppResult<()> {
+        sqlx::query("DELETE FROM activities WHERE needs_where AND user_id = $1 AND where_id = ANY($2)")
+            .bind(deleted.owner_id)
+            .bind(&deleted.where_ids)
+            .execute(&self.core.db)
+            .await?;
+        self.invalidate_recaps(deleted.owner_id).await;
         Ok(())
     }
 
@@ -244,15 +271,16 @@ impl Feed {
     /// name in the summary).
     pub async fn purge_user(&self, user_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        let affected: Vec<Uuid> = sqlx::query_scalar(
+        let gone: Vec<GoneEntry> = sqlx::query_as(
             "DELETE FROM activities
              WHERE user_id = $1 OR with_user_ids @> ARRAY[$1]::uuid[] OR (subject_type = $2 AND subject_id = $1)
-             RETURNING user_id",
+             RETURNING user_id, where_id",
         )
         .bind(user_id)
         .bind(SubjectType::SUBJECT_TYPE_USER as i32)
         .fetch_all(&mut *tx)
         .await?;
+        let affected = self.entries_gone(&mut tx, gone).await?;
         for statement in [
             "DELETE FROM activity_hidden_kinds WHERE user_id = $1",
             "DELETE FROM map_story_views WHERE viewer_id = $1 OR author_id = $1",
@@ -309,14 +337,7 @@ impl Feed {
     pub async fn run_retention(&self) -> AppResult<RetentionReport> {
         let mut report = RetentionReport::default();
         if self.cfg.activity_retention_days > 0 {
-            report.activities = self
-                .sweep(
-                    "activities",
-                    "id",
-                    "occurred_at < now() - make_interval(days => $1)",
-                    self.cfg.activity_retention_days as i32,
-                )
-                .await?;
+            report.activities = self.sweep_entries(self.cfg.activity_retention_days as i32).await?;
         }
         // Seen marks are keyed by (viewer, activity): sweep by the row's physical ID.
         report.story_views = self
@@ -352,6 +373,30 @@ impl Feed {
         Ok(report)
     }
 
+    /// Deletes entries older than `days`, each with where it happened.
+    async fn sweep_entries(&self, days: i32) -> AppResult<u64> {
+        let mut total = 0;
+        loop {
+            let mut tx = self.core.db.begin().await?;
+            let gone: Vec<GoneEntry> = sqlx::query_as(
+                "DELETE FROM activities WHERE id IN (
+                     SELECT id FROM activities WHERE occurred_at < now() - make_interval(days => $1) LIMIT $2
+                 ) RETURNING user_id, where_id",
+            )
+            .bind(days)
+            .bind(SWEEP_BATCH)
+            .fetch_all(&mut *tx)
+            .await?;
+            let count = gone.len();
+            self.entries_gone(&mut tx, gone).await?;
+            tx.commit().await?;
+            total += count as u64;
+            if (count as i64) < SWEEP_BATCH {
+                return Ok(total);
+            }
+        }
+    }
+
     /// Interests whose current (decayed) strength is below what is ever
     /// shown or ranked by.
     async fn sweep_faded_interests(&self) -> AppResult<u64> {
@@ -378,6 +423,13 @@ impl Feed {
     }
 }
 
+/// An entry that was just deleted.
+#[derive(sqlx::FromRow)]
+pub(crate) struct GoneEntry {
+    pub user_id: Uuid,
+    pub where_id: Option<Uuid>,
+}
+
 /// The feed section of a personal data export.
 pub(crate) struct FeedExporter {
     pub core: Core,
@@ -400,7 +452,7 @@ impl DataExporter for FeedExporter {
             core,
             "SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY a.occurred_at DESC), '[]'::jsonb) FROM (
                  SELECT id, kind, audience, subject_type, subject_id, with_user_ids, summary_ja, summary_en, path, image_url,
-                        lat, lng, data, occurred_at
+                        where_id, data, occurred_at
                  FROM activities WHERE user_id = $1
              ) a",
             user_id,

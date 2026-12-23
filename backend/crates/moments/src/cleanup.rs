@@ -1,6 +1,5 @@
-//! Reactions to what happens elsewhere — sign-ups and birthdates (the
-//! defaults by age group), erased accounts, moderation, uploads that are
-//! gone — and the purge of what was kept for reports.
+//! Reactions to what happens elsewhere — erased accounts, moderation, uploads
+//! that are gone — and the purge of what was kept for reports.
 //!
 //! Events are delivered at least once and not always in order: every
 //! handler gives the same result when its event arrives twice, and one about
@@ -13,8 +12,8 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Moments,
     events::{
-        ASSET_DELETED, AgeGroupKnown, AssetDeleted, BIRTHDATE_GIVEN, CONTENT_REMOVED, ContentRemoved, MOMENT_DELETED,
-        MomentDeleted, USER_CREATED, USER_DELETED, UserDeleted, VLOG_DELETED, VlogDeleted,
+        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, ContentRemoved, MOMENT_DELETED, MomentDeleted, USER_DELETED,
+        UserDeleted, VLOG_DELETED, VlogDeleted,
     },
     model::{moment_holder, reaction_holder, realmoji_holder, reason},
     vlogs::vlog_holder,
@@ -27,17 +26,6 @@ impl Moments {
     /// Handles one of the events the domain consumes (see `workers`).
     pub async fn handle_event(&self, event: &Event) -> AppResult<()> {
         match event.topic.as_str() {
-            USER_CREATED | BIRTHDATE_GIVEN => {
-                let known: AgeGroupKnown = event.data()?;
-                // An event without the age group counts as a minor's.
-                let minor = known.minor.unwrap_or(true);
-                if !minor && known.replaces.is_some() {
-                    // A correction to an adult's age turns nothing on that
-                    // the person did not.
-                    return Ok(());
-                }
-                self.apply_age_defaults(known.user_id, minor).await
-            }
             USER_DELETED => self.erase_account(event.data::<UserDeleted>()?.user_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,

@@ -39,7 +39,7 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | shorts | 1000 | social, media, video |
 | engagement | 1100 | identity, social, media, stamp, emoji |
 | notify | 1200 | identity |
-| feed | 1300 | identity, social, media |
+| feed | 1300 | identity, social, geo, media |
 | wallet | 1400 | identity |
 | search | 1500 | identity, social |
 | admin | 1600 | identity |

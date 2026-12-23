@@ -192,9 +192,7 @@ test("a friend's moment of today sits on the map where it was taken and opens it
   test.setTimeout(90_000);
   const aoi = await friendAt(request, me, "Aoi", 0.002, -0.002);
   promptReached([me, aoi]);
-  const moment = await postMoment(request, aoi, {
-    location: { lat: HERE.lat + 0.002, lng: HERE.lng - 0.002 },
-  });
+  const moment = await postMoment(request, aoi, { onMap: true });
   // What they do is drawn from their next position on (the server takes one a second).
   await page.waitForTimeout(1_100);
   await report(request, aoi, sample(HERE.lat + 0.002, HERE.lng - 0.002));

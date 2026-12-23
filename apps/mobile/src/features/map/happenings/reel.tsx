@@ -71,8 +71,8 @@ export function ReelPanel({
   const user = reel?.user;
   const activityId = activity?.id;
   const label = activity?.kindLabel ?? "";
-  const lat = activity?.location?.lat;
-  const lng = activity?.location?.lng;
+  const lat = activity?.where?.point?.lat;
+  const lng = activity?.where?.point?.lng;
   // Each item: move the map there, stand its person there, and remember that it was watched.
   useEffect(() => {
     if (!activityId || !user) return;

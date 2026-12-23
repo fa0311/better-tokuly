@@ -13,6 +13,7 @@ use tokuly_core::jobs::JobKind;
 use uuid::Uuid;
 
 pub use tokuly_core::outbound::ACTIVITY_TOPIC;
+pub use tokuly_geo::wheres::{RECAP_DELETED, RecapDeleted};
 pub use tokuly_social::events::{FRIEND_REMOVED, USER_BLOCKED};
 
 pub const USER_CREATED: &str = "identity.user.created";
@@ -24,8 +25,16 @@ pub const NOTE_EDITED: &str = "notes.note.edited";
 pub const CONSUMER_NAME: &str = "feed";
 /// Topics the consumer subscribes to, besides those of
 /// [`crate::withdrawals::RULES`] (content that went away or narrowed).
-pub const TOPICS: &[&str] =
-    &[ACTIVITY_TOPIC, USER_CREATED, USER_DELETED, FRIEND_REMOVED, USER_BLOCKED, CONTENT_REMOVED, NOTE_EDITED];
+pub const TOPICS: &[&str] = &[
+    ACTIVITY_TOPIC,
+    USER_CREATED,
+    USER_DELETED,
+    FRIEND_REMOVED,
+    USER_BLOCKED,
+    CONTENT_REMOVED,
+    NOTE_EDITED,
+    RECAP_DELETED,
+];
 
 /// Every topic the consumer subscribes to.
 pub fn consumed_topics() -> Vec<&'static str> {

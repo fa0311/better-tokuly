@@ -101,7 +101,7 @@ async fn two_friends_shaking_together_bump_once() {
         let activity = ctx.activities_of(user.id, "social.bumped").await;
         assert_eq!(activity.len(), 1);
         assert_eq!(activity[0].data["with_user_ids"], serde_json::json!([partner.id]));
-        assert!(activity[0].data["location"].is_null(), "{}", activity[0].data);
+        assert!(activity[0].data["where_id"].is_null(), "{}", activity[0].data);
     }
     let created = ctx
         .app

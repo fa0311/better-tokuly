@@ -54,6 +54,8 @@ pub(crate) struct NewStory {
     /// A stored audience value ([`AUDIENCE_FRIENDS`] or [`AUDIENCE_CLOSE_FRIENDS`]).
     pub audience: i32,
     pub audience_user_ids: Vec<Uuid>,
+    /// Record where the owner is (`tokuly_core::wheres`).
+    pub on_map: bool,
 }
 
 /// A deleted story and the people it was being shown to, for the realtime
@@ -313,6 +315,7 @@ impl Notes {
             .rate_limit(&format!("notes:story:{owner}"), self.cfg.stories_per_hour, Duration::from_secs(3600))
             .await?;
 
+        let spot = core.wheres.here(owner, now(), input.on_map).await?;
         let mut tx = core.db.begin().await?;
         // The lifetime is counted from the database's `created_at`, so a
         // story lives for exactly the configured time.
@@ -353,7 +356,9 @@ impl Notes {
             },
         )
         .await?;
-        outbound::activity(&mut *tx, &copy::story_activity(&story)).await?;
+        let subject = (SubjectType::SUBJECT_TYPE_STORY as i32, story.id);
+        let where_id = core.wheres.record(&mut tx, owner, Some(subject), spot).await?;
+        outbound::activity(&mut *tx, &copy::story_activity(&story).happened_at(where_id)).await?;
         tx.commit().await?;
 
         // Everyone the story is shown to gets it as they will see it:

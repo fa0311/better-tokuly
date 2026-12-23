@@ -6,19 +6,19 @@
 //!   of the owner's circles), never across a block either way, never of a
 //!   suspended or deleted account. Yes/no checks on one vlog read the social
 //!   graph live; the list uses the viewer's cached lists and filters in SQL.
-//! - **Location** goes to a viewer other than the owner only while that
-//!   viewer sees the owner's precise live location, as a moment's does.
+//! - **Where** it was taken: the geo domain's answer for the viewer at that
+//!   moment (`tokuly_core::wheres`), as for a moment.
 //!
 //! Every vlog shown to someone other than its owner is recorded
 //! (`moment_vlog_deliveries`): they can still report it after it is gone.
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use chrono::{Months, NaiveDate, Timelike};
-use tokuly_core::{events, geoindex, prelude::*};
+use tokuly_core::{events, prelude::*, wheres::Where};
 use tokuly_identity::users;
 use tokuly_media::assets;
 use tokuly_proto::{
-    common::{Image, LatLng},
+    common::{Image, SubjectType},
     media::{AssetKind, AssetPurpose},
     moments::{PostVlogRequest, Vlog, VlogAudience, VlogDay, VlogRef, moments_event::Event as Push},
 };
@@ -64,8 +64,6 @@ pub struct VlogRow {
     pub asset_id: Uuid,
     pub poster: Option<serde_json::Value>,
     pub caption: String,
-    pub lat: Option<f64>,
-    pub lng: Option<f64>,
     pub audience: i16,
     pub circle_id: Option<Uuid>,
     pub date: NaiveDate,
@@ -74,8 +72,7 @@ pub struct VlogRow {
     pub deleted_at: Option<Time>,
 }
 
-pub const VLOG_COLUMNS: &str =
-    "v.id, v.user_id, v.asset_id, v.poster, v.caption, v.lat, v.lng, v.audience, v.circle_id, v.date,
+pub const VLOG_COLUMNS: &str = "v.id, v.user_id, v.asset_id, v.poster, v.caption, v.audience, v.circle_id, v.date,
      v.hour, v.posted_at, v.deleted_at";
 
 impl VlogRow {
@@ -114,7 +111,6 @@ impl Moments {
             .rate_limit(&format!("moments-vlog-post:{user_id}"), POSTS_PER_HOUR, Duration::from_secs(3600))
             .await?;
         let caption = rules::caption(&request.caption)?;
-        let location = request.location.as_option().map(|at| rules::location(at.lat, at.lng)).transpose()?;
         let asset_id = parse_id(&request.asset_id)?;
         let (stored_audience, circle_id) = match request.audience.as_known() {
             Some(VlogAudience::VLOG_AUDIENCE_UNSPECIFIED | VlogAudience::VLOG_AUDIENCE_FRIENDS) => {
@@ -137,10 +133,12 @@ impl Moments {
             .await?;
         let local = now().with_timezone(&zone.and_then(|zone| zone.parse().ok()).unwrap_or(DEFAULT_ZONE));
 
+        let spot = core.wheres.here(user_id, now(), request.on_map).await?;
+
         let mut tx = core.db.begin().await?;
         let vlog_id: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO moment_vlogs (user_id, asset_id, poster, caption, lat, lng, audience, circle_id, date, hour)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            "INSERT INTO moment_vlogs (user_id, asset_id, poster, caption, audience, circle_id, date, hour)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
              ON CONFLICT (asset_id) DO NOTHING
              RETURNING id",
         )
@@ -148,8 +146,6 @@ impl Moments {
         .bind(asset_id)
         .bind(&asset.image)
         .bind(&caption)
-        .bind(location.map(|(lat, _)| lat))
-        .bind(location.map(|(_, lng)| lng))
         .bind(stored_audience)
         .bind(circle_id)
         .bind(local.date_naive())
@@ -159,6 +155,7 @@ impl Moments {
         let vlog_id =
             vlog_id.ok_or_else(|| AppError::already_exists("ASSET_IN_USE", "this upload is a vlog already"))?;
         assets::attach(&mut *tx, asset_id, &vlog_holder(vlog_id), assets::Shown::CHOSEN).await?;
+        core.wheres.record(&mut tx, user_id, Some((SubjectType::SUBJECT_TYPE_VLOG as i32, vlog_id)), spot).await?;
         let posted =
             VlogPosted { vlog_id, owner_id: user_id, date: local.date_naive(), audience: i32::from(stored_audience) };
         events::emit(&mut *tx, VLOG_POSTED, Key::of("vlog", vlog_id), Some(user_id), &posted).await?;
@@ -197,6 +194,7 @@ impl Moments {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(vlog) = withdrawn else { return Ok(()) };
+        self.core.wheres.forget(&mut tx, (SubjectType::SUBJECT_TYPE_VLOG as i32, vlog_id)).await?;
         let deleted = VlogDeleted { vlog_id, owner_id: vlog.user_id, reason: reason.to_owned() };
         events::emit(&mut *tx, VLOG_DELETED, Key::of("vlog", vlog_id), actor, &deleted).await?;
         tx.commit().await?;
@@ -244,6 +242,36 @@ impl Moments {
             && graph::are_friends(core, owner, viewer).await?
             && graph::may_see(core, owner, Some(viewer), vlog.content_audience()).await?;
         Ok(allowed.then_some(vlog))
+    }
+
+    /// Of `ids`, the vlogs `viewer` may see now ([`Self::visible_vlog`] for
+    /// many).
+    pub(crate) async fn visible_vlogs(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let audience = AudienceViewer::load(&self.core, Some(viewer)).await?;
+        let seen: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT v.id FROM moment_vlogs v
+             JOIN users u ON u.id = v.user_id
+             WHERE v.id = ANY($1) AND v.deleted_at IS NULL
+               AND (v.user_id = $2
+                    OR (v.posted_at > now() - make_interval(hours => {VISIBLE_HOURS})
+                        AND v.user_id = ANY($3) AND v.user_id <> ALL($4)
+                        AND u.deleted_at IS NULL AND u.banned_at IS NULL
+                        AND (v.audience = {friends}
+                             OR (v.audience = {close} AND v.user_id = ANY($5))
+                             OR (v.audience = {circle} AND v.circle_id = ANY($6)))))",
+            friends = audience::FRIENDS,
+            close = audience::CLOSE_FRIENDS,
+            circle = audience::CIRCLE,
+        )))
+        .bind(ids)
+        .bind(viewer)
+        .bind(audience.friend_ids())
+        .bind(audience.hidden_ids())
+        .bind(audience.close_friend_of())
+        .bind(audience.circle_ids())
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(seen.into_iter().collect())
     }
 
     /// Friends' vlogs of the last [`VISIBLE_HOURS`] that `viewer` may see,
@@ -334,9 +362,8 @@ impl Moments {
         let names = tokuly_identity::summaries(core, &people).await?;
         let asset_ids: Vec<Uuid> = rows.iter().map(|vlog| vlog.asset_id).collect();
         let videos = assets::videos(core, &asset_ids).await?;
-        let placed: Vec<Uuid> =
-            rows.iter().filter(|vlog| vlog.user_id != viewer && vlog.lat.is_some()).map(|vlog| vlog.user_id).collect();
-        let seen = geoindex::seen_precisely(&core.cache, &placed, viewer).await?;
+        let ids: Vec<Uuid> = rows.iter().map(|vlog| vlog.id).collect();
+        let wheres = core.wheres.of_subjects(viewer, SubjectType::SUBJECT_TYPE_VLOG, &ids).await?;
         let shown: Vec<Uuid> = rows.iter().filter(|vlog| vlog.user_id != viewer).map(|vlog| vlog.id).collect();
         if !shown.is_empty() {
             sqlx::query(
@@ -352,12 +379,6 @@ impl Moments {
             .iter()
             .map(|row| {
                 let mine = row.user_id == viewer;
-                let location = match row.lat.zip(row.lng) {
-                    Some((lat, lng)) if mine || seen.contains(&row.user_id) => {
-                        Some(LatLng { lat, lng, ..Default::default() })
-                    }
-                    _ => None,
-                };
                 Vlog {
                     id: row.id.to_string(),
                     author: users::pick(&names, row.user_id).into(),
@@ -366,7 +387,7 @@ impl Moments {
                     posted_at: ts(row.posted_at),
                     date: row.date.to_string(),
                     hour: i32::from(row.hour),
-                    location: location.into(),
+                    r#where: wheres.get(&row.id).map(Where::to_proto).into(),
                     mine,
                     audience: if mine { audience_enum(row.audience).into() } else { Default::default() },
                     circle_id: row.circle_id.filter(|_| mine).map(|id| id.to_string()).unwrap_or_default(),
