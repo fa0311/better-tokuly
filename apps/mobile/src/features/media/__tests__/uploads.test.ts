@@ -116,6 +116,53 @@ describe("uploads", () => {
     expect(a.calls).toEqual(["createStory"]);
   });
 
+  it("tells how the asset is until it is ready, and stops once the account is another", async () => {
+    const a = account("a");
+    const waiting = create(media.AssetSchema, {
+      id: "asset-1",
+      status: media.AssetStatus.PROCESSING,
+      progress: 99,
+      check: media.AssetCheck.WAITING,
+    });
+    const updates = [waiting, READY];
+    const service = {
+      ...a.object.service(media.MediaService),
+      completeUpload: async () => ({ asset: waiting }),
+      async *watchAsset() {
+        for (const asset of updates) yield { asset };
+      },
+    };
+    const object = { service: () => service };
+    signIn("A", object);
+    const start = () => {
+      const seen: media.Asset[] = [];
+      const upload = uploadFile(
+        { sessionId: "A", userId: "user-A", api: object as never },
+        media.AssetPurpose.STORY,
+        { uri: "file:///a.jpg", name: "a.jpg", contentType: "image/jpeg", size: 10 },
+        {
+          until: "ready",
+          save: () => {},
+          onProgress: () => {},
+          onUpdate: (asset) => {
+            seen.push(asset);
+            if (seen.length === 1 && updates.length === 1) signIn("B", object);
+          },
+          signal: new AbortController().signal,
+        },
+      );
+      return { seen, upload };
+    };
+    const first = start();
+    expect((await first.upload).status).toBe(media.AssetStatus.READY);
+    expect(first.seen).toEqual([waiting, READY]);
+
+    updates.pop();
+    updates.push(waiting);
+    updates.shift();
+    await expect(start().upload).rejects.toThrow("the account changed");
+  });
+
   it("resume a multipart upload with the parts the store does not hold yet", async () => {
     const a = account("a");
     signIn("A", a.object);

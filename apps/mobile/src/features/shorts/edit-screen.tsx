@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, isNotFound, media, shorts } from "@tokuly/api";
 import { AssetFailedError } from "@tokuly/core/errors";
+import { beingChecked } from "@tokuly/core/media";
 import {
   carryShortEdits,
   MAX_SECONDS,
@@ -23,6 +24,7 @@ import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { SoundLink } from "#/components/named-links";
 import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { ProcessingWords } from "#/components/processing-words";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -31,6 +33,7 @@ import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
+import { useWatchedAsset } from "#/lib/withheld";
 import { CaptionField } from "./caption-field";
 import { ShortCover } from "./cover";
 import { type CoverChoice, CoverPicker, type SavedImage } from "./cover-picker";
@@ -232,26 +235,38 @@ function StatusCard({ short }: { short: shorts.Short }) {
   const myId = useMe()?.user?.id ?? "";
   const published = short.status === ShortStatus.PUBLISHED;
   const failed = short.status === ShortStatus.FAILED;
+  const checking = beingChecked(
+    useWatchedAsset(published || failed ? undefined : short.studio?.assetId || undefined),
+  );
   return (
     <Card className="flex-row items-center gap-4 p-4">
       <ShortCover short={short} width={80} />
       <View className="min-w-0 flex-1 gap-1">
-        <Text testID="edit-status" className="font-black text-ink">
-          {t(published ? "edit.live" : failed ? "edit.failed" : "edit.processing")}
-        </Text>
-        <Text className="text-sm text-ink-soft">
-          {failed
-            ? errorMessage(
-                new AssetFailedError(
-                  short.studio?.processingError || "PROCESSING_FAILED",
-                  MAX_SECONDS,
-                ),
-                { namespace: "shorts" },
-              )
-            : published
-              ? t(short.studio?.coverPending ? "edit.coverPending" : "edit.liveBody")
-              : t("edit.processingBody")}
-        </Text>
+        {!published && !failed ? (
+          <ProcessingWords
+            testID="edit-status"
+            title={t("edit.processing")}
+            lead={t("edit.processingBody")}
+            checking={checking}
+          />
+        ) : (
+          <>
+            <Text testID="edit-status" className="font-black text-ink">
+              {t(published ? "edit.live" : "edit.failed")}
+            </Text>
+            <Text className="text-sm text-ink-soft">
+              {failed
+                ? errorMessage(
+                    new AssetFailedError(
+                      short.studio?.processingError || "PROCESSING_FAILED",
+                      MAX_SECONDS,
+                    ),
+                    { namespace: "shorts" },
+                  )
+                : t(short.studio?.coverPending ? "edit.coverPending" : "edit.liveBody")}
+            </Text>
+          </>
+        )}
         {published && (
           <View className="mt-1 flex-row flex-wrap gap-2">
             <Button

@@ -11,7 +11,7 @@ import {
   useRef,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Animated, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Animated, Pressable, Text, View, type ViewProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
@@ -307,6 +307,20 @@ export function Spinner() {
  * more of a list arriving under what is shown.
  */
 export function Skeleton({ className = "h-4 w-full" }: { className?: string }) {
+  return (
+    <Pulse
+      // For tools that wait for a screen to finish loading (`screens/capture.ts`); hidden from people.
+      testID="skeleton"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View className={`rounded-control bg-surface-3 ${className}`} />
+    </Pulse>
+  );
+}
+
+/** Fades in and out, gently, for as long as it is there: something goes on, nobody knows how long. */
+export function Pulse({ children, ...props }: ViewProps) {
   const opacity = useRef(new Animated.Value(0.5)).current;
   useEffect(() => {
     const pulse = Animated.loop(
@@ -319,14 +333,8 @@ export function Skeleton({ className = "h-4 w-full" }: { className?: string }) {
     return () => pulse.stop();
   }, [opacity]);
   return (
-    <Animated.View
-      // For tools that wait for a screen to finish loading (`screens/capture.ts`); hidden from people.
-      testID="skeleton"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ opacity }}
-    >
-      <View className={`rounded-control bg-surface-3 ${className}`} />
+    <Animated.View {...props} style={{ opacity }}>
+      {children}
     </Animated.View>
   );
 }

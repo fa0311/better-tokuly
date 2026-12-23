@@ -67,9 +67,15 @@ export function ProfileHeader({
         style={{ backgroundColor: banner.color || colors.brand }}
         testID="profile-banner"
       >
-        {picture ? (
-          <Image source={picture} style={{ width: "100%", height: "100%" }} contentFit="cover" />
-        ) : null}
+        {banner.over ||
+          (picture ? (
+            <Image
+              source={picture}
+              onError={banner.onError}
+              style={{ width: "100%", height: "100%" }}
+              contentFit="cover"
+            />
+          ) : null)}
       </View>
       <View className="gap-4 px-4">
         <View testID="profile-header">
@@ -105,7 +111,14 @@ export function ProfileHeader({
 
 export interface ProfileHeaderProps {
   /** A picture, else a colour of the face's. */
-  banner: { url?: string; color?: string };
+  banner: {
+    url?: string;
+    color?: string;
+    /** The picture did not load. */
+    onError?(): void;
+    /** Instead of the picture: its owner is told that it is being checked. */
+    over?: ReactNode;
+  };
   /** The picture, large (`size="xl"`), not a link to this page. */
   face: ReactNode;
   /** `UserName` with its marks (or the community's name), not a link to this page. */

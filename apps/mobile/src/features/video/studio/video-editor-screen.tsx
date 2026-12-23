@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common, fromDate, isNotFound, media, toMillis, video } from "@tokuly/api";
-import { waitForAsset } from "@tokuly/core/media";
+import { common, fromDate, isNotFound, type media, toMillis, video } from "@tokuly/api";
+import { beingChecked } from "@tokuly/core/media";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import {
   type DetailsDraft,
@@ -21,6 +21,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BeingChecked } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField } from "#/components/form-rows";
@@ -35,14 +36,15 @@ import { PostsPill } from "#/features/media/posts-pill";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { api } from "#/lib/api";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { useBeingChecked, useWatchedAsset } from "#/lib/withheld";
 import { CircleField, LockedNote } from "../audience";
 import { useVideo, videoClient } from "../data";
 import { VideoAnalytics } from "./analytics";
 import { DetailsForm } from "./details-form";
+import { ProcessingProgress } from "./processing-progress";
 import { ReplaceFile } from "./replace-file";
 import { VideoStateChips } from "./state-chips";
 import { SubtitlesTab } from "./subtitles";
@@ -111,6 +113,24 @@ export function VideoEditorScreen() {
   );
 }
 
+/** The upload while it is processed, live; the video, which follows it a moment later, is read again then. */
+function useProcessedAsset(item: video.Video, videoKey: string): media.Asset | undefined {
+  const queryClient = useQueryClient();
+  const processing = item.summary?.processing === ProcessingState.PROCESSING;
+  return useWatchedAsset(
+    processing ? item.studio?.assetId || undefined : undefined,
+    async (signal) => {
+      const queryKey = videoKeys.video(videoKey);
+      for (let attempt = 0; attempt < 5 && !signal.aborted; attempt++) {
+        await queryClient.invalidateQueries({ queryKey });
+        const current = queryClient.getQueryData<video.Video>(queryKey);
+        if (current?.summary?.processing !== ProcessingState.PROCESSING) return;
+        await new Promise((resolve) => setTimeout(resolve, 1500 * 1.5 ** attempt));
+      }
+    },
+  );
+}
+
 function Editor({
   item,
   videoKey,
@@ -131,7 +151,9 @@ function Editor({
   const dirty = draftSignature(draft) !== draftSignature(saved);
   const problem = draftProblem(draft, summary.durationSeconds);
 
-  const uri = mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
+  const asset = useProcessedAsset(item, videoKey);
+  const withheld = useBeingChecked(item.studio?.assetId, Boolean(item.playback));
+  const uri = withheld ? undefined : mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
   const player = useVideoPlayer(
     uri ? { uri, ...(item.playback?.hlsUrl ? { contentType: "hls" as const } : {}) } : null,
   );
@@ -184,6 +206,7 @@ function Editor({
           >
             <StatusCard
               item={item}
+              checking={beingChecked(asset)}
               videoKey={videoKey}
               draft={draft}
               dirty={dirty}
@@ -191,7 +214,11 @@ function Editor({
               saveDraft={() => save(draft)}
               onStored={storePublished}
             />
-            {item.playback ? (
+            {item.playback && withheld ? (
+              <View className="aspect-video w-full overflow-hidden rounded-card">
+                <BeingChecked wide />
+              </View>
+            ) : item.playback ? (
               <View className="aspect-video w-full overflow-hidden rounded-card bg-black">
                 <VideoView
                   testID="editor-player"
@@ -202,7 +229,7 @@ function Editor({
                 />
               </View>
             ) : (
-              <ProcessingCard item={item} videoKey={videoKey} />
+              <ProcessingCard item={item} asset={asset} />
             )}
             <Tabs<EditorTab>
               testID="editor-tab"
@@ -272,59 +299,28 @@ function Editor({
 }
 
 /** While the upload is being processed: how far it is, live, and what happens next. */
-function ProcessingCard({ item, videoKey }: { item: video.Video; videoKey: string }) {
+function ProcessingCard({ item, asset }: { item: video.Video; asset: media.Asset | undefined }) {
   const { t } = useTranslation("video");
-  const queryClient = useQueryClient();
-  const [progress, setProgress] = useState(0);
-  const assetId = item.studio?.assetId;
-  const processing = item.summary?.processing === ProcessingState.PROCESSING;
-
-  useEffect(() => {
-    if (!processing || !assetId) return;
-    const abort = new AbortController();
-    const queryKey = videoKeys.video(videoKey);
-    const client = api();
-    // The video follows its upload a moment later: read it again until it is no longer processing.
-    const reread = async () => {
-      for (let attempt = 0; attempt < 5 && !abort.signal.aborted; attempt++) {
-        await queryClient.invalidateQueries({ queryKey });
-        const current = queryClient.getQueryData<video.Video>(queryKey);
-        if (current?.summary?.processing !== ProcessingState.PROCESSING) return;
-        await new Promise((resolve) => setTimeout(resolve, 1500 * 1.5 ** attempt));
-      }
-    };
-    waitForAsset(
-      () => client.service(media.MediaService),
-      assetId,
-      (asset) => setProgress(asset.progress),
-      abort.signal,
-    ).then(reread, reread);
-    return () => abort.abort();
-  }, [processing, assetId, queryClient, videoKey]);
-
   const failed = item.summary?.processing === ProcessingState.FAILED;
   return (
     <View testID="processing-card" className="gap-1 rounded-card bg-surface p-4">
       <Text className="text-3xl">{failed ? "😢" : "⏳"}</Text>
-      <Text className="font-black text-ink">
-        {failed ? t("studio.processing.failedTitle") : t("studio.processing.title")}
-      </Text>
-      <Text className="text-sm leading-5 text-ink-soft">
-        {failed
-          ? t(`studio.processing.reasons.${item.studio?.processingError || "PROCESSING_FAILED"}`, {
+      {failed ? (
+        <>
+          <Text className="font-black text-ink">{t("studio.processing.failedTitle")}</Text>
+          <Text className="text-sm leading-5 text-ink-soft">
+            {t(`studio.processing.reasons.${item.studio?.processingError || "PROCESSING_FAILED"}`, {
               defaultValue: t("studio.processing.reasons.PROCESSING_FAILED"),
-            })
-          : t("studio.processing.lead")}
-      </Text>
-      {!failed && (
-        <View
-          accessibilityRole="progressbar"
-          accessibilityLabel={t("studio.processing.title")}
-          accessibilityValue={{ min: 0, max: 100, now: progress }}
-          className="mt-2 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-        >
-          <View className="h-full bg-lime" style={{ width: `${Math.max(4, progress)}%` }} />
-        </View>
+            })}
+          </Text>
+        </>
+      ) : (
+        <ProcessingProgress
+          title={t("studio.processing.title")}
+          lead={t("studio.processing.lead")}
+          progress={asset?.progress ?? 0}
+          checking={beingChecked(asset)}
+        />
       )}
     </View>
   );
@@ -333,6 +329,7 @@ function ProcessingCard({ item, videoKey }: { item: video.Video; videoKey: strin
 /** Where the video stands and the step that comes next: publish, schedule, take back, delete. */
 function StatusCard({
   item,
+  checking,
   videoKey,
   draft,
   dirty,
@@ -341,6 +338,8 @@ function StatusCard({
   onStored,
 }: {
   item: video.Video;
+  /** The upload is made and only being checked. */
+  checking: boolean;
   videoKey: string;
   draft: DetailsDraft;
   dirty: boolean;
@@ -406,7 +405,7 @@ function StatusCard({
 
   return (
     <View testID="video-status" className="gap-2 rounded-card bg-surface p-4">
-      <VideoStateChips summary={summary} />
+      <VideoStateChips summary={summary} checking={checking} />
       <Text className="text-sm leading-5 text-ink-soft">{lead}</Text>
       <View className="flex-row flex-wrap items-center gap-2">
         {summary.status === VideoStatus.DRAFT ? (

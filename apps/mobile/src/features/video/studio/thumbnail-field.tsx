@@ -8,18 +8,20 @@ import { Camera, ImagePlus, RotateCcw } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { BeingChecked, UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
-import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { JPEG_QUALITY } from "#/features/media/prepare";
+import { useUploadState } from "#/features/media/upload-stage";
 import { currentAccount, isActive } from "#/features/session/account";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
+import { useOwnPicture } from "#/lib/withheld";
 
 /**
  * The picture a video is known by. It starts as a frame chosen by the
@@ -40,11 +42,14 @@ export function ThumbnailField({
   const [picking, setPicking] = useState(false);
   const summary = item.summary;
   const current = pictureUrl(summary?.thumbnail, 360);
+  const { withheld, onError } = useOwnPicture(summary?.thumbnail, true);
+  const upload = useUploadState();
 
   /** Uploads `image` as the thumbnail, or — with `null` — goes back to the automatic one. */
   const change = async (image: { uri: string; name: string; type: string } | null) => {
     const account = currentAccount();
     if (!account || !summary || busy) return;
+    if (!image) upload.process();
     setBusy(true);
     try {
       const assetId = image
@@ -52,6 +57,7 @@ export function ThumbnailField({
             await uploadAndProcess(image, {
               purpose: media.AssetPurpose.THUMBNAIL,
               api: account.api,
+              ...upload.begin(),
             })
           ).id
         : "";
@@ -87,10 +93,13 @@ export function ThumbnailField({
         testID="thumbnail-preview"
         className="aspect-video w-full items-center justify-center overflow-hidden rounded-2xl border-2 border-line bg-surface-3"
       >
-        {current ? (
+        {withheld ? (
+          <BeingChecked wide />
+        ) : current ? (
           <Image
             accessibilityLabel={t("studio.thumbnail.current")}
             source={{ uri: current }}
+            onError={onError}
             contentFit="cover"
             style={{ width: "100%", height: "100%" }}
           />
@@ -99,11 +108,7 @@ export function ThumbnailField({
             {t("studio.thumbnail.pending")}
           </Text>
         )}
-        {busy && (
-          <View className="absolute inset-0 items-center justify-center bg-black/45">
-            <Spinner />
-          </View>
-        )}
+        {busy && <UploadVeil {...upload.state} />}
       </View>
       <View className="flex-row flex-wrap gap-2">
         <Button

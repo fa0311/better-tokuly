@@ -1,4 +1,4 @@
-import { media } from "@tokuly/api";
+import { ConnectError, media } from "@tokuly/api";
 import { AssetFailedError } from "../errors";
 import { type ClientSource, retryDelay, shouldRetry } from "../query";
 import { learnRecordingLimit } from "./limits";
@@ -153,8 +153,9 @@ export async function waitForAsset(
           throw new AssetFailedError("ASSET_BEING_CHECKED");
       }
     } catch (error) {
-      if (error instanceof AssetFailedError || signal?.aborted || !shouldRetry(0, error))
-        throw error;
+      signal?.throwIfAborted();
+      // Only a lost connection is made again: what else is thrown comes from the asset or the caller.
+      if (!(error instanceof ConnectError) || !shouldRetry(0, error)) throw error;
       broken = error;
     }
     signal?.throwIfAborted();
@@ -162,6 +163,32 @@ export async function waitForAsset(
     await pause(retryDelay(lost, broken), signal);
     signal?.throwIfAborted();
   }
+}
+
+/**
+ * The options of an upload that goes on when its screen is left (`leave`), for what is saved as
+ * soon as it is ready. Only a withheld one ends there, with ASSET_BEING_CHECKED: a moderator may
+ * take days, and nobody would see what it waits for. `show` receives how the asset is.
+ */
+export function shownUpload(show: (asset: media.Asset) => void) {
+  const controller = new AbortController();
+  let withheld = false;
+  let left = false;
+  const settle = () => {
+    if (left && withheld) controller.abort(new AssetFailedError("ASSET_BEING_CHECKED"));
+  };
+  return {
+    signal: controller.signal,
+    onUpdate(asset: media.Asset) {
+      withheld = asset.check === media.AssetCheck.WITHHELD;
+      show(asset);
+      settle();
+    },
+    leave() {
+      left = true;
+      settle();
+    },
+  };
 }
 
 /**

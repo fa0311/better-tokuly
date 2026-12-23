@@ -1,16 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { media, type video } from "@tokuly/api";
-import { beingChecked } from "@tokuly/core/media";
 import { Camera, ImagePlus, RotateCcw } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { BeingChecked, type UploadStage, UploadVeil } from "#/components/being-checked";
+import { BeingChecked, UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { JPEG_QUALITY } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
+import { useUploadState } from "#/lib/upload-stage";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
 import { patchVideoEverywhere, videoClient, videoKeys } from "../api";
@@ -67,23 +67,17 @@ export function ThumbnailField({
   const current = imageUrl(summary?.thumbnail, 320);
 
   const { withheld, onError } = useOwnPicture(summary?.thumbnail, true);
-  const [stage, setStage] = useState<UploadStage>("uploading");
-  const [progress, setProgress] = useState(0);
+  const sending = useUploadState();
 
   /** Uploads `image` as the thumbnail, or — with `null` — goes back to the automatic one. */
   const change = useMutation({
     mutationFn: async (image: (Blob & { name?: string }) | null) => {
-      setStage(image ? "uploading" : "processing");
-      setProgress(0);
+      if (!image) sending.process();
       const assetId = image
         ? (
             await uploadAndProcess(image, {
               purpose: media.AssetPurpose.THUMBNAIL,
-              onProgress: (sent) => {
-                setProgress(sent);
-                if (sent === 1) setStage("processing");
-              },
-              onUpdate: (update) => setStage(beingChecked(update) ? "checking" : "processing"),
+              ...sending.begin(),
             })
           ).id
         : "";
@@ -134,7 +128,7 @@ export function ThumbnailField({
             {t("studio.thumbnail.pending")}
           </p>
         )}
-        {change.isPending && <UploadVeil stage={stage} progress={progress} />}
+        {change.isPending && <UploadVeil {...sending.state} />}
       </div>
       <div className="flex flex-wrap gap-2">
         <Button

@@ -2,8 +2,8 @@ import type { media } from "@tokuly/api";
 import { Image } from "expo-image";
 import { ImagePlus } from "lucide-react-native";
 import { Text, View } from "react-native";
+import { UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
-import { Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { type Account, isActive } from "#/features/session/account";
 import { fitToFrame, type ProfileFrame } from "#/features/settings/profile-image";
@@ -12,6 +12,7 @@ import { useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
 import { useAddMedia } from "./add-media";
 import type { LocalMedia } from "./posts";
+import { useUploadState } from "./upload-stage";
 
 export interface ArtDraft {
   /** What the form shows: the stored picture, or the one just chosen. */
@@ -45,11 +46,17 @@ export function ArtField({
   testID: string;
 }) {
   const { colors } = useTheme();
+  const upload = useUploadState();
   const choose = async (image: LocalMedia, account: Account) => {
+    const report = upload.begin();
     onChange({ uri: image.uri, uploading: true });
     try {
       const file = await fitToFrame(image, frame);
-      const asset = await uploadAndProcess(file, { purpose, api: account.api });
+      const asset = await uploadAndProcess(file, {
+        purpose,
+        api: account.api,
+        ...report,
+      });
       onChange({ uri: file.uri, assetId: asset.id });
     } catch (error) {
       onChange(draft);
@@ -77,11 +84,7 @@ export function ArtField({
         ) : (
           <ImagePlus size={28} color={colors["ink-faint"]} />
         )}
-        {draft.uploading && (
-          <View className="absolute inset-0 items-center justify-center bg-black/45">
-            <Spinner />
-          </View>
-        )}
+        {draft.uploading && <UploadVeil {...upload.state} />}
       </View>
       <View className="flex-row gap-2">
         <Button

@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type identity, media } from "@tokuly/api";
-import { beingChecked } from "@tokuly/core/media";
 import { profileKeys } from "@tokuly/core/profile";
 import { Camera, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { BeingChecked, type UploadStage, UploadVeil } from "#/components/being-checked";
+import { BeingChecked, UploadVeil } from "#/components/being-checked";
 import { UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -15,6 +14,7 @@ import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
+import { useUploadState } from "#/lib/upload-stage";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
 import { adoptMe } from "../data";
@@ -50,19 +50,12 @@ export function ProfileImages({ me }: { me: identity.Me }) {
     void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
   };
 
-  const [stage, setStage] = useState<UploadStage>("uploading");
-  const [progress, setProgress] = useState(0);
+  const sending = useUploadState();
   const upload = useMutation({
     mutationFn: async ({ slot, image }: { slot: Slot; image: File }) => {
-      setStage("uploading");
-      setProgress(0);
       const asset = await uploadAndProcess(image, {
         purpose: SLOTS[slot].purpose,
-        onProgress: (sent) => {
-          setProgress(sent);
-          if (sent === 1) setStage("processing");
-        },
-        onUpdate: (update) => setStage(beingChecked(update) ? "checking" : "processing"),
+        ...sending.begin(),
       });
       return accountClient().updateProfile(
         slot === "avatar" ? { avatarAssetId: asset.id } : { bannerAssetId: asset.id },
@@ -122,7 +115,7 @@ export function ProfileImages({ me }: { me: identity.Me }) {
         }
       >
         {uploading === "banner" ? (
-          <UploadVeil stage={stage} progress={progress} />
+          <UploadVeil {...sending.state} />
         ) : (
           bannerPicture.withheld && <BeingChecked />
         )}
@@ -153,7 +146,7 @@ export function ProfileImages({ me }: { me: identity.Me }) {
           <div className="relative -mt-10 shrink-0">
             <Avatar key={String(avatarPicture.withheld)} user={user} size="xl" outlined />
             {uploading === "avatar" ? (
-              <UploadVeil stage={stage} progress={progress} className="rounded-[1.6rem]" />
+              <UploadVeil {...sending.state} className="rounded-[1.6rem]" />
             ) : (
               avatarPicture.withheld && (
                 <BeingChecked className="rounded-[1.6rem] border-2 border-ink" />

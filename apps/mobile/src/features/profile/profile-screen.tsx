@@ -7,8 +7,9 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
+import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, ProfileSkeleton } from "#/components/page";
 import {
   ProfileBio,
@@ -32,6 +33,7 @@ import {
 } from "#/features/friends/relation";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
+import { useOwnPicture } from "#/lib/withheld";
 import {
   type ProfileSectionProps,
   ProfileSlotView,
@@ -77,6 +79,7 @@ function PersonProfile({
   const { t: te } = useTranslation("engagement");
   const { colors } = useTheme();
   const { isSelf, isFriend } = relationshipOf(profile);
+  const banner = useOwnPicture(profile.banner, isSelf);
   const blocked = profile.relationship === identity.Relationship.BLOCKED;
   const stats = profile.stats;
   const section: ProfileSectionProps = { profile, user, isSelf, isFriend };
@@ -130,9 +133,14 @@ function PersonProfile({
   return (
     <ProfileLayout
       testID={`profile-${user.handle}`}
-      banner={{ url: profile.banner?.url, color: user.avatar?.dominantColor }}
+      banner={{
+        url: profile.banner?.url,
+        color: user.avatar?.dominantColor,
+        onError: banner.onError,
+        over: banner.withheld && <BeingChecked />,
+      }}
       // On じぶん the face and the name lead to the full profile.
-      face={<UserFace link={Boolean(hub)} user={user} size="xl" outlined />}
+      face={<OwnFace mine={isSelf} link={Boolean(hub)} user={user} size="xl" outlined />}
       name={
         <UserName link={Boolean(hub)} user={{ ...user, bot: user.bot || profile.bot }} size="xl" />
       }

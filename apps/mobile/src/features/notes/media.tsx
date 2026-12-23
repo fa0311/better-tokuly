@@ -1,17 +1,20 @@
-import { media, type notes } from "@tokuly/api";
-import { Image } from "expo-image";
+import { type common, media, type notes } from "@tokuly/api";
+import { Image, type ImageProps } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Play, X } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { fitContainer, Gallery } from "react-native-zoom-toolkit";
+import { BeingChecked } from "#/components/being-checked";
 import { FullScreenModal } from "#/components/full-screen-modal";
+import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
+import { useOwnPicture } from "#/lib/withheld";
 
 const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
 
@@ -24,6 +27,9 @@ export function NoteMedia({ note }: { note: notes.Note }) {
   const { t } = useTranslation("notes");
   const [revealed, setRevealed] = useState(false);
   const [opened, setOpened] = useState<number>();
+  const me = useMe();
+  // Its poster is told about a picture or video of theirs that is being checked.
+  const mine = note.author?.id !== undefined && note.author.id === me?.user?.id;
   const attachments = note.attachments.filter(
     (attachment) => attachment.status !== media.AssetStatus.FAILED,
   );
@@ -43,47 +49,78 @@ export function NoteMedia({ note }: { note: notes.Note }) {
     );
 
   const video = attachments.find((attachment) => attachment.kind === media.AssetKind.VIDEO);
-  if (video) return <VideoTile attachment={video} />;
+  if (video) return <VideoTile attachment={video} mine={mine} />;
 
   const shown = attachments.slice(0, 4);
+  const rows = shown.length === 1 ? [shown] : [shown.slice(0, 2), shown.slice(2)];
   const rest = attachments.length - shown.length;
   return (
-    <View className="flex-row flex-wrap gap-1 overflow-hidden rounded-2xl">
-      {shown.map((attachment, index) => {
-        const alt = note.attachmentDetails.find((d) => d.assetId === attachment.assetId)?.altText;
-        return (
-          <Pressable
-            key={attachment.assetId || index}
-            accessibilityRole="imagebutton"
-            accessibilityLabel={
-              alt || t("media.open", { index: index + 1, count: attachments.length })
-            }
-            onPress={() => setOpened(index)}
-            style={{
-              width: shown.length === 1 ? "100%" : "49.5%",
-              aspectRatio: shown.length === 1 ? 4 / 3 : 1,
-            }}
-          >
-            <Image
-              source={pictureUrl(attachment.image, 240) ?? absolute(attachment.url)}
-              contentFit="cover"
-              style={{
-                width: "100%",
-                height: "100%",
-                backgroundColor: attachment.image?.dominantColor || "#e4def5",
-              }}
-            />
-            {rest > 0 && index === shown.length - 1 && (
-              <View className="absolute inset-0 items-center justify-center bg-black/50">
-                <Text className="text-2xl font-black text-white">+{rest}</Text>
-              </View>
-            )}
-          </Pressable>
-        );
-      })}
-      <PhotoViewer attachments={attachments} index={opened} onClose={() => setOpened(undefined)} />
+    <View className="gap-1 overflow-hidden rounded-2xl">
+      {rows.map(
+        (row, line) =>
+          row.length > 0 && (
+            <View key={line} className="flex-row gap-1">
+              {row.map((attachment, place) => {
+                const index = line * 2 + place;
+                const alt = note.attachmentDetails.find(
+                  (d) => d.assetId === attachment.assetId,
+                )?.altText;
+                return (
+                  <Pressable
+                    key={attachment.assetId || index}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={
+                      alt || t("media.open", { index: index + 1, count: attachments.length })
+                    }
+                    onPress={() => setOpened(index)}
+                    // The third of three has a row of its own, as high as the one above.
+                    style={{
+                      flex: 1,
+                      aspectRatio: shown.length === 1 ? 4 / 3 : row.length === 1 ? 2 : 1,
+                    }}
+                  >
+                    <OwnedPicture
+                      image={attachment.image}
+                      mine={mine}
+                      checked={<BeingChecked wide={shown.length === 1} />}
+                      source={pictureUrl(attachment.image, 240) ?? absolute(attachment.url)}
+                      contentFit="cover"
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        backgroundColor: attachment.image?.dominantColor || "#e4def5",
+                      }}
+                    />
+                    {rest > 0 && index === shown.length - 1 && (
+                      <View className="absolute inset-0 items-center justify-center bg-black/50">
+                        <Text className="text-2xl font-black text-white">+{rest}</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ),
+      )}
+      <PhotoViewer
+        attachments={attachments}
+        index={opened}
+        mine={mine}
+        onClose={() => setOpened(undefined)}
+      />
     </View>
   );
+}
+
+/** A picture of the note, or in its place that it is being checked, where the viewer posted it. */
+function OwnedPicture({
+  image,
+  mine,
+  checked,
+  ...props
+}: ImageProps & { image: common.Image | undefined; mine: boolean; checked: ReactElement }) {
+  const { withheld, onError } = useOwnPicture(image, mine);
+  return withheld ? checked : <Image {...props} onError={onError} />;
 }
 
 /**
@@ -93,10 +130,13 @@ export function NoteMedia({ note }: { note: notes.Note }) {
 export function PhotoViewer({
   attachments,
   index,
+  mine = false,
   onClose,
 }: {
   attachments: media.Attachment[];
   index: number | undefined;
+  /** The viewer posted them: one that is withheld says so. */
+  mine?: boolean;
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
@@ -125,7 +165,9 @@ export function PhotoViewer({
             "worklet";
             if (released && translateY > PULL_TO_CLOSE) scheduleOnRN(onClose);
           }}
-          renderItem={(attachment) => <ViewerPhoto attachment={attachment} window={window} />}
+          renderItem={(attachment) => (
+            <ViewerPhoto attachment={attachment} mine={mine} window={window} />
+          )}
         />
         <Pressable
           accessibilityRole="button"
@@ -159,9 +201,11 @@ const PULL_TO_CLOSE = 80;
  */
 function ViewerPhoto({
   attachment,
+  mine,
   window,
 }: {
   attachment: media.Attachment;
+  mine: boolean;
   window: { width: number; height: number };
 }) {
   const stored = attachment.image;
@@ -170,7 +214,14 @@ function ViewerPhoto({
   );
   const box = ratio ? fitContainer(ratio, window) : window;
   return (
-    <Image
+    <OwnedPicture
+      image={stored}
+      mine={mine}
+      checked={
+        <View style={box}>
+          <BeingChecked wide onDark />
+        </View>
+      }
       source={pictureUrl(stored, 480) ?? absolute(attachment.url)}
       contentFit="contain"
       style={box}
@@ -181,9 +232,16 @@ function ViewerPhoto({
   );
 }
 
-function VideoTile({ attachment }: { attachment: media.Attachment }) {
+function VideoTile({ attachment, mine }: { attachment: media.Attachment; mine: boolean }) {
   const [playing, setPlaying] = useState(false);
   const poster = pictureUrl(attachment.video?.poster, 320);
+  const { withheld, onError } = useOwnPicture(attachment.video?.poster, mine);
+  if (withheld)
+    return (
+      <View className="aspect-video overflow-hidden rounded-2xl">
+        <BeingChecked wide />
+      </View>
+    );
   return (
     <>
       <Pressable
@@ -192,7 +250,12 @@ function VideoTile({ attachment }: { attachment: media.Attachment }) {
         className="aspect-video items-center justify-center overflow-hidden rounded-2xl bg-black"
       >
         {poster && (
-          <Image source={poster} contentFit="cover" style={{ position: "absolute", inset: 0 }} />
+          <Image
+            source={poster}
+            onError={onError}
+            contentFit="cover"
+            style={{ position: "absolute", inset: 0 }}
+          />
         )}
         <View className="rounded-full bg-black/60 p-3">
           <Play color="#ffffff" fill="#ffffff" size={24} />

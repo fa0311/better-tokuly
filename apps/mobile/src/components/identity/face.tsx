@@ -1,7 +1,7 @@
 import { faceTint } from "@tokuly/core/identity";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { pictureUrl } from "#/lib/picture";
 import { sticker, useTheme } from "#/lib/theme";
@@ -38,6 +38,10 @@ export interface UserFaceProps extends IdentityProps {
   /** Runs just before the profile opens: a sheet the face is in closes first. */
   onOpen?: () => void;
   testID?: string;
+  /** Lies over the picture, in its shape: how its upload is, or that it is being checked. */
+  over?: ReactNode;
+  /** The picture did not load (the initial is shown). */
+  onPictureError?: () => void;
 }
 
 /**
@@ -53,6 +57,8 @@ export function UserFace({
   onLongPress,
   onOpen,
   testID,
+  over,
+  onPictureError,
   ...who
 }: UserFaceProps) {
   const { colors } = useTheme();
@@ -87,7 +93,10 @@ export function UserFace({
             source={url}
             style={{ width: "100%", height: "100%" }}
             contentFit="cover"
-            onError={() => setFailed(url)}
+            onError={() => {
+              setFailed(url);
+              onPictureError?.();
+            }}
           />
         ) : (
           <Text
@@ -97,6 +106,7 @@ export function UserFace({
             {deleted ? "?" : Array.from(name)[0]?.toUpperCase()}
           </Text>
         )}
+        {over}
       </View>
       {online && (
         <View

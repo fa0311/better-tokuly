@@ -1,5 +1,6 @@
 import { ConnectError, common, media, notes, shorts, video } from "@tokuly/api";
 import { AssetFailedError, TransferError } from "@tokuly/core/errors";
+import { beingChecked } from "@tokuly/core/media";
 import { randomUUID } from "expo-crypto";
 import * as v from "valibot";
 import { create } from "zustand";
@@ -130,6 +131,8 @@ export interface Post {
   status: PostStatus;
   /** 0..1 over all of its files. */
   progress: number;
+  /** Everything of a file is made, and it is being looked at before others may see it. */
+  checking?: boolean;
   /** The server was asked to create it and has not refused: its answer may have been lost on the way. */
   asked?: boolean;
   /** Why it failed, ready to show. */
@@ -332,7 +335,7 @@ async function publish(
 
 async function work(account: Account, id: string, signal: AbortSignal): Promise<void> {
   const post = find(id)!;
-  patch(id, { status: "uploading", error: undefined });
+  patch(id, { status: "uploading", checking: false, error: undefined });
   const share = 1 / post.media.length;
   const assetIds: string[] = [];
   for (const [index, item] of post.media.entries()) {
@@ -350,6 +353,10 @@ async function work(account: Account, id: string, signal: AbortSignal): Promise<
           media: current.media.map((held, at) => (at === index ? { ...held, upload } : held)),
         })),
       onProgress: (fraction) => patch(id, { progress: (index + fraction) * share }),
+      onUpdate: (update) => {
+        const checking = beingChecked(update);
+        if (find(id)?.checking !== checking) patch(id, { checking });
+      },
     });
     edit(id, (current) => ({
       ...current,
@@ -357,6 +364,7 @@ async function work(account: Account, id: string, signal: AbortSignal): Promise<
         at === index ? { ...held, assetId: asset.id } : held,
       ),
     }));
+    patch(id, { checking: false });
     assetIds.push(asset.id);
   }
   ensureActive(account);

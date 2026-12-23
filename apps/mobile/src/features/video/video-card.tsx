@@ -7,9 +7,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { BeingChecked } from "#/components/being-checked";
 import { UserFace } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { pictureUrl } from "#/lib/picture";
+import { useOwnPicture } from "#/lib/withheld";
 import { useSaveTo } from "./data";
 import { openSaveSheet } from "./save-sheet";
 
@@ -64,9 +66,19 @@ export function videoMeta(summary: video.VideoSummary, withChannel = true): stri
 }
 
 /** The picture: thumbnail, length, how far the viewer got, and a live archive's mark. */
-export function Thumbnail({ summary, width }: { summary: video.VideoSummary; width: number }) {
+export function Thumbnail({
+  summary,
+  width,
+  mine = false,
+}: {
+  summary: video.VideoSummary;
+  width: number;
+  /** The viewer's own video, in the studio: a withheld picture says so. */
+  mine?: boolean;
+}) {
   const { t } = useTranslation("video");
   const uri = pictureUrl(summary.thumbnail, width);
+  const { withheld, onError } = useOwnPicture(summary.thumbnail, mine);
   const progress =
     summary.durationSeconds > 0
       ? summary.watched
@@ -75,8 +87,10 @@ export function Thumbnail({ summary, width }: { summary: video.VideoSummary; wid
       : 0;
   return (
     <View className="aspect-video overflow-hidden rounded-2xl bg-surface-3" style={{ width }}>
-      {uri ? (
-        <Image source={uri} style={{ flex: 1 }} contentFit="cover" />
+      {withheld ? (
+        <BeingChecked />
+      ) : uri ? (
+        <Image source={uri} onError={onError} style={{ flex: 1 }} contentFit="cover" />
       ) : (
         // One's own upload in the home before it has a picture: what state it is in.
         <View className="flex-1 items-center justify-center">
@@ -94,12 +108,12 @@ export function Thumbnail({ summary, width }: { summary: video.VideoSummary; wid
           {t("card.liveArchive")}
         </Text>
       )}
-      {summary.durationSeconds > 0 && (
+      {!withheld && summary.durationSeconds > 0 && (
         <Text className="absolute right-1.5 bottom-1.5 rounded-md bg-black/75 px-1.5 text-xs leading-5 font-black text-white">
           {formatClock(summary.durationSeconds)}
         </Text>
       )}
-      {progress > 0 && (
+      {!withheld && progress > 0 && (
         <View className="absolute inset-x-0 bottom-0 h-1 bg-white/40">
           <View
             testID="video-progress"

@@ -42,6 +42,7 @@ import { webScreenHref } from "#/features/web/handoff";
 import { mediaUrl, webLink } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
+import { useBeingChecked } from "#/lib/withheld";
 import { CaptionLayer, CaptionsButton, useCaptions } from "./captions";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
 import { Chapters, Description, LinkedText } from "./description";
@@ -125,7 +126,10 @@ function Watch({
     if (replacedAt) patchReplacedCards(queryClient, summary);
   }, [replacedAt, summary, queryClient]);
 
-  const uri = mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
+  // The owner's own upload, while it may not be shown to others.
+  const checking = useBeingChecked(item.studio?.assetId, Boolean(item.studio));
+  const playable = Boolean(item.playback) && !checking;
+  const uri = playable ? mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url) : undefined;
   const poster = pictureUrl(item.playback?.poster ?? summary.thumbnail, width);
   const player = useVideoPlayer(
     uri
@@ -149,7 +153,7 @@ function Watch({
   );
   useRenditionLimit(player, item.playback);
   const picture = usePlaybackReport({
-    videoId: item.playback ? summary.id : undefined,
+    videoId: playable ? summary.id : undefined,
     player,
     source,
     onViewCount: (viewCount) =>
@@ -161,7 +165,8 @@ function Watch({
   });
   useEventListener(player, "timeUpdate", ({ currentTime }) => setTime(Math.floor(currentTime)));
   const captions = useCaptions(player, item.subtitles);
-  useEventListener(player, "playToEnd", () => setEnded(true));
+  // A player without a video says that it came to its end, too.
+  useEventListener(player, "playToEnd", () => playable && setEnded(true));
   useEventListener(player, "playingChange", ({ isPlaying }) => {
     if (isPlaying) setEnded(false);
   });
@@ -191,7 +196,7 @@ function Watch({
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="watch-screen">
       <View className="aspect-video w-full bg-black">
-        {item.playback ? (
+        {playable ? (
           <VideoView
             testID="video-player"
             player={player}
@@ -204,9 +209,9 @@ function Watch({
             {...picture}
           />
         ) : (
-          <Blocked item={item} poster={poster} />
+          <Blocked item={item} poster={poster} checking={checking} />
         )}
-        {item.playback ? (
+        {playable ? (
           <>
             <CaptionLayer nodes={captions.nodes} language={captions.track?.language} raised />
             <View className="absolute top-2 right-2">
@@ -341,8 +346,17 @@ function SubscriberCount({ channel }: { channel: common.ChannelSummary }) {
 }
 
 /** What stands in for the player when the video may not be played: age, sign-in, or not ready yet. */
-function Blocked({ item, poster }: { item: video.Video; poster: string | undefined }) {
-  const { t } = useTranslation("video");
+function Blocked({
+  item,
+  poster,
+  checking,
+}: {
+  item: video.Video;
+  poster: string | undefined;
+  /** The viewer's own upload, being looked at before others may see it. */
+  checking: boolean;
+}) {
+  const { t } = useTranslation(["video", "media"]);
   const kind = blockKind(item);
   return (
     <View testID="video-blocked" className="flex-1 items-center justify-center p-6">
@@ -354,12 +368,14 @@ function Blocked({ item, poster }: { item: video.Video; poster: string | undefin
           blurRadius={20}
         />
       ) : null}
-      <Text className="text-3xl">{kind === "age" ? "🔞" : kind === "failed" ? "😢" : "⏳"}</Text>
+      <Text className="text-3xl">
+        {checking ? "⏳" : kind === "age" ? "🔞" : kind === "failed" ? "😢" : "⏳"}
+      </Text>
       <Text className="mt-2 text-center text-base font-black text-white">
-        {t(`watch.blocked.${kind}Title`)}
+        {checking ? t("media:check.title") : t(`watch.blocked.${kind}Title`)}
       </Text>
       <Text className="mt-1 text-center text-sm text-white/80">
-        {t(`watch.blocked.${kind}Body`)}
+        {checking ? t("media:check.hidden") : t(`watch.blocked.${kind}Body`)}
       </Text>
     </View>
   );

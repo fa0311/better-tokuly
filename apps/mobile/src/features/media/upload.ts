@@ -1,7 +1,7 @@
 import type { Client } from "@connectrpc/connect";
 import { ConnectError, media } from "@tokuly/api";
 import { AssetFailedError, TransferError } from "@tokuly/core/errors";
-import { learnRecordingLimit } from "@tokuly/core/media";
+import { learnRecordingLimit, processed } from "@tokuly/core/media";
 import { type Account, ensureActive } from "#/features/session/account";
 import { SERVER_URL } from "#/lib/config";
 import { deleteFile, putFile, slicePart } from "#/platform/transfer";
@@ -43,6 +43,8 @@ export interface UploadOptions {
   save(state: UploadState): void;
   /** 0..1 as bytes reach the store. */
   onProgress(fraction: number): void;
+  /** How the asset is while it is processed and checked (`until: "ready"`). */
+  onUpdate?(asset: media.Asset): void;
   signal: AbortSignal;
 }
 
@@ -93,7 +95,7 @@ async function upload(
   account: Account,
   purpose: media.AssetPurpose,
   start: UploadState,
-  { until, save, onProgress, signal }: UploadOptions,
+  { until, save, onProgress, onUpdate, signal }: UploadOptions,
 ): Promise<media.Asset> {
   const client = account.api.service(media.MediaService);
   /** Every request: only while the account is the active one, and checked again once it answered. */
@@ -160,20 +162,24 @@ async function upload(
   }
   if (asset?.status === media.AssetStatus.FAILED)
     throw new AssetFailedError(asset.error || "PROCESSING_FAILED", asset.maxDurationSeconds);
-  if (asset && (until === "stored" || asset.status === media.AssetStatus.READY)) return asset;
-
+  if (!asset) throw new AssetFailedError("PROCESSING_FAILED");
+  if (until === "stored") return asset;
+  const ready = await processed(
+    () => {
+      ensureActive(account);
+      return client;
+    },
+    asset,
+    signal,
+    // Left out where nothing shows the wait: a withheld upload is refused there.
+    onUpdate &&
+      ((update) => {
+        ensureActive(account);
+        onUpdate(update);
+      }),
+  );
   ensureActive(account);
-  for await (const update of client.watchAsset({ assetId: state.assetId! }, { signal })) {
-    ensureActive(account);
-    const current = update.asset;
-    if (current?.status === media.AssetStatus.READY) return current;
-    if (current?.status === media.AssetStatus.FAILED)
-      throw new AssetFailedError(current.error || "PROCESSING_FAILED", current.maxDurationSeconds);
-    // Only a moderator's decision ends this, and nothing shows the wait here.
-    if (current?.check === media.AssetCheck.WITHHELD)
-      throw new AssetFailedError("ASSET_BEING_CHECKED");
-  }
-  throw new AssetFailedError("PROCESSING_FAILED");
+  return ready;
 }
 
 /** The parts the store does not hold yet, one after the other (one part's bytes in memory at a time). */

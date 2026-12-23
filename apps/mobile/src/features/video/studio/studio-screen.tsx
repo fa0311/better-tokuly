@@ -308,7 +308,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
               }
               className="flex-1 flex-row gap-3"
             >
-              <Thumbnail summary={item} width={128} />
+              <Thumbnail summary={item} width={128} mine />
               <View className="flex-1 gap-1.5">
                 <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
                   {item.title}
