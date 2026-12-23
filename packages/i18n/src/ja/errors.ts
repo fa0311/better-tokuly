@@ -265,7 +265,8 @@ export default {
   QUERY_INVALID: "キーワードは1〜100文字で入力してね",
   REPLY_NOT_FOUND: "返信先が見つからないよ",
   REQUEST_PENDING: "相手に承認されるまで、これはできないよ",
-  SENDER_DISALLOWS_AI: "書いた人がAIに見せるのをOKしてないから、送らなかったよ",
+  SENDER_DISALLOWS_AI:
+    "書いた人がAIに見せるのをOKしてないから、送らなかったよ。OKしてくれたら使えるよ",
   STAMP_NOT_USABLE: "このスタンプは使えないよ",
   TEXT_EMPTY: "テキストを入力してね",
   TEXT_TOO_LONG: "文字が長すぎるよ",

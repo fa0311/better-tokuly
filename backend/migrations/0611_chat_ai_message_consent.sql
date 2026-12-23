@@ -28,3 +28,11 @@ ALTER TABLE chat_members
 -- consent: told to the asker only.
 ALTER TABLE chat_bot_replies
     ADD COLUMN left_out boolean NOT NULL DEFAULT false;
+
+-- An answer in the bot's direct conversation may repeat the title or the place of a plan it had
+-- looked at, whose authors were not kept with it: from now on they are. For the answers so far they
+-- are unknown, as for those from before sources were kept (0604), and an unknown one is not read
+-- again. The answers themselves stay as they are.
+UPDATE chat_bot_replies r SET source_user_ids = NULL
+FROM chat_messages x JOIN chat_conversations c ON c.id = x.conversation_id
+WHERE x.id = r.message_id AND c.kind = 1 AND r.source_user_ids <> '{}';

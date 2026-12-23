@@ -96,7 +96,7 @@ Every feature, in every app and every domain, follows these.
   their words too. The question says plainly what the yes covers: whoever they talk with can have an AI read their
   messages in those conversations, through a provider that person chose. It is asked where it first matters (a
   conversation in which an AI was used and their messages were left out), once there, and in the AI settings;
-  whoever used the AI learns that messages were left out, never whose.
+  whoever used the AI learns that messages were left out, never whose or how many, and a block reads the same.
 - **Coins in store builds.** Whether store builds sell coins (store billing, or no purchase entry) is decided before
   the first store release; no store build sells them without that decision.
 - **The app is the web made native.** Every user-facing feature the web has, the app has too, at the same level of

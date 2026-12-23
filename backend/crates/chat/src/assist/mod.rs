@@ -394,15 +394,14 @@ impl Chat {
     }
 
     /// Suggests replies to the latest messages of a conversation: the
-    /// replies and how many messages were left out because their authors
-    /// did not allow AI use. Sends the text of the other messages to the AI
+    /// replies and whether messages were left out ([`consent`]). Sends the text of the other messages to the AI
     /// service.
     pub(crate) async fn suggest_replies(
         &self,
         user_id: Uuid,
         conversation_id: Uuid,
         agreed: &pb::AssistRecipient,
-    ) -> AppResult<(Vec<String>, i32)> {
+    ) -> AppResult<(Vec<String>, bool)> {
         let access = self.access(user_id, conversation_id).await?;
         crate::access::ensure_not_secret(&access.conv)?;
         let assistant = self.assistant_for(user_id, agreed).await?;
@@ -422,13 +421,11 @@ impl Chat {
         // needs both its sender's and its original author's consent.
         let authors = recent.iter().filter_map(MessageRow::ai_consent_authors).flatten();
         let allowed = self.ai_message_use_allowed(user_id, authors).await?;
-        let Sorted { kept: mut recent, left_out, without_consent } =
-            allowed.sort(recent, MessageRow::ai_consent_authors);
-        self.note_ai_left_out(conversation_id, &without_consent).await;
-        let skipped = i32::try_from(left_out).unwrap_or(i32::MAX);
+        let Sorted { kept: mut recent, left_out, to_ask } = allowed.sort(recent, MessageRow::ai_consent_authors);
+        self.note_ai_left_out(conversation_id, &to_ask).await;
         // Without anything somebody else said there is nothing to reply to.
         if !recent.iter().any(|row| row.sender_id != Some(user_id)) {
-            return Ok((Vec::new(), skipped));
+            return Ok((Vec::new(), left_out));
         }
         recent.reverse();
         self.limit_assist(user_id).await?;
@@ -444,7 +441,7 @@ impl Chat {
             "replies": { "type": "array", "items": { "type": "string" }, "description": "Up to three short replies the user could send next." }
         }));
         let suggested: Suggested = assistant.complete(SUGGEST_SYSTEM, &prompt, schema).await?;
-        Ok((tidy_suggestions(suggested.replies), skipped))
+        Ok((tidy_suggestions(suggested.replies), left_out))
     }
 
     /// Translates the text of a message: `(translation, source language,
@@ -473,7 +470,7 @@ impl Chat {
         };
         let allowed = self.ai_message_use_allowed(user_id, authors.iter().copied()).await?;
         if !allowed.may_send(&authors) {
-            self.note_ai_left_out(access.conv.id, &allowed.without_consent(&authors)).await;
+            self.note_ai_left_out(access.conv.id, &allowed.to_ask(&authors)).await;
             return Err(sender_disallows_ai());
         }
         let target = if target_language.trim().is_empty() {

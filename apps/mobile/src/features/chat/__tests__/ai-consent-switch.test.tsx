@@ -61,14 +61,22 @@ it("asks until there is an answer, and is a switch from then on", async () => {
 
 it("asks in a conversation where messages were left out, and not after an answer", async () => {
   await show(<AiLeftOutBanner conversation={conversation(true)} />);
+  // One line until it is tapped; closing the question answers nothing and leaves the line.
+  expect(screen.queryByTestId("ai-left-out-no")).toBeNull();
+  await press("ai-left-out");
+  await press("sheet-outside");
+  expect(asked).toEqual([]);
+  await press("ai-left-out");
   await press("ai-left-out-no");
   await waitFor(() => expect(screen.queryByTestId("ai-left-out")).toBeNull());
+  expect(screen.queryByTestId("ai-left-out-no")).toBeNull();
   expect(asked).toEqual([{ allow: false, wording: 2 }]);
 });
 
 it("says 'not now' for that conversation without answering", async () => {
   await show(<AiLeftOutBanner conversation={conversation(true)} />);
-  await press("ai-left-out-later");
+  await press("ai-left-out");
+  await press("ai-left-out-notNow");
   await waitFor(() => expect(asked).toEqual([{ conversationId: "c1" }]));
   expect(answer).toBeUndefined();
 });

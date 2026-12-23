@@ -7,6 +7,7 @@ mod common;
 use common::*;
 use tokuly_proto::chat::*;
 use tokuly_testkit::TestUser;
+use uuid::Uuid;
 
 async fn stored(ctx: &Ctx, user: &TestUser, allow: Option<bool>, chosen: bool) {
     sqlx::query(
@@ -30,6 +31,21 @@ async fn choices_are_carried_over_and_defaults_by_age_count_for_nothing() {
         (ctx.app.user("minor").await, Some(false), false),
         (ctx.app.user("unstored").await, None, false),
     ];
+    // Answers of the bot in a direct conversation and in a group, with who they were made from.
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await.id;
+    let group = ctx.group(&taro, "放課後", &[&hanako]).await.id;
+    let mut answers = Vec::new();
+    for (conversation, sources) in [(&direct, vec![taro.id]), (&direct, vec![]), (&group, vec![taro.id])] {
+        let question: Uuid = ctx.text(&taro, conversation, "ねえ").await.id.parse().unwrap();
+        sqlx::query("INSERT INTO chat_bot_replies (message_id, source_user_ids) VALUES ($1, $2)")
+            .bind(question)
+            .bind(&sources)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        answers.push(question);
+    }
     // The tables as they were before.
     sqlx::raw_sql(
         "ALTER TABLE chat_ai_user_settings DROP COLUMN message_use_wording, DROP COLUMN message_use_answered_at;
@@ -46,6 +62,14 @@ async fn choices_are_carried_over_and_defaults_by_age_count_for_nothing() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
+
+    let mut sources: Vec<Option<Vec<Uuid>>> = Vec::new();
+    for question in answers {
+        let kept = sqlx::query_scalar("SELECT source_user_ids FROM chat_bot_replies WHERE message_id = $1");
+        sources.push(kept.bind(question).fetch_one(&ctx.app.core.db).await.unwrap());
+    }
+    // Only the direct one may repeat a plan nobody recorded the authors of; a fixed text repeats nobody.
+    assert_eq!(sources, [None, Some(vec![]), Some(vec![taro.id])]);
 
     for (user, allow, chosen) in &users {
         let response: GetAssistSettingsResponse =

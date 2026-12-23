@@ -27,6 +27,15 @@ vi.mock("./api", async () => ({
 }));
 vi.mock("#/lib/api", () => ({ api: vi.fn() }));
 vi.mock("#/lib/i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("#/components/ui/dialog", () => ({
+  Dialog: (props: { open: boolean; children: ReactNode; footer: ReactNode }) =>
+    props.open && (
+      <div data-testid="question">
+        {props.children}
+        {props.footer}
+      </div>
+    ),
+}));
 vi.mock("#/lib/use-translation", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ja" } }),
 }));
@@ -86,15 +95,25 @@ it("asks in a conversation only where the server says so, and not after an answe
   await show(<AiLeftOutBanner conversation={conversation(false)} />);
   expect(find("ai-left-out")).toBeNull();
   await show(<AiLeftOutBanner conversation={conversation(true)} />);
-  expect(find("ai-left-out")?.textContent).toContain("aiConsent.question");
+  expect(find("question")).toBeNull();
+  await press("aiConsent.leftOutShort");
+  expect(find("question")?.textContent).toContain("aiConsent.question");
+  // Answered on another device meanwhile: the line goes, the open question stays.
+  await show(<AiLeftOutBanner conversation={conversation(false)} />);
+  expect(find("ai-left-out")).toBeNull();
+  expect(find("question")).not.toBeNull();
+  await show(<AiLeftOutBanner conversation={conversation(true)} />);
   await press("aiConsent.no");
   expect(asked).toEqual([{ allow: false, wording: 2 }]);
   expect(find("ai-left-out")).toBeNull();
+  expect(find("question")).toBeNull();
 });
 
 it("says 'not now' for that conversation without answering", async () => {
   await show(<AiLeftOutBanner conversation={conversation(true)} />);
+  await press("aiConsent.leftOutShort");
   await press("aiConsent.notNow");
+  expect(find("question")).toBeNull();
   expect(asked).toEqual([{ conversationId: "c1" }]);
   expect(answer).toBeUndefined();
 });

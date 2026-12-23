@@ -642,7 +642,7 @@ message Message {
   // ENCRYPTED messages: the ciphertext and how to read it.
   EncryptedContent encrypted = 27;
   // An answer of Tokuly Bot to the viewer: messages of other people were
-  // left out of what the AI was shown, because they did not allow it (never
+  // left out of what the AI was shown, because it may not read them (never
   // whose). Set for whoever asked only, in events too.
   bool ai_messages_left_out = 28;
 }
@@ -1826,10 +1826,12 @@ message SuggestRepliesRequest {
 }
 
 message SuggestRepliesResponse {
+  reserved 2;
+  reserved "skipped_messages";
   repeated string replies = 1;
-  // Recent messages left out because their authors do not allow AI use of
-  // their messages.
-  int32 skipped_messages = 2;
+  // Recent messages were left out because an AI may not read them: neither
+  // whose nor how many, as either would tell about one member.
+  bool messages_left_out = 3;
 }
 
 message TranslateMessageRequest {

@@ -853,6 +853,14 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
     assert!(!sent.contains("ken が直した集合場所") && sent.contains("place_withheld"), "the other is left out");
     assert!(sent.contains("自分の勉強会") && sent.contains("図書館"));
 
+    // What the bot said about the plans repeats hana's words: it goes along with a later question
+    // only while hana's yes stands.
+    ask(&ctx, &taro, &direct.id, "ありがとう").await;
+    assert!(stub.last_prompt().contains("カラオケ"));
+    consent(&ctx, &hana, false).await;
+    ask(&ctx, &taro, &direct.id, "ほかには？").await;
+    assert!(!stub.last_body().to_string().contains("カラオケ"), "{}", stub.last_body());
+
     // In a group the answer would show everyone the asker's plans: no tool there.
     let (group, owner, _members) = ctx.group_of("遊びの相談", 2).await;
     set_tool(&ctx, &owner, BotTool::BOT_TOOL_PLANS, true).await;
@@ -975,9 +983,9 @@ async fn in_a_group_where_nobody_answered_only_the_askers_words_are_sent() {
     assert!(!is_asked(&ctx, minor, &group.id).await);
 }
 
-/// The number left out never tells about a block, and nothing is said when nothing was left out.
+/// A block reads like a missing yes to whoever asked, and nothing is said when nothing was left out.
 #[tokio::test]
-async fn what_only_a_block_keeps_out_is_not_told() {
+async fn what_a_block_keeps_out_is_told_like_a_missing_yes() {
     let (ctx, stub) = start_with_stub(|_| {}).await;
     let (group, owner, members) = ctx.group_of("ふたり", 2).await;
     let (friend, blocker) = (&members[0], &members[1]);
@@ -986,14 +994,22 @@ async fn what_only_a_block_keeps_out_is_not_told() {
     add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
     consent(&ctx, friend, true).await;
     consent(&ctx, blocker, true).await;
-    ctx.block(blocker, &owner).await;
     ctx.text(friend, &group.id, "いつもの話").await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot なんの話？").await;
+    assert!(answers(&ctx, &owner, &group.id, bot).await.iter().all(|message| !message.ai_messages_left_out));
+    ctx.block(blocker, &owner).await;
     ctx.text(blocker, &group.id, "ブロックした人の話").await;
     ask(&ctx, &owner, &group.id, "@tokuly_bot まとめて").await;
     let prompt = stub.last_prompt();
     assert!(prompt.contains("いつもの話") && !prompt.contains("ブロックした人"), "{prompt}");
-    assert!(answers(&ctx, &owner, &group.id, bot).await.iter().all(|message| !message.ai_messages_left_out));
+    let told = async || answers(&ctx, &owner, &group.id, bot).await.last().unwrap().ai_messages_left_out;
+    assert!(told().await);
     assert!(!is_asked(&ctx, blocker, &group.id).await);
+    // The same answer as for somebody whose answer was no.
+    ctx.unblock(blocker, &owner).await;
+    consent(&ctx, blocker, false).await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot もう一回").await;
+    assert!(told().await);
 }
 
 /// A forward brings another person's words into the bot's direct conversation.

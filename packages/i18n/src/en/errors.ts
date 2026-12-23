@@ -267,7 +267,8 @@ export default {
   QUERY_INVALID: "Search for 1 to 100 characters",
   REPLY_NOT_FOUND: "The reply can't be found",
   REQUEST_PENDING: "You can't do that until they accept",
-  SENDER_DISALLOWS_AI: "Not sent: whoever wrote this hasn't allowed an AI to read their messages",
+  SENDER_DISALLOWS_AI:
+    "Not sent: whoever wrote this hasn't allowed an AI to read their messages. It works once they do",
   STAMP_NOT_USABLE: "You can't use that stamp",
   TEXT_EMPTY: "Type something first",
   TEXT_TOO_LONG: "That text is too long",

@@ -1,8 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import { aiMessageUseAnswer, asksAiMessageUse, putAnswer } from "@tokuly/core/chat";
+import { ChevronRight } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Dialog } from "#/components/ui/dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings, useAssistSettingsChange } from "./ai-settings";
@@ -46,7 +49,13 @@ export function AiMessageConsentSwitch() {
       <p className="text-sm text-ink-soft">{t("aiConsent.question")}</p>
       <p className="text-sm font-bold text-ink-soft">{t("aiConsent.unanswered")}</p>
       <div className="flex gap-2">
-        <Button size="sm" disabled={answer.isPending} onClick={() => answer.mutate(true)}>
+        {/* Two answers of one look: the question leans to neither. */}
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={answer.isPending}
+          onClick={() => answer.mutate(true)}
+        >
           {t("aiConsent.yes")}
         </Button>
         <Button
@@ -63,43 +72,63 @@ export function AiMessageConsentSwitch() {
 }
 
 /**
- * Over the top of the timeline, once per conversation: an AI was used here and the viewer's
- * messages were left out, because they never said whether it may read them. Says so, and asks. It
- * can arrive while they read, so it lies over the messages and moves none of them.
+ * Once per conversation: an AI was used here and the viewer's messages were left out, because they
+ * never said whether it may read them. One line over the top of the timeline says so and opens the
+ * question. It can arrive while they read: it lies over the list, moves nothing, and is no taller
+ * than the day the list begins with, so that no message of a short conversation is under it.
  */
 export function AiLeftOutBanner({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const settings = useAssistSettings();
+  // Open until it is closed or answered here, whatever is read again meanwhile.
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   const answer = useAnswer();
   const putOff = useMutation({
     mutationFn: () =>
       putAnswer(queryClient, conversation.id, () =>
         assistClient().putOffAiMessageQuestion({ conversationId: conversation.id }),
       ),
+    onSuccess: close,
     onError: (error) => toast.error(errorMessage(error)),
   });
-  if (!asksAiMessageUse(conversation, settings.data)) return null;
   const busy = answer.isPending || putOff.isPending;
+  const choice = (label: string, onClick: () => void) => (
+    <Button variant="secondary" disabled={busy} onClick={onClick}>
+      {label}
+    </Button>
+  );
   return (
-    <section
-      className="sticker absolute inset-x-3 top-2 z-10 flex flex-col gap-2 rounded-2xl bg-sky px-4 py-3 text-[#17122b]"
-      aria-label={t("aiConsent.leftOut")}
-      data-testid="ai-left-out"
-    >
-      <p className="font-black">{t("aiConsent.leftOut")}</p>
-      <p className="text-sm">{t("aiConsent.question")}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy} onClick={() => answer.mutate(true)}>
-          {t("aiConsent.yes")}
-        </Button>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => answer.mutate(false)}>
-          {t("aiConsent.no")}
-        </Button>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => putOff.mutate()}>
-          {t("aiConsent.notNow")}
-        </Button>
-      </div>
-    </section>
+    <>
+      {asksAiMessageUse(conversation, settings.data) && (
+        <button
+          type="button"
+          className="absolute inset-x-3 top-1 z-10 flex h-11 items-center gap-2 rounded-full border-2 border-line bg-sky px-4 text-left text-sm font-black text-[#17122b]"
+          onClick={() => setOpen(true)}
+          data-testid="ai-left-out"
+        >
+          <span className="min-w-0 flex-1 truncate">{t("aiConsent.leftOutShort")}</span>
+          <ChevronRight className="size-4 shrink-0" />
+        </button>
+      )}
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        dismissible={!busy}
+        title={t("aiConsent.leftOut")}
+        footer={
+          <>
+            {choice(t("aiConsent.yes"), () => answer.mutate(true, { onSuccess: close }))}
+            {choice(t("aiConsent.no"), () => answer.mutate(false, { onSuccess: close }))}
+            {choice(t("aiConsent.notNow"), () => putOff.mutate())}
+          </>
+        }
+      >
+        <p className="text-sm text-ink-soft" data-testid="ai-left-out-question">
+          {t("aiConsent.question")}
+        </p>
+      </Dialog>
+    </>
   );
 }

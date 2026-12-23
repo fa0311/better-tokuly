@@ -67,12 +67,16 @@ writing assistant and Tokuly Bot.
   - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
     another person's words: a text goes only when everyone who wrote it (for a forward, its original author too)
     said yes and is in no block with the asker. `RewriteDraft` sends only the caller's draft; `SuggestReplies`
-    leaves such messages out, says how many and makes no request when nothing else remains; `TranslateMessage`
+    leaves such messages out, says so and makes no request when nothing else remains; `TranslateMessage`
     refuses another person's message with `SENDER_DISALLOWS_AI`; the bot leaves them out and tells the asker alone
-    (`Message.ai_messages_left_out`). What only a block keeps out is never counted, so that no number tells about it.
+    (`Message.ai_messages_left_out`). Neither says whose or how many (in a group a number tells whose), and a block
+    reads like a missing yes. An answer of the bot keeps everyone whose words it may repeat, the authors of the plans
+    it looked at included (`chat_bot_replies.source_user_ids`), and is read again only while all of them say yes.
   - Asking those left out: a member whose messages were left out and who never answered is asked in that
     conversation (`ViewerState.ask_ai_message_use`), until they answer or say "not now"
-    (`PutOffAiMessageQuestion`), which is for good there. That tells them that somebody there used an AI, not who.
+    (`PutOffAiMessageQuestion`), which is for good there. That tells them that somebody there used an AI, not who (in
+    a direct conversation it can only be the other one). Nobody is asked because of someone they are in a block with,
+    and whoever used the AI gets no event about any of it.
   - Never sent: names, handles, IDs, attachments, deleted messages, POV answers.
   - A refusal by the provider is `AI_REFUSED`. Anthropic requests may use the API's server-side fallback after a
     refusal; it is a setting.

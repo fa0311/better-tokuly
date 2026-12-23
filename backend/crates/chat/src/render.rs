@@ -341,7 +341,7 @@ impl Chat {
     }
 
     /// The answers of Tokuly Bot among `rows` that were made with messages
-    /// left out for want of their authors' consent, each with who had asked:
+    /// left out ([`crate::assist::consent`]), each with who had asked:
     /// the only one who is told.
     pub(crate) async fn answers_with_messages_left_out(&self, rows: &[MessageRow]) -> AppResult<HashMap<Uuid, Uuid>> {
         // Known without the bot's account in the common case: no row answers anything.

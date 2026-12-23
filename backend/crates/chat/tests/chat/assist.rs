@@ -659,7 +659,7 @@ async fn other_peoples_messages_go_to_the_ai_only_with_their_consent() {
     let suggested: SuggestRepliesResponse =
         ctx.call("Assist", "SuggestReplies", &taro, &suggest(&direct.id)).await.unwrap();
     assert!(suggested.replies.is_empty());
-    assert_eq!(suggested.skipped_messages, 1);
+    assert!(suggested.messages_left_out);
     assert_eq!(
         ctx.reason("Assist", "TranslateMessage", &taro, &translate(&hello.id, "en")).await,
         "SENDER_DISALLOWS_AI"
@@ -677,7 +677,7 @@ async fn other_peoples_messages_go_to_the_ai_only_with_their_consent() {
     assert!(allowed.allow_message_use && allowed.message_use_answered);
     let suggested: SuggestRepliesResponse =
         ctx.call("Assist", "SuggestReplies", &taro, &suggest(&direct.id)).await.unwrap();
-    assert_eq!(suggested.skipped_messages, 0);
+    assert!(!suggested.messages_left_out);
     assert_eq!(stub.last().prompt(), "<conversation>\nother: 明日ひま？\nme: ひまだよ\n</conversation>");
 
     // An adult who says no is left out the same way, in a group too.
@@ -688,7 +688,7 @@ async fn other_peoples_messages_go_to_the_ai_only_with_their_consent() {
     ctx.text(&hanako, &group_id, "みんなで行こう").await;
     let suggested: SuggestRepliesResponse =
         ctx.call("Assist", "SuggestReplies", &jiro, &suggest(&group_id)).await.unwrap();
-    assert_eq!(suggested.skipped_messages, 1);
+    assert!(suggested.messages_left_out);
     let sent = stub.last();
     assert_eq!(sent.prompt(), "<conversation>\nother: みんなで行こう\n</conversation>");
     assert!(!sent.body.to_string().contains("太郎の秘密"));
@@ -1072,7 +1072,7 @@ async fn a_forwarded_message_follows_the_original_authors_consent() {
     let suggested: SuggestRepliesResponse =
         ctx.call("Assist", "SuggestReplies", &jiro, &suggest(&direct.id)).await.unwrap();
     assert!(suggested.replies.is_empty());
-    assert_eq!(suggested.skipped_messages, 1);
+    assert!(suggested.messages_left_out);
     assert_eq!(
         ctx.reason("Assist", "TranslateMessage", &jiro, &translate(&copy.id, "en")).await,
         "SENDER_DISALLOWS_AI"
@@ -1082,7 +1082,7 @@ async fn a_forwarded_message_follows_the_original_authors_consent() {
     consent(&ctx, &hanako, true).await;
     let suggested: SuggestRepliesResponse =
         ctx.call("Assist", "SuggestReplies", &jiro, &suggest(&direct.id)).await.unwrap();
-    assert_eq!(suggested.skipped_messages, 0);
+    assert!(!suggested.messages_left_out);
     assert_eq!(
         stub.last().prompt(),
         "<conversation>
@@ -1168,7 +1168,7 @@ async fn no_age_says_yes_for_anybody() {
     let suggested: SuggestRepliesResponse =
         ctx.call("Assist", "SuggestReplies", &taro, &suggest(&direct.id)).await.unwrap();
     assert!(suggested.replies.is_empty());
-    assert_eq!(suggested.skipped_messages, 1, "the asker is told that something was left out");
+    assert!(suggested.messages_left_out, "the asker is told that something was left out");
     assert_eq!(stub.count(), 0);
 }
 
@@ -1220,6 +1220,12 @@ async fn an_answer_is_kept_with_its_wording_and_a_raised_one_asks_again() {
         ctx.call("Assist", "SetAiMessageConsent", &hanako, &answer(false, 0)).await.unwrap();
     let settings = settings_of(&ctx, &hanako).await;
     assert!(!settings.allow_message_use && settings.message_use_answered);
+    let wording: i16 = sqlx::query_scalar("SELECT message_use_wording FROM chat_ai_user_settings WHERE user_id = $1")
+        .bind(hanako.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(wording, 1, "kept with the wording that app shows, not today's");
     assert!(!conversation(&ctx, &hanako, &direct.id).await.viewer.ask_ai_message_use);
 }
 
@@ -1236,12 +1242,15 @@ async fn a_block_keeps_words_from_the_assistant_too() {
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
     let direct = ctx.direct(&taro, &hanako).await;
     let message = ctx.text(&hanako, &direct.id, "まえの話").await;
-    consent(&ctx, &hanako, true).await;
     ctx.block(&hanako, &taro).await;
+    // Never asked, and not because of somebody they are in a block with.
+    let _: SuggestRepliesResponse = ctx.call("Assist", "SuggestReplies", &taro, &suggest(&direct.id)).await.unwrap();
+    assert!(!conversation(&ctx, &hanako, &direct.id).await.viewer.ask_ai_message_use);
+    consent(&ctx, &hanako, true).await;
     let suggested: SuggestRepliesResponse =
         ctx.call("Assist", "SuggestReplies", &taro, &suggest(&direct.id)).await.unwrap();
     assert!(suggested.replies.is_empty());
-    assert_eq!(suggested.skipped_messages, 0, "the number does not tell about the block");
+    assert!(suggested.messages_left_out, "as for somebody who never said yes");
     assert_eq!(
         ctx.reason("Assist", "TranslateMessage", &taro, &translate(&message.id, "en")).await,
         "SENDER_DISALLOWS_AI"

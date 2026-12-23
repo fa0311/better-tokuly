@@ -131,7 +131,7 @@ enum Answer {
 struct BotPrompt {
     text: String,
     sources: Vec<Uuid>,
-    /// Messages were left out for want of their authors' consent.
+    /// Messages were left out ([`Sorted::left_out`]).
     left_out: bool,
 }
 
@@ -327,12 +327,12 @@ impl Chat {
             let authors = question.ai_consent_authors();
             let allowed = self.ai_message_use_allowed(asker, authors.iter().flatten().copied()).await?;
             if !authors.as_ref().is_some_and(|authors| allowed.may_send(authors)) {
-                let without_consent = allowed.without_consent(authors.as_deref().unwrap_or_default());
-                self.note_ai_left_out(conversation_id, &without_consent).await;
+                let to_ask = allowed.to_ask(authors.as_deref().unwrap_or_default());
+                self.note_ai_left_out(conversation_id, &to_ask).await;
                 return Ok(bot_access.conv.is_direct().then(|| Fixed::ForwardWithheld.into()));
             }
         }
-        let BotPrompt { text: prompt, sources, left_out } = self.bot_prompt(bot, asker, question, from_seq).await?;
+        let BotPrompt { text: prompt, mut sources, left_out } = self.bot_prompt(bot, asker, question, from_seq).await?;
         let typing = |typing| pb::TypingChanged {
             conversation_id: conversation_id.to_string(),
             user_id: bot.to_string(),
@@ -350,6 +350,10 @@ impl Chat {
             Ok(answered) => match answered.trim() {
                 "" => Fixed::Unavailable.into(),
                 text => {
+                    // The answer may repeat what a tool showed as well.
+                    sources.extend(tools.sources());
+                    sources.sort_unstable();
+                    sources.dedup();
                     let answer = Answer::Text(text.chars().take(MAX_ANSWER_CHARS).collect());
                     Reply { answer, sources, left_out }
                 }
@@ -407,8 +411,8 @@ impl Chat {
         let allowed = self.ai_message_use_allowed(asker, authors).await?;
         // The bot's own answers from before their authors were kept are nobody's in particular.
         let recent = recent.into_iter().filter(|row| row.sender_id != Some(bot) || source(row).is_some()).collect();
-        let Sorted { kept: mut recent, left_out, without_consent } = allowed.sort(recent, source);
-        self.note_ai_left_out(question.conversation_id, &without_consent).await;
+        let Sorted { kept: mut recent, left_out, to_ask } = allowed.sort(recent, source);
+        self.note_ai_left_out(question.conversation_id, &to_ask).await;
 
         let mut sources = question.ai_consent_authors().unwrap_or_else(|| vec![asker]);
         for people in recent.iter().filter_map(&source) {
@@ -417,11 +421,7 @@ impl Chat {
         sources.sort_unstable();
         sources.dedup();
         recent.reverse();
-        Ok(BotPrompt {
-            text: conversation_prompt(&recent, asker, bot, &question.text),
-            sources,
-            left_out: left_out > 0,
-        })
+        Ok(BotPrompt { text: conversation_prompt(&recent, asker, bot, &question.text), sources, left_out })
     }
 
     /// Counts one answer against an hourly limit: false once it is reached.

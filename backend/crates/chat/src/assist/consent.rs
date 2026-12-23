@@ -39,22 +39,18 @@ pub(crate) struct MessageUse {
     blocked: HashSet<Uuid>,
 }
 
-/// What may be sent, and what was left out for want of consent.
+/// What may be sent, and whether anything was left out.
 pub(crate) struct Sorted<T> {
     pub kept: Vec<T>,
-    /// How many were left out because somebody who wrote them did not say
-    /// yes. What only a block keeps out is not in it: the number would tell
-    /// the asker about the block.
-    pub left_out: usize,
-    /// Who did not say yes to them.
-    pub without_consent: Vec<Uuid>,
+    /// Something was left out: for want of a yes or for a block, which read
+    /// the same (leaving a block unsaid would tell it apart), and never how
+    /// much: in a group a number could be matched to who wrote that many.
+    pub left_out: bool,
+    /// Who is asked about it ([`MessageUse::to_ask`]).
+    pub to_ask: Vec<Uuid>,
 }
 
 impl MessageUse {
-    fn consented(&self, author: Uuid) -> bool {
-        author == self.asker || self.allowed.contains(&author)
-    }
-
     /// Whether words that all of `authors` wrote may be sent: every one of
     /// them, the asker aside, said yes and is in no block with the asker.
     pub(crate) fn may_send(&self, authors: &[Uuid]) -> bool {
@@ -63,28 +59,31 @@ impl MessageUse {
             .all(|author| *author == self.asker || (self.allowed.contains(author) && !self.blocked.contains(author)))
     }
 
-    /// Those of `authors` who did not say yes.
-    pub(crate) fn without_consent(&self, authors: &[Uuid]) -> Vec<Uuid> {
-        authors.iter().copied().filter(|author| !self.consented(*author)).collect()
+    /// Those of `authors` who did not say yes, for [`Chat::note_ai_left_out`].
+    /// Not those in a block with the asker: nothing the asker does reaches them.
+    pub(crate) fn to_ask(&self, authors: &[Uuid]) -> Vec<Uuid> {
+        authors
+            .iter()
+            .copied()
+            .filter(|author| *author != self.asker && !self.allowed.contains(author) && !self.blocked.contains(author))
+            .collect()
     }
 
     /// Sorts `items` by whether they may be sent. `authors`: everyone who
     /// wrote one, or `None` when that is not known, which keeps it back.
     pub(crate) fn sort<T>(&self, items: Vec<T>, authors: impl Fn(&T) -> Option<Vec<Uuid>>) -> Sorted<T> {
-        let mut sorted = Sorted { kept: Vec::new(), left_out: 0, without_consent: Vec::new() };
+        let mut sorted = Sorted { kept: Vec::new(), left_out: false, to_ask: Vec::new() };
         for item in items {
-            match authors(&item) {
-                Some(people) if self.may_send(&people) => sorted.kept.push(item),
-                Some(people) => {
-                    let missing = self.without_consent(&people);
-                    sorted.left_out += usize::from(!missing.is_empty());
-                    sorted.without_consent.extend(missing);
-                }
-                None => sorted.left_out += 1,
+            let people = authors(&item);
+            if people.as_ref().is_some_and(|people| self.may_send(people)) {
+                sorted.kept.push(item);
+                continue;
             }
+            sorted.left_out = true;
+            sorted.to_ask.extend(self.to_ask(&people.unwrap_or_default()));
         }
-        sorted.without_consent.sort_unstable();
-        sorted.without_consent.dedup();
+        sorted.to_ask.sort_unstable();
+        sorted.to_ask.dedup();
         sorted
     }
 }
@@ -113,8 +112,9 @@ impl Chat {
         Ok(MessageUse { asker, allowed: allowed.into_iter().collect(), blocked })
     }
 
-    /// Stores `user_id`'s answer, given to the `wording` they were shown. A
-    /// yes to any other than today's is refused; a no always holds.
+    /// Stores `user_id`'s answer with the `wording` they were shown (an app
+    /// from before wordings were named showed the first). A yes to any other
+    /// than today's is refused; a no is always taken.
     pub(crate) async fn save_ai_consent(&self, user_id: Uuid, allow: bool, wording: i32) -> AppResult<()> {
         ensure!(
             !allow || wording == i32::from(MESSAGE_USE_WORDING),
@@ -132,7 +132,7 @@ impl Chat {
         )
         .bind(user_id)
         .bind(allow)
-        .bind(MESSAGE_USE_WORDING)
+        .bind(i16::try_from(wording).unwrap_or(MESSAGE_USE_WORDING).clamp(1, MESSAGE_USE_WORDING))
         .execute(&self.core.db)
         .await?;
         Ok(())
@@ -229,10 +229,10 @@ mod tests {
             |(_, authors)| authors.clone(),
         );
         assert_eq!(sorted.kept.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["own", "yes", "both"]);
-        assert_eq!(sorted.left_out, 4, "a block alone is not told");
-        let mut without = vec![silent, blocked_silent];
-        without.sort_unstable();
-        assert_eq!(sorted.without_consent, without);
+        assert!(sorted.left_out);
+        assert_eq!(sorted.to_ask, [silent], "nobody in a block with the asker is asked");
+        let only = |author| allowed.sort(vec![()], |()| Some(vec![author])).left_out;
+        assert!(only(silent) && only(blocked) && !only(yes), "a block reads like a missing yes");
     }
 
     #[test]

@@ -302,7 +302,7 @@ export function SuggestedReplies({
   });
   const notAgreed = useCloseNotAgreed(replies.error, close);
   if (askedAt === undefined || notAgreed) return null;
-  const skipped = replies.data?.skippedMessages ?? 0;
+  const leftOut = replies.data?.messagesLeftOut === true;
   return (
     <div className="px-3 pb-2" data-testid="suggested-replies">
       <div className="flex items-center gap-2">
@@ -314,7 +314,7 @@ export function SuggestedReplies({
             <p className="text-sm text-danger">{errorMessage(replies.error)}</p>
           ) : replies.data.replies.length === 0 ? (
             <p className="text-sm text-ink-soft">
-              {skipped > 0 ? t("assist.skipped", { count: skipped }) : t("assist.noSuggestions")}
+              {t(leftOut ? "assist.skipped" : "assist.noSuggestions")}
             </p>
           ) : (
             replies.data.replies.map((reply) => (
@@ -342,9 +342,10 @@ export function SuggestedReplies({
           <X className="size-4" />
         </button>
       </div>
-      {replies.data && replies.data.replies.length > 0 && skipped > 0 && (
-        <p className="mt-1 text-xs text-ink-soft">{t("assist.skipped", { count: skipped })}</p>
-      )}
+      {/* Its line is there from the start, so that the answer moves nothing. */}
+      <p className="mt-1 min-h-4 text-xs text-ink-soft">
+        {leftOut && replies.data?.replies.length !== 0 && t("assist.skipped")}
+      </p>
     </div>
   );
 }

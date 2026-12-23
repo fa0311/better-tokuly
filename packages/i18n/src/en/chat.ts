@@ -487,7 +487,7 @@ export default {
     rewrite: "Rewrite with AI",
     suggest: "Suggest replies",
     noSuggestions: "No ideas right now",
-    skipped: "Left out messages from people who didn’t allow AI use ({{count}})",
+    skipped: "Left out messages from people who didn’t allow AI use",
     rewritten: "Rewritten!",
     undo: "Undo",
     translate: "Translate",
@@ -546,9 +546,10 @@ export default {
     label: "AI may use my messages",
     // What is asked. Naming something more that is sent: a new wording (`AI_MESSAGE_USE_WORDING`).
     question:
-      "When people you talk with use an AI (reply ideas, translations, Tokuly Bot), may it read your messages in those conversations, and what you wrote into plans you share? They may go to an AI service those people chose. Never with names or IDs.",
-    hint: "When on, and people you talk with use an AI (reply ideas, translations, Tokuly Bot), your messages in those conversations, and what you wrote into plans you share, are sent to it. They may go to an AI service those people chose. Never with names or IDs.",
+      "When people you talk with use an AI (reply ideas, translations, Tokuly Bot), may it read your messages in those conversations, and what you wrote into plans you share? They may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added.",
+    hint: "When on, and people you talk with use an AI (reply ideas, translations, Tokuly Bot), your messages in those conversations, and what you wrote into plans you share, are sent to it. They may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added.",
     unanswered: "Nothing of yours is sent until you answer",
+    leftOutShort: "An AI wasn't shown your messages",
     leftOut: "An AI was used in this chat. It was not shown your messages",
     yes: "OK",
     no: "No",

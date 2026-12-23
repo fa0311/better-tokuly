@@ -219,15 +219,30 @@ test("who was left out of what the bot read is asked there, and the asker is tol
       await expect(page.getByTestId("ai-left-out")).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath("bot-left-out-asker.png") });
 
-      const question = theirs.getByTestId("ai-left-out");
-      await expect(question).toBeVisible();
+      const line = theirs.getByTestId("ai-left-out");
+      await expect(line).toBeVisible();
+      // It lies over the list without covering a message, in a conversation of a few lines too.
+      const lineBox = await line.boundingBox();
+      const said = await theirs.getByTestId("message").getByText("あおいの秘密").boundingBox();
+      if (!lineBox || !said) throw new Error("not on screen");
+      expect(said.y).toBeGreaterThanOrEqual(lineBox.y + lineBox.height);
       await expect(theirs.getByTestId("bot-left-out")).toHaveCount(0);
       await theirs.screenshot({ path: testInfo.outputPath("bot-left-out-asked.png") });
-      await question.getByRole("button", { name: "あとで" }).click();
+      // Closed without an answer it can be opened again.
+      await line.click();
+      const question = theirs.getByTestId("ai-left-out-question");
+      await expect(question).toContainText("相手がえらんだAIサービス");
+      await theirs.keyboard.press("Escape");
       await expect(question).toBeHidden();
+      await line.click();
+      await expect(question).toBeVisible();
+      await theirs.screenshot({ path: testInfo.outputPath("bot-left-out-question.png") });
+      await theirs.getByRole("button", { name: "あとで" }).click();
+      await expect(question).toBeHidden();
+      await expect(line).toHaveCount(0);
       await theirs.reload();
       await expect(theirs.getByTestId("message").getByText("あおいの秘密")).toBeVisible();
-      await expect(question).toHaveCount(0);
+      await expect(line).toHaveCount(0);
     } finally {
       await context.close();
     }

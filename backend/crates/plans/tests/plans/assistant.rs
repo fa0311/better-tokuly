@@ -71,17 +71,13 @@ async fn an_assistant_is_told_the_plans_the_person_is_in_and_what_they_need_of_t
     assert_eq!((organizers, told[1].hosting), (expected, false));
     assert_eq!(told[2].organizer_ids, [aoi.id]);
 
-    // A block either way takes an organizer's plans away, even one the person is going to: the
-    // plan ren hosts, and the one ren co-hosts.
+    // A block takes no plan away: it would show in what is missing. Whose words may be sent is
+    // decided by the caller, from the authors.
     ctx.block(ren, aoi).await;
     let told = ctx.plans.plans_for_assistant(aoi.id).await.unwrap();
     let titles: Vec<&str> = told.iter().map(|plan| plan.title.as_str()).collect();
-    assert_eq!(titles, ["自分の勉強会"]);
-    let after = ctx.create_plan(mika, plan_at("mika の予定", soon, &[aoi])).await;
-    ctx.rsvp(aoi, &after.id, Rsvp::RSVP_GOING).await;
-    ctx.block(aoi, mika).await;
-    let told = ctx.plans.plans_for_assistant(aoi.id).await.unwrap();
-    assert!(told.iter().all(|plan| plan.title != "mika の予定"), "the person's own block too");
+    assert_eq!(titles, ["カラオケ", "部活の打ち上げ", "自分の勉強会"]);
+    assert_eq!(told[0].title_authors, [ren.id]);
 }
 
 async fn set_role(ctx: &Ctx, host: &TestUser, plan_id: &str, user: &TestUser, role: PlanRole) {
@@ -154,10 +150,4 @@ async fn whoever_wrote_a_plans_title_or_place_stays_its_author_per_field() {
     let told = ctx.plans.plans_for_assistant(aoi.id).await.unwrap();
     assert_eq!(told[0].organizer_ids, [mika.id]);
     assert_eq!(told[0].title_authors, [mika.id, ren.id]);
-
-    // And a block with an author takes the plan away like one with an organizer.
-    ctx.block(aoi, ren).await;
-    let titles: Vec<String> =
-        ctx.plans.plans_for_assistant(aoi.id).await.unwrap().into_iter().map(|plan| plan.title).collect();
-    assert_eq!(titles, ["どこか行こう"]);
 }

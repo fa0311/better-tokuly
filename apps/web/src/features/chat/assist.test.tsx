@@ -42,7 +42,7 @@ vi.mock("./api", () => ({
     },
     suggestReplies: async (request: Agreed) => {
       receive("suggest", request);
-      return { replies: ["いいね"], skippedMessages: 0 };
+      return { replies: ["いいね"], messagesLeftOut: false };
     },
     translateMessage: async (request: Agreed) => {
       receive("translate", request);

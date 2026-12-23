@@ -165,7 +165,7 @@ function Ideas({
       {text}
     </Text>
   );
-  const skipped = asked.data?.skippedMessages ?? 0;
+  const leftOut = asked.data?.messagesLeftOut === true;
   return (
     <View testID="assist-ideas" className="gap-1">
       <View className="flex-row items-center gap-2">
@@ -179,7 +179,7 @@ function Ideas({
             </View>
           )
         ) : asked.data.replies.length === 0 ? (
-          said(skipped > 0 ? t("assist.skipped", { count: skipped }) : t("assist.noSuggestions"))
+          said(t(leftOut ? "assist.skipped" : "assist.noSuggestions"))
         ) : (
           <ScrollView
             horizontal
@@ -214,9 +214,10 @@ function Ideas({
           <X size={18} color={colors["ink-soft"]} />
         </Pressable>
       </View>
-      {asked.data && asked.data.replies.length > 0 && skipped > 0 && (
-        <Text className="text-xs text-ink-soft">{t("assist.skipped", { count: skipped })}</Text>
-      )}
+      {/* Its line is there from the start, so that the answer moves nothing. */}
+      <Text className="min-h-4 text-xs text-ink-soft">
+        {leftOut && asked.data?.replies.length !== 0 ? t("assist.skipped") : ""}
+      </Text>
     </View>
   );
 }
