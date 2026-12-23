@@ -1,7 +1,15 @@
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { ChevronRight } from "lucide-react-native";
-import { type ReactNode, useContext, useEffect, useRef } from "react";
+import {
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Animated, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -10,6 +18,11 @@ import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
+
+export interface PageRef {
+  /** Scrolls until `part` is near the top: the first field that was refused. */
+  reveal(part: ComponentRef<typeof View> | null | undefined): void;
+}
 
 /**
  * A scrolling screen on the app's paper background; pulled down, it reads again (`refresh`).
@@ -22,16 +35,29 @@ export function Page({
   children,
   testID,
   refresh,
+  ref,
 }: {
   children: ReactNode;
   testID?: string;
   refresh?: () => Promise<unknown>;
+  ref?: Ref<PageRef>;
 }) {
+  const scroller = useRef<ComponentRef<typeof KeyboardAwareScrollView>>(null);
+  useImperativeHandle(ref, () => ({
+    reveal(part) {
+      const content = scroller.current?.getInnerViewRef();
+      if (!content) return;
+      part?.measureLayout(content, (_x, y) =>
+        scroller.current?.scrollTo({ y: Math.max(0, y - 16), animated: true }),
+      );
+    },
+  }));
   // The stack tells each screen its header's height: nothing outside one, 0 when it is hidden.
   const underHeader = (useContext(HeaderHeightContext) ?? 0) > 0;
   return (
     <SafeAreaView edges={underHeader ? ["bottom"] : ["top", "bottom"]} className="flex-1 bg-bg">
       <KeyboardAwareScrollView
+        ref={scroller}
         // Android puts the scrolling view inside the refresh control, so a page that gains one
         // (its first load is over) has a new native view, and the keyboard library follows the
         // one it was mounted with: it would take the page for unscrolled, and jump to its top

@@ -17,7 +17,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/signup` | `(auth)/sign-up`; the birthday is typed, the terms do not open, errors are not at their fields (#2143) | partial |
+| `/signup` | `(auth)/sign-up`: the same rules, errors at their fields, the terms open in the in-app browser, the birthday on the platform's wheels | same |
 | `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no trips, arrival alerts, link sharing or own sheet (#2141), no friends' stories | partial |
 | a friend's card on the map | the friend card; no message, way there, reactions or pokes (#2140) | partial |
 | ghost mode | the ghost sheet; no row per friend (#2141) | partial |

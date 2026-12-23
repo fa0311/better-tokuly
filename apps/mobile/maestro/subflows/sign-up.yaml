@@ -25,8 +25,28 @@ name: Sign up a new adult account from the welcome screen
 - runFlow:
     file: tap-in-view.yaml
     env: { ID: sign-up-birthdate }
-- inputText: "2008-04-01"
-- hideKeyboard
+# The birthday opens on today: the year wheel is flung back to an adult's.
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - repeat:
+          times: 8
+          commands:
+            - swipe:
+                from: { id: "android:id/numberpicker_input", text: "[0-9]{4}" }
+                direction: DOWN
+                duration: 100
+            - waitForAnimationToEnd
+      - tapOn: { id: "android:id/button1" }
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      # In English the year is the last wheel.
+      - repeat:
+          times: 4
+          commands:
+            - swipe: { start: "78%,78%", end: "78%,95%", duration: 150 }
+      - tapOn: { id: "sign-up-birthdate-picker-confirm" }
 - scrollUntilVisible:
     element: { id: "sign-up-submit" }
 - tapOn: { id: "sign-up-terms" }

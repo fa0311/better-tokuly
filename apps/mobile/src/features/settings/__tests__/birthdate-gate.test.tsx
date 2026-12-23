@@ -6,6 +6,7 @@ import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { chooseBirthday } from "#/testing/birthday";
 import { testQueryClient } from "#/testing/query";
 import { BirthdateGate } from "../birthdate-gate";
 
@@ -63,7 +64,12 @@ describe("the birthdate gate", () => {
     expect(screen.getByTestId("birthdate-screen")).toBeTruthy();
     expect(screen.queryByText("アプリ")).toBeNull();
 
-    await fireEvent.changeText(screen.getByTestId("birthdate-input"), "2011-05-05");
+    // Nothing chosen yet: said at the field, nothing is sent.
+    await fireEvent.press(screen.getByTestId("birthdate-submit"));
+    expect(screen.getByText("誕生日を正しく入力してね")).toBeTruthy();
+    expect(answers).toEqual([]);
+
+    await chooseBirthday("birthdate-input", "2011-05-05");
     await fireEvent.press(screen.getByTestId("birthdate-submit"));
     await waitFor(() => expect(screen.getByText("アプリ")).toBeTruthy());
     expect(answers).toEqual(["2011-05-05"]);
