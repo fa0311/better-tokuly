@@ -105,6 +105,7 @@ export function Leaderboard({
             </p>
             <Link
               to="/friends"
+              search={{ tab: "find" }}
               className="pressable sticker-sm inline-flex h-9 shrink-0 items-center rounded-full bg-lime px-4 text-sm font-black text-[#17122b]"
             >
               {t("leaderboard.addFriends")}

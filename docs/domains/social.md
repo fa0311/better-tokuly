@@ -54,6 +54,11 @@ request audience: `SendFriendRequest` with the target's current invite code
 (QR code, invite link), or with source NEARBY when nearby discovery showed the
 target to the sender in the last 15 minutes (a Valkey mark per pair).
 
+Every "add friends" leads to one search, by name or handle (`findPeople` in `packages/core`:
+`/friends?tab=find` on the web, `add-friend` in the app), with the QR code and the invite beside it.
+The reach policy filters its answer, so an empty one says that nothing was found, never that the
+person is not on Tokuly.
+
 Nearby discovery pairs users with the add-friend screen open within a short
 radius. Minors meet only minors and adults only adults; an account without a
 birthdate meets no stranger this way, nor in bumps or school suggestions.

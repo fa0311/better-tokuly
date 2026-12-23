@@ -109,7 +109,7 @@ export function FriendCarousel({
           <Text className="text-sm font-black text-ink">{t("noFriendsTitle")}</Text>
           <Text className="text-xs text-ink-soft">{t("noFriendsBody")}</Text>
         </View>
-        <Button size="sm" variant="lime" onPress={() => router.push("/friends")}>
+        <Button size="sm" variant="lime" onPress={() => router.push("/add-friend")}>
           {t("addFriends")}
         </Button>
       </View>

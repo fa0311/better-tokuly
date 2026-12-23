@@ -287,6 +287,7 @@ function Empty({ tab, categoryLabel }: { tab: InboxTab; categoryLabel: string })
       action={
         <Link
           to="/friends"
+          search={{ tab: "find" }}
           className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
         >
           {t("empty.action")}

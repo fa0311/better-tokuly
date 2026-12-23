@@ -9,8 +9,21 @@ export default {
   },
   list: {
     empty: "No friends yet",
-    emptyBody: "Add some from the Find and Invite tabs!",
+    emptyBody: "Look someone up by name, or use a QR code or an invite link!",
+    filter: "Search your friends",
+    noMatch: "Not among your friends",
+    noMatchBody: "Not friends yet? Look for them among everyone!",
+    searchEveryone: "Search everyone",
     count: "{{count}} friends",
+  },
+  find: {
+    label: "Search by name",
+    none: "Nothing found under this name",
+    // Never "not here": whom one may find is the other person's setting and age.
+    noneBody:
+      "Try their handle too. Anyone who does not come up can still be added by QR code or invite link!",
+    otherWays: "Other ways to add",
+    byInvite: "Send an invite link",
   },
   requests: {
     followTitle: "Follow requests",
@@ -28,6 +41,7 @@ export default {
   },
   actions: {
     add: "Add",
+    addFriends: "Add friends",
     requested: "Requested",
     friends: "Friends",
     accept: "Accept",

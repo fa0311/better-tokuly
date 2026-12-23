@@ -661,8 +661,8 @@ export default {
       },
       friends: {
         title: "Find your friends!",
-        lead: "Send your invite link, or add someone you know.",
-        later: "Look for friends any time on the Friends page.",
+        lead: "Bring your friends in with an invite link or a QR code!",
+        later: "Look for friends by name any time on the Friends page.",
       },
     },
   },

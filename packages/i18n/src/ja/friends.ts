@@ -9,8 +9,21 @@ export default {
   },
   list: {
     empty: "まだともだちがいないよ",
-    emptyBody: "さがす・招待タブから追加しよう！",
+    emptyBody: "なまえでさがすか、QRコードや招待リンクで追加しよう！",
+    filter: "ともだちのなかからさがす",
+    noMatch: "ともだちのなかにはいないよ",
+    noMatchBody: "まだともだちじゃない人は、みんなのなかからさがしてね！",
+    searchEveryone: "みんなからさがす",
     count: "{{count}}人",
+  },
+  find: {
+    label: "なまえでさがす",
+    none: "この名前では見つからなかったよ",
+    // Never "not here": whom one may find is the other person's setting and age.
+    noneBody:
+      "ハンドルでもさがしてみてね。さがしても出てこない人とは、QRコードか招待リンクでともだちになれるよ！",
+    otherWays: "ほかの方法で追加",
+    byInvite: "招待リンクを送る",
   },
   requests: {
     followTitle: "フォローリクエスト",
@@ -28,6 +41,7 @@ export default {
   },
   actions: {
     add: "追加",
+    addFriends: "ともだちを追加",
     requested: "リクエスト済み",
     friends: "ともだち",
     accept: "承認する",

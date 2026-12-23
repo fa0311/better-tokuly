@@ -71,7 +71,7 @@ export function PollsScreen() {
         title={t("polls.notEnough")}
         body={t("polls.notEnoughBody")}
         action={
-          <Button testID="polls-find-friends" onPress={() => router.push("/friends")}>
+          <Button testID="polls-find-friends" onPress={() => router.push("/add-friend")}>
             {t("polls.findFriends")}
           </Button>
         }

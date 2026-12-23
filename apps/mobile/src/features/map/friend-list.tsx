@@ -182,7 +182,7 @@ export function FriendList({
           <Text className="text-4xl">🫡</Text>
           <Text className="font-black text-ink">{t("noFriendsTitle")}</Text>
           <Text className="text-center text-sm text-ink-soft">{t("noFriendsBody")}</Text>
-          <Button size="sm" variant="lime" onPress={() => router.push("/friends")}>
+          <Button size="sm" variant="lime" onPress={() => router.push("/add-friend")}>
             {t("addFriends")}
           </Button>
         </View>
