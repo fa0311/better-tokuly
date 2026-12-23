@@ -25,7 +25,7 @@ import {
 import { openHappening } from "./open";
 import { Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
-import { lookOf, ringLook, useSpriteOf, useSprites, useWanted } from "./sprites";
+import { lookOf, ringLook, type Sprite, useSpriteOf, useSprites, useWanted } from "./sprites";
 import { popped, useHappenings } from "./store";
 
 /** One swing of what bobs, one beat of what is live. */
@@ -34,6 +34,8 @@ const VOICES_EVERY_MS = 66;
 /** So many things burst out in a row; the rest is simply there. */
 const POPS = 6;
 const POP_AFTER_MS = 450;
+/** So long a replaced picture stays with the map. */
+const REPLACED_MS = 6_000;
 const NO_SOS: ReadonlySet<string> = new Set();
 
 /** Whether the map is what the person looks at: nothing on it moves or asks otherwise. */
@@ -149,7 +151,7 @@ function Engine({
   const calm = useHappenings((state) => state.calm);
   const still = useReducedMotion();
   const lively = useWatched() && !calm && !still;
-  const sprites = useSprites();
+  const pictures = useKeptPictures();
   const spriteOf = useSpriteOf();
   const popping = useHappenings((state) => state.popping);
   const swing = useSwing(lively && things.length > 0);
@@ -165,7 +167,7 @@ function Engine({
 
   return (
     <>
-      {Object.values(sprites).map(({ name, uri, scale }) => (
+      {pictures.map(({ name, uri, scale }) => (
         <Images key={name} images={{ [name]: { source: { uri, scale } } }} />
       ))}
       <GeoJSONSource id="happening-lines" data={linesOf(lines)}>
@@ -333,6 +335,34 @@ function Voices({ lines, running }: { lines: readonly Spot[][]; running: boolean
       />
     </GeoJSONSource>
   );
+}
+
+/**
+ * The pictures the map holds: those there are, and for a moment those they
+ * took the place of. The engine lays a bubble out with its new picture some
+ * time after it is told to; without the old one it would be empty until then.
+ * A picture no feature names is never seen. They keep their order: one that
+ * moved among the map's children would be taken out of the style and put back.
+ */
+function useKeptPictures(): readonly Sprite[] {
+  const sprites = useSprites();
+  const [kept, setKept] = useState<readonly Sprite[]>([]);
+  useEffect(() => {
+    const there = Object.values(sprites);
+    const names = new Set(there.map(({ name }) => name));
+    setKept((before) => withNew(before, there));
+    const timer = setTimeout(
+      () => setKept((before) => before.filter(({ name }) => names.has(name))),
+      REPLACED_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [sprites]);
+  return withNew(kept, Object.values(sprites));
+}
+
+function withNew(before: readonly Sprite[], there: readonly Sprite[]): readonly Sprite[] {
+  const names = new Set(before.map(({ name }) => name));
+  return [...before, ...there.filter(({ name }) => !names.has(name))];
 }
 
 /** Back and forth while the layer is lively; the engine moves smoothly from one side to the other. */
