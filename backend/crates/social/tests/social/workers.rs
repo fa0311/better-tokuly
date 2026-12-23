@@ -8,7 +8,7 @@ use std::time::Duration;
 use chrono::Utc;
 use common::*;
 use tokuly_core::{
-    events,
+    events::{self, Key},
     presence::{self, PresenceChange},
 };
 use tokuly_proto::social::*;

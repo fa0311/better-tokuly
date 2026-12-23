@@ -5,7 +5,7 @@
 //! must not pick up jobs that other tests only queue.
 use std::time::{Duration, Instant};
 
-use tokuly_core::outbound;
+use tokuly_core::{events::Key, outbound};
 use tokuly_notify::events::{FRIEND_PREFS_CHANGED_TOPIC, FriendPrefsChanged};
 use tokuly_proto::notify::*;
 

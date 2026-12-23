@@ -14,6 +14,7 @@ use std::{
 
 use tokuly_core::events::{self, ConsumeOptions, Event};
 use tokuly_testkit::TestApp;
+use uuid::Uuid;
 
 const EVENTS: usize = 20_000;
 
@@ -26,15 +27,18 @@ async fn until(what: &str, mut done: impl AsyncFnMut() -> bool) {
 }
 
 /// `count` events emitted before the relay and the consumer start; the
-/// handler sleeps for `work`.
-async fn measure(app: &TestApp, name: &str, count: usize, work: Duration) {
+/// handler sleeps for `work`. All events are about `key`, or each has none and
+/// they spread over the partitions.
+async fn measure(app: &TestApp, name: &str, count: usize, key: Option<Uuid>, work: Duration) {
     let core = &app.core;
     let topic = format!("bench.{name}.happened");
     sqlx::query(
-        "INSERT INTO outbox (topic, data) SELECT $1, jsonb_build_object('n', n) FROM generate_series(1, $2) AS n",
+        "INSERT INTO outbox (topic, key, data)
+         SELECT $1, $3, jsonb_build_object('n', n) FROM generate_series(1, $2) AS n",
     )
     .bind(&topic)
     .bind(count as i64)
+    .bind(key)
     .execute(&core.db)
     .await
     .unwrap();
@@ -83,6 +87,7 @@ async fn measure(app: &TestApp, name: &str, count: usize, work: Duration) {
 #[ignore = "a measurement, run by hand"]
 async fn events_throughput() {
     let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
-    measure(&app, "idle", EVENTS, Duration::ZERO).await;
-    measure(&app, "five_ms", EVENTS / 4, Duration::from_millis(5)).await;
+    measure(&app, "idle", EVENTS, None, Duration::ZERO).await;
+    measure(&app, "five_ms", EVENTS / 4, None, Duration::from_millis(5)).await;
+    measure(&app, "one_key", EVENTS / 4, Some(Uuid::now_v7()), Duration::ZERO).await;
 }

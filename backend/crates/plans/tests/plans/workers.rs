@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use common::*;
-use tokuly_core::events;
+use tokuly_core::events::{self, Key};
 use tokuly_plans::PlansConfig;
 use tokuly_proto::{common::SubjectType, plans::*};
 
