@@ -468,46 +468,58 @@ impl Kind for Same {
 async fn a_job_is_queued_as_the_library_would() {
     let app = app().await;
     let core = &app.core;
+    // Every column but what tells the two apart, and what the job is due after.
     let kept = |id: Uuid| {
         sqlx::query_scalar::<_, serde_json::Value>(
             "SELECT to_jsonb(j) - ARRAY['id', 'created_at', 'updated_at', 'payload', 'key', 'locked_by', 'locked_at', 'run_at']
-                    || jsonb_build_object('n', j.payload -> 'n', 'keyed', j.key IS NOT NULL, 'locked', j.locked_at IS NOT NULL,
+                    || jsonb_build_object('payload', j.payload::jsonb - 'id', 'key', split_part(j.key, ':', 1),
+                           'locked', j.locked_at IS NOT NULL,
+                           'due', round(extract(epoch FROM j.run_at - j.updated_at) / 60),
                            'retired', EXISTS (SELECT 1 FROM graphile_worker._private_job_retirements r WHERE r.id = j.id))
              FROM graphile_worker._private_jobs j WHERE j.payload ->> 'id' = $1 ORDER BY j.id",
         )
         .bind(id.to_string())
         .fetch_all(&core.db)
     };
-    let library = async |item: &Item| {
-        sqlx::query("SELECT graphile_worker.add_job('jobtest.same', $1::json, max_attempts := 12, job_key := $2)")
-            .bind(sqlx::types::Json(item))
-            .bind(Same::key(item).map(|key| format!("jobtest.same:{key}")))
-            .execute(&core.db)
-            .await
-            .unwrap();
-    };
-    let take = async |id: Uuid| {
+    let library = async |item: &Item, due: Option<chrono::DateTime<chrono::Utc>>| {
         sqlx::query(
-            "UPDATE graphile_worker._private_jobs SET locked_by = 'jobtest', locked_at = now(), attempts = 1
-             WHERE payload ->> 'id' = $1",
+            "SELECT graphile_worker.add_job('jobtest.same', $1::json, run_at := $3, max_attempts := 12, job_key := $2)",
         )
-        .bind(id.to_string())
+        .bind(sqlx::types::Json(item))
+        .bind(Same::key(item).map(|key| format!("jobtest.same:{key}")))
+        .bind(due)
         .execute(&core.db)
         .await
         .unwrap();
     };
-    let (ours, theirs) = (Uuid::now_v7(), Uuid::now_v7());
-    // Without a key; with one; that again; while it is done.
-    for n in [0, 1, 2, 3] {
-        if n == 3 {
-            take(ours).await;
-            take(theirs).await;
+    let ours = async |item: &Item, due: Option<chrono::DateTime<chrono::Utc>>| {
+        let mut tx = core.db.begin().await.unwrap();
+        jobs::enqueue(&mut tx, Same, item, EnqueueOptions { run_at: due }).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    let (us, them) = (Uuid::now_v7(), Uuid::now_v7());
+    // What happened to the job before it is queued again. `n` = 0 has no key.
+    let waits = "SET run_at = run_at";
+    let runs = "SET locked_by = 'jobtest', locked_at = now(), attempts = 1";
+    let failed = "SET attempts = 3, last_error = 'no', run_at = now() + interval '5 minutes', priority = 4";
+    let given_up = "SET attempts = max_attempts, last_error = 'no'";
+    let cases = [(0, waits), (1, waits), (2, waits), (3, runs), (4, failed), (5, given_up), (6, waits)];
+    for (n, before) in cases {
+        for due in [None, Some(chrono::Utc::now() + chrono::Duration::minutes(30))] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE graphile_worker._private_jobs {before} WHERE key IS NOT NULL AND payload ->> 'id' = ANY ($1)"
+            )))
+            .bind(vec![us.to_string(), them.to_string()])
+            .execute(&core.db)
+            .await
+            .unwrap();
+            ours(&Item { id: us, n }, due).await;
+            library(&Item { id: them, n }, due).await;
+            assert_eq!(kept(us).await.unwrap(), kept(them).await.unwrap(), "after {before} ({n}, due {due:?})");
         }
-        enqueue(core, Same, &Item { id: ours, n }).await;
-        library(&Item { id: theirs, n }).await;
-        assert_eq!(kept(ours).await.unwrap(), kept(theirs).await.unwrap(), "after {n}");
     }
-    assert_eq!(kept(ours).await.unwrap().len(), 3);
+    // Two without a key, two that ran, two that were given up, and the one that waits.
+    assert_eq!(kept(us).await.unwrap().len(), 7);
 
     // Several at once: of those with one key the last counts.
     let (one, two) = (Uuid::now_v7(), Uuid::now_v7());
@@ -516,7 +528,21 @@ async fn a_job_is_queued_as_the_library_would() {
     jobs::enqueue_all(&mut tx, Same, &items, EnqueueOptions::default()).await.unwrap();
     tx.commit().await.unwrap();
     let (first, second) = (kept(one).await.unwrap(), kept(two).await.unwrap());
-    assert_eq!((first.len(), first[0]["n"].as_i64(), second.len()), (1, Some(2), 1));
+    assert_eq!((first.len(), first[0]["payload"]["n"].as_i64(), second.len()), (1, Some(2), 1));
+}
+
+/// A library that migrated its tables further than `enqueue_jobs` knows stops the server.
+#[tokio::test]
+async fn another_schema_of_the_library_is_refused() {
+    let app = app().await;
+    let mut tx = app.core.db.begin().await.unwrap();
+    tokuly_core::db::check_enqueue_jobs(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO graphile_worker.migrations (id) SELECT max(id) + 1 FROM graphile_worker.migrations")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let refused = tokuly_core::db::check_enqueue_jobs(&mut *tx).await.unwrap_err().to_string();
+    assert!(refused.contains("enqueue_jobs"), "{refused}");
 }
 
 #[tokio::test]
@@ -636,16 +662,30 @@ async fn jobs_throughput() {
     told.recv().await;
     tokio::time::sleep(Duration::from_secs(1)).await;
 
-    let mut waits = Vec::new();
-    for n in 0..300 {
-        enqueue(core, Bench, &Item { id: Uuid::now_v7(), n }).await;
-        let queued = Instant::now();
-        let (_, started) = told.recv().await.unwrap();
-        waits.push(started.saturating_duration_since(queued));
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    waits.sort();
-    println!("commit to start: p50 {:?}, p95 {:?}, most {:?}", waits[150], waits[285], waits[299]);
+    let mut starts = async |when: &str| {
+        let mut waits = Vec::new();
+        for n in 0..500 {
+            enqueue(core, Bench, &Item { id: Uuid::now_v7(), n }).await;
+            let queued = Instant::now();
+            let (_, started) = told.recv().await.unwrap();
+            waits.push(started.saturating_duration_since(queued));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        waits.sort();
+        let [p50, p95, p99, most] = [250, 475, 495, 499].map(|at: usize| waits[at]);
+        println!("commit to start, {when}: p50 {p50:?}, p95 {p95:?}, p99 {p99:?}, most {most:?}");
+    };
+    starts("nothing else queued").await;
+    // As much of another kind at once, before PostgreSQL has counted them.
+    let flood = vec![serde_json::json!({}); 200_000];
+    let none: Vec<Option<String>> = vec![None; flood.len()];
+    sqlx::query("SELECT enqueue_jobs('jobtest.flood', $1, $2, NULL, 12)")
+        .bind(&flood)
+        .bind(&none)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    starts("200,000 jobs of another kind due").await;
 
     const JOBS: i32 = 5_000;
     let writing = Instant::now();

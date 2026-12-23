@@ -8,7 +8,7 @@
 //! one small query for all its kinds, every [`LOOK_EVERY`]. It finds a job by
 //! its state, so none is missed, and a retry or a `run_at` whose time has come
 //! starts as soon as a new job.
-use std::{borrow::Cow, collections::HashMap, fmt, sync::Arc, time::Duration};
+use std::{collections::HashMap, fmt, sync::Arc, time::Duration};
 
 use graphile_worker::{
     BoxFuture, Database, DatabaseDriver, DbError, DbExecutor, DbParams, DbRow, DbTransaction, Notification,
@@ -20,7 +20,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 /// How late a job starts at the most, on a machine with time to spare; half of
-/// it on average. The query takes a tenth of a millisecond.
+/// it on average. The query takes about half a millisecond, most of it planning.
 const LOOK_EVERY: Duration = Duration::from_millis(50);
 const LOOK_AGAIN_AFTER_ERROR: Duration = Duration::from_secs(2);
 
@@ -46,7 +46,9 @@ struct Workers {
 impl Wakes {
     /// The database as the worker of `kind` sees it.
     pub(super) fn database(&self, pool: PgPool, kind: &'static str) -> Database {
-        Database::new(Driver { database: SqlxDatabase::new(pool), kind, wakes: self.clone() })
+        let database = SqlxDatabase::new(pool);
+        let planning = database.clone().with_prepared_statements(false);
+        Database::new(Driver { database, planning, kind, wakes: self.clone() })
     }
 
     /// Starts looking for jobs, once per process, until cancelled.
@@ -78,15 +80,21 @@ impl Wakes {
     /// `schema` is the version of the library's schema that was seen last.
     async fn look_once(&self, db: &PgPool, schema: &mut Option<i32>) -> sqlx::Result<()> {
         let kinds: Vec<&'static str> = self.workers.lock().by_kind.keys().copied().collect();
-        // One probe of the index `jobs_by_kind` for each kind.
+        // One probe of the index `jobs_by_kind` for each kind: with LIMIT, or
+        // PostgreSQL may read every due job and then see of what kinds they are.
+        // Planned each time: a plan kept from when nothing was due reads another
+        // index, or the table, and goes on doing so when 200,000 jobs are.
         let (due, version): (Vec<String>, Option<i32>) = sqlx::query_as(
             "SELECT ARRAY(SELECT t.identifier FROM graphile_worker._private_tasks t
-                          WHERE t.identifier = ANY($1) AND EXISTS (
-                              SELECT 1 FROM graphile_worker._private_jobs j
-                              WHERE j.task_id = t.id AND j.is_available = true AND j.run_at <= now())),
+                          CROSS JOIN LATERAL (
+                              SELECT FROM graphile_worker._private_jobs j
+                              WHERE j.task_id = t.id AND j.is_available = true AND j.run_at <= now()
+                              ORDER BY j.priority, j.run_at LIMIT 1) due
+                          WHERE t.identifier = ANY($1)),
                     (SELECT max(id) FROM graphile_worker.migrations)",
         )
         .bind(kinds)
+        .persistent(false)
         .fetch_one(db)
         .await?;
         let workers = self.workers.lock();
@@ -122,6 +130,8 @@ fn tell(worker: &mpsc::Sender<Notification>, channel: &str, payload: &str) -> bo
 /// ([`of_one_kind`]).
 struct Driver {
     database: SqlxDatabase,
+    /// The same, planning each statement anew.
+    planning: SqlxDatabase,
     kind: &'static str,
     wakes: Wakes,
 }
@@ -133,13 +143,9 @@ const OF_ANY_KIND: &str = "task_id = any($2::int[])";
 /// PostgreSQL reads no index in order for a list: it steps over every due job
 /// of all other kinds, a tenth of a second with 200,000 of them. Our workers
 /// have one kind each, and for one the index `jobs_by_kind` has the job at
-/// hand.
-fn of_one_kind(sql: &str) -> Cow<'_, str> {
-    if sql.contains(OF_ANY_KIND) {
-        Cow::Owned(sql.replace(OF_ANY_KIND, "task_id = ($2::int[])[1]"))
-    } else {
-        Cow::Borrowed(sql)
-    }
+/// hand. `None`: another statement.
+fn of_one_kind(sql: &str) -> Option<String> {
+    sql.contains(OF_ANY_KIND).then(|| sql.replace(OF_ANY_KIND, "task_id = ($2::int[])[1]"))
 }
 
 impl fmt::Debug for Driver {
@@ -154,7 +160,13 @@ impl DbExecutor for Driver {
     }
 
     fn fetch_all<'a>(&'a self, sql: &'a str, params: DbParams) -> BoxFuture<'a, Result<Vec<DbRow>, DbError>> {
-        Box::pin(async move { self.database.fetch_all(&of_one_kind(sql), params).await })
+        Box::pin(async move {
+            match of_one_kind(sql) {
+                // Planned each time, for the reason `look_once` is.
+                Some(sql) => self.planning.fetch_all(&sql, params).await,
+                None => self.database.fetch_all(sql, params).await,
+            }
+        })
     }
 }
 
