@@ -24,7 +24,13 @@ export {
   classifyAttachment,
   needsConversion,
 } from "./attachments";
-export { botHint, mentionsBot } from "./bot";
+export {
+  type BotAgreementHost,
+  botAgreementPoints,
+  botHint,
+  enableBot,
+  mentionsBot,
+} from "./bot";
 export { type CallPush, callPushOf, RING_FRESH_MS, ringIsFresh } from "./call-push";
 export {
   type Capabilities,

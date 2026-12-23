@@ -28,10 +28,14 @@ use tokuly_core::{
     egress::{self, HostAllowance, Policy},
     prelude::*,
 };
-use tokuly_proto::chat::AiProvider;
+use tokuly_proto::chat::{self as pb, AiProvider};
 use url::Url;
 
-use super::{MAX_ATTEMPTS, ai_refused, ai_unavailable, settings::Route, tools::PlansTool};
+use super::{
+    MAX_ATTEMPTS, ai_refused, ai_unavailable,
+    settings::{Route, ensure_agreed},
+    tools::PlansTool,
+};
 use crate::Chat;
 
 /// Model calls in one run of the bot: the question, a tool or two, the answer.
@@ -294,8 +298,12 @@ pub(crate) struct BotRun {
 }
 
 impl BotRun {
-    pub(crate) fn new(chat: &Chat, route: Route) -> Self {
-        Self { connected: Connected::new(chat, route) }
+    /// Connects a route to its service, for an asker who agreed to `agreed`:
+    /// refused when the conversation would go to any other recipient. The
+    /// route compared is the one everything of this answer is sent over.
+    pub(crate) fn new(chat: &Chat, route: Route, agreed: &[pb::AssistRecipient]) -> AppResult<Self> {
+        ensure_agreed(&route, agreed)?;
+        Ok(Self { connected: Connected::new(chat, route) })
     }
 
     /// Runs the model on `prompt` with `tools` (and nothing else) at hand,

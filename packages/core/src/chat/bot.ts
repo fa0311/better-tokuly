@@ -1,4 +1,5 @@
 import type { chat } from "@tokuly/api";
+import { isNotAgreed } from "./assist";
 
 /** Whether `text` mentions `@handle` as a word (not `@handle2`, not `mail@handle`). */
 export function mentionsBot(text: string, handle: string): boolean {
@@ -8,16 +9,75 @@ export function mentionsBot(text: string, handle: string): boolean {
 
 /**
  * Why Tokuly Bot will not answer what the writer is typing in a group, if
- * it will not: their own bot switch, or their AI assistant, is off. The bot
+ * it will not: their own bot switch, or their AI assistant, is off, or they
+ * did not agree to who would receive it (`enableBot` asks). The bot
  * stays silent then, so that nobody else learns about their settings; the
  * writer's own app tells them instead.
  */
 export function botHint(
   settings: chat.AssistSettings | undefined,
   text: string,
-): "botOff" | "assistOff" | null {
+): "botOff" | "assistOff" | "notAgreed" | null {
   if (!settings?.bot || !mentionsBot(text, settings.bot.handle)) return null;
   if (!settings.botEnabled) return "botOff";
   if (!settings.recipient) return "assistOff";
+  if (!settings.botRecipientAgreed) return "notAgreed";
   return null;
 }
+
+/**
+ * The wording of the question (`chat:bot.consent`, `botAgreementPoints`), kept by the server with
+ * each agreement. Raised, here and in the server (`BOT_AGREEMENT_WORDING`,
+ * `backend/crates/chat/src/assist/settings.rs`), when it comes to name something more that is sent.
+ */
+const BOT_AGREEMENT_WORDING = 1;
+
+/** How often one tap is tried while the recipient keeps changing. */
+const TRIES = 3;
+
+/** How an app reads the settings and asks. */
+export interface BotAgreementHost {
+  /** The settings, asked of the server (never a cached answer). */
+  read(): Promise<chat.AssistSettings | undefined>;
+  /** Asks the person whether what they ask the bot may go there (`botAgreementPoints`). */
+  ask(recipient: chat.AssistRecipient): Promise<boolean>;
+}
+
+/**
+ * Switches Tokuly Bot on for the account, with its agreement to who receives what it asks the
+ * bot: the server keeps it with the account and sends nothing without it, so it is asked for once
+ * per recipient, whatever the device. `enable` makes the request. Asked again when the recipient
+ * changed meanwhile; `undefined`: they did not agree, and nothing was changed. Nobody would
+ * receive it now (the assistant is off): only the switch.
+ */
+export async function enableBot<T>(
+  host: BotAgreementHost,
+  enable: (request: {
+    enabled: true;
+    agreedRecipient?: chat.AssistRecipient;
+    agreedWording?: number;
+  }) => Promise<T>,
+): Promise<T | undefined> {
+  for (let tried = 1; ; tried++) {
+    const settings = await host.read();
+    const recipient = settings?.recipient;
+    if (recipient && !settings.botRecipientAgreed && !(await host.ask(recipient))) return undefined;
+    try {
+      return await enable({
+        enabled: true,
+        ...(recipient && { agreedRecipient: recipient, agreedWording: BOT_AGREEMENT_WORDING }),
+      });
+    } catch (error) {
+      if (!isNotAgreed(error) || tried === TRIES) throw error;
+    }
+  }
+}
+
+/** What the question says is sent, one line each (`chat:<key>`), under who receives it. */
+export const botAgreementPoints = (recipient: chat.AssistRecipient) =>
+  [
+    "bot.consent.conversation",
+    "bot.consent.plans",
+    ...(recipient.ownKey ? (["assist.consent.ownKey"] as const) : []),
+    "bot.consent.takeBack",
+  ] as const;

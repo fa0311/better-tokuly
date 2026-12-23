@@ -245,6 +245,16 @@ impl DataExporter for ChatExporter {
                         'bot_enabled', bot_enabled, 'updated_at', updated_at)
                  FROM chat_ai_user_settings WHERE user_id = $1"
             ).await?,
+            // What Tokuly Bot may use for them, and who may receive what they ask it.
+            "bot_agreements": section(
+                "SELECT jsonb_build_object('provider', provider, 'recipient', name, 'own_key', own_key,
+                        'wording', wording, 'agreed_at', agreed_at)
+                 FROM chat_bot_agreements WHERE user_id = $1 ORDER BY agreed_at"
+            ).await?,
+            "bot_tools_allowed": section(
+                "SELECT jsonb_build_object('tool', tool, 'allowed_at', created_at)
+                 FROM chat_bot_tool_consents WHERE user_id = $1 ORDER BY tool"
+            ).await?,
             // Which of the user's messages Tokuly Bot took up, and its answer.
             "bot_replies": section(
                 "SELECT jsonb_build_object('message_id', r.message_id, 'reply_message_id', r.reply_message_id, 'at', r.created_at)

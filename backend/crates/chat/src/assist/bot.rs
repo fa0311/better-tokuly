@@ -14,7 +14,8 @@
 //! names, handles, IDs or attachments. Other people's messages, and the
 //! bot's earlier answers to them, go only with their consent
 //! ([`Chat::ai_message_use_allowed`]) and never from someone in a block with
-//! the asker.
+//! the asker. All of it goes only to a recipient the asker agreed to for the
+//! bot ([`BotRun::new`]).
 //!
 //! The bot stays silent when it is switched off on the server, when the
 //! asker's 「Tokuly Bot と話す」 is off (the default for minors) or, in a
@@ -24,7 +25,8 @@
 //! in a block with the asker, or when the conversation is read-only. It
 //! answers with a fixed text when an hourly limit is reached (once an
 //! hour), in its direct conversation when the asker switched the AI
-//! assistant off, and when the AI service fails or declines.
+//! assistant off or did not agree to who would receive it, and when the AI
+//! service fails or declines.
 //!
 //! Each message is answered at most once: a row in `chat_bot_replies` is
 //! claimed before the AI service is asked, and the answer is posted under a
@@ -97,6 +99,7 @@ one exception to what you cannot see.";
 enum Fixed {
     Limited,
     AssistOff,
+    NotAgreed,
     Unavailable,
     Refused,
 }
@@ -106,6 +109,7 @@ impl Fixed {
         let key = match self {
             Self::Limited => "chat.bot.limited",
             Self::AssistOff => "chat.bot.assistOff",
+            Self::NotAgreed => "chat.bot.notAgreed",
             Self::Unavailable => "chat.bot.unavailable",
             Self::Refused => "chat.bot.refused",
         };
@@ -277,7 +281,11 @@ impl Chat {
                 return Ok(bot_access.conv.is_direct().then_some((Answer::Fixed(Fixed::AssistOff), Vec::new())));
             }
         };
-        let run = BotRun::new(self, route);
+        // Nothing leaves for a recipient the asker was not asked about: the operator or they, on
+        // another device or since this was queued, may have changed it. Said like the above.
+        let Ok(run) = BotRun::new(self, route, &self.bot_agreements(asker).await?) else {
+            return Ok(bot_access.conv.is_direct().then_some((Answer::Fixed(Fixed::NotAgreed), Vec::new())));
+        };
 
         if !self.within_limit(&format!("chat-bot:{asker}"), self.cfg.bot_hourly_limit).await?
             || !self

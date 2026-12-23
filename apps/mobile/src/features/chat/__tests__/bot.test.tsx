@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { chat, common, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { BotMentionHint, BotOffBanner, TalkToBotCard } from "../bot";
 
@@ -16,14 +17,19 @@ jest.mock("#/features/session/account", () => ({
 
 const BOT = { id: "bot", handle: "tokuly_bot", displayName: "Tokuly Bot", bot: true };
 
-/** A server with the bot, whose switch for the viewer is `enabled`; records what was asked. */
-function server(options: { bot: boolean; enabled: boolean; off?: boolean }) {
+/**
+ * A server with the bot, whose switch for the viewer is `enabled`, and who agreed to its recipient
+ * (`agreed`, as whoever has it on unless said otherwise); records what was asked.
+ */
+function server(options: { bot: boolean; enabled: boolean; off?: boolean; agreed?: boolean }) {
   const asked: string[] = [];
   let enabled = options.enabled;
+  let agreed = options.agreed ?? options.enabled;
   const settings = () =>
     create(chat.AssistSettingsSchema, {
       bot: options.bot ? BOT : undefined,
       botEnabled: enabled,
+      botRecipientAgreed: agreed && !options.off,
       recipient: options.off
         ? undefined
         : { provider: chat.AiProvider.ANTHROPIC, name: "Anthropic" },
@@ -34,9 +40,13 @@ function server(options: { bot: boolean; enabled: boolean; off?: boolean }) {
         asked.push("getAssistSettings");
         return { settings: settings() };
       },
-      setBotEnabled: async (request: { enabled: boolean }) => {
-        asked.push(`setBotEnabled:${request.enabled}`);
+      setBotEnabled: async (request: {
+        enabled: boolean;
+        agreedRecipient?: chat.AssistRecipient;
+      }) => {
+        asked.push(`setBotEnabled:${request.enabled}:${request.agreedRecipient?.name}`);
         enabled = request.enabled;
+        agreed = request.agreedRecipient !== undefined;
         return { settings: settings() };
       },
       openBotConversation: async () => {
@@ -71,13 +81,31 @@ describe("TalkToBotCard", () => {
     expect(screen.queryByTestId("bot-enabled")).toBeNull();
   });
 
+  it("asks who may receive it before it opens, and opens nothing without a yes", async () => {
+    const asked = server({ bot: true, enabled: true, agreed: false });
+    await show();
+    fireEvent.press(await screen.findByTestId("talk-to-bot"));
+    await answerNextConfirm(false);
+    expect(asked).toEqual(["getAssistSettings", "getAssistSettings"]);
+    await waitFor(() => expect(screen.getByTestId("talk-to-bot")).toBeEnabled());
+    fireEvent.press(screen.getByTestId("talk-to-bot"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(asked.at(-1)).toBe("openBotConversation"));
+    expect(asked).toContain("setBotEnabled:true:Anthropic");
+  });
+
   it("offers the switch while the bot is off, and opens nothing until then", async () => {
     const asked = server({ bot: true, enabled: false });
     await show();
     fireEvent.press(await screen.findByTestId("talk-to-bot"));
     fireEvent(screen.getByTestId("bot-enabled"), "valueChange", true);
+    await answerNextConfirm(true);
     await waitFor(() => expect(screen.queryByTestId("bot-enabled")).toBeNull());
-    expect(asked).toEqual(["getAssistSettings", "setBotEnabled:true"]);
+    expect(asked).toEqual([
+      "getAssistSettings",
+      "getAssistSettings",
+      "setBotEnabled:true:Anthropic",
+    ]);
   });
 
   it("shows nothing where the bot does not work", async () => {
@@ -101,8 +129,13 @@ describe("BotMentionHint", () => {
     const asked = server({ bot: true, enabled: false });
     await hint("@tokuly_bot 集合何時？");
     fireEvent.press(await screen.findByTestId("bot-mention-turn-on"));
+    await answerNextConfirm(true);
     await waitFor(() => expect(screen.queryByTestId("bot-mention-hint")).toBeNull());
-    expect(asked).toEqual(["getAssistSettings", "setBotEnabled:true"]);
+    expect(asked).toEqual([
+      "getAssistSettings",
+      "getAssistSettings",
+      "setBotEnabled:true:Anthropic",
+    ]);
   });
 
   it("says nothing without a mention, or when the bot answers", async () => {
@@ -113,6 +146,15 @@ describe("BotMentionHint", () => {
     server({ bot: true, enabled: true });
     await hint("@tokuly_bot やっほー");
     expect(screen.queryByTestId("bot-mention-hint")).toBeNull();
+  });
+
+  it("asks a writer who never agreed to who receives it", async () => {
+    const asked = server({ bot: true, enabled: true, agreed: false });
+    await hint("@tokuly_bot やっほー");
+    fireEvent.press(await screen.findByTestId("bot-mention-turn-on"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(screen.queryByTestId("bot-mention-hint")).toBeNull());
+    expect(asked.at(-1)).toBe("setBotEnabled:true:Anthropic");
   });
 
   it("leads to the AI settings when the assistant itself is off", async () => {
@@ -139,7 +181,17 @@ describe("BotOffBanner", () => {
     expect(screen.queryByTestId("bot-off")).toBeNull();
     await banner("bot");
     fireEvent.press(await screen.findByTestId("bot-off-turn-on"));
+    await answerNextConfirm(true);
     await waitFor(() => expect(screen.queryByTestId("bot-off")).toBeNull());
-    expect(asked).toContain("setBotEnabled:true");
+    expect(asked).toContain("setBotEnabled:true:Anthropic");
+  });
+
+  it("asks there while who receives it was not agreed to", async () => {
+    const asked = server({ bot: true, enabled: true, agreed: false });
+    await banner("bot");
+    fireEvent.press(await screen.findByTestId("bot-off-turn-on"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(screen.queryByTestId("bot-off")).toBeNull());
+    expect(asked).toContain("setBotEnabled:true:Anthropic");
   });
 });

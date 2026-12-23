@@ -1,14 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { common } from "@tokuly/api";
-import { botHint, chatKeys, putAnswer } from "@tokuly/core/chat";
+import type { chat, common } from "@tokuly/api";
+import { botAgreementPoints, botHint, chatKeys, enableBot, putAnswer } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { Bot, ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { BotMark, UserFace } from "#/components/identity";
 import { toast } from "#/components/toast";
+import { currentAccount, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -22,12 +24,49 @@ import { conversationClient } from "./data";
  * every bot account carries the bot mark (`UserSummary.bot`, `#/components/identity`).
  */
 
-/**
- * Opens the account's conversation with the bot: `go` gets its ID, once it is in the cache (enough
- * to draw the screen at once; marked old, so that opening it still asks for the rest).
- */
-export function useOpenBot(go: (conversationId: string) => void) {
+/** Switches the bot on for the account, asking first who may receive what they ask it (`enableBot`). */
+export function useEnableBot(done?: string) {
+  const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
+  return useAssistSettingsChange((_: undefined) => {
+    // The question may be answered after another account took over: nothing is then sent.
+    const account = currentAccount();
+    const mine = () => account !== null && isActive(account);
+    return enableBot(
+      {
+        read: async () => {
+          if (!mine()) return undefined;
+          const { settings } = await assistClient().getAssistSettings({});
+          if (!mine()) return undefined;
+          queryClient.setQueryData(chatKeys.assistSettings, settings);
+          return settings;
+        },
+        ask: async (recipient) => {
+          const yes = await confirm({
+            title: t("bot.consent.title"),
+            description: t("bot.consent.lead", { recipient: recipient.name }),
+            points: botAgreementPoints(recipient).map((key) => t(key)),
+            confirmLabel: t("bot.consent.agree"),
+          });
+          return yes && mine();
+        },
+      },
+      async (request) => (mine() ? assistClient().setBotEnabled(request) : undefined),
+    );
+  }, done);
+}
+
+/**
+ * Opens the account's conversation with the bot, once it agreed to who receives what it writes
+ * there: `go` gets its ID, once it is in the cache (enough to draw the screen at once; marked old,
+ * so that opening it still asks for the rest).
+ */
+export function useOpenBot(
+  settings: chat.AssistSettings | undefined,
+  go: (conversationId: string) => void,
+) {
+  const queryClient = useQueryClient();
+  const enable = useEnableBot();
   const opening = useMutation({
     mutationFn: () => asAccount(() => assistClient().openBotConversation({})),
     onSuccess: (answer) => {
@@ -40,27 +79,41 @@ export function useOpenBot(go: (conversationId: string) => void) {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
   });
-  return { open: () => opening.mutate(), opening: opening.isPending };
+  return {
+    open: () => {
+      // With no recipient there is nothing to agree to: opening it says why.
+      if (!settings?.recipient || settings.botRecipientAgreed) return opening.mutate();
+      enable.mutate(undefined, { onSuccess: (agreed) => agreed && opening.mutate() });
+    },
+    opening: opening.isPending || enable.isPending,
+  };
 }
 
-/** Above the composer of the bot's conversation while the account's switch is off: why it stays silent, and the switch. */
+/**
+ * Above the composer of the bot's conversation while it will not answer (the account's switch is
+ * off, or it did not agree to who receives it): why, and the way to change it.
+ */
 export function BotOffBanner({ peer }: { peer?: common.UserSummary }) {
   const { t } = useTranslation("chat");
   const settings = useAssistSettings();
-  const enable = useAssistSettingsChange(
-    () => assistClient().setBotEnabled({ enabled: true }),
-    t("bot.turnedOn"),
-  );
+  const enable = useEnableBot(t("bot.turnedOn"));
   const data = settings.data;
-  if (!data?.bot || peer?.id !== data.bot.id || data.botEnabled) return null;
+  if (!data?.bot || peer?.id !== data.bot.id) return null;
+  const off = !data.botEnabled;
+  // Without a recipient the bot itself says what to do.
+  if (!off && (!data.recipient || data.botRecipientAgreed)) return null;
   return (
     <View
       testID="bot-off"
       className="mx-3 mb-2 flex-row items-center gap-3 rounded-2xl bg-sky px-4 py-3"
     >
       <View className="min-w-0 flex-1">
-        <Text className="font-black text-[#17122b]">{t("bot.offTitle")}</Text>
-        <Text className="text-sm text-[#17122b]">{t("bot.offBody")}</Text>
+        <Text className="font-black text-[#17122b]">
+          {t(off ? "bot.offTitle" : "bot.notAgreedTitle")}
+        </Text>
+        <Text className="text-sm text-[#17122b]">
+          {t(off ? "bot.offBody" : "bot.notAgreedBody")}
+        </Text>
       </View>
       <Button
         testID="bot-off-turn-on"
@@ -68,24 +121,27 @@ export function BotOffBanner({ peer }: { peer?: common.UserSummary }) {
         loading={enable.isPending}
         onPress={() => enable.mutate(undefined)}
       >
-        {t("bot.turnOn")}
+        {t(off ? "bot.turnOn" : "bot.confirm")}
       </Button>
     </View>
   );
 }
 
+const MENTION_HINTS = {
+  botOff: "bot.mentionOff",
+  assistOff: "bot.mentionAssistOff",
+  notAgreed: "bot.mentionNotAgreed",
+} as const;
+
 /**
  * Shown only to the writer, in a group, while what they type mentions the bot
  * but it will not answer them (`botHint`): their switch or their AI assistant
- * is off. Never part of the conversation.
+ * is off, or they did not agree to who receives it. Never part of the conversation.
  */
 export function BotMentionHint({ text }: { text: string }) {
   const { t } = useTranslation("chat");
   const settings = useAssistSettings();
-  const enable = useAssistSettingsChange(
-    () => assistClient().setBotEnabled({ enabled: true }),
-    t("bot.turnedOn"),
-  );
+  const enable = useEnableBot(t("bot.turnedOn"));
   const hint = botHint(settings.data, text);
   if (!hint) return null;
   return (
@@ -94,16 +150,18 @@ export function BotMentionHint({ text }: { text: string }) {
       className="flex-row items-center gap-2 rounded-2xl bg-sky px-3 py-2"
     >
       <Text className="min-w-0 flex-1 text-xs font-bold text-[#17122b]">
-        {hint === "botOff" ? t("bot.mentionOff") : t("bot.mentionAssistOff")}
+        {t(MENTION_HINTS[hint])}
       </Text>
-      {hint === "botOff" ? (
+      {hint !== "assistOff" ? (
         <Pressable
           testID="bot-mention-turn-on"
           accessibilityRole="button"
           disabled={enable.isPending}
           onPress={() => enable.mutate(undefined)}
         >
-          <Text className="text-xs font-black text-[#17122b] underline">{t("bot.turnOn")}</Text>
+          <Text className="text-xs font-black text-[#17122b] underline">
+            {t(hint === "botOff" ? "bot.turnOn" : "bot.confirm")}
+          </Text>
         </Pressable>
       ) : (
         <Pressable
@@ -129,10 +187,10 @@ export function TalkToBotCard() {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const settings = useAssistSettings();
-  const bot = useOpenBot((id) => router.replace({ pathname: "/chat/[id]", params: { id } }));
-  const enable = useAssistSettingsChange((enabled: boolean) =>
-    assistClient().setBotEnabled({ enabled }),
+  const bot = useOpenBot(settings.data, (id) =>
+    router.replace({ pathname: "/chat/[id]", params: { id } }),
   );
+  const enable = useEnableBot();
   const data = settings.data;
   if (!data?.bot) return null;
 
@@ -166,7 +224,7 @@ export function TalkToBotCard() {
           hint={t("bot.enabledHint")}
           value={data.botEnabled}
           disabled={enable.isPending}
-          onChange={(enabled) => enable.mutate(enabled)}
+          onChange={() => enable.mutate(undefined)}
         />
       )}
     </View>

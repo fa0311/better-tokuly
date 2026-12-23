@@ -1,6 +1,7 @@
 {
   "chat.bot.assistOff": "Looks like your AI assistant is switched off! Turn it on in the chat's AI settings and talk to me again 🙌",
   "chat.bot.limited": "Thanks for all the messages! I'm taking a short break ☕ Talk to me again in a bit!",
+  "chat.bot.notAgreed": "Before we talk, check which AI your messages go to! Say OK in the chat's AI settings and talk to me again 🙌",
   "chat.bot.refused": "Sorry, I can't help with that one 🙏 Ask me anything else!",
   "chat.bot.unavailable": "I can't answer right now, sorry 🙏 Try again in a little while!",
   "mail.dataExport.body": "The export of your Tokuly data can be downloaded now. The link is valid for 7 days.",

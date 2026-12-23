@@ -1398,7 +1398,10 @@ message ListCallsResponse {
 // would send the text to any other one (the operator or the user, perhaps on
 // another device, changed the provider, its address or the key since), or
 // the request names none, it sends nothing and answers
-// AI_RECIPIENT_NOT_AGREED: read the settings again and ask.
+// AI_RECIPIENT_NOT_AGREED: read the settings again and ask. Tokuly Bot is
+// asked with messages, so the agreement for it is given once per recipient
+// and kept with the account (SetBotEnabled); without one for where the text
+// would go now, it sends nothing.
 //
 // Consent of the people quoted: other people's messages are only sent when
 // their author allows it (AssistSettings.allow_message_use, default off for
@@ -1463,7 +1466,8 @@ service AssistService {
   // speaker, without names, handles or IDs; in a group only those of
   // members who allow AI use of their messages and are not in a block with
   // the asker. It does not answer a member whose bot switch is off (nor, in a
-  // group, whose AI assistant is off), past the hourly limits (it says so
+  // group, whose AI assistant is off or who did not agree to the recipient; in
+  // its direct conversation it says so), past the hourly limits (it says so
   // once), nor an account that is suspended.
   //
   // Opens (or creates) the caller's direct conversation with Tokuly Bot. To
@@ -1476,7 +1480,13 @@ service AssistService {
   rpc OpenBotConversation(OpenBotConversationRequest) returns (OpenBotConversationResponse);
   // Whether Tokuly Bot answers the caller (`AssistSettings.bot_enabled`).
   // Off by default for a minor, on for an adult (stored when the account is
-  // made).
+  // made). On or not, the bot sends nothing to a recipient the caller did not
+  // agree to: name the one they were shown in `agreed_recipient`. Switching
+  // it off takes every agreement back.
+  // Errors, with `agreed_recipient`: AI_RECIPIENT_NOT_AGREED (the text would
+  // go to another one now, or `agreed_wording` is not the one that counts;
+  // nothing is changed: read the settings again and ask), AI_DISABLED,
+  // AI_TURNED_OFF and AI_PROVIDER_UNAVAILABLE (nobody would receive it).
   rpc SetBotEnabled(SetBotEnabledRequest) returns (SetBotEnabledResponse);
   // Lets Tokuly Bot use one of the caller's own things (a BotTool) when it
   // answers them, or stops it. Each is off until the caller turns it on, and
@@ -1575,6 +1585,9 @@ message AssistSettings {
   // default without one. Unset when nothing receives it (switched off, or
   // no usable provider).
   AssistRecipient recipient = 13;
+  // The caller agreed that Tokuly Bot sends what they ask it to `recipient`.
+  // False: ask before they talk to it (SetBotEnabled).
+  bool bot_recipient_agreed = 14;
 }
 
 message GetAssistSettingsRequest {}
@@ -1627,6 +1640,15 @@ message OpenBotConversationResponse {
 
 message SetBotEnabledRequest {
   bool enabled = 1;
+  // `AssistSettings.recipient` as it was received, when the caller agreed
+  // that Tokuly Bot sends their conversation with it, and what they let it
+  // use, there. Unset: only the switch changes.
+  AssistRecipient agreed_recipient = 2;
+  // With `agreed_recipient`: which wording of the question the caller was
+  // shown, kept with the agreement. Now 1. It is raised when the bot comes to
+  // send something the question did not name; any other one, or none, is refused
+  // (AI_RECIPIENT_NOT_AGREED).
+  int32 agreed_wording = 3;
 }
 
 message SetBotEnabledResponse {

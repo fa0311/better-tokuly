@@ -194,6 +194,8 @@ impl Chat {
         // default for an unknown age: not offered to the AI.
         sqlx::query("DELETE FROM chat_ai_user_keys WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM chat_ai_user_settings WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        sqlx::query("DELETE FROM chat_bot_agreements WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        sqlx::query("DELETE FROM chat_bot_tool_consents WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         Ok(())
     }
 

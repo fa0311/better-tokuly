@@ -43,6 +43,9 @@ function answers({ prompt, tools, toolResult }: BotTurn): string | { call: strin
   return BOT_ANSWER;
 }
 
+/** Answers the question who may receive what the bot is asked. */
+const agree = (page: Page) => page.getByRole("button", { name: "わかった、話す" }).click();
+
 const composer = (page: Page) => page.getByRole("textbox", { name: "メッセージを入力" });
 
 async function send(page: Page, text: string): Promise<void> {
@@ -77,6 +80,7 @@ test("Tokuly Bot is found from a new chat, answers in its conversation, and can 
     await page.goto("/chat");
     await page.getByRole("button", { name: "新しいチャット" }).click();
     await page.getByTestId("talk-to-bot").click();
+    await agree(page);
 
     // Its conversation opens, the name carrying the bot badge.
     await expect(page.getByTestId("conversation-title")).toHaveText(/^Tokuly Bot/);
@@ -99,6 +103,7 @@ test("Tokuly Bot is found from a new chat, answers in its conversation, and can 
     await page.goBack();
     await expect(page.getByTestId("bot-off")).toBeVisible();
     await page.getByTestId("bot-off").getByRole("button", { name: "オンにする" }).click();
+    await agree(page);
     await expect(page.getByTestId("bot-off")).toBeHidden();
   });
 });
@@ -135,7 +140,12 @@ test("in a group, Tokuly Bot answers when mentioned", async ({ page, request, me
     );
     expect(members.members.map((member) => member.user.id)).toContain(settings.bot.id);
 
+    // Before their first mention is sent, the writer is asked who may receive it.
     await page.goto(`/chat/${conversation.id}`);
+    await composer(page).fill("@tokuly_bot 放課後どこ行く？");
+    await page.getByTestId("bot-mention-hint").getByRole("button", { name: "確認する" }).click();
+    await agree(page);
+    await expect(page.getByTestId("bot-mention-hint")).toBeHidden();
     await send(page, "@tokuly_bot 放課後どこ行く？");
     const answer = page.getByTestId("message").filter({ hasText: BOT_ANSWER });
     await expect(answer).toBeVisible();
@@ -177,6 +187,7 @@ test("with the person's leave, Tokuly Bot answers from their plans in its conver
       .getByTestId("bot-settings")
       .getByRole("button", { name: "Tokuly Bot に話しかける" })
       .click();
+    await agree(page);
     await expect(page.getByTestId("conversation-title")).toHaveText(/^Tokuly Bot/);
     await send(page, "明日の予定の集合どこだっけ？");
     await expect(

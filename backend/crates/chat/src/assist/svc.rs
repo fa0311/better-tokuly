@@ -198,7 +198,9 @@ impl AssistService for Chat {
     ) -> ServiceResult<SetBotEnabledResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.save_bot_enabled(user_id, request.enabled).await?;
+            let request = request.to_owned_message();
+            let agreed = request.agreed_recipient.as_option();
+            self.save_bot_enabled(user_id, request.enabled, agreed, request.agreed_wording).await?;
             let settings = self.ai_settings_view(user_id).await?;
             ok(SetBotEnabledResponse { settings: settings.into(), ..Default::default() })
         })

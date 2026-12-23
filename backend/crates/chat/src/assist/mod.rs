@@ -12,7 +12,9 @@
 //! Each of the three names the recipient the user agreed to, and an
 //! [`Assistant`] exists only for a route to exactly that one
 //! ([`Assistant::new`]): the route that was compared is the one the text
-//! (retries included) is sent over.
+//! (retries included) is sent over. Tokuly Bot answers messages, not a
+//! request that could name one: its agreement is stored, per account and
+//! recipient, and compared the same way ([`agent::BotRun::new`]).
 //!
 //! Other people's messages are only sent when their author allows it
 //! ([`Chat::ai_message_use_allowed`]): suggestions leave the others out,
@@ -154,12 +156,7 @@ impl Assistant {
     /// refused when the text would go to any other recipient (or `agreed`
     /// is empty).
     fn new(chat: &Chat, route: Route, agreed: &pb::AssistRecipient) -> AppResult<Self> {
-        ensure!(
-            route.recipient() == *agreed,
-            precondition,
-            "AI_RECIPIENT_NOT_AGREED",
-            "the text would go to a recipient you did not agree to; read the settings again and ask"
-        );
+        settings::ensure_agreed(&route, std::slice::from_ref(agreed))?;
         Ok(Self { connected: Connected::new(chat, route) })
     }
 

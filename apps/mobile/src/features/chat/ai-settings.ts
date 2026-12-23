@@ -21,9 +21,9 @@ export function useAssistSettings() {
   });
 }
 
-/** A change of the account's own settings that keeps what the server answers; `done` is said once it is made. */
+/** A change of the account's own settings that keeps what the server answers; `done` is said once it is made. No answer: nothing was changed. */
 export function useAssistSettingsChange<T>(
-  change: (input: T) => Promise<{ settings?: chat.AssistSettings }>,
+  change: (input: T) => Promise<{ settings?: chat.AssistSettings } | undefined>,
   done?: string,
 ) {
   const queryClient = useQueryClient();
