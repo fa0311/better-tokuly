@@ -1,11 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, identity, social } from "@tokuly/api";
-import { followKeys, friendKeys, refreshFollows, summaryFromProfile } from "@tokuly/core/friends";
+import {
+  followKeys,
+  friendKeys,
+  friendRequestRefused,
+  refreshFollows,
+  summaryFromProfile,
+} from "@tokuly/core/friends";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
+import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SheetAction } from "#/components/action-sheet";
+import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
@@ -14,18 +22,22 @@ import { conversationClient } from "#/features/chat/data";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { useTheme } from "#/lib/theme";
 import { forgetUser } from "#/seams/forget-user";
 import { followClient, friendClient } from "./data";
 
 /**
  * One write as the account that tapped (`asAccount`): `undefined` when another
- * account took over meanwhile, and a refusal said in a toast.
+ * account took over meanwhile, and a refusal said in a toast, unless `answered` takes it.
  */
-async function write<T>(send: (account: Account) => Promise<T>): Promise<T | undefined> {
+async function write<T>(
+  send: (account: Account) => Promise<T>,
+  answered?: (error: unknown) => boolean,
+): Promise<T | undefined> {
   try {
     return await asAccount(send);
   } catch (error) {
-    toast.error(errorMessage(error, { namespace: "friends" }));
+    if (!answered?.(error)) toast.error(errorMessage(error, { namespace: "friends" }));
     return undefined;
   }
 }
@@ -40,8 +52,9 @@ export async function messageFriend(userId: string) {
  * ともだちになる / 承認する / 申請中 / ともだち for one person, as a
  * `RelationButton` (the web's `FriendButton`). Asking sends a request (or
  * accepts theirs); a request on its way can be withdrawn, asked first; a
- * friend's button opens メッセージ and ともだちから削除. Renders nothing for the
- * viewer and across a block.
+ * friend's button opens メッセージ and ともだちから削除. Where the server takes no
+ * request it leads to what works instead, before the tap if that is known
+ * (`mayAsk`) and after it otherwise. Renders nothing for the viewer and across a block.
  */
 export function FriendButton({
   user,
@@ -49,6 +62,7 @@ export function FriendButton({
   source = social.FriendSource.PROFILE,
   size = "md",
   block,
+  mayAsk = true,
 }: {
   user: common.UserSummary;
   relationship: identity.Relationship;
@@ -56,8 +70,11 @@ export function FriendButton({
   source?: social.FriendSource;
   size?: "sm" | "md";
   block?: boolean;
+  /** `friendRequestOffered` of their profile. */
+  mayAsk?: boolean;
 }) {
   const { t } = useTranslation("friends");
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   // What the last tap made of it, until the profile that carries `relationship` has re-read.
   const [override, setOverride] = useState<{
@@ -81,8 +98,14 @@ export function FriendButton({
 
   const ask = async () => {
     setBusy(true);
-    const answer = await write(() =>
-      friendClient().sendFriendRequest({ target: { case: "userId", value: user.id }, source }),
+    const answer = await write(
+      () =>
+        friendClient().sendFriendRequest({ target: { case: "userId", value: user.id }, source }),
+      (error) => {
+        if (!friendRequestRefused(error)) return false;
+        showOtherWays();
+        return true;
+      },
     );
     setBusy(false);
     if (!answer) return;
@@ -91,6 +114,15 @@ export function FriendButton({
     );
     await settle(answer.relationship);
   };
+
+  /** A QR code and an invite link work between people who know each other. */
+  const showOtherWays = () =>
+    void confirm({
+      title: t("otherWays.title"),
+      description: t("otherWays.body"),
+      confirmLabel: t("otherWays.action"),
+      onConfirm: () => router.push("/add-friend"),
+    });
 
   const withdraw = () =>
     void confirm({
@@ -115,6 +147,19 @@ export function FriendButton({
 
   const state = friendState(current);
   if (!state || user.deleted) return null;
+  if (!mayAsk && current === identity.Relationship.NONE)
+    return (
+      <Button
+        testID="friend-other-ways"
+        size={size}
+        block={block}
+        variant="secondary"
+        icon={<UserPlus size={size === "sm" ? 14 : 16} color={colors.ink} />}
+        onPress={showOtherWays}
+      >
+        {t("otherWays.open")}
+      </Button>
+    );
   return (
     <RelationButton
       testID="friend-button"

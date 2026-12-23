@@ -87,6 +87,7 @@ export function useCommunityForm(current?: community.Community) {
   const offered = offeredCommunityVisibilities(limited);
   return {
     before,
+    limited,
     draft,
     art,
     tried,
@@ -215,6 +216,7 @@ export function CommunityFields({ form }: { form: ReturnType<typeof useCommunity
         <SelectField
           testID="community-visibility"
           label={t("form.visibility")}
+          hint={form.limited ? t("form.visibilityLimited") : undefined}
           value={String(draft.visibility)}
           options={form.visibilities.map((value) => ({
             value: String(value),

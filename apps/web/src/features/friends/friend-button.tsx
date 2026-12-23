@@ -1,13 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, identity, social } from "@tokuly/api";
-import { friendKeys } from "@tokuly/core/friends";
+import { friendKeys, friendRequestRefused } from "@tokuly/core/friends";
 import { friendState, profileKeys } from "@tokuly/core/profile";
-import { Ban, MessageCircle, UserMinus } from "lucide-react";
+import { Ban, MessageCircle, UserMinus, UserPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
+import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
 import { requestAnswered } from "#/lib/announced";
@@ -23,7 +24,9 @@ const friendClient = () => api().service(social.FriendService);
  * ともだちになる / 承認する / 申請中 / ともだち for one person, as a
  * `RelationButton`. Asking sends a request (or accepts theirs); a request on
  * its way can be withdrawn; a friend's button opens メッセージ and
- * ともだちから削除. Renders nothing for the viewer and across a block.
+ * ともだちから削除. Where the server takes no request it leads to what works
+ * instead, before the tap if that is known (`mayAsk`) and after it otherwise.
+ * Renders nothing for the viewer and across a block.
  */
 export function FriendButton({
   user,
@@ -32,6 +35,7 @@ export function FriendButton({
   size = "md",
   block,
   className,
+  mayAsk = true,
   onChange,
 }: {
   user: common.UserSummary;
@@ -41,14 +45,18 @@ export function FriendButton({
   size?: "sm" | "md";
   block?: boolean;
   className?: string;
+  /** `friendRequestOffered` of their profile. */
+  mayAsk?: boolean;
   /** Told the new relationship after a change, before the lists that carry it re-read. */
   onChange?(next: identity.Relationship): void;
 }) {
   const { t } = useTranslation("friends");
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   // What the last tap made of it, until the lists that carry `relationship` have re-read.
   const [current, setCurrent] = useUntilReread(relationship);
   const [withdrawing, setWithdrawing] = useState(false);
+  const [otherWays, setOtherWays] = useState(false);
   const menu = useFriendMenu(user, current, {
     onChange: (next) => {
       setCurrent(next);
@@ -78,7 +86,8 @@ export function FriendButton({
       );
       return settle(response.relationship);
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: (error) =>
+      friendRequestRefused(error) ? setOtherWays(true) : toast.error(errorMessage(error)),
   });
   const withdraw = useMutation({
     // The profile knows a request is on its way, not its ID: the server finds it by the person,
@@ -104,20 +113,47 @@ export function FriendButton({
   const state = friendState(current);
   if (!state || user.deleted) return null;
   const name = nameOf({ user });
+  const askable = mayAsk || current !== identity.Relationship.NONE;
   return (
     <>
-      <RelationButton
-        kind="friend"
-        about={nameOf({ user })}
-        state={state}
-        reverse={current === identity.Relationship.REQUEST_RECEIVED}
-        size={size}
-        block={block}
-        className={className}
-        loading={ask.isPending}
-        onClick={state === "requested" ? () => setWithdrawing(true) : () => ask.mutate()}
-        actions={state === "active" ? [...menu.message, ...menu.remove] : undefined}
-        data-testid="friend-button"
+      {askable ? (
+        <RelationButton
+          kind="friend"
+          about={nameOf({ user })}
+          state={state}
+          reverse={current === identity.Relationship.REQUEST_RECEIVED}
+          size={size}
+          block={block}
+          className={className}
+          loading={ask.isPending}
+          onClick={state === "requested" ? () => setWithdrawing(true) : () => ask.mutate()}
+          actions={state === "active" ? [...menu.message, ...menu.remove] : undefined}
+          data-testid="friend-button"
+        />
+      ) : (
+        <Button
+          size={size}
+          block={block}
+          variant="secondary"
+          className={className}
+          icon={<UserPlus className="size-4" />}
+          onClick={() => setOtherWays(true)}
+          data-testid="friend-other-ways"
+        >
+          {t("otherWays.open")}
+        </Button>
+      )}
+      {/* A QR code and an invite link work between people who know each other. */}
+      <ConfirmDialog
+        open={otherWays}
+        onOpenChange={setOtherWays}
+        title={t("otherWays.title")}
+        description={t("otherWays.body")}
+        confirmLabel={t("otherWays.action")}
+        onConfirm={() => {
+          setOtherWays(false);
+          void navigate({ to: "/friends", search: { tab: "invite" } });
+        }}
       />
       {menu.dialogs}
       <ConfirmDialog

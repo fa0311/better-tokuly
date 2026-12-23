@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Code, common, errorReason, identity, isApiError, toDate } from "@tokuly/api";
+import { friendRequestOffered } from "@tokuly/core/friends";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { MessageCircle, Pencil } from "lucide-react-native";
@@ -122,7 +123,12 @@ function PersonProfile({
       {t("actions.message")}
     </Button>
   ) : (
-    <FriendButton user={user} relationship={profile.relationship} block />
+    <FriendButton
+      user={user}
+      relationship={profile.relationship}
+      mayAsk={friendRequestOffered(profile)}
+      block
+    />
   );
 
   const friendsSince = toDate(profile.friendsSince);
