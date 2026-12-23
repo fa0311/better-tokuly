@@ -31,7 +31,8 @@ export function GroupInviteScreen({ code }: { code: string }) {
   const here = groupInviteHref(code);
   const preview = useQuery({
     ...groupInviteQueries.preview(inviteClient, code),
-    // The preview names the viewer's own standing once they are signed in.
+    // What it answers a visitor is not what it answers the account they come back with.
+    queryKey: [...chatKeys.invitePreview(code), status],
     enabled: status !== "unknown",
     retry: false,
   });

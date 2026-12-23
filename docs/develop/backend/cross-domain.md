@@ -170,10 +170,10 @@ test fails when the two differ.
 |---|---|---|---|---|
 | self | allow | allow | allow | allow |
 | friend | allow | allow | allow | allow |
-| met in person | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: allow | deny |
+| met in person | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
 | friend of a friend | allow | allow | allow | allow |
-| follower | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: allow | deny |
-| stranger | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: allow | deny |
+| follower | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
+| stranger | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
 
 <!-- reach-table:end -->
 

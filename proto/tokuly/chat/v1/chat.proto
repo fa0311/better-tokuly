@@ -109,7 +109,6 @@ service ConversationService {
   // hidden, not left).
   rpc LeaveConversation(LeaveConversationRequest) returns (LeaveConversationResponse);
 
-
   // Changes the caller's private preferences for a conversation: pin to the
   // top, mute notifications (optionally until a time), archive.
   // Errors: CONVERSATION_NOT_FOUND, TOO_MANY_PINNED (more than 20),

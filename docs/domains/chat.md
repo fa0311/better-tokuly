@@ -24,13 +24,19 @@ writing assistant and Tokuly Bot.
   - Every refusal is one answer, `INVITE_INVALID`, so that a link tells nothing about the group or its people: an
     unknown, ended or used-up code, a full group, a block with a manager or with the invite's creator, a removal, or
     the reach policy (`Action::JoinGroup`: an adult and a minor who are neither friends nor friends of friends do not
-    meet through an invite, whichever of them is in the group already). A block with an ordinary member refuses
-    nothing, as when a friend adds someone. A bot counts as its owner; Tokuly Bot does not count.
+    meet through an invite, whichever of them is in the group already), which also asks each member's own setting
+    `group_joins_from` (everyone, or friends of friends): without that choice for adults, a link that refuses one
+    more adult would tell that a minor is in the group. A block with an ordinary member refuses nothing, as when a
+    friend adds someone. A bot counts as its owner; Tokuly Bot does not count.
   - With `join_approval` people wait until a manager lets them in; the wait holds one use, given back when it ends.
-    Declining is silent, and the person may ask again after a week. The checks above run again at the approval.
+    Declining is silent: the page says "waiting" to whoever asked, also once the link has ended, and withdrawing
+    works on a declined request as on a waiting one. The person may ask again after a week. The checks above run again
+    at the approval, and no manager can overrule them.
   - Who a manager removed comes back by no invite, and no plain member can add them (`REMOVED_BY_MANAGER`), until a
     manager adds them or takes the removal back.
   - Who joins sees the history from that moment, as anyone added to a group.
+  - The tags of the page for other products (Open Graph, oEmbed) name nothing of the group, and search engines are told
+    not to list it.
   - Codes are 16 random characters; reading and using them is limited per account and per address. A secret talk is
     between two people and has no invites.
 - Messages: text (mentions, link previews), stamps, media and files, location shares, replies, forwards, system

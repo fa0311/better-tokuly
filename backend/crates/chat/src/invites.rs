@@ -6,15 +6,17 @@
 //!   checked on every use ([`usable`]), and what takes the right away ends
 //!   the invite for good ([`end_unentitled_tx`]), so it does not come back
 //!   with the role.
-//! - Who may come in is decided once, in [`Chat::ensure_may_join`]: nobody in
+//! - Who may come in is decided once, in [`Chat::may_join`]: nobody in
 //!   a block with one of the group's managers or with the invite's creator,
 //!   and nobody the reach policy keeps from a member (`Action::JoinGroup`: an
-//!   adult and a minor who are strangers do not meet through an invite).
+//!   adult and a minor who are strangers do not meet through an invite; and a
+//!   member's own `group_joins_from`, which anyone may use to the same effect).
 //!   Blocks with ordinary members do not count, as when a friend adds
 //!   someone: a group is not touched by blocks.
 //! - Every refusal is the same `INVITE_INVALID`, in the preview, in joining
 //!   and in the card of a link: which rule refused (an age, a block, a
-//!   removal, a full group) is told to nobody.
+//!   removal, a full group) is told to nobody. The rules are all asked before
+//!   any of them answers, so that the time a refusal takes tells it neither.
 //! - The membership is read before the conversation is locked (the policy
 //!   asks other tables through the pool, which a held transaction must not
 //!   wait for) and compared again under the lock: when someone joined in
@@ -53,11 +55,13 @@ const MAX_WAITING_REQUESTS: i64 = 100;
 /// Days a declined requester waits before their asking reaches the managers again.
 const REQUEST_COOLDOWN_DAYS: i32 = 7;
 /// Times a join decides again because someone else joined under it.
-const JOIN_ATTEMPTS: usize = 6;
+const JOIN_ATTEMPTS: usize = 12;
 /// Ended invites a manager still sees, for who came by them.
 const MAX_ENDED_INVITES: i64 = 20;
-/// The longest a join waits for the others that join the same group.
-const TURN_WAIT: Duration = Duration::from_secs(5);
+/// The longest a join waits for the others that join the same group, and the
+/// longest one of them has its turn.
+const TURN_WAIT: Duration = Duration::from_secs(10);
+const TURN: Duration = Duration::from_secs(5);
 const TURN_POLL: Duration = Duration::from_millis(40);
 /// Tries per account, and per address (a whole class sits behind one).
 const PREVIEWS_PER_MINUTE: (u32, u32) = (30, 240);
@@ -454,19 +458,25 @@ impl Chat {
 
     // ───────────────────────────── using an invite ─────────────────────────────
 
-    /// The invite with this code, if it can still be used.
-    async fn usable_invite(&self, code: &str) -> AppResult<InviteRow> {
+    /// The invite with this code, if it can still be used; one that ended is
+    /// still there for whoever asked to join by it, to see that they wait and
+    /// to withdraw. (Else the last use of an invite would hide the wait, and a
+    /// decline, which gives the use back, would show itself.)
+    async fn find_invite(&self, viewer: Option<Uuid>, code: &str) -> AppResult<InviteRow> {
         let code = code.trim();
         let plausible = code.len() == INVITE_CODE_LENGTH && code.bytes().all(|b| b.is_ascii_alphanumeric());
         if !plausible {
             return Err(invite_invalid());
         }
         let invite: Option<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {} FROM chat_invites i WHERE i.code = $1 AND {}",
+            "SELECT {} FROM chat_invites i WHERE i.code = $1 AND ({} OR EXISTS (
+                 SELECT 1 FROM chat_join_requests q WHERE q.invite_id = i.id AND q.user_id = $2 AND {}))",
             invite_columns(),
-            usable()
+            usable(),
+            asked()
         )))
         .bind(code)
+        .bind(viewer)
         .fetch_optional(&self.core.db)
         .await?;
         invite.ok_or_else(invite_invalid)
@@ -485,7 +495,7 @@ impl Chat {
     /// Whether `user_id` may come to share the group with `members` by
     /// `invite`: no block with the people who answer for the group or for the
     /// invite, no removal, and the reach policy with every member.
-    async fn ensure_may_join(&self, user_id: Uuid, invite: &InviteRow, members: &[Uuid]) -> AppResult<()> {
+    async fn may_join(&self, user_id: Uuid, invite: &InviteRow, members: &[Uuid]) -> AppResult<bool> {
         let core = &self.core;
         let mut answering: Vec<Uuid> =
             sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1 AND role >= $2")
@@ -495,17 +505,13 @@ impl Chat {
                 .await?;
         answering.push(invite.created_by);
         let blocked: HashSet<Uuid> = graph::blocked_ids_either(core, user_id).await?.into_iter().collect();
-        if answering.iter().any(|id| blocked.contains(id)) || self.was_removed(invite.conversation_id, user_id).await? {
-            return Err(invite_invalid());
-        }
+        let removed = self.was_removed(invite.conversation_id, user_id).await?;
         // Tokuly Bot has no age and is nobody to meet. (Another bot counts
         // as its owner, who reads what it reads.)
         let bot = self.bot_id().await?;
         let people: Vec<Uuid> = members.iter().copied().filter(|id| *id != bot).collect();
-        if !reach::denied_outright(core, user_id, &people, reach::Action::JoinGroup).await?.is_empty() {
-            return Err(invite_invalid());
-        }
-        Ok(())
+        let kept_apart = reach::kept_from_group(core, user_id, &people).await?;
+        Ok(!removed && !kept_apart && !answering.iter().any(|id| blocked.contains(id)))
     }
 
     async fn was_removed(&self, conversation_id: Uuid, user_id: Uuid) -> AppResult<bool> {
@@ -560,20 +566,22 @@ impl Chat {
         code: &str,
     ) -> AppResult<(Uuid, ConversationRow, pb::GroupInviteStanding)> {
         use pb::GroupInviteStanding::*;
-        let invite = self.usable_invite(code).await?;
+        let invite = self.find_invite(viewer, code).await?;
         let conv = access::find_conversation(&self.core, invite.conversation_id).await?.ok_or_else(invite_invalid)?;
         let mut standing = GROUP_INVITE_STANDING_NONE;
+        let mut may = true;
         if let Some(viewer) = viewer {
             let members = self.membership(conv.id).await?;
             if members.contains(&viewer) {
                 return Ok((invite.id, conv, GROUP_INVITE_STANDING_MEMBER));
             }
-            self.ensure_may_join(viewer, &invite, &members.into_iter().collect::<Vec<_>>()).await?;
+            may = self.may_join(viewer, &invite, &members.into_iter().collect::<Vec<_>>()).await?;
             if has_request(&mut *self.core.db.acquire().await?, conv.id, viewer).await? {
                 standing = GROUP_INVITE_STANDING_REQUESTED;
             }
         }
-        if standing == GROUP_INVITE_STANDING_NONE && !self.has_room(&mut *self.core.db.acquire().await?, &conv).await? {
+        let room = self.has_room(&mut *self.core.db.acquire().await?, &conv).await?;
+        if !may || (standing == GROUP_INVITE_STANDING_NONE && !room) {
             return Err(invite_invalid());
         }
         Ok((invite.id, conv, standing))
@@ -673,37 +681,36 @@ impl Chat {
     /// opening one link together does not decide over and over against each
     /// other. Only a courtesy: the lock and the comparison under it decide,
     /// and whoever waited too long goes ahead.
-    async fn take_turn(&self, conversation_id: Uuid) -> String {
+    /// Returns the turn to give back, if it is this one's.
+    async fn take_turn(&self, conversation_id: Uuid) -> Option<String> {
         let key = format!("chat-join-turn:{conversation_id}");
         let started = std::time::Instant::now();
         while started.elapsed() < TURN_WAIT {
-            match self.core.cache.set_nx(&key, "1", TURN_WAIT).await {
+            match self.core.cache.set_nx(&key, "1", TURN).await {
+                Ok(true) => return Some(key),
                 Ok(false) => tokio::time::sleep(TURN_POLL).await,
-                Ok(true) | Err(_) => break,
+                Err(_) => break,
             }
         }
-        key
+        None
     }
 
     pub(crate) async fn join_by_invite(&self, user_id: Uuid, ip: &str, code: &str) -> AppResult<Joined> {
         self.limit_tries("join", Some(user_id), ip, JOINS_PER_HOUR, Duration::from_secs(3600)).await?;
-        let invite = self.usable_invite(code).await?;
+        let invite = self.find_invite(Some(user_id), code).await?;
         let turn = self.take_turn(invite.conversation_id).await;
         let joined = self.join_with(user_id, &invite).await;
         // A turn nobody gives back runs out by itself.
-        self.core.cache.del(&turn).await.ok();
+        if let Some(turn) = turn {
+            self.core.cache.del(&turn).await.ok();
+        }
         joined
     }
 
     async fn join_with(&self, user_id: Uuid, invite: &InviteRow) -> AppResult<Joined> {
         let core = &self.core;
         let conversation_id = invite.conversation_id;
-        let group = access::find_conversation(core, conversation_id).await?.ok_or_else(invite_invalid)?;
-        if group.join_approval && !has_request(&mut *core.db.acquire().await?, conversation_id, user_id).await? {
-            // Asking and withdrawing in turns would ring the managers each time.
-            let key = format!("chat-join-ask:{conversation_id}:{user_id}");
-            core.cache.rate_limit(&key, ASKS_PER_DAY, Duration::from_secs(86_400)).await?;
-        }
+        let mut asking = false;
         // The members the policy was asked about.
         let mut decided: HashSet<Uuid> = HashSet::new();
         for _ in 0..JOIN_ATTEMPTS {
@@ -712,8 +719,20 @@ impl Chat {
                 return Ok(Joined::Member(Box::new(self.access(user_id, conversation_id).await?)));
             }
             let new: Vec<Uuid> = members.difference(&decided).copied().collect();
-            self.ensure_may_join(user_id, invite, &new).await?;
+            if !self.may_join(user_id, invite, &new).await? {
+                return Err(invite_invalid());
+            }
             decided.extend(new);
+            let group = access::find_conversation(core, conversation_id).await?.ok_or_else(invite_invalid)?;
+            if group.join_approval
+                && !asking
+                && !has_request(&mut *core.db.acquire().await?, conversation_id, user_id).await?
+            {
+                // Asking and withdrawing in turns would ring the managers each time.
+                let key = format!("chat-join-ask:{conversation_id}:{user_id}");
+                core.cache.rate_limit(&key, ASKS_PER_DAY, Duration::from_secs(86_400)).await?;
+                asking = true;
+            }
 
             let mut tx = core.db.begin().await?;
             let Some(mut conv) = access::lock_conversation_if_present(&mut tx, conversation_id).await? else {
@@ -738,8 +757,9 @@ impl Chat {
             if removed {
                 return Err(invite_invalid());
             }
-            if conv.join_approval && has_request(&mut tx, conversation_id, user_id).await? {
+            if conv.join_approval && ask_again_tx(&mut tx, conversation_id, user_id).await? {
                 // Asked already: nothing more is told to the managers, and no use is spent.
+                tx.commit().await?;
                 return Ok(Joined::Requested);
             }
             if !self.has_room(&mut tx, &conv).await? {
@@ -803,7 +823,7 @@ impl Chat {
 
     /// Ends a waiting request and gives its use of the invite back; false
     /// when none waits. A declined one stays on file for its cooldown, which
-    /// withdrawing does not end.
+    /// withdrawing does not end: it only stops reading as waiting to them.
     async fn end_request(&self, conversation_id: Uuid, user_id: Uuid, declined: bool) -> AppResult<bool> {
         let change = if declined {
             "UPDATE chat_join_requests SET declined_at = now()"
@@ -819,6 +839,15 @@ impl Chat {
         .bind(user_id)
         .execute(&self.core.db)
         .await?;
+        if ended.rows_affected() == 0 && !declined {
+            sqlx::query(
+                "UPDATE chat_join_requests SET withdrawn_at = now() WHERE conversation_id = $1 AND user_id = $2",
+            )
+            .bind(conversation_id)
+            .bind(user_id)
+            .execute(&self.core.db)
+            .await?;
+        }
         Ok(ended.rows_affected() > 0)
     }
 
@@ -892,14 +921,11 @@ impl Chat {
             // The rules hold at approval as at joining. The manager is not
             // told that one refused, or which: the request is gone, as if it
             // had been withdrawn.
-            match self.ensure_may_join(target, &invite, &new).await {
-                Ok(()) => decided.extend(new),
-                Err(error) if error.is_not_found() => {
-                    self.end_request(conversation_id, target, false).await?;
-                    return Err(request_not_found());
-                }
-                Err(error) => return Err(error),
+            if !self.may_join(target, &invite, &new).await? {
+                self.end_request(conversation_id, target, false).await?;
+                return Err(request_not_found());
             }
+            decided.extend(new);
             let mut tx = core.db.begin().await?;
             let mut conv = access::lock_conversation(&mut tx, conversation_id).await?;
             let me =
@@ -935,16 +961,40 @@ impl Chat {
     }
 }
 
-/// Whether `user_id` has asked to join and not been let in: waiting, or
-/// declined within the cooldown (which reads as waiting to them).
-async fn has_request(conn: &mut sqlx::PgConnection, conversation_id: Uuid, user_id: Uuid) -> AppResult<bool> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM chat_join_requests WHERE conversation_id = $1 AND user_id = $2
-                        AND (declined_at IS NULL OR declined_at > now() - make_interval(days => $3)))",
+/// SQL: a request to join that reads as waiting to whoever asked: one that
+/// waits, or was declined within the cooldown and not withdrawn since.
+fn asked() -> String {
+    format!(
+        "(declined_at IS NULL
+          OR (withdrawn_at IS NULL AND declined_at > now() - make_interval(days => {REQUEST_COOLDOWN_DAYS})))"
+    )
+}
+
+/// Asking once more changes nothing where a request waits or was declined
+/// within the cooldown (also when they withdrew that one: it reads as
+/// waiting again). False when there is no such request.
+async fn ask_again_tx(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    let asked = sqlx::query(
+        "UPDATE chat_join_requests SET withdrawn_at = NULL
+         WHERE conversation_id = $1 AND user_id = $2
+           AND (declined_at IS NULL OR declined_at > now() - make_interval(days => $3))",
     )
     .bind(conversation_id)
     .bind(user_id)
     .bind(REQUEST_COOLDOWN_DAYS)
+    .execute(&mut **tx)
+    .await?;
+    Ok(asked.rows_affected() > 0)
+}
+
+/// Whether `user_id` has asked to join and not been let in, as they are told.
+async fn has_request(conn: &mut sqlx::PgConnection, conversation_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM chat_join_requests WHERE conversation_id = $1 AND user_id = $2 AND {})",
+        asked()
+    )))
+    .bind(conversation_id)
+    .bind(user_id)
     .fetch_one(conn)
     .await?)
 }

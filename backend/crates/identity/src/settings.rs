@@ -29,6 +29,7 @@ pub fn default_privacy() -> PrivacySettings {
         footprints_visible_to: Audience::AUDIENCE_FRIENDS.into(),
         discoverable_to: Audience::AUDIENCE_EVERYONE.into(),
         follows_from: Audience::AUDIENCE_EVERYONE.into(),
+        group_joins_from: Audience::AUDIENCE_EVERYONE.into(),
         nearby_discoverable: true,
         share_battery: true,
         share_activity: true,
@@ -119,6 +120,7 @@ pub fn privacy_from_json(value: &serde_json::Value) -> PrivacySettings {
 /// - `discoverable_to` was the switch `discoverable` (left out of the JSON
 ///   when off): on means everyone, off nobody.
 /// - `follows_from`: everyone could follow.
+/// - `group_joins_from`: groups had no links; everyone, as an account starts.
 fn with_later_settings(value: &serde_json::Value) -> serde_json::Value {
     let mut value = value.clone();
     if let Some(fields) = value.as_object_mut() {
@@ -127,7 +129,9 @@ fn with_later_settings(value: &serde_json::Value) -> serde_json::Value {
             let audience = if on { "AUDIENCE_EVERYONE" } else { "AUDIENCE_NOBODY" };
             fields.insert("discoverableTo".into(), audience.into());
         }
-        fields.entry("followsFrom").or_insert_with(|| "AUDIENCE_EVERYONE".into());
+        for later in ["followsFrom", "groupJoinsFrom"] {
+            fields.entry(later).or_insert_with(|| "AUDIENCE_EVERYONE".into());
+        }
     }
     value
 }
@@ -280,6 +284,7 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         birthday_show_year,
         discoverable_to,
         follows_from,
+        group_joins_from,
         __buffa_unknown_fields: _,
     } = change;
     set_named!(settings:
@@ -302,6 +307,7 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         birthday_show_year,
         discoverable_to,
         follows_from,
+        group_joins_from,
     );
 }
 
@@ -391,6 +397,7 @@ mod tests {
         assert!(off.record_history, "the rest of the stored settings stays");
         // Stored before `follows_from`: everyone could follow. A choice stays.
         assert_eq!(off.follows_from, Audience::AUDIENCE_EVERYONE);
+        assert_eq!(off.group_joins_from, Audience::AUDIENCE_EVERYONE);
         let closed = privacy_from_json(&serde_json::json!({ "followsFrom": "AUDIENCE_NOBODY" }));
         assert_eq!(closed.follows_from, Audience::AUDIENCE_NOBODY);
         let stored = serde_json::to_value(minor_defaults(default_privacy())).unwrap();

@@ -427,7 +427,7 @@ async fn a_removed_member_comes_back_by_no_invite_and_the_group_keeps_its_limit(
     assert_eq!(ctx.join_reason(&troll, &fresh.code).await, "INVITE_INVALID");
     assert!(!ctx.is_member(&troll, &group.id).await);
 
-    // Someone who left by themselves may come back; a member adding the removed one brings them back.
+    // Someone who left by themselves may come back; a manager adding the removed one brings them back.
     assert_eq!(ctx.join(&full, &invite.code).await.standing, STANDING_MEMBER);
     let leave = LeaveConversationRequest { conversation_id: group.id.clone(), ..Default::default() };
     let _: LeaveConversationResponse = ctx.call("Conversation", "LeaveConversation", &full, &leave).await.unwrap();
@@ -724,5 +724,183 @@ async fn the_card_of_a_link_shows_what_the_page_shows_to_the_same_people() {
     let kid = ctx.minor("kid").await;
     for viewer in [blocked.id, kid.id] {
         assert!(subjects.resolve(kind, &invite.code, Some(viewer)).await.is_err_and(|error| error.is_not_found()));
+    }
+}
+
+/// Whoever a link does not let in is told the same, to the byte: a refusal for an age, a block, a
+/// removal or a full group reads as a link that ended or never was.
+#[tokio::test]
+async fn every_refusal_is_the_same_answer_to_the_byte() {
+    let mut cfg = test_config();
+    cfg.max_group_members = 3;
+    let ctx = start_with(cfg).await;
+    let owner = ctx.minor("owner").await;
+    let classmate = ctx.minor("classmate").await;
+    ctx.befriend(&owner, &classmate).await;
+    let class = ctx.group(&owner, "1年A組", &[&classmate]).await;
+    let open = ctx.invite(&owner, &class.id, 0).await;
+
+    let adult = ctx.app.user("adult").await;
+    let ageless = ctx.app.user("ageless").await;
+    ctx.born(&ageless, None).await;
+    let blocked = ctx.minor("blocked").await;
+    ctx.block(&owner, &blocked).await;
+    let removed = ctx.minor("removed").await;
+    ctx.join(&removed, &open.code).await;
+    ctx.remove(&owner, &class.id, &removed).await;
+
+    let crowd = ctx.group(&owner, "満員", &[&classmate]).await;
+    let full = ctx.invite(&owner, &crowd.id, 0).await;
+    ctx.join(&ctx.minor("one").await, &full.code).await;
+    let ended = ctx.invite(&owner, &class.id, 0).await;
+    let revoke = RevokeGroupInviteRequest {
+        conversation_id: class.id.clone(),
+        invite_id: ended.id.clone(),
+        ..Default::default()
+    };
+    let _: RevokeGroupInviteResponse = ctx.call("GroupInvite", "RevokeGroupInvite", &owner, &revoke).await.unwrap();
+    // (One each: the tries of an account are counted.)
+    let (nobody, typist, late, fourth) =
+        (ctx.minor("nobody").await, ctx.minor("typist").await, ctx.minor("late").await, ctx.minor("fourth").await);
+
+    // Also where a manager approves joiners, and however often they try.
+    for approval in [false, true] {
+        ctx.approval(&owner, &class.id, approval).await;
+        for method in ["PreviewGroupInvite", "JoinGroupByInvite"] {
+            let mut answers = Vec::new();
+            for (why, who, code) in [
+                ("no such link", &nobody, "Ab12Cd34Ef56Gh78"),
+                ("not a code", &typist, "nosuchcode"),
+                ("revoked", &late, ended.code.as_str()),
+                ("full", &fourth, full.code.as_str()),
+                ("age", &adult, open.code.as_str()),
+                ("no age", &ageless, open.code.as_str()),
+                ("blocked", &blocked, open.code.as_str()),
+                ("removed", &removed, open.code.as_str()),
+            ] {
+                let path = format!("tokuly.chat.v1.GroupInviteService/{method}");
+                for _ in 0..4 {
+                    let (status, mut headers, body) = ctx.app.raw(&path, Some(who), &join(code)).await;
+                    headers.remove("date");
+                    headers.remove("x-request-id");
+                    answers.push((why, (status, headers, body)));
+                }
+            }
+            for (why, answer) in &answers[1..] {
+                assert_eq!(answer, &answers[0].1, "{method}: {why}, approval {approval}");
+            }
+        }
+    }
+}
+
+/// An adult can choose what holds for a minor, so a link that refuses one more
+/// adult does not tell that somebody in the group is one.
+#[tokio::test]
+async fn an_adult_may_keep_strangers_out_of_their_groups_as_a_minor_does() {
+    use tokuly_proto::identity::Audience;
+    let ctx = start().await;
+    let (group, owner, members) = ctx.group_of("サークル", 1).await;
+    let invite = ctx.invite(&owner, &group.id, 0).await;
+    let choose = async |audience: Audience| {
+        ctx.set_privacy(&members[0], |privacy| privacy.group_joins_from = Some(audience.into())).await;
+    };
+    choose(Audience::AUDIENCE_FRIENDS_OF_FRIENDS).await;
+    let stranger = ctx.app.user("stranger").await;
+    assert_eq!(ctx.preview_reason(&stranger, &invite.code).await, "INVITE_INVALID");
+    assert_eq!(ctx.join_reason(&stranger, &invite.code).await, "INVITE_INVALID");
+    let known = ctx.app.user("known").await;
+    ctx.befriend(&owner, &known).await;
+    assert_eq!(ctx.join(&known, &invite.code).await.standing, STANDING_MEMBER, "a friend of a friend");
+    choose(Audience::AUDIENCE_EVERYONE).await;
+    assert_eq!(ctx.join(&stranger, &invite.code).await.standing, STANDING_MEMBER);
+}
+
+/// The first minor of a group closes it to unknown adults, by links made before too.
+#[tokio::test]
+async fn a_link_from_before_the_first_minor_lets_no_unknown_adult_in() {
+    let ctx = start().await;
+    let (owner, neighbour) = (ctx.app.user("owner").await, ctx.app.user("neighbour").await);
+    let child = ctx.minor("child").await;
+    ctx.friends_already(&owner, &child).await;
+    ctx.befriend(&owner, &neighbour).await;
+    let group = ctx.group(&owner, "ご近所", &[&neighbour]).await;
+    let invite = ctx.invite(&owner, &group.id, 0).await;
+    ctx.join(&ctx.app.user("early").await, &invite.code).await;
+    let add = AddMembersRequest {
+        conversation_id: group.id.clone(),
+        user_ids: vec![child.id.to_string()],
+        ..Default::default()
+    };
+    let _: AddMembersResponse = ctx.call("Conversation", "AddMembers", &owner, &add).await.unwrap();
+    let late = ctx.app.user("late").await;
+    assert_eq!(ctx.join_reason(&late, &invite.code).await, "INVITE_INVALID");
+    assert_eq!(ctx.preview_reason(&late, &invite.code).await, "INVITE_INVALID");
+}
+
+/// Nothing the page answers tells a declined person from one who still waits:
+/// not a link with one use, not withdrawing, not asking again.
+#[tokio::test]
+async fn a_declined_request_reads_as_a_waiting_one() {
+    let ctx = start().await;
+    let (group, owner, _) = ctx.group_of("承認制", 1).await;
+    ctx.approval(&owner, &group.id, true).await;
+    let (waiting, declined) = (ctx.app.user("waiting").await, ctx.app.user("declined").await);
+    let mut told = Vec::new();
+    for asker in [&waiting, &declined] {
+        // One use each: held while they wait, given back when they are declined.
+        let invite = ctx.invite(&owner, &group.id, 1).await;
+        let mut seen = vec![ctx.join(asker, &invite.code).await.standing];
+        if std::ptr::eq(asker, &declined) {
+            assert_eq!(ctx.respond(&owner, &group.id, asker, false).await, "");
+        }
+        seen.push(ctx.preview(asker, &invite.code).await.standing);
+        seen.push(ctx.join(asker, &invite.code).await.standing);
+        let cancel = CancelGroupJoinRequestRequest { code: invite.code.clone(), ..Default::default() };
+        let _: CancelGroupJoinRequestResponse =
+            ctx.call("GroupInvite", "CancelGroupJoinRequest", asker, &cancel).await.unwrap();
+        seen.push(ctx.preview(asker, &invite.code).await.standing);
+        seen.push(ctx.join(asker, &invite.code).await.standing);
+        seen.push(ctx.preview(asker, &invite.code).await.standing);
+        // Ended, it still shows them that they asked, and nobody else anything.
+        let revoke = RevokeGroupInviteRequest {
+            conversation_id: group.id.clone(),
+            invite_id: invite.id.clone(),
+            ..Default::default()
+        };
+        let _: RevokeGroupInviteResponse = ctx.call("GroupInvite", "RevokeGroupInvite", &owner, &revoke).await.unwrap();
+        seen.push(ctx.preview(asker, &invite.code).await.standing);
+        assert_eq!(ctx.preview_reason(&ctx.app.user("other").await, &invite.code).await, "INVITE_INVALID");
+        told.push(seen);
+    }
+    assert_eq!(told[0], told[1]);
+    let requested = STANDING_REQUESTED;
+    assert_eq!(told[0], [requested, requested, requested, STANDING_NONE, requested, requested, requested]);
+    // Asking again after a decline reached nobody.
+    let list = ListGroupJoinRequestsRequest { conversation_id: group.id.clone(), ..Default::default() };
+    let open: ListGroupJoinRequestsResponse =
+        ctx.call("GroupInvite", "ListGroupJoinRequests", &owner, &list).await.unwrap();
+    assert_eq!(
+        open.requests.iter().map(|request| request.user.id.clone()).collect::<Vec<_>>(),
+        [waiting.id.to_string()]
+    );
+}
+
+/// A reset and a join at once: they came in before it, or not at all.
+#[tokio::test]
+async fn a_reset_and_a_join_at_once_leave_no_way_in_by_the_old_link() {
+    let ctx = start().await;
+    let (group, owner, _) = ctx.group_of("作り直し", 1).await;
+    for round in 0..5 {
+        let old = ctx.invite(&owner, &group.id, 0).await;
+        let joiner = ctx.app.user(&format!("joiner{round}")).await;
+        let (request, change) = (join(&old.code), reset(&group.id, &old.id));
+        let (joined, made) = tokio::join!(
+            ctx.call::<_, JoinGroupByInviteResponse>("GroupInvite", "JoinGroupByInvite", &joiner, &request),
+            ctx.call::<_, ResetGroupInviteResponse>("GroupInvite", "ResetGroupInvite", &owner, &change),
+        );
+        assert!(made.is_ok());
+        assert_eq!(joined.is_ok(), ctx.is_member(&joiner, &group.id).await);
+        let late = ctx.app.user(&format!("late{round}")).await;
+        assert_eq!(ctx.join_reason(&late, &old.code).await, "INVITE_INVALID");
     }
 }

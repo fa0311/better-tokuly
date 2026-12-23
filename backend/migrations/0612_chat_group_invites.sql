@@ -43,6 +43,9 @@ CREATE TABLE chat_join_requests (
     user_id         uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     invite_id       uuid        NOT NULL REFERENCES chat_invites (id) ON DELETE CASCADE,
     declined_at     timestamptz,
+    -- A declined request they withdrew themselves: it reads as gone to them,
+    -- as a waiting one does, and still counts for the cooldown.
+    withdrawn_at    timestamptz,
     created_at      timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (conversation_id, user_id)
 );

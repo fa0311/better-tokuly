@@ -158,7 +158,7 @@ export default {
     moment: "Moment",
     vlog: "2-second vlog",
     watchParty: "Watch party",
-    groupInvite: "group invite",
+    groupInvite: "Group invite",
     other: "Content",
     untitled: "(untitled)",
     unavailable: "No longer available",
