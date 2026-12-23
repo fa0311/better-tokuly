@@ -28,10 +28,11 @@ impl Chat {
 
     /// Sends a message (new or changed) to the members who may see it.
     ///
-    /// The payload is the same for everyone with one exception: the quote
+    /// The payload is the same for everyone with two exceptions: the quote
     /// above a reply is withheld from members who cannot see the answered
-    /// message (they joined later or cleared their history), so those get
-    /// their own variant.
+    /// message (they joined later or cleared their history), and whoever asked
+    /// Tokuly Bot alone is told that its answer was made with messages left
+    /// out. Those get their own variant.
     pub(crate) async fn fan_out_message(&self, row: &MessageRow, wrap: impl Fn(pb::Message) -> Push) -> AppResult<()> {
         let members: Vec<(Uuid, i64)> = sqlx::query_as(
             "SELECT user_id, history_from_seq FROM chat_members
@@ -51,8 +52,16 @@ impl Chat {
             }
             None => None,
         };
+        let asker = self.answers_with_messages_left_out(std::slice::from_ref(row)).await?.remove(&row.id);
+        let hidden = |floor: i64| answered_seq.is_some_and(|seq| floor >= seq);
+        if let Some((asker, floor)) = members.iter().copied().find(|(user_id, _)| Some(*user_id) == asker) {
+            let view = View::event_for(asker);
+            let view = if hidden(floor) { view.with_floor(row.conversation_id, i64::MAX) } else { view };
+            let message = self.render_message(row, &view).await?;
+            self.push_to([asker], wrap(message)).await;
+        }
         let (blind, sighted): (Vec<_>, Vec<_>) =
-            members.into_iter().partition(|(_, floor)| answered_seq.is_some_and(|seq| *floor >= seq));
+            members.into_iter().filter(|(user_id, _)| Some(*user_id) != asker).partition(|(_, floor)| hidden(*floor));
         if !sighted.is_empty() {
             let message = self.render_message(row, &View::event()).await?;
             self.push_to(sighted.into_iter().map(|(user_id, _)| user_id), wrap(message)).await;

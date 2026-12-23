@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { chat } from "@tokuly/api";
 import { KeyRound, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { AiMessageConsentSwitch } from "./ai-consent-switch";
 import { providerName, useAssistSettings, useAssistSettingsChange } from "./ai-settings";
 import { assistClient } from "./api";
 import { BotSettingsSection } from "./bot";
@@ -94,12 +95,9 @@ export function AiSettingsScreen() {
 
           {data.providers.some((option) => option.acceptsOwnKey) && <OwnKeys settings={data} />}
 
-          <Link
-            to="/settings/privacy"
-            className="text-sm font-bold text-brand underline-offset-2 hover:underline"
-          >
-            {t("aiSettings.consentLink")}
-          </Link>
+          <section className="rounded-card bg-surface p-2">
+            <AiMessageConsentSwitch />
+          </section>
         </div>
       )}
     </Page>

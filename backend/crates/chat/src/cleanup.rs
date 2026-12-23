@@ -26,11 +26,11 @@ impl Chat {
     /// deliver events directly (no relay runs in tests).
     pub async fn handle_event(&self, event: &Event) -> AppResult<()> {
         match event.topic.as_str() {
-            // The age defaults (consent, Tokuly Bot) are fixed when the account is created.
-            USER_CREATED => self.store_age_defaults(&[event.data::<UserRef>()?.user_id]).await.map(drop),
+            // Tokuly Bot's default by age is fixed when the account is created.
+            USER_CREATED => self.store_bot_default(event.data::<UserRef>()?.user_id).await.map(drop),
             // ...or when a minor gives the birthdate later.
             BIRTHDATE_GIVEN => match event.data::<BirthdateGiven>()? {
-                BirthdateGiven { user_id, minor: true, .. } => self.apply_minor_defaults(user_id).await,
+                BirthdateGiven { user_id, minor: true, .. } => self.apply_minor_bot_default(user_id).await,
                 BirthdateGiven { minor: false, .. } => Ok(()),
             },
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,

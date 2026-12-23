@@ -141,7 +141,7 @@ impl ConversationRow {
 
 pub(crate) const MEMBER: &str = "m.conversation_id, m.user_id, m.role, m.request_state, m.request_messages, m.read_seq, \
      m.read_at, m.unread_count, m.unread_mention_count, m.history_from_seq, m.pinned_at, m.muted, m.muted_until, \
-     m.archived_at, m.hidden_at, m.added_by, m.joined_at";
+     m.archived_at, m.hidden_at, m.added_by, m.joined_at, m.ai_left_out_at, m.ai_question_put_off_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct MemberRow {
@@ -162,6 +162,11 @@ pub(crate) struct MemberRow {
     pub hidden_at: Option<Time>,
     pub added_by: Option<Uuid>,
     pub joined_at: Time,
+    /// An AI was asked here and messages of theirs were left out while they
+    /// had not answered whether it may read them.
+    pub ai_left_out_at: Option<Time>,
+    /// They said "not now" to that question here.
+    pub ai_question_put_off_at: Option<Time>,
 }
 
 impl MemberRow {

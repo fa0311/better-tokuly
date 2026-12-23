@@ -379,6 +379,7 @@ async fn a_draft_is_rewritten_in_another_tone() {
 async fn replies_are_suggested_from_the_latest_messages() {
     let (ctx, stub) = start_with_stub(|_| {}).await;
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    consent(&ctx, &hanako, true).await;
     let direct = ctx.direct(&taro, &hanako).await;
 
     // Nothing to reply to: no request is made at all.
@@ -427,7 +428,8 @@ async fn replies_are_suggested_from_the_latest_messages() {
     assert!(!sent.body.to_string().contains(&photo), "no attachments");
     assert!(!sent.body.to_string().contains(&direct.id), "no conversation ID");
 
-    // From the other side the labels swap.
+    // From the other side the labels swap (once that one said yes too).
+    consent(&ctx, &taro, true).await;
     let _: SuggestRepliesResponse = ctx.call("Assist", "SuggestReplies", &hanako, &suggest(&direct.id)).await.unwrap();
     assert!(stub.last().prompt().ends_with("me: 映画いく？\n</conversation>"));
 
@@ -440,6 +442,7 @@ async fn replies_are_suggested_from_the_latest_messages() {
 async fn a_message_is_translated_and_the_translation_remembered() {
     let (ctx, stub) = start_with_stub(|_| {}).await;
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    consent(&ctx, &hanako, true).await;
     let direct = ctx.direct(&taro, &hanako).await;
     let message = ctx.text(&hanako, &direct.id, "おはよう！").await;
 
@@ -618,7 +621,12 @@ async fn set_birthdate(ctx: &Ctx, user: &TestUser, birthdate: &str) {
 
 async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) -> AssistSettings {
     let response: SetAiMessageConsentResponse = ctx
-        .call("Assist", "SetAiMessageConsent", user, &SetAiMessageConsentRequest { allow, ..Default::default() })
+        .call(
+            "Assist",
+            "SetAiMessageConsent",
+            user,
+            &SetAiMessageConsentRequest { allow, wording: 2, ..Default::default() },
+        )
         .await
         .unwrap();
     response.settings.into_option().unwrap()
@@ -637,11 +645,11 @@ async fn other_peoples_messages_go_to_the_ai_only_with_their_consent() {
     let jiro = ctx.app.user("jiro").await;
     set_birthdate(&ctx, &hanako, &minor_birthdate()).await;
 
-    // The defaults: off under 18, on for adults, and said to be the default.
-    let minor = settings_of(&ctx, &hanako).await;
-    assert!(!minor.allow_message_use && minor.allow_message_use_is_default);
-    let adult = settings_of(&ctx, &taro).await;
-    assert!(adult.allow_message_use && adult.allow_message_use_is_default);
+    // Nobody has said yes, whatever their age.
+    for user in [&hanako, &taro] {
+        let settings = settings_of(&ctx, user).await;
+        assert!(!settings.allow_message_use && !settings.message_use_answered);
+    }
 
     let direct = ctx.direct(&taro, &hanako).await;
     let hello = ctx.text(&hanako, &direct.id, "明日ひま？").await;
@@ -666,7 +674,7 @@ async fn other_peoples_messages_go_to_the_ai_only_with_their_consent() {
 
     // Once she allows it, her messages are used.
     let allowed = consent(&ctx, &hanako, true).await;
-    assert!(allowed.allow_message_use && !allowed.allow_message_use_is_default);
+    assert!(allowed.allow_message_use && allowed.message_use_answered);
     let suggested: SuggestRepliesResponse =
         ctx.call("Assist", "SuggestReplies", &taro, &suggest(&direct.id)).await.unwrap();
     assert_eq!(suggested.skipped_messages, 0);
@@ -759,6 +767,7 @@ async fn openai_is_asked_for_a_strict_schema_and_translations_are_cached_per_mod
     })
     .await;
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    consent(&ctx, &hanako, true).await;
     let direct = ctx.direct(&taro, &hanako).await;
     let message = ctx.text(&hanako, &direct.id, "おはよう！").await;
 
@@ -817,6 +826,7 @@ async fn nothing_is_sent_to_a_provider_the_caller_did_not_agree_to() {
     })
     .await;
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    consent(&ctx, &hanako, true).await;
     let direct = ctx.direct(&taro, &hanako).await;
     let message = ctx.text(&hanako, &direct.id, "明日ひま？").await;
     let agreed = settings_of(&ctx, &taro).await.recipient.into_option().unwrap();
@@ -1008,7 +1018,7 @@ async fn settings_saved_at_once_from_one_account_end_up_as_one_row() {
         api_key: format!("sk-ant-concurrent-{n:04}"),
         ..Default::default()
     });
-    let consents = (0..6).map(|n| SetAiMessageConsentRequest { allow: n % 2 == 0, ..Default::default() });
+    let consents = (0..6).map(|n| SetAiMessageConsentRequest { allow: n % 2 == 0, wording: 2, ..Default::default() });
     let saved = futures::future::join_all(keys.map(|request| {
         let ctx = &ctx;
         let taro = &taro;
@@ -1028,16 +1038,7 @@ async fn settings_saved_at_once_from_one_account_end_up_as_one_row() {
     assert!(saved.iter().all(Result::is_ok) && consented.iter().all(Result::is_ok));
     let settings = settings_of(&ctx, &taro).await;
     assert_eq!(settings.own_keys.len(), 1, "one key per provider, whatever the order");
-    assert!(!settings.allow_message_use_is_default);
-}
-
-/// A date `years` years and `days` days before today.
-fn born(years: i32, days: i64) -> String {
-    let today = chrono::Utc::now().date_naive();
-    use chrono::Datelike as _;
-    let anniversary =
-        chrono::NaiveDate::from_ymd_opt(today.year() - years, today.month(), today.day().min(28)).unwrap();
-    (anniversary - chrono::Duration::days(days)).to_string()
+    assert!(settings.message_use_answered);
 }
 
 #[tokio::test]
@@ -1046,6 +1047,7 @@ async fn a_forwarded_message_follows_the_original_authors_consent() {
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
     let jiro = ctx.app.user("jiro").await;
     ctx.befriend(&taro, &jiro).await;
+    consent(&ctx, &taro, true).await;
     let source = ctx.direct(&taro, &hanako).await;
     let direct = ctx.direct(&taro, &jiro).await;
     let original = ctx.text(&hanako, &source.id, "転送された秘密").await;
@@ -1128,100 +1130,126 @@ async fn a_forward_of_a_forward_whose_author_is_unknown_stays_unknown() {
     assert_eq!(stub.count(), 0);
 }
 
-#[tokio::test]
-async fn the_consent_default_is_fixed_when_the_account_is_created_and_never_moves_with_a_birthday() {
-    let (ctx, stub) = start_with_stub(|_| {}).await;
-
-    // Signed up at 17: the event stores "off".
-    let (taro, minor) = ctx.friends("taro", "minor").await;
-    set_birthdate(&ctx, &minor, &born(17, 0)).await;
-    let created = tokuly_core::events::Event {
+fn event(topic: &str, user: &TestUser, data: serde_json::Value) -> tokuly_core::events::Event {
+    tokuly_core::events::Event {
         id: Uuid::now_v7(),
-        topic: "identity.user.created".into(),
-        actor_id: Some(minor.id),
+        topic: topic.into(),
+        actor_id: Some(user.id),
         occurred_at: chrono::Utc::now(),
-        data: serde_json::json!({ "user_id": minor.id, "handle": minor.handle, "invite_code": "" }),
-    };
-    ctx.chat.handle_event(&created).await.unwrap();
-    ctx.chat.handle_event(&created).await.unwrap();
-    // Their 18th birthday passes (here: the birthdate moves back past it).
-    set_birthdate(&ctx, &minor, &born(18, 30)).await;
-    let settings = settings_of(&ctx, &minor).await;
-    assert!(!settings.allow_message_use && settings.allow_message_use_is_default, "still off after turning 18");
-    let direct = ctx.direct(&taro, &minor).await;
-    let message = ctx.text(&minor, &direct.id, "まだないしょ").await;
+        data,
+    }
+}
+
+/// Nothing but the person's own answer switches it on: not the account's creation, a birthdate
+/// given later, or a birthday.
+#[tokio::test]
+async fn no_age_says_yes_for_anybody() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, adult) = ctx.friends("taro", "adult").await;
+    let chose = ctx.app.user("chose").await;
+    consent(&ctx, &chose, true).await;
+    for user in [&adult, &chose] {
+        let created = serde_json::json!({ "user_id": user.id, "handle": user.handle, "invite_code": "" });
+        ctx.chat.handle_event(&event("identity.user.created", user, created)).await.unwrap();
+        for minor in [false, true] {
+            let given = serde_json::json!({ "user_id": user.id, "minor": minor });
+            ctx.chat.handle_event(&event("identity.user.birthdate_given", user, given)).await.unwrap();
+        }
+    }
+    let settings = settings_of(&ctx, &adult).await;
+    assert!(!settings.allow_message_use && !settings.message_use_answered);
+    assert!(settings_of(&ctx, &chose).await.allow_message_use, "their own answer stays");
+    let direct = ctx.direct(&taro, &adult).await;
+    let message = ctx.text(&adult, &direct.id, "まだないしょ").await;
     assert_eq!(
         ctx.reason("Assist", "TranslateMessage", &taro, &translate(&message.id, "en")).await,
-        "SENDER_DISALLOWS_AI",
-        "nothing anybody sees changes with the birthday"
+        "SENDER_DISALLOWS_AI"
     );
+    assert_eq!(stub.count(), 0);
+}
 
-    // An account whose event never arrived: judged by its age when it was created, not today.
-    let late = ctx.app.user("late").await;
-    sqlx::query("UPDATE users SET created_at = now() - interval '2 years', birthdate = $2::date WHERE id = $1")
-        .bind(late.id)
-        .bind(born(19, 0))
+/// The answer is kept with its time and the wording it was given to; one in a wording that no
+/// longer counts is no answer, and a yes to another than today's is not taken.
+#[tokio::test]
+async fn an_answer_is_kept_with_its_wording_and_a_raised_one_asks_again() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let answer = |allow: bool, wording: i32| SetAiMessageConsentRequest { allow, wording, ..Default::default() };
+    // An app from before the question names no wording.
+    for wording in [0, 1, 3] {
+        assert_eq!(
+            ctx.reason("Assist", "SetAiMessageConsent", &hanako, &answer(true, wording)).await,
+            "AI_QUESTION_OUTDATED"
+        );
+    }
+    assert!(!settings_of(&ctx, &hanako).await.message_use_answered);
+
+    consent(&ctx, &hanako, true).await;
+    let (wording, recent): (i16, bool) = sqlx::query_as(
+        "SELECT message_use_wording, message_use_answered_at > now() - interval '1 minute'
+         FROM chat_ai_user_settings WHERE user_id = $1",
+    )
+    .bind(hanako.id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!((wording, recent), (2, true));
+
+    let direct = ctx.direct(&taro, &hanako).await;
+    let message = ctx.text(&hanako, &direct.id, "おはよう").await;
+    sqlx::query("UPDATE chat_ai_user_settings SET message_use_wording = 0 WHERE user_id = $1")
+        .bind(hanako.id)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    assert!(!settings_of(&ctx, &late).await.allow_message_use, "17 when the account was created");
+    let settings = settings_of(&ctx, &hanako).await;
+    assert!(!settings.allow_message_use && !settings.message_use_answered);
+    assert_eq!(
+        ctx.reason("Assist", "TranslateMessage", &taro, &translate(&message.id, "en")).await,
+        "SENDER_DISALLOWS_AI"
+    );
+    assert_eq!(stub.count(), 0);
+    assert!(conversation(&ctx, &hanako, &direct.id).await.viewer.ask_ai_message_use);
 
-    // An adult starts on; a choice wins over the stored default, and over a late event.
-    let adult = ctx.app.user("adult").await;
-    ctx.chat
-        .handle_event(&tokuly_core::events::Event {
-            data: serde_json::json!({ "user_id": adult.id, "handle": adult.handle, "invite_code": "" }),
-            ..created.clone()
-        })
-        .await
-        .unwrap();
-    let settings = settings_of(&ctx, &adult).await;
-    assert!(settings.allow_message_use && settings.allow_message_use_is_default);
-    consent(&ctx, &minor, true).await;
-    ctx.chat.handle_event(&created).await.unwrap();
-    let chosen = settings_of(&ctx, &minor).await;
-    assert!(chosen.allow_message_use && !chosen.allow_message_use_is_default);
-    let _: TranslateMessageResponse =
-        ctx.call("Assist", "TranslateMessage", &taro, &translate(&message.id, "en")).await.unwrap();
-    assert_eq!(stub.count(), 1);
+    // A no is taken from any app, however old.
+    let _: SetAiMessageConsentResponse =
+        ctx.call("Assist", "SetAiMessageConsent", &hanako, &answer(false, 0)).await.unwrap();
+    let settings = settings_of(&ctx, &hanako).await;
+    assert!(!settings.allow_message_use && settings.message_use_answered);
+    assert!(!conversation(&ctx, &hanako, &direct.id).await.viewer.ask_ai_message_use);
 }
 
-/// A minor who gives the birthdate later gets the minors' default then,
-/// unless they chose; a redelivery changes nothing.
-#[tokio::test]
-async fn a_minor_giving_the_birthdate_later_keeps_their_messages_from_the_ai_unless_they_chose() {
-    let (ctx, _stub) = start_with_stub(|_| {}).await;
-    let (teen, chose, adult) = (ctx.app.user("teen").await, ctx.app.user("chose").await, ctx.app.user("adult").await);
-    // Stored on by the rule of their day (an adult's default), or chosen.
-    for user in [&teen, &adult] {
-        assert!(settings_of(&ctx, user).await.allow_message_use);
-    }
-    consent(&ctx, &chose, true).await;
+async fn conversation(ctx: &Ctx, user: &TestUser, conversation_id: &str) -> Conversation {
+    let request = GetConversationRequest { conversation_id: conversation_id.to_owned(), ..Default::default() };
+    let response: GetConversationResponse = ctx.call("Conversation", "GetConversation", user, &request).await.unwrap();
+    response.conversation.into_option().unwrap()
+}
 
-    let given = |user: &TestUser, minor: bool| tokuly_core::events::Event {
-        id: Uuid::now_v7(),
-        topic: "identity.user.birthdate_given".into(),
-        actor_id: Some(user.id),
-        occurred_at: chrono::Utc::now(),
-        data: serde_json::json!({ "user_id": user.id, "minor": minor }),
-    };
-    for _ in 0..2 {
-        for user in [&teen, &chose] {
-            ctx.chat.handle_event(&given(user, true)).await.unwrap();
-        }
-        ctx.chat.handle_event(&given(&adult, false)).await.unwrap();
-    }
-    let settings = settings_of(&ctx, &teen).await;
-    assert!(!settings.allow_message_use && settings.allow_message_use_is_default);
-    let settings = settings_of(&ctx, &chose).await;
-    assert!(settings.allow_message_use && !settings.allow_message_use_is_default, "their own choice stays");
-    assert!(settings_of(&ctx, &adult).await.allow_message_use);
+/// A block keeps someone's words out whatever they answered, and reads like any other refusal.
+#[tokio::test]
+async fn a_block_keeps_words_from_the_assistant_too() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let message = ctx.text(&hanako, &direct.id, "まえの話").await;
+    consent(&ctx, &hanako, true).await;
+    ctx.block(&hanako, &taro).await;
+    let suggested: SuggestRepliesResponse =
+        ctx.call("Assist", "SuggestReplies", &taro, &suggest(&direct.id)).await.unwrap();
+    assert!(suggested.replies.is_empty());
+    assert_eq!(suggested.skipped_messages, 0, "the number does not tell about the block");
+    assert_eq!(
+        ctx.reason("Assist", "TranslateMessage", &taro, &translate(&message.id, "en")).await,
+        "SENDER_DISALLOWS_AI"
+    );
+    assert_eq!(stub.count(), 0);
 }
 
 #[tokio::test]
 async fn a_translation_is_no_longer_than_a_message() {
     let (ctx, stub) = start_with_stub(|_| {}).await;
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    consent(&ctx, &hanako, true).await;
     let direct = ctx.direct(&taro, &hanako).await;
     let message = ctx.text(&hanako, &direct.id, "LONGANSWER please").await;
     let max = tokuly_chat::content::MAX_TEXT_CHARS;

@@ -275,6 +275,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetOwnApiKey", Session, SignedIn),
         ("RemoveOwnApiKey", Session, SignedIn),
         ("SetAiMessageConsent", Session, SignedIn),
+        ("PutOffAiMessageQuestion", Session, SignedIn),
         ("OpenBotConversation", Write, SignedIn),
         // A minors' default, like the consent.
         ("SetBotEnabled", Session, SignedIn),

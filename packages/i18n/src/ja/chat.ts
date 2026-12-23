@@ -535,12 +535,18 @@ export default {
     keySaved: "APIキーを保存したよ！",
     keyRemoved: "APIキーを削除したよ",
     saved: "保存したよ！",
-    consentLink: "ほかの人がAIで自分のメッセージを使えるかは「プライバシー」で決められるよ",
   },
   aiConsent: {
     label: "AI に自分のメッセージを使ってもいい",
-    hint: "オンにすると、トーク相手の返信のヒントや翻訳、グループで Tokuly Bot に聞いたときに、あなたのメッセージがAIサービスに送られることがあるよ。18歳未満ははじめオフ、18歳以上ははじめオン。",
-    defaultNote: "いまは年齢にあわせた初期設定だよ",
+    // What is asked. Naming something more that is sent: a new wording (`AI_MESSAGE_USE_WORDING`).
+    question:
+      "話してる相手がAIを使うとき（返信のヒント・翻訳・Tokuly Bot）、そのトークのあなたのメッセージや、いっしょの予定にあなたが書いたことを、AIに読ませてもいい？ 相手がえらんだAIサービスに送られることもあるよ。なまえやIDは送られないよ。",
+    hint: "オンにすると、話してる相手がAIを使うとき（返信のヒント・翻訳・Tokuly Bot）、そのトークのあなたのメッセージや、いっしょの予定にあなたが書いたことがAIに送られるよ。相手がえらんだAIサービスに送られることもあるよ。なまえやIDは送られないよ。",
+    unanswered: "答えるまでは、送られないよ",
+    leftOut: "このトークでAIが使われたけど、あなたのメッセージは見せてないよ",
+    yes: "いいよ",
+    no: "だめ",
+    notNow: "あとで",
   },
   bot: {
     talk: "Tokuly Bot に話しかける",
@@ -554,6 +560,8 @@ export default {
     plansTool: "自分の予定を見ていい",
     plansToolHint:
       "オンにすると、Tokuly Bot とのDMで「明日の集合どこだっけ？」みたいに聞いたとき、あなたの予定（タイトル・日時・場所・出欠）を見て答えてくれるよ。いっしょに行く人の名前やメモは見ないし、グループでは使わないよ。",
+    leftOut:
+      "AIに見せるのをOKしてない人のメッセージは、見ないで答えてるよ（あなたにだけ見えてるよ）",
     invite: "Tokuly Bot を招待",
     invited: "Tokuly Bot がグループに入ったよ！ @tokuly_bot で話しかけてね",
     offTitle: "Tokuly Bot はオフになってるよ",

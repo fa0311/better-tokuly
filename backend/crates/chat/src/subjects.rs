@@ -206,7 +206,8 @@ impl DataExporter for ChatExporter {
         Ok(serde_json::json!({
             "conversations": section(
                 "SELECT jsonb_build_object('id', c.id, 'kind', c.kind, 'name', c.name, 'role', m.role, 'request_state', m.request_state,
-                        'joined_at', m.joined_at, 'pinned', m.pinned_at IS NOT NULL, 'muted', m.muted, 'archived', m.archived_at IS NOT NULL)
+                        'joined_at', m.joined_at, 'pinned', m.pinned_at IS NOT NULL, 'muted', m.muted, 'archived', m.archived_at IS NOT NULL,
+                        'ai_left_out_at', m.ai_left_out_at, 'ai_question_put_off_at', m.ai_question_put_off_at)
                  FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
                  WHERE m.user_id = $1 ORDER BY m.joined_at, c.id"
             ).await?,
@@ -241,8 +242,9 @@ impl DataExporter for ChatExporter {
             // AI assistant settings; of own API keys only which exist (the
             // keys themselves never leave the server).
             "ai_settings": section(
-                "SELECT jsonb_build_object('provider', provider, 'off', off, 'allow_message_use', allow_message_use,
-                        'bot_enabled', bot_enabled, 'updated_at', updated_at)
+                "SELECT jsonb_build_object('provider', provider, 'off', off, 'allow_message_use', message_use_chosen AND allow_message_use,
+                        'message_use_answered', message_use_chosen, 'message_use_wording', message_use_wording,
+                        'message_use_answered_at', message_use_answered_at, 'bot_enabled', bot_enabled, 'updated_at', updated_at)
                  FROM chat_ai_user_settings WHERE user_id = $1"
             ).await?,
             // What Tokuly Bot may use for them, and who may receive what they ask it.

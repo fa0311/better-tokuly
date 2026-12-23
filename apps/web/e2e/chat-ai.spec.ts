@@ -98,6 +98,8 @@ test("an operator offers a local model, a person picks it, and other people's me
       { conversationId, clientId: crypto.randomUUID(), text: "おはよう！明日あそぼ" },
       friend,
     );
+    // Nobody's messages are used before they said yes.
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 2 }, friend);
     await page.goto("/settings/chat-ai");
     // The choice is saved first and shown once the server took it.
     const local = page.getByRole("radio", { name: "OpenAI互換（LM Studio など）" });
@@ -146,26 +148,30 @@ test("an operator offers a local model, a person picks it, and other people's me
   }
 });
 
-test("the consent toggle lives in the privacy settings and starts on for adults", async ({
+test("whether others may use one's messages is asked in the settings, and is a switch from then on", async ({
   page,
   request,
   me,
 }) => {
+  const stored = async () => {
+    const { settings } = await rpc<{
+      settings: { allowMessageUse?: boolean; messageUseAnswered?: boolean };
+    }>(request, `${ASSIST}/GetAssistSettings`, {}, me);
+    return [settings.allowMessageUse ?? false, settings.messageUseAnswered ?? false];
+  };
   await page.goto("/settings/privacy");
+  const question = page.getByTestId("ai-message-use");
+  await expect(question).toContainText("相手がえらんだAIサービス");
+  expect(await stored()).toEqual([false, false]);
+  await question.getByRole("button", { name: "いいよ" }).click();
   const toggle = page.getByRole("switch", { name: "AI に自分のメッセージを使ってもいい" });
   await expect(toggle).toBeChecked();
-  await expect(page.getByText("いまは年齢にあわせた初期設定だよ", { exact: false })).toBeVisible();
+  expect(await stored()).toEqual([true, true]);
   await toggle.click();
   await expect(toggle).not.toBeChecked();
-  await expect(async () => {
-    const { settings } = await rpc<{
-      settings: { allowMessageUse?: boolean; allowMessageUseIsDefault?: boolean };
-    }>(request, `${ASSIST}/GetAssistSettings`, {}, me);
-    expect(settings.allowMessageUse ?? false).toBe(false);
-    expect(settings.allowMessageUseIsDefault ?? false).toBe(false);
-  }).toPass();
+  expect(await stored()).toEqual([false, true]);
 
-  // The AI settings page is one row away and points back here.
+  // The AI settings page is one row away.
   await page.goto("/settings");
   await openSettingsRow(page, "features", /AIアシスト/);
   await expect(page).toHaveURL(/\/settings\/chat-ai$/);

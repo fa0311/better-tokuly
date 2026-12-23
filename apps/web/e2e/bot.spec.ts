@@ -14,6 +14,7 @@ import {
   befriend,
   createAccount,
   rpc,
+  signInAs,
   test,
 } from "./support";
 
@@ -151,6 +152,85 @@ test("in a group, Tokuly Bot answers when mentioned", async ({ page, request, me
     await expect(answer).toBeVisible();
     await expect(answer.getByTestId("bot-badge")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("bot-group.png") });
+  });
+});
+
+test("who was left out of what the bot read is asked there, and the asker is told", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  await withBot(request, async (stub) => {
+    const aoi = await createAccount(request, "aoi");
+    await befriend(request, me, aoi);
+    const { conversation } = await rpc<{ conversation: { id: string } }>(
+      request,
+      `${CONVERSATIONS}/CreateGroup`,
+      { name: "放課後メンバー", memberIds: [aoi.userId] },
+      me,
+    );
+    const { settings } = await rpc<{ settings: { bot: { id: string }; recipient: object } }>(
+      request,
+      `${ASSIST}/GetAssistSettings`,
+      {},
+      me,
+    );
+    await rpc(
+      request,
+      `${ASSIST}/SetBotEnabled`,
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 1 },
+      me,
+    );
+    await rpc(
+      request,
+      `${CONVERSATIONS}/AddMembers`,
+      { conversationId: conversation.id, userIds: [settings.bot.id] },
+      me,
+    );
+    await rpc(
+      request,
+      "tokuly.chat.v1.MessageService/SendMessage",
+      { conversationId: conversation.id, clientId: crypto.randomUUID(), text: "あおいの秘密" },
+      aoi,
+    );
+
+    // Aoi has the conversation open; nothing is asked before an AI was.
+    const context = await page
+      .context()
+      .browser()
+      ?.newContext({
+        baseURL: testInfo.project.use.baseURL,
+        locale: "ja-JP",
+        viewport: page.viewportSize() ?? undefined,
+      });
+    if (!context) throw new Error("no browser");
+    try {
+      const theirs = await context.newPage();
+      await signInAs(theirs, aoi);
+      await theirs.goto(`/chat/${conversation.id}`);
+      await expect(theirs.getByTestId("message").getByText("あおいの秘密")).toBeVisible();
+      await expect(theirs.getByTestId("ai-left-out")).toHaveCount(0);
+
+      await page.goto(`/chat/${conversation.id}`);
+      await send(page, "@tokuly_bot 放課後どこ行く？");
+      const answer = page.getByTestId("message").filter({ hasText: BOT_ANSWER });
+      await expect(answer.getByTestId("bot-left-out")).toBeVisible();
+      expect(JSON.stringify(stub.requests.at(-1)?.body ?? {})).not.toContain("あおいの秘密");
+      await expect(page.getByTestId("ai-left-out")).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath("bot-left-out-asker.png") });
+
+      const question = theirs.getByTestId("ai-left-out");
+      await expect(question).toBeVisible();
+      await expect(theirs.getByTestId("bot-left-out")).toHaveCount(0);
+      await theirs.screenshot({ path: testInfo.outputPath("bot-left-out-asked.png") });
+      await question.getByRole("button", { name: "あとで" }).click();
+      await expect(question).toBeHidden();
+      await theirs.reload();
+      await expect(theirs.getByTestId("message").getByText("あおいの秘密")).toBeVisible();
+      await expect(question).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
   });
 });
 

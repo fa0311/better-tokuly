@@ -169,9 +169,24 @@ impl AssistService for Chat {
     ) -> ServiceResult<SetAiMessageConsentResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.save_ai_consent(user_id, request.allow).await?;
+            self.save_ai_consent(user_id, request.allow, request.wording).await?;
             let settings = self.ai_settings_view(user_id).await?;
             ok(SetAiMessageConsentResponse { settings: settings.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn put_off_ai_message_question(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, PutOffAiMessageQuestionRequest>,
+    ) -> ServiceResult<PutOffAiMessageQuestionResponse> {
+        handle(async {
+            let access = self.put_off_ai_question(ctx.user_id()?, parse_id(request.conversation_id)?).await?;
+            ok(PutOffAiMessageQuestionResponse {
+                conversation: self.conversation_for(&access).await?.into(),
+                ..Default::default()
+            })
         })
         .await
     }

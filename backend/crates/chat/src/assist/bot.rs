@@ -12,9 +12,10 @@
 //! What the AI service receives: the latest text messages up to the
 //! question, labelled `asker`, `tokuly_bot` or `member1`, `member2`…, never
 //! names, handles, IDs or attachments. Other people's messages, and the
-//! bot's earlier answers to them, go only with their consent
-//! ([`Chat::ai_message_use_allowed`]) and never from someone in a block with
-//! the asker. All of it goes only to a recipient the asker agreed to for the
+//! bot's earlier answers to them, go only with their consent and never from
+//! someone in a block with the asker ([`super::consent`]); whoever asked is
+//! told that some were left out (`Message.ai_messages_left_out`), nobody else
+//! and never whose. All of it goes only to a recipient the asker agreed to for the
 //! bot ([`BotRun::new`]).
 //!
 //! The bot stays silent when it is switched off on the server, when the
@@ -25,8 +26,8 @@
 //! in a block with the asker, or when the conversation is read-only. It
 //! answers with a fixed text when an hourly limit is reached (once an
 //! hour), in its direct conversation when the asker switched the AI
-//! assistant off or did not agree to who would receive it, and when the AI
-//! service fails or declines.
+//! assistant off, did not agree to who would receive it or forwarded words
+//! whose author did not allow it, and when the AI service fails or declines.
 //!
 //! Each message is answered at most once: a row in `chat_bot_replies` is
 //! claimed before the AI service is asked, and the answer is posted under a
@@ -43,6 +44,7 @@ use tokuly_social::graph;
 use super::{
     agent::{BotRun, BotTools},
     ai_disabled,
+    consent::Sorted,
     settings::{self, Instance, NoRoute},
 };
 use crate::{
@@ -100,6 +102,7 @@ enum Fixed {
     Limited,
     AssistOff,
     NotAgreed,
+    ForwardWithheld,
     Unavailable,
     Refused,
 }
@@ -110,6 +113,7 @@ impl Fixed {
             Self::Limited => "chat.bot.limited",
             Self::AssistOff => "chat.bot.assistOff",
             Self::NotAgreed => "chat.bot.notAgreed",
+            Self::ForwardWithheld => "chat.bot.forwardWithheld",
             Self::Unavailable => "chat.bot.unavailable",
             Self::Refused => "chat.bot.refused",
         };
@@ -127,6 +131,24 @@ enum Answer {
 struct BotPrompt {
     text: String,
     sources: Vec<Uuid>,
+    /// Messages were left out for want of their authors' consent.
+    left_out: bool,
+}
+
+/// What the bot posts, and what is kept about how it came about.
+struct Reply {
+    answer: Answer,
+    /// Everyone whose words the answer may repeat.
+    sources: Vec<Uuid>,
+    /// See [`BotPrompt::left_out`]; told to the asker only.
+    left_out: bool,
+}
+
+impl From<Fixed> for Reply {
+    /// A fixed text repeats nobody.
+    fn from(fixed: Fixed) -> Self {
+        Self { answer: Answer::Fixed(fixed), sources: Vec::new(), left_out: false }
+    }
 }
 
 impl Chat {
@@ -211,8 +233,8 @@ impl Chat {
         if !claimed {
             return Ok(());
         }
-        let (answer, sources) = match self.bot_answer(bot, asker, &question).await {
-            Ok(Some(answer)) => answer,
+        let Reply { answer, sources, left_out } = match self.bot_answer(bot, asker, &question).await {
+            Ok(Some(reply)) => reply,
             Ok(None) => return Ok(()),
             Err(e) => {
                 tracing::warn!(%message_id, error = %e, "Tokuly Bot could not answer a message");
@@ -220,10 +242,12 @@ impl Chat {
             }
         };
         // Provenance is stored before the answer can be read as context by a
-        // later question; a failed post leaves it on an unanswered row, harmlessly.
-        sqlx::query("UPDATE chat_bot_replies SET source_user_ids = $2 WHERE message_id = $1")
+        // later question, or rendered for the asker; a failed post leaves it on an
+        // unanswered row, harmlessly.
+        sqlx::query("UPDATE chat_bot_replies SET source_user_ids = $2, left_out = $3 WHERE message_id = $1")
             .bind(message_id)
             .bind(&sources)
+            .bind(left_out)
             .execute(&self.core.db)
             .await?;
         let text = match answer {
@@ -244,12 +268,7 @@ impl Chat {
     }
 
     /// What the bot says to `question`, or `None` to stay silent.
-    async fn bot_answer(
-        &self,
-        bot: Uuid,
-        asker: Uuid,
-        question: &MessageRow,
-    ) -> AppResult<Option<(Answer, Vec<Uuid>)>> {
+    async fn bot_answer(&self, bot: Uuid, asker: Uuid, question: &MessageRow) -> AppResult<Option<Reply>> {
         let core = &self.core;
         let conversation_id = question.conversation_id;
         let instance = self.ai_instance().await?;
@@ -278,13 +297,13 @@ impl Chat {
             // group it would tell everyone about the asker's settings (their
             // client shows them a hint instead).
             Err(NoRoute::TurnedOff | NoRoute::ChoiceUnavailable) => {
-                return Ok(bot_access.conv.is_direct().then_some((Answer::Fixed(Fixed::AssistOff), Vec::new())));
+                return Ok(bot_access.conv.is_direct().then(|| Fixed::AssistOff.into()));
             }
         };
         // Nothing leaves for a recipient the asker was not asked about: the operator or they, on
         // another device or since this was queued, may have changed it. Said like the above.
         let Ok(run) = BotRun::new(self, route, &self.bot_agreements(asker).await?) else {
-            return Ok(bot_access.conv.is_direct().then_some((Answer::Fixed(Fixed::NotAgreed), Vec::new())));
+            return Ok(bot_access.conv.is_direct().then(|| Fixed::NotAgreed.into()));
         };
 
         if !self.within_limit(&format!("chat-bot:{asker}"), self.cfg.bot_hourly_limit).await?
@@ -297,22 +316,23 @@ impl Chat {
         {
             // Said once an hour per person and conversation, then silence.
             let first = core.cache.set_nx(&format!("chat-bot-limited:{asker}:{conversation_id}"), "1", HOUR).await?;
-            return Ok(first.then_some((Answer::Fixed(Fixed::Limited), Vec::new())));
+            return Ok(first.then(|| Fixed::Limited.into()));
         }
 
         let from_seq = bot_access.me.history_from_seq.max(asker_access.me.history_from_seq);
         // A forwarded question is the original author's text too. Without their
-        // consent, or when the asker is in a block with them, the bot stays silent.
+        // consent, or when the asker is in a block with them, the bot cannot read
+        // it: it says so, in its direct conversation only and not which.
         if question.forwarded {
-            let Some(authors) = question.ai_consent_authors() else { return Ok(None) };
-            let others: Vec<Uuid> = authors.into_iter().filter(|author| *author != asker).collect();
-            let allowed = self.ai_message_use_allowed(&others).await?;
-            let blocked = graph::blocked_ids_either(core, asker).await?;
-            if others.iter().any(|author| !allowed.get(author).copied().unwrap_or(false) || blocked.contains(author)) {
-                return Ok(None);
+            let authors = question.ai_consent_authors();
+            let allowed = self.ai_message_use_allowed(asker, authors.iter().flatten().copied()).await?;
+            if !authors.as_ref().is_some_and(|authors| allowed.may_send(authors)) {
+                let without_consent = allowed.without_consent(authors.as_deref().unwrap_or_default());
+                self.note_ai_left_out(conversation_id, &without_consent).await;
+                return Ok(bot_access.conv.is_direct().then(|| Fixed::ForwardWithheld.into()));
             }
         }
-        let BotPrompt { text: prompt, sources } = self.bot_prompt(bot, asker, question, from_seq).await?;
+        let BotPrompt { text: prompt, sources, left_out } = self.bot_prompt(bot, asker, question, from_seq).await?;
         let typing = |typing| pb::TypingChanged {
             conversation_id: conversation_id.to_string(),
             user_id: bot.to_string(),
@@ -326,26 +346,26 @@ impl Chat {
         let system = if tools.is_empty() { BOT_SYSTEM.to_owned() } else { format!("{BOT_SYSTEM}{BOT_TOOLS_SYSTEM}") };
         let answered = run.answer(&system, &prompt, &tools).await;
         self.push_members(conversation_id, Audience::Accepted, typing(false)).await;
-        let (answer, sources) = match answered {
-            Ok(answered) => (
-                match answered.trim() {
-                    "" => Answer::Fixed(Fixed::Unavailable),
-                    reply => Answer::Text(reply.chars().take(MAX_ANSWER_CHARS).collect()),
-                },
-                sources,
-            ),
-            Err(e) if e.reason == "AI_REFUSED" => (Answer::Fixed(Fixed::Refused), Vec::new()),
-            Err(e) if e.reason == "AI_UNAVAILABLE" => (Answer::Fixed(Fixed::Unavailable), Vec::new()),
+        let reply = match answered {
+            Ok(answered) => match answered.trim() {
+                "" => Fixed::Unavailable.into(),
+                text => {
+                    let answer = Answer::Text(text.chars().take(MAX_ANSWER_CHARS).collect());
+                    Reply { answer, sources, left_out }
+                }
+            },
+            Err(e) if e.reason == "AI_REFUSED" => Fixed::Refused.into(),
+            Err(e) if e.reason == "AI_UNAVAILABLE" => Fixed::Unavailable.into(),
             Err(e) => return Err(e),
         };
-        Ok(Some((answer, sources)))
+        Ok(Some(reply))
     }
 
     /// The conversation as the model sees it: the messages before the
     /// question since `from_seq` that may be sent, labelled by speaker, and
     /// the question.
     async fn bot_prompt(&self, bot: Uuid, asker: Uuid, question: &MessageRow, from_seq: i64) -> AppResult<BotPrompt> {
-        let mut recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {MSG} FROM chat_messages x
              WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq < $3 AND x.deleted_at IS NULL AND x.sender_id IS NOT NULL
                AND x.kind = ANY($4) AND x.text <> '' AND x.pov_request_id IS NULL
@@ -383,17 +403,12 @@ impl Chat {
         // The others' words go only with their consent, and never from
         // someone in a block with the asker. A row with several sources (a
         // bot answer that read several people) needs every one of them.
-        let mut others: Vec<Uuid> = recent.iter().filter_map(&source).flatten().filter(|id| *id != asker).collect();
-        others.sort_unstable();
-        others.dedup();
-        let allowed = self.ai_message_use_allowed(&others).await?;
-        let blocked = graph::blocked_ids_either(&self.core, asker).await?;
-        recent.retain(|row| match source(row) {
-            Some(people) => people.iter().all(|person| {
-                *person == asker || (allowed.get(person).copied().unwrap_or(false) && !blocked.contains(person))
-            }),
-            None => false,
-        });
+        let authors = recent.iter().filter_map(&source).flatten();
+        let allowed = self.ai_message_use_allowed(asker, authors).await?;
+        // The bot's own answers from before their authors were kept are nobody's in particular.
+        let recent = recent.into_iter().filter(|row| row.sender_id != Some(bot) || source(row).is_some()).collect();
+        let Sorted { kept: mut recent, left_out, without_consent } = allowed.sort(recent, source);
+        self.note_ai_left_out(question.conversation_id, &without_consent).await;
 
         let mut sources = question.ai_consent_authors().unwrap_or_else(|| vec![asker]);
         for people in recent.iter().filter_map(&source) {
@@ -402,7 +417,11 @@ impl Chat {
         sources.sort_unstable();
         sources.dedup();
         recent.reverse();
-        Ok(BotPrompt { text: conversation_prompt(&recent, asker, bot, &question.text), sources })
+        Ok(BotPrompt {
+            text: conversation_prompt(&recent, asker, bot, &question.text),
+            sources,
+            left_out: left_out > 0,
+        })
     }
 
     /// Counts one answer against an hourly limit: false once it is reached.
@@ -535,7 +554,14 @@ mod tests {
 
     #[test]
     fn every_fixed_answer_speaks_both_languages() {
-        for fixed in [Fixed::Limited, Fixed::AssistOff, Fixed::Unavailable, Fixed::Refused] {
+        for fixed in [
+            Fixed::Limited,
+            Fixed::AssistOff,
+            Fixed::NotAgreed,
+            Fixed::ForwardWithheld,
+            Fixed::Unavailable,
+            Fixed::Refused,
+        ] {
             assert_ne!(fixed.text("ja"), fixed.text("en"), "{fixed:?}");
             assert!(fixed.text("ja").chars().count() <= MAX_ANSWER_CHARS);
         }

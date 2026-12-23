@@ -176,7 +176,12 @@ async fn set_bot_enabled(ctx: &Ctx, user: &TestUser, enabled: bool) -> AssistSet
 
 async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) {
     let _: SetAiMessageConsentResponse = ctx
-        .call("Assist", "SetAiMessageConsent", user, &SetAiMessageConsentRequest { allow, ..Default::default() })
+        .call(
+            "Assist",
+            "SetAiMessageConsent",
+            user,
+            &SetAiMessageConsentRequest { allow, wording: 2, ..Default::default() },
+        )
         .await
         .unwrap();
 }
@@ -342,6 +347,9 @@ async fn in_a_group_the_bot_answers_mentions_with_the_messages_of_people_who_all
         .unwrap();
     assert!(listed.members.iter().any(|member| member.user.as_option().is_some_and(|user| user.bot)));
 
+    // The adult said yes, as did the one in a block with the owner; the minor was never asked.
+    consent(&ctx, adult, true).await;
+    consent(&ctx, blocked, true).await;
     ctx.text(adult, &group.id, "土曜は駅前に10時で！").await;
     ctx.text(minor, &group.id, "わたしの秘密の予定").await;
     ctx.text(blocked, &group.id, "ブロックされた人の話").await;
@@ -409,6 +417,10 @@ async fn a_bot_answer_keeps_the_consent_and_blocks_of_everyone_it_read() {
     agree(&ctx, &owner).await;
     agree(&ctx, friend).await;
 
+    for user in [&owner, friend, author] {
+        consent(&ctx, user, true).await;
+    }
+
     // The answer to `friend` was written with `author`'s words in its prompt.
     ctx.text(author, &group.id, "ふたりだけの秘密").await;
     ask(&ctx, friend, &group.id, "@tokuly_bot きいて").await;
@@ -448,6 +460,8 @@ async fn a_forwarded_message_follows_its_original_author_in_the_bots_context() {
     agree(&ctx, &owner).await;
     ctx.befriend(forwarder, author).await;
     let source = ctx.direct(forwarder, author).await;
+    consent(&ctx, forwarder, true).await;
+    consent(&ctx, author, true).await;
 
     // Only the copy is in the group: what the bot may read of it follows the
     // original author, not the forwarder alone.
@@ -765,13 +779,6 @@ fn plan_by(
     }
 }
 
-async fn allow_message_use(ctx: &Ctx, user: &TestUser, allow: bool) {
-    let _: SetAiMessageConsentResponse = ctx
-        .call("Assist", "SetAiMessageConsent", user, &SetAiMessageConsentRequest { allow, ..Default::default() })
-        .await
-        .unwrap();
-}
-
 async fn set_tool(ctx: &Ctx, user: &TestUser, tool: BotTool, allowed: bool) -> AssistSettings {
     let response: SetBotToolAllowedResponse = ctx
         .call(
@@ -796,8 +803,8 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
     let taro = ctx.app.user("taro").await;
     // A plan of a host who lets AI services read their words, one of a host who does not, and the asker's own.
     let (hana, ken) = (ctx.app.user("hana").await, ctx.app.user("ken").await);
-    allow_message_use(&ctx, &hana, true).await;
-    allow_message_use(&ctx, &ken, false).await;
+    consent(&ctx, &hana, true).await;
+    consent(&ctx, &ken, false).await;
     ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![
         plan("カラオケ", "渋谷駅 ハチ公前", &[&hana], false),
         plan("ひみつの会", "ken の家", &[&ken], false),
@@ -893,4 +900,138 @@ async fn a_refusal_in_a_chat_completion_is_never_posted_as_the_bots_answer() {
     let answer = &replies.last().expect("an answer").text;
     assert!(!answer.contains("I can't help with that request."), "{answer}");
     assert!(answer.contains("お答えできない"), "the fixed refusal: {answer}");
+}
+
+/// Whether `user` is asked, in this conversation, if an AI may read their messages.
+async fn is_asked(ctx: &Ctx, user: &TestUser, conversation_id: &str) -> bool {
+    let request = GetConversationRequest { conversation_id: conversation_id.to_owned(), ..Default::default() };
+    let response: GetConversationResponse = ctx.call("Conversation", "GetConversation", user, &request).await.unwrap();
+    response.conversation.viewer.ask_ai_message_use
+}
+
+/// #2138: with nobody having said yes, only the asker's own words are sent, whoever the others are.
+#[tokio::test]
+async fn in_a_group_where_nobody_answered_only_the_askers_words_are_sent() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (group, owner, members) = ctx.group_of("放課後", 3).await;
+    let (adult, minor, quiet) = (&members[0], &members[1], &members[2]);
+    make_minor(&ctx, minor).await;
+    let bot = bot_id(&ctx, &owner).await;
+    agree(&ctx, &owner).await;
+    agree(&ctx, adult).await;
+    add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
+    // What an adult's sign-up stored before: "on", which nobody chose.
+    sqlx::query(
+        "INSERT INTO chat_ai_user_settings (user_id, allow_message_use) VALUES ($1, true)
+         ON CONFLICT (user_id) DO UPDATE SET allow_message_use = true",
+    )
+    .bind(adult.id)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert!(!settings_of(&ctx, adult).await.allow_message_use);
+
+    ctx.text(&owner, &group.id, "わたしの話").await;
+    ctx.text(adult, &group.id, "おとなの秘密").await;
+    ctx.text(minor, &group.id, "こどもの秘密").await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot 集合何時だっけ？").await;
+    assert_eq!(stub.count(), 1);
+    let prompt = stub.last_prompt();
+    assert!(prompt.contains("asker: わたしの話"), "{prompt}");
+    assert!(!prompt.contains("秘密") && !prompt.contains("member1:"), "{prompt}");
+
+    // Whoever asked is told that something was left out; the group is not.
+    let told = |messages: Vec<Message>| messages.iter().map(|m| m.ai_messages_left_out).collect::<Vec<_>>();
+    assert_eq!(told(answers(&ctx, &owner, &group.id, bot).await), [true]);
+    for other in [adult, minor, quiet] {
+        assert_eq!(told(answers(&ctx, other, &group.id, bot).await), [false]);
+    }
+    let marked: Vec<Message> =
+        ctx.latest(&owner, &group.id).await.into_iter().filter(|message| message.ai_messages_left_out).collect();
+    assert_eq!(marked.len(), 1, "only the answer carries it");
+
+    // Those left out are asked there; the asker, and who wrote nothing, are not.
+    assert!(is_asked(&ctx, adult, &group.id).await && is_asked(&ctx, minor, &group.id).await);
+    assert!(!is_asked(&ctx, &owner, &group.id).await && !is_asked(&ctx, quiet, &group.id).await);
+
+    // "Not now": not asked there again, still not sent, and no answer.
+    let later = PutOffAiMessageQuestionRequest { conversation_id: group.id.clone(), ..Default::default() };
+    let put_off: PutOffAiMessageQuestionResponse =
+        ctx.call("Assist", "PutOffAiMessageQuestion", minor, &later).await.unwrap();
+    assert!(!put_off.conversation.viewer.ask_ai_message_use);
+    ask(&ctx, &owner, &group.id, "@tokuly_bot もう一回").await;
+    assert!(!stub.last_prompt().contains("秘密"));
+    assert!(!is_asked(&ctx, minor, &group.id).await);
+    assert!(!settings_of(&ctx, minor).await.message_use_answered);
+    let stranger = ctx.app.user("stranger").await;
+    assert_eq!(ctx.reason("Assist", "PutOffAiMessageQuestion", &stranger, &later).await, "CONVERSATION_NOT_FOUND");
+
+    // Yes: sent from now on, asked nowhere again. No: neither.
+    consent(&ctx, adult, true).await;
+    consent(&ctx, minor, false).await;
+    assert!(!is_asked(&ctx, adult, &group.id).await);
+    ask(&ctx, &owner, &group.id, "@tokuly_bot さいご").await;
+    let prompt = stub.last_prompt();
+    assert!(prompt.contains("おとなの秘密") && !prompt.contains("こどもの秘密"), "{prompt}");
+    assert!(!is_asked(&ctx, minor, &group.id).await);
+}
+
+/// The number left out never tells about a block, and nothing is said when nothing was left out.
+#[tokio::test]
+async fn what_only_a_block_keeps_out_is_not_told() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (group, owner, members) = ctx.group_of("ふたり", 2).await;
+    let (friend, blocker) = (&members[0], &members[1]);
+    let bot = bot_id(&ctx, &owner).await;
+    agree(&ctx, &owner).await;
+    add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
+    consent(&ctx, friend, true).await;
+    consent(&ctx, blocker, true).await;
+    ctx.block(blocker, &owner).await;
+    ctx.text(friend, &group.id, "いつもの話").await;
+    ctx.text(blocker, &group.id, "ブロックした人の話").await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot まとめて").await;
+    let prompt = stub.last_prompt();
+    assert!(prompt.contains("いつもの話") && !prompt.contains("ブロックした人"), "{prompt}");
+    assert!(answers(&ctx, &owner, &group.id, bot).await.iter().all(|message| !message.ai_messages_left_out));
+    assert!(!is_asked(&ctx, blocker, &group.id).await);
+}
+
+/// A forward brings another person's words into the bot's direct conversation.
+#[tokio::test]
+async fn in_its_direct_conversation_the_bot_reads_a_forward_only_with_the_authors_yes() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hana) = ctx.friends("taro", "hana").await;
+    let bot = bot_id(&ctx, &taro).await;
+    let source = ctx.direct(&taro, &hana).await;
+    let direct = open_bot(&ctx, &taro).await;
+    let forward = async |text: &str| {
+        let original = ctx.text(&hana, &source.id, text).await;
+        let request = ForwardMessagesRequest {
+            message_ids: vec![original.id],
+            conversation_ids: vec![direct.id.clone()],
+            client_id: client_id(),
+            ..Default::default()
+        };
+        let copies: ForwardMessagesResponse = ctx.call("Message", "ForwardMessages", &taro, &request).await.unwrap();
+        ctx.chat.answer_as_bot(copies.messages[0].id.parse().unwrap()).await.unwrap();
+    };
+
+    // The bot says why it does not answer, and nothing left.
+    forward("はなの秘密").await;
+    assert_eq!(stub.count(), 0);
+    let said = answers(&ctx, &taro, &direct.id, bot).await;
+    assert!(said.last().unwrap().text.contains("転送されたメッセージ"), "{}", said.last().unwrap().text);
+
+    // Nor does it go along with the next question; the asker is told.
+    ask(&ctx, &taro, &direct.id, "さっきのどう思う？").await;
+    assert_eq!(stub.count(), 1);
+    assert!(!stub.last_body().to_string().contains("はなの秘密"));
+    assert!(answers(&ctx, &taro, &direct.id, bot).await.last().unwrap().ai_messages_left_out);
+
+    consent(&ctx, &hana, true).await;
+    forward("はなのおすすめ").await;
+    assert_eq!(stub.count(), 2);
+    assert!(stub.last_prompt().contains("はなのおすすめ"));
+    assert!(!answers(&ctx, &taro, &direct.id, bot).await.last().unwrap().ai_messages_left_out);
 }

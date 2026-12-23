@@ -165,56 +165,58 @@ function Ideas({
       {text}
     </Text>
   );
+  const skipped = asked.data?.skippedMessages ?? 0;
   return (
-    <View testID="assist-ideas" className="flex-row items-center gap-2">
-      <Sparkles size={18} color={colors.brand} />
-      {!asked.data ? (
-        asked.status === "error" ? (
-          said(errorMessage(asked.error, { namespace: "chat" }), true)
+    <View testID="assist-ideas" className="gap-1">
+      <View className="flex-row items-center gap-2">
+        <Sparkles size={18} color={colors.brand} />
+        {!asked.data ? (
+          asked.status === "error" ? (
+            said(errorMessage(asked.error, { namespace: "chat" }), true)
+          ) : (
+            <View className="flex-1 items-start">
+              <ActivityIndicator color={colors.brand} />
+            </View>
+          )
+        ) : asked.data.replies.length === 0 ? (
+          said(skipped > 0 ? t("assist.skipped", { count: skipped }) : t("assist.noSuggestions"))
         ) : (
-          <View className="flex-1 items-start">
-            <ActivityIndicator color={colors.brand} />
-          </View>
-        )
-      ) : asked.data.replies.length === 0 ? (
-        said(
-          asked.data.skippedMessages > 0
-            ? t("assist.skipped", { count: asked.data.skippedMessages })
-            : t("assist.noSuggestions"),
-        )
-      ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          className="flex-1"
-          contentContainerClassName="gap-2"
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            className="flex-1"
+            contentContainerClassName="gap-2"
+          >
+            {asked.data.replies.map((reply, index) => (
+              <Pressable
+                key={reply}
+                testID={`assist-idea-${index}`}
+                accessibilityRole="button"
+                onPress={() => onPick(reply)}
+                className="max-w-64 justify-center rounded-2xl border-2 border-line bg-surface px-3 py-2 active:bg-surface-2"
+              >
+                <Text numberOfLines={2} className="text-sm font-bold text-ink">
+                  {reply}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+        <Pressable
+          testID="assist-ideas-close"
+          accessibilityRole="button"
+          accessibilityLabel={t("actions.close")}
+          onPress={onClose}
+          hitSlop={8}
+          className="size-9 items-center justify-center"
         >
-          {asked.data.replies.map((reply, index) => (
-            <Pressable
-              key={reply}
-              testID={`assist-idea-${index}`}
-              accessibilityRole="button"
-              onPress={() => onPick(reply)}
-              className="max-w-64 justify-center rounded-2xl border-2 border-line bg-surface px-3 py-2 active:bg-surface-2"
-            >
-              <Text numberOfLines={2} className="text-sm font-bold text-ink">
-                {reply}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+          <X size={18} color={colors["ink-soft"]} />
+        </Pressable>
+      </View>
+      {asked.data && asked.data.replies.length > 0 && skipped > 0 && (
+        <Text className="text-xs text-ink-soft">{t("assist.skipped", { count: skipped })}</Text>
       )}
-      <Pressable
-        testID="assist-ideas-close"
-        accessibilityRole="button"
-        accessibilityLabel={t("actions.close")}
-        onPress={onClose}
-        hitSlop={8}
-        className="size-9 items-center justify-center"
-      >
-        <X size={18} color={colors["ink-soft"]} />
-      </Pressable>
     </View>
   );
 }

@@ -332,6 +332,11 @@ export function MessageBubble({
             <PovReplyFooter message={message} myId={myId} onBrand={onBrand} />
           )}
         </Pressable>
+        {message.aiMessagesLeftOut && (
+          <Text testID="bot-left-out" className="px-1 text-xs text-ink-soft">
+            {t("bot.leftOut")}
+          </Text>
+        )}
         {below}
         {message.reactions.length > 0 && (
           <View className="flex-row flex-wrap gap-1">

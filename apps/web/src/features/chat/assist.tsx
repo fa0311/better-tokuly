@@ -302,45 +302,49 @@ export function SuggestedReplies({
   });
   const notAgreed = useCloseNotAgreed(replies.error, close);
   if (askedAt === undefined || notAgreed) return null;
+  const skipped = replies.data?.skippedMessages ?? 0;
   return (
-    <div className="flex items-center gap-2 px-3 pb-2" data-testid="suggested-replies">
-      <Sparkles className="size-4 shrink-0 text-brand" />
-      <div className="scrollbar-none flex min-w-0 flex-1 gap-2 overflow-x-auto">
-        {replies.isPending ? (
-          <Spinner className="size-5 text-ink-faint" />
-        ) : replies.isError ? (
-          <p className="text-sm text-danger">{errorMessage(replies.error)}</p>
-        ) : replies.data.replies.length === 0 ? (
-          <p className="text-sm text-ink-soft">
-            {replies.data.skippedMessages > 0
-              ? t("assist.skipped", { count: replies.data.skippedMessages })
-              : t("assist.noSuggestions")}
-          </p>
-        ) : (
-          replies.data.replies.map((reply) => (
-            <Button
-              key={reply}
-              size="sm"
-              variant="secondary"
-              className="max-w-64 shrink-0"
-              onClick={() => {
-                onPick(reply);
-                close();
-              }}
-            >
-              <span className="truncate">{reply}</span>
-            </Button>
-          ))
-        )}
+    <div className="px-3 pb-2" data-testid="suggested-replies">
+      <div className="flex items-center gap-2">
+        <Sparkles className="size-4 shrink-0 text-brand" />
+        <div className="scrollbar-none flex min-w-0 flex-1 gap-2 overflow-x-auto">
+          {replies.isPending ? (
+            <Spinner className="size-5 text-ink-faint" />
+          ) : replies.isError ? (
+            <p className="text-sm text-danger">{errorMessage(replies.error)}</p>
+          ) : replies.data.replies.length === 0 ? (
+            <p className="text-sm text-ink-soft">
+              {skipped > 0 ? t("assist.skipped", { count: skipped }) : t("assist.noSuggestions")}
+            </p>
+          ) : (
+            replies.data.replies.map((reply) => (
+              <Button
+                key={reply}
+                size="sm"
+                variant="secondary"
+                className="max-w-64 shrink-0"
+                onClick={() => {
+                  onPick(reply);
+                  close();
+                }}
+              >
+                <span className="truncate">{reply}</span>
+              </Button>
+            ))
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label={t("actions.close")}
+          onClick={close}
+          className="grid size-7 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2"
+        >
+          <X className="size-4" />
+        </button>
       </div>
-      <button
-        type="button"
-        aria-label={t("actions.close")}
-        onClick={close}
-        className="grid size-7 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2"
-      >
-        <X className="size-4" />
-      </button>
+      {replies.data && replies.data.replies.length > 0 && skipped > 0 && (
+        <p className="mt-1 text-xs text-ink-soft">{t("assist.skipped", { count: skipped })}</p>
+      )}
     </div>
   );
 }

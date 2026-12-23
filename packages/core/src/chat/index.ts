@@ -7,6 +7,7 @@
  * cursors, calls) and the uploads of outgoing messages stay in each app.
  */
 
+export { aiMessageUseAnswer, asksAiMessageUse } from "./ai-message-use";
 export {
   type AgreementHost,
   agreementPoints,

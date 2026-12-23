@@ -220,6 +220,11 @@ message ViewerState {
   // Direct only, while the other side has not accepted the viewer's message
   // request: how many more messages the viewer may send. -1 = no limit.
   int32 request_messages_left = 13;
+  // Somebody here asked an AI, and messages of the viewer were left out of
+  // what it was shown, because the viewer never said whether others may use
+  // them. Ask them, here and once: SetAiMessageConsent takes the answer,
+  // PutOffAiMessageQuestion "not now". False after either.
+  bool ask_ai_message_use = 14;
 }
 
 message Member {
@@ -636,6 +641,10 @@ message Message {
   bool deleted = 26;
   // ENCRYPTED messages: the ciphertext and how to read it.
   EncryptedContent encrypted = 27;
+  // An answer of Tokuly Bot to the viewer: messages of other people were
+  // left out of what the AI was shown, because they did not allow it (never
+  // whose). Set for whoever asked only, in events too.
+  bool ai_messages_left_out = 28;
 }
 
 // An MLS (RFC 9420) PrivateMessage of a secret talk's group. What it holds
@@ -1404,11 +1413,12 @@ message ListCallsResponse {
 // would go now, it sends nothing.
 //
 // Consent of the people quoted: other people's messages are only sent when
-// their author allows it (AssistSettings.allow_message_use, default off for
-// accounts of minors and on for adults, fixed when the account is created).
-// SuggestReplies leaves out the messages of authors who do not allow it;
-// TranslateMessage refuses them (SENDER_DISALLOWS_AI). The caller's own
-// messages and drafts are always theirs to send.
+// their author said yes to it (SetAiMessageConsent), whatever their age;
+// there is no default that counts. Nor are they sent when the author and the
+// caller are in a block. SuggestReplies leaves such messages out;
+// TranslateMessage refuses them (SENDER_DISALLOWS_AI). An author who was
+// never asked is, in that conversation (ViewerState.ask_ai_message_use). The
+// caller's own messages and drafts are always theirs to send.
 //
 // Available only when the operator enabled at least one provider
 // (`Capabilities.assist_enabled`, which is also false for a user who turned
@@ -1431,7 +1441,7 @@ service AssistService {
   // Translates the text of a message. Results are cached for a while (per
   // provider and model).
   // Errors: MESSAGE_NOT_FOUND, AI_RECIPIENT_NOT_AGREED,
-  // NOTHING_TO_TRANSLATE (no text), LANGUAGE_INVALID, SENDER_DISALLOWS_AI (the author does not allow AI use
+  // NOTHING_TO_TRANSLATE (no text), LANGUAGE_INVALID, SENDER_DISALLOWS_AI (the author did not allow AI use
   // of their messages).
   rpc TranslateMessage(TranslateMessageRequest) returns (TranslateMessageResponse);
 
@@ -1453,10 +1463,18 @@ service AssistService {
   // Forgets the caller's own key for a provider.
   // Errors: PROVIDER_INVALID.
   rpc RemoveOwnApiKey(RemoveOwnApiKeyRequest) returns (RemoveOwnApiKeyResponse);
-  // Whether other people's reply suggestions and translations, and Tokuly
-  // Bot's answers to them, may send the caller's messages to the AI service
-  // (`AssistSettings.allow_message_use`).
+  // The caller's answer to whether other people's reply suggestions and
+  // translations, and Tokuly Bot's answers to them, may send the caller's
+  // messages (and what they wrote into shared plans) to an AI service: the
+  // server's or one those people chose. One answer per person, whoever asks
+  // and wherever it goes; kept with its time and the question's wording.
+  // Errors: AI_QUESTION_OUTDATED (a yes to a `wording` that is not today's;
+  // nothing is stored). A no is always taken.
   rpc SetAiMessageConsent(SetAiMessageConsentRequest) returns (SetAiMessageConsentResponse);
+  // "Not now" to that question in one conversation: it is not asked there
+  // again (`ViewerState.ask_ai_message_use`), and the messages stay left out.
+  // Errors: CONVERSATION_NOT_FOUND.
+  rpc PutOffAiMessageQuestion(PutOffAiMessageQuestionRequest) returns (PutOffAiMessageQuestionResponse);
 
   // Tokuly Bot, the AI account of the server (`AssistSettings.bot`). It
   // answers a message in its direct conversation, and in a group a message
@@ -1464,8 +1482,9 @@ service AssistService {
   // the message, as a reply to it, a few seconds later. What the AI service
   // receives: the latest text messages of the conversation, labelled by
   // speaker, without names, handles or IDs; in a group only those of
-  // members who allow AI use of their messages and are not in a block with
-  // the asker. It does not answer a member whose bot switch is off (nor, in a
+  // members who said yes to that and are not in a block with the asker
+  // (`Message.ai_messages_left_out` tells the asker when some were left
+  // out). It does not answer a member whose bot switch is off (nor, in a
   // group, whose AI assistant is off or who did not agree to the recipient; in
   // its direct conversation it says so), past the hourly limits (it says so
   // once), nor an account that is suspended.
@@ -1554,8 +1573,8 @@ message OwnApiKey {
 }
 
 message AssistSettings {
-  reserved 4, 5;
-  reserved "effective_provider", "effective_recipient";
+  reserved 4, 5, 8;
+  reserved "effective_provider", "effective_recipient", "allow_message_use_is_default";
 
   // The providers the operator enabled.
   repeated AssistProviderOption providers = 1;
@@ -1564,13 +1583,9 @@ message AssistSettings {
   // The caller switched the assistant off.
   bool off = 3;
   repeated OwnApiKey own_keys = 6;
-  // Other people's suggestions and translations may send the caller's
-  // messages to the AI service.
+  // The caller said yes to other people's AI requests using their messages
+  // (SetAiMessageConsent).
   bool allow_message_use = 7;
-  // True while the caller never chose: then it is the default stored when
-  // the account was created (off for a minor, on for an adult; turning 18
-  // does not change it).
-  bool allow_message_use_is_default = 8;
   // Tokuly Bot's account; unset when the bot does not work on this server
   // (no AI provider, or switched off by the operator).
   tokuly.common.v1.UserSummary bot = 9;
@@ -1588,6 +1603,9 @@ message AssistSettings {
   // The caller agreed that Tokuly Bot sends what they ask it to `recipient`.
   // False: ask before they talk to it (SetBotEnabled).
   bool bot_recipient_agreed = 14;
+  // The caller answered whether others may use their messages, yes or no, in
+  // a wording that still counts. False: never asked, or to be asked again.
+  bool message_use_answered = 15;
 }
 
 message GetAssistSettingsRequest {}
@@ -1626,10 +1644,22 @@ message RemoveOwnApiKeyResponse {
 
 message SetAiMessageConsentRequest {
   bool allow = 1;
+  // Which wording of the question the caller was shown, kept with the
+  // answer. Now 2 (1 was the switch from before answers were recorded). It is
+  // raised when the question comes to name something more.
+  int32 wording = 2;
 }
 
 message SetAiMessageConsentResponse {
   AssistSettings settings = 1;
+}
+
+message PutOffAiMessageQuestionRequest {
+  string conversation_id = 1;
+}
+
+message PutOffAiMessageQuestionResponse {
+  Conversation conversation = 1;
 }
 
 message OpenBotConversationRequest {}

@@ -29,6 +29,7 @@ import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
+import { AiLeftOutBanner } from "./ai-consent-switch";
 import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
 import { joinCall, startCall, useCallSession } from "./calls/session";
@@ -578,50 +579,53 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         <KeyboardAvoidingView className="flex-1">
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
           <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />
-          {window.loading || opensAt === undefined ? (
-            <Spinner />
-          ) : (
-            <FlashList
-              ref={list}
-              testID="message-list"
-              // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
-              keyboardShouldPersistTaps="handled"
-              data={window.rows}
-              keyExtractor={(row) => row.key}
-              getItemType={(row) => row.type}
-              renderItem={renderRow}
-              initialScrollIndex={opensAt ?? undefined}
-              maintainVisibleContentPosition={{
-                startRenderingFromBottom: opensAt == null,
-                autoscrollToBottomThreshold: 0.2,
-              }}
-              onStartReached={window.loadOlder}
-              onStartReachedThreshold={0.5}
-              onEndReached={window.loadNewer}
-              onLayout={(event) => void follows(event.nativeEvent.layout.height)}
-              onScroll={(event) => {
-                const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-                if (follows(layoutMeasurement.height)) return;
-                setAtEnd(
-                  contentOffset.y + layoutMeasurement.height >= contentSize.height - AT_END_PX,
-                );
-              }}
-              scrollEventThrottle={100}
-              ListHeaderComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
-              ListFooterComponent={<View className="h-3" />}
-              ListEmptyComponent={
-                <EmptyState
-                  emoji={group ? "🎉" : "👋"}
-                  title={
-                    group
-                      ? t("empty.group.title")
-                      : t("empty.direct.title", { name: titleOf(conversation, me.id) })
-                  }
-                  body={group ? t("empty.group.body") : t("empty.direct.body")}
-                />
-              }
-            />
-          )}
+          <View className="flex-1">
+            {window.loading || opensAt === undefined ? (
+              <Spinner />
+            ) : (
+              <FlashList
+                ref={list}
+                testID="message-list"
+                // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
+                keyboardShouldPersistTaps="handled"
+                data={window.rows}
+                keyExtractor={(row) => row.key}
+                getItemType={(row) => row.type}
+                renderItem={renderRow}
+                initialScrollIndex={opensAt ?? undefined}
+                maintainVisibleContentPosition={{
+                  startRenderingFromBottom: opensAt == null,
+                  autoscrollToBottomThreshold: 0.2,
+                }}
+                onStartReached={window.loadOlder}
+                onStartReachedThreshold={0.5}
+                onEndReached={window.loadNewer}
+                onLayout={(event) => void follows(event.nativeEvent.layout.height)}
+                onScroll={(event) => {
+                  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                  if (follows(layoutMeasurement.height)) return;
+                  setAtEnd(
+                    contentOffset.y + layoutMeasurement.height >= contentSize.height - AT_END_PX,
+                  );
+                }}
+                scrollEventThrottle={100}
+                ListHeaderComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
+                ListFooterComponent={<View className="h-3" />}
+                ListEmptyComponent={
+                  <EmptyState
+                    emoji={group ? "🎉" : "👋"}
+                    title={
+                      group
+                        ? t("empty.group.title")
+                        : t("empty.direct.title", { name: titleOf(conversation, me.id) })
+                    }
+                    body={group ? t("empty.group.body") : t("empty.direct.body")}
+                  />
+                }
+              />
+            )}
+            {!pendingRequest && <AiLeftOutBanner conversation={conversation} />}
+          </View>
           <BotOffBanner peer={peerOf(conversation, me.id)} />
           {pendingRequest ? (
             <View className="gap-2 border-t border-line bg-surface px-4 py-3">

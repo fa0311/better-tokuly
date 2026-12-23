@@ -200,6 +200,8 @@ export default {
   // chat
   AI_DISABLED: "AI assist isn't available on this server",
   AI_PROVIDER_UNAVAILABLE: "The AI you chose isn't available. Pick another in settings",
+  AI_QUESTION_OUTDATED:
+    "The question has changed. Update the app or reload the page, then answer again",
   AI_RECIPIENT_NOT_AGREED:
     "The AI service that gets your text has changed, so nothing was sent. Try again",
   AI_REFUSED: "The AI couldn't help with this text",
@@ -265,7 +267,7 @@ export default {
   QUERY_INVALID: "Search for 1 to 100 characters",
   REPLY_NOT_FOUND: "The reply can't be found",
   REQUEST_PENDING: "You can't do that until they accept",
-  SENDER_DISALLOWS_AI: "This person doesn't allow AI use of their messages",
+  SENDER_DISALLOWS_AI: "Not sent: whoever wrote this hasn't allowed an AI to read their messages",
   STAMP_NOT_USABLE: "You can't use that stamp",
   TEXT_EMPTY: "Type something first",
   TEXT_TOO_LONG: "That text is too long",
