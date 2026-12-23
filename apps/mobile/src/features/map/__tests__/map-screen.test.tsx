@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { AccessibilityInfo } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSessionStore } from "#/features/session/store";
 import { testQueryClient } from "#/testing/query";
 import { useFriendsById } from "../data";
 import { clearHappenings, useHappenings } from "../happenings";
@@ -89,7 +90,7 @@ jest.mock("#/lib/realtime", () => ({
     start: () => undefined,
   }),
 }));
-const NOTHING = { happenings: [], withdrawn: new Set(), viewerRooms: new Set() };
+const NOTHING = { happenings: [], viewerRooms: new Set() };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -255,7 +256,8 @@ describe("the happenings layer", () => {
     id,
     kind: "post",
     user: create(common.UserSummarySchema, aoi),
-    at: "pin",
+    at: { lat: 35.6595, lng: 139.7006 },
+    where: { id: `where-${id}`, is: "person" },
     startedAt,
     path: "/notes/1",
     emoji: "📝",
@@ -294,19 +296,48 @@ describe("the happenings layer", () => {
     expect(router.push).toHaveBeenCalledWith("/notes/1");
   });
 
-  it("draws nothing they did after they were last seen: a frozen pin tells nothing", async () => {
+  it("says nothing of a call they joined after they were last seen: a frozen pin tells nothing", async () => {
     const now = Date.now();
     arrives(pin(now - 60_000));
-    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 30_000)] });
+    const joined = {
+      ...note(now - 30_000, "call:1:aoi"),
+      kind: "together",
+      at: "pin",
+      where: undefined,
+      room: "call:1",
+    };
+    const viewerRooms = new Set(["call:1"]);
+    mockSources.mockReturnValue({ happenings: [joined], viewerRooms });
     await map();
     expect(drawn()).toEqual([]);
+    await act(() => arrives(pin(now - 1_000)));
+    expect(drawn()).toEqual(["happening-pin:aoi"]);
+  });
+
+  it("offers to take the viewer's own thing off the map, and nobody else's", async () => {
+    const now = Date.now();
+    useSessionStore.setState({
+      state: { status: "signedIn", me: { user: { id: "me" } } } as never,
+    });
+    const mine = {
+      ...note(now - 60_000),
+      user: create(common.UserSummarySchema, { id: "me", handle: "me" }),
+    };
+    const theirs = { ...note(now - 60_000, "activity:2"), title: "あおいの" };
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [mine, theirs] });
+    arrives(pin(now - 30_000));
+    await map();
+    await fireEvent.press(screen.getAllByTestId("happening")[0] as never);
+    expect(screen.getAllByTestId("happening-menu")).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId("happening-menu"));
+    expect(screen.getByText("地図から外す")).toBeOnTheScreen();
   });
 
   it("takes everything of theirs away with the precise pin, in the middle of its burst too", async () => {
     const now = Date.now();
     arrives(pin(now - 60_000));
-    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 30_000)] });
     await map();
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(Date.now())] });
     await act(() => arrives(pin(now - 1_000)));
     await act(() => jest.advanceTimersByTime(10));
     expect(screen.getByTestId("happening-pop")).toBeOnTheScreen();
@@ -320,12 +351,11 @@ describe("the happenings layer", () => {
   it("puts a ring around who has a story, and takes it away with what was taken back", async () => {
     const now = Date.now();
     const story = { ...note(now - 50_000, "story:1"), kind: "story", emoji: "📸" };
-    const happenings = [note(now - 60_000), story];
-    mockSources.mockReturnValue({ ...NOTHING, happenings });
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000), story] });
     arrives(pin(now - 30_000));
     await map();
     expect(screen.getByTestId("ring-story")).toBeOnTheScreen();
-    mockSources.mockReturnValue({ ...NOTHING, happenings, withdrawn: new Set(["story:1"]) });
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
     await act(() => arrives(pin(now - 20_000)));
     expect(screen.queryByTestId("ring-story")).toBeNull();
     expect(drawn()).toEqual(["happening-pin:aoi"]);
@@ -349,8 +379,8 @@ describe("the happenings layer", () => {
     arrives(pin(now - 60_000));
     await map();
     const posts = [
-      { ...note(now - 30_000, "activity:1"), title: "いち" },
-      { ...note(now - 20_000, "activity:2"), title: "に", path: "/notes/2" },
+      { ...note(Date.now(), "activity:1"), title: "いち" },
+      { ...note(Date.now() + 1, "activity:2"), title: "に", path: "/notes/2" },
     ];
     mockSources.mockReturnValue({ ...NOTHING, happenings: posts });
     await act(() => arrives(pin(now - 1_000)));

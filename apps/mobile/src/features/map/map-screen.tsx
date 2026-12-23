@@ -1,4 +1,5 @@
 import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
+import { type Area, areaOf } from "@tokuly/core/happenings";
 import { mapPanel } from "@tokuly/core/navigation";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
@@ -110,6 +111,8 @@ export function MapScreen() {
     bearing: 0,
     /** What is in the middle of the screen: `center` is in the middle of what a sheet leaves free. */
     middle: DEFAULT_CENTER,
+    /** The ground on screen, for what is asked of it; none before the map says. */
+    area: undefined as Area | undefined,
   });
   const [pinHeight, setPinHeight] = useState(PIN_HEIGHT);
   const calm = useHappenings((state) => state.calm);
@@ -259,6 +262,12 @@ export function MapScreen() {
             zoom: view.zoom,
             bearing: view.bearing,
             middle: middleOf(view.bounds),
+            area: areaOf({
+              west: view.bounds[0],
+              south: view.bounds[1],
+              east: view.bounds[2],
+              north: view.bounds[3],
+            }),
           });
         }}
       >
@@ -314,7 +323,7 @@ export function MapScreen() {
         <PlayingPin />
         <HappeningPops width={mapSize.width} onReel={openReel} />
       </MapLibre>
-      <HappeningsSync />
+      <HappeningsSync area={mapView.area} />
       <HappeningFlights
         view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
         size={mapSize}

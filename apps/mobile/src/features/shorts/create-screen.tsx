@@ -29,6 +29,7 @@ import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
 import { useMe } from "#/features/session/store";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -80,6 +81,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const [sound, setSound] = useState<SoundChoice>({ kind: "own", title: "" });
   const [busy, setBusy] = useState(false);
   const [posted, setPosted] = useState(false);
+  const map = useOnTheMap();
 
   // "Use this sound" and "remix this short": what the link asked for.
   const linkedSound = useSound(search.sound);
@@ -148,6 +150,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             allowRemix: settings.allowRemix,
             allowDuet: settings.allowDuet,
             notifySubscribers: notify,
+            onMap: map.onMap,
             sound: soundDraft,
             cover:
               cover.kind === "frame"
@@ -321,6 +324,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             onChange={setNotify}
           />
         </Section>
+        <OnTheMapSwitch place={map} disabled={busy} />
         <Button
           testID="short-post"
           block

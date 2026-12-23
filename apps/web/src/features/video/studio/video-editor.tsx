@@ -23,6 +23,7 @@ import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { waitForAsset } from "#/lib/upload";
@@ -512,6 +513,7 @@ function PublishDialog({
 }) {
   const { t } = useTranslation("video");
   const first = useFirstAudience();
+  const map = useOnTheMap();
   // "Publish" on a video that is still private means: show it to people.
   const [audience, setAudience] = useState<Audience>({
     visibility: visibility === common.Visibility.PRIVATE ? first : visibility,
@@ -540,6 +542,7 @@ function PublishDialog({
           visibility: audience.visibility,
           circleId: audience.visibility === common.Visibility.CIRCLE ? audience.circleId : "",
           publishAt: when === "later" ? fromDate(atDate) : undefined,
+          onMap: map.onMap && when === "now",
         })
       ).video;
     },
@@ -612,6 +615,7 @@ function PublishDialog({
             {t("studio.publish.fixFirst")}
           </p>
         )}
+        <OnTheMapSwitch place={map} idle={when === "later"} />
       </div>
     </Dialog>
   );

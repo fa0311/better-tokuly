@@ -7,6 +7,7 @@ import {
   middleOf,
   placed,
   projector,
+  sameLine,
   samePlaced,
 } from "../happenings/geometry";
 
@@ -87,7 +88,14 @@ it("joins the viewer with those in their room only, from pin to pin", () => {
 it("leaves a thing alone that only got laid out again, and draws one that changed", () => {
   const of = (change: object = {}, top: object = {}) => {
     const thing = { id: "a", kind: "post", emoji: "📝", path: "/notes/1", startedAt: 1, ...top };
-    const entry = { key: "pin:aoi", form: "bubble", top: thing, things: [thing], ...change };
+    const entry = {
+      key: "pin:aoi",
+      form: "bubble",
+      top: thing,
+      things: [thing],
+      faces: [],
+      ...change,
+    };
     return {
       entry: entry as unknown as Drawn,
       spot: { ...HERE },
@@ -99,5 +107,13 @@ it("leaves a thing alone that only got laid out again, and draws one that change
   expect(samePlaced(of(), of({ form: "badge" }))).toBe(false);
   expect(samePlaced(of(), of({}, { id: "b" }))).toBe(false);
   expect(samePlaced(of(), of({}, { picture: "/new" }))).toBe(false);
+  expect(samePlaced(of(), of({ faces: [{ id: "aoi" }] }))).toBe(false);
   expect(samePlaced(of(), of({ things: [{ id: "a" }, { id: "b" }] }))).toBe(false);
+});
+
+it("draws the line of a call again only when one of its ends moved", () => {
+  const line = (lng: number) => ({ id: "aoi", spots: [HERE, { ...HERE, lng }] });
+  expect(sameLine(line(140), line(140))).toBe(true);
+  expect(sameLine(line(140), line(140.001))).toBe(false);
+  expect(sameLine(line(140), { ...line(140), id: "ren" })).toBe(false);
 });

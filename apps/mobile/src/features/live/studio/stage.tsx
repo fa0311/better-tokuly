@@ -59,6 +59,7 @@ import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useAppInFront } from "#/lib/app-state";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -232,16 +233,16 @@ export function Stage({
     }
   };
 
+  const map = useOnTheMap();
   /** Makes the stream the screen shows; `undefined` once another account is in use. */
   const make = async (): Promise<live.Stream | undefined> => {
     const made = await asAccount(({ api }) =>
-      createStage(
-        () => api.service(live.LiveStreamService),
-        fresh.channel?.id ?? "",
+      createStage(() => api.service(live.LiveStreamService), fresh.channel?.id ?? "", {
         form,
         chat,
         zone,
-      ),
+        onMap: map.onMap && !form.scheduled,
+      }),
     );
     if (!made) return undefined;
     storeStream(queryClient, made);
@@ -525,6 +526,10 @@ export function Stage({
           >
             {note}
           </Text>
+        </View>
+        {/* Said as the stream is made; its room stays afterwards. */}
+        <View className={stream ? "opacity-0" : ""} pointerEvents={stream ? "none" : "auto"}>
+          <OnTheMapSwitch place={map} dark idle={form.scheduled} disabled={stream !== undefined} />
         </View>
         <View className="flex-row items-center gap-2">
           <RoundControl

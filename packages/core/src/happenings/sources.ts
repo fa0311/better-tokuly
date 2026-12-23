@@ -1,6 +1,6 @@
 import {
   chat,
-  type common,
+  common,
   type community,
   type feed,
   live,
@@ -18,65 +18,115 @@ import { imageUrl } from "../media/image";
 import { addDays, combine } from "../plans/dates";
 import { storyCover } from "../stories/cache";
 import { BUBBLE_POINTS } from "./layout";
-import type { Flight, Happening, HappeningKind } from "./model";
+import type { Listing } from "./listing";
+import { type Flight, type Happening, type HappeningKind, STORY_LASTS_MS } from "./model";
+
+const { WhereSource } = common;
 
 /**
  * Each feature's answers as happenings. Every one reads something the server
  * already gives this viewer under its own audience rule; nothing here decides
- * who may know what, and nothing guesses a position: without one from the
- * server a thing is drawn at the person's pin.
+ * who may know what, and nothing guesses a position.
  */
 
-/** The entries of the friends' activity, those a burst was collapsed into one card included. */
-export function activityEntries(cards: readonly feed.ActivityCard[]): feed.Activity[] {
-  return cards.flatMap((card) => (card.activity ? [card.activity, ...card.more] : card.more));
-}
-
-/** What a kind of entry is on the layer; kinds missing here are not news on a map. */
+/** What a kind of entry is on the layer; any other is news. */
 const ENTRY_KINDS: Record<string, HappeningKind> = {
   "note.posted": "post",
+  "note.replied": "post",
   "short.published": "post",
   "video.published": "post",
-  "quest.level_up": "other",
-  "quest.badge": "other",
-  "school.studied": "other",
-  "geo.new_region": "other",
-  "stamp.pack.published": "other",
+  "ask.answered": "post",
+  "story.posted": "story",
+  "live.started": "live",
 };
 
-/** Notes, shorts, videos and steps of friends, from the activity they share with friends. */
-export function activityHappenings(entries: readonly feed.Activity[]): Happening[] {
-  return entries.flatMap((entry) => {
-    const kind = ENTRY_KINDS[entry.kind];
-    return kind && entry.actor ? [fromEntry(entry, kind)] : [];
+/** Entries of the viewer's own log whose plan or event already stands there as a flag. */
+const FLAGGED = new Set(["plans.created", "plans.attended", "community.event_attended"]);
+
+/** What says how a story and a stream stand right now; that they are on the map says the server's list. */
+export interface Standing {
+  viewerId: string;
+  /** The friends' streams. */
+  streams: readonly live.StreamSummary[];
+  /** The stories in the tray. */
+  reels: readonly notes.StoryReel[];
+}
+
+/**
+ * Everything the server's list has, as the map draws it: at the spot it gives.
+ * Two kinds are more than where they began. A stream is with the person who
+ * broadcasts it for as long as it is on air, and is nothing on a friend's map
+ * once it is over. A story is news until it was watched, then a post among
+ * others.
+ */
+export function listedHappenings(listing: Listing, standing: Standing): Happening[] {
+  const streams = new Map(
+    standing.streams
+      .filter((stream) => stream.status === live.StreamStatus.LIVE)
+      .map((stream) => [stream.id, stream]),
+  );
+  const stories = new Map(
+    standing.reels.flatMap((reel) => reel.stories.map((story) => [story.id, story] as const)),
+  );
+  return listing.flatMap(({ activity }) => {
+    const thing = activity && fromEntry(activity);
+    if (!thing) return [];
+    const subjectId = activity.subject?.id ?? "";
+    const mine = thing.user?.id === standing.viewerId;
+    if (thing.kind === "live") {
+      const stream = streams.get(subjectId);
+      if (!stream) return mine ? [{ ...thing, kind: "other" }] : [];
+      return [
+        {
+          ...thing,
+          at: "pin",
+          picture: imageUrl(stream.thumbnail, BUBBLE_POINTS),
+          title: stream.title,
+        },
+      ];
+    }
+    if (thing.kind === "story") {
+      const story = stories.get(subjectId);
+      const news = !mine && story && !story.viewed;
+      return [
+        {
+          ...thing,
+          kind: news ? "story" : "post",
+          endedAt: thing.startedAt + STORY_LASTS_MS,
+          picture: (story && imageUrl(storyCover(story), BUBBLE_POINTS)) || thing.picture,
+          title: story?.title || thing.title,
+        },
+      ];
+    }
+    return [thing];
   });
 }
 
-/** Everything friends did at a place in the last days: the map stories, now part of the layer. */
-export function mapStoryHappenings(reels: readonly feed.MapStoryReel[]): Happening[] {
-  return reels.flatMap((reel) =>
-    reel.items.flatMap(({ activity }) =>
-      activity?.actor && activity.where?.point
-        ? [fromEntry(activity, ENTRY_KINDS[activity.kind] ?? "other")]
-        : [],
-    ),
-  );
-}
-
-function fromEntry(entry: feed.Activity, kind: HappeningKind): Happening {
+function fromEntry(entry: feed.Activity): Happening | null {
+  const { actor, where } = entry;
+  if (!actor || !where?.point || FLAGGED.has(entry.kind)) return null;
+  // A trip's recap is news where it led.
+  const spot = (entry.kind === "geo.trip" && where.route?.points.at(-1)) || where.point;
   return {
     id: `activity:${entry.id}`,
-    kind,
-    user: entry.actor,
-    at: entry.where?.point ? { lat: entry.where.point.lat, lng: entry.where.point.lng } : "pin",
+    kind: ENTRY_KINDS[entry.kind] ?? "other",
+    user: actor,
+    at: { lat: spot.lat, lng: spot.lng },
+    where: whereOf(where),
     startedAt: toMillis(entry.occurredAt),
     // A check-in's page is this very map: it has none of its own.
     path: entry.path === "/map" ? "" : entry.path,
+    subjectId: entry.subject?.id,
     emoji: kindEmoji(entry.kind),
     picture: entry.imageUrl || undefined,
     title: saidIn(entry) ?? entry.summary,
   };
 }
+
+const whereOf = ({ id, source }: common.Where): Happening["where"] => ({
+  id,
+  is: source === WhereSource.NAMED_PLACE ? "place" : "person",
+});
 
 const Said = v.pipe(
   v.string(),
@@ -90,78 +140,20 @@ const Said = v.pipe(
 /** The words of a note, which its entry carries; one behind a content warning keeps them to its page. */
 function saidIn(entry: feed.Activity): string | undefined {
   const said = v.safeParse(Said, entry.dataJson);
-  return entry.kind === "note.posted" && said.success ? said.output.text : undefined;
+  return entry.kind.startsWith("note.") && said.success ? said.output.text : undefined;
 }
 
-/**
- * Friends who broadcast. A stream names its channel, not its owner; that a
- * friend is behind it is said by their activity entry, which only friends
- * get: without one the stream has nobody to be drawn at.
- */
-export function liveHappenings(
-  streams: readonly live.StreamSummary[],
-  entries: readonly feed.Activity[],
-): Happening[] {
-  const owners = new Map(
-    entries
-      .filter((entry) => entry.kind === "live.started" && entry.subject && entry.actor)
-      .map((entry) => [entry.subject?.id, entry]),
-  );
-  return streams.flatMap((stream) => {
-    const entry = owners.get(stream.id);
-    if (!entry || stream.status !== live.StreamStatus.LIVE) return [];
-    return [
-      {
-        id: `live:${stream.id}`,
-        kind: "live",
-        user: entry.actor,
-        at: "pin",
-        startedAt: toMillis(stream.startedAt) || toMillis(entry.occurredAt),
-        path: entry.path,
-        emoji: "🔴",
-        picture: imageUrl(stream.thumbnail, BUBBLE_POINTS),
-        title: stream.title,
-      },
-    ];
-  });
-}
-
-/** Stories a friend posted that the viewer has not watched yet, and the IDs of those they have. */
-export function storyHappenings(
-  reels: readonly notes.StoryReel[],
-  viewerId: string,
-): { happenings: Happening[]; watched: string[] } {
-  const stories = reels
-    .filter((reel) => reel.user && reel.user.id !== viewerId)
-    .flatMap((reel) => reel.stories.map((story) => ({ story, user: reel.user })));
-  return {
-    happenings: stories
-      .filter(({ story }) => !story.viewed)
-      .map(({ story, user }) => ({
-        id: `story:${story.id}`,
-        kind: "story",
-        user,
-        at: "pin",
-        startedAt: toMillis(story.createdAt),
-        path: `/stories/${story.id}`,
-        emoji: "📸",
-        picture: imageUrl(storyCover(story), BUBBLE_POINTS),
-        title: story.title,
-      })),
-    watched: stories.filter(({ story }) => story.viewed).map(({ story }) => `story:${story.id}`),
-  };
-}
-
-/** Friends' moments of today, where they were taken; a locked one shows no picture. */
+/** Moments of today, where they were taken; a locked one shows no picture. They have a list of their own, for the lock. */
 export function momentHappenings(list: readonly moments.Moment[]): Happening[] {
   return list.flatMap((moment) =>
-    moment.author && moment.where?.point && !moment.mine
+    moment.author && moment.where?.point
       ? [
           {
             id: `moment:${moment.id}`,
             kind: "post",
             user: moment.author,
             at: { lat: moment.where.point.lat, lng: moment.where.point.lng },
+            where: whereOf(moment.where),
             startedAt: toMillis(moment.postedAt),
             path: `/moments/${moment.id}`,
             emoji: "⚡",
@@ -321,7 +313,7 @@ export function bumpFlight(
   };
 }
 
-/** One list from many sources: the same thing told twice (an entry in two answers) counts once. */
+/** One list from many: the same thing told twice (by what is new and by what is here) counts once. */
 export function merged(...lists: readonly (readonly Happening[])[]): Happening[] {
   const all = new Map<string, Happening>();
   for (const list of lists)

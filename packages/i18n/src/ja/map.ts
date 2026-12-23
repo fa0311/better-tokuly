@@ -31,6 +31,9 @@ export default {
   pin: { around: "このへん", paused: "共有オフ" },
   happenings: {
     title: "いま起きてること",
+    menu: "「{{what}}」のメニュー",
+    takeOff: "地図から外す",
+    takenOff: "地図から外したよ。投稿はそのまま残るよ",
     calm: "しずかなマップ",
     more: "ほか{{count}}件",
     until: {

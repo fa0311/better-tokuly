@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { SelectField, SwitchRow } from "#/components/form-rows";
+import { SelectField } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
@@ -24,7 +24,7 @@ import { CameraScreen } from "#/features/media/camera-screen";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
-import { useSettings } from "#/features/settings/data";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -56,10 +56,7 @@ export function VlogCaptureScreen() {
   const [caption, setCaption] = useState("");
   const [audience, setAudience] = useState<Audience>("friends");
   const [circleId, setCircleId] = useState("");
-  // The setting for everything posted; while it is off no place is recorded.
-  const placesOn = useSettings().data?.privacy?.sharePostsOnMap ?? false;
-  const [placeChoice, setPlaceChoice] = useState(true);
-  const withPlace = placesOn && placeChoice;
+  const map = useOnTheMap();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const controller = useRef<AbortController | null>(null);
@@ -132,7 +129,7 @@ export function VlogCaptureScreen() {
         {
           assetId,
           caption: cleanVlogCaption(caption),
-          onMap: withPlace,
+          onMap: map.onMap,
           audience: AUDIENCES[audience],
           circleId: audience === "circle" ? circleId : "",
         },
@@ -142,7 +139,7 @@ export function VlogCaptureScreen() {
       posted.current = true;
       vlogsChanged(queryClient);
       toast.success(t("vlog.review.posted"));
-      if (withPlace && !vlog?.where) toast(t("vlog.review.locationFailed"));
+      if (map.onMap && !vlog?.where) toast(t("vlog.review.locationFailed"));
       if (router.canGoBack()) router.back();
       else router.replace("/vlog");
     } catch (error) {
@@ -209,14 +206,7 @@ export function VlogCaptureScreen() {
                   }))}
                 />
               ))}
-            <SwitchRow
-              testID="vlog-place"
-              label={t("vlog.review.location")}
-              hint={placesOn ? t("vlog.review.locationHint") : t("camera.locationOff")}
-              value={withPlace}
-              disabled={busy || !placesOn}
-              onChange={setPlaceChoice}
-            />
+            <OnTheMapSwitch place={map} disabled={busy} />
             <Button testID="vlog-post" block loading={busy} onPress={() => void post()}>
               {busy
                 ? t("vlog.review.posting", { percent: Math.round(progress * 100) })

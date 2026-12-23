@@ -13,6 +13,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadFile } from "#/lib/upload";
@@ -119,6 +120,7 @@ export function UploadScreen() {
     setUpload(null);
   };
 
+  const map = useOnTheMap();
   const refused = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
   const create = useMutation({
     mutationFn: async (then: "publish" | "draft") => {
@@ -136,6 +138,7 @@ export function UploadScreen() {
           videoId,
           visibility,
           circleId: visibility === common.Visibility.CIRCLE ? circleId : "",
+          onMap: map.onMap,
         });
         toast.success(
           published?.summary?.status === video.VideoStatus.PUBLISHED
@@ -335,6 +338,7 @@ export function UploadScreen() {
               />
             </FormSection>
 
+            <OnTheMapSwitch place={map} />
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button
                 size="lg"

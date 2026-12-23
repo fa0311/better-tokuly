@@ -1,6 +1,7 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
   chat,
+  common,
   community,
   create,
   feed,
@@ -14,19 +15,16 @@ import {
 } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
-  activityEntries,
-  activityHappenings,
   bumpFlight,
   callHappenings,
   eventHappenings,
   giftFlight,
-  liveHappenings,
-  mapStoryHappenings,
+  listedHappenings,
   merged,
   momentHappenings,
   planHappenings,
   roomHappenings,
-  storyHappenings,
+  type Standing,
 } from "./sources";
 
 const at = timestampFromMs(1_000);
@@ -41,87 +39,137 @@ const entry = (kind: string, more: Partial<feed.Activity> = {}) =>
     ...more,
   } as object);
 
-describe("activity", () => {
-  it("is at the pin, or at the place the server gave, burst entries included", () => {
-    const cards = [
-      create(feed.ActivityCardSchema, {
-        activity: entry("note.posted"),
-        more: [entry("short.published", { where: { point: { lat: 1, lng: 2 } } as never })],
-      }),
+const where = (more: object = {}) =>
+  ({
+    id: "w",
+    source: common.WhereSource.OWN_POSITION,
+    point: { lat: 1, lng: 2 },
+    ...more,
+  }) as never;
+const listed = (kind: string, more: Partial<feed.Activity> = {}) =>
+  create(feed.HappeningSchema, { activity: entry(kind, { where: where(), ...more }) });
+const things = (listing: feed.Happening[], more: Partial<Standing> = {}) =>
+  listedHappenings(listing, { viewerId: "ren", streams: [], reels: [], ...more });
+
+describe("what the server lists", () => {
+  it("is drawn where the server says, as a post or as news, never without a place", () => {
+    const kinds = ["note.posted", "note.replied", "ask.answered", "video.published", "geo.visit"];
+    const listing = [
+      ...kinds.map((kind) => listed(kind)),
+      listed("short.published", { where: undefined }),
     ];
-    expect(activityHappenings(activityEntries(cards))).toMatchObject([
-      { id: "activity:note.posted", kind: "post", at: "pin", startedAt: 1_000 },
-      { kind: "post", at: { lat: 1, lng: 2 } },
+    expect(things(listing).map(({ id, kind, at }) => [id, kind, at])).toEqual([
+      ["activity:note.posted", "post", { lat: 1, lng: 2 }],
+      ["activity:note.replied", "post", { lat: 1, lng: 2 }],
+      ["activity:ask.answered", "post", { lat: 1, lng: 2 }],
+      ["activity:video.published", "post", { lat: 1, lng: 2 }],
+      ["activity:geo.visit", "other", { lat: 1, lng: 2 }],
     ]);
   });
 
-  it("leaves out what is no news, and what another source draws", () => {
-    const kinds = ["social.friend_added", "live.started", "story.posted", "unknown.kind"];
-    expect(activityHappenings(kinds.map((kind) => entry(kind)))).toEqual([]);
+  it("tells a place it is about from where its person was", () => {
+    const tagged = listed("note.posted", {
+      where: where({ id: "p", source: common.WhereSource.NAMED_PLACE }),
+    });
+    expect(things([listed("note.posted"), tagged]).map((thing) => thing.where)).toEqual([
+      { id: "w", is: "person" },
+      { id: "p", is: "place" },
+    ]);
+  });
+
+  it("puts a trip's recap where it led", () => {
+    const route = {
+      points: [
+        { lat: 1, lng: 2 },
+        { lat: 3, lng: 4 },
+      ],
+    };
+    const recap = listed("geo.trip", { where: where({ route }) });
+    expect(things([recap])).toMatchObject([{ kind: "other", at: { lat: 3, lng: 4 } }]);
+  });
+
+  it("leaves out the viewer's plans and events: their flags stand there", () => {
+    const kinds = ["plans.created", "plans.attended", "community.event_attended"];
+    expect(things(kinds.map((kind) => listed(kind)))).toEqual([]);
   });
 
   it("says a note's own words, unless they are behind a content warning", () => {
     const note = (content_warning: boolean) =>
-      entry("note.posted", {
+      listed("note.posted", {
         summary: "posted a note",
         dataJson: JSON.stringify({ text: "カフェなう", content_warning }),
       });
-    expect(
-      activityHappenings([note(false), note(true), entry("note.posted")]).map((t) => t.title),
-    ).toEqual(["カフェなう", "posted a note", ""]);
+    expect(things([note(false), note(true), listed("note.posted")]).map((t) => t.title)).toEqual([
+      "カフェなう",
+      "posted a note",
+      "",
+    ]);
   });
 
   it("has no page of its own when its path is the map itself", () => {
-    const visit = entry("geo.visit", {
-      path: "/map",
-      where: { point: { lat: 1, lng: 2 } } as never,
-    });
-    const reels = [create(feed.MapStoryReelSchema, { user: aoi, items: [{ activity: visit }] })];
-    expect(mapStoryHappenings(reels)).toMatchObject([{ kind: "other", path: "" }]);
+    expect(things([listed("geo.visit", { path: "/map" })])).toMatchObject([{ path: "" }]);
   });
 
-  it("told by the map stories too, counts once", () => {
-    const located = entry("note.posted", { where: { point: { lat: 1, lng: 2 } } as never });
-    const reels = [create(feed.MapStoryReelSchema, { user: aoi, items: [{ activity: located }] })];
-    expect(merged(mapStoryHappenings(reels), activityHappenings([located]))).toHaveLength(1);
+  it("read twice, counts once", () => {
+    const note = things([listed("note.posted")]);
+    expect(merged(note, note)).toHaveLength(1);
   });
 });
 
-it("a stream is drawn at the friend whose activity names it, while on air", () => {
-  const stream = (id: string, status = live.StreamStatus.LIVE) =>
-    create(live.StreamSummarySchema, { id, status, startedAt: at, title: id });
-  const started = entry("live.started", { subject: { id: "s1" } as never, path: "/live/s1" });
-  expect(liveHappenings([stream("s1"), stream("s2")], [started])).toMatchObject([
-    { id: "live:s1", user: aoi, path: "/live/s1" },
+describe("a stream", () => {
+  const stream = (status: live.StreamStatus) =>
+    create(live.StreamSummarySchema, { id: "s1", status, startedAt: at, title: "on air" });
+  const started = (actor: object = aoi) =>
+    listed("live.started", { actor: actor as never, subject: { id: "s1" } as never });
+
+  it("is at its person's pin while on air, and gone from a friend's map once over", () => {
+    const { LIVE, ENDED } = live.StreamStatus;
+    expect(things([started()], { streams: [stream(LIVE)] })).toMatchObject([
+      { kind: "live", at: "pin", title: "on air", where: { id: "w" } },
+    ]);
+    expect(things([started()], { streams: [stream(ENDED)] })).toEqual([]);
+    expect(things([started()])).toEqual([]);
+  });
+
+  it("of the viewer stands where it began, so that it can be taken off", () => {
+    expect(things([started({ id: "ren" })])).toMatchObject([
+      { kind: "other", at: { lat: 1, lng: 2 } },
+    ]);
+  });
+});
+
+it("a story is news until watched, then a post, and gone after its day; the viewer's own is a post", () => {
+  const posted = (id: string, actor: object = aoi) =>
+    listed("story.posted", { id, actor: actor as never, subject: { id } as never });
+  const reel = create(notes.StoryReelSchema, {
+    user: aoi,
+    stories: [
+      { id: "new", viewed: false, title: "sea" },
+      { id: "seen", viewed: true },
+    ],
+  });
+  const listing = [posted("new"), posted("seen"), posted("mine", { id: "ren" })];
+  expect(things(listing, { reels: [reel] })).toMatchObject([
+    { kind: "story", subjectId: "new", title: "sea", endedAt: 1_000 + 86_400_000 },
+    { kind: "post", subjectId: "seen" },
+    { kind: "post", subjectId: "mine" },
   ]);
-  expect(liveHappenings([stream("s1", live.StreamStatus.ENDED)], [started])).toEqual([]);
 });
 
-it("a story is on the layer until watched; the viewer's own never", () => {
-  const reel = (id: string, viewed: boolean[]) =>
-    create(notes.StoryReelSchema, {
-      user: { id },
-      stories: viewed.map((seen, index) => ({ id: `${id}${index}`, viewed: seen, createdAt: at })),
-    });
-  const told = storyHappenings([reel("ren", [false]), reel("aoi", [true, false])], "ren");
-  expect(told.happenings.map(({ id }) => id)).toEqual(["story:aoi1"]);
-  expect(told.watched).toEqual(["story:aoi0"]);
-});
-
-it("a moment without a place is not on the map, a locked one shows no picture", () => {
+it("a moment without a place is not on the map, a locked one shows no picture, the viewer's own is there", () => {
   const moment = (id: string, more: object) =>
     create(moments.MomentSchema, { id, author: aoi, back: { url: "/p.jpg" }, ...more });
-  const where = { point: { lat: 1, lng: 2 } } as never;
   expect(
     momentHappenings([
-      moment("a", { where }),
+      moment("a", { where: where() }),
       moment("b", {}),
-      moment("c", { where, locked: true }),
-      moment("d", { where, mine: true }),
+      moment("c", { where: where(), locked: true }),
+      moment("d", { where: where(), mine: true }),
     ]).map(({ id, picture }) => [id, picture]),
   ).toEqual([
     ["moment:a", "/p.jpg"],
     ["moment:c", undefined],
+    ["moment:d", "/p.jpg"],
   ]);
 });
 

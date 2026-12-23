@@ -34,7 +34,7 @@ function Drawing({ size, children }: { size: number; children: ReactNode }) {
   );
 }
 
-/** What stands for a thing on the map: a bubble with its picture, or a small badge. */
+/** What stands for a thing on the map: a bubble with its picture, a stack of several people's, or a small badge. */
 export function Sticker({ entry }: { entry: Drawn }) {
   const { colors } = useTheme();
   if (entry.form === "badge")
@@ -45,7 +45,11 @@ export function Sticker({ entry }: { entry: Drawn }) {
     );
   return (
     <Drawing size={BUBBLE_POINTS}>
-      <Bubble entry={entry} colors={colors} />
+      {entry.form === "stack" ? (
+        <Stack entry={entry} colors={colors} />
+      ) : (
+        <Bubble entry={entry} colors={colors} />
+      )}
     </Drawing>
   );
 }
@@ -77,13 +81,22 @@ export function Ring({ ring }: { ring: "live" | "story" }) {
   );
 }
 
-function Bubble({ entry: { top, more, host }, colors }: { entry: Drawn; colors: Colors }) {
+function Bubble({
+  entry: {
+    top,
+    more,
+    faces: [face],
+  },
+  colors,
+}: {
+  entry: Drawn;
+  colors: Colors;
+}) {
   const picture = mediaUrl(top.picture);
   const size = BUBBLE_POINTS;
   const live = top.kind === "live";
   const inset = live ? 4 : 3.5;
   const inner = size - inset * 2;
-  const box = `M17 0H${size - 17}Q${size} 0 ${size} 17V${size - 17}Q${size} ${size} ${size - 17} ${size}H${size / 2 + 7}L${size / 2} ${size + 8}L${size / 2 - 7} ${size}H17Q0 ${size} 0 ${size - 17}V17Q0 0 17 0Z`;
   return (
     <>
       <Defs>
@@ -91,16 +104,7 @@ function Bubble({ entry: { top, more, host }, colors }: { entry: Drawn; colors: 
           <Rect x={inset} y={inset} width={inner} height={inner} rx={13} />
         </ClipPath>
       </Defs>
-      <Path
-        d={box}
-        y={3}
-        fill={colors.shadow}
-        stroke={colors.shadow}
-        strokeWidth={5}
-        strokeLinejoin="round"
-      />
-      <Path d={box} fill={colors.ink} stroke={colors.ink} strokeWidth={5} strokeLinejoin="round" />
-      <Path d={box} fill={live ? colors.danger : colors.surface} />
+      <Box fill={live ? colors.danger : colors.surface} colors={colors} />
       {!live && (
         <Rect
           x={inset}
@@ -136,7 +140,7 @@ function Bubble({ entry: { top, more, host }, colors }: { entry: Drawn; colors: 
         />
       )}
       {top.kind === "plan" && <Until plan={top} colors={colors} />}
-      {host === "place" && top.user && <Face user={top.user} colors={colors} y={size - 1} />}
+      {face && <Face id="face" user={face} colors={colors} x={1} y={size - 1} />}
       {more > 0 && (
         <Chip
           x={size - 1}
@@ -147,6 +151,99 @@ function Bubble({ entry: { top, more, host }, colors }: { entry: Drawn; colors: 
           ink={colors.ink}
         />
       )}
+    </>
+  );
+}
+
+const BOX = ((size: number) =>
+  `M17 0H${size - 17}Q${size} 0 ${size} 17V${size - 17}Q${size} ${size} ${size - 17} ${size}H${size / 2 + 7}L${size / 2} ${size + 8}L${size / 2 - 7} ${size}H17Q0 ${size} 0 ${size - 17}V17Q0 0 17 0Z`)(
+  BUBBLE_POINTS,
+);
+
+/** The house's sticker: a fill, an ink outline, a hard shadow, and a tail to what it is about. */
+function Box({ fill, colors }: { fill: string; colors: Colors }) {
+  return (
+    <>
+      <Path
+        d={BOX}
+        y={3}
+        fill={colors.shadow}
+        stroke={colors.shadow}
+        strokeWidth={5}
+        strokeLinejoin="round"
+      />
+      <Path d={BOX} fill={colors.ink} stroke={colors.ink} strokeWidth={5} strokeLinejoin="round" />
+      <Path d={BOX} fill={fill} />
+    </>
+  );
+}
+
+/**
+ * What several people did at one spot: their faces on a card with another one below it, what the
+ * most urgent is, and how many things there are.
+ */
+function Stack({ entry: { top, things, faces }, colors }: { entry: Drawn; colors: Colors }) {
+  const size = BUBBLE_POINTS;
+  const live = top.kind === "live";
+  // Two side by side, a third below them.
+  const many = faces.length > 2;
+  const spots = [
+    [15.5, many ? 18 : 26],
+    [36.5, many ? 18 : 26],
+    [26, 37],
+  ] as const;
+  return (
+    <>
+      <Rect
+        x={1}
+        y={-2}
+        width={size}
+        height={size - 2}
+        rx={17}
+        rotation={9}
+        originX={size / 2}
+        originY={size / 2}
+        fill={colors.sun}
+        stroke={colors.ink}
+        strokeWidth={2.5}
+      />
+      <Box fill={live ? colors.danger : colors.surface} colors={colors} />
+      {faces.map((user, index) => {
+        const [x, y] = spots[index] as (typeof spots)[number];
+        return (
+          <Face
+            key={user.id}
+            id={`face${index}`}
+            user={user}
+            colors={colors}
+            x={x}
+            y={y}
+            size={many ? 20 : 22}
+          />
+        );
+      })}
+      {live ? (
+        <Chip
+          x={size / 2}
+          y={-2}
+          text="LIVE"
+          fill={colors.danger}
+          color="#ffffff"
+          ink={colors.ink}
+        />
+      ) : top.kind === "plan" ? (
+        <Until plan={top} colors={colors} />
+      ) : (
+        <Glyph emoji={top.emoji} x={4} y={3} px={15} />
+      )}
+      <Chip
+        x={size - 1}
+        y={size - 2}
+        text={String(things.length)}
+        fill={colors.brand}
+        color={colors["on-brand"]}
+        ink={colors.ink}
+      />
     </>
   );
 }
@@ -168,7 +265,7 @@ function Until({ plan, colors }: { plan: Happening; colors: Colors }) {
   );
 }
 
-function Badge({ entry: { top, more }, colors }: { entry: Drawn; colors: Colors }) {
+function Badge({ entry: { top, more, host }, colors }: { entry: Drawn; colors: Colors }) {
   const middle = BADGE_POINTS / 2;
   const fill =
     { live: colors.danger, together: colors.mint, plan: colors.lime }[top.kind as string] ??
@@ -179,6 +276,10 @@ function Badge({ entry: { top, more }, colors }: { entry: Drawn; colors: Colors 
       <Circle cx={middle} cy={middle} r={middle + 2} fill={colors.ink} />
       <Circle cx={middle} cy={middle} r={middle} fill={fill} />
       <Glyph emoji={top.kind === "live" ? "📡" : top.emoji} x={middle} y={middle} px={15} />
+      {/* No pin says whose it is at a place. */}
+      {host === "place" && top.user && (
+        <Face id="face" user={top.user} colors={colors} x={1} y={BADGE_POINTS - 1} size={16} />
+      )}
       {more > 0 && (
         <Circle
           cx={BADGE_POINTS - 3}
@@ -240,34 +341,38 @@ function Chip({
   );
 }
 
-const FACE = 22;
-
-/** Whose it is, at the corner of a bubble that stands at a place instead of at their pin. */
+/** Whose it is, where no pin below says so. `id` names it within its drawing. */
 function Face({
+  id,
   user,
   colors,
+  x,
   y,
+  size = 22,
 }: {
-  user: common.UserSummary | undefined;
+  id: string;
+  user: common.UserSummary;
   colors: Colors;
+  x: number;
   y: number;
+  size?: number;
 }) {
-  const picture = pictureUrl(user?.avatar, FACE);
-  const left = 1 - FACE / 2;
-  const top = y - FACE / 2;
-  const box = { x: left, y: top, width: FACE, height: FACE, rx: 7 };
+  const picture = pictureUrl(user.avatar, size);
+  const left = x - size / 2;
+  const top = y - size / 2;
+  const box = { x: left, y: top, width: size, height: size, rx: 7 };
   return (
     <>
       <Defs>
-        <ClipPath id="face">
+        <ClipPath id={id}>
           <Rect {...box} />
         </ClipPath>
       </Defs>
-      <Rect {...box} fill={tint(user?.id ?? "", colors)} stroke={colors.ink} strokeWidth={3} />
+      <Rect {...box} fill={tint(user.id, colors)} stroke={colors.ink} strokeWidth={3} />
       <Text
-        x={1}
-        y={y + 4.5}
-        fontSize={12}
+        x={x}
+        y={y + size * 0.2}
+        fontSize={Math.min(12, size * 0.6)}
         fontWeight="900"
         textAnchor="middle"
         fill={INK_ON_BRIGHT}
@@ -279,10 +384,10 @@ function Face({
           href={picture}
           x={left}
           y={top}
-          width={FACE}
-          height={FACE}
+          width={size}
+          height={size}
           preserveAspectRatio="xMidYMid slice"
-          clipPath="url(#face)"
+          clipPath={`url(#${id})`}
         />
       )}
     </>

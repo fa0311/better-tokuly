@@ -17,6 +17,7 @@ import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { notThere } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useQuestion } from "./data";
@@ -63,6 +64,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
   const { offered, initial } = answerAudiences(limited, existing?.audience);
   const [audience, setAudience] = useState(initial);
   const [sending, setSending] = useState(false);
+  const map = useOnTheMap();
   const attached = Boolean(existing?.image || existing?.stamp);
   const length = charCount(text.trim());
   const ready = (length > 0 || attached) && length <= ANSWER_MAX;
@@ -80,7 +82,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
     try {
       const answered = existing
         ? (await client.updateAnswer(body)).question
-        : (await client.answerQuestion({ ...body, imageAssetId: "" })).question;
+        : (await client.answerQuestion({ ...body, imageAssetId: "", onMap: map.onMap })).question;
       if (!stillActive(account)) return;
       if (!existing) dropFromInbox(queryClient, question.id);
       refreshAnswers(queryClient, answered);
@@ -155,6 +157,8 @@ function AnswerForm({ question }: { question: ask.Question }) {
           </Text>
         )}
       </Field>
+      {/* Where it was given is where it is first given: an edit moves nothing. */}
+      {!existing && <OnTheMapSwitch place={map} disabled={sending} />}
       <Button
         testID="ask-answer-submit"
         block

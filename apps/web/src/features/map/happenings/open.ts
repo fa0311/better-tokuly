@@ -13,8 +13,9 @@ export function useOpenHappening(): (thing: Happening) => void {
   return (thing) => {
     const reels = queryClient.getQueryData<notes.StoryReel[]>(storyKeys.tray);
     const reelIndex = reels?.findIndex((reel) => reel.user?.id === thing.user?.id) ?? -1;
-    if (thing.kind === "story" && reels && reelIndex >= 0) {
-      const storyId = thing.id.slice("story:".length);
+    const storyId = thing.subjectId;
+    // A story still in the tray, watched or not; the viewer's own has its page.
+    if (storyId && reels?.[reelIndex]?.stories.some(({ id }) => id === storyId)) {
       openStoryViewer(
         reels.map(({ user, stories }) => ({ user, stories })),
         { reelIndex, storyId },

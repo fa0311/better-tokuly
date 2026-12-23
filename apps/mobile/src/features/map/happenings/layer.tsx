@@ -1,7 +1,18 @@
 import { GeoJSONSource, Layer, Marker } from "@maplibre/maplibre-react-native";
-import { arrivals, type Drawn, layOut, nextLayer } from "@tokuly/core/happenings";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  type Area,
+  arrivals,
+  type Drawn,
+  layOut,
+  mayTakeOff,
+  nextLayer,
+  sightsChanged,
+  sightsReader,
+} from "@tokuly/core/happenings";
 import type { FeatureCollection } from "geojson";
 import {
+  Fragment,
   memo,
   type ReactNode,
   useCallback,
@@ -39,6 +50,7 @@ import {
   placed,
   projector,
   type Spot,
+  sameLine,
   samePlaced,
 } from "./geometry";
 import { openHappening } from "./open";
@@ -56,10 +68,11 @@ const POPS = 6;
 const POP_AFTER_MS = 450;
 const NO_SOS: ReadonlySet<string> = new Set();
 
-/** Keeps the layer in step with the pins, the friends and what the features tell. */
-export function HappeningsSync() {
+/** Keeps the layer in step with the pins, the friends and what the features tell; `area`: the ground on screen. */
+export function HappeningsSync({ area }: { area: Area | undefined }) {
   const viewerId = useMe()?.user?.id ?? "";
-  const { happenings, withdrawn, viewerRooms } = useHappeningSources(viewerId, useWatched());
+  const queryClient = useQueryClient();
+  const { happenings, viewerRooms } = useHappeningSources(viewerId, useWatched(), area);
   const pins = useLocations((state) => state.friends);
   const friendIds = Object.keys(useFriendsById()).sort().join();
   usePops();
@@ -74,14 +87,25 @@ export function HappeningsSync() {
         friendIds: new Set(friendIds.split(",")),
         pins,
         happenings,
-        withdrawn,
         viewerRooms,
       });
       // What left the layer is gone in the middle of its burst, and never bursts out later.
       const there = new Set(layer.shown.map(({ id }) => id));
       return { layer, popping: popping.filter((id) => there.has(id)) };
     });
-  }, [viewerId, happenings, withdrawn, viewerRooms, pins, friendIds, tick]);
+  }, [viewerId, happenings, viewerRooms, pins, friendIds, tick]);
+  // What the server gives of friends goes by who is seen: with that changed, it is asked again.
+  useEffect(() => {
+    const reader = sightsReader(queryClient);
+    const off = useHappenings.subscribe((next, previous) => {
+      if (next.layer !== previous.layer && sightsChanged(previous.layer, next.layer))
+        reader.changed();
+    });
+    return () => {
+      off();
+      reader.stop();
+    };
+  }, [queryClient]);
   return null;
 }
 
@@ -163,7 +187,10 @@ export function HappeningsLayer({
   return (
     <>
       {lines.map((line) => (
-        <Rope key={line.id} line={line} running={lively} />
+        <Fragment key={line.id}>
+          <Rope line={line} />
+          <Voices line={line} running={lively} />
+        </Fragment>
       ))}
       {things.map(
         ({ entry: { key, ring }, spot, face }) =>
@@ -350,8 +377,42 @@ const collection = (features: FeatureCollection["features"]): FeatureCollection 
 
 const at = ({ lng, lat }: Spot) => ({ type: "Point" as const, coordinates: [lng, lat] });
 
-/** The line to one person, and the voices that run along it while the two talk. */
-function Rope({ line: { id, spots }, running }: { line: Line; running: boolean }) {
+const ROUND = { "line-cap": "round", "line-join": "round" } as const;
+
+/** The line to one person: given to the engine again only when one of its ends moved. */
+const Rope = memo(
+  function Rope({ line: { id, spots } }: { line: Line }) {
+    const { colors } = useTheme();
+    const rope = {
+      type: "Feature" as const,
+      properties: {},
+      geometry: {
+        type: "LineString" as const,
+        coordinates: spots.map(({ lng, lat }) => [lng, lat]),
+      },
+    };
+    return (
+      <GeoJSONSource id={`happening-line ${id}`} data={collection([rope])}>
+        <Layer
+          id={`happening-line-ink ${id}`}
+          type="line"
+          layout={ROUND}
+          paint={{ "line-color": colors.ink, "line-width": 8 }}
+        />
+        <Layer
+          id={`happening-line-fill ${id}`}
+          type="line"
+          layout={ROUND}
+          paint={{ "line-color": colors.mint, "line-width": 4 }}
+        />
+      </GeoJSONSource>
+    );
+  },
+  (before, after) => sameLine(before.line, after.line),
+);
+
+/** The voices that run along a line while the two talk: a few points, moved many times a second. */
+function Voices({ line: { id, spots }, running }: { line: Line; running: boolean }) {
   const { colors } = useTheme();
   const [now, setNow] = useState(0);
   useEffect(() => {
@@ -359,11 +420,6 @@ function Rope({ line: { id, spots }, running }: { line: Line; running: boolean }
     const timer = setInterval(() => setNow(Date.now()), VOICES_EVERY_MS);
     return () => clearInterval(timer);
   }, [running]);
-  const rope = {
-    type: "Feature" as const,
-    properties: {},
-    geometry: { type: "LineString" as const, coordinates: spots.map(({ lng, lat }) => [lng, lat]) },
-  };
   const voices = !running
     ? []
     : [0, 1, 2, 3].map((index) => {
@@ -374,36 +430,19 @@ function Rope({ line: { id, spots }, running }: { line: Line; running: boolean }
           geometry: at(along(spots, index % 2 ? way : 1 - way)),
         };
       });
-  const round = { "line-cap": "round", "line-join": "round" } as const;
   return (
-    <>
-      <GeoJSONSource id={`happening-line ${id}`} data={collection([rope])}>
-        <Layer
-          id={`happening-line-ink ${id}`}
-          type="line"
-          layout={round}
-          paint={{ "line-color": colors.ink, "line-width": 8 }}
-        />
-        <Layer
-          id={`happening-line-fill ${id}`}
-          type="line"
-          layout={round}
-          paint={{ "line-color": colors.mint, "line-width": 4 }}
-        />
-      </GeoJSONSource>
-      <GeoJSONSource id={`happening-voices ${id}`} data={collection(voices)}>
-        <Layer
-          id={`happening-voices-dots ${id}`}
-          type="circle"
-          paint={{
-            "circle-radius": 5,
-            "circle-color": ["case", ["==", ["get", "mine"], 1], colors.sun, colors.surface],
-            "circle-stroke-color": colors.ink,
-            "circle-stroke-width": 2,
-          }}
-        />
-      </GeoJSONSource>
-    </>
+    <GeoJSONSource id={`happening-voices ${id}`} data={collection(voices)}>
+      <Layer
+        id={`happening-voices-dots ${id}`}
+        type="circle"
+        paint={{
+          "circle-radius": 5,
+          "circle-color": ["case", ["==", ["get", "mine"], 1], colors.sun, colors.surface],
+          "circle-stroke-color": colors.ink,
+          "circle-stroke-width": 2,
+        }}
+      />
+    </GeoJSONSource>
   );
 }
 
@@ -441,12 +480,13 @@ function usePops(): void {
   }, [quiet]);
 }
 
-/** Opens the one thing there is, or the list of all of them. */
+/** Opens the one thing there is, or the list of all of them; the viewer's own is taken off the map there. */
 export function openDrawn(
   entry: Drawn,
   list: (ids: string[]) => void,
   reel: (userId: string) => void,
 ): void {
-  if (entry.more === 0) openHappening(entry.top, reel);
+  const { viewerId } = useHappenings.getState().layer;
+  if (entry.more === 0 && !mayTakeOff(entry.top, viewerId)) openHappening(entry.top, reel);
   else list(entry.things.map((thing) => thing.id));
 }

@@ -40,6 +40,8 @@ export interface StoryDraft {
   audience: notes.StoryAudience;
   /** CLOSE_FRIENDS: who may see it. */
   audienceUserIds: string[];
+  /** Whether it carries where its author was when they pressed "post". */
+  onMap?: boolean;
 }
 
 export interface ShortDraft {
@@ -55,6 +57,8 @@ export interface ShortDraft {
   allowDuet?: boolean;
   /** Unset tells the subscribers when it first goes public, as the server's default. */
   notifySubscribers?: boolean;
+  /** Whether it carries where its author was when they pressed "post". */
+  onMap?: boolean;
   /** Where its sound comes from; unset is the video's own audio as an original sound. */
   sound?: ShortSoundDraft;
   /**
@@ -222,6 +226,16 @@ function isRefusal(error: unknown): boolean {
 }
 
 /**
+ * The server takes the phone's last position as it creates the post. One that waited for the
+ * network longer than this was posted from somewhere else, and says nothing rather than where its
+ * author has gone since.
+ */
+const PLACE_KEEPS_MS = 10 * 60_000;
+
+const stillThere = (post: Post, onMap: boolean | undefined) =>
+  onMap === true && Date.now() - post.createdAt < PLACE_KEEPS_MS;
+
+/**
  * Creates the story or the short. `signal` is the post's: a switch aborts the
  * request (an idempotency key, or the upload a short is made from, keeps a
  * retry from posting twice).
@@ -245,6 +259,7 @@ async function publish(
         audienceUserIds:
           draft.audience === notes.StoryAudience.CLOSE_FRIENDS ? draft.audienceUserIds : [],
         idempotencyKey: post.id,
+        onMap: stillThere(post, draft.onMap),
       },
       { signal },
     );
@@ -305,6 +320,7 @@ async function publish(
         allowRemix: draft.allowRemix,
         allowDuet: draft.allowDuet,
         notifySubscribers: draft.notifySubscribers,
+        onMap: stillThere(post, draft.onMap),
         sound: draft.sound && { sound: draft.sound },
         cover: draft.cover && {
           cover:

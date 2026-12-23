@@ -166,24 +166,35 @@ Everyone else gets the thing without a word that a position exists. Recording no
 ### The happenings layer: what friends do, on the live map
 
 The clients draw what friends do in every feature on the live map (`@tokuly/core/happenings`, the same model for the
-web and the app): at their pin, or at the place the server gave this viewer. It adds no source: each thing comes from
-an answer its own domain gives under its own audience, and a position never comes from the client.
+web and the app; the apps only draw). **What was posted comes from `ListHappenings`**
+([where things happened](#where-things-happened)): the newest anywhere, and up to 300 of the part of the map in view,
+read again when one looks closer; `FeedEvent.happened` adds the next one. A listing the server cut says nothing: the
+newest stay, and a closer look reads a smaller area. Moments, which have a lock of their own, calls, rooms, plans,
+gifts and bumps come from their own domains.
 
-The ghost rule holds for it although a client is never told that a pin is frozen. **A person's part of the layer is what
-they did up to the last moment the server showed where they are** (`nextLayer`): a thing appears once a pin recorded at
-or after its beginning arrived, and changes or ends with the next one. A frozen pin is not renewed, so nothing the
-person does afterwards changes what the viewer sees, and with the pin's last freshness (ten minutes) their part goes.
-Presence stays live for a frozen pin and is therefore never evidence. Whoever is blurred, paused, stale, removed or no
-longer a friend has nothing on the layer from that moment on, in mid-animation too, and nothing of it is remembered.
-Two things do not wait for a pin: what the viewer did themselves (watched the story, left the call), and what its author
-took back (a deleted story or moment), which is gone from everywhere at once. `model.test.ts` holds the property "with
-Aoi frozen for Ren, the layer Ren sees is the same whatever Aoi does".
+**Who may see where something happened is the server's word, and a thing it gives is drawn at once.** It leaves without
+asking the server: whoever is blurred, paused, stale, removed or no longer a friend has nothing on the layer from that
+moment on, in mid-animation too (`nextLayer`), and only what is about a *place* stays while they are friends. The lists
+are read again when the app comes back to the front, on every welcome of the stream, and when somebody comes onto the
+map or leaves it (`sightsReader`). `applyFeedEvent` in `listing.ts` is the one place where an event that takes something
+away calls `dropHappening` and `dropHappeningsOf`.
 
-The price is that what a friend who stays on the spot does, whose device reports every five minutes, may appear up to
-that much later.
+What no server vouches for, that somebody is in a call or room with the viewer, goes by the pin: it appears once a pin
+recorded at or after its beginning arrived, and changes or ends with the next one. A frozen pin is not renewed, so
+the layer does not tell that it is frozen; presence stays live for it and is therefore never evidence. A device clock
+that runs ahead does not stretch that moment: a pin counts from when it came.
 
-A device clock that runs ahead does not stretch that moment: a pin counts from when it came. What pops is only what
-happens in front of the viewer: the first look at the map, and a person who comes (back) onto it, play nothing again.
+**A `NAMED_PLACE` is never drawn as where the person is**: the thing stands at the place, with its author's small face
+on it. An `OWN_POSITION` under their pin is at the pin. Several people's things at one spot are a stack that shows
+their faces and lists all of it at a tap.
+
+**The newest thing takes its person's pin for a moment** and the pin then shows what it showed before; the pin itself
+neither moves nor grows. Only what is posted in front of the viewer pops: the first look at the map, and a person who
+comes (back) onto it, play nothing again. On a pin with a running SOS nothing is drawn, and nothing may cover it.
+
+The author sees their own things and takes them off the map there (`RemoveWhere`); the post itself stays. Every composer
+has the same switch, `OnTheMapSwitch`, right above its post button (`features/settings/on-the-map.tsx` of each client).
+It starts on and is absent while the setting `share_posts_on_map` is off, which is what the server gives minors.
 
 **A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
 plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so

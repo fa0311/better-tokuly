@@ -1,3 +1,4 @@
+import type { common } from "@tokuly/api";
 import { pinStacks } from "../map/stacks";
 import { byUrgency, type Happening, type Point } from "./model";
 
@@ -13,10 +14,11 @@ export interface PinHost {
 }
 
 /**
- * How much room a thing gets: a bubble with its picture, a badge with its
- * glyph. A ring goes around the face itself and takes no room.
+ * How much room a thing gets: a bubble with its picture, a stack of them where
+ * several people did something, a badge with its glyph. A stack is as large as
+ * a bubble. A ring goes around the face itself and takes no room.
  */
-export type Form = "bubble" | "badge";
+export type Form = "bubble" | "stack" | "badge";
 
 export interface Drawn {
   /** The pin's or the stack's: the same one keeps its key while things on it change. */
@@ -30,17 +32,28 @@ export interface Drawn {
   more: number;
   /** Everything here, the most urgent first. */
   things: readonly Happening[];
+  /**
+   * The small faces on it, where no pin below says whose it is: of a stack its
+   * first people, else whoever did the thing shown.
+   */
+  faces: readonly common.UserSummary[];
   /** The middle of the bubble or badge, in screen points. */
   x: number;
   y: number;
   /** The face it belongs to, for a pin. */
   face?: { x: number; y: number; size: number };
-  /** Where on the ground it stands, for a place. */
+  /** Where on the ground it stands, for a place, and how far above that its middle is; below it is negative. */
   ground?: Point;
+  above?: number;
 }
 
 export const BUBBLE_POINTS = 52;
 export const BADGE_POINTS = 28;
+/** How far above the ground a bubble at a place has its middle: its tail points there. */
+const BUBBLE_ABOVE = BUBBLE_POINTS / 2 + 8;
+const BADGE_ABOVE = BUBBLE_POINTS / 2 - 4;
+/** So many faces fit on a stack. */
+const STACK_FACES = 3;
 /** Things at places closer than this stack up. */
 const PLACE_STACK_POINTS = 60;
 
@@ -67,17 +80,19 @@ export interface LayoutInput {
   height: number;
   calm: boolean;
   /**
-   * What pops right now, the first first: for that moment it is what its pin
-   * or place shows, whatever is there. Several at one take turns in this order.
+   * What pops right now, the first first: for that moment its person's pin
+   * shows it (a thing about a place: the place), whatever else is there, and
+   * then again what it showed before. Several at one take turns in this order.
    */
   popping?: ReadonlySet<string>;
 }
 
 /**
- * Lays the layer out for one view: one thing per pin, places stacked, the
- * most urgent in bubbles up to the budget where they do not cover each other,
- * the next as badges, and what is left not at all. Calm: badges only, for
- * what goes on right now (a stream, a call, a plan).
+ * Lays the layer out for one view: one thing per pin, places stacked, what
+ * pops and then the most urgent in bubbles up to the budget where they do not
+ * cover each other, the next as badges, and what is left not at all. Calm:
+ * badges only, for what goes on right now (a stream, a call, a plan). Nothing
+ * lies on the pin of someone with a running SOS.
  */
 export function layOut(input: LayoutInput): Drawn[] {
   const { shown, hosts, sosIds, project, zoom, width, height, calm, popping } = input;
@@ -88,13 +103,22 @@ export function layOut(input: LayoutInput): Drawn[] {
   const atPins = new Map<string, Happening[]>();
   const atPlaces: Happening[] = [];
   for (const thing of things) {
-    if (thing.at !== "pin" && !standsOn(hostOf.get(thing.user?.id ?? ""), project(thing.at)))
+    if (thing.at !== "pin" && !isAtPin(thing, hostOf.get(thing.user?.id ?? "")))
       atPlaces.push(thing);
     else if (thing.user && !sosIds.has(thing.user.id))
       atPins.set(thing.user.id, [...(atPins.get(thing.user.id) ?? []), thing]);
   }
 
+  /** Where a thing with a spot of its own is on its person's pin all the same. */
+  function isAtPin({ id, at, where }: Happening, host: PinHost | undefined): boolean {
+    // A place it is about is not where they are, however close they stand.
+    if (!host || at === "pin" || where?.is === "place") return false;
+    return Boolean(popping?.has(id)) || standsOn(host, project(at));
+  }
+
+  const alarms = hosts.filter((host) => host.memberIds.some((id) => sosIds.has(id)));
   for (const host of hosts) {
+    if (alarms.includes(host)) continue;
     const here = host.memberIds.flatMap((id) => atPins.get(id) ?? []).sort(byUrgency);
     const urgent = here[0];
     if (!urgent) continue;
@@ -103,7 +127,7 @@ export function layOut(input: LayoutInput): Drawn[] {
     candidates.push({
       key: `pin:${host.id}`,
       host: "pin",
-      form: "bubble",
+      ...groupOf(here, top, alone ? [] : [top], popping),
       // A stack of faces has no face to put a ring around.
       ring: alone && (urgent.kind === "live" || urgent.kind === "story") ? urgent.kind : undefined,
       top,
@@ -120,22 +144,24 @@ export function layOut(input: LayoutInput): Drawn[] {
     candidates.push({
       key,
       host: "place",
-      form: "bubble",
+      ...groupOf(here, top, [top], popping),
       top,
       more: here.length - 1,
       things: here,
       x,
-      y: y - BUBBLE_POINTS / 2 - 8,
+      y: y - BUBBLE_ABOVE,
       ground,
+      above: BUBBLE_ABOVE,
     });
   }
 
+  const pops = ({ top }: Drawn) => (popping?.has(top.id) ? 0 : 1);
   const margin = BUBBLE_POINTS;
   const visible = candidates
     .filter(
       ({ x, y }) => x > -margin && y > -margin && x < width + margin && y < height + margin * 2,
     )
-    .sort((a, b) => byUrgency(a.top, b.top) || (a.key < b.key ? -1 : 1));
+    .sort((a, b) => pops(a) - pops(b) || byUrgency(a.top, b.top) || (a.key < b.key ? -1 : 1));
   const budget = bubbleBudget(zoom, width, height);
   const placed: Drawn[] = [];
   let bubbles = 0;
@@ -144,13 +170,16 @@ export function layOut(input: LayoutInput): Drawn[] {
       !calm &&
       bubbles < budget &&
       !placed.some((other) => covers(candidate, BUBBLE_POINTS, other)) &&
-      !hosts.some((host) => candidate.key !== `pin:${host.id}` && hides(candidate, host));
+      !hosts.some(
+        (host) => candidate.key !== `pin:${host.id}` && hides(candidate, BUBBLE_POINTS, host),
+      );
     if (roomy) {
       bubbles += 1;
       placed.push(candidate);
       continue;
     }
-    const badge = asBadge(candidate);
+    const badge = asBadge(candidate, hosts);
+    if (alarms.some((host) => hides(badge, BADGE_POINTS, host))) continue;
     // A pin's badge sits on its own face and needs no room; a place's gives way.
     if (placed.length >= budget * 3) continue;
     if (badge.host === "place" && placed.some((other) => covers(badge, BADGE_POINTS, other)))
@@ -158,6 +187,19 @@ export function layOut(input: LayoutInput): Drawn[] {
     placed.push(badge);
   }
   return placed;
+}
+
+/** Several people's things are a stack, unless one of them pops; `alone` is what a single bubble names someone for. */
+function groupOf(
+  here: readonly Happening[],
+  top: Happening,
+  alone: readonly Happening[],
+  popping?: ReadonlySet<string>,
+): Pick<Drawn, "form" | "faces"> {
+  const people = new Map(here.flatMap(({ user }) => (user ? [[user.id, user] as const] : [])));
+  return people.size > 1 && !popping?.has(top.id)
+    ? { form: "stack", faces: [...people.values()].slice(0, STACK_FACES) }
+    : { form: "bubble", faces: alone.flatMap(({ user }) => user ?? []) };
 }
 
 /** The most urgent thing here, unless another one was posted this very moment. */
@@ -174,29 +216,41 @@ function isRunning({ kind }: Happening): boolean {
   return kind === "live" || kind === "together" || kind === "plan";
 }
 
-function asBadge(drawn: Drawn): Drawn {
+/** On the corner of its own face; at a place above the spot, or below it where someone's face is above. */
+function asBadge(drawn: Drawn, hosts: readonly PinHost[]): Drawn {
   if (drawn.face) {
     const { x, y, size } = drawn.face;
     return { ...drawn, form: "badge", x: x + size / 2, y: y + size / 2 - 4 };
   }
-  return { ...drawn, form: "badge", y: drawn.y + (BUBBLE_POINTS - BADGE_POINTS) / 2 };
+  const at = (above: number): Drawn => ({
+    ...drawn,
+    form: "badge",
+    y: drawn.y + BUBBLE_ABOVE - above,
+    above,
+  });
+  const badge = at(BADGE_ABOVE);
+  return hosts.some((host) => hides(badge, BADGE_POINTS, host)) ? at(-BADGE_POINTS / 2 - 6) : badge;
 }
 
-/** Whether a point of the ground is where this pin points: what they posted there is at them. */
-function standsOn(host: PinHost | undefined, ground: { x: number; y: number }): boolean {
-  if (!host) return false;
+/**
+ * Whether a point of the ground is where this pin points: what they posted there is at them.
+ * A person's pin stands above its ground, a stack of pins lies on it.
+ */
+function standsOn(host: PinHost, ground: { x: number; y: number }): boolean {
   const below = ground.y - host.y;
-  return Math.abs(ground.x - host.x) < host.size / 2 && below > 0 && below < host.size * 1.8;
+  return (
+    Math.abs(ground.x - host.x) < host.size / 2 && below > -host.size / 2 && below < host.size * 1.8
+  );
 }
 
-/** Whether a bubble would sit on somebody else's face. */
-function hides(bubble: Drawn, host: PinHost): boolean {
-  const reach = (host.size + BUBBLE_POINTS) / 2 - 16;
+/** Whether a bubble or badge of this size would sit on this face. */
+function hides(bubble: Drawn, size: number, host: PinHost): boolean {
+  const reach = (host.size + size) / 2 - 16;
   return Math.abs(bubble.x - host.x) < reach && Math.abs(bubble.y - host.y) < reach;
 }
 
 function covers(one: Drawn, size: number, other: Drawn): boolean {
-  const reach = (size + (other.form === "bubble" ? BUBBLE_POINTS : BADGE_POINTS)) / 2;
+  const reach = (size + (other.form === "badge" ? BADGE_POINTS : BUBBLE_POINTS)) / 2;
   return Math.abs(one.x - other.x) < reach && Math.abs(one.y - other.y) < reach;
 }
 
@@ -230,7 +284,7 @@ function placeStacks(
 /** The thing under a tap, the topmost (last drawn) first; a finger is 44 points wide. */
 export function drawnAt(drawn: readonly Drawn[], x: number, y: number): Drawn | undefined {
   return drawn.findLast((entry) => {
-    const reach = Math.max(44, entry.form === "bubble" ? BUBBLE_POINTS : BADGE_POINTS) / 2;
+    const reach = Math.max(44, entry.form === "badge" ? BADGE_POINTS : BUBBLE_POINTS) / 2;
     // A badge on a face leaves the face to the pin.
     const own = entry.form === "badge" && entry.host === "pin" ? BADGE_POINTS / 2 : reach;
     return Math.abs(entry.x - x) <= own && Math.abs(entry.y - y) <= own;

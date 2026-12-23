@@ -1,27 +1,23 @@
-import {
-  type QueryClient,
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { community, feed, moments, notes, plans } from "@tokuly/api";
 import { communityQueries } from "@tokuly/core/community";
 import {
-  activityEntries,
-  activityHappenings,
+  type Area,
+  applyFeedEvent,
+  areaOf,
   callHappenings,
+  dropSubject,
   eventHappenings,
+  HAPPENING_KEYS,
   type Happening,
-  liveHappenings,
-  mapStoryHappenings,
+  happeningQueries,
+  listedHappenings,
   merged,
   momentHappenings,
   planHappenings,
   roomHappenings,
-  storyHappenings,
 } from "@tokuly/core/happenings";
 import { liveKeys } from "@tokuly/core/live";
-import { mapKeys } from "@tokuly/core/map";
 import { momentQueries } from "@tokuly/core/moments";
 import { planQueries } from "@tokuly/core/plans";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
@@ -34,12 +30,12 @@ import { useCurrentVenue, useFriendsInRooms } from "#/features/spaces";
 import { accountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
-import { mapStoryClient } from "../stories-api";
+import { useMap } from "../map-view";
 
-/** What nobody announces (a friend's new note) is asked for this often while the map is on screen. */
+/** What nobody announces (a stream ended, a friend left the room) is asked for this often while the map is on screen. */
 const ASK_EVERY_MS = 60_000;
 
-const activityClient = () => api().service(feed.ActivityService);
+const happeningClient = () => api().service(feed.HappeningService);
 const storyClient = () => api().service(notes.StoryService);
 const planClient = () => api().service(plans.PlanService);
 const eventClient = () => api().service(community.CommunityEventService);
@@ -48,31 +44,41 @@ const momentClient = () => api().service(moments.MomentService);
 interface Sources {
   /** `undefined` until every feature has answered once (or failed to). */
   happenings: Happening[] | undefined;
-  /** Watched by the viewer, or taken back by whoever made it: off the layer at once. */
-  withdrawn: ReadonlySet<string>;
   viewerRooms: ReadonlySet<string>;
 }
 
+/** The piece of the ground on screen, as of when the map last came to rest. */
+function useArea(): Area | undefined {
+  const map = useMap();
+  const [area, setArea] = useState<Area>();
+  useEffect(() => {
+    const look = () => {
+      const bounds = map.getBounds();
+      setArea(
+        areaOf({
+          south: bounds.getSouth(),
+          west: bounds.getWest(),
+          north: bounds.getNorth(),
+          east: bounds.getEast(),
+        }),
+      );
+    };
+    look();
+    map.on("moveend", look);
+    return () => void map.off("moveend", look);
+  }, [map]);
+  return area;
+}
+
 /**
- * Everything the features know that belongs on the map. Each is asked through
- * its own query, so what its feature already keeps current (stories, streams,
- * moments) is current here too.
+ * Everything the features know that belongs on the map: what the server says
+ * happened, and what each feature keeps current anyway through its own query
+ * (who is on air, which stories were watched, moments, calls, plans).
  */
 export function useHappeningSources(viewerId: string): Sources {
   const queryClient = useQueryClient();
-  const activity = useQuery({
-    queryKey: mapKeys.friendsActivity,
-    queryFn: async () =>
-      (await activityClient().listFriendsActivity({ page: { limit: 50 } })).cards,
-    staleTime: 30_000,
-    refetchInterval: ASK_EVERY_MS,
-  });
-  const reels = useQuery({
-    queryKey: mapKeys.storyReels,
-    queryFn: async () => (await mapStoryClient().listMapStories({})).reels,
-    staleTime: 30_000,
-    refetchInterval: ASK_EVERY_MS,
-  });
+  const newest = useQuery(happeningQueries.newest(happeningClient));
+  const here = useQuery(happeningQueries.within(happeningClient, useArea()));
   const streams = useFriendStreams();
   const stories = useQuery(storyQueries.tray(storyClient));
   const todays = useQuery(momentQueries.map(momentClient));
@@ -82,29 +88,22 @@ export function useHappeningSources(viewerId: string): Sources {
   const call = useCurrentCall();
   const venue = useCurrentVenue();
   const inRooms = useFriendsInRooms(venue !== null);
-  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     const client = realtime();
-    const offWelcome = rereadOnWelcome(queryClient, client, [
-      mapKeys.friendsActivity,
-      mapKeys.storyReels,
-      liveKeys.friends,
-    ]);
-    const offForeground = client.onForeground(() => void rereadFeed(queryClient));
+    const keys = [...HAPPENING_KEYS, liveKeys.friends];
+    const offWelcome = rereadOnWelcome(queryClient, client, keys);
+    const offForeground = client.onForeground(() => void reread(queryClient, keys));
     const offFrame = client.onFrame(({ topic, body }) => {
       if (topic) return;
-      if (body.case === "notify" && body.value.event.case === "received") {
-        // Friends are told of a stream by a notification: whose it is says their activity.
-        if (body.value.event.value.notification?.kind === "live.started")
-          void rereadFeed(queryClient);
-      } else if (body.case === "notes" && body.value.event.case === "storyDeleted") {
-        const { storyId } = body.value.event.value;
-        setDeleted((all) => new Set(all).add(`story:${storyId}`));
-      } else if (body.case === "moments" && body.value.event.case === "deleted") {
-        const { momentId } = body.value.event.value;
-        setDeleted((all) => new Set(all).add(`moment:${momentId}`));
-      }
+      if (body.case === "feed") {
+        const { event } = body.value;
+        applyFeedEvent(queryClient, event);
+        // A stream shows while it is on air, and that is for the friends' streams to say.
+        if (event.case === "happened" && event.value.activity?.kind === "live.started")
+          void reread(queryClient, [liveKeys.friends]);
+      } else if (body.case === "notes" && body.value.event.case === "storyDeleted")
+        dropSubject(queryClient, body.value.event.value.storyId);
     });
     client.start();
     return () => {
@@ -125,35 +124,28 @@ export function useHappeningSources(viewerId: string): Sources {
     return () => clearInterval(timer);
   }, [queryClient, inside]);
 
-  const entries = activityEntries(activity.data ?? []);
-  const told = storyHappenings(stories.data ?? [], viewerId);
   const together = callHappenings(call, viewerId);
   const inRoom = roomHappenings(inRooms.data ?? [], venue);
-  const answered = [activity, reels, streams, stories, todays, planned, events].every(
-    (query) => query.isFetched,
-  );
+  const answered =
+    [newest, streams, stories, todays, planned, events].every((query) => query.isFetched) &&
+    // Of other ground than before, what was there stays until it is read.
+    (here.data !== undefined || here.isError);
+  const standing = { viewerId, streams: streams.data ?? [], reels: stories.data ?? [] };
   return {
     happenings: answered
       ? merged(
-          liveHappenings(streams.data ?? [], entries),
           together,
           inRoom,
-          told.happenings,
+          listedHappenings(newest.data ?? [], standing),
+          listedHappenings(here.data ?? [], standing),
           momentHappenings(todays.data?.moments ?? []),
-          mapStoryHappenings(reels.data ?? []),
-          activityHappenings(entries),
           planHappenings(planned.data?.pages[0]?.plans ?? [], accountTimeZone()),
           eventHappenings(events.data?.pages[0]?.items ?? []),
         )
       : undefined,
-    withdrawn: new Set([...told.watched, ...deleted]),
     viewerRooms: new Set([
       ...(call ? [`call:${call.id}`] : []),
       ...(venue ? [`${venue.kind}:${venue.id}`] : []),
     ]),
   };
-}
-
-function rereadFeed(queryClient: QueryClient): Promise<unknown> {
-  return reread(queryClient, [mapKeys.friendsActivity, mapKeys.storyReels, liveKeys.friends]);
 }

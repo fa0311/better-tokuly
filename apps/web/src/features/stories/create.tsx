@@ -10,6 +10,7 @@ import { Sortable } from "#/components/ui/sortable";
 import { Tabs } from "#/components/ui/tabs";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { charCount, type Upload, UploadTile, useUploads } from "#/features/notes";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { takeShared } from "#/lib/shared-in";
@@ -54,6 +55,7 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
   const [captions, setCaptions] = useState<Record<string, string>>({});
   const [audience, setAudience] = useState<Audience>("friends");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const map = useOnTheMap();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   const post = useMutation({
@@ -67,6 +69,7 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
         audience:
           audience === "close" ? notes.StoryAudience.CLOSE_FRIENDS : notes.StoryAudience.FRIENDS,
         audienceUserIds: audience === "close" ? [...chosen] : [],
+        onMap: map.onMap,
         idempotencyKey,
       }),
     onSuccess: (response) => {
@@ -218,6 +221,7 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
           />
           {audience === "close" && <FriendPicker chosen={chosen} onChange={setChosen} />}
         </div>
+        <OnTheMapSwitch place={map} className="mt-4" />
       </div>
     </Dialog>
   );

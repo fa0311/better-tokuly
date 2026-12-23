@@ -8,6 +8,11 @@ export default {
     home: "ホームへ",
   },
   appName: "Tokuly",
+  onTheMap: {
+    label: "地図にのせる",
+    hint: "正確な位置が見えるともだちにだけ",
+    later: "あとで公開するものにはつかないよ",
+  },
   nav: {
     map: "マップ",
     chat: "チャット",

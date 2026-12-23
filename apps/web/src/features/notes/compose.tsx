@@ -51,6 +51,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { useSettings } from "#/features/settings";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { api, profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -173,6 +174,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const [touched, setTouched] = useState(false);
   const [dismissedAt, setDismissedAt] = useState<number>();
   const [active, setActive] = useState(0);
+  const map = useOnTheMap();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const field = useRef<HTMLTextAreaElement>(null);
   const uploads = useUploads({
@@ -325,6 +327,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
         contentWarningText: contentWarning ? warningText : "",
         attachmentDetails,
         poll: poll ? pollInput(poll) : undefined,
+        onMap: map.onMap,
         idempotencyKey,
       }),
     onSuccess: (note) => {
@@ -757,6 +760,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               </Dialog>
             )}
           </div>
+          <OnTheMapSwitch place={map} idle={scheduleOpen} className="mt-3" />
         </div>
       )}
     </Dialog>

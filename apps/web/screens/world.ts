@@ -491,7 +491,7 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
         await rpc<{ story: { id: string } }>(
           request,
           `${NOTES}.StoryService/CreateStory`,
-          { title, items },
+          { title, items, onMap: true },
           as,
         )
       ).story.id;

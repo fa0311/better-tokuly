@@ -79,14 +79,102 @@ describe("one thing at a pin", () => {
     expect(layOut(view({ shown: all, hosts, sosIds: new Set(["aoi"]) }))).toEqual([]);
   });
 
-  it("counts a stack of people together, without a ring", () => {
-    const shown = [thing("a", "aoi", "live"), thing("m", "mei", "post")];
-    const [drawn] = layOut(view({ shown, hosts: [host("s", 100, 300, ["aoi", "mei"])] }));
-    expect(drawn).toMatchObject({ top: { id: "a" }, more: 1, ring: undefined });
+  it("lets a post take its person's pin where it pops, from wherever they posted it", () => {
+    const hosts = [host("aoi", 100, 300), host("mei", 160, 300)];
+    const shown = [
+      thing("l", "aoi", "live"),
+      thing("m", "mei", "live", { startedAt: 2 }),
+      thing("n", "aoi", "post", { at: { lat: 0.7, lng: 0.3 }, where: { id: "w", is: "person" } }),
+    ];
+    const during = layOut(view({ shown, hosts, popping: new Set(["n"]) }));
+    expect(during[0]).toMatchObject({ key: "pin:aoi", form: "bubble", top: { id: "n" }, more: 1 });
+    // The pin is where and as large as it was: only what is beside it changes.
+    const after = layOut(view({ shown, hosts }));
+    const aoi = after.find(({ key }) => key === "pin:aoi");
+    expect(aoi).toMatchObject({ top: { id: "l" }, face: during[0]?.face });
+    expect(after.map(({ key }) => key).sort()).toEqual(["pin:aoi", "pin:mei", "place:n"]);
+  });
+
+  it("draws what is about a place there with its author's face, popping or not, also beside them", () => {
+    const about = (lat: number) =>
+      thing("cafe", "aoi", "post", { at: { lat, lng: 0.1 }, where: { id: "w", is: "place" } });
+    const hosts = [host("aoi", 100, 300)];
+    for (const popping of [new Set<string>(), new Set(["cafe"])])
+      expect(layOut(view({ shown: [about(0.6)], hosts, popping }))).toMatchObject([
+        { key: "place:cafe", form: "bubble", faces: [{ id: "aoi" }] },
+      ]);
+    // Where they stand themselves, below the spot: their face stays free.
+    const [beside] = layOut(view({ shown: [about(0.345)], hosts }));
+    expect(beside).toMatchObject({ key: "place:cafe", form: "badge" });
+    expect(beside?.y).toBeGreaterThan(345);
+  });
+
+  it("puts nothing on the pin of somebody with an SOS, whoever's it is and whatever pops", () => {
+    const at = { lat: 0.33, lng: 0.1 };
+    const shown = [
+      thing("own", "aoi", "post"),
+      thing("near", "mei", "post"),
+      thing("cafe", "yui", "live", { at, where: { id: "w", is: "place" } }),
+    ];
+    const hosts = [host("aoi", 100, 300), host("mei", 92, 382)];
+    const popping = new Set(["own", "near", "cafe"]);
+    const drawn = layOut(view({ shown, hosts, popping, sosIds: new Set(["aoi"]) }));
+    for (const { x, y, form } of drawn) {
+      const reach = (60 + (form === "badge" ? 28 : 52)) / 2 - 16;
+      expect(Math.max(Math.abs(x - 100), Math.abs(y - 300))).toBeGreaterThanOrEqual(reach);
+    }
+    expect(drawn.some(({ key }) => key === "pin:aoi")).toBe(false);
+    // Nor on a stack one of whose people has one.
+    const stack = [host("s", 100, 300, ["aoi", "mei"])];
+    expect(
+      layOut(view({ shown: shown.slice(0, 2), hosts: stack, sosIds: new Set(["aoi"]) })),
+    ).toEqual([]);
   });
 
   it("draws nothing for someone without a pin here", () => {
     expect(layOut(view({ shown: all }))).toEqual([]);
+  });
+});
+
+describe("several people on one spot", () => {
+  const hosts = [host("s", 100, 300, ["aoi", "mei", "yui", "rin"])];
+  const shown = [
+    thing("a", "aoi", "live"),
+    thing("a2", "aoi", "post"),
+    thing("m", "mei", "post", { startedAt: 3 }),
+    thing("y", "yui", "post", { startedAt: 2 }),
+    thing("r", "rin", "other"),
+  ];
+
+  it("are a stack with their faces, none hidden by another, and no ring", () => {
+    const [drawn] = layOut(view({ shown, hosts }));
+    expect(drawn).toMatchObject({
+      form: "stack",
+      top: { id: "a" },
+      more: 4,
+      faces: [{ id: "aoi" }, { id: "mei" }, { id: "yui" }],
+      ring: undefined,
+    });
+    expect(drawn?.things).toHaveLength(5);
+  });
+
+  it("are at the stack, which lies on the ground it means, when the server says where", () => {
+    const here = { lat: 0.302, lng: 0.1 };
+    const where = { id: "w", is: "person" } as unknown as Happening["where"];
+    const shown = ["aoi", "mei"].map((id) => thing(id, id, "post", { at: here, where }));
+    const [drawn, ...rest] = layOut(view({ shown, hosts: [host("s", 100, 300, ["aoi", "mei"])] }));
+    expect(rest).toEqual([]);
+    expect(drawn).toMatchObject({ key: "pin:s", form: "stack", more: 1 });
+  });
+
+  it("show whose it is while something of one of them pops, then are the stack again", () => {
+    const [drawn] = layOut(view({ shown, hosts, popping: new Set(["m"]) }));
+    expect(drawn).toMatchObject({ form: "bubble", top: { id: "m" }, faces: [{ id: "mei" }] });
+  });
+
+  it("is one bubble while only one of them did something", () => {
+    const [drawn] = layOut(view({ shown: shown.slice(0, 2), hosts }));
+    expect(drawn).toMatchObject({ form: "bubble", more: 1, faces: [{ id: "aoi" }] });
   });
 });
 
@@ -135,7 +223,13 @@ describe("density", () => {
     ];
     const drawn = layOut(view({ shown }));
     expect(drawn).toHaveLength(1);
-    expect(drawn[0]).toMatchObject({ key: "place:new", more: 1, top: { id: "new" } });
+    expect(drawn[0]).toMatchObject({
+      key: "place:new",
+      form: "stack",
+      more: 1,
+      top: { id: "new" },
+      faces: [{ id: "mei" }, { id: "aoi" }],
+    });
   });
 
   it("calm keeps what goes on right now, as badges", () => {

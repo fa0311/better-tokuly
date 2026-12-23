@@ -1,4 +1,5 @@
 import {
+  BADGE_POINTS,
   BUBBLE_POINTS,
   type Drawn,
   drawnAt,
@@ -58,10 +59,15 @@ interface Speech {
  */
 export class HappeningsCanvas {
   readonly element = document.createElement("canvas");
+  /** The lines to whom the viewer talks with, below: they stay while the voices on them run. */
+  private readonly ropes = document.createElement("canvas");
   /** For browser tests and the console: what is really drawn, and what a frame costs. */
-  readonly probe = { drawn: [] as readonly Drawn[], frames: 0, spentMs: 0 };
+  readonly probe = { drawn: [] as readonly Drawn[], frames: 0, spentMs: 0, ropes: 0 };
 
   private readonly context: CanvasRenderingContext2D;
+  private readonly ropeContext: CanvasRenderingContext2D;
+  /** What the lines were last drawn for. */
+  private ropesFor = "";
   private readonly density = Math.min(2, window.devicePixelRatio || 1);
   private look = readLook();
   private readonly sprites = new Sprites(this.look, this.density, () => this.touch());
@@ -100,14 +106,19 @@ export class HappeningsCanvas {
     },
   ) {
     this.context = this.element.getContext("2d") as CanvasRenderingContext2D;
+    this.ropeContext = this.ropes.getContext("2d") as CanvasRenderingContext2D;
     this.element.dataset.testid = "happenings";
     this.element.setAttribute("aria-hidden", "true");
     // Over the pins and stacks (10-14), under the gathering, the one looked at and the SOS (20-30).
-    this.element.style.cssText =
-      "position:absolute;left:0;top:0;pointer-events:none;z-index:16;contain:strict";
+    for (const [canvas, layer] of [
+      [this.ropes, 15],
+      [this.element, 16],
+    ] as const)
+      canvas.style.cssText = `position:absolute;left:0;top:0;pointer-events:none;z-index:${layer};contain:strict`;
+    this.ropes.setAttribute("aria-hidden", "true");
     Object.assign(this.element, { tokulyHappenings: this.probe });
     const container = map.getCanvasContainer();
-    container.append(this.element);
+    container.append(this.ropes, this.element);
 
     // The map moved within its own frame: the layer moves in the same one.
     const moved = () => {
@@ -136,6 +147,7 @@ export class HappeningsCanvas {
     const themed = new MutationObserver(() => {
       this.look = readLook();
       this.sprites.setLook(this.look);
+      this.ropesFor = "";
       this.touch();
     });
     themed.observe(document.documentElement, {
@@ -175,6 +187,7 @@ export class HappeningsCanvas {
   destroy(): void {
     cancelAnimationFrame(this.frame);
     for (const undo of this.undo) undo();
+    this.ropes.remove();
     this.element.remove();
   }
 
@@ -279,8 +292,7 @@ export class HappeningsCanvas {
     return this.drawn.flatMap((entry) => {
       if (entry.ground) {
         const { x, y } = this.map.project([entry.ground.lng, entry.ground.lat]);
-        const lift = entry.form === "bubble" ? BUBBLE_POINTS / 2 + 8 : BUBBLE_POINTS / 2 - 4;
-        return [{ ...entry, x, y: y - lift }];
+        return [{ ...entry, x, y: y - (entry.above ?? 0) }];
       }
       const host = hosts.get(entry.key.slice("pin:".length));
       if (!host || !entry.face) return [];
@@ -297,10 +309,13 @@ export class HappeningsCanvas {
     const width = Math.round(this.width * density);
     const height = Math.round(this.height * density);
     if (this.element.width !== width || this.element.height !== height) {
-      this.element.width = width;
-      this.element.height = height;
-      this.element.style.width = `${this.width}px`;
-      this.element.style.height = `${this.height}px`;
+      for (const canvas of [this.element, this.ropes]) {
+        canvas.width = width;
+        canvas.height = height;
+        canvas.style.width = `${this.width}px`;
+        canvas.style.height = `${this.height}px`;
+      }
+      this.ropesFor = "";
     }
     context.setTransform(density, 0, 0, density, 0, 0);
     context.clearRect(0, 0, this.width, this.height);
@@ -362,11 +377,13 @@ export class HappeningsCanvas {
     const sprite =
       entry.form === "bubble"
         ? this.sprites.bubble(entry, this.scene.until(entry.top))
-        : this.sprites.badge(entry);
+        : entry.form === "stack"
+          ? this.sprites.stack(entry, this.scene.until(entry.top))
+          : this.sprites.badge(entry);
     this.stamp(sprite, entry.x, entry.y + bob, spring(age), tilt + (motion ? bob * 0.006 : 0));
     if (age < POP_MS) this.sparks(entry.x, entry.y, age / POP_MS, motion);
     if (entry.key !== this.scene.focusedKey) return;
-    const size = (entry.form === "bubble" ? BUBBLE_POINTS : 28) + 12;
+    const size = (entry.form === "badge" ? BADGE_POINTS : BUBBLE_POINTS) + 12;
     this.stroke(entry.x, entry.y, size, 20, this.look.brand, 4);
   }
 
@@ -456,51 +473,82 @@ export class HappeningsCanvas {
 
   /** From the viewer to everyone who is in a call or a room with them, with voices running along. */
   private lines(hosts: Map<string, PinHost>, now: number, motion: number): void {
-    const { context, look } = this;
+    const ropes = this.ropesBetween(hosts);
+    const drawnFor = ropes
+      .flat()
+      .flatMap(({ x, y, size }) => [Math.round(x * 2), Math.round(y * 2), size])
+      .join();
+    if (drawnFor !== this.ropesFor) {
+      this.ropesFor = drawnFor;
+      this.probe.ropes += 1;
+      this.drawRopes(ropes);
+    }
+    if (motion) for (const rope of ropes) this.voices(rope, now);
+  }
+
+  private ropesBetween(hosts: Map<string, PinHost>): [PinHost, PinHost][] {
     const { viewerId, shown, sosIds } = this.scene;
     const hostOf = (id: string) => [...hosts.values()].find((host) => host.memberIds.includes(id));
     const mine = hostOf(viewerId);
-    if (!mine) return;
-    for (const people of gatheredRooms(shown).values())
-      for (const id of people) {
-        const theirs = sosIds.has(id) ? undefined : hostOf(id);
-        if (!theirs || theirs === mine) continue;
-        const bend = Math.min(70, Math.hypot(theirs.x - mine.x, theirs.y - mine.y) * 0.22);
-        const middle = { x: (mine.x + theirs.x) / 2, y: (mine.y + theirs.y) / 2 - bend };
-        // From the edge of one face to the edge of the other, never across them.
-        context.save();
+    if (!mine) return [];
+    return [...gatheredRooms(shown).values()].flat().flatMap((id) => {
+      const theirs = sosIds.has(id) ? undefined : hostOf(id);
+      return theirs && theirs !== mine ? [[mine, theirs] as [PinHost, PinHost]] : [];
+    });
+  }
+
+  private drawRopes(ropes: readonly [PinHost, PinHost][]): void {
+    const { ropeContext: context, look, density } = this;
+    context.setTransform(density, 0, 0, density, 0, 0);
+    context.clearRect(0, 0, this.width, this.height);
+    for (const [mine, theirs] of ropes) {
+      const middle = bend(mine, theirs);
+      context.save();
+      this.clipFaces(context, mine, theirs);
+      context.lineCap = "round";
+      for (const [color, width] of [
+        [look.ink, 8],
+        [look.mint, 4],
+      ] as const) {
         context.beginPath();
-        context.rect(0, 0, this.width, this.height);
-        for (const { x, y, size } of [mine, theirs])
-          context.roundRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, 20);
-        context.clip("evenodd");
-        context.lineCap = "round";
-        for (const [color, width] of [
-          [look.ink, 8],
-          [look.mint, 4],
-        ] as const) {
-          context.beginPath();
-          context.moveTo(mine.x, mine.y);
-          context.quadraticCurveTo(middle.x, middle.y, theirs.x, theirs.y);
-          context.strokeStyle = color;
-          context.lineWidth = width;
-          context.stroke();
-        }
-        for (let index = 0; motion && index < 4; index++) {
-          const way = (now / 2200 + index / 4) % 1;
-          const t = index % 2 ? way : 1 - way;
-          const x = (1 - t) ** 2 * mine.x + 2 * (1 - t) * t * middle.x + t * t * theirs.x;
-          const y = (1 - t) ** 2 * mine.y + 2 * (1 - t) * t * middle.y + t * t * theirs.y;
-          context.beginPath();
-          context.arc(x, y, 5, 0, Math.PI * 2);
-          context.fillStyle = index % 2 ? look.sun : look.surface;
-          context.strokeStyle = look.ink;
-          context.lineWidth = 2;
-          context.fill();
-          context.stroke();
-        }
-        context.restore();
+        context.moveTo(mine.x, mine.y);
+        context.quadraticCurveTo(middle.x, middle.y, theirs.x, theirs.y);
+        context.strokeStyle = color;
+        context.lineWidth = width;
+        context.stroke();
       }
+      context.restore();
+    }
+  }
+
+  private voices([mine, theirs]: [PinHost, PinHost], now: number): void {
+    const { context, look } = this;
+    const middle = bend(mine, theirs);
+    context.save();
+    this.clipFaces(context, mine, theirs);
+    for (let index = 0; index < 4; index++) {
+      const way = (now / 2200 + index / 4) % 1;
+      const t = index % 2 ? way : 1 - way;
+      const x = (1 - t) ** 2 * mine.x + 2 * (1 - t) * t * middle.x + t * t * theirs.x;
+      const y = (1 - t) ** 2 * mine.y + 2 * (1 - t) * t * middle.y + t * t * theirs.y;
+      context.beginPath();
+      context.arc(x, y, 5, 0, Math.PI * 2);
+      context.fillStyle = index % 2 ? look.sun : look.surface;
+      context.strokeStyle = look.ink;
+      context.lineWidth = 2;
+      context.fill();
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  /** From the edge of one face to the edge of the other, never across them. */
+  private clipFaces(context: CanvasRenderingContext2D, ...faces: PinHost[]): void {
+    context.beginPath();
+    context.rect(0, 0, this.width, this.height);
+    for (const { x, y, size } of faces)
+      context.roundRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, 20);
+    context.clip("evenodd");
   }
 
   private reel(): void {
@@ -509,6 +557,12 @@ export class HappeningsCanvas {
     const { x, y } = this.map.project([playing.lng, playing.lat]);
     this.stamp(this.sprites.playing(playing.user, playing.label), x, y);
   }
+}
+
+/** What a line between two faces is bent towards: it hangs upwards, like a thrown rope. */
+function bend(one: PinHost, other: PinHost): { x: number; y: number } {
+  const up = Math.min(70, Math.hypot(other.x - one.x, other.y - one.y) * 0.22);
+  return { x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 - up };
 }
 
 function cover(one: Speech, other: Speech): boolean {

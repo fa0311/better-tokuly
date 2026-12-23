@@ -1,8 +1,18 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { geo } from "@tokuly/api";
+import { type Happening, mayTakeOff, takeOffMap } from "@tokuly/core/happenings";
+import { MapPinOff, MoreVertical } from "lucide-react";
 import { useEffect } from "react";
+import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Button } from "#/components/ui/button";
+import { Menu } from "#/components/ui/menu";
+import { api } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { useHappenings } from "../happenings-store";
 import { MapSheet } from "../sheet";
 import { useMapUi } from "../ui-store";
@@ -16,6 +26,7 @@ export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
   const shown = useHappenings((state) => state.layer.shown);
   const open = useOpenHappening();
   const until = useUntil();
+  const viewerId = useMe()?.user?.id ?? "";
   // What left the layer (a pin that is no longer seen, a story taken back) leaves the list too.
   const things = shown.filter((thing) => ids.includes(thing.id));
   const gone = things.length === 0;
@@ -26,11 +37,11 @@ export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
     <MapSheet title={t("happenings.title")} onClose={close} testId="happenings-panel">
       <ul className="flex flex-col gap-1">
         {things.map((thing) => (
-          <li key={thing.id}>
+          <li key={thing.id} className="flex items-center">
             <button
               type="button"
               onClick={() => open(thing)}
-              className="pressable flex min-h-14 w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-surface-2"
+              className="pressable flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-left hover:bg-surface-2"
             >
               <span className="relative shrink-0">
                 {thing.user ? (
@@ -67,9 +78,46 @@ export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
                 />
               )}
             </button>
+            {mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
           </li>
         ))}
       </ul>
     </MapSheet>
+  );
+}
+
+/** What the viewer may do with a thing of theirs, here: the thing itself is changed on its own page. */
+function OwnMenu({ thing }: { thing: Happening }) {
+  const { t } = useTranslation("map");
+  const queryClient = useQueryClient();
+  const what = thing.title || t(`happenings.kinds.${thing.kind}`);
+  const takeOff = useMutation({
+    mutationFn: () =>
+      takeOffMap(queryClient, () => api().service(geo.WhereService), thing.where?.id ?? ""),
+    onSuccess: () => toast.success(t("happenings.takenOff")),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
+  });
+  return (
+    <Menu
+      title={what}
+      actions={[
+        {
+          label: t("happenings.takeOff"),
+          icon: <MapPinOff />,
+          danger: true,
+          onSelect: () => takeOff.mutate(),
+        },
+      ]}
+      trigger={
+        <Button
+          variant="ghost"
+          size="icon"
+          loading={takeOff.isPending}
+          aria-label={t("happenings.menu", { what })}
+        >
+          <MoreVertical className="size-5" />
+        </Button>
+      }
+    />
   );
 }

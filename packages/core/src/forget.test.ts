@@ -43,7 +43,7 @@ const AREAS: [string, Forget, QueryKey[]][] = [
   [
     "map",
     forgetUserMap,
-    [mapKeys.bumps("ex"), mapKeys.gatherings, mapKeys.storyReels, mapKeys.friendsActivity],
+    [mapKeys.bumps("ex"), mapKeys.gatherings, mapKeys.happeningsIn("anywhere")],
   ],
   ["places", forgetUserPlaces, [placeKeys.place("cafe")]],
   ["plans", forgetUserPlans, [planKeys.freeStatus("ex"), planKeys.birthdays]],

@@ -158,6 +158,11 @@ export function samePlaced(one: Placed, other: Placed): boolean {
     a.top.startedAt === b.top.startedAt &&
     a.top.user?.avatar?.url === b.top.user?.avatar?.url &&
     nameOf(a.top) === nameOf(b.top) &&
+    a.faces.length === b.faces.length &&
+    a.faces.every(
+      ({ id, avatar }, index) =>
+        id === b.faces[index]?.id && avatar?.url === b.faces[index]?.avatar?.url,
+    ) &&
     a.things.length === b.things.length &&
     a.things.every(({ id }, index) => id === b.things[index]?.id) &&
     a.top.id === b.top.id &&
@@ -172,6 +177,15 @@ export function samePlaced(one: Placed, other: Placed): boolean {
 export interface Line {
   id: string;
   spots: Spot[];
+}
+
+/** Whether both ends are where they were: the way between them is worked out from these. */
+export function sameLine(one: Line, other: Line): boolean {
+  const same = (at: number) => {
+    const [a, b] = [one.spots.at(at), other.spots.at(at)];
+    return a?.lng === b?.lng && a?.lat === b?.lat;
+  };
+  return one.id === other.id && same(0) && same(-1);
 }
 
 /** One line between the viewer and somebody in a call or a room with them, bent like a thrown rope. */

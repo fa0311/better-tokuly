@@ -14,6 +14,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
@@ -52,6 +53,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
   // The picture already on the answer stays until it is taken out or replaced.
   const [keepImage, setKeepImage] = useState(Boolean(existing?.image));
   const image = useImageAttachment();
+  const map = useOnTheMap();
 
   const length = charCount(text.trim());
   const hasContent = length > 0 || Boolean(stamp) || keepImage || Boolean(image.assetId);
@@ -65,8 +67,13 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
         audience: ANSWER_AUDIENCES.find(({ key }) => key === audience)?.value,
       };
       if (!existing)
-        return (await boxClient().answerQuestion({ ...body, imageAssetId: image.assetId ?? "" }))
-          .question!;
+        return (
+          await boxClient().answerQuestion({
+            ...body,
+            imageAssetId: image.assetId ?? "",
+            onMap: map.onMap,
+          })
+        ).question!;
       // Unset keeps the picture that is there; empty takes it out.
       return (
         await boxClient().updateAnswer({
@@ -202,6 +209,8 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
             <p className="mt-1 px-2 text-xs text-ink-faint">{t("answer.audiences.limited")}</p>
           )}
         </div>
+        {/* Where it was given is where it is first given: an edit moves nothing. */}
+        {!existing && <OnTheMapSwitch place={map} />}
       </div>
     </Dialog>
   );

@@ -11,6 +11,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { UserFace } from "#/components/identity";
 import { useHaptics } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
@@ -72,6 +73,8 @@ export function Pop({
     return () => clearTimeout(settling);
   }, [scale, burst, lasts]);
   const card = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  // Where no pin below says whose it is.
+  const [author] = entry.faces;
   const picture = mediaUrl(top.picture);
   return (
     <Marker
@@ -122,6 +125,11 @@ export function Pop({
                 <Text allowFontScaling={false} className="text-2xl">
                   {top.emoji}
                 </Text>
+              </View>
+            )}
+            {author && (
+              <View className="absolute -bottom-2 -left-2">
+                <UserFace link={false} user={author} size="xs" outlined />
               </View>
             )}
             {top.title !== "" && (

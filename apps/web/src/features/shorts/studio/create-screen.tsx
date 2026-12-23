@@ -29,6 +29,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { EmojiText } from "#/features/emoji";
 import { type MediaRules, trimVideo, useAddMedia, videoLimitOf } from "#/features/media";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -85,6 +86,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const me = useMe();
+  const map = useOnTheMap();
   const { query: channelsQuery, channels, channel } = useStudioChannel();
 
   const input = useAddMedia({
@@ -268,6 +270,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
         allowRemix: settings.allowRemix,
         allowDuet: settings.allowDuet,
         notifySubscribers: notify,
+        onMap: map.onMap,
         cover: coverInput,
         sound: soundInput(sound),
         source:
@@ -543,6 +546,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
               </section>
             )}
 
+            <OnTheMapSwitch place={map} />
             <div className="flex justify-end gap-2">
               {busy && phase.step !== "creating" && (
                 <Button variant="ghost" onClick={cancel}>

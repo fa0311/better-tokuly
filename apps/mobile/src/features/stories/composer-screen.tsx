@@ -19,6 +19,7 @@ import { friendClient } from "#/features/friends/data";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useHanded } from "#/features/share/shared";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -70,6 +71,7 @@ export function StoryComposerScreen() {
   const [audience, setAudience] = useState(notes.StoryAudience.FRIENDS);
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const map = useOnTheMap();
   const friends = useQuery({
     ...friendQueries.list(friendClient, ""),
     enabled: audience === notes.StoryAudience.CLOSE_FRIENDS,
@@ -98,6 +100,7 @@ export function StoryComposerScreen() {
             captions: items.map((item) => item.caption.trim()),
             audience,
             audienceUserIds: picked,
+            onMap: map.onMap,
           },
         },
         items.map((item) => item.media),
@@ -272,6 +275,7 @@ export function StoryComposerScreen() {
             </View>
           )}
         </View>
+        <OnTheMapSwitch place={map} disabled={busy} />
         <Button
           testID="story-post"
           block
