@@ -7,6 +7,7 @@ import {
   ghostRuleFor,
   ghostSummary,
   isBlurred,
+  type MapSubject,
   openStack,
   pinStacks,
   pinState,
@@ -14,6 +15,7 @@ import {
   type StackPin,
   screenStacks,
   seeEachOther,
+  sosUserIds,
 } from "@tokuly/core/map";
 import type { MapPanelId } from "@tokuly/core/navigation";
 import { readStorage } from "@tokuly/core/stored";
@@ -84,6 +86,7 @@ import { SafetyPanel, SosBanners } from "./safety";
 import { SharesPanel } from "./shares";
 import { useCoveredInset, useIsWide } from "./sheet";
 import { StoryPanel, StoryTray } from "./stories";
+import { OpenSubject } from "./subject";
 import { TripChips, TripLayer, TripsPanel } from "./trips";
 import { useFocusedUserId, useMapUi } from "./ui-store";
 
@@ -151,11 +154,18 @@ const SavedViewSchema = v.object({
 
 /**
  * The home screen: the live friend map with its floating chrome.
- * `focusUserId` opens that friend's sheet (a link from a notification or a
- * profile: `/map?friend=<user id>`); `panel` opens a panel by its address
- * (`/map?panel=ghost`).
+ * `subject` is what the address is about (`mapSubject`): it is opened once, and
+ * `onSubjectTaken` says so. `panel` opens a panel by its address (`/map?panel=ghost`).
  */
-export function MapScreen({ focusUserId, panel }: { focusUserId?: string; panel?: MapPanelId }) {
+export function MapScreen({
+  subject,
+  onSubjectTaken,
+  panel,
+}: {
+  subject: MapSubject | null;
+  onSubjectTaken(): void;
+  panel?: MapPanelId;
+}) {
   useMapSync();
   useGhostExpiryRefetch();
   useShakeToBump();
@@ -179,7 +189,7 @@ export function MapScreen({ focusUserId, panel }: { focusUserId?: string; panel?
           <BottomChrome />
           <PanelHost />
           <EffectsLayer />
-          {focusUserId && <FocusFriend userId={focusUserId} />}
+          <OpenSubject subject={subject} onTaken={onSubjectTaken} />
           {panel && <OpenPanel panel={panel} />}
         </MapView>
       </MapFrame>
@@ -290,28 +300,6 @@ function RememberView() {
   return null;
 }
 
-/**
- * Opens a friend's sheet once, when the page was asked to (`?friend=`). Only when the friends have
- * been read: before that the sheet would say for a moment that they are gone, then grow.
- */
-function FocusFriend({ userId }: { userId: string }) {
-  const flyToUser = useFlyToUser();
-  const known = useLocations((state) => Boolean(state.friends[userId]?.position));
-  const friendsKnown = useFriendsKnown();
-  const done = useRef("");
-  useEffect(() => {
-    if (!friendsKnown) return;
-    if (done.current !== userId) useMapUi.getState().open({ kind: "friend", userId });
-    if (known && done.current !== `${userId}:flown`) {
-      flyToUser(userId);
-      done.current = `${userId}:flown`;
-    } else if (!known) {
-      done.current = userId;
-    }
-  }, [userId, known, friendsKnown]);
-  return null;
-}
-
 /** Every friend's pin: alone, stacked with others that overlap, or as part of a gathering. */
 function FriendLayer() {
   const map = useMap();
@@ -335,10 +323,12 @@ function FriendLayer() {
       gathering.members.map((member) => member.user?.id ?? ""),
     ),
   );
-  const inSos = new Set((sos?.friends ?? []).map((entry) => entry.user?.id ?? ""));
+  const inSos = sosUserIds(sos);
   const visible = Object.values(locations).filter(
     (location) =>
-      location.position && friends[location.userId]?.user && !gathered.has(location.userId),
+      location.position &&
+      friends[location.userId]?.user &&
+      (!gathered.has(location.userId) || inSos.has(location.userId)),
   );
   const signature = visible
     .map(
@@ -364,8 +354,9 @@ function FriendLayer() {
           point.y > -OFFSCREEN_MARGIN &&
           point.x < box.clientWidth + OFFSCREEN_MARGIN &&
           point.y < box.clientHeight + OFFSCREEN_MARGIN;
-        // The friend whose sheet is open always keeps a pin of their own.
-        if (location.userId === focusedId) onScreen.push(location.userId);
+        // The friend whose sheet is open always keeps a pin of their own, and so does an SOS.
+        if (location.userId === focusedId || inSos.has(location.userId))
+          onScreen.push(location.userId);
         else if (near) {
           onScreen.push(location.userId);
           pins.push({
@@ -391,7 +382,7 @@ function FriendLayer() {
       map.off("move", schedule);
       map.off("moveend", schedule);
     };
-  }, [map, signature, focusedId]);
+  }, [map, signature, focusedId, sos]);
   const { clusters } = layout;
   const onScreen = new Set(layout.onScreen);
 

@@ -15,12 +15,18 @@ export interface Crowd {
 /**
  * The pins that overlap at `zoom`, grouped (`pinStacks`, the web's stacks);
  * each stack sits in the middle of its members. `apart` (the friend whose
- * card is open) is never stacked.
+ * card is open, whoever has an SOS running) is never stacked.
  */
-export function crowdsAt(pins: geo.FriendLocation[], zoom: number, apart?: string | null): Crowd[] {
+export function crowdsAt(
+  pins: geo.FriendLocation[],
+  zoom: number,
+  apart: ReadonlySet<string> = new Set(),
+): Crowd[] {
   const byId = new Map(
     pins.flatMap((location) =>
-      location.position && location.userId !== apart ? [[location.userId, location] as const] : [],
+      location.position && !apart.has(location.userId)
+        ? [[location.userId, location] as const]
+        : [],
     ),
   );
   const stacks = pinStacks(

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { create, geo, toMillis } from "@tokuly/api";
-import { pinState } from "@tokuly/core/map";
+import { geo, toMillis } from "@tokuly/api";
+import { pinState, SOS_COUNTDOWN_SECONDS, SOS_HOLD_MS, sosEnded, sosTold } from "@tokuly/core/map";
 import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -34,11 +34,6 @@ import {
 } from "./data";
 import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
 import { useMapUi } from "./ui-store";
-
-/** How long the SOS button must be held before the countdown starts. */
-const HOLD_MS = 1200;
-/** Seconds to change one's mind before the SOS goes out. */
-const COUNTDOWN_SECONDS = 5;
 
 type Where = "home" | "work" | "school" | "theirSpot" | "mySpot" | `place:${string}`;
 
@@ -336,13 +331,7 @@ function SosTrigger() {
     mutationFn: () => safetyClient().triggerSos({ message: message.trim() }),
     onSuccess: (response) => {
       // The banner goes up from what the server answered, not from a second request that might fail.
-      queryClient.setQueryData<geo.GetActiveSosResponse>(mapKeys.sos, (current) =>
-        create(geo.GetActiveSosResponseSchema, {
-          friends: current?.friends ?? [],
-          mine: response.sos,
-        }),
-      );
-      void queryClient.invalidateQueries({ queryKey: mapKeys.sos });
+      if (response.sos) sosTold(queryClient, response.sos, response.sos.user?.id);
       setCounting(null);
       setMessage("");
     },
@@ -362,12 +351,12 @@ function SosTrigger() {
     if (hold.current) return;
     const startedAt = performance.now();
     const tick = (time: number) => {
-      const done = Math.min(1, (time - startedAt) / HOLD_MS);
+      const done = Math.min(1, (time - startedAt) / SOS_HOLD_MS);
       setProgress(done);
       if (done >= 1) {
         stopHold();
         vibrate(80);
-        setCounting(COUNTDOWN_SECONDS);
+        setCounting(SOS_COUNTDOWN_SECONDS);
         return;
       }
       if (hold.current) hold.current.frame = requestAnimationFrame(tick);
@@ -477,12 +466,9 @@ function useResolveSos() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (sosId: string) => safetyClient().resolveSos({ sosId }),
-    onSuccess: () => {
+    onSuccess: (_, sosId) => {
       // The server said it is over: the banner comes down now, not after a second request.
-      queryClient.setQueryData<geo.GetActiveSosResponse>(mapKeys.sos, (current) =>
-        create(geo.GetActiveSosResponseSchema, { friends: current?.friends ?? [] }),
-      );
-      void queryClient.invalidateQueries({ queryKey: mapKeys.sos });
+      sosEnded(queryClient, sosId);
       toast.success(t("sos.resolved"));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),

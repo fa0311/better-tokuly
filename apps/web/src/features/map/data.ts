@@ -1,6 +1,6 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, geo, social, toMillis } from "@tokuly/api";
-import { mapKeys } from "@tokuly/core/map";
+import { activeSosQuery, mapKeys, sosTold } from "@tokuly/core/map";
 import { journal, pushTo, reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -98,12 +98,7 @@ export const useActiveTrips = () =>
     persister: journal,
   });
 
-export const useActiveSos = () =>
-  useQuery({
-    queryKey: mapKeys.sos,
-    queryFn: () => safetyClient().getActiveSos({}),
-    staleTime: 60_000,
-  });
+export const useActiveSos = () => useQuery(activeSosQuery(safetyClient));
 
 export const usePlaceAlerts = () =>
   useQuery({
@@ -196,7 +191,7 @@ export function applyGeoEvent(
     }
     case "sosUpdated": {
       const sos = event.value;
-      void queryClient.invalidateQueries({ queryKey: mapKeys.sos });
+      sosTold(queryClient, sos, myId);
       if (sos.user?.id !== myId) {
         if (sos.resolvedAt)
           toast(t("sos.friendResolved", { name: nameOf({ user: sos.user }) }), { icon: "💚" });
