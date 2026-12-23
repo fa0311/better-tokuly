@@ -1,4 +1,10 @@
-import { errorReason, fromDate } from "@tokuly/api";
+import { errorReason } from "@tokuly/api";
+import {
+  askForBump,
+  type ClaimProblem,
+  claimProblem,
+  PRECISE_ENOUGH_METERS,
+} from "@tokuly/core/map";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
@@ -8,12 +14,7 @@ import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { interactionClient } from "./data";
 import { emitEffect } from "./effects";
-import {
-  type ClaimProblem,
-  claimProblem,
-  PRECISE_ENOUGH_METERS,
-  reportFreshFix,
-} from "./own-location";
+import { reportFreshFix } from "./own-location";
 
 let bumping = false;
 
@@ -49,30 +50,21 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
       showClaimProblem("LOCATION_TOO_COARSE", () => void tryBump(myId, intensity));
       return false;
     }
-    // The other person has a few seconds to shake too: ask again until the window closes.
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const response = await interactionClient().bump({
-        location: { lat: own.lat, lng: own.lng },
-        accuracyMeters: own.accuracyMeters,
-        shakenAt: fromDate(new Date()),
-        intensity,
-      });
-      const bump = response.bumps[0];
-      if (bump) {
-        const other = bump.participants.find((participant) => participant.id !== myId);
-        if (bump.friendRequestCreated)
-          toast.success(i18n.t("bump.requestSent", { ns: "map", name: nameOf({ user: other }) }));
-        else if (other)
-          emitEffect({
-            kind: "bump",
-            id: bump.id,
-            with: other,
-            pairCount: bump.pairCount,
-            placeName: bump.placeName,
-          });
-        return true;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 1100));
+    // The other person has a few seconds to shake too.
+    const bump = await askForBump(interactionClient(), own, intensity);
+    if (bump) {
+      const other = bump.participants.find((participant) => participant.id !== myId);
+      if (bump.friendRequestCreated)
+        toast.success(i18n.t("bump.requestSent", { ns: "map", name: nameOf({ user: other }) }));
+      else if (other)
+        emitEffect({
+          kind: "bump",
+          id: bump.id,
+          with: other,
+          pairCount: bump.pairCount,
+          placeName: bump.placeName,
+        });
+      return true;
     }
     toast(t("bump.nobody"), { icon: "🤷" });
     return false;

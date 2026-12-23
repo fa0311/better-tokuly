@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
 import { router, Stack } from "expo-router";
 import {
@@ -24,6 +25,7 @@ import { HeadsetButton } from "#/components/headset-button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
+import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -137,6 +139,8 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   const viewer = hangout.viewer;
   const owner = Boolean(viewer?.owner);
   const [sheet, setSheet] = useState<"menu" | "invite" | "edit" | null>(null);
+  const next = useNextStep(AFTER.hangoutMade, { invite: () => setSheet("invite") });
+  useJustMade(hangout.id, t("toast.hangoutCreated"), () => next({ hangout: { id: hangout.id } }));
   const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
   /** A change that answers with the hangout as it is afterwards. */
   const change = useMutation({

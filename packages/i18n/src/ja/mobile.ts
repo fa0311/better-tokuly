@@ -311,7 +311,6 @@ export default {
     itemMenu: "この項目でできること",
     openInMaps: "地図アプリでひらく",
     choose: "えらぶ",
-    inviteToPlan: "予定にさそう",
     noDeadline: "しめきりなし",
     clearDay: "日にちを消す",
     sharePoll: "リンクを送る",

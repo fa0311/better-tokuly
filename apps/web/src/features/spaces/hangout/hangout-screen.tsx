@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, spaces } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
 import {
   Bell,
@@ -32,6 +33,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { useSubjectMenu } from "#/features/engagement";
+import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -123,6 +125,9 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [entering, setEntering] = useState(false);
+
+  const next = useNextStep(AFTER.hangoutMade, { invite: () => setSheet("invite") });
+  useJustMade(hangoutId, t("toast.hangoutCreated"), () => next({ hangout: { id: hangoutId } }));
 
   const members = hangout.members.filter((member) => member.state === State.MEMBER);
   const pending = hangout.members.filter((member) => member.state === State.INVITED);

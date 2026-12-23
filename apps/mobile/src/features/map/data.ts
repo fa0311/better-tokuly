@@ -11,9 +11,8 @@ import { useLocations } from "./locations-store";
 export const locationClient = () => api().service(geo.LocationService);
 const friendClient = () => api().service(social.FriendService);
 
-/** The caller's friends by user ID (every page of them). */
-export function useFriendsById(): Record<string, social.Friend> {
-  const { data } = useQuery({
+const useAllFriends = () =>
+  useQuery({
     queryKey: mapKeys.friends,
     queryFn: async () => {
       const friends: social.Friend[] = [];
@@ -27,6 +26,13 @@ export function useFriendsById(): Record<string, social.Friend> {
     },
     staleTime: 60_000,
   });
+
+/** Whether the friends have been read: until then nobody is known not to be one. */
+export const useFriendsKnown = (): boolean => useAllFriends().data !== undefined;
+
+/** The caller's friends by user ID (every page of them). */
+export function useFriendsById(): Record<string, social.Friend> {
+  const { data } = useAllFriends();
   const byId: Record<string, social.Friend> = {};
   for (const friend of data ?? []) if (friend.user) byId[friend.user.id] = friend;
   return byId;
@@ -37,10 +43,11 @@ export function friendName(friend: social.Friend | undefined): string {
   return friend?.nickname || nameOf({ user: friend?.user }) || "";
 }
 
-export const useGhostSettings = () =>
+export const useGhostSettings = (enabled = true) =>
   useQuery({
     queryKey: mapKeys.ghost,
     queryFn: () => locationClient().getGhostSettings({}),
+    enabled,
     staleTime: 60_000,
   });
 

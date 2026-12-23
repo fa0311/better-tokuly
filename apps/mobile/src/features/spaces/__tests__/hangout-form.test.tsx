@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, spaces } from "@tokuly/api";
+import { common, create, spaces } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -12,7 +12,7 @@ jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isAc
 jest.mock("#/features/emoji/picker", () => ({ EmojiPicker: () => null }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
 
-it("makes a hangout with its name and who may invite, then opens it", async () => {
+it("makes a hangout with its name, who is invited and who may invite, then opens it", async () => {
   const sent: unknown[] = [];
   const made = create(spaces.HangoutSchema, { id: "h1", name: "いつメン", emoji: "🛋️" });
   const client = {
@@ -34,7 +34,11 @@ it("makes a hangout with its name and who may invite, then opens it", async () =
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <HangoutForm visible onClose={onClose} />
+        <HangoutForm
+          visible
+          onClose={onClose}
+          invited={[create(common.UserSummarySchema, { id: "u2", handle: "aoi" })]}
+        />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -46,7 +50,12 @@ it("makes a hangout with its name and who may invite, then opens it", async () =
 
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/spaces/hangouts/h1"));
   expect(sent).toEqual([
-    expect.objectContaining({ name: "いつメン", emoji: "🛋️", membersCanInvite: false }),
+    expect.objectContaining({
+      name: "いつメン",
+      emoji: "🛋️",
+      membersCanInvite: false,
+      inviteeIds: ["u2"],
+    }),
   ]);
   expect(onClose).toHaveBeenCalled();
 });

@@ -83,8 +83,7 @@ env:
     timeout: 10000
 
 # A voice call: it rings until the friend answers, and hanging up closes it.
-- tapOn: { id: "conversation-call" }
-- tapOn: { id: "sheet-call-voice" }
+- tapOn: { id: "action-call" }
 - extendedWaitUntil:
     visible: { id: "call-screen" }
     timeout: 15000
@@ -106,7 +105,7 @@ env:
 
 # A video call starts on the front camera (the emulator's back camera is the default device),
 # and the first flip goes to the back one.
-- tapOn: { id: "conversation-call" }
+- tapOn: { id: "conversation-menu" }
 - tapOn: { id: "sheet-call-video" }
 - extendedWaitUntil:
     visible: { id: "call-self-front" }

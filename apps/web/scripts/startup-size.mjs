@@ -79,6 +79,9 @@
  * map (`const { Relationship } = identity` at the top of a module keeps all of it), the hub's icons on
  * the map, and the code of a call, which loads when somebody calls. The root is at 265.9 kB, the map
  * at 1067.9 kB; their budgets are 269 and 1072 kB.
+ * A friend's actions are one hook for every surface (#2223), and its dialogs (the way there, an
+ * alert, a hangout) load with the first one opened anywhere: what the map shares with them is in
+ * files of its own now, which pack less well. The map is at 1072.5 kB, its budget at 1076 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

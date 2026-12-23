@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { type chat, toMillis } from "@tokuly/api";
+import { type chat, type common, identity, toMillis } from "@tokuly/api";
 import { isGroup, isSecret, joinedParticipants, peerOf } from "@tokuly/core/chat";
 import {
   Camera,
@@ -18,6 +18,10 @@ import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
+import { useSlotMenu } from "#/features/engagement";
+import { ActionButtons } from "#/features/engagement/action-buttons";
+import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
+import { useFriendsById, useFriendsKnown } from "#/features/map/data";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
@@ -67,6 +71,7 @@ export function ConversationHeader({
   const conversationMenu = useConversationMenu(conversation, onDialog);
   const title = titleOf(conversation, me.id);
   const secret = isSecret(conversation);
+  const person = !group && !secret && !conversation.readOnly && !peer?.deleted ? peer : undefined;
   // A conversation with calls keeps their room, also while one is running.
   const callsUnknown = useCallsUnknown();
   const hasCalls = (capabilities.callsEnabled || callsUnknown) && writable && accepted && !secret;
@@ -154,38 +159,117 @@ export function ConversationHeader({
       }
       actions={
         <HeaderActions>
-          {hasCalls && (
+          {person ? (
+            <PersonActions hasCalls={hasCalls} user={person} entries={menu} title={title} />
+          ) : (
             <>
-              <HeaderButton
-                label={t("call.startVoice")}
-                tone="soft"
-                className={canCall ? undefined : "invisible"}
-                onClick={() => void startCall(queryClient, conversation.id, false)}
-              >
-                <Phone className="size-5" />
-              </HeaderButton>
-              <HeaderButton
-                label={t("call.startVideo")}
-                tone="soft"
-                className={canCall ? undefined : "invisible"}
-                onClick={() => void startCall(queryClient, conversation.id, true)}
-              >
-                <Video className="size-5" />
-              </HeaderButton>
+              {hasCalls && (
+                <>
+                  <HeaderButton
+                    label={t("call.startVoice")}
+                    tone="soft"
+                    className={canCall ? undefined : "invisible"}
+                    onClick={() => void startCall(queryClient, conversation.id, false)}
+                  >
+                    <Phone className="size-5" />
+                  </HeaderButton>
+                  <HeaderButton
+                    label={t("call.startVideo")}
+                    tone="soft"
+                    className={canCall ? undefined : "invisible"}
+                    onClick={() => void startCall(queryClient, conversation.id, true)}
+                  >
+                    <Video className="size-5" />
+                  </HeaderButton>
+                </>
+              )}
+              <Menu
+                title={title}
+                actions={menu}
+                trigger={
+                  <HeaderButton label={t("menu.conversation")} tone="soft">
+                    <MoreVertical className="size-5" />
+                  </HeaderButton>
+                }
+              />
             </>
           )}
-          <Menu
-            title={title}
-            actions={menu}
-            trigger={
-              <HeaderButton label={t("menu.conversation")} tone="soft">
-                <MoreVertical className="size-5" />
-              </HeaderButton>
-            }
-          />
         </HeaderActions>
       }
     />
+  );
+}
+
+/**
+ * The other person of a direct conversation, as everywhere else they are met: what can be done with
+ * them in front, the rest in the menu before what is done with the conversation.
+ */
+function PersonActions({
+  hasCalls,
+  user,
+  entries,
+  title,
+}: {
+  /** Calls run on this server, and the conversation takes one from the viewer. */
+  hasCalls: boolean;
+  user: common.UserSummary;
+  entries: MenuAction[];
+  title: string;
+}) {
+  const { t } = useTranslation("chat");
+  const queryClient = useQueryClient();
+  const { conversation } = useConversationContext();
+  const call = useLiveCall(conversation.activeCallId);
+  const inCall = useCallSession((state) => Boolean(state.active));
+  const friend = useFriendsById()[user.id];
+  const known = useFriendsKnown();
+  const { offers, runs, dialogs } = useFriendActions(
+    {
+      user,
+      name: friend?.nickname || undefined,
+      // Until the friends are read the buttons of one keep their room, unseen.
+      relationship: friend || !known ? identity.Relationship.FRIENDS : identity.Relationship.NONE,
+      calls: hasCalls,
+    },
+    "chatHeader",
+    {
+      inCall,
+      runs: {
+        call: () =>
+          void (call
+            ? joinCall(queryClient, call)
+            : startCall(queryClient, conversation.id, false)),
+      },
+    },
+  );
+  const more = useSlotMenu(offers.more, runs);
+  const canCall = offers.front.some((slot) => slot.id === "call" && !slot.dimmed) && !call;
+  return (
+    <>
+      <ActionButtons slots={offers.front} runs={runs} hidden={!known} />
+      <Menu
+        title={title}
+        actions={[
+          ...(canCall
+            ? [
+                {
+                  label: t("call.startVideo"),
+                  icon: <Video />,
+                  onSelect: () => void startCall(queryClient, conversation.id, true),
+                },
+              ]
+            : []),
+          ...(known ? more : []),
+          ...entries,
+        ]}
+        trigger={
+          <HeaderButton label={t("menu.conversation")} tone="soft">
+            <MoreVertical className="size-5" />
+          </HeaderButton>
+        }
+      />
+      {dialogs}
+    </>
   );
 }
 

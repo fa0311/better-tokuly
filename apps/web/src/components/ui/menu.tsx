@@ -14,6 +14,8 @@ export interface MenuAction {
   /** Destructive actions are shown in the danger colour. */
   danger?: boolean;
   disabled?: boolean;
+  /** Why it is refused right now: it is dimmed and can still be pressed, to be told (`onSelect`). */
+  refused?: string;
   onSelect(): void;
 }
 
@@ -33,7 +35,7 @@ export function menuActionKeys(actions: readonly MenuAction[]): string[] {
 }
 
 const POPUP = cn(
-  "sticker min-w-44 origin-[var(--transform-origin)] rounded-2xl bg-surface p-1.5 outline-none",
+  "sticker max-h-[var(--available-height)] min-w-44 overflow-y-auto origin-[var(--transform-origin)] rounded-2xl bg-surface p-1.5 outline-none",
   "transition-[transform,opacity] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
 );
 
@@ -49,11 +51,13 @@ function MenuItems({ actions }: { actions: MenuAction[] }) {
     <BaseMenu.Item
       key={keys[index]}
       disabled={action.disabled}
+      aria-description={action.refused}
       onClick={action.onSelect}
       className={cn(
         "flex cursor-default select-none items-center gap-2.5 rounded-xl px-3 py-2.5 text-[15px] font-bold outline-none",
         "data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40",
         action.danger && "text-danger",
+        action.refused && "opacity-55",
       )}
     >
       {action.icon && (
@@ -115,8 +119,13 @@ function MenuSheet({
           type="button"
           role="menuitem"
           disabled={action.disabled}
+          aria-description={action.refused}
           onClick={choose(action.onSelect)}
-          className={cn(sheetChoiceClass, action.danger && "text-danger")}
+          className={cn(
+            sheetChoiceClass,
+            action.danger && "text-danger",
+            action.refused && "opacity-55",
+          )}
         >
           {action.icon && (
             <span className="grid size-5 shrink-0 place-items-center [&>svg]:size-5">

@@ -69,6 +69,8 @@ export interface Said {
      */
     messages: Told;
     calls: Told;
+    /** The viewer is in another call, on this device. */
+    inCall?: boolean;
     /** `LocationService/ListFriendLocations`, kept current by `geo` frames. */
     location: geo.FriendLocation | undefined;
     /** This device's position, which the server must know too. */
@@ -199,7 +201,13 @@ const FRIEND: readonly Action<"friend">[] = [
   // `ConversationService/OpenDirect`
   { id: "message", allowed: (said) => reachable(said, said.messages) },
   // `CallService/StartCall`; a call that already runs is joined.
-  { id: "call", allowed: (said) => reachable(said, said.calls) },
+  {
+    id: "call",
+    allowed: (said) => {
+      const answer = reachable(said, said.calls);
+      return answer === true && said.inCall ? { key: "chat:call.toast.busy" } : answer;
+    },
+  },
   {
     // `TripService/StartTrip`
     id: "wayThere",
@@ -208,13 +216,12 @@ const FRIEND: readonly Action<"friend">[] = [
         ? "never"
         : (unseen(said, id, hiding(said, id) ? "map:rules.hiddenFromThem" : "map:rules.trip") ??
           true),
-    waits: { app: 2141 },
   },
   // `social.InteractionService/SendMapReaction`, `Bump`, `Buzz`, `Knock`
-  { id: "react", allowed: friendsOnly, waits: { app: 2140 } },
-  { id: "bump", allowed: near(BUMP_RADIUS_M), waits: { app: 2140 } },
-  { id: "buzz", allowed: near(BUZZ_RADIUS_M), waits: { app: 2140 } },
-  { id: "knock", allowed: friendsOnly, waits: { app: 2140 } },
+  { id: "react", allowed: friendsOnly },
+  { id: "bump", allowed: near(BUMP_RADIUS_M) },
+  { id: "buzz", allowed: near(BUZZ_RADIUS_M) },
+  { id: "knock", allowed: friendsOnly },
   {
     // `PlanService/CreatePlan`. The handle finds them among more friends than one page holds.
     id: "plan",
@@ -222,7 +229,7 @@ const FRIEND: readonly Action<"friend">[] = [
     allowed: friendsOnly,
   },
   // `HangoutService/CreateHangout`
-  { id: "hangout", allowed: friendsOnly, waits: both(2223) },
+  { id: "hangout", allowed: friendsOnly },
   {
     // `MapStoryService/ListMapStories`
     id: "reel",

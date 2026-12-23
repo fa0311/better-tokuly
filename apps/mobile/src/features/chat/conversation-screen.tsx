@@ -1,6 +1,6 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, common, errorReason } from "@tokuly/api";
+import { chat, common, errorReason, identity } from "@tokuly/api";
 import {
   abilitiesOf,
   canWrite,
@@ -49,7 +49,10 @@ import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
+import { ActionButtons, useSlotActions } from "#/features/engagement/action-tiles";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useFriendActions } from "#/features/friends/actions";
+import { useFriendsById, useFriendsKnown } from "#/features/map/data";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppActive } from "#/lib/app-state";
@@ -159,23 +162,66 @@ function Header({
       .join(t("people.separator")) || t("people.someone");
   const peer = peerOf(conversation, myId);
   const peerOnline = usePersonOnline(peer?.id);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState<ConversationDialog>(null);
   const menu = useConversationMenu(conversation, setDialog);
+  const person =
+    !isGroup(conversation) && !conversation.readOnly && !peer?.deleted ? peer : undefined;
+  const entries: SheetAction[] = [
+    {
+      key: "info",
+      label: t("panel.info"),
+      icon: <Info size={20} color={colors.ink} />,
+      onPress: () => router.push({ pathname: "/chat/[id]/info", params: { id: conversation.id } }),
+    },
+    {
+      key: "search",
+      label: t("info.search"),
+      icon: <Search size={20} color={colors.ink} />,
+      onPress: () =>
+        router.push({ pathname: "/chat/[id]/search", params: { id: conversation.id } }),
+    },
+    {
+      key: "pins",
+      label: t("info.pins"),
+      icon: <Pin size={20} color={colors.ink} />,
+      onPress: () => router.push({ pathname: "/chat/[id]/pins", params: { id: conversation.id } }),
+    },
+    {
+      key: "media",
+      label: t("info.media"),
+      icon: <Images size={20} color={colors.ink} />,
+      onPress: () => router.push({ pathname: "/chat/[id]/media", params: { id: conversation.id } }),
+    },
+    ...(onRequestPov
+      ? [
+          {
+            key: "pov",
+            label: t("composer.pov"),
+            icon: <Camera size={20} color={colors.ink} />,
+            onPress: onRequestPov,
+          },
+        ]
+      : []),
+    ...menu,
+  ];
   return (
     <ScreenHeader
       fallback="/chats"
       actions={
-        <>
-          <CallButton conversation={conversation} />
-          <IconButton
-            look="bar"
-            testID="conversation-menu"
-            label={t("menu.conversation")}
-            onPress={() => setMenuOpen(true)}
-            icon={<MoreVertical size={22} color={colors.ink} />}
+        person ? (
+          <PersonActions
+            key={person.id}
+            user={person}
+            conversation={conversation}
+            title={titleOf(conversation, myId)}
+            entries={entries}
           />
-        </>
+        ) : (
+          <>
+            <CallButton conversation={conversation} />
+            <ConversationMenu title={titleOf(conversation, myId)} entries={entries} />
+          </>
+        )
       }
     >
       <Pressable
@@ -240,52 +286,6 @@ function Header({
           ) : null}
         </View>
       </Pressable>
-      <ActionSheet
-        visible={menuOpen}
-        title={titleOf(conversation, myId)}
-        actions={[
-          {
-            key: "info",
-            label: t("panel.info"),
-            icon: <Info size={20} color={colors.ink} />,
-            onPress: () =>
-              router.push({ pathname: "/chat/[id]/info", params: { id: conversation.id } }),
-          },
-          {
-            key: "search",
-            label: t("info.search"),
-            icon: <Search size={20} color={colors.ink} />,
-            onPress: () =>
-              router.push({ pathname: "/chat/[id]/search", params: { id: conversation.id } }),
-          },
-          {
-            key: "pins",
-            label: t("info.pins"),
-            icon: <Pin size={20} color={colors.ink} />,
-            onPress: () =>
-              router.push({ pathname: "/chat/[id]/pins", params: { id: conversation.id } }),
-          },
-          {
-            key: "media",
-            label: t("info.media"),
-            icon: <Images size={20} color={colors.ink} />,
-            onPress: () =>
-              router.push({ pathname: "/chat/[id]/media", params: { id: conversation.id } }),
-          },
-          ...(onRequestPov
-            ? [
-                {
-                  key: "pov",
-                  label: t("composer.pov"),
-                  icon: <Camera size={20} color={colors.ink} />,
-                  onPress: onRequestPov,
-                },
-              ]
-            : []),
-          ...menu,
-        ]}
-        onClose={() => setMenuOpen(false)}
-      />
       <ConversationDialogs
         dialog={dialog}
         myId={myId}
@@ -293,6 +293,99 @@ function Header({
         onGone={() => goBack("/chats")}
       />
     </ScreenHeader>
+  );
+}
+
+function ConversationMenu({ title, entries }: { title: string; entries: SheetAction[] }) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton
+        look="bar"
+        testID="conversation-menu"
+        label={t("menu.conversation")}
+        onPress={() => setOpen(true)}
+        icon={<MoreVertical size={22} color={colors.ink} />}
+      />
+      <ActionSheet visible={open} title={title} actions={entries} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/**
+ * The other person of a direct conversation, as everywhere else they are met: what can be done with
+ * them in front, the rest in the menu before what is done with the conversation.
+ */
+function PersonActions({
+  user,
+  conversation,
+  title,
+  entries,
+}: {
+  user: common.UserSummary;
+  conversation: chat.Conversation;
+  title: string;
+  entries: SheetAction[];
+}) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const running = useLive((state) =>
+    conversation.activeCallId ? state.calls[conversation.activeCallId] : undefined,
+  );
+  const friend = useFriendsById()[user.id];
+  const known = useFriendsKnown();
+  const { callsEnabled } = useCapabilities();
+  const { offers, runs, sheets } = useFriendActions(
+    {
+      user,
+      name: friend?.nickname || undefined,
+      // Until the friends are read the buttons of one keep their room, unseen.
+      relationship: friend || !known ? identity.Relationship.FRIENDS : identity.Relationship.NONE,
+      calls:
+        callsEnabled &&
+        canWrite(conversation) &&
+        conversation.viewer?.requestState === chat.RequestState.ACCEPTED,
+    },
+    "chatHeader",
+    {
+      call: () =>
+        void (running
+          ? joinCall(queryClient, running)
+          : startCall(queryClient, conversation.id, false)),
+    },
+  );
+  const more = useSlotActions(offers.more, runs);
+  const canCall = offers.front.some(({ id, dimmed }) => id === "call" && !dimmed) && !running;
+  return (
+    <>
+      <ActionButtons
+        slots={offers.front}
+        runs={runs}
+        hidden={!known}
+        joins={{ call: running && t("call.join") }}
+      />
+      <ConversationMenu
+        title={title}
+        entries={[
+          ...(canCall
+            ? [
+                {
+                  key: "call-video",
+                  label: t("call.startVideo"),
+                  icon: <Video size={20} color={colors.ink} />,
+                  onPress: () => void startCall(queryClient, conversation.id, true),
+                },
+              ]
+            : []),
+          ...(known ? more : []),
+          ...entries,
+        ]}
+      />
+      {sheets}
+    </>
   );
 }
 

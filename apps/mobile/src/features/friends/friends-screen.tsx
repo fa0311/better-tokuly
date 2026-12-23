@@ -9,6 +9,7 @@ import { UserRow } from "#/components/identity";
 import { EmptyState, LoadFailed, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
+import { FriendRowActions } from "./actions";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
 import { FollowRequests, useFollowRequestCount } from "./follow-requests";
 import { RequestActions } from "./requests";
@@ -98,7 +99,9 @@ function FriendList() {
           keyboardShouldPersistTaps="handled"
           keyExtractor={(friend) => friend.user?.id ?? ""}
           renderItem={({ item }) => (
-            <UserRow user={item.user} online={item.online} detail={item.nickname || undefined} />
+            <UserRow user={item.user} online={item.online} detail={item.nickname || undefined}>
+              {item.user && <FriendRowActions key={item.user.id} friend={item} user={item.user} />}
+            </UserRow>
           )}
           ListEmptyComponent={
             <EmptyState

@@ -151,7 +151,7 @@ describe("words", () => {
   it("name every action, and every reason, in every language", () => {
     const labels = Object.values(ACTIONS).map(({ label }) => label);
     const reasons = readFileSync(new URL("./subjects.ts", import.meta.url), "utf8").match(
-      /"(map|errors):[\w.]+"/g,
+      /"(map|errors|chat):[\w.]+"/g,
     );
     expect(reasons?.length).toBeGreaterThan(5);
     const keys = [...labels, ...(reasons ?? []).map((key) => key.slice(1, -1))];
@@ -208,8 +208,15 @@ describe("offers", () => {
     for (const kind of KINDS)
       for (const surface of ALL_SURFACES) {
         const { front, more } = all(kind, surface);
+        const { front: most, menu } = SURFACES[surface];
+        if (menu) {
+          // It has a menu anyway: some things are only ever in it.
+          expect(front.length, `${kind} ${surface}`).toBeLessThanOrEqual(most);
+          expect(front.map((slot) => slot.id).filter((id) => menu.includes(id))).toEqual([]);
+          continue;
+        }
         expect(more.length, `${kind} ${surface}`).not.toBe(1);
-        if (more.length > 0) expect(front.length).toBe(SURFACES[surface].front);
+        if (more.length > 0) expect(front.length).toBe(most);
       }
   });
 
@@ -228,10 +235,16 @@ describe("offers", () => {
     expect(all("friend", "mapCard", "app").slots.map((slot) => slot.id)).toEqual([
       "message",
       "call",
+      "wayThere",
       "plan",
+      "hangout",
       "profile",
       "share",
       "report",
+      "react",
+      "bump",
+      "buzz",
+      "knock",
       "ghost",
     ]);
   });
@@ -277,6 +290,19 @@ describe("offers", () => {
       expect(friendSlot("message", { messages: told })?.dimmed).toBeUndefined();
       expect(friendSlot("call", { calls: told })?.dimmed).toBeUndefined();
     }
+  });
+
+  it("dims a call while the viewer is in another, unless it is never theirs", () => {
+    expect(friendSlot("call", { inCall: true })?.dimmed).toEqual({ key: "chat:call.toast.busy" });
+    expect(friendSlot("call", { inCall: true, calls: false })).toBeUndefined();
+  });
+
+  it("puts the same first actions of a friend in front wherever they are met", () => {
+    const front = (surface: Surface) => all("friend", surface).front.map((slot) => slot.id);
+    expect(front("mapCard").slice(0, 3)).toEqual(["message", "call", "wayThere"]);
+    expect(front("profile")).toEqual(["message", "call", "wayThere"]);
+    expect(front("chatHeader")).toEqual(["call", "wayThere"]);
+    expect(front("row")).toEqual(["message"]);
   });
 
   it("gives a post the actions of its kind", () => {
