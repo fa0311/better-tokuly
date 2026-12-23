@@ -9,6 +9,7 @@ mod flags;
 mod moderation_actions;
 mod moderation_queue;
 mod reported_profile;
+mod screening;
 mod settings;
 mod system;
 mod users;

@@ -73,7 +73,7 @@ impl Moments {
         let moment_id =
             moment_id.ok_or_else(|| AppError::already_exists("ALREADY_POSTED", "you already posted today's moment"))?;
         for asset_id in [back_id, front_id] {
-            assets::attach(&mut *tx, asset_id, &moment_holder(moment_id)).await?;
+            assets::attach(&mut *tx, asset_id, &moment_holder(moment_id), assets::Shown::CHOSEN).await?;
         }
         let posted = MomentPosted {
             moment_id,

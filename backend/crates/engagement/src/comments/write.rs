@@ -305,7 +305,7 @@ impl Engagement {
         .await?;
         save_mentions(&mut tx, row.id, &draft.mentioned).await?;
         if let Some(asset_id) = draft.image_asset_id {
-            assets::attach(&mut *tx, asset_id, &image_holder(row.id)).await?;
+            assets::attach(&mut *tx, asset_id, &image_holder(row.id), assets::Shown::OPEN).await?;
         }
         lifecycle::inserted(&mut tx, &mut effects, &row, thread.as_mut()).await?;
         if row.in_public_view(thread.as_ref()) {

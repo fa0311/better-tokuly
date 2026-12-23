@@ -117,7 +117,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "No process does the job {{ $labels.tokuly_job }}"
-          description: "Its jobs wait on the queue and nobody takes them: a container of the backend (`worker`, `media`) is missing or does not start, or another version left them. `docker compose ps` shows which; the worker's log names the role."
+          description: "Its jobs wait on the queue and nobody takes them: a container of the backend (`worker`, `media`, `models`) is missing or does not start, or another version left them. `docker compose ps` shows which; the worker's log names the role."
       - alert: ModelsUnserved
         expr: max by (model) (tokuly_models_unserved) > 0
         for: 5m
@@ -125,6 +125,13 @@ groups:
         annotations:
           summary: "No process serves the model {{ $labels.model }}"
           description: "People get the plain way instead (background removal by colour, news without the trained ranking). The container `models` is missing, does not start or is not where TOKULY_MODELS_URL points: `docker compose ps` and the API's log say which."
+      - alert: ScreeningStalled
+        expr: max(tokuly_media_screening_waiting_age_seconds) > 600
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "An upload has waited {{ $value | humanizeDuration }} for its screening"
+          description: "Public pictures and videos are not shown until they are screened. The container `models` is missing, does not start or cannot load the screening model: its log says which."
       - alert: TranscodesFailing
         expr: |
           sum(increase(tokuly_jobs_runs_total{tokuly_job="media.transcode",outcome!="ok"}[30m])) >= 3

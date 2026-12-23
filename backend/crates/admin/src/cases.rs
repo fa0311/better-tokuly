@@ -29,7 +29,7 @@ macro_rules! case_columns {
     () => {
         "id, subject_type, subject_id, subject_owner_id, owner_hidden, subject_title, subject_path, reported_content, status, report_count, categories, \
          assignee_id, assigned_at, last_reported_at, resolution, content_removed, resolution_reason, resolved_by, \
-         resolved_at, created_at"
+         resolved_at, created_at, automatic, urgent, upload_held"
     };
 }
 pub(crate) use case_columns;
@@ -60,6 +60,10 @@ pub(crate) struct CaseRow {
     pub resolved_by: Option<Uuid>,
     pub resolved_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    /// Opened by screening (`screening.rs`).
+    pub automatic: bool,
+    pub urgent: bool,
+    pub upload_held: bool,
 }
 
 impl CaseRow {
@@ -112,6 +116,8 @@ impl CaseRow {
             resolution_reason: if opaque { String::new() } else { self.resolution_reason.clone() },
             resolved_by: person(self.resolved_by).into(),
             resolved_at: opt_ts(self.resolved_at.map(|at| if opaque { crate::day_of(at) } else { at })),
+            automatic: self.automatic,
+            urgent: self.urgent,
             ..Default::default()
         }
     }
@@ -199,7 +205,7 @@ impl Admin {
     }
 
     /// One page of the queue. Each sort order has its own keyset, so a cursor
-    /// from one order is rejected by another.
+    /// from one order is rejected by another. Urgent cases go first in all of them.
     pub(crate) async fn find_cases(
         &self,
         viewer: Uuid,
@@ -233,30 +239,34 @@ impl Admin {
         }
         match filter.sort {
             CaseSort::CASE_SORT_UNSPECIFIED => {
-                if let Some((at, id)) = page.decode::<(DateTime<Utc>, Uuid)>()? {
-                    query.push(" AND (last_reported_at, id) < (").push_bind(at).push(", ").push_bind(id).push(")");
+                if let Some((urgent, at, id)) = page.decode::<(bool, DateTime<Utc>, Uuid)>()? {
+                    query.push(" AND (urgent, last_reported_at, id) < (").push_bind(urgent);
+                    query.push(", ").push_bind(at).push(", ").push_bind(id).push(")");
                 }
-                query.push(" ORDER BY last_reported_at DESC, id DESC");
+                query.push(" ORDER BY urgent DESC, last_reported_at DESC, id DESC");
             }
             CaseSort::CASE_SORT_OLDEST => {
-                if let Some((at, id)) = page.decode::<(DateTime<Utc>, Uuid)>()? {
-                    query.push(" AND (created_at, id) > (").push_bind(at).push(", ").push_bind(id).push(")");
+                if let Some((urgent, at, id)) = page.decode::<(bool, DateTime<Utc>, Uuid)>()? {
+                    // Urgent first, then the oldest: two directions, so not one row comparison.
+                    query.push(" AND (urgent < ").push_bind(urgent).push(" OR (urgent = ").push_bind(urgent);
+                    query.push(" AND (created_at, id) > (").push_bind(at).push(", ").push_bind(id).push(")))");
                 }
-                query.push(" ORDER BY created_at, id");
+                query.push(" ORDER BY urgent DESC, created_at, id");
             }
             CaseSort::CASE_SORT_MOST_REPORTED => {
-                if let Some((count, id)) = page.decode::<(i32, Uuid)>()? {
-                    query.push(" AND (report_count, id) < (").push_bind(count).push(", ").push_bind(id).push(")");
+                if let Some((urgent, count, id)) = page.decode::<(bool, i32, Uuid)>()? {
+                    query.push(" AND (urgent, report_count, id) < (").push_bind(urgent);
+                    query.push(", ").push_bind(count).push(", ").push_bind(id).push(")");
                 }
-                query.push(" ORDER BY report_count DESC, id DESC");
+                query.push(" ORDER BY urgent DESC, report_count DESC, id DESC");
             }
         }
         query.push(" LIMIT ").push_bind(page.fetch());
         let mut rows: Vec<CaseRow> = query.build_query_as().fetch_all(&self.core.db).await?;
         let info = match filter.sort {
-            CaseSort::CASE_SORT_UNSPECIFIED => page.finish(&mut rows, |r| (r.last_reported_at, r.id)),
-            CaseSort::CASE_SORT_OLDEST => page.finish(&mut rows, |r| (r.created_at, r.id)),
-            CaseSort::CASE_SORT_MOST_REPORTED => page.finish(&mut rows, |r| (r.report_count, r.id)),
+            CaseSort::CASE_SORT_UNSPECIFIED => page.finish(&mut rows, |r| (r.urgent, r.last_reported_at, r.id)),
+            CaseSort::CASE_SORT_OLDEST => page.finish(&mut rows, |r| (r.urgent, r.created_at, r.id)),
+            CaseSort::CASE_SORT_MOST_REPORTED => page.finish(&mut rows, |r| (r.urgent, r.report_count, r.id)),
         };
         Ok((rows, info))
     }
@@ -469,6 +479,9 @@ mod tests {
             resolved_by: Some(moderator),
             resolved_at: Some(Utc::now()),
             created_at: Utc::now(),
+            automatic: false,
+            urgent: false,
+            upload_held: false,
         };
         let people = HashMap::from([(moderator, UserSummary { id: moderator.to_string(), ..Default::default() })]);
         let case = row.to_proto(&people, false);

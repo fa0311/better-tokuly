@@ -1,0 +1,127 @@
+import type { admin } from "@tokuly/api";
+import { ExternalLink, Eye } from "lucide-react";
+import { useState } from "react";
+import { Button } from "#/components/ui/button";
+import { useTranslation } from "#/lib/use-translation";
+import { formatDateTime } from "../format";
+import { Section } from "../ui/console-page";
+import { ToneChip } from "../ui/tone";
+
+/** What opened a case besides reports, and that it goes before the others. */
+export function ScreeningChips({ moderationCase }: { moderationCase: admin.ModerationCase }) {
+  const { t } = useTranslation("admin");
+  return (
+    <>
+      {moderationCase.urgent && <ToneChip tone="danger">{t("moderation.uploads.urgent")}</ToneChip>}
+      {moderationCase.automatic && (
+        <ToneChip tone="info">{t("moderation.uploads.automatic")}</ToneChip>
+      )}
+    </>
+  );
+}
+
+/** The pictures and videos of a case, with what screening found in them. */
+export function Uploads({ uploads, isOpen }: { uploads: admin.CaseUpload[]; isOpen: boolean }) {
+  const { t } = useTranslation("admin");
+  if (uploads.length === 0) return null;
+  return (
+    <Section title={t("moderation.uploads.title", { count: uploads.length })}>
+      <ul className="divide-y divide-line">
+        {uploads.map((upload) => (
+          <Upload key={upload.assetId} upload={upload} />
+        ))}
+      </ul>
+      {isOpen && uploads.some((upload) => upload.held) && (
+        <p className="border-t-2 border-line p-4 text-sm text-ink-soft">
+          {t("moderation.uploads.heldHint")}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+function Upload({ upload }: { upload: admin.CaseUpload }) {
+  const { t } = useTranslation("admin");
+  // Nobody is shown it by opening the case: what is held may be hard to look at.
+  const [shown, setShown] = useState(false);
+  const { image, videoUrl } = upload;
+  return (
+    <li className="flex flex-col gap-3 p-4" data-testid="case-upload">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {upload.held && <ToneChip tone="warn">{t("moderation.uploads.held")}</ToneChip>}
+        {upload.knownMatch && <ToneChip tone="danger">{t("moderation.uploads.known")}</ToneChip>}
+        {upload.model && (
+          <>
+            <Score name={t("moderation.uploads.sexual")} value={upload.sexualScore} />
+            <Score name={t("moderation.uploads.violence")} value={upload.violenceScore} />
+          </>
+        )}
+      </div>
+      {shown ? (
+        videoUrl ? (
+          <video
+            src={videoUrl}
+            poster={image?.url}
+            controls
+            className="max-h-96 self-start rounded-xl bg-surface-2"
+          />
+        ) : (
+          image && (
+            <img
+              src={image.url}
+              alt={t("moderation.uploads.pictureAlt")}
+              className="max-h-96 max-w-full self-start rounded-xl bg-surface-2 object-contain"
+            />
+          )
+        )
+      ) : image || videoUrl ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="self-start"
+          icon={<Eye className="size-4" />}
+          onClick={() => setShown(true)}
+        >
+          {t("moderation.uploads.show")}
+        </Button>
+      ) : (
+        <p className="text-sm text-ink-faint">{t("moderation.uploads.gone")}</p>
+      )}
+      {upload.shownIn.length > 0 && (
+        <div className="flex flex-col items-start gap-1 text-sm">
+          <p className="text-xs font-bold text-ink-soft">{t("moderation.uploads.shownIn")}</p>
+          {upload.shownIn.map((place) => (
+            <a
+              key={place.path}
+              href={place.path}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex max-w-full items-center gap-1.5 font-bold text-brand hover:underline"
+            >
+              <ExternalLink className="size-4 shrink-0" />
+              <span className="truncate">{place.title || t("moderation.untitled")}</span>
+            </a>
+          ))}
+        </div>
+      )}
+      {(upload.screenedAt || image || videoUrl) && (
+        <p className="text-xs text-ink-faint">
+          {upload.screenedAt
+            ? t("moderation.uploads.screened", {
+                time: formatDateTime(upload.screenedAt),
+                model: upload.model || t("moderation.uploads.list"),
+              })
+            : t("moderation.uploads.notScreened")}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function Score({ name, value }: { name: string; value: number }) {
+  return (
+    <ToneChip>
+      {name} <span className="font-black tabular-nums">{Math.round(value * 100)}%</span>
+    </ToneChip>
+  );
+}

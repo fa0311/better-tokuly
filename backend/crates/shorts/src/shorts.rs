@@ -601,9 +601,10 @@ impl Shorts {
             }
         })?;
         sounds::materialize_in(&mut tx, &sound, short_id).await?;
-        assets::attach(&mut *tx, media.asset.id, &holder(short_id)).await?;
+        let shown = assets::Shown::with_visibility(new.visibility);
+        assets::attach(&mut *tx, media.asset.id, &holder(short_id), shown).await?;
         if let Some(asset_id) = cover_asset_id {
-            assets::attach(&mut *tx, asset_id, &holder(short_id)).await?;
+            assets::attach(&mut *tx, asset_id, &holder(short_id), shown).await?;
         }
         let row = find_in(&mut tx, short_id).await?.ok_or_else(not_found)?;
         core_events::emit(&mut *tx, SHORT_CREATED, Key::of("short", row.id), Some(owner_id), &row.event(false, ""))
@@ -1061,6 +1062,9 @@ impl Shorts {
         .bind(circle_id)
         .execute(&mut *tx)
         .await?;
+        if let Some(visibility) = edit.visibility {
+            assets::set_shown(&mut tx, &holder(short.id), assets::Shown::with_visibility(visibility)).await?;
+        }
         if let Some(cover) = &cover {
             release_cover_in(&mut tx, &current, &mut aftermath).await?;
             let (kind, image, asset_id, offset_ms) = match cover {
@@ -1069,7 +1073,13 @@ impl Shorts {
                 CoverPlan::Image { asset_id, image } => (COVER_IMAGE, Some(image), Some(*asset_id), None),
             };
             if let Some(asset_id) = asset_id {
-                assets::attach(&mut *tx, asset_id, &holder(short.id)).await?;
+                assets::attach(
+                    &mut *tx,
+                    asset_id,
+                    &holder(short.id),
+                    assets::Shown::with_visibility(edit.visibility.unwrap_or(current.visibility)),
+                )
+                .await?;
             }
             // Without an image of its own the cover is the poster frame
             // (for a FRAME cover: until the frame has been cut).

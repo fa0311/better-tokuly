@@ -21,7 +21,7 @@
 //! pinned URL on first use, checked against its pinned SHA-256 and kept in
 //! `TOKULY_MEDIA_CUTOUT_MODELS`.
 use std::{
-    io::{Cursor, Write as _},
+    io::Cursor,
     path::{Path, PathBuf},
     sync::Mutex,
     time::Duration,
@@ -35,14 +35,16 @@ use ort::{
     session::{RunOptions, Session, builder::SessionBuilder},
     value::Tensor,
 };
-use sha2::{Digest as _, Sha256};
 use tokuly_core::{
     model_calls::ModelService,
     models::{Model, ModelPolicy, onnx},
     prelude::*,
 };
 
-use crate::config::{CutoutDevice, MediaConfig};
+use crate::{
+    config::{CutoutDevice, MediaConfig},
+    weights::Weights,
+};
 
 /// The side of the square the model sees.
 const SIDE: u32 = 1024;
@@ -52,13 +54,6 @@ pub const MAX_SIDE: u32 = 1024;
 /// ImageNet's mean and spread per channel, which the model was trained on.
 const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
 const STD: [f32; 3] = [0.229, 0.224, 0.225];
-
-/// A model's weights: where they come from and what they must hash to.
-struct Weights {
-    file: &'static str,
-    url: &'static str,
-    sha256: &'static str,
-}
 
 /// BiRefNet in half precision, for the GPU.
 const GPU_MODEL: Weights = Weights {
@@ -299,32 +294,13 @@ fn session_builder(environment: &Environment, target: Target) -> anyhow::Result<
 /// The weights on disk, fetched and checked the first time.
 async fn fetch(dir: &Path, weights: &Weights) -> anyhow::Result<PathBuf> {
     let path = dir.join(weights.file);
-    if tokio::fs::try_exists(&path).await? {
-        return Ok(path);
+    if !tokio::fs::try_exists(&path).await? {
+        tokio::fs::create_dir_all(dir).await?;
+        if let Some(kept) = adopt_former(dir, &path, weights.file).await {
+            return Ok(kept);
+        }
     }
-    tokio::fs::create_dir_all(dir).await?;
-    if let Some(kept) = adopt_former(dir, &path, weights.file).await {
-        return Ok(kept);
-    }
-    tracing::info!(url = weights.url, "fetching the cut-out model");
-    let partial = dir.join(format!("{}.part", weights.file));
-    let mut response = reqwest::get(weights.url).await?.error_for_status()?;
-    // A volume Docker created before the image had this directory is root's: chown it to our uid.
-    let mut file = std::fs::File::create(&partial)
-        .map_err(|e| anyhow::anyhow!("{} must be writable by this user: {e}", dir.display()))?;
-    let mut hash = Sha256::new();
-    while let Some(chunk) = response.chunk().await? {
-        hash.update(&chunk);
-        file.write_all(&chunk)?;
-    }
-    file.sync_all()?;
-    let digest = hex::encode(hash.finalize());
-    if digest != weights.sha256 {
-        let _ = tokio::fs::remove_file(&partial).await;
-        anyhow::bail!("{} hashed to {digest}, not the pinned {}", weights.url, weights.sha256);
-    }
-    tokio::fs::rename(&partial, &path).await?;
-    Ok(path)
+    weights.fetch(dir).await
 }
 
 /// Weights kept where the stamp cut-out kept them (`models/stamp`, beside `models/cutout` in the

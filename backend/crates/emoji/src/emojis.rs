@@ -509,7 +509,7 @@ pub async fn create(
     .fetch_optional(&mut **tx)
     .await?;
     let Some(emoji) = created else { return Ok(None) };
-    assets::attach(&mut **tx, emoji.asset_id, &holder(emoji.id)).await?;
+    assets::attach(&mut **tx, emoji.asset_id, &holder(emoji.id), assets::Shown::OPEN).await?;
 
     match admission {
         Admission::Review => {
@@ -775,7 +775,7 @@ pub async fn edit(
     if picture.is_some() {
         let holder = holder(emoji.id);
         assets::detach(&mut **tx, emoji.asset_id, &holder).await?;
-        assets::attach(&mut **tx, updated.asset_id, &holder).await?;
+        assets::attach(&mut **tx, updated.asset_id, &holder, assets::Shown::OPEN).await?;
     }
     let renamed = updated.name != emoji.name;
     if renamed && matches!(updated.state, state::APPROVED | state::DISABLED) {

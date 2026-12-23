@@ -329,7 +329,7 @@ async fn takedowns_remove_the_content_and_its_upload() {
     let keeper = ctx.public_video(&alice, &channel, "問題なし").await;
     let upload = id(&video.studio.as_option().unwrap().asset_id);
     // Something else uses the same upload (a clip, say): a takedown removes the file regardless.
-    assets::attach(&core.db, upload, "live:clip:test").await.unwrap();
+    assets::attach(&core.db, upload, "live:clip:test", assets::Shown::CHOSEN).await.unwrap();
     let removed = |subject_type: SubjectType, subject_id: &str| serde_json::json!({ "subject_type": subject_type as i32, "subject_id": subject_id, "reason": "spam", "moderator_id": moderator.id });
 
     ctx.deliver_event(

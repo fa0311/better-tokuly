@@ -474,7 +474,13 @@ impl Ask {
             Err(e) => return Err(e.into()),
         };
         if let Some((asset_id, _)) = &image {
-            assets::attach(&mut *tx, *asset_id, &response_holder(response.id)).await?;
+            assets::attach(
+                &mut *tx,
+                *asset_id,
+                &response_holder(response.id),
+                assets::Shown::CHOSEN.unnamed_if(!signed),
+            )
+            .await?;
         }
         events::emit(
             &mut *tx,

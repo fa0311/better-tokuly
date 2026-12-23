@@ -12,15 +12,17 @@
 //! case keeps them). This domain may not depend on media or on the content
 //! domains, so the server hands in the lookup ([`ReportEvidence`]); without
 //! one nothing is held. A takedown still deletes the uploads: media drops
-//! the holds of an upload it deletes on a domain's authority.
+//! the holds of an upload it deletes on a domain's authority, except of one
+//! that is on the list of known hashes, which stays withheld until the case
+//! lets go of it.
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
-use tokuly_proto::common::SubjectType;
+use tokuly_proto::{admin::CaseUpload, common::SubjectType};
 
-use crate::Admin;
+use crate::{Admin, cases::CaseRow};
 
 /// Cases whose evidence is let go per pass of the maintenance timer.
 const RELEASE_BATCH: i64 = 200;
@@ -42,6 +44,24 @@ pub trait ReportEvidence: Send + Sync + 'static {
 
     /// Lets go of everything `holder` holds.
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()>;
+
+    /// The uploads of the subject, and those `holder` holds, for `staff_id`
+    /// working the case: with URLs that work for them, also while an upload
+    /// is withheld, and what screening found.
+    async fn uploads(
+        &self,
+        _staff_id: Uuid,
+        _subject_type: SubjectType,
+        _subject_id: Uuid,
+        _holder: &str,
+    ) -> AppResult<Vec<CaseUpload>> {
+        Ok(Vec::new())
+    }
+
+    /// Whether the operator switched the screening of uploads off.
+    fn screening_off(&self) -> bool {
+        false
+    }
 }
 
 /// The holder string of a case's evidence.
@@ -76,6 +96,20 @@ impl Admin {
             .execute(&mut *conn)
             .await?;
         Ok(())
+    }
+
+    /// The uploads of a case, for a moderator who may look at it.
+    pub(crate) async fn case_uploads(&self, staff_id: Uuid, case: &CaseRow) -> AppResult<Vec<CaseUpload>> {
+        let (Some(evidence), Some(subject_type)) =
+            (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known())
+        else {
+            return Ok(Vec::new());
+        };
+        evidence.uploads(staff_id, subject_type, case.subject_id, &case_holder(case.id)).await
+    }
+
+    pub(crate) fn screening_off(&self) -> bool {
+        self.evidence.get().is_some_and(|evidence| evidence.screening_off())
     }
 
     /// Lets go of the evidence of cases resolved more than

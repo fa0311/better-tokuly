@@ -1,0 +1,447 @@
+//! Screening: every stored picture, and frames of every stored video, are
+//! looked at before a person has to report them (docs/domains/media.md,
+//! "Screening").
+//!
+//! ```text
+//! recipe done ──▶ waits for screening ──job (models role)──▶ record ──▶ settle
+//!                                                                        │
+//!               nothing ◀───────────────┬────────────────┬───────────────┤
+//!                                       ▼                ▼               │
+//!                              case, still shown   case and held  ◀── a new holder,
+//!                                       └──── a moderator ────┘       or a wider audience
+//! ```
+//!
+//! - [`job`] reads our own renditions, compares their perceptual hashes with
+//!   the operator's list ([`hashes`]) and, without a match, asks the
+//!   [`Classifier`].
+//! - [`settle`] is the only place that decides whether an asset is held and
+//!   whether it is a case. It runs when a screening is recorded and whenever
+//!   who sees the asset changes (`crate::holders`). Once there is a case,
+//!   only the case changes the hold ([`release`], or a takedown).
+//! - A held asset is withheld by moving its objects out of the public bucket
+//!   ([`placement`]), so that every URL any domain stored stops answering at
+//!   once and answers again after a release.
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use image::RgbImage;
+use sqlx::PgConnection;
+use tokuly_core::{events, prelude::*};
+use tokuly_proto::media::{AssetPurpose, AssetStatus};
+
+use crate::{
+    assets::{ASSET_COLUMNS, AssetRow, STORED_COLUMNS},
+    config::MediaConfig,
+    events::{ASSET_FLAGGED, ASSET_HOLD_CHANGED, ASSET_READY, AssetEvent, AssetFlagged, AssetRef, push_update},
+};
+
+pub mod hashes;
+pub(crate) mod job;
+pub(crate) mod model;
+pub(crate) mod placement;
+
+pub use job::{Backfill, JOB_BACKFILL, JOB_SCREEN, ScreenJob};
+
+/// The holder that keeps an asset with an open case from being collected or
+/// deleted by its owner until the case is decided.
+const REVIEW_HOLDER: &str = "media:review";
+
+/// What the holders of moderation cases start with (`tokuly_admin::evidence`).
+const CASE_HOLDERS: &str = "admin:case:%";
+
+/// How sure the classifier is of each category, 0 to 1.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Scores {
+    pub sexual: f32,
+    pub violence: f32,
+}
+
+/// Scores pictures. The server's own is an ONNX model; tests bring theirs
+/// ([`crate::Media::set_classifier`]).
+#[async_trait]
+pub trait Classifier: Send + Sync + 'static {
+    /// Name and version, stored with every score it gives.
+    fn version(&self) -> &str;
+
+    /// One score per picture, in order.
+    async fn classify(&self, pictures: Vec<RgbImage>) -> anyhow::Result<Vec<Scores>>;
+}
+
+/// What the scores of an asset ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Verdict {
+    Nothing = 0,
+    /// A moderator should look.
+    Review = 1,
+    /// A moderator should look before anyone else sees it.
+    Hold = 2,
+}
+
+impl Verdict {
+    pub fn of(scores: Scores, cfg: &MediaConfig) -> Self {
+        let of = |score: f32, review: f32, hold: f32| {
+            if score >= hold {
+                Self::Hold
+            } else if score >= review {
+                Self::Review
+            } else {
+                Self::Nothing
+            }
+        };
+        of(scores.sexual, cfg.screening_sexual_review, cfg.screening_sexual_hold).max(of(
+            scores.violence,
+            cfg.screening_violence_review,
+            cfg.screening_violence_hold,
+        ))
+    }
+}
+
+/// What one screening found.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Finding {
+    pub hashes: Vec<[u8; 32]>,
+    pub matched: bool,
+    /// Without a match: the classifier's version and scores.
+    pub classified: Option<(String, Scores)>,
+}
+
+/// Whether an asset of this purpose is shown only after it was screened. The
+/// others go to people the sender chose, are shown at once, and are withdrawn
+/// when they turn out to be held. A purpose whose audience is not known at
+/// upload (a note's picture may be public) waits.
+pub(crate) fn waits(purpose: AssetPurpose) -> bool {
+    use AssetPurpose::*;
+    match purpose {
+        ASSET_PURPOSE_CHAT_IMAGE
+        | ASSET_PURPOSE_CHAT_VIDEO
+        | ASSET_PURPOSE_CHAT_FILE
+        | ASSET_PURPOSE_STORY
+        | ASSET_PURPOSE_DAY_MEMO
+        | ASSET_PURPOSE_MOMENT
+        | ASSET_PURPOSE_REALMOJI
+        | ASSET_PURPOSE_VLOG => false,
+        ASSET_PURPOSE_AVATAR
+        | ASSET_PURPOSE_AVATAR_VIDEO
+        | ASSET_PURPOSE_BANNER
+        | ASSET_PURPOSE_NOTE_IMAGE
+        | ASSET_PURPOSE_NOTE_VIDEO
+        | ASSET_PURPOSE_VIDEO
+        | ASSET_PURPOSE_SHORT
+        | ASSET_PURPOSE_LIVE_ARCHIVE
+        | ASSET_PURPOSE_THUMBNAIL
+        | ASSET_PURPOSE_STAMP
+        | ASSET_PURPOSE_CUSTOM_EMOJI
+        | ASSET_PURPOSE_PLACE_PHOTO
+        | ASSET_PURPOSE_COMMENT_IMAGE
+        | ASSET_PURPOSE_CHANNEL_ICON
+        | ASSET_PURPOSE_CHANNEL_BANNER
+        | ASSET_PURPOSE_COMMUNITY_ICON
+        | ASSET_PURPOSE_COMMUNITY_BANNER
+        // Text and data: nothing in them is screened.
+        | ASSET_PURPOSE_CHAT_AUDIO
+        | ASSET_PURPOSE_SUBTITLE
+        | ASSET_PURPOSE_LOCATION_IMPORT
+        | ASSET_PURPOSE_UNSPECIFIED => true,
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct State {
+    held: bool,
+    matched: bool,
+    verdict: i16,
+    owner_id: Uuid,
+    kind: i32,
+    model: String,
+    sexual: Option<f32>,
+    violence: Option<f32>,
+}
+
+/// Decides, from what screening found and who sees the asset now, whether it
+/// is a case and whether it is held, and announces what changed. Does nothing
+/// for assets that were not screened, that nothing was found in, and whose
+/// case is open or decided.
+///
+/// | found | shown to | case | held |
+/// |---|---|---|---|
+/// | a known hash | anyone or no one | yes | yes |
+/// | hold | open | yes | yes |
+/// | hold | no one yet | no | yes |
+/// | review | open | yes | no |
+/// | review, hold | chosen people only | no | no |
+pub(crate) async fn settle(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
+    let state: Option<State> = sqlx::query_as(
+        "SELECT a.held_at IS NOT NULL AS held, s.matched, s.verdict, a.owner_id, a.kind, s.model, s.sexual, s.violence
+         FROM media_assets a JOIN media_screenings s ON s.asset_id = a.id
+         WHERE a.id = $1 AND a.deleted_at IS NULL AND s.case_opened_at IS NULL AND s.decided_at IS NULL
+           AND (s.matched OR s.verdict > 0 OR a.held_at IS NOT NULL)
+         FOR UPDATE OF a",
+    )
+    .bind(asset_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(state) = state else { return Ok(()) };
+    // Holds from before screening do not say who they show it to: not open.
+    let (used, open, unnamed): (bool, bool, bool) = sqlx::query_as(
+        "SELECT count(*) > 0, COALESCE(bool_or(open), false), COALESCE(bool_or(unnamed), false)
+         FROM media_asset_holders WHERE asset_id = $1 AND holder NOT LIKE $2",
+    )
+    .bind(asset_id)
+    .bind(CASE_HOLDERS)
+    .fetch_one(&mut *conn)
+    .await?;
+    let hold = state.matched || (state.verdict == Verdict::Hold as i16 && (open || !used));
+    let case = state.matched || (state.verdict > 0 && open);
+    if hold != state.held {
+        set_held(&mut *conn, asset_id, hold).await?;
+    }
+    if case {
+        sqlx::query("UPDATE media_screenings SET case_opened_at = now() WHERE asset_id = $1")
+            .bind(asset_id)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query(
+            "WITH kept AS (
+                 INSERT INTO media_asset_holders (asset_id, holder, open) VALUES ($1, $2, false)
+                 ON CONFLICT DO NOTHING RETURNING asset_id
+             )
+             UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL
+             WHERE id IN (SELECT asset_id FROM kept)",
+        )
+        .bind(asset_id)
+        .bind(REVIEW_HOLDER)
+        .execute(&mut *conn)
+        .await?;
+        let flagged = AssetFlagged {
+            asset_id,
+            owner_id: (!unnamed).then_some(state.owner_id),
+            kind: state.kind,
+            matched: state.matched,
+            held: hold,
+            model: state.model,
+            sexual: state.sexual,
+            violence: state.violence,
+        };
+        // Nobody did this: the server noticed.
+        events::emit(&mut *conn, ASSET_FLAGGED, None, &flagged).await?;
+    }
+    Ok(())
+}
+
+/// Withholds an asset or gives it back. The objects follow
+/// ([`placement::place`], through the event).
+async fn set_held(conn: &mut PgConnection, asset_id: Uuid, held: bool) -> AppResult<()> {
+    sqlx::query("UPDATE media_assets SET held_at = CASE WHEN $2 THEN COALESCE(held_at, now()) END WHERE id = $1")
+        .bind(asset_id)
+        .bind(held)
+        .execute(&mut *conn)
+        .await?;
+    events::emit(&mut *conn, ASSET_HOLD_CHANGED, None, &AssetRef { asset_id }).await
+}
+
+/// PROCESSING → READY for an asset whose results are stored, once nothing
+/// stands in its way: it was screened, and is not held where it is already
+/// used. (Held before anything uses it, it becomes READY so that its owner
+/// can go on and post it, which is when it becomes a case.)
+pub(crate) async fn publish(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Option<AssetRow>> {
+    let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "UPDATE media_assets SET status = $2, ready_at = now(), progress = 100
+         WHERE id = $1 AND status = $3 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
+           AND (held_at IS NULL OR NOT EXISTS (
+                   SELECT 1 FROM media_asset_holders WHERE asset_id = $1 AND holder <> $4 AND holder NOT LIKE $5))
+         RETURNING {ASSET_COLUMNS}"
+    )))
+    .bind(asset_id)
+    .bind(AssetStatus::ASSET_STATUS_READY as i32)
+    .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+    .bind(REVIEW_HOLDER)
+    .bind(CASE_HOLDERS)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(row) = &row {
+        events::emit(&mut *conn, ASSET_READY, Some(row.owner_id), &AssetEvent::of(row)).await?;
+    }
+    Ok(row)
+}
+
+/// [`publish`], and tells the clients.
+async fn publish_now(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    let mut tx = core.db.begin().await?;
+    let row = publish(&mut tx, asset_id).await?;
+    tx.commit().await?;
+    if let Some(mut row) = row {
+        row.sign_private_url(core).await?;
+        push_update(core, &row).await;
+    }
+    Ok(())
+}
+
+/// Stores what a screening found, settles the asset and lets it out if it
+/// was waiting.
+pub(crate) async fn record(core: &Core, cfg: &MediaConfig, asset_id: Uuid, finding: &Finding) -> AppResult<()> {
+    let verdict = match &finding.classified {
+        Some((_, scores)) => Verdict::of(*scores, cfg),
+        None => Verdict::Nothing,
+    };
+    let hashes: Vec<&[u8]> = finding.hashes.iter().map(<[u8; 32]>::as_slice).collect();
+    let mut tx = core.db.begin().await?;
+    // Locks the asset, so no holder comes in between the finding and its settling.
+    let alive: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE media_assets SET screening_since = NULL, screening_queued_at = NULL
+         WHERE id = $1 AND deleted_at IS NULL RETURNING id",
+    )
+    .bind(asset_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if alive.is_none() {
+        return Ok(());
+    }
+    // Screened again (a backfill): what a moderator decided stands, unless a
+    // hash is known now that was not known then.
+    sqlx::query(
+        "INSERT INTO media_screenings AS s (asset_id, model, sexual, violence, hashes, matched, verdict)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (asset_id) DO UPDATE SET
+             screened_at = now(), model = EXCLUDED.model, sexual = EXCLUDED.sexual, violence = EXCLUDED.violence,
+             hashes = EXCLUDED.hashes, matched = EXCLUDED.matched, verdict = EXCLUDED.verdict,
+             case_opened_at = CASE WHEN EXCLUDED.matched AND NOT s.matched THEN NULL ELSE s.case_opened_at END,
+             decided_at = CASE WHEN EXCLUDED.matched AND NOT s.matched THEN NULL ELSE s.decided_at END",
+    )
+    .bind(asset_id)
+    .bind(finding.classified.as_ref().map(|(model, _)| model.as_str()).unwrap_or_default())
+    .bind(finding.classified.as_ref().map(|(_, scores)| scores.sexual))
+    .bind(finding.classified.as_ref().map(|(_, scores)| scores.violence))
+    .bind(&hashes)
+    .bind(finding.matched)
+    .bind(verdict as i16)
+    .execute(&mut *tx)
+    .await?;
+    settle(&mut tx, asset_id).await?;
+    tx.commit().await?;
+    // Withheld before it is announced, not some time after.
+    placement::place(core, asset_id).await?;
+    publish_now(core, asset_id).await
+}
+
+/// The case was decided without removing the upload: it is shown again
+/// everywhere, and screening does not bring it up a second time.
+pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    let mut tx = core.db.begin().await?;
+    let held: Option<bool> = sqlx::query_scalar(
+        "SELECT held_at IS NOT NULL FROM media_assets WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+    )
+    .bind(asset_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(held) = held else { return Ok(()) };
+    sqlx::query("UPDATE media_screenings SET decided_at = COALESCE(decided_at, now()) WHERE asset_id = $1")
+        .bind(asset_id)
+        .execute(&mut *tx)
+        .await?;
+    if held {
+        set_held(&mut tx, asset_id, false).await?;
+    }
+    crate::holders::detach(&mut *tx, asset_id, REVIEW_HOLDER).await?;
+    tx.commit().await?;
+    // Back where its URLs point before anybody is told that it is ready.
+    placement::place(core, asset_id).await?;
+    publish_now(core, asset_id).await
+}
+
+/// Drops the hold that waits for the decision about each upload of a deleted
+/// account: nobody decides any more. The upload stays withheld until it goes.
+pub(crate) async fn let_go_of(core: &Core, owner_id: Uuid) -> AppResult<()> {
+    let waiting: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT a.id FROM media_assets a JOIN media_asset_holders h ON h.asset_id = a.id
+         WHERE a.owner_id = $1 AND h.holder = $2",
+    )
+    .bind(owner_id)
+    .bind(REVIEW_HOLDER)
+    .fetch_all(&core.db)
+    .await?;
+    for asset_id in waiting {
+        crate::holders::detach(&core.db, asset_id, REVIEW_HOLDER).await?;
+    }
+    Ok(())
+}
+
+/// What moderators see of an upload in a case.
+#[derive(Debug, Clone)]
+pub struct Evidence {
+    /// With URLs that work for the moderator, also while it is held.
+    pub asset: AssetRow,
+    pub held: bool,
+    /// The holders that show it, e.g. `notes:note:<id>`.
+    pub used_by: Vec<String>,
+    /// `None` when it was never screened.
+    pub screening: Option<Screening>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct Screening {
+    pub screened_at: DateTime<Utc>,
+    pub model: String,
+    pub sexual: Option<f32>,
+    pub violence: Option<f32>,
+    pub matched: bool,
+}
+
+/// The uploads any of `holders` use or keep, for the moderators of a case.
+pub async fn evidence(core: &Core, holders: &[String]) -> AppResult<Vec<Evidence>> {
+    // Also what was deleted: an upload that matched a known hash outlives its takedown.
+    let rows: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {STORED_COLUMNS} FROM media_assets
+         WHERE id IN (SELECT asset_id FROM media_asset_holders WHERE holder = ANY($1)) AND purged_at IS NULL
+         ORDER BY id LIMIT 20"
+    )))
+    .bind(holders)
+    .fetch_all(&core.db)
+    .await?;
+    let mut evidence = Vec::with_capacity(rows.len());
+    for row in rows {
+        let screening = sqlx::query_as(
+            "SELECT screened_at, model, sexual, violence, matched FROM media_screenings WHERE asset_id = $1",
+        )
+        .bind(row.id)
+        .fetch_optional(&core.db)
+        .await?;
+        let used_by = holders_of(core, row.id).await?;
+        let held = row.held;
+        evidence.push(Evidence { asset: placement::viewable(core, row).await?, held, used_by, screening });
+    }
+    Ok(evidence)
+}
+
+/// The holders that show an asset (not those that only keep it for a case).
+pub async fn holders_of(core: &Core, asset_id: Uuid) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT holder FROM media_asset_holders
+         WHERE asset_id = $1 AND holder <> $2 AND holder NOT LIKE $3 ORDER BY holder LIMIT 50",
+    )
+    .bind(asset_id)
+    .bind(REVIEW_HOLDER)
+    .bind(CASE_HOLDERS)
+    .fetch_all(&core.db)
+    .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_category_has_its_own_two_thresholds() {
+        let cfg = MediaConfig {
+            screening_sexual_review: 0.5,
+            screening_sexual_hold: 0.9,
+            screening_violence_review: 0.6,
+            screening_violence_hold: 0.8,
+            ..MediaConfig::default()
+        };
+        let verdict = |sexual, violence| Verdict::of(Scores { sexual, violence }, &cfg);
+        assert_eq!(verdict(0.49, 0.59), Verdict::Nothing);
+        assert_eq!(verdict(0.5, 0.0), Verdict::Review);
+        assert_eq!(verdict(0.0, 0.6), Verdict::Review);
+        assert_eq!(verdict(0.55, 0.85), Verdict::Hold, "the stricter of the two");
+        assert_eq!(verdict(0.9, 0.0), Verdict::Hold);
+    }
+}

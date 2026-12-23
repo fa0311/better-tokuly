@@ -5,8 +5,10 @@
 //! | `media.asset.ready` | processing finished; the asset can be attached |
 //! | `media.asset.failed` | the upload was rejected or could not be processed |
 //! | `media.asset.deleted` | the owner (or account deletion) removed the asset |
+//! | `media.asset.flagged` | screening asks for a moderation case ([`AssetFlagged`]) |
+//! | `media.asset.hold_changed` | an asset was held or given back ([`AssetRef`]); consumed here |
 //!
-//! All three carry an [`AssetEvent`]. Realtime: every state or progress change
+//! The first three carry an [`AssetEvent`]. Realtime: every state or progress change
 //! is pushed as `MediaEvent.asset_updated` to the owner and to the topic
 //! [`asset_topic`].
 use serde::{Deserialize, Serialize};
@@ -18,6 +20,44 @@ use crate::assets::AssetRow;
 pub const ASSET_READY: &str = "media.asset.ready";
 pub const ASSET_FAILED: &str = "media.asset.failed";
 pub const ASSET_DELETED: &str = "media.asset.deleted";
+pub const ASSET_FLAGGED: &str = "media.asset.flagged";
+pub const ASSET_HOLD_CHANGED: &str = "media.asset.hold_changed";
+
+/// Consumed, from admin: a takedown, and a case decided without one
+/// ([`Decided`]). Only those about an upload (`SUBJECT_TYPE_UPLOAD`) are ours.
+pub const CONTENT_REMOVED: &str = "admin.content.removed";
+pub const CONTENT_RELEASED: &str = "admin.content.released";
+
+/// Screening found something a moderator has to decide.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetFlagged {
+    pub asset_id: Uuid,
+    /// Missing when the upload is shown without its uploader's name.
+    pub owner_id: Option<Uuid>,
+    /// `tokuly.media.v1.AssetKind` as its number.
+    pub kind: i32,
+    /// It is on the operator's list of known hashes.
+    pub matched: bool,
+    /// It is withheld until the case is decided.
+    pub held: bool,
+    /// The classifier and its scores, when it was asked.
+    pub model: String,
+    pub sexual: Option<f32>,
+    pub violence: Option<f32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetRef {
+    pub asset_id: Uuid,
+}
+
+/// Our view of [`CONTENT_REMOVED`] and [`CONTENT_RELEASED`].
+#[derive(Debug, Clone, Deserialize)]
+pub struct Decided {
+    /// `tokuly.common.v1.SubjectType`.
+    pub subject_type: i32,
+    pub subject_id: Uuid,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AssetEvent {

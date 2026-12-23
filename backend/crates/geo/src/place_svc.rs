@@ -309,7 +309,7 @@ impl PlaceService for Geo {
                 Err(e) => return Err(e.into()),
             };
             if let Some((asset_id, _)) = &photo {
-                assets::attach(&mut *tx, *asset_id, &photo_holder(place.id)).await?;
+                assets::attach(&mut *tx, *asset_id, &photo_holder(place.id), assets::Shown::with_visibility(place.visibility.into())).await?;
             }
             // The import suggestion this place confirms goes with it, or the place is not made.
             if let Some(suggestion_id) = parse_opt_id(&req.suggestion_id)? {
@@ -396,12 +396,14 @@ impl PlaceService for Geo {
                 Err(sqlx::Error::Database(e)) if e.is_unique_violation() => bail!(already_exists, "LABEL_TAKEN", "you already have a place with this label"),
                 Err(e) => return Err(e.into()),
             }
+            let shown = assets::Shown::with_visibility(place.visibility.into());
+            assets::set_shown(&mut tx, &photo_holder(place.id), shown).await?;
             if req.photo_asset_id.is_some() && place.photo_asset_id != before.photo_asset_id {
                 if let Some(old) = before.photo_asset_id {
                     assets::detach(&mut *tx, old, &photo_holder(place.id)).await?;
                 }
                 if let Some((asset_id, _)) = &new_photo {
-                    assets::attach(&mut *tx, *asset_id, &photo_holder(place.id)).await?;
+                    assets::attach(&mut *tx, *asset_id, &photo_holder(place.id), assets::Shown::with_visibility(place.visibility.into())).await?;
                 }
             }
             if place.name != before.name {

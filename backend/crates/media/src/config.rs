@@ -145,6 +145,32 @@ pub struct MediaConfig {
     #[arg(long, env = "TOKULY_MEDIA_CUTOUT_GPU_MEMORY_MIB", default_value_t = 3584)]
     pub cutout_gpu_memory_mib: u32,
 
+    // ── screening of uploads ──
+    /// Where the model that screens pictures and video frames runs: `auto`
+    /// (the GPU through CUDA where it can, the CPU otherwise), `gpu`, `cpu`,
+    /// or `off`. `off` switches screening off as a whole: uploads are neither
+    /// compared with the list of known hashes nor scored.
+    #[arg(long, env = "TOKULY_MEDIA_SCREENING_DEVICE", value_enum, default_value_t = ScreeningDevice::Auto)]
+    pub screening_device: ScreeningDevice,
+    /// The ONNX Runtime library screening loads (its GPU build has the CUDA provider).
+    #[arg(long, env = "TOKULY_MEDIA_SCREENING_ONNXRUNTIME", default_value = "libonnxruntime.so")]
+    pub screening_onnxruntime: PathBuf,
+    /// Where the screening model's weights are kept once fetched.
+    #[arg(long, env = "TOKULY_MEDIA_SCREENING_MODELS", default_value = "models/screening")]
+    pub screening_models: PathBuf,
+    /// From this score on (0 to 1), a sexual picture others may come across opens a moderation case.
+    #[arg(long, env = "TOKULY_MEDIA_SCREENING_SEXUAL_REVIEW", default_value_t = 0.8)]
+    pub screening_sexual_review: f32,
+    /// From this score on, it is also withheld until a moderator decides. Above 1 withholds nothing.
+    #[arg(long, env = "TOKULY_MEDIA_SCREENING_SEXUAL_HOLD", default_value_t = 0.9)]
+    pub screening_sexual_hold: f32,
+    /// From this score on (0 to 1), a violent picture others may come across opens a moderation case.
+    #[arg(long, env = "TOKULY_MEDIA_SCREENING_VIOLENCE_REVIEW", default_value_t = 0.6)]
+    pub screening_violence_review: f32,
+    /// From this score on, it is also withheld until a moderator decides. Above 1 withholds nothing.
+    #[arg(long, env = "TOKULY_MEDIA_SCREENING_VIOLENCE_HOLD", default_value_t = 0.9)]
+    pub screening_violence_hold: f32,
+
     /// Lets the link preview fetcher reach loopback addresses on any port.
     /// Exists for integration tests only, so it is not a flag or variable.
     #[arg(skip)]
@@ -169,6 +195,17 @@ pub enum CutoutDevice {
     /// The CPU, for a server without a GPU that can spare it: the lighter
     /// model, still tens of seconds a photo and 12.5 GB of memory.
     Cpu,
+    Off,
+}
+
+/// Where the screening model runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ScreeningDevice {
+    /// The GPU where CUDA runs, the CPU otherwise.
+    Auto,
+    Gpu,
+    Cpu,
+    /// Uploads are not screened.
     Off,
 }
 
@@ -211,6 +248,14 @@ impl Default for MediaConfig {
             cutout_onnxruntime: PathBuf::from("libonnxruntime.so"),
             cutout_models: PathBuf::from("models/cutout"),
             cutout_gpu_memory_mib: 3584,
+            // Not the command line's `auto`: tests that screen say so and bring their classifier.
+            screening_device: ScreeningDevice::Off,
+            screening_onnxruntime: PathBuf::from("libonnxruntime.so"),
+            screening_models: PathBuf::from("models/screening"),
+            screening_sexual_review: 0.8,
+            screening_sexual_hold: 0.9,
+            screening_violence_review: 0.6,
+            screening_violence_hold: 0.9,
             link_preview_allow_loopback: false,
         }
     }
@@ -235,7 +280,22 @@ impl MediaConfig {
             self.unattached_ttl_hours >= 0,
             "TOKULY_MEDIA_UNATTACHED_TTL_HOURS cannot be negative (0 disables collection)"
         );
+        for (review, hold, category) in [
+            (self.screening_sexual_review, self.screening_sexual_hold, "SEXUAL"),
+            (self.screening_violence_review, self.screening_violence_hold, "VIOLENCE"),
+        ] {
+            // Nothing found scores near 0: a threshold of 0 would make every upload a case.
+            anyhow::ensure!(
+                review > 0.0 && review <= hold,
+                "TOKULY_MEDIA_SCREENING_{category}_REVIEW must be above 0 and not above TOKULY_MEDIA_SCREENING_{category}_HOLD"
+            );
+        }
         Ok(())
+    }
+
+    /// Whether uploads are screened.
+    pub fn screening_on(&self) -> bool {
+        self.screening_device != ScreeningDevice::Off
     }
 
     /// What the encoding module needs of these settings.
@@ -328,6 +388,10 @@ impl MediaConfig {
         "max_video_hours",
         "transcodes_per_account",
         "daily_transcode_minutes",
+        "screening_sexual_review",
+        "screening_sexual_hold",
+        "screening_violence_review",
+        "screening_violence_hold",
     ];
 }
 
@@ -354,10 +418,11 @@ mod tests {
             media: MediaConfig,
         }
         let parsed = <Cli as clap::Parser>::parse_from(["test"]).media;
-        // The two differences: a server cuts out and encodes on the GPU unless told otherwise;
-        // tests never load the model and encode the same on every machine.
+        // The differences: a server cuts out, screens and encodes with what the machine has unless
+        // told otherwise; tests never load a model and encode the same on every machine.
         let expected = MediaConfig {
             cutout_device: CutoutDevice::Gpu,
+            screening_device: ScreeningDevice::Auto,
             video_encoder: VideoEncoder::Auto,
             ..MediaConfig::default()
         };

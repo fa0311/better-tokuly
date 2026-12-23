@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migration `0400_media.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` and `0401_media_screening.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -69,7 +69,8 @@ to an asset records a holder in the same transaction and releases it when the
 reference goes away:
 
 ```rust
-tokuly_media::assets::attach(&mut *tx, asset_id, "chat:message:<id>")      // idempotent
+tokuly_media::assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN) // idempotent
+tokuly_media::assets::set_shown(&mut tx, "notes:note:<id>", Shown::with_visibility(v)) // its audience changed
 tokuly_media::assets::detach(&mut *tx, asset_id, "identity:avatar:<user_id>")
 tokuly_media::assets::detach_holder(&mut *tx, "notes:note:<id>")           // everything that holder held
 tokuly_media::assets::is_attached(core, asset_id)
@@ -87,6 +88,64 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   detached. Account deletion removes only the account's unheld assets.
 - **Every domain that keeps an asset's URLs must attach it**, or those URLs
   die when the janitor collects the asset.
+
+- `Shown` says who sees the asset through this holder: `OPEN` for people who did not choose to see this person's
+  content (anyone may find, follow or join: public and unlisted posts, followers' posts, profile pictures,
+  communities, comments), `CHOSEN` for people the uploader picked (chats, friends, circles) or nobody (drafts,
+  evidence). `unnamed_if(true)` where the uploader's name is not shown. [Screening](#screening) goes by it, so a
+  domain whose content changes its visibility calls `set_shown` in the same transaction.
+
+### Screening
+
+Every stored picture, and frames of every stored video, are looked at before a person has to report them
+(`crates/media/src/screening`; for the operator: [moderation](../operate/moderation.md)). It runs as the job
+`media.screen` of the [models role](../develop/backend/cross-domain.md#models), on our own renditions; nothing is
+sent anywhere.
+
+1. **Known hashes.** The [PDQ](https://github.com/facebook/ThreatExchange/tree/main/pdq) hash of each picture is
+   compared with the operator's list (at most 31 of 256 bits apart, the distance PDQ's authors recommend; pictures
+   too plain to hash are left out). A match is held at once, whoever it is shown to, and is an urgent case. The
+   classifier is not asked.
+2. **The classifier** gives each picture a score from 0 to 1 for *sexual* and for *violence*; an asset has the
+   highest of its pictures (a video's or animation's score is the second highest where it has ten frames or more, so
+   one odd frame decides nothing). Two thresholds per category (`TOKULY_MEDIA_SCREENING_*`): from the first on it is a
+   case, from the second on it is also held. **It does not estimate anyone's age**: a picture of a minor is found by
+   the hash list or by a report, never by this score.
+
+| What is uploaded for | Before it is screened | Classifier hit |
+|---|---|---|
+| Profile, channel and community pictures, custom emoji, stamps, note pictures and videos, shorts, videos, thumbnails, comments, places' photos and everything else others may come across | waits like processing (`PROCESSING`) | case; above the second threshold held |
+| Chat, stories, moments, vlogs and what else only goes to chosen people | shown at once | nothing by itself |
+
+- **What waits is decided by the purpose of the upload; what a hit means, by who is shown it** (`Shown` of its
+  holders). A note's picture waits even when the note then goes to friends, since the upload does not know yet; an
+  upload that was shown at once cannot be attached to something open before it was screened (`ASSET_NOT_READY`).
+- **Private content.** Compared with the hash list like everything else. It is scored too, but a score opens no case
+  and holds nothing: nobody reads a private conversation because a model was unsure. The score is kept with the
+  asset and shown to the moderators if someone who received the picture reports it. When the same upload is later
+  shown openly, the score counts from then on.
+- **Not screened in time** (the `models` container is missing, the model does not load): what waits keeps waiting,
+  is queued again every five minutes and never published unscreened; `ScreeningStalled` tells the operator. What was
+  shown at once stays shown. The owner sees it as still processing.
+- **Held** (`Asset.held`). The one mechanism: the objects move from the public bucket to `held/` in the private one,
+  so every URL any domain stored stops answering at once, for everybody. Domains do nothing for it and have no flag
+  of their own. The owner and moderators get presigned URLs. A decision that does not remove the upload moves the
+  objects back, and everything shows it again; removing it is `assets::delete`, the ordinary takedown. Until then a
+  held picture appears as one that does not load.
+- **What the owner is told**: that it is being checked, then that it is shown again or was removed
+  ([admin](admin.md#notifications)); never a score, a category or that a hash matched. A minor reads the same.
+- **Once decided**, screening does not bring the same upload up again, unless a hash is known later that was not
+  known then.
+- **Existing uploads** are not looked at by themselves: `tokuly screening backfill` does, in batches behind new
+  uploads.
+- **Kept per asset** (`media_screenings`): when, the model's name and version, the scores, the PDQ hashes, whether
+  one matched. It is deleted with the files. An upload that matched a known hash keeps its files, withheld, for as
+  long as its case keeps its evidence, even after it was removed.
+- **Not covered**: files sent as files other than pictures (videos, archives, dotLottie stamps), live streams while
+  they are live (their archive is), link previews and media of other servers, sound and text. A video is looked at
+  through its poster and storyboard (at most 120 frames of 160 pixels), so something small or shorter than the
+  distance between two frames is missed. A mirrored or rotated copy has another hash. While a waiting upload is not
+  shown anywhere, its files are already in the public bucket under names nobody was told.
 
 ### Link previews
 
@@ -168,6 +227,8 @@ Emitted:
   `NOT_A_VIDEO`, `NO_AUDIO`, `IMAGE_TOO_LARGE`, `ANIMATION_TOO_LARGE`,
   `VIDEO_TOO_LARGE`, `MEDIA_TOO_LONG`, `DAILY_TRANSCODE_LIMIT_EXCEEDED`,
   `SIZE_MISMATCH`, `CHECKSUM_MISMATCH` or `PROCESSING_FAILED`.
+- `media.asset.flagged` — screening asks for a case; payload `AssetFlagged` (the scores or the match, whether it is
+  held). For admin only: it says what the owner is never told.
 - `media.asset.deleted` — the owner, another domain or the janitor removed a
   completed asset. Not for uploads aborted before completion (unless something
   held them) nor for the bulk removal of a deleted account's unheld assets.
@@ -177,6 +238,8 @@ Consumed:
 - `identity.user.deleted` (durable `media-user-deleted`) — the user's unheld
   assets are deleted at once; held ones stay until their holders detach and
   the janitor collects them.
+- `admin.content.released`, `admin.content.removed` for `SUBJECT_TYPE_UPLOAD` (durable `media-holds`) — the
+  decision about a flagged upload: shown again, or deleted.
 
 ## Realtime
 
@@ -193,13 +256,17 @@ None. The domains that own the content notify about it.
 
 ## Background work
 
-- Both jobs are done by the media role (`tokuly media`); the worker does the rest.
+- `media.process` and `media.transcode` are done by the media role (`tokuly media`), `media.screen` and
+  `media.screen_backfill` by the models role (`tokuly models`); the worker does the rest.
 - `media.process` — images, animations, voice messages and deferred file
   checks, with a concurrency setting.
 - `media.transcode` — video, on the fair queue above.
-- Both claim the asset (`media_assets.heartbeat_at`), so duplicates are no-ops.
+- These two claim the asset (`media_assets.heartbeat_at`), so duplicates are no-ops.
 - Scratch sweep (every few minutes, media role) — removes the working files in `TOKULY_MEDIA_WORK_DIR` that a killed
   process left: those of assets without a heartbeat for ten minutes.
+- `media.screen` — one asset's [screening](#screening); `media.screen_backfill` — a batch of older ones, then the next.
+- Screening sweep (every minute, worker) — queues again what waited too long, moves objects a stopped process left in
+  the wrong bucket, and exports the age of the oldest waiting upload (`tokuly.media.screening.waiting_age`).
 - Janitor (every few minutes, worker processes) — aborts stale uploads, removes
   unheld failed assets, deletes unheld ready assets, purges objects of deleted
   assets, re-queues assets whose process died and drops expired budget rows,
@@ -208,7 +275,7 @@ None. The domains that own the content notify about it.
 ## Registrations
 
 - Object layout. Private bucket (presigned access only):
-  `originals/{asset_id}/…`. Public media bucket: `img/`, `anim/`, `video/`
+  `originals/{asset_id}/…`, and `held/` with the renditions of held assets. Public media bucket: `img/`, `anim/`, `video/`
   (HLS ladder, storyboard, preview, clip), `audio/`, `file/` under
   `{asset_id}/`; other domains write a few objects of their own (subtitles
   under `subtitles/<video_id>/`, official stamp art under `stamps/official/`)
@@ -251,4 +318,5 @@ concurrency and daily minutes, the video encoder (`TOKULY_MEDIA_VIDEO_ENCODER`: 
 encode sessions and the VAAPI device, the x264 preset, AV1, the longest long-form
 video, ffmpeg paths and scratch space, and where the cut-out runs
 (`TOKULY_MEDIA_CUTOUT_DEVICE`: `gpu`, `cpu` or `off`), its ONNX Runtime library
-and the directory of its weights. Defaults are in `tokuly.example.toml`.
+and the directory of its weights. Screening has the same three (`TOKULY_MEDIA_SCREENING_DEVICE`: `auto`, `gpu`, `cpu` or
+`off`, which switches all of it off) and its four thresholds, which the console can change. Defaults are in `tokuly.example.toml`.

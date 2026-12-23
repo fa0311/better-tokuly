@@ -483,10 +483,10 @@ pub async fn create(core: &Core, owner_id: Uuid, max_channels: i64, edit: Channe
     .await
     .map_err(|e| handle_taken(e.into()))?;
     if let Some(art) = &icon {
-        assets::attach(&mut *tx, art.asset_id, &art_holder("icon", channel_id)).await?;
+        assets::attach(&mut *tx, art.asset_id, &art_holder("icon", channel_id), assets::Shown::OPEN).await?;
     }
     if let Some(art) = &banner {
-        assets::attach(&mut *tx, art.asset_id, &art_holder("banner", channel_id)).await?;
+        assets::attach(&mut *tx, art.asset_id, &art_holder("banner", channel_id), assets::Shown::OPEN).await?;
     }
     let channel = find_in(&mut tx, channel_id).await?.ok_or_else(not_found)?;
     core_events::emit(&mut *tx, CHANNEL_CREATED, Key::of("channel", channel.id), Some(owner_id), &channel.event())
@@ -553,7 +553,7 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
             assets::detach(&mut *tx, previous, &holder).await?;
         }
         if let Some(art) = &art {
-            assets::attach(&mut *tx, art.asset_id, &holder).await?;
+            assets::attach(&mut *tx, art.asset_id, &holder, assets::Shown::OPEN).await?;
         }
         let sql = match slot {
             "icon" => "UPDATE channels SET icon = $2, icon_asset_id = $3 WHERE id = $1",

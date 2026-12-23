@@ -55,6 +55,13 @@ const ON_PAGE_FOR_ANYONE: &[i16] = &[PUBLIC];
 pub(crate) const MAX_PAGE: i64 = 50;
 
 /// Path of a question's page in the web app.
+/// Whether `user_id` asked the question or was asked it: neither may learn
+/// from the moderation queue who the other is.
+pub async fn is_party(core: &Core, question_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    let party = "SELECT EXISTS(SELECT 1 FROM ask_questions WHERE id = $1 AND (owner_id = $2 OR sender_id = $2))";
+    Ok(sqlx::query_scalar(party).bind(question_id).bind(user_id).fetch_one(&core.db).await?)
+}
+
 pub(crate) fn question_path(id: Uuid) -> String {
     format!("/ask/q/{id}")
 }

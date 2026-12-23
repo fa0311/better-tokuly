@@ -314,7 +314,13 @@ impl Community {
             .fetch_one(&mut *tx)
             .await?;
             for asset_id in &images.asset_ids {
-                assets::attach(&mut *tx, *asset_id, &thread_holder(thread.id)).await?;
+                assets::attach(
+                    &mut *tx,
+                    *asset_id,
+                    &thread_holder(thread.id),
+                    assets::Shown::OPEN.unnamed_if(channel.anonymous),
+                )
+                .await?;
             }
             if let Some(poll) = &poll {
                 self.insert_poll(&mut tx, thread.id, poll).await?;

@@ -137,7 +137,8 @@ impl Identity {
     /// Starts the identity workers: the data-export job, the consumer that
     /// signs banned accounts out and removes erased accounts' dead letters
     /// ([`Identity::on_account_event`]), the one that mails people
-    /// ([`MAIL_TOPICS`]), the profile link check (job and
+    /// ([`MAIL_TOPICS`]), the one that takes removed uploads off profiles
+    /// ([`Identity::on_asset_deleted`]), the profile link check (job and
     /// six-hourly sweep) and the hourly purge of accounts whose deletion
     /// grace period ran out ([`Identity::erase_late_dead_letters`] with it).
     pub fn spawn_workers(&self) {
@@ -169,6 +170,17 @@ impl Identity {
                         _ => Ok(()),
                     }
                 }
+            })
+            .await;
+        });
+
+        let identity = self.clone();
+        let (bus, cancel) = (self.core.bus.clone(), self.core.shutdown.clone());
+        tokio::spawn(async move {
+            let topics = &[tokuly_media::events::ASSET_DELETED];
+            events::consume(bus, "identity-uploads", topics, ConsumeOptions::default(), cancel, move |event| {
+                let identity = identity.clone();
+                async move { identity.on_asset_deleted(&event).await }
             })
             .await;
         });

@@ -234,6 +234,8 @@ jobs:
           sed -i 's/^TOKULY_MAP_WORLD_MAXZOOM=.*/TOKULY_MAP_WORLD_MAXZOOM=6/; s/^TOKULY_MAP_REGIONS=.*/TOKULY_MAP_REGIONS=139.695,35.655,139.705,35.665/' .env
           echo 'TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test' >> .env
           echo 'TOKULY_RATE_LIMITS=false' >> .env
+          # Uploads are not screened here: no download of a model stands between a test and its picture.
+          echo 'TOKULY_MEDIA_SCREENING_DEVICE=off' >> .env
       - name: Start the stack
         run: tools/ci/stack-up.sh
       # The API runs in a container: a stand-in server a test starts on this machine (the
@@ -402,6 +404,8 @@ jobs:
           # their accounts from one address). The edge on the port the emulator is given.
           sed -i 's/^TOKULY_MAP_WORLD_MAXZOOM=.*/TOKULY_MAP_WORLD_MAXZOOM=6/; s/^TOKULY_MAP_REGIONS=.*/TOKULY_MAP_REGIONS=139.695,35.655,139.705,35.665/; s|^TOKULY_PUBLIC_URL=.*|TOKULY_PUBLIC_URL='"$SERVER"'|; s/^TOKULY_HTTP_PORT=.*/TOKULY_HTTP_PORT=8080/' .env
           echo 'TOKULY_RATE_LIMITS=false' >> .env
+          # Uploads are not screened here: no download of a model stands between a test and its picture.
+          echo 'TOKULY_MEDIA_SCREENING_DEVICE=off' >> .env
       - name: Start the stack
         run: tools/ci/stack-up.sh
 

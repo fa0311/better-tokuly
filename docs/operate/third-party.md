@@ -38,6 +38,13 @@ CUDA and cuDNN runtime libraries (redistributable under NVIDIA's
 [cuDNN SLA](https://docs.nvidia.com/deeplearning/cudnn/latest/reference/eula.html)); the model weights are not in the
 image and download on first use ([`hardware.md`](hardware.md#gpu)).
 
+## Screening of uploads
+
+Uploads are scored by `image-safety-classifier-s` (MIT; its base, SwiftFormer, is Apache-2.0), run by the same ONNX
+Runtime. The weights are not in the image: they download on first use, checked against a pinned SHA-256. Hashes are
+PDQ, by the crate `pdqhash` (Apache-2.0). No list of hashes comes with Tokuly
+([`moderation.md`](moderation.md#a-list-of-known-pictures)).
+
 ## Data
 
 Time-zone boundaries come from [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder)

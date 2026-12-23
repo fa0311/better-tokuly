@@ -249,7 +249,7 @@ impl Chat {
         .fetch_one(&mut *tx)
         .await?;
         if let Some((_, asset_id)) = &icon {
-            assets::attach(&mut *tx, *asset_id, &icon_holder(conversation_id)).await?;
+            assets::attach(&mut *tx, *asset_id, &icon_holder(conversation_id), assets::Shown::CHOSEN).await?;
         }
         sqlx::query("INSERT INTO chat_members (conversation_id, user_id, role) VALUES ($1, $2, $3)")
             .bind(conversation_id)
@@ -352,7 +352,7 @@ impl Chat {
                     assets::detach(&mut *tx, old, &holder).await?;
                 }
                 if let Some(new) = new_asset {
-                    assets::attach(&mut *tx, new, &holder).await?;
+                    assets::attach(&mut *tx, new, &holder, assets::Shown::CHOSEN).await?;
                 }
                 let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_ICON_CHANGED, Some(user_id));
                 announcements.push(self.post(&mut tx, &mut current, Draft::system(payload)).await?);

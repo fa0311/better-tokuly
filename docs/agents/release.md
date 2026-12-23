@@ -39,8 +39,10 @@ what counts.
   clips and archives stay in processing until `media` runs (the worker's log and the alert `JobsUnserved` say so),
   and are then worked off; a live clip that waited half an hour has failed and is cut again by hand.
 - `models` starts before the API or together with it, never after: the API loads no model itself. With a
-  `compose.yaml` that has no `models` service everything else works, but 「背景を消す」 cuts by colour and news is ranked
-  by its plain rules until `models` runs (the API's log and the alert `ModelsUnserved` say so); nothing is lost.
+  `compose.yaml` that has no `models` service 「背景を消す」 cuts by colour, news is ranked by its plain rules (the API's
+  log and the alert `ModelsUnserved` say so), and new public pictures and videos stay in processing, since nothing
+  screens them (`JobsUnserved`, `ScreeningStalled`), until `models` runs; nothing is lost. A server that shall not
+  screen sets `TOKULY_MEDIA_SCREENING_DEVICE=off` before the deploy.
 - Tell the owner the deploy step by step: [`backup.md`](../operate/backup.md#update), with every variable of `.env`
   that changed its meaning. For a server from before `media`: `WORKER_MEM_LIMIT` was the transcodes' limit and is now
   the limit of events and light jobs, so a value set for transcodes moves to `MEDIA_MEM_LIMIT`.

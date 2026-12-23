@@ -500,7 +500,7 @@ impl Notes {
             .fetch_one(&mut *tx)
             .await?;
         if let Some(asset_id) = row.banner_asset_id {
-            assets::attach(&mut *tx, asset_id, &channel_holder(row.id)).await?;
+            assets::attach(&mut *tx, asset_id, &channel_holder(row.id), assets::Shown::OPEN).await?;
         }
         outbound::index(&mut *tx, row.search_doc()).await?;
         tx.commit().await?;
@@ -552,7 +552,7 @@ impl Notes {
                 assets::detach(&mut *tx, old, &holder).await?;
             }
             if let Some(new) = banner_asset_id {
-                assets::attach(&mut *tx, new, &holder).await?;
+                assets::attach(&mut *tx, new, &holder, assets::Shown::OPEN).await?;
             }
         }
         let sql = format!(

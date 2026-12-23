@@ -1,0 +1,429 @@
+//! The screening job, done by `tokuly models`: it reads what the recipe made
+//! of an upload (never the upload itself, except a picture sent as a file),
+//! takes the pictures in it, and has them compared and scored.
+//!
+//! An asset that cannot be screened stays waiting: a public one is not shown
+//! unscreened. The janitor queues it again every few minutes, and the age of
+//! the oldest waiting one is exported (`tokuly.media.screening.waiting_age`),
+//! which the `ScreeningStalled` alert watches.
+use std::{io::Cursor, sync::LazyLock, time::Duration};
+
+use bytes::Bytes;
+use image::{AnimationDecoder as _, DynamicImage, ImageReader, Limits, RgbImage, codecs::webp::WebPDecoder};
+use opentelemetry::metrics::Gauge;
+use serde::{Deserialize, Serialize};
+use tokuly_core::{
+    jobs::{JobKind, JobOptions},
+    prelude::*,
+    storage::Bucket,
+};
+use tokuly_proto::media::{AssetKind, AssetStatus};
+
+use super::{Finding, Scores, hashes, placement, record};
+use crate::{
+    Media,
+    assets::{AssetRow, STORED_COLUMNS},
+    process::{blocking, storyboard},
+    recipe::{self, ContentClass},
+    store,
+};
+
+/// Screens an upload somebody waits for.
+pub const JOB_SCREEN: JobKind = JobKind::models("media.screen");
+/// Screens what was stored before screening was on (`tokuly screening
+/// backfill`), a batch per job and one job at a time, beside [`JOB_SCREEN`].
+pub const JOB_BACKFILL: JobKind = JobKind::models("media.screen_backfill");
+
+/// The smallest rendition that is enough: the classifier sees a square of 224.
+const ENOUGH_EDGE: i32 = 512;
+/// Frames of an animation looked at, spread over it.
+const ANIMATION_FRAMES: usize = 16;
+/// Frames of a video looked at, spread over it.
+const VIDEO_FRAMES: usize = 120;
+/// From this many frames on, one frame alone does not decide: a single
+/// misjudged frame of a long video would hold it.
+const FRAMES_FOR_SECOND: usize = 10;
+/// The largest side and memory a picture sent as a file is decoded with.
+const FILE_MAX_SIDE: u32 = 16_384;
+const FILE_MAX_ALLOC: u64 = 512 * 1024 * 1024;
+/// The longest side a picture is hashed and scored at.
+const WORKING_EDGE: u32 = 1024;
+/// A waiting asset is queued again this long after it last was.
+const QUEUE_AGAIN_AFTER_SECONDS: i64 = 300;
+/// Assets per backfill job.
+const BACKFILL_BATCH: i64 = 50;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScreenJob {
+    pub asset_id: Uuid,
+}
+
+/// What a backfill goes through, newest first.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Backfill {
+    /// Where the previous batch ended.
+    pub before: Option<Uuid>,
+    /// Assets left to look at; `None` for all.
+    pub remaining: Option<i64>,
+    /// Also what was screened already (after loading another hash list, or
+    /// with another model).
+    pub again: bool,
+}
+
+/// Whether there is a picture in the asset to look at. A dotLottie stamp is a
+/// drawing program, not a picture, and what is inside archives and videos
+/// sent as files is not opened.
+pub(crate) fn has_pictures(kind: AssetKind, content_type: &str) -> bool {
+    match kind {
+        AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION | AssetKind::ASSET_KIND_VIDEO => true,
+        AssetKind::ASSET_KIND_FILE => recipe::classify_declared(content_type, "").class == ContentClass::Image,
+        AssetKind::ASSET_KIND_AUDIO | AssetKind::ASSET_KIND_UNSPECIFIED => false,
+    }
+}
+
+pub(crate) async fn enqueue(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    core.jobs.enqueue_unique(JOB_SCREEN, &asset_id.to_string(), &ScreenJob { asset_id }).await?;
+    sqlx::query("UPDATE media_assets SET screening_queued_at = now() WHERE id = $1 AND screening_since IS NOT NULL")
+        .bind(asset_id)
+        .execute(&core.db)
+        .await?;
+    Ok(())
+}
+
+/// `count` indexes spread over `0..total`.
+fn spread(total: usize, count: usize) -> Vec<usize> {
+    let count = count.min(total);
+    (0..count).map(|i| i * total / count).collect()
+}
+
+/// The score of an asset from those of its pictures: the highest, and with
+/// [`FRAMES_FOR_SECOND`] or more the second highest.
+fn overall(scores: &[Scores]) -> Scores {
+    let of = |category: fn(&Scores) -> f32| {
+        let mut values: Vec<f32> = scores.iter().map(category).collect();
+        values.sort_by(|a, b| b.total_cmp(a));
+        let index = usize::from(values.len() >= FRAMES_FOR_SECOND);
+        values.get(index).copied().unwrap_or_default()
+    };
+    Scores { sexual: of(|s| s.sexual), violence: of(|s| s.violence) }
+}
+
+fn decode(bytes: &[u8]) -> Option<RgbImage> {
+    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(FILE_MAX_SIDE);
+    limits.max_image_height = Some(FILE_MAX_SIDE);
+    limits.max_alloc = Some(FILE_MAX_ALLOC);
+    reader.limits(limits);
+    Some(within(reader.decode().ok()?))
+}
+
+fn within(picture: DynamicImage) -> RgbImage {
+    if picture.width().max(picture.height()) > WORKING_EDGE {
+        picture.thumbnail(WORKING_EDGE, WORKING_EDGE).to_rgb8()
+    } else {
+        picture.to_rgb8()
+    }
+}
+
+/// Frames spread over an animated WebP of ours. They are decoded one after
+/// the other and only the chosen ones are kept.
+fn animation_frames(bytes: &[u8]) -> anyhow::Result<Vec<RgbImage>> {
+    let total = WebPDecoder::new(Cursor::new(bytes))?.into_frames().take_while(Result::is_ok).count();
+    let chosen = spread(total, ANIMATION_FRAMES);
+    let mut frames = Vec::with_capacity(chosen.len());
+    for (index, frame) in WebPDecoder::new(Cursor::new(bytes))?.into_frames().enumerate().take(total) {
+        if chosen.contains(&index) {
+            frames.push(DynamicImage::ImageRgba8(frame?.into_buffer()).to_rgb8());
+        }
+    }
+    Ok(frames)
+}
+
+/// The frame at `cell` of a storyboard sheet.
+fn storyboard_frame(sheet: &RgbImage, cell: u32) -> RgbImage {
+    let (width, height) = (sheet.width() / storyboard::COLUMNS, sheet.height() / storyboard::ROWS);
+    let (column, row) = (cell % storyboard::COLUMNS, cell / storyboard::COLUMNS);
+    image::imageops::crop_imm(sheet, column * width, row * height, width, height).to_image()
+}
+
+/// Something about an upload of ours that cannot be.
+fn broken(what: &'static str) -> AppError {
+    AppError::internal(anyhow::anyhow!(what))
+}
+
+impl Media {
+    /// Whether this server screens uploads.
+    pub fn screening_on(&self) -> bool {
+        self.cfg.screening_on()
+    }
+
+    pub(crate) fn register_screening_jobs(&self) {
+        let options = |concurrency| JobOptions { concurrency, lease: Duration::from_secs(120), max_deliver: 5 };
+        let media = self.clone();
+        self.core.jobs.handle(JOB_SCREEN, options(2), move |job: ScreenJob| {
+            let media = media.clone();
+            async move { media.screen_waiting(job.asset_id).await }
+        });
+        let media = self.clone();
+        self.core.jobs.handle(JOB_BACKFILL, options(1), move |job: Backfill| {
+            let media = media.clone();
+            async move { media.backfill_batch(job).await }
+        });
+    }
+
+    /// Screens an asset that waits for it, right here. What fails is logged
+    /// and leaves it waiting.
+    pub async fn screen_waiting(&self, asset_id: Uuid) -> AppResult<()> {
+        let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {STORED_COLUMNS} FROM media_assets
+             WHERE id = $1 AND deleted_at IS NULL AND screening_since IS NOT NULL"
+        )))
+        .bind(asset_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        let Some(row) = row else { return Ok(()) };
+        if let Err(error) = self.screen(&row).await {
+            tracing::error!(%asset_id, %error, "an upload could not be screened and keeps waiting");
+        }
+        Ok(())
+    }
+
+    async fn screen(&self, row: &AssetRow) -> AppResult<()> {
+        let pictures = self.pictures(row).await?;
+        let mut finding = Finding::default();
+        let (pictures, hashes) = tokio::task::spawn_blocking(move || {
+            let hashes = pictures.iter().filter_map(hashes::hash).collect();
+            (pictures, hashes)
+        })
+        .await?;
+        finding.hashes = hashes;
+        finding.matched = self.known_hashes.contain(&self.core, &finding.hashes).await?;
+        if !finding.matched && !pictures.is_empty() {
+            let classifier = self.classifier();
+            let scores = classifier.classify(pictures).await.map_err(AppError::internal)?;
+            finding.classified = Some((classifier.version().to_owned(), overall(&scores)));
+        }
+        record(&self.core, &self.live(), row.id, &finding).await?;
+        Ok(())
+    }
+
+    /// The pictures to look at. Empty when the upload is a file that only
+    /// claims to be a picture.
+    async fn pictures(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
+        match row.asset_kind() {
+            AssetKind::ASSET_KIND_FILE => {
+                let bytes = self.core.storage.get(Bucket::Private, &row.original_key).await?;
+                Ok(blocking(move || Ok(decode(&bytes))).await.ok().flatten().into_iter().collect())
+            }
+            AssetKind::ASSET_KIND_ANIMATION => {
+                let bytes = self.rendition(&row.url).await?;
+                tokio::task::spawn_blocking(move || animation_frames(&bytes)).await?.map_err(AppError::internal)
+            }
+            AssetKind::ASSET_KIND_VIDEO => {
+                let mut pictures = self.still(row).await?;
+                pictures.extend(self.video_frames(row).await?);
+                Ok(pictures)
+            }
+            _ => self.still(row).await,
+        }
+    }
+
+    async fn rendition(&self, url: &str) -> AppResult<Bytes> {
+        let key = self.core.storage.media_key(url).ok_or_else(|| broken("not a rendition of ours"))?;
+        self.core.storage.get(Bucket::Media, key).await
+    }
+
+    /// The picture itself, or the poster of a video.
+    async fn still(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
+        let image = row.image().ok_or_else(|| broken("no picture was stored"))?;
+        // Largest first: the last one that is enough.
+        let variant = image.variants.iter().rev().find(|v| v.size >= ENOUGH_EDGE).or(image.variants.first());
+        let bytes = self.rendition(variant.map_or(&image.url, |v| &v.url)).await?;
+        let picture = tokio::task::spawn_blocking(move || decode(&bytes)).await?;
+        Ok(vec![picture.ok_or_else(|| broken("a rendition of ours does not decode"))?])
+    }
+
+    /// Frames spread over a video, from its storyboard.
+    async fn video_frames(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
+        let duration = row.video().map_or(0.0, |video| video.duration_seconds);
+        let prefix = format!("{}storyboard/sprite_", store::video_prefix(row.id));
+        let mut sheets = self.core.storage.list_prefix(Bucket::Media, &prefix).await?;
+        sheets.sort_unstable();
+        if sheets.is_empty() {
+            return Err(broken("the video has no storyboard"));
+        }
+        let per_sheet = (storyboard::COLUMNS * storyboard::ROWS) as usize;
+        // The frame's size does not matter here, only how many there are.
+        let total = (storyboard::Layout::new(duration, 1, 1).frames as usize).min(sheets.len() * per_sheet);
+        let chosen = spread(total, VIDEO_FRAMES);
+        let mut frames = Vec::with_capacity(chosen.len());
+        for (number, key) in sheets.iter().enumerate() {
+            let cells: Vec<u32> =
+                chosen.iter().filter(|i| **i / per_sheet == number).map(|i| (i % per_sheet) as u32).collect();
+            if cells.is_empty() {
+                continue;
+            }
+            let bytes = self.core.storage.get(Bucket::Media, key).await?;
+            let cut = tokio::task::spawn_blocking(move || {
+                // Not `decode`: a sheet is not scaled down before it is cut.
+                let sheet = image::load_from_memory(&bytes)?.to_rgb8();
+                anyhow::Ok(cells.into_iter().map(|cell| storyboard_frame(&sheet, cell)).collect::<Vec<_>>())
+            });
+            frames.extend(cut.await?.map_err(AppError::internal)?);
+        }
+        Ok(frames)
+    }
+
+    /// Queues a backfill; nothing does it otherwise.
+    pub async fn queue_backfill(&self, limit: Option<i64>, again: bool) -> AppResult<()> {
+        ensure!(self.screening_on(), precondition, "SCREENING_OFF", "screening is off (TOKULY_MEDIA_SCREENING_DEVICE)");
+        self.core.jobs.enqueue(JOB_BACKFILL, &Backfill { before: None, remaining: limit, again }).await
+    }
+
+    /// One batch of a backfill, which queues the next.
+    pub async fn backfill_batch(&self, job: Backfill) -> AppResult<()> {
+        let batch = job.remaining.unwrap_or(BACKFILL_BATCH).min(BACKFILL_BATCH);
+        if batch <= 0 || !self.screening_on() {
+            return Ok(());
+        }
+        let rows: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {STORED_COLUMNS} FROM media_assets a
+             WHERE status = $1 AND deleted_at IS NULL AND held_at IS NULL AND screening_since IS NULL
+               AND kind = ANY($2) AND ($3::uuid IS NULL OR id < $3)
+               AND ($4 OR NOT EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = a.id))
+             ORDER BY id DESC LIMIT $5"
+        )))
+        .bind(AssetStatus::ASSET_STATUS_READY as i32)
+        .bind(
+            [
+                AssetKind::ASSET_KIND_IMAGE,
+                AssetKind::ASSET_KIND_ANIMATION,
+                AssetKind::ASSET_KIND_VIDEO,
+                AssetKind::ASSET_KIND_FILE,
+            ]
+            .map(|kind| kind as i32),
+        )
+        .bind(job.before)
+        .bind(job.again)
+        .bind(batch)
+        .fetch_all(&self.core.db)
+        .await?;
+        let Some(last) = rows.last().map(|row| row.id) else {
+            tracing::info!("the screening backfill is through");
+            return Ok(());
+        };
+        for row in rows.iter().filter(|row| has_pictures(row.asset_kind(), &row.content_type)) {
+            if let Err(error) = self.screen(row).await {
+                tracing::warn!(asset_id = %row.id, %error, "the backfill skips an upload it cannot screen");
+            }
+        }
+        let next = Backfill {
+            before: Some(last),
+            remaining: job.remaining.map(|left| left - rows.len() as i64),
+            again: job.again,
+        };
+        tracing::info!(looked_at = rows.len(), remaining = ?next.remaining, "screening backfill");
+        self.core.jobs.enqueue(JOB_BACKFILL, &next).await
+    }
+
+    /// The housekeeping of screening, every minute in a worker: queues again
+    /// what waits, finishes interrupted moves, says how long the oldest one
+    /// has waited, and lets everything go when screening was switched off.
+    pub async fn sweep_screening(&self) -> AppResult<()> {
+        let core = &self.core;
+        if !self.screening_on() {
+            let waiting: Vec<Uuid> = sqlx::query_scalar(
+                "UPDATE media_assets SET screening_since = NULL WHERE screening_since IS NOT NULL AND deleted_at IS NULL RETURNING id",
+            )
+            .fetch_all(&core.db)
+            .await?;
+            for asset_id in waiting {
+                super::publish_now(core, asset_id).await?;
+            }
+        }
+        let unpublished: Vec<Uuid> = sqlx::query_scalar(
+            // Screened or let go, and the process died before it was announced.
+            "SELECT id FROM media_assets
+             WHERE status = $1 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
+               AND held_at IS NULL LIMIT 200",
+        )
+        .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+        .fetch_all(&core.db)
+        .await?;
+        for asset_id in placement::misplaced(core, 200).await? {
+            if let Err(error) = placement::place(core, asset_id).await {
+                tracing::error!(%asset_id, %error, "the objects of a held or released upload could not be moved; will retry");
+            }
+        }
+        for asset_id in unpublished {
+            super::publish_now(core, asset_id).await?;
+        }
+        let due: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM media_assets
+             WHERE screening_since IS NOT NULL AND deleted_at IS NULL
+               AND COALESCE(screening_queued_at, screening_since - interval '1 day') < now() - make_interval(secs => $1)
+             ORDER BY screening_since LIMIT 500",
+        )
+        .bind(QUEUE_AGAIN_AFTER_SECONDS as f64)
+        .fetch_all(&core.db)
+        .await?;
+        for asset_id in due {
+            enqueue(core, asset_id).await?;
+        }
+        static WAITING_AGE: LazyLock<Gauge<f64>> = LazyLock::new(|| {
+            opentelemetry::global::meter("tokuly")
+                .f64_gauge("tokuly.media.screening.waiting_age")
+                .with_unit("s")
+                .with_description("How long the oldest upload has waited for its screening")
+                .build()
+        });
+        let age: f64 = sqlx::query_scalar(
+            "SELECT COALESCE(extract(epoch FROM now() - min(screening_since)), 0)::float8 FROM media_assets
+             WHERE screening_since IS NOT NULL AND deleted_at IS NULL",
+        )
+        .fetch_one(&core.db)
+        .await?;
+        WAITING_AGE.record(age, &[]);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_are_spread_over_the_whole() {
+        assert_eq!(spread(3, 16), [0, 1, 2]);
+        assert_eq!(spread(0, 16), [0; 0]);
+        let chosen = spread(1080, 120);
+        assert_eq!((chosen.len(), chosen[0], chosen[119]), (120, 0, 1071));
+    }
+
+    #[test]
+    fn one_frame_of_many_does_not_decide() {
+        let mut scores = vec![Scores::default(); 9];
+        scores[4] = Scores { sexual: 0.9, violence: 0.1 };
+        assert_eq!(overall(&scores).sexual, 0.9, "of a few, it does");
+        scores.push(Scores { sexual: 0.3, violence: 0.2 });
+        assert_eq!(overall(&scores), Scores { sexual: 0.3, violence: 0.1 });
+        assert_eq!(overall(&[]), Scores::default());
+    }
+
+    #[test]
+    fn pictures_are_told_from_other_files() {
+        assert!(has_pictures(AssetKind::ASSET_KIND_FILE, "image/png"));
+        assert!(!has_pictures(AssetKind::ASSET_KIND_FILE, "application/zip"));
+        assert!(!has_pictures(AssetKind::ASSET_KIND_FILE, recipe::LOTTIE_CONTENT_TYPE));
+        assert!(!has_pictures(AssetKind::ASSET_KIND_AUDIO, "audio/mp4"));
+    }
+
+    #[test]
+    fn a_storyboard_is_cut_into_its_frames() {
+        let sheet = RgbImage::from_fn(1600, 900, |x, y| image::Rgb([(x / 160) as u8, (y / 90) as u8, 0]));
+        let frame = storyboard_frame(&sheet, 23);
+        assert_eq!(frame.dimensions(), (160, 90));
+        assert_eq!((frame.get_pixel(0, 0).0, frame.get_pixel(159, 89).0), ([3, 2, 0], [3, 2, 0]));
+    }
+}

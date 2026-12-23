@@ -307,7 +307,7 @@ impl Chat {
             .bind(asset.kind as i16)
             .execute(&mut **tx)
             .await?;
-            assets::attach(&mut **tx, asset.id, &holder).await?;
+            assets::attach(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN).await?;
         }
 
         sqlx::query(

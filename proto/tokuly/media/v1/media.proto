@@ -216,6 +216,10 @@ message Asset {
   // Longer ones fail with MEDIA_TOO_LONG. 0 when there is no such limit
   // (images, files, live archives).
   int32 max_duration_seconds = 16;
+  // The server withholds it from everyone else until a moderator decided about
+  // it ("held for review"). Only the owner is told; its URLs are then temporary
+  // and theirs alone. A video in use stays PROCESSING while it is held.
+  bool held = 17;
 }
 
 message VideoInfo {

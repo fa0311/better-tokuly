@@ -4,7 +4,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{events, prelude::*, storage::Bucket};
-use tokuly_media::assets;
+use tokuly_media::{assets, events::AssetEvent};
 use tokuly_proto::{identity::*, media::AssetKind, media::AssetPurpose};
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -35,6 +35,37 @@ impl Identity {
             "INVALID_CREDENTIALS",
             "wrong password"
         );
+        Ok(())
+    }
+}
+
+impl Identity {
+    /// `media.asset.deleted`: an upload is gone (a moderator removed it), so
+    /// no profile shows it any more. Idempotent.
+    pub async fn on_asset_deleted(&self, event: &events::Event) -> AppResult<()> {
+        let AssetEvent { asset_id, owner_id, .. } = event.data()?;
+        // Its files are named after it, and a profile shows its owner's uploads only.
+        let named = format!("%/{asset_id}/%");
+        let mut tx = self.core.db.begin().await?;
+        let oshi = sqlx::query("UPDATE profile_oshi SET image = NULL WHERE user_id = $1 AND image::text LIKE $2")
+            .bind(owner_id)
+            .bind(&named)
+            .execute(&mut *tx)
+            .await?;
+        let profile = sqlx::query(
+            "UPDATE users SET avatar = CASE WHEN avatar::text LIKE $2 THEN NULL ELSE avatar END,
+                    banner = CASE WHEN banner::text LIKE $2 THEN NULL ELSE banner END,
+                    avatar_video_url = CASE WHEN avatar_video_url LIKE $2 THEN NULL ELSE avatar_video_url END
+             WHERE id = $1 AND (avatar::text LIKE $2 OR banner::text LIKE $2 OR avatar_video_url LIKE $2)",
+        )
+        .bind(owner_id)
+        .bind(&named)
+        .execute(&mut *tx)
+        .await?;
+        if oshi.rows_affected() + profile.rows_affected() > 0 {
+            events::emit(&mut *tx, "identity.user.updated", None, &UserRef { user_id: owner_id }).await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 }
@@ -197,7 +228,7 @@ impl AccountService for Identity {
                 let holder = profile_asset_holder(slot, user_id);
                 assets::detach_holder(&mut *tx, &holder).await?;
                 if !asset_id.is_empty() {
-                    assets::attach(&mut *tx, parse_id(asset_id)?, &holder).await?;
+                    assets::attach(&mut *tx, parse_id(asset_id)?, &holder, assets::Shown::OPEN).await?;
                 }
             }
             events::emit(

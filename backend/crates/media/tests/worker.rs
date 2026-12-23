@@ -71,7 +71,18 @@ async fn queued_jobs_are_processed_by_the_media_role_and_left_alone_by_the_worke
     let ready = h.get_asset(&alice, &clip.id).await.unwrap();
     assert!(ready.video.as_option().is_some_and(|v| !v.hls_url.is_empty() && !v.mp4_url.is_empty()));
 
-    // Once it has said what it does, nothing is missing any more.
+    // Once it has said what it does, only the screening is missing, which the models role does.
     job_coverage::announce(&h.app.core).await.unwrap();
-    assert_eq!(job_coverage::unserved(&h.app.core).await.unwrap(), vec![]);
+    let missing = job_coverage::unserved(&h.app.core).await.unwrap();
+    assert!(!missing.is_empty() && missing.iter().all(|u| u.role == Some("models")), "{missing:?}");
+    h.app.core.start_jobs(&[Process::Models]);
+    // It announces its jobs once it is connected to their queues.
+    for _ in 0..100 {
+        job_coverage::announce(&h.app.core).await.unwrap();
+        if job_coverage::unserved(&h.app.core).await.unwrap().is_empty() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the models role does not take its jobs");
 }

@@ -34,7 +34,7 @@ use crate::{
 
 /// The roles whose processes do jobs. A new role is a variant of [`Process`],
 /// an entry here and a constructor of [`JobKind`].
-pub const JOB_ROLES: &[Process] = &[Process::Worker, Process::Media];
+pub const JOB_ROLES: &[Process] = &[Process::Worker, Process::Media, Process::Models];
 
 /// A kind of job: its name on the queue, and which processes do it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -55,6 +55,12 @@ impl JobKind {
     /// memory depends on what people upload.
     pub const fn media(name: &'static str) -> Self {
         Self { name, role: Process::Media }
+    }
+
+    /// Done by `tokuly models`: work that runs a model ([`crate::models`]) and
+    /// that nobody waits for in a request (those are [`crate::model_calls`]).
+    pub const fn models(name: &'static str) -> Self {
+        Self { name, role: Process::Models }
     }
 
     pub const fn name(self) -> &'static str {

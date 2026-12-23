@@ -119,7 +119,7 @@ RUN apt-get update \
  && tar -xJf /tmp/ffmpeg.tar.xz -C /ffmpeg --strip-components=1 \
  && /ffmpeg/bin/ffmpeg -hide_banner -version
 
-# ONNX Runtime for the cut-out (backend/crates/media/src/cutout.rs), the build with the CUDA
+# ONNX Runtime for the models (backend/crates/media/src/{cutout,screening/model}.rs), the build with the CUDA
 # provider, and the CUDA and cuDNN libraries it loads: NVIDIA ships them as Python wheels, which
 # are the one place to get matching versions of all three. Only the shared libraries are kept.
 # Without a GPU handed to the container they stay unused (docs/operate/hardware.md, "GPU").
@@ -148,7 +148,7 @@ RUN apt-get update \
  && ln -s "/usr/lib/$(uname -m)-linux-gnu/dri" /usr/local/lib/dri \
  && useradd --system --uid 10001 --home-dir /var/lib/tokuly --create-home tokuly \
  # Where the media server's recordings and the transcodes' scratch space (worker, media) and the
- # cut-out's weights (models) are mounted. Owned by our user so that a fresh volume mounted
+ # models' weights (models) are mounted. Owned by our user so that a fresh volume mounted
  # here is too.
  && install -d -o tokuly -g tokuly /recordings /scratch /var/lib/tokuly/models
 COPY --from=ffmpeg /ffmpeg/bin/ffmpeg /ffmpeg/bin/ffprobe /usr/local/bin/
@@ -163,6 +163,7 @@ WORKDIR /var/lib/tokuly
 ENV TOKULY_LOG_FORMAT=json \
     LIBVA_DRIVERS_PATH=/usr/local/lib/dri \
     TOKULY_MEDIA_CUTOUT_ONNXRUNTIME=/usr/local/lib/onnxruntime/libonnxruntime.so \
+    TOKULY_MEDIA_SCREENING_ONNXRUNTIME=/usr/local/lib/onnxruntime/libonnxruntime.so \
     TOKULY_NEWS_RANKER_ONNXRUNTIME=/usr/local/lib/onnxruntime/libonnxruntime.so
 ENTRYPOINT ["tini", "--", "tokuly"]
 CMD ["api"]

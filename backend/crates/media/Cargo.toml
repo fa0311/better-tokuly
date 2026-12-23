@@ -58,6 +58,9 @@ m3u8-rs.workspace = true
 # "背景を消す": a segmentation model on ONNX Runtime, its weights fetched and checked once.
 ort.workspace = true
 ndarray.workspace = true
+# Screening: the PDQ perceptual hash. Its `image` 0.23 only carries the pixels in.
+pdqhash = "0.1.1"
+parking_lot.workspace = true
 
 [dev-dependencies]
 # An independent parser for the tc2231 cases of `Content-Disposition`.

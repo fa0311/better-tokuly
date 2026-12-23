@@ -34,6 +34,11 @@ export interface Deployment {
   media: string[];
   /** Where public media is served from when it is not this origin's `/media` (a CDN). */
   files: string[];
+  /**
+   * The object store itself: uploads go there, and what only some people may see comes from there
+   * under URLs signed for them (a picture withheld for review, for its owner and moderators).
+   */
+  store: string[];
   /** Development: a mini app may be served over `http` from a loopback address. */
   loopbackMiniApps: boolean;
 }
@@ -60,12 +65,16 @@ export function deploymentFrom(env: Env): Deployment {
     value("TOKULY_LIVE_WHEP_URL", "http://localhost:8889"),
     hls,
     playback,
-    value("TOKULY_S3_PUBLIC_ENDPOINT", value("TOKULY_S3_ENDPOINT", "http://localhost:9000")),
   ];
+  const store = value(
+    "TOKULY_S3_PUBLIC_ENDPOINT",
+    value("TOKULY_S3_ENDPOINT", "http://localhost:9000"),
+  );
   return {
-    connect: origins(connect),
+    connect: origins([...connect, store]),
     media: origins([hls, playback]),
     files,
+    store: origins([store]),
     loopbackMiniApps: env.TOKULY_ENV !== "production",
   };
 }
@@ -133,11 +142,11 @@ export function contentSecurityPolicy(
     // React renders `style` attributes and libraries add `<style>` elements.
     "style-src": ["'self'", "'unsafe-inline'"],
     // QR codes and pictures chosen for upload are `data:` and `blob:` URLs.
-    "img-src": ["'self'", "data:", "blob:", ...deployment.files],
+    "img-src": ["'self'", "data:", "blob:", ...deployment.files, ...deployment.store],
     // The build inlines small font files as `data:` URLs.
     "font-src": ["'self'", "data:"],
     // HLS plays from `blob:` URLs of the media source.
-    "media-src": ["'self'", "blob:", ...deployment.media, ...deployment.files],
+    "media-src": ["'self'", "blob:", ...deployment.media, ...deployment.files, ...deployment.store],
     "connect-src": ["'self'", ...deployment.connect, ...deployment.files],
     "worker-src": ["'self'", "blob:"],
     "frame-src": miniApp ? [miniApp] : EMBED_ORIGINS,

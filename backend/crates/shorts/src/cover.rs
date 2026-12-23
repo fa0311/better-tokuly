@@ -96,7 +96,7 @@ impl Shorts {
             assets::delete(core, image.id, None).await?;
             return Ok(());
         }
-        assets::attach(&mut *tx, image.id, &holder(short.id)).await?;
+        assets::attach(&mut *tx, image.id, &holder(short.id), assets::Shown::with_visibility(short.visibility)).await?;
         tx.commit().await?;
         // Its `ready` event may have been consumed before the short pointed at it.
         self.sync_cover(image.id).await?;

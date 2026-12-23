@@ -225,7 +225,7 @@ impl Media {
         let progress = Progress::new(core, asset.id);
         match self.process(&asset, &progress).await {
             Ok(processed) => {
-                if lifecycle::finish(core, asset.id, processed).await?.is_none() {
+                if lifecycle::finish(core, asset.id, processed, self.screening_on()).await?.is_none() {
                     // Deleted while we were working: take our output with us.
                     self.discard_output(&asset).await;
                 } else {

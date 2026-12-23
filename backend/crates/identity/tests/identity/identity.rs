@@ -1993,6 +1993,43 @@ async fn profile_images_hold_their_uploads() {
 }
 
 #[tokio::test]
+async fn a_removed_upload_leaves_the_profile_it_was_on() {
+    use tokuly_media::{assets, testing};
+    use tokuly_proto::media::AssetPurpose;
+
+    let mut domain = None;
+    let app = TestApp::start(MIGRATIONS, |_core, identity, router| {
+        domain = Some(identity.clone());
+        identity.register(router)
+    })
+    .await;
+    let (identity, owner) = (domain.expect("register ran"), app.user("pic").await);
+    let removed = testing::ready_image(&app.core, owner.id, AssetPurpose::ASSET_PURPOSE_AVATAR).await.unwrap();
+    let kept = testing::ready_image(&app.core, owner.id, AssetPurpose::ASSET_PURPOSE_BANNER).await.unwrap();
+    let request = UpdateProfileRequest {
+        avatar_asset_id: Some(removed.id.to_string()),
+        banner_asset_id: Some(kept.id.to_string()),
+        ..Default::default()
+    };
+    let _: UpdateProfileResponse =
+        app.call("tokuly.identity.v1.AccountService/UpdateProfile", Some(&owner), &request).await.unwrap();
+
+    assets::delete(&app.core, removed.id, None).await.unwrap();
+    for event in app.events("media.asset.deleted").await {
+        identity.on_asset_deleted(&event).await.unwrap();
+    }
+    let me = me(&app, &owner).await;
+    let user = me.user.as_option().unwrap();
+    assert!(user.avatar.is_unset(), "no address of a file that is gone");
+    let banner: Option<String> = sqlx::query_scalar("SELECT banner->>'assetId' FROM users WHERE id = $1")
+        .bind(owner.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(banner, Some(kept.id.to_string()));
+}
+
+#[tokio::test]
 async fn a_ban_signs_the_account_out_even_when_the_banner_could_not() {
     let mut domain = None;
     let app = TestApp::start(MIGRATIONS, |_core, identity, router| {

@@ -323,7 +323,7 @@ impl Notes {
             .fetch_one(&mut *tx)
             .await?;
         for asset_id in &asset_ids {
-            assets::attach(&mut *tx, *asset_id, &story_holder(story.id)).await?;
+            assets::attach(&mut *tx, *asset_id, &story_holder(story.id), assets::Shown::CHOSEN).await?;
         }
         if !chosen.is_empty() {
             sqlx::query("INSERT INTO story_audience (story_id, user_id) SELECT $1, * FROM unnest($2::uuid[])")

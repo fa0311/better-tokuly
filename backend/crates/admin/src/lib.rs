@@ -59,6 +59,7 @@ pub mod releases;
 pub mod reported;
 mod resolution;
 mod sanctions;
+mod screening;
 mod settings_svc;
 mod staff;
 mod stats;

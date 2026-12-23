@@ -153,6 +153,10 @@ const MEDIA_LIVE: &[&str] = &[
     "max_video_hours",
     "transcodes_per_account",
     "daily_transcode_minutes",
+    "screening_sexual_review",
+    "screening_sexual_hold",
+    "screening_violence_review",
+    "screening_violence_hold",
 ];
 
 /// A section check calling the domain's `validate()`.

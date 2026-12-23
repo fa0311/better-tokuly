@@ -76,7 +76,7 @@ for _ in $(seq 1 60); do
   [ "$status" = ASSET_STATUS_FAILED ] && fail "the media role could not process the upload"
   sleep 2
 done
-[ "$status" = ASSET_STATUS_READY ] || fail "the upload was not processed within two minutes (status $status): is the media container running?"
+[ "$status" = ASSET_STATUS_READY ] || fail "the upload was not processed within two minutes (status $status): are the containers media (processing) and models (screening) running?"
 image_url="$(jq -r '.asset.image.url // .asset.url' <<<"$asset")"
 case "$image_url" in "$ORIGIN"/media/*) ;; *) fail "the processed image is not served under $ORIGIN/media: $image_url" ;; esac
 curl -fsS -o "$WORK/processed" "$image_url" || fail "the processed image could not be fetched: $image_url"

@@ -194,6 +194,10 @@ enum SubjectType {
   // A 2-second vlog (tokuly.moments.v1.VlogService): takes comments (its
   // replies) and reports.
   SUBJECT_TYPE_VLOG = 30;
+  // An uploaded file itself (tokuly.media.v1.Asset.id, a UUID), wherever it is
+  // shown: what screening asks the moderators about. Nobody reports one, and it
+  // resolves for nobody.
+  SUBJECT_TYPE_UPLOAD = 31;
 }
 
 // Polymorphic reference to a subject.

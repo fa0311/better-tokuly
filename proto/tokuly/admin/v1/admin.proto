@@ -220,6 +220,37 @@ message ModerationCase {
   // hidden author's post (`conflict_of_interest`), and for a moderator who
   // owns or reported the subject.
   CaseSubject current_subject = 22;
+  // Opened by the screening of uploads rather than by a report (someone may
+  // have reported the subject as well: `report_count`).
+  bool automatic = 23;
+  // Goes before every other case, in every order of the queue: an upload on
+  // the operator's list of known hashes.
+  bool urgent = 24;
+}
+
+// An upload of a case, for the moderators working it: what screening asked
+// about, or the pictures and videos of reported content.
+message CaseUpload {
+  string asset_id = 1;
+  // The picture, or a video's poster. Its URLs are for the caller and expire.
+  tokuly.common.v1.Image image = 2;
+  // The video or animation, when it can be played from one URL.
+  string video_url = 3;
+  // Withheld from everyone but its owner and moderators until the case is
+  // decided.
+  bool held = 4;
+  // Unset when the upload was never screened; the fields below are then empty.
+  google.protobuf.Timestamp screened_at = 5;
+  // It is on the operator's list of known hashes. Never told to the owner.
+  bool known_match = 6;
+  // The classifier's name and version, and how sure it is of each category (0
+  // to 1). Empty with `known_match`: the classifier was not asked. It does not
+  // estimate anyone's age.
+  string model = 7;
+  float sexual_score = 8;
+  float violence_score = 9;
+  // The content that shows it, as far as the caller may open it.
+  repeated CaseSubject shown_in = 10;
 }
 
 // A case's subject as the moderation team may look at it. Names no owner.
@@ -318,6 +349,9 @@ message ListCasesRequest {
 message ListCasesResponse {
   repeated ModerationCase cases = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // The operator switched the screening of uploads off: nothing opens a case
+  // but reports.
+  bool screening_off = 3;
 }
 
 message GetCaseRequest {
@@ -335,6 +369,9 @@ message GetCaseResponse {
   // Moderation record of the content owner; unset when the owner is gone or
   // withheld (`moderation_case.owner_withheld`).
   UserModerationSummary owner_record = 5;
+  // The uploads of the case with what screening found in them. Empty where the
+  // caller may not look (`conflict_of_interest`).
+  repeated CaseUpload uploads = 6;
 }
 
 message GetReportedProfileRequest {

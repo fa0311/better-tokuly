@@ -39,4 +39,5 @@ export const SUBJECT_TYPES = [
   common.SubjectType.PLACE,
   common.SubjectType.NEWS_ARTICLE,
   common.SubjectType.REMOTE_ACCOUNT,
+  common.SubjectType.UPLOAD,
 ] as const;

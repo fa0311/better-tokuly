@@ -190,6 +190,10 @@ impl VideoService for Video {
             .bind(circle_id.flatten())
             .execute(&mut *tx)
             .await?;
+            if let Some(visibility) = visibility {
+                let shown = assets::Shown::with_visibility(visibility);
+                assets::set_shown(&mut tx, &videos::holder(video.id), shown).await?;
+            }
             if let Some(change) = thumbnail {
                 let holder = videos::holder(video.id);
                 if let Some(previous) = video.thumbnail_asset_id {
@@ -197,7 +201,7 @@ impl VideoService for Video {
                 }
                 match change {
                     Some((asset_id, image)) => {
-                        assets::attach(&mut *tx, asset_id, &holder).await?;
+                        assets::attach(&mut *tx, asset_id, &holder, assets::Shown::with_visibility(visibility.unwrap_or(video.visibility))).await?;
                         sqlx::query("UPDATE videos SET thumbnail = $2, thumbnail_asset_id = $3 WHERE id = $1")
                             .bind(video.id)
                             .bind(image)
@@ -255,6 +259,8 @@ impl VideoService for Video {
                 .bind(circle_id)
                 .execute(&mut *tx)
                 .await?;
+                let shown = assets::Shown::with_visibility(*visibility);
+                assets::set_shown(&mut tx, &videos::holder(video.id), shown).await?;
             }
             let row = videos::find_in(&mut tx, video.id).await?.ok_or_else(video_not_found)?;
             let narrowed = videos::narrowed(&video, &row);

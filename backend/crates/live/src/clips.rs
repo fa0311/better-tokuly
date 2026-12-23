@@ -922,6 +922,9 @@ impl Live {
             &format!("clip-{}.mp4", clip.short_id),
         )
         .await?;
+        // A clip is for whoever may watch its source.
+        let source = source_of(core, &Viewer::default(), clip).await?;
+        let shown = if source.is_some_and(|s| s.public) { assets::Shown::OPEN } else { assets::Shown::CHOSEN };
         let mut tx = core.db.begin().await?;
         let stored =
             sqlx::query("UPDATE live_clips SET asset_id = $2 WHERE id = $1 AND status = 1 AND asset_id IS NULL")
@@ -932,7 +935,7 @@ impl Live {
                 .rows_affected()
                 == 1;
         if stored {
-            assets::attach(&mut *tx, asset.id, &holder(clip.id)).await?;
+            assets::attach(&mut *tx, asset.id, &holder(clip.id), shown).await?;
             tx.commit().await?;
         } else {
             // The clip was deleted (or failed) while it was being cut.

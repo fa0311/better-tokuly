@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use buffa::EnumValue;
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     events,
     outbound::{self, ActivityAudience, ActivityEntry, Localized, SearchDoc},
@@ -42,6 +42,11 @@ pub(crate) const SEARCH_KIND: &str = "answer";
 const ACTIVITY_KIND: &str = "ask.answered";
 /// Answers one owner may write or edit per hour.
 const ANSWERS_PER_HOUR: u32 = 120;
+
+/// Who a picture shown with an answer of this audience is shown to.
+fn shown_to(audience: i16) -> assets::Shown {
+    if audience == PUBLIC { assets::Shown::OPEN } else { assets::Shown::CHOSEN }
+}
 
 /// What holds the image of a question in the media domain.
 pub(crate) fn question_holder(question_id: Uuid) -> String {
@@ -172,8 +177,9 @@ impl Ask {
             AppError::precondition("QUESTION_ALREADY_ANSWERED", "this question already has an answer; edit it instead")
         })?;
         if let Some((asset_id, _)) = &draft.image {
-            assets::attach(&mut *tx, *asset_id, &answer_holder(question_id)).await?;
+            assets::attach(&mut *tx, *asset_id, &answer_holder(question_id), shown_to(draft.audience)).await?;
         }
+        self.show_question_image(&mut tx, &answered).await?;
         self.announce_answer(&mut tx, &answered, Change::Answered).await?;
         tx.commit().await?;
 
@@ -181,6 +187,12 @@ impl Ask {
             self.record_answer_stamp(owner, stamp_id).await;
         }
         Ok(answered)
+    }
+
+    /// The picture in a question is shown with its answer, to whoever sees that.
+    async fn show_question_image(&self, conn: &mut PgConnection, question: &QuestionRow) -> AppResult<()> {
+        let shown = shown_to(question.answer_audience).unnamed_if(!question.signed);
+        assets::set_shown(conn, &question_holder(question.id), shown).await
     }
 
     /// Edits the answer to a question of `owner`'s box; unset fields stay.
@@ -249,9 +261,12 @@ impl Ask {
                 assets::detach(&mut *tx, old, &holder).await?;
             }
             if let Some(new) = new_image_id {
-                assets::attach(&mut *tx, new, &holder).await?;
+                assets::attach(&mut *tx, new, &holder, shown_to(draft.audience)).await?;
             }
         }
+        let shown = shown_to(draft.audience);
+        assets::set_shown(&mut tx, &answer_holder(question_id), shown).await?;
+        self.show_question_image(&mut tx, &updated).await?;
         self.announce_answer(&mut tx, &updated, Change::Edited { before: &current }).await?;
         tx.commit().await?;
 

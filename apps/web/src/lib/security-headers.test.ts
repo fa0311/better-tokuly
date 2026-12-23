@@ -41,6 +41,10 @@ describe("deploymentFrom", () => {
       "https://live.tokuly.example:9996",
     ]);
     expect(deployment.files).toEqual(["https://cdn.tokuly.example"]);
+    // What is withheld for review comes from the object store itself, under signed URLs.
+    const policy = contentSecurityPolicy(deployment, "n");
+    for (const name of ["img-src", "media-src"])
+      expect(directive(policy, name)).toContain("https://s3.tokuly.example");
   });
 
   it("falls back to the backend's defaults, and leaves out what is off", () => {
@@ -95,6 +99,7 @@ describe("contentSecurityPolicy", () => {
     connect: ["https://rt.tokuly.example:4433"],
     media: [],
     files: [],
+    store: [],
     loopbackMiniApps: false,
   };
 
@@ -121,7 +126,7 @@ describe("contentSecurityPolicy", () => {
 });
 
 describe("miniAppFrameOrigin", () => {
-  const production = { connect: [], media: [], files: [], loopbackMiniApps: false };
+  const production = { connect: [], media: [], files: [], store: [], loopbackMiniApps: false };
   const development = { ...production, loopbackMiniApps: true };
   const page = (query: string, path = "/miniapps/0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b") =>
     new URL(`https://tokuly.example${path}?${query}`);

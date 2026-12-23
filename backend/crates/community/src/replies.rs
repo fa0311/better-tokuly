@@ -198,7 +198,13 @@ impl Community {
             .fetch_one(&mut *tx)
             .await?;
             for asset_id in &images.asset_ids {
-                assets::attach(&mut *tx, *asset_id, &reply_holder(reply_id)).await?;
+                assets::attach(
+                    &mut *tx,
+                    *asset_id,
+                    &reply_holder(reply_id),
+                    assets::Shown::OPEN.unnamed_if(thread.anonymous),
+                )
+                .await?;
             }
             // Whoever replies follows the thread, unless they chose not to before.
             sqlx::query(
