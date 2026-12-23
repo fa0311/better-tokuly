@@ -104,15 +104,14 @@ is_big() {
 # take: each one's peak minus what it holds now.
 count_big() {
   running=0 pending=0
-  local pid args rss
-  for pid in $(pgrep -x 'rustc|clippy-driver'); do
-    read -r rss args <<<"$(ps -ww -o rss=,args= -p "$pid" 2>/dev/null)"
-    [ -n "$rss" ] || continue # gone
+  local pids args rss
+  pids=$(pgrep -d , -x 'rustc|clippy-driver') || return 0 # none runs
+  while read -r rss args; do
     rss=$((rss / 1024))
     is_big " $args " || continue
     running=$((running + 1))
     [ "$rss" -lt "$BIG_MB" ] && pending=$((pending + BIG_MB - rss))
-  done
+  done < <(ps -ww -o rss=,args= -p "$pids" 2>/dev/null) # one call for all of them
 }
 
 # Memory left, in MB, as memguard counts it: under the container's own limit (cgroup v2) the limit
@@ -160,8 +159,9 @@ admit() {
     prev=$arg
   done
   say() { [ -n "$said" ] || echo "rustc-gate: $crate waits for memory ($*)" >&2; said=1; }
-  exec 8>"$SLOTS_DIR/admit"
-  flock -w 5 8 || { say "another big compilation waits before it"; flock 8; }
+  # A number nobody uses: cargo's jobserver may be any low one, and the compiler still needs it.
+  exec 99>"$SLOTS_DIR/admit"
+  flock -w 5 99 || { say "another big compilation waits before it"; flock 99; }
   while :; do
     count_big
     avail=$(mem_available_mb)
@@ -169,16 +169,17 @@ admit() {
     say "$((avail / 1000)) GB free; $running big compilation(s) running will take $((pending / 1000)) GB more"
     sleep 5
   done
-  [ -n "$meta" ] && ( exec >/dev/null 2>&1
+  # Without the compiler's output, which cargo reads to its end: held open here, a compilation that
+  # ended before it was seen kept cargo waiting for the whole half minute.
+  if [ -n "$meta" ]; then
     for _ in $(seq 30); do
       kill -0 $$ || exit # done: a cache hit starts no rustc
-      for pid in $(pgrep -f -- "-C $meta "); do
-        comm=$(ps -o comm= -p "$pid") # on macOS with its path
-        case "${comm##*/}" in rustc | clippy-driver) exit ;; esac
-      done
+      # On macOS `comm` has the path in front.
+      ps -o comm= -p "$(pgrep -d , -f -- "-C $meta ")" | grep -qE '(^|/)(rustc|clippy-driver) *$' && exit
       sleep 1
-    done ) &
-  exec 8>&-
+    done >/dev/null 2>&1 &
+  fi
+  exec 99>&-
 }
 
 # The kernel's OOM killer takes compilers before the shared services (adjustments can only be

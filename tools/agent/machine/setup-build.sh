@@ -29,7 +29,8 @@ fi
 # The gate points sccache at this file (sccache looks for its own in another place on each system). A
 # cache that is there already stays where it is.
 cache="$D/sccache"; [ -d "$HOME/.cache/sccache" ] && cache="$HOME/.cache/sccache"
-printf '[cache.disk]\ndir = "%s"\nsize = 32212254720\n' "$cache" > "$D/libexec/sccache.toml"
+printf '[cache.disk]\ndir = "%s"\nsize = 32212254720\n' "$cache" > "$D/libexec/sccache.toml.new"
+mv "$D/libexec/sccache.toml.new" "$D/libexec/sccache.toml"
 # Renamed into place: bash reads a running script as it goes, and running gates keep the old file.
 install -m 755 "$HERE/rustc-gate" "$HOME/.cargo/bin/sccache.new"
 mv "$HOME/.cargo/bin/sccache.new" "$HOME/.cargo/bin/sccache"
