@@ -117,6 +117,28 @@ describe("processing", () => {
     vi.useRealTimers();
   });
 
+  it("does not wait unseen for a moderator, and does where the screen says so", async () => {
+    const { PROCESSING, READY } = media.AssetStatus;
+    const client = {
+      async *watchAsset() {
+        yield { asset: { id: "a1", status: PROCESSING, check: media.AssetCheck.WITHHELD } };
+        yield { asset: { id: "a1", status: READY, check: media.AssetCheck.UNSPECIFIED } };
+      },
+    };
+    await expect(waitForAsset(() => client as never, "a1")).rejects.toMatchObject({
+      reason: "ASSET_BEING_CHECKED",
+    });
+    await expect(
+      waitForAsset(
+        () => client as never,
+        "a1",
+        () => {},
+      ),
+    ).resolves.toMatchObject({
+      status: READY,
+    });
+  });
+
   it("stops at once when it is called off between two connections", async () => {
     vi.useFakeTimers();
     const client = { async *watchAsset() {} };

@@ -98,12 +98,12 @@ test("a picture in the note composer says that it is being checked, and that it 
   state = CHECK.withheld;
   await page.clock.fastForward(5_000);
   await expect(veil(page).first()).toHaveText(LONG);
-  await expect(page.getByTestId("note-submit")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "ノートする", exact: true })).toBeDisabled();
 
   state = CHECK.shown;
   await page.clock.fastForward(5_000);
   await expect(veil(page)).toHaveCount(0);
-  await expect(page.getByTestId("note-submit")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "ノートする", exact: true })).toBeEnabled();
   expect(await page.getByTestId("upload").first().boundingBox()).toEqual(before);
 });
 

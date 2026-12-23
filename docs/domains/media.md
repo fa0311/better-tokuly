@@ -175,7 +175,8 @@ sent anywhere.
   `Asset.check` says it: `WAITING` once the files are made and only the screening is left, `WITHHELD` until it is
   decided. It is in the owner's view only, and beside `status`, not one of its values, since an upload may be withheld
   before or after it was ready. For anyone else such an upload is absent (`ASSET_NOT_FOUND`). On the screen both are
-  one state, `beingChecked` of `@tokuly/core/media`.
+  one state, `beingChecked` of `@tokuly/core/media`; a screen that does not show it is refused a withheld upload
+  (`waitForAsset`), so it does not wait for a moderator without a word.
 - **The same picture let go once.** Someone who uploads again exactly what a moderator gave back to them is not
   stopped again by the score.
 - **Once decided**, screening does not bring the same upload up again, unless a hash is known later that was not

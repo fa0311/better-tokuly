@@ -128,7 +128,9 @@ const RECONNECTS = 5;
  * Resolves once the asset finished processing (READY) and rejects if it
  * failed. `onUpdate` receives how it goes meanwhile. An upload can wait for
  * its check for hours, longer than a connection lasts: a stream that ends or
- * breaks before the asset is settled is opened again.
+ * breaks before the asset is settled is opened again. A withheld one waits for
+ * a person's decision: without `onUpdate`, so with nobody told what it waits
+ * for, that ends the wait with ASSET_BEING_CHECKED instead of never.
  */
 export async function waitForAsset(
   client: MediaClient,
@@ -147,6 +149,8 @@ export async function waitForAsset(
         if (asset.status === media.AssetStatus.READY) return asset;
         if (asset.status === media.AssetStatus.FAILED)
           throw new AssetFailedError(asset.error || "PROCESSING_FAILED", asset.maxDurationSeconds);
+        if (!onUpdate && asset.check === media.AssetCheck.WITHHELD)
+          throw new AssetFailedError("ASSET_BEING_CHECKED");
       }
     } catch (error) {
       if (error instanceof AssetFailedError || signal?.aborted || !shouldRetry(0, error))
