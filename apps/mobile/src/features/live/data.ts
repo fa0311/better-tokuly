@@ -3,6 +3,7 @@ import { live, social, type video, wallet } from "@tokuly/api";
 import { liveKeys, liveQueries } from "@tokuly/core/live";
 import { nextCursor } from "@tokuly/core/query";
 import { walletQueries } from "@tokuly/core/wallet";
+import { useIsFocused } from "expo-router";
 import { api } from "#/lib/api";
 
 /**
@@ -111,21 +112,26 @@ export function useSentGifts() {
   });
 }
 
-/** The gifts one of the person's channels received, newest first, with their totals. */
-export function useReceivedGifts(channelId: string) {
-  return useInfiniteQuery({
-    queryKey: liveKeys.receivedGifts(channelId, ""),
-    queryFn: ({ pageParam }) =>
-      giftClient().listReceivedGifts({
-        channelId,
-        streamId: "",
-        page: { cursor: pageParam, limit: 30 },
-      }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled: channelId !== "",
-  });
+/** The gifts one of the person's channels received (on one stream, if given), newest first, with their totals. */
+export function useReceivedGifts(channelId: string, streamId?: string) {
+  return useInfiniteQuery(liveQueries.receivedGifts(giftClient, channelId, streamId));
 }
+
+/**
+ * Who is watching a stream on air, for those who moderate it. Read again and again only while its
+ * screen is in front: one opened over it (a viewer's profile) stops that.
+ */
+export function useViewers(streamId: string) {
+  const enabled = useIsFocused();
+  return useInfiniteQuery({ ...liveQueries.viewers(streamClient, streamId), enabled });
+}
+
+/** A stream's polls, newest first. */
+export const usePolls = (streamId: string) => useQuery(liveQueries.polls(pollClient, streamId));
+
+/** The streams on air a stream's viewers could be sent to. */
+export const useRaidTargets = (streamId: string) =>
+  useQuery(liveQueries.raidTargets(streamClient, streamId));
 
 /** Who gave the most on a stream. */
 export function useTopSupporters(streamId: string) {

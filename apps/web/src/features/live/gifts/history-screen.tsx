@@ -1,10 +1,11 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type live, toMillis } from "@tokuly/api";
-import { tierByLevel } from "@tokuly/core/live";
+import { liveQueries, tierByLevel } from "@tokuly/core/live";
 import { useState } from "react";
 import { UserByline } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -88,6 +89,9 @@ function GiftList({
   query: {
     data?: { pages: { gifts: live.Gift[] }[] };
     isPending: boolean;
+    isLoadingError: boolean;
+    error: unknown;
+    refetch(): unknown;
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
     fetchNextPage(): unknown;
@@ -105,6 +109,8 @@ function GiftList({
         <Skeleton className="h-16 w-full" />
       </div>
     );
+  if (query.isLoadingError)
+    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />;
   if (gifts.length === 0) return <EmptyState emoji="🎁" title={emptyTitle} body={emptyBody} />;
   return (
     <>
@@ -146,18 +152,7 @@ export function ReceivedGifts({
   streamId?: string;
 }) {
   const { t, i18n } = useTranslation("live");
-  const query = useInfiniteQuery({
-    queryKey: liveKeys.receivedGifts(channelId, streamId),
-    queryFn: ({ pageParam }) =>
-      giftClient().listReceivedGifts({
-        channelId,
-        streamId,
-        page: { cursor: pageParam, limit: 30 },
-      }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled: channelId !== "",
-  });
+  const query = useInfiniteQuery(liveQueries.receivedGifts(giftClient, channelId, streamId));
   const first = query.data?.pages[0];
   return (
     <>

@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { type common, errorReason, live, type social } from "@tokuly/api";
 import { type ClientSource, journal, nextCursor, pushTo, pushToAll, reread } from "../query";
+import { isOpenStreamVisibility } from "./details";
 import { liveKeys } from "./keys";
 import { addChatMessages, mergePoll, removeChatMessage, removeChatUser } from "./model";
 
@@ -62,6 +63,8 @@ export const liveQueries = {
       const seen = new Set<string>([streamId]);
       return [...friends.streams, ...everyone.streams].filter((candidate) => {
         if (candidate.status !== live.StreamStatus.LIVE || seen.has(candidate.id)) return false;
+        // The whole audience must be able to follow: a friends-only stream is refused.
+        if (!isOpenStreamVisibility(candidate.visibility)) return false;
         seen.add(candidate.id);
         return true;
       });
@@ -76,6 +79,42 @@ export const liveQueries = {
     queryKey: liveKeys.polls(streamId),
     queryFn: async ({ signal }: { signal: AbortSignal }) =>
       (await client().listPolls({ streamId, page: { limit: 30 } }, { signal })).polls,
+  }),
+
+  /**
+   * Who is watching a stream on air, for the streamer and the channel's moderators. Nothing pushes
+   * the list: it is read again every 15 seconds while it is shown, and whenever it is shown again.
+   * Who watched a moment ago is not kept once it is closed.
+   */
+  viewers: (client: ClientSource<typeof live.LiveStreamService>, streamId: string) => ({
+    queryKey: liveKeys.viewers(streamId),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listViewers({ streamId, page: { cursor: pageParam, limit: 50 } }, { signal }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    refetchInterval: 15_000,
+    staleTime: 0,
+    gcTime: 0,
+  }),
+
+  /**
+   * The gifts a channel received (`streamId`: on that stream alone), newest first, each page with
+   * what they add up to. Read again with every pushed gift (`LiveChats.apply`).
+   */
+  receivedGifts: (
+    client: ClientSource<typeof live.LiveGiftService>,
+    channelId: string,
+    streamId = "",
+  ) => ({
+    queryKey: liveKeys.receivedGifts(channelId, streamId),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listReceivedGifts(
+        { channelId, streamId, page: { cursor: pageParam, limit: 30 } },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: channelId !== "",
   }),
 
   /** Who helps keep a channel's chats in order. */
@@ -341,7 +380,11 @@ export class LiveChats {
         const message = event.value;
         if (fromBlocked(message)) break;
         this.update(queryClient, streamId, (messages) => addChatMessages(messages, [message]));
-        if (message.kind === ChatMessageKind.GIFT) addHighlight(queryClient, message);
+        if (message.kind === ChatMessageKind.GIFT) {
+          addHighlight(queryClient, message);
+          // Only whoever has the gifts of a channel of theirs open has such a list.
+          void reread(queryClient, [liveKeys.received]);
+        }
         break;
       }
       case "chatMessageDeleted": {
@@ -402,7 +445,7 @@ function addHighlight(queryClient: QueryClient, message: live.ChatMessage): void
   }));
 }
 
-/** A poll the server answered with (a vote, an end) in the stream's page. */
+/** A poll the server answered with (a new one, a vote, an end) in the stream's page. */
 export function storePoll(queryClient: QueryClient, poll: live.Poll | undefined): void {
   if (!poll) return;
   patchStream(queryClient, poll.streamId, (stream) => ({
@@ -410,6 +453,18 @@ export function storePoll(queryClient: QueryClient, poll: live.Poll | undefined)
     activePoll: mergePoll(stream.activePoll, poll),
   }));
   void queryClient.invalidateQueries({ queryKey: liveKeys.polls(poll.streamId) });
+}
+
+/**
+ * After someone was timed out or banned: the channel's restrictions, its moderators (a restricted
+ * moderator is none any more) and the viewer list, which shows their role, are read again.
+ */
+export function rereadRestricted(queryClient: QueryClient, channelId: string): void {
+  void reread(queryClient, [
+    liveKeys.restrictions(channelId),
+    liveKeys.moderators(channelId),
+    liveKeys.watching,
+  ]);
 }
 
 /**

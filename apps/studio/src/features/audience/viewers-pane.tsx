@@ -1,12 +1,12 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type common, live } from "@tokuly/api";
-import { CHAT_ROLE_KEYS, liveKeys } from "@tokuly/core/live";
+import { CHAT_ROLE_KEYS, liveQueries, mayRestrict, viewersOf } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { Timer } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
-import { streamClient } from "#/lib/api";
+import { api, streamClient } from "#/lib/api";
 import { RestrictDialog } from "../chat/restrict-dialog";
 
 /**
@@ -18,16 +18,13 @@ export function ViewersPane({ stream }: { stream: live.Stream }) {
   const { t, i18n } = useTranslation("live");
   const streamId = stream.summary?.id ?? "";
   const onAir = stream.summary?.status === live.StreamStatus.LIVE;
+  const selfId = api.session.state.status === "signedIn" ? api.session.state.me.user?.id : "";
   const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
   const query = useInfiniteQuery({
-    queryKey: liveKeys.viewers(streamId),
-    queryFn: ({ pageParam, signal }) =>
-      streamClient().listViewers({ streamId, page: { cursor: pageParam, limit: 50 } }, { signal }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-    refetchInterval: onAir ? 15_000 : false,
+    ...liveQueries.viewers(streamClient, streamId),
+    enabled: onAir,
   });
-  const viewers = query.data?.pages.flatMap((page) => page.viewers) ?? [];
+  const viewers = viewersOf(query.data?.pages ?? []);
   const total = query.data?.pages[0]?.viewerCount ?? 0n;
   // All signed-in viewers, as the server counts them: the list loads them a page at a time.
   const signedIn = query.data?.pages[0]?.signedInCount ?? 0n;
@@ -55,7 +52,8 @@ export function ViewersPane({ stream }: { stream: live.Stream }) {
         </div>
       ) : (
         <ul className="flex flex-col">
-          {viewers.map(({ user, role }) => {
+          {viewers.map((viewer) => {
+            const { user, role } = viewer;
             if (!user) return null;
             const roleKey = CHAT_ROLE_KEYS[role];
             return (
@@ -67,7 +65,7 @@ export function ViewersPane({ stream }: { stream: live.Stream }) {
                     {roleKey && ` · ${t(`chatRole.${roleKey}`)}`}
                   </span>
                 </span>
-                {role !== live.ChatRole.OWNER && (
+                {mayRestrict(viewer, stream.viewer, selfId) && (
                   <button
                     type="button"
                     aria-label={t("moderation.restrictUser", { name: user.displayName })}

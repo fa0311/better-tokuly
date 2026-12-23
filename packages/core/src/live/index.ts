@@ -15,6 +15,7 @@ export {
   pushedStream,
   raidTargetGone,
   refreshStream,
+  rereadRestricted,
   storePoll,
   storeStream,
 } from "./cache";
@@ -49,6 +50,7 @@ export {
   giftEntry,
   maskSecret,
   maskUrl,
+  mayRestrict,
   mentionOf,
   mergePoll,
   newIdempotencyKey,
@@ -64,6 +66,7 @@ export {
   slowModeWait,
   tierByLevel,
   tierFor,
+  viewersOf,
 } from "./model";
 export {
   appointModerator,
@@ -91,6 +94,8 @@ export {
 export {
   checkPoll,
   cleanPollText,
+  POLL_DURATION_DEFAULT,
+  POLL_DURATIONS,
   POLL_RULES,
   type PollCheck,
   type PollProblem,

@@ -1,6 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type live, toMillis } from "@tokuly/api";
-import { checkPoll, mergePoll, POLL_RULES, type PollProblem, pollShares } from "@tokuly/core/live";
+import {
+  checkPoll,
+  POLL_DURATION_DEFAULT,
+  POLL_DURATIONS,
+  POLL_RULES,
+  type PollProblem,
+  pollShares,
+  storePoll,
+} from "@tokuly/core/live";
 import { BarChart3, Check, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +19,7 @@ import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { liveKeys, patchStream, pollClient } from "./api";
+import { pollClient } from "./api";
 import { formatCount, useNow } from "./parts";
 import { clock } from "./player/live-player";
 
@@ -41,22 +49,14 @@ export function PollCard({
   const showResults = voted || closed || !canVote;
   const leading = Math.max(...poll.options.map((option) => Number(option.voteCount)));
 
-  const store = (next: live.Poll | undefined) => {
-    if (!next) return;
-    patchStream(queryClient, poll.streamId, (stream) => ({
-      ...stream,
-      activePoll: mergePoll(stream.activePoll, next),
-    }));
-    void queryClient.invalidateQueries({ queryKey: liveKeys.polls(poll.streamId) });
-  };
   const vote = useMutation({
     mutationFn: (option: number) => pollClient().votePoll({ pollId: poll.id, option }),
-    onSuccess: (response) => store(response.poll),
+    onSuccess: (response) => storePoll(queryClient, response.poll),
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });
   const end = useMutation({
     mutationFn: () => pollClient().endPoll({ pollId: poll.id }),
-    onSuccess: (response) => store(response.poll),
+    onSuccess: (response) => storePoll(queryClient, response.poll),
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });
 
@@ -137,8 +137,6 @@ export function PollCard({
   );
 }
 
-const DURATIONS = [30, 60, 120, 300, 600] as const;
-
 /** Opens a poll: a question, two to five options, how long it runs. */
 export function CreatePollDialog({
   streamId,
@@ -153,7 +151,7 @@ export function CreatePollDialog({
   const queryClient = useQueryClient();
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState(["", ""]);
-  const [duration, setDuration] = useState<number>(60);
+  const [duration, setDuration] = useState<number>(POLL_DURATION_DEFAULT);
   // The server's rules, checked as the streamer types (graphemes, repeated options).
   const check = checkPoll(question, options);
   const problem = (kind: PollProblem | undefined, max: number) =>
@@ -167,8 +165,7 @@ export function CreatePollDialog({
         durationSeconds: duration,
       }),
     onSuccess: ({ poll }) => {
-      if (poll) patchStream(queryClient, streamId, (stream) => ({ ...stream, activePoll: poll }));
-      void queryClient.invalidateQueries({ queryKey: liveKeys.polls(streamId) });
+      storePoll(queryClient, poll);
       toast.success(t("poll.created"));
       setQuestion("");
       setOptions(["", ""]);
@@ -233,7 +230,7 @@ export function CreatePollDialog({
           <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
             {t("poll.duration")}
           </legend>
-          {DURATIONS.map((seconds) => (
+          {POLL_DURATIONS.map((seconds) => (
             <button
               key={seconds}
               type="button"

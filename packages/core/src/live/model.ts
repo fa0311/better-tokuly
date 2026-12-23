@@ -224,13 +224,41 @@ export function chatLineRights(
   return {
     pin: moderator && message.kind !== live.ChatMessageKind.NOTICE,
     delete: byStreamer ? owner : moderator || (own && !isGift),
-    restrict:
-      moderator &&
-      author !== undefined &&
-      !own &&
-      !byStreamer &&
-      (owner || message.role !== live.ChatRole.MODERATOR),
+    restrict: mayRestrict({ user: author, role: message.role }, viewer, selfId),
   };
+}
+
+/**
+ * Whether the viewer may time a person out of the channel's chats or ban them, wherever the person
+ * is shown (a chat line, the viewer list), as the server enforces it: the streamer and the
+ * moderators may, but nobody restricts themselves or the streamer, a moderator no other moderator,
+ * and an account that is gone cannot be restricted.
+ */
+export function mayRestrict(
+  person: Pick<live.Viewer, "user" | "role">,
+  viewer: live.StreamViewerState | undefined,
+  selfId: string | undefined,
+): boolean {
+  return (
+    // The streamer counts as a moderator.
+    Boolean(viewer?.isModerator) &&
+    person.user !== undefined &&
+    !person.user.deleted &&
+    person.user.id !== selfId &&
+    person.role !== live.ChatRole.OWNER &&
+    (Boolean(viewer?.isOwner) || person.role !== live.ChatRole.MODERATOR)
+  );
+}
+
+/**
+ * The people of the viewer list's pages, each once: the server orders them by their last heartbeat,
+ * so between the reads of two pages someone moves from one to the other.
+ */
+export function viewersOf(pages: readonly Pick<live.ListViewersResponse, "viewers">[]) {
+  const people = new Map<string, live.Viewer>();
+  for (const viewer of pages.flatMap((page) => page.viewers))
+    if (viewer.user && !people.has(viewer.user.id)) people.set(viewer.user.id, viewer);
+  return [...people.values()];
 }
 
 /** Who a chat line is from, as text: the channel for the streamer, the person otherwise. */

@@ -14,6 +14,10 @@ export const POLL_RULES = {
   maxDurationSeconds: 1800,
 } as const;
 
+/** How long a poll may be set to run, in seconds: the usual ones within the server's rule. */
+export const POLL_DURATIONS = [30, 60, 120, 300, 600] as const;
+export const POLL_DURATION_DEFAULT = 60;
+
 /** What is wrong with one field of a poll being written. */
 export type PollProblem = "tooLong" | "duplicate";
 

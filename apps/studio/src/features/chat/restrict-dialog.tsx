@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
-import { liveKeys, RESTRICT_DURATIONS, RESTRICT_REASON_LENGTH } from "@tokuly/core/live";
+import { RESTRICT_DURATIONS, RESTRICT_REASON_LENGTH, rereadRestricted } from "@tokuly/core/live";
 import { Ban, Timer } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -42,7 +42,7 @@ export function RestrictDialog({
           name: target.displayName,
         }),
       );
-      void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
+      rereadRestricted(queryClient, channelId);
       setReason("");
       setDeleteMessages(false);
       onClose();
