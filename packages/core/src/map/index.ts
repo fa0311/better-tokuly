@@ -13,6 +13,8 @@ export {
   PRECISE_ENOUGH_METERS,
 } from "./bump";
 export { type GhostClient, liftSharingDefault } from "./consent";
+export { mapFriendsQuery } from "./friends";
+export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";
 export { mapKeys } from "./keys";
 export {
@@ -72,7 +74,6 @@ export {
 export {
   type ActiveSos,
   activeSosQuery,
-  findSos,
   SOS_COUNTDOWN_SECONDS,
   SOS_HOLD_MS,
   SOS_TIMEOUT_MS,
@@ -92,4 +93,12 @@ export {
   screenStacks,
 } from "./stacks";
 export { buildMapStyle, type MapStyleId, type TileConfig } from "./style";
-export { type MapSubject, mapSubject } from "./subject";
+export {
+  type FoundSubject,
+  findSubject,
+  type MapPoint,
+  type MapSubject,
+  mapSubject,
+  NO_SUBJECT,
+  type SubjectClients,
+} from "./subject";

@@ -11,6 +11,10 @@ export default [
     options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
   },
   {
+    name: "stories/story/[storyId]",
+    options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
+  },
+  {
     name: "stories/highlight/[highlightId]",
     options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
   },

@@ -1,32 +1,41 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { geo } from "@tokuly/api";
-import { findSos, type MapSubject, mapSubject } from "@tokuly/core/map";
+import {
+  type FoundSubject,
+  findSubject,
+  type MapSubject,
+  mapSubject,
+  NO_SUBJECT,
+} from "@tokuly/core/map";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
-import { safetyClient } from "./data";
+import { friendClient, locationClient, placeClient, safetyClient } from "./data";
 import { useLocations } from "./locations-store";
 
+const clients = {
+  safety: safetyClient,
+  friends: friendClient,
+  locations: locationClient,
+  places: placeClient,
+};
+
 /**
- * Opens what the map's address is about, once (`/map?sos=<id>` of a push):
- * a friend, for an SOS the person in need, for one's own the panel that ends it.
- * The address is the plain map again afterwards, so that the same link opens it
- * again. What is over, or not this account's to see (the push was another's), is
- * one line.
+ * Opens what the map's address is about, once (`/map?sos=<id>` of a push; see
+ * `mapSubject`). The address is the plain map again afterwards, so that the same
+ * link opens it again. What is over, or not this account's to see (the push was
+ * another's), is one line.
  */
 export function useMapSubject({
   shown,
-  onFriend,
-  onMySos,
+  onFound,
   onPlace,
 }: {
   /** Whose card is open. */
   shown: string | null;
-  onFriend(userId: string, sos?: geo.Sos): void;
-  onMySos(): void;
+  onFound(found: FoundSubject): void;
   /** Where the friend just opened is, as soon as that is known. */
   onPlace(position: { lng: number; lat: number }): void;
 }): void {
@@ -42,8 +51,8 @@ export function useMapSubject({
   const position = useLocations((state) =>
     following ? state.friends[following]?.position : undefined,
   );
-  const now = useRef({ onFriend, onMySos, onPlace });
-  now.current = { onFriend, onMySos, onPlace };
+  const now = useRef({ onFound, onPlace });
+  now.current = { onFound, onPlace };
 
   const kind = subject?.kind;
   const id = subject?.id;
@@ -51,18 +60,13 @@ export function useMapSubject({
   useEffect(() => {
     if (!subject) return;
     asked.current = subject;
-    navigation.setParams({ [subject.kind]: undefined } as never);
-    const show = (userId: string, sos?: geo.Sos) => {
-      now.current.onFriend(userId, sos);
-      follow(userId);
-    };
-    if (subject.kind === "friend") return show(subject.id);
-    void findSos(queryClient, safetyClient, subject.id).then(
-      (sos) => {
+    navigation.setParams(NO_SUBJECT as never);
+    void findSubject(queryClient, clients, subject, myId).then(
+      (found) => {
         if (asked.current !== subject) return;
-        if (!sos?.user) toast(t("subject.gone"));
-        else if (sos.user.id === myId) now.current.onMySos();
-        else show(sos.user.id, sos);
+        if (!found) return void toast(t("subject.gone"));
+        now.current.onFound(found);
+        if (found.kind === "friend") follow(found.userId);
       },
       (error) => {
         if (asked.current === subject) toast.error(errorMessage(error, { namespace: "map" }));

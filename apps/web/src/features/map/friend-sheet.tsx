@@ -35,6 +35,7 @@ import {
   PLACE_LABEL_KEYS,
   tripClient,
   useFriendsById,
+  useFriendsKnown,
   useGhostSettings,
   useNow,
 } from "./data";
@@ -76,6 +77,7 @@ export function FriendSheet({ userId }: { userId: string }) {
   const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("map");
   const friend = useFriendsById()[userId];
+  const friendsKnown = useFriendsKnown();
   const location = useLocations((state) => state.friends[userId]);
   const online = useLocations((state) => state.online[userId]);
   const own = useLocations((state) => state.own);
@@ -108,6 +110,13 @@ export function FriendSheet({ userId }: { userId: string }) {
     retry: false,
   });
 
+  if (!user && !friendsKnown) {
+    return (
+      <MapSheet title={<Skeleton className="h-6 w-32" />} onClose={close}>
+        <Skeleton className="h-40" />
+      </MapSheet>
+    );
+  }
   if (!user) {
     return (
       <MapSheet title={t("friend.gone")} onClose={close}>

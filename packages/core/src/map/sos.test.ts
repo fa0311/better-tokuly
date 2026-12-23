@@ -3,8 +3,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { create, geo } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { mapKeys } from "./keys";
-import { type ActiveSos, activeSosQuery, findSos, sosEnded, sosTold, sosUserIds } from "./sos";
-import { mapSubject } from "./subject";
+import { type ActiveSos, activeSosQuery, sosEnded, sosTold, sosUserIds } from "./sos";
 
 const sos = (id: string, userId: string, minute: number, over = false) =>
   create(geo.SosSchema, {
@@ -56,34 +55,5 @@ describe("the running SOS", () => {
     answer(running([sos("a", "aoi", 1)]));
     await read.catch(() => {});
     expect(held(queryClient).friends).toEqual([]);
-  });
-});
-
-describe("a link to an SOS", () => {
-  it("is what the server answers when it is opened, not what was held", async () => {
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(mapKeys.sos, running([sos("a", "aoi", 1)]));
-    expect(await findSos(queryClient, () => ({ getActiveSos: async () => running([]) }), "a")).toBe(
-      null,
-    );
-    expect(held(queryClient).friends).toEqual([]);
-    const answers = { getActiveSos: async () => running([], sos("m", "me", 2)) };
-    expect((await findSos(queryClient, () => answers, "m"))?.user?.id).toBe("me");
-  });
-
-  it("without an answer finds the one already shown, and otherwise says that it failed", async () => {
-    const queryClient = new QueryClient();
-    const offline = () => ({ getActiveSos: () => Promise.reject(new Error("offline")) });
-    await expect(findSos(queryClient, offline, "a")).rejects.toThrow("offline");
-    queryClient.setQueryData(mapKeys.sos, running([sos("a", "aoi", 1)]));
-    expect((await findSos(queryClient, offline, "a"))?.id).toBe("a");
-  });
-});
-
-describe("the subject of a map address", () => {
-  it("is the emergency before anything else, and nothing for the plain map", () => {
-    expect(mapSubject({ friend: "f", sos: "s" })).toEqual({ kind: "sos", id: "s" });
-    expect(mapSubject({ friend: "f" })).toEqual({ kind: "friend", id: "f" });
-    expect(mapSubject({ sos: "", friend: ["a", "b"], other: "x" })).toBeNull();
   });
 });

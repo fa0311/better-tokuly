@@ -1,18 +1,26 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { findSos, type MapSubject } from "@tokuly/core/map";
+import { findSubject, type MapSubject } from "@tokuly/core/map";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { useFlyToUser } from "./camera";
-import { safetyClient } from "./data";
+import { useFlyTo, useFlyToUser } from "./camera";
+import { friendClient, locationClient, placeClient, safetyClient } from "./data";
 import { useMapUi } from "./ui-store";
+
+const clients = {
+  safety: safetyClient,
+  friends: friendClient,
+  locations: locationClient,
+  places: placeClient,
+};
 
 /**
  * Opens what the address is about, once: the friend's sheet with the map on
- * their pin, for an SOS the person in need, for one's own the panel that ends it.
+ * their pin, for an SOS the person in need, for one's own the panel that ends it,
+ * a gathering's or a place's sheet, or just a mark on the point.
  * The address is the plain map again afterwards (`onTaken`), so that the same
  * link opens it again. What is over, or not this account's to see, is one line.
  */
@@ -20,6 +28,7 @@ export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; 
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
+  const flyTo = useFlyTo();
   const flyToUser = useFlyToUser();
   /** Whose pin the map goes to as soon as it is there. */
   const [following, follow] = useState<string | null>(null);
@@ -27,23 +36,43 @@ export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; 
   /** The newest subject: an answer about one before it opens nothing any more. */
   const asked = useRef<MapSubject | null>(null);
 
-  const show = (userId: string) => {
-    useMapUi.getState().open({ kind: "friend", userId });
-    follow(userId);
-  };
   const kind = subject?.kind;
   const id = subject?.id;
   useEffect(() => {
     if (!subject) return;
     asked.current = subject;
     onTaken();
-    if (subject.kind === "friend") return show(subject.id);
-    void findSos(queryClient, safetyClient, subject.id).then(
-      (sos) => {
+    void findSubject(queryClient, clients, subject, myId).then(
+      (found) => {
         if (asked.current !== subject) return;
-        if (!sos?.user) toast(t("subject.gone"));
-        else if (sos.user.id === myId) useMapUi.getState().open({ kind: "safety" });
-        else show(sos.user.id);
+        const { open, showPoint } = useMapUi.getState();
+        switch (found?.kind) {
+          case undefined:
+            toast(t("subject.gone"));
+            break;
+          case "mySos":
+            open({ kind: "safety" });
+            break;
+          case "friend":
+            open({ kind: "friend", userId: found.userId });
+            follow(found.userId);
+            break;
+          case "gathering": {
+            const { id, center } = found.gathering;
+            open({ kind: "gathering", id });
+            if (center) flyTo(center.lng, center.lat, 16);
+            break;
+          }
+          case "place": {
+            const { center } = found.place;
+            open({ kind: "place", place: found.place });
+            if (center) flyTo(center.lng, center.lat, 16);
+            break;
+          }
+          case "at":
+            showPoint(found.point);
+            flyTo(found.point.lng, found.point.lat, 16);
+        }
       },
       (error) => {
         if (asked.current === subject) toast.error(errorMessage(error, { namespace: "map" }));

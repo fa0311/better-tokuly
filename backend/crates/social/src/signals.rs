@@ -40,10 +40,16 @@ impl Social {
         let text = copy::buzz(&people::name_of(&me));
         outbound::notify(
             &core.db,
-            &NotificationRequest::new(friend_id, "social.buzz", text.title, text.body, "/map")
-                .actor(user_id)
-                .collapse(format!("social.buzz:{user_id}"))
-                .push_only(),
+            &NotificationRequest::new(
+                friend_id,
+                "social.buzz",
+                text.title,
+                text.body,
+                format!("/map?friend={user_id}"),
+            )
+            .actor(user_id)
+            .collapse(format!("social.buzz:{user_id}"))
+            .push_only(),
         )
         .await?;
         self.push(
@@ -67,10 +73,16 @@ impl Social {
         let text = copy::knock(&people::name_of(&me));
         outbound::notify(
             &core.db,
-            &NotificationRequest::new(friend_id, "social.knock", text.title, text.body, "/map")
-                .actor(user_id)
-                .collapse(format!("social.knock:{user_id}"))
-                .data(serde_json::json!({ "count": count })),
+            &NotificationRequest::new(
+                friend_id,
+                "social.knock",
+                text.title,
+                text.body,
+                format!("/map?friend={user_id}"),
+            )
+            .actor(user_id)
+            .collapse(format!("social.knock:{user_id}"))
+            .data(serde_json::json!({ "count": count })),
         )
         .await?;
         self.push(

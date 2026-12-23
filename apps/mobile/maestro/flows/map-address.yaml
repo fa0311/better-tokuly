@@ -1,0 +1,55 @@
+appId: app.tokuly.mobile
+name: The map's address opens a place, a friend or a point, and says when there is nothing to see
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/map-address.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+- openLink: "tokuly://map?place=${output.place}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "${'place-' + output.place}" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: map-address-01-place
+
+- openLink: "tokuly://map?friend=${output.friendId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "friend-card" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: map-address-02-friend
+
+# A point is marked with nothing open over the map. (Markers are not in the accessibility tree.)
+- openLink: "tokuly://map?at=35.6586,139.7454"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    notVisible: { id: "map-sheet" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: map-address-03-point
+
+# A place of a friend that is for nobody, and someone who is no friend: the same line.
+- openLink: "tokuly://map?place=${output.hidden}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: "(You can't see that on the map right now|いまはマップで見られないよ)"
+    timeout: 15000
+- assertNotVisible: { id: "map-sheet" }
+- extendedWaitUntil:
+    notVisible: "(You can't see that on the map right now|いまはマップで見られないよ)"
+    timeout: 15000
+- openLink: "tokuly://map?friend=${output.strangerId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: "(You can't see that on the map right now|いまはマップで見られないよ)"
+    timeout: 15000
+- assertNotVisible: { id: "map-sheet" }

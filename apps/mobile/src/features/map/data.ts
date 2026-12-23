@@ -1,6 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { geo, social } from "@tokuly/api";
-import { activeSosQuery, mapKeys, sosTold } from "@tokuly/core/map";
+import {
+  activeSosQuery,
+  gatheringEnded,
+  gatheringsQuery,
+  gatheringTold,
+  mapFriendsQuery,
+  mapKeys,
+  sosTold,
+} from "@tokuly/core/map";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { nameOf } from "#/components/identity";
@@ -13,23 +21,10 @@ import { useLocations } from "./locations-store";
 
 export const locationClient = () => api().service(geo.LocationService);
 export const safetyClient = () => api().service(geo.SafetyService);
-const friendClient = () => api().service(social.FriendService);
+export const placeClient = () => api().service(geo.PlaceService);
+export const friendClient = () => api().service(social.FriendService);
 
-const useAllFriends = () =>
-  useQuery({
-    queryKey: mapKeys.friends,
-    queryFn: async () => {
-      const friends: social.Friend[] = [];
-      let cursor = "";
-      do {
-        const page = await friendClient().listFriends({ page: { limit: 100, cursor } });
-        friends.push(...page.friends);
-        cursor = page.page?.nextCursor ?? "";
-      } while (cursor);
-      return friends;
-    },
-    staleTime: 60_000,
-  });
+const useAllFriends = () => useQuery(mapFriendsQuery(friendClient));
 
 /** Whether the friends have been read: until then nobody is known not to be one. */
 export const useFriendsKnown = (): boolean => useAllFriends().data !== undefined;
@@ -57,6 +52,10 @@ export const useGhostSettings = (enabled = true) =>
 
 /** The running SOS the account may see: its own and its friends'. */
 export const useActiveSos = () => useQuery(activeSosQuery(safetyClient));
+
+/** The gatherings the account sees, while one of them is open. */
+export const useGatherings = (enabled: boolean) =>
+  useQuery({ ...gatheringsQuery(locationClient), enabled });
 
 /** What everybody hears of a friend's SOS the moment it starts or ends, whatever screen is open. */
 function announceSos(sos: geo.Sos): void {
@@ -106,7 +105,11 @@ export function useMapSync(): void {
 
     // The ghost settings may have changed on another device before the connection was up, or while it was
     // down; an SOS sent then must not wait for a refetch.
-    const offWelcome = rereadOnWelcome(queryClient, client, [mapKeys.ghost, mapKeys.sos]);
+    const offWelcome = rereadOnWelcome(queryClient, client, [
+      mapKeys.ghost,
+      mapKeys.sos,
+      mapKeys.gatherings,
+    ]);
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return; // Topic-scoped frames belong to whoever subscribed.
       const body = frame.body;
@@ -122,7 +125,8 @@ export function useMapSync(): void {
         else if (event.case === "sosUpdated") {
           sosTold(queryClient, event.value, myId);
           if (event.value.user?.id !== myId) announceSos(event.value);
-        }
+        } else if (event.case === "gatheringUpdated") gatheringTold(queryClient, event.value);
+        else if (event.case === "gatheringEndedId") gatheringEnded(queryClient, event.value);
       } else if (body.case === "social" && body.value.event.case === "friendRequestAccepted") {
         void queryClient.invalidateQueries({ queryKey: mapKeys.friends });
       }

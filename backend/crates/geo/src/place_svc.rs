@@ -869,6 +869,11 @@ impl PlaceService for Geo {
                 Some(place) => (format!("「{}」", place.name), place.name.clone()),
                 None => (area.label(true), area.label(false)),
             };
+            // The place itself only for whom it is named, otherwise the friend.
+            let opens = |place: Option<&crate::state::StayPlace>| match place {
+                Some(place) => format!("/map?place={}", place.id),
+                None => format!("/map?friend={user_id}"),
+            };
             let name = tokuly_identity::summary(&self.core, user_id).await?.display_name;
             // A check-in says where the user is: it is for the friends who see
             // the precise pin anyway, tagged or not. It becomes a story in
@@ -882,13 +887,14 @@ impl PlaceService for Geo {
             let named = if open { self.tags_to_name(&friends, &tagged).await? } else { tagged.clone() };
             let mut tx = self.core.db.begin().await?;
             for friend in tagged.iter().filter(|friend| audience.contains(friend)) {
-                let (where_ja, where_en) = spot(named_to(Some(*friend)));
+                let named = named_to(Some(*friend));
+                let (where_ja, where_en) = spot(named);
                 let notification = NotificationRequest::new(
                     *friend,
                     "geo.checkin_tagged",
                     Localized::new(format!("{name}さんが{where_ja}であなたと一緒にチェックインしたよ！"), format!("{name} checked in at {where_en} with you")),
                     Localized::same(message.clone()),
-                    "/map",
+                    opens(named),
                 )
                 .actor(user_id)
                 .data(serde_json::json!({ "visit_id": row.id }));
@@ -897,13 +903,14 @@ impl PlaceService for Geo {
             let mut others: Vec<Uuid> = audience.iter().filter(|friend| !tagged.contains(friend)).copied().collect();
             others.sort();
             for friend in others.into_iter().take(MAX_CHECK_IN_AUDIENCE) {
-                let (where_ja, where_en) = spot(named_to(Some(friend)));
+                let named = named_to(Some(friend));
+                let (where_ja, where_en) = spot(named);
                 let notification = NotificationRequest::new(
                     friend,
                     "geo.checkin",
                     Localized::new(format!("{name}さんが{where_ja}にチェックインしたよ！"), format!("{name} checked in at {where_en}")),
                     Localized::same(message.clone()),
-                    "/map",
+                    opens(named),
                 )
                 .actor(user_id)
                 .collapse(format!("geo.checkin:{user_id}"))

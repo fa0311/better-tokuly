@@ -44,8 +44,11 @@ their ghost rule.
   alerted get the precise live pin whatever the rules say, until it is resolved or times out. Both apps read the running
   ones through `@tokuly/core/map` (`sosTold`: a pushed one shows from what was pushed, without a second request) and
   give an SOS the first place: its own line on the map, a pin that is never stacked and says nothing else. Its push
-  opens `/map?sos=<id>`, which asks the server again (`findSos`); one that is over and one that is not this account's
-  to see read the same.
+  opens `/map?sos=<id>`.
+- The map's address names what it opens on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>` or
+  `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
+  and ask the server at that moment (`findSubject`, `@tokuly/core/map`). Something that is over, does not exist or is
+  not this account's to see opens the map and one line, the same for each: the client neither knows nor says why.
 - Without ClickHouse everything but raw history works: `GetDay` returns the day without its path, `GetRoute` and
   `DeleteHistory` fail with `HISTORY_UNAVAILABLE` and points wait in a buffer. Without region seed data footprints
   still count cells, with no regions or percentages.
@@ -307,7 +310,9 @@ open to anyone (`TopicGuards::open_to_anyone`), so its viewers follow it on serv
 
 ## Notifications
 
-Through `tokuly_core::outbound::notify`; the actor is the other person.
+Through `tokuly_core::outbound::notify`; the actor is the other person. The path names the subject on the map: the
+friend for trips, a fired place alert and an SOS that is over, the gathering, the SOS. A check-in opens its place for
+those the text names it to, and the friend for everyone else: an address must not say more than the words do.
 
 | Kind | Recipient | Notes |
 |---|---|---|

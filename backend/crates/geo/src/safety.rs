@@ -254,11 +254,16 @@ impl Geo {
         } else {
             Localized::new(format!("{name}さんが{place_ja}を出発したよ"), format!("{name} left {place_en}"))
         };
-        let notification =
-            NotificationRequest::new(row.owner_id, "geo.place_alert", title, Localized::default(), "/map")
-                .actor(row.subject_id)
-                .collapse(format!("geo.place_alert:{}", row.id))
-                .data(serde_json::json!({ "alert_id": row.id, "arrived": inside }));
+        let notification = NotificationRequest::new(
+            row.owner_id,
+            "geo.place_alert",
+            title,
+            Localized::default(),
+            format!("/map?friend={}", row.subject_id),
+        )
+        .actor(row.subject_id)
+        .collapse(format!("geo.place_alert:{}", row.id))
+        .data(serde_json::json!({ "alert_id": row.id, "arrived": inside }));
         outbound::notify(&mut *tx, &notification).await?;
         tx.commit().await?;
 
@@ -364,7 +369,7 @@ impl Geo {
                 "geo.sos_resolved",
                 Localized::new(format!("{name}さんのSOSは解除されたよ"), format!("{name}'s SOS was resolved")),
                 Localized::default(),
-                "/map",
+                format!("/map?friend={}", row.user_id),
             )
             .actor(row.user_id)
             .collapse(format!("geo.sos:{}", row.id));

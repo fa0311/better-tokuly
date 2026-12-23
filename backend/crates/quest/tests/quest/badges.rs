@@ -391,7 +391,7 @@ async fn the_showcase_and_title_are_chosen_from_owned_badges() {
         showcased.as_array().unwrap().iter().map(|badge| badge["key"].as_str().unwrap()).collect::<Vec<_>>(),
         vec!["early_adopter", "bug_hunter"]
     );
-    assert_eq!(level.path, format!("/u/{}/quest", alice.handle));
+    assert_eq!(level.path, format!("/quest/u/{}", alice.handle));
 
     // An empty key removes the title, an empty list the showcase.
     assert!(set_title(&ctx, &alice, "").await.unwrap().title.as_option().is_none());

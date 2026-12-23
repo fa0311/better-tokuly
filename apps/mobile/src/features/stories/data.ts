@@ -10,6 +10,7 @@ import { applyStoryEvent, storyKeys, storyQueries } from "@tokuly/core/stories";
 import { useEffect } from "react";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { notThere } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 
 /**
@@ -29,6 +30,19 @@ export function useUserStories(userId: string, enabled = true) {
   return useQuery({
     ...storyQueries.user(storyClient, userId),
     enabled: enabled && Boolean(userId),
+  });
+}
+
+/**
+ * One story by its ID, asked every time it is opened. A refusal is an answer and is not
+ * asked again.
+ */
+export function useStory(storyId: string) {
+  return useQuery({
+    ...storyQueries.story(storyClient, storyId),
+    enabled: Boolean(storyId),
+    refetchOnMount: "always",
+    retry: (count, error) => !notThere(error) && count < 2,
   });
 }
 
