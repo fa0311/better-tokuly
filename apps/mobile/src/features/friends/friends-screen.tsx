@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
-import { EmptyState, LoadFailed, Skeleton, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
@@ -127,7 +127,9 @@ function RequestLists() {
   const { t, i18n } = useTranslation("friends");
   const incoming = useIncomingRequests();
   const outgoing = useOutgoingRequests();
-  if (incoming.isPending || outgoing.isPending) return <Spinner />;
+  // Either list unread: neither is shown as empty.
+  const unread = [incoming, outgoing].find(notRead);
+  if (unread) return <NotRead query={unread} namespace="friends" />;
   const rows = [
     { kind: "title" as const, id: "in", title: t("requests.incoming") },
     ...(incoming.data?.requests ?? []).map((request) => ({

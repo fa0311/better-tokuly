@@ -3,7 +3,7 @@ import { Link } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Page, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Section } from "#/components/page";
 import { AccountList } from "./account-list";
 import { useDeviceAccounts } from "./device-accounts";
 
@@ -14,12 +14,17 @@ import { useDeviceAccounts } from "./device-accounts";
  */
 export function AccountsScreen() {
   const { t } = useTranslation("accounts");
-  const { data, isPending } = useDeviceAccounts();
+  const accounts = useDeviceAccounts();
+  const { data } = accounts;
   return (
     <Page testID="accounts-screen">
       <Text className="text-sm text-ink-soft">{t("lead")}</Text>
       <Section title={t("listTitle")}>
-        {isPending ? <Spinner /> : <AccountList accounts={data?.accounts ?? []} />}
+        {notRead(accounts) ? (
+          <NotRead query={accounts} namespace="accounts" compact />
+        ) : (
+          <AccountList accounts={data?.accounts ?? []} />
+        )}
       </Section>
       {canAddAccount(data) ? (
         <View className="flex-row flex-wrap gap-2">

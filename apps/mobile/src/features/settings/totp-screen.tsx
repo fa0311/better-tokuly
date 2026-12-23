@@ -44,7 +44,9 @@ export function TotpSetupScreen() {
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
     retry: false,
-    refetchOnReconnect: false,
+    // A setup that could not begin does so once the network is back, as the page says; one that
+    // began keeps its key.
+    refetchOnReconnect: (query) => query.state.data === undefined,
   });
 
   const enable = useMutation({

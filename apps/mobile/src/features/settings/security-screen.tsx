@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { Page, Row, Section, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
@@ -174,10 +174,11 @@ function SessionsSection() {
   const { t } = useTranslation(["settings", "common"]);
   const { colors } = useTheme();
   const query = useQueryClient();
-  const { data, isPending } = useQuery({
+  const read = useQuery({
     queryKey: securityKeys.sessions,
     queryFn: () => api().service(identity.AccountService).listSessions({}),
   });
+  const { data } = read;
   const revoke = useMutation({
     mutationFn: async (sessions: identity.Session[]) => {
       const account = currentAccount();
@@ -223,7 +224,8 @@ function SessionsSection() {
       title={t("settings:security.sessions.title")}
       lead={t("settings:security.sessions.lead")}
     >
-      {isPending && <Spinner />}
+      {/* A list that could not be read is not "no devices". */}
+      {notRead(read) && <NotRead query={read} namespace="settings" compact />}
       {sessions.map((session) => {
         const name = session.client?.deviceName || t("settings:security.unknownDevice");
         const place = session.location || session.ip;

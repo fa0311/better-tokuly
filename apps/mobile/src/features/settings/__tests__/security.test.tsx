@@ -1,5 +1,5 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, identity } from "@tokuly/api";
 import { usePreventScreenCapture } from "expo-screen-capture";
 import type { ReactElement } from "react";
@@ -74,7 +74,11 @@ async function open(element: ReactElement, { me = ME, answers = {} as Service } 
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>{element}</QueryClientProvider>
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        {element}
+      </QueryClientProvider>
     </SafeAreaProvider>,
   );
   return main;
@@ -152,6 +156,41 @@ describe("security settings", () => {
 
     await waitFor(() => expect(said).toHaveBeenCalledWith("2段階認証をオフにしたよ"));
     expect(main.updateMe).toHaveBeenCalledWith(expect.objectContaining({ totpEnabled: false }));
+  });
+
+  it("devices that could not be read are not no devices", async () => {
+    let reachable = false;
+    await open(<SecurityScreen />, {
+      answers: {
+        listSessions: async () => {
+          if (!reachable) throw new ConnectError("away", Code.Unavailable);
+          return { sessions: [{ id: "here", current: true, client: { deviceName: "Pixel" } }] };
+        },
+      },
+    });
+    const retry = await screen.findByText("もう一度");
+    expect(screen.queryByTestId("session-row")).toBeNull();
+    reachable = true;
+    await fireEvent.press(retry);
+    expect(await screen.findByText("Pixel")).toBeTruthy();
+  });
+
+  it("a setup that could not begin does once the network is back; one that began keeps its key", async () => {
+    const begin = jest
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValue({ secret: "JBSWY3DP", otpauthUrl: "otpauth://totp/Tokuly" });
+    await open(<TotpSetupScreen />, { answers: { beginTotpSetup: begin } });
+    await screen.findByText("もう一度");
+    const reconnect = () =>
+      act(async () => {
+        onlineManager.setOnline(false);
+        onlineManager.setOnline(true);
+      });
+    await reconnect();
+    expect(await screen.findByTestId("totp-secret")).toHaveTextContent("JBSWY3DP");
+    await reconnect();
+    expect(begin).toHaveBeenCalledTimes(2);
   });
 
   it("a setup that ran out starts over with a new key", async () => {

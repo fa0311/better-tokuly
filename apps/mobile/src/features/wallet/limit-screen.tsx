@@ -11,7 +11,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -27,11 +27,12 @@ const yen = (amount: bigint, language: string) => formatMoney(amount, "JPY", lan
  */
 export function SpendingLimitScreen() {
   const { t } = useTranslation(["wallet", "common"]);
-  const { data: limit, isPending, error, refetch } = useSpendingLimit();
+  const query = useSpendingLimit();
+  const { data: limit, error, refetch } = query;
   return (
     <Page testID="wallet-limit-screen">
-      {isPending ? (
-        <Spinner />
+      {notRead(query) ? (
+        <NotRead query={query} namespace="wallet" />
       ) : !limit ? (
         <EmptyState
           emoji="😵‍💫"
