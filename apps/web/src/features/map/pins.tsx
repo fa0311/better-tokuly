@@ -178,6 +178,7 @@ export function FriendMarker({
       glide={moving ? "steady" : "settle"}
       // A stand-in for an area has no exact spot to point at: no tail, centred on the area.
       anchor={blurred ? "center" : "bottom"}
+      people={{ id: user.id, memberIds: [user.id] }}
     >
       <button
         type="button"
@@ -212,6 +213,7 @@ export function FriendMarker({
             />
           )}
           <span
+            data-pin-face
             className={cn(
               "relative block rounded-[1.25rem] bg-surface p-[3px]",
               blurred ? "border-[2.5px] border-dashed border-ink opacity-90" : "sticker",
@@ -301,7 +303,21 @@ export function ClusterMarker({
   const { t } = useTranslation("map");
   const faces = members.slice(0, 3);
   return (
-    <MapPin lng={lng} lat={lat} zIndex={expanded ? 5 : 14} anchor="center">
+    <MapPin
+      lng={lng}
+      lat={lat}
+      zIndex={expanded ? 5 : 14}
+      anchor="center"
+      // Fanned out, each member has a pin of their own.
+      people={
+        expanded
+          ? undefined
+          : {
+              id: `stack:${members.map((user) => user.id).join("+")}`,
+              memberIds: members.map((user) => user.id),
+            }
+      }
+    >
       <button
         type="button"
         onClick={onSelect}
@@ -337,12 +353,14 @@ export function ClusterMarker({
 
 /** Friends in the same spot: one pin that flips through their faces. */
 export function GatheringMarker({
+  id,
   lng,
   lat,
   members,
   party,
   onSelect,
 }: {
+  id: string;
   lng: number;
   lat: number;
   members: common.UserSummary[];
@@ -358,7 +376,12 @@ export function GatheringMarker({
   const current = members[index % members.length];
   if (!current) return null;
   return (
-    <MapPin lng={lng} lat={lat} zIndex={20}>
+    <MapPin
+      lng={lng}
+      lat={lat}
+      zIndex={20}
+      people={{ id: `gathering:${id}`, memberIds: members.map((member) => member.id) }}
+    >
       <button
         type="button"
         onClick={onSelect}
@@ -378,7 +401,10 @@ export function GatheringMarker({
             className="sticker absolute inset-0 -translate-x-2 -translate-y-1 -rotate-6 rounded-[1.25rem] bg-sky"
             aria-hidden
           />
-          <span className="sticker relative block rounded-[1.25rem] bg-surface p-[3px] group-focus-visible:ring-4 group-focus-visible:ring-brand">
+          <span
+            data-pin-face
+            className="sticker relative block rounded-[1.25rem] bg-surface p-[3px] group-focus-visible:ring-4 group-focus-visible:ring-brand"
+          >
             <Avatar
               key={current.id}
               user={current}

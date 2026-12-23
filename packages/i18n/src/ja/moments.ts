@@ -173,9 +173,6 @@ export default {
     audience: "いつもの公開範囲",
     saved: "保存したよ",
   },
-  map: {
-    open: "{{name}}さんの瞬間を見る",
-  },
   staff: {
     title: "いまの瞬間の管理",
     gate: {

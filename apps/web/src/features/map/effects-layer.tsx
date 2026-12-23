@@ -4,24 +4,17 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useVibrate } from "#/features/settings/preferences";
-import { dopamineFactor } from "#/lib/appearance";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { interactionClient } from "./data";
-import { type MapEffect, onEffect } from "./effects";
+import { type MapEffect, motionFactor, onEffect } from "./effects";
 import { useMap } from "./map-view";
 
 const HEARTS = ["❤️", "💖", "💗", "💕"];
 const CONFETTI = ["🎉", "✨", "🎊", "⭐", "💜", "💚"];
 /** A recap plays at most this many reactions as animations; the rest are only counted. */
 const RECAP_LIMIT = 12;
-
-/** How lively script-driven motion may be: the ドパガキ度 factor, 0 when the device asks for reduced motion. */
-function motionFactor(): number {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
-  return dopamineFactor();
-}
 
 /** What flies for a reaction: glyphs, or the stamp's picture. */
 function reactionGlyphs(reaction: social.MapReaction): {
@@ -267,6 +260,7 @@ export function EffectsLayer() {
             });
             break;
           case "buzz":
+            // Meant to be felt, calm map or not: someone looks for the viewer.
             vibrate([120, 60, 120, 60, 240]);
             shake(10, 12);
             say(

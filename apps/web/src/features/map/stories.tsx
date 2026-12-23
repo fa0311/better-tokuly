@@ -12,7 +12,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useFlyTo } from "./camera";
 import { mapKeys } from "./data";
-import { MapPin } from "./map-view";
+import { useHappenings } from "./happenings-store";
 import { MapSheet } from "./sheet";
 import { mapStoryClient, useStoryTray } from "./stories-api";
 import { useMapUi } from "./ui-store";
@@ -139,6 +139,14 @@ export function StoryPanel({ userId }: { userId: string }) {
   }, [activityId, paused, current]);
 
   const user = reel?.user;
+  // The happenings layer stands them where the item that plays happened.
+  const label = activity?.kindLabel ?? "";
+  useEffect(() => {
+    if (!user || lat === undefined || lng === undefined) return;
+    useHappenings.setState({ playing: { user, lat, lng, label } });
+    return () => useHappenings.setState({ playing: null });
+  }, [user, lat, lng, label]);
+
   return (
     <MapSheet
       testId="story-panel"
@@ -249,22 +257,6 @@ export function StoryPanel({ userId }: { userId: string }) {
               <ChevronRight className="size-5" />
             </button>
           </div>
-
-          {activity.location && user && (
-            <MapPin lng={activity.location.lng} lat={activity.location.lat} zIndex={40}>
-              <div className="flex flex-col items-center" data-testid="story-pin">
-                <span className="animate-pop-in rounded-[1.25rem] bg-linear-to-br from-brand via-pink to-sun p-[3px]">
-                  <span className="block rounded-[1.1rem] bg-surface p-[2px]">
-                    <Avatar user={user} size="lg" className="block" />
-                  </span>
-                </span>
-                <span className="h-2.5 w-[3px] bg-ink" aria-hidden />
-                <span className="max-w-44 truncate rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-black text-surface">
-                  {activity.kindLabel}
-                </span>
-              </div>
-            </MapPin>
-          )}
         </div>
       )}
     </MapSheet>

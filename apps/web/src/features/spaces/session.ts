@@ -74,6 +74,9 @@ interface SessionState {
 
 export const useAudioSession = create<SessionState>(() => ({ active: null, exit: null }));
 
+/** The room or hangout this browser is in; `null` in none. */
+export const useCurrentVenue = () => useAudioSession((state) => state.active);
+
 const t = (key: string, options?: Record<string, unknown>) =>
   i18n.t(key, { ns: "spaces", ...options });
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));

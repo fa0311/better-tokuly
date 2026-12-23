@@ -7,6 +7,7 @@ import {
   type spaces,
   toMillis,
 } from "@tokuly/api";
+import * as v from "valibot";
 import { kindEmoji } from "../feed/activity";
 import { imageUrl } from "../media/image";
 import { storyCover } from "../stories/cache";
@@ -66,8 +67,23 @@ function fromEntry(entry: feed.Activity, kind: HappeningKind): Happening {
     path: entry.path,
     emoji: kindEmoji(entry.kind),
     picture: entry.imageUrl || undefined,
-    title: entry.summary,
+    title: saidIn(entry) ?? entry.summary,
   };
+}
+
+const Said = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.object({
+    text: v.pipe(v.string(), v.trim(), v.minLength(1)),
+    content_warning: v.literal(false),
+  }),
+);
+
+/** The words of a note, which its entry carries; one behind a content warning keeps them to its page. */
+function saidIn(entry: feed.Activity): string | undefined {
+  const said = v.safeParse(Said, entry.dataJson);
+  return entry.kind === "note.posted" && said.success ? said.output.text : undefined;
 }
 
 /**

@@ -44,6 +44,17 @@ describe("activity", () => {
     expect(activityHappenings(kinds.map((kind) => entry(kind)))).toEqual([]);
   });
 
+  it("says a note's own words, unless they are behind a content warning", () => {
+    const note = (content_warning: boolean) =>
+      entry("note.posted", {
+        summary: "posted a note",
+        dataJson: JSON.stringify({ text: "カフェなう", content_warning }),
+      });
+    expect(
+      activityHappenings([note(false), note(true), entry("note.posted")]).map((t) => t.title),
+    ).toEqual(["カフェなう", "posted a note", ""]);
+  });
+
   it("told by the map stories too, counts once", () => {
     const located = entry("note.posted", { location: { lat: 1, lng: 2 } as never });
     const reels = [create(feed.MapStoryReelSchema, { user: aoi, items: [{ activity: located }] })];

@@ -120,6 +120,25 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
   that instant), which tells the viewer that something was switched off, not where the person is; a buzz towards a
   frozen friend answers `NOT_NEARBY` immediately.
 
+### The happenings layer: what friends do, on the live map
+
+The clients draw what friends do in every feature on the live map (`@tokuly/core/happenings`, the same model for the
+web and the app): at their pin, or at the place the server gave this viewer. It adds no source: each thing comes from
+an answer its own domain gives under its own audience, and a position never comes from the client.
+
+The ghost rule holds for it although a client is never told that a pin is frozen. **A person's part of the layer is what
+they did up to the last moment the server showed where they are** (`nextLayer`): a thing appears once a pin recorded at
+or after its beginning arrived, and changes or ends with the next one. A frozen pin is not renewed, so nothing the
+person does afterwards changes what the viewer sees, and with the pin's last freshness (ten minutes) their part goes.
+Presence stays live for a frozen pin and is therefore never evidence. Whoever is blurred, paused, stale, removed or no
+longer a friend has nothing on the layer from that moment on, in mid-animation too, and nothing of it is remembered.
+Two things do not wait for a pin: what the viewer did themselves (watched the story, left the call), and what its author
+took back (a deleted story or moment), which is gone from everywhere at once. `model.test.ts` holds the property "with
+Aoi frozen for Ren, the layer Ren sees is the same whatever Aoi does".
+
+The price is that a friend on the spot, whose device reports every five minutes, may appear up to that much later. Plans
+and events (nobody's position) do not wait.
+
 ### Places: who may know one
 
 A place is public, for friends or private (home, work and school always private). A public place tells where its owner

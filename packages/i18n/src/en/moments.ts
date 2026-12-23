@@ -174,9 +174,6 @@ export default {
     audience: "Usual audience",
     saved: "Saved",
   },
-  map: {
-    open: "See {{name}}'s moment",
-  },
   staff: {
     title: "Moments",
     gate: {

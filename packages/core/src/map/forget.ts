@@ -21,6 +21,8 @@ export async function forgetUserMap(queryClient: QueryClient, userId: string): P
     mapKeys.alerts,
     mapKeys.mapViews,
     mapKeys.storyTray,
+    mapKeys.storyReels,
+    mapKeys.friendsActivity,
   ]);
   await friends;
 }

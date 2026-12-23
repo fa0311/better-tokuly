@@ -100,6 +100,16 @@ describe("density", () => {
     );
   });
 
+  it("puts what someone posted where they stand on their pin, and no bubble on another's face", () => {
+    const here = thing("here", "aoi", "post", { at: { lat: 0.38, lng: 0.1 } });
+    const hosts = [host("aoi", 100, 300)];
+    expect(layOut(view({ shown: [here], hosts }))).toMatchObject([{ key: "pin:aoi" }]);
+    const others = [...hosts, host("mei", 100, 230)];
+    expect(layOut(view({ shown: [here], hosts: others }))).toMatchObject([
+      { key: "pin:aoi", form: "badge" },
+    ]);
+  });
+
   it("stacks what is at one place", () => {
     const at = { lat: 0.3, lng: 0.2 };
     const shown = [

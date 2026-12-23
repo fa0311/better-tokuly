@@ -79,10 +79,12 @@ export function layOut(input: LayoutInput): Drawn[] {
   const candidates: Drawn[] = [];
   const things = calm ? shown.filter(isRunning) : shown;
 
+  const hostOf = new Map(hosts.flatMap((host) => host.memberIds.map((id) => [id, host] as const)));
   const atPins = new Map<string, Happening[]>();
   const atPlaces: Happening[] = [];
   for (const thing of things) {
-    if (thing.at !== "pin") atPlaces.push(thing);
+    if (thing.at !== "pin" && !standsOn(hostOf.get(thing.user?.id ?? ""), project(thing.at)))
+      atPlaces.push(thing);
     else if (thing.user && !sosIds.has(thing.user.id))
       atPins.set(thing.user.id, [...(atPins.get(thing.user.id) ?? []), thing]);
   }
@@ -133,7 +135,10 @@ export function layOut(input: LayoutInput): Drawn[] {
   let bubbles = 0;
   for (const candidate of visible) {
     const roomy =
-      !calm && bubbles < budget && !placed.some((other) => covers(candidate, BUBBLE_POINTS, other));
+      !calm &&
+      bubbles < budget &&
+      !placed.some((other) => covers(candidate, BUBBLE_POINTS, other)) &&
+      !hosts.some((host) => candidate.key !== `pin:${host.id}` && hides(candidate, host));
     if (roomy) {
       bubbles += 1;
       placed.push(candidate);
@@ -160,6 +165,19 @@ function asBadge(drawn: Drawn): Drawn {
     return { ...drawn, form: "badge", x: x + size / 2, y: y + size / 2 - 4 };
   }
   return { ...drawn, form: "badge", y: drawn.y + (BUBBLE_POINTS - BADGE_POINTS) / 2 };
+}
+
+/** Whether a point of the ground is where this pin points: what they posted there is at them. */
+function standsOn(host: PinHost | undefined, ground: { x: number; y: number }): boolean {
+  if (!host) return false;
+  const below = ground.y - host.y;
+  return Math.abs(ground.x - host.x) < host.size / 2 && below > 0 && below < host.size * 1.8;
+}
+
+/** Whether a bubble would sit on somebody else's face. */
+function hides(bubble: Drawn, host: PinHost): boolean {
+  const reach = (host.size + BUBBLE_POINTS) / 2 - 16;
+  return Math.abs(bubble.x - host.x) < reach && Math.abs(bubble.y - host.y) < reach;
 }
 
 function covers(one: Drawn, size: number, other: Drawn): boolean {

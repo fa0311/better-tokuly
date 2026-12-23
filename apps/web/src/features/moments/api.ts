@@ -17,10 +17,6 @@ export function useFriendMoments() {
   return useInfiniteQuery(momentQueries.friends(momentClient));
 }
 
-export function useMapMoments(enabled = true) {
-  return useQuery({ ...momentQueries.map(momentClient), enabled });
-}
-
 export function useMoment(momentId: string) {
   return useQuery(momentQueries.moment(momentClient, momentId));
 }
