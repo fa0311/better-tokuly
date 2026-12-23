@@ -35,6 +35,13 @@ pub(crate) enum Post {
     Reply(ReplyRow),
 }
 
+/// What `change_safety` changes, as stored.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+struct Safety {
+    words: Vec<String>,
+    auto_hide_reports: i32,
+}
+
 impl Post {
     pub(crate) fn author(&self) -> (Uuid, bool) {
         match self {
@@ -365,46 +372,79 @@ impl Community {
         if community.auto_hide_reports > 0 { community.auto_hide_reports } else { self.cfg.auto_hide_reports as i32 }
     }
 
-    /// Changes muted words and the auto-hide threshold. Needs MANAGE_SAFETY.
-    pub(crate) async fn update_safety(
+    /// Mutes one more word. Needs MANAGE_SAFETY.
+    pub(crate) async fn add_muted_word(&self, access: &Access, word: &str) -> AppResult<pb::SafetySettings> {
+        self.change_safety(access, |safety| validate::add_to_muted_words(&mut safety.words, word)).await
+    }
+
+    /// Takes a word off the muted ones. Needs MANAGE_SAFETY.
+    pub(crate) async fn remove_muted_word(&self, access: &Access, word: &str) -> AppResult<pb::SafetySettings> {
+        let word = validate::muted_word_key(word);
+        self.change_safety(access, |safety| {
+            safety.words.retain(|existing| *existing != word);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Sets the auto-hide threshold. Needs MANAGE_SAFETY.
+    pub(crate) async fn set_auto_hide_reports(
         &self,
         access: &Access,
-        muted_words: Option<Vec<String>>,
-        auto_hide_reports: Option<i32>,
+        auto_hide_reports: i32,
+    ) -> AppResult<pb::SafetySettings> {
+        self.change_safety(access, |safety| {
+            safety.auto_hide_reports = auto_hide_reports;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Changes the safety settings under the lock of the community's row, so two changes at once
+    /// both count. What is already as asked is neither written nor logged.
+    async fn change_safety(
+        &self,
+        access: &Access,
+        change: impl FnOnce(&mut Safety) -> AppResult<()>,
     ) -> AppResult<pb::SafetySettings> {
         access.require(Permission::PERMISSION_MANAGE_SAFETY)?;
         let actor = access.user_id.ok_or_else(permission_denied)?;
         self.staff_limit(actor).await?;
         let community = &access.community;
         let mut tx = self.core.db.begin().await?;
-        let before: Vec<String> = sqlx::query_scalar("SELECT muted_words FROM communities WHERE id = $1 FOR UPDATE")
-            .bind(community.id)
-            .fetch_one(&mut *tx)
-            .await?;
-        let (words, threshold): (Vec<String>, i32) = sqlx::query_as(
-            "UPDATE communities SET muted_words = coalesce($2, muted_words),
-                    auto_hide_reports = coalesce($3, auto_hide_reports)
-             WHERE id = $1 RETURNING muted_words, auto_hide_reports",
-        )
-        .bind(community.id)
-        .bind(&muted_words)
-        .bind(auto_hide_reports)
-        .fetch_one(&mut *tx)
-        .await?;
-        // Which words, not only how many: a filter that silently starts
-        // holding a member's name is something the rest of the staff must
-        // be able to see and trace.
-        let added: Vec<&str> = words.iter().filter(|word| !before.contains(word)).map(String::as_str).collect();
-        let removed: Vec<&str> = before.iter().filter(|word| !words.contains(word)).map(String::as_str).collect();
-        let entry = LogEntry::new(community.id, ModerationAction::MODERATION_ACTION_SAFETY_SETTINGS_CHANGED)
-            .by(actor)
-            .detail("muted_words", words.len())
-            .detail("muted_words_added", added.join(", "))
-            .detail("muted_words_removed", removed.join(", "))
-            .detail("auto_hide_reports", threshold);
-        modlog::record(&mut *tx, &entry).await?;
+        let before: Safety =
+            sqlx::query_as("SELECT muted_words AS words, auto_hide_reports FROM communities WHERE id = $1 FOR UPDATE")
+                .bind(community.id)
+                .fetch_one(&mut *tx)
+                .await?;
+        let mut after = before.clone();
+        change(&mut after)?;
+        if after != before {
+            sqlx::query("UPDATE communities SET muted_words = $2, auto_hide_reports = $3 WHERE id = $1")
+                .bind(community.id)
+                .bind(&after.words)
+                .bind(after.auto_hide_reports)
+                .execute(&mut *tx)
+                .await?;
+            // Which words, not only how many: a filter that silently starts
+            // holding a member's name is something the rest of the staff must
+            // be able to see and trace.
+            let only_in = |these: &Safety, those: &Safety| {
+                let words: Vec<&str> =
+                    these.words.iter().filter(|word| !those.words.contains(word)).map(String::as_str).collect();
+                words.join(", ")
+            };
+            let entry = LogEntry::new(community.id, ModerationAction::MODERATION_ACTION_SAFETY_SETTINGS_CHANGED)
+                .by(actor)
+                .detail("muted_words", after.words.len())
+                .detail("muted_words_added", only_in(&after, &before))
+                .detail("muted_words_removed", only_in(&before, &after))
+                .detail("auto_hide_reports", after.auto_hide_reports);
+            modlog::record(&mut *tx, &entry).await?;
+        }
         tx.commit().await?;
-        let updated = CommunityRow { muted_words: words, auto_hide_reports: threshold, ..community.clone() };
+        let updated =
+            CommunityRow { muted_words: after.words, auto_hide_reports: after.auto_hide_reports, ..community.clone() };
         Ok(self.safety_proto(&updated))
     }
 

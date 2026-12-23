@@ -320,19 +320,17 @@ impl Ctx {
         Ok(response.reply.as_option().expect("a reply").clone())
     }
 
-    /// Sets the community's muted words.
-    pub async fn mute_words(&self, staff: &TestUser, community: &pb::Community, words: &[&str]) {
-        let request = UpdateSafetySettingsRequest {
-            community_id: community.id.clone(),
-            muted_words: StringList {
-                values: words.iter().map(|word| word.to_string()).collect(),
+    /// Adds words to the community's muted ones.
+    pub async fn mute_words(&self, staff: &TestUser, community: &pb::Community, words: &[impl AsRef<str>]) {
+        for word in words {
+            let request = AddMutedWordRequest {
+                community_id: community.id.clone(),
+                word: word.as_ref().to_owned(),
                 ..Default::default()
-            }
-            .into(),
-            ..Default::default()
-        };
-        let _: UpdateSafetySettingsResponse =
-            self.call("CommunityModerationService", "UpdateSafetySettings", Some(staff), &request).await.unwrap();
+            };
+            let _: AddMutedWordResponse =
+                self.call("CommunityModerationService", "AddMutedWord", Some(staff), &request).await.unwrap();
+        }
     }
 
     pub async fn review_queue(&self, staff: &TestUser, community: &pb::Community) -> Vec<ReviewItem> {

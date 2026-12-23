@@ -127,11 +127,41 @@ impl CommunityModerationService for Domain {
             let req = request.to_owned_message();
             let access = self.access(&caller, &req.community_id).await?;
             access.require(Permission::PERMISSION_MANAGE_SAFETY)?;
-            let muted_words =
-                req.muted_words.into_option().map(|list| validate::muted_words(&list.values)).transpose()?;
-            let threshold = req.auto_hide_reports.map(validate::auto_hide_reports).transpose()?;
-            let settings = self.update_safety(&access, muted_words, threshold).await?;
+            // A client from before `AddMutedWord` sends its words here, in a field that is gone:
+            // answered with a success, they would look saved.
+            let threshold = req
+                .auto_hide_reports
+                .ok_or_else(|| AppError::invalid("SETTINGS_INVALID", "name the auto-hide threshold"))?;
+            let settings = self.set_auto_hide_reports(&access, validate::auto_hide_reports(threshold)?).await?;
             ok(UpdateSafetySettingsResponse { settings: settings.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn add_muted_word(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, AddMutedWordRequest>,
+    ) -> ServiceResult<AddMutedWordResponse> {
+        handle(async {
+            let (caller, _) = Caller::signed_in(&ctx)?;
+            let access = self.access(&caller, request.community_id).await?;
+            let settings = self.add_muted_word(&access, request.word).await?;
+            ok(AddMutedWordResponse { settings: settings.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn remove_muted_word(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, RemoveMutedWordRequest>,
+    ) -> ServiceResult<RemoveMutedWordResponse> {
+        handle(async {
+            let (caller, _) = Caller::signed_in(&ctx)?;
+            let access = self.access(&caller, request.community_id).await?;
+            let settings = self.remove_muted_word(&access, request.word).await?;
+            ok(RemoveMutedWordResponse { settings: settings.into(), ..Default::default() })
         })
         .await
     }

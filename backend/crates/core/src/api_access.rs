@@ -1327,6 +1327,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ClearTimeout", Write, SignedIn),
         ("GetSafetySettings", Read, SignedIn),
         ("UpdateSafetySettings", Write, SignedIn),
+        ("AddMutedWord", Write, SignedIn),
+        ("RemoveMutedWord", Write, SignedIn),
         ("SetSlowMode", Write, SignedIn),
         ("ListReviewQueue", Read, SignedIn),
         ("ReviewPost", Write, SignedIn),

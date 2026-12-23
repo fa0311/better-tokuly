@@ -1299,11 +1299,21 @@ service CommunityModerationService {
   // Muted words and the auto-hide threshold. Needs MANAGE_SAFETY.
   // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED.
   rpc GetSafetySettings(GetSafetySettingsRequest) returns (GetSafetySettingsResponse);
-  // Changes muted words and the auto-hide threshold. Needs MANAGE_SAFETY.
-  // The moderation log records which words were added and removed.
-  // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED, TOO_MANY_MUTED_WORDS,
-  // MUTED_WORD_INVALID, THRESHOLD_INVALID.
+  // Changes the auto-hide threshold. Needs MANAGE_SAFETY.
+  // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED, THRESHOLD_INVALID,
+  // SETTINGS_INVALID (the request names no threshold; so does an older client
+  // that still sends muted words here, for which AddMutedWord is).
   rpc UpdateSafetySettings(UpdateSafetySettingsRequest) returns (UpdateSafetySettingsResponse);
+  // Mutes a word (at most 200, each up to 40 characters). One that is there
+  // already stays once. The moderation log records which words were added and
+  // removed. Needs MANAGE_SAFETY.
+  // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED, TOO_MANY_MUTED_WORDS,
+  // MUTED_WORD_INVALID.
+  rpc AddMutedWord(AddMutedWordRequest) returns (AddMutedWordResponse);
+  // Takes a word off the muted ones; one that is not there is no error.
+  // Needs MANAGE_SAFETY.
+  // Errors: COMMUNITY_NOT_FOUND, PERMISSION_DENIED.
+  rpc RemoveMutedWord(RemoveMutedWordRequest) returns (RemoveMutedWordResponse);
   // Sets a channel's slow mode (0 = off, at most 6 hours).
   // Needs MANAGE_SAFETY.
   // Errors: CHANNEL_NOT_FOUND, PERMISSION_DENIED, DURATION_INVALID.
@@ -1533,13 +1543,34 @@ message GetSafetySettingsResponse {
 }
 
 message UpdateSafetySettingsRequest {
+  reserved 2;
+  reserved "muted_words";
   string community_id = 1;
-  StringList muted_words = 2;
-  // 0 = the server's default, otherwise 2-50.
+  // Required. 0 = the server's default, otherwise 2-50.
   optional int32 auto_hide_reports = 3;
 }
 
 message UpdateSafetySettingsResponse {
+  SafetySettings settings = 1;
+}
+
+message AddMutedWordRequest {
+  string community_id = 1;
+  // Stored as it is compared: width, case and kana folded.
+  string word = 2;
+}
+
+message AddMutedWordResponse {
+  SafetySettings settings = 1;
+}
+
+message RemoveMutedWordRequest {
+  string community_id = 1;
+  // Compared as AddMutedWord stores it.
+  string word = 2;
+}
+
+message RemoveMutedWordResponse {
   SafetySettings settings = 1;
 }
 

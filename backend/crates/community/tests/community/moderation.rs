@@ -315,9 +315,14 @@ async fn safety_settings_are_for_the_staff() {
     assert!(defaults.settings.muted_words.is_empty());
     assert_eq!((defaults.settings.auto_hide_reports, defaults.settings.effective_auto_hide_reports), (0, 3));
 
-    let words = |values: Vec<String>| UpdateSafetySettingsRequest {
+    let add = |word: &str| AddMutedWordRequest {
         community_id: community.id.clone(),
-        muted_words: StringList { values, ..Default::default() }.into(),
+        word: word.to_owned(),
+        ..Default::default()
+    };
+    let remove = |word: &str| RemoveMutedWordRequest {
+        community_id: community.id.clone(),
+        word: word.to_owned(),
         ..Default::default()
     };
     let threshold = |value: i32| UpdateSafetySettingsRequest {
@@ -328,22 +333,24 @@ async fn safety_settings_are_for_the_staff() {
     assert_eq!(ctx.reason(SVC, "UpdateSafetySettings", Some(&member), &threshold(5)).await, "PERMISSION_DENIED");
     assert_eq!(ctx.reason(SVC, "UpdateSafetySettings", Some(&moderator), &threshold(1)).await, "THRESHOLD_INVALID");
     assert_eq!(ctx.reason(SVC, "UpdateSafetySettings", Some(&moderator), &threshold(51)).await, "THRESHOLD_INVALID");
-    assert_eq!(
-        ctx.reason(SVC, "UpdateSafetySettings", Some(&moderator), &words(vec![" ".into()])).await,
-        "MUTED_WORD_INVALID"
-    );
-    assert_eq!(
-        ctx.reason(SVC, "UpdateSafetySettings", Some(&moderator), &words((0..201).map(|i| format!("w{i}")).collect()))
-            .await,
-        "TOO_MANY_MUTED_WORDS"
-    );
+    // What an older client's list of words comes down to: refused, not taken for saved.
+    let nothing = UpdateSafetySettingsRequest { community_id: community.id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason(SVC, "UpdateSafetySettings", Some(&moderator), &nothing).await, "SETTINGS_INVALID");
+    assert_eq!(ctx.reason(SVC, "AddMutedWord", Some(&member), &add("spam")).await, "PERMISSION_DENIED");
+    assert_eq!(ctx.reason(SVC, "RemoveMutedWord", Some(&member), &remove("spam")).await, "PERMISSION_DENIED");
+    assert_eq!(ctx.reason(SVC, "AddMutedWord", Some(&moderator), &add(" ")).await, "MUTED_WORD_INVALID");
 
     // Words are kept the way they are compared: width, case and kana folded.
-    let updated: UpdateSafetySettingsResponse = ctx
-        .call(SVC, "UpdateSafetySettings", Some(&moderator), &words(vec!["バカ".into(), "ﾊﾞｶ".into(), "Spam".into()]))
-        .await
-        .unwrap();
-    assert_eq!(updated.settings.muted_words, vec!["ばか", "spam"]);
+    ctx.mute_words(&moderator, &community, &["バカ", "ﾊﾞｶ", "あほ"]).await;
+    let added: AddMutedWordResponse = ctx.call(SVC, "AddMutedWord", Some(&moderator), &add("Spam")).await.unwrap();
+    assert_eq!(added.settings.muted_words, vec!["ばか", "あほ", "spam"]);
+    let removed: RemoveMutedWordResponse =
+        ctx.call(SVC, "RemoveMutedWord", Some(&moderator), &remove("アホ")).await.unwrap();
+    assert_eq!(removed.settings.muted_words, vec!["ばか", "spam"]);
+    // Nothing to take off: no error, and no line in the log.
+    let removed: RemoveMutedWordResponse =
+        ctx.call(SVC, "RemoveMutedWord", Some(&moderator), &remove("たなか")).await.unwrap();
+    assert_eq!(removed.settings.muted_words.len(), 2);
     let updated: UpdateSafetySettingsResponse =
         ctx.call(SVC, "UpdateSafetySettings", Some(&moderator), &threshold(5)).await.unwrap();
     assert_eq!((updated.settings.auto_hide_reports, updated.settings.effective_auto_hide_reports), (5, 5));
@@ -352,8 +359,34 @@ async fn safety_settings_are_for_the_staff() {
     let log = ctx.moderation_log(&owner, &community).await;
     assert_eq!(
         log.iter().filter(|entry| entry.action == ModerationAction::MODERATION_ACTION_SAFETY_SETTINGS_CHANGED).count(),
-        2
+        5
     );
+}
+
+#[tokio::test]
+async fn words_muted_by_two_moderators_at_once_all_stay() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let moderator = ctx.moderator(&owner, &community).await;
+    ctx.mute_words(&owner, &community, &["old"]).await;
+    let words: Vec<String> = (0..5).map(|i| format!("word{i}")).collect();
+    let writes = words.iter().enumerate().map(|(i, word)| {
+        let staff = if i % 2 == 0 { &owner } else { &moderator };
+        ctx.mute_words(staff, &community, std::slice::from_ref(word))
+    });
+    let remove =
+        RemoveMutedWordRequest { community_id: community.id.clone(), word: "old".into(), ..Default::default() };
+    let (_, removed) = futures::join!(
+        futures::future::join_all(writes),
+        ctx.call::<_, RemoveMutedWordResponse>(SVC, "RemoveMutedWord", Some(&moderator), &remove)
+    );
+    removed.unwrap();
+    let get = GetSafetySettingsRequest { community_id: community.id.clone(), ..Default::default() };
+    let now: GetSafetySettingsResponse = ctx.call(SVC, "GetSafetySettings", Some(&owner), &get).await.unwrap();
+    let mut stored = now.settings.muted_words.clone();
+    stored.sort();
+    assert_eq!(stored, words);
 }
 
 #[tokio::test]
@@ -808,21 +841,31 @@ async fn the_log_says_which_words_were_muted() {
     let owner = ctx.app.user("Owner").await;
     let community = ctx.public(&owner).await;
     let moderator = ctx.moderator(&owner, &community).await;
-    ctx.mute_words(&moderator, &community, &["バカ", "あほ"]).await;
-    ctx.mute_words(&moderator, &community, &["バカ", "たなか"]).await;
+    // One that is muted already is no change.
+    ctx.mute_words(&moderator, &community, &["バカ", "たなか", "ばか"]).await;
+    let remove =
+        RemoveMutedWordRequest { community_id: community.id.clone(), word: "バカ".into(), ..Default::default() };
+    let _: RemoveMutedWordResponse = ctx.call(SVC, "RemoveMutedWord", Some(&owner), &remove).await.unwrap();
     let log = ctx.moderation_log(&owner, &community).await;
     let changes: Vec<_> = log
         .iter()
         .filter(|entry| entry.action == ModerationAction::MODERATION_ACTION_SAFETY_SETTINGS_CHANGED)
         .collect();
-    // Newest first.
-    assert_eq!(changes.len(), 2);
-    assert_eq!(changes[0].actor.id, moderator.id.to_string());
+    // Newest first. (Words are stored the way they are matched: folded to hiragana.)
+    let told: Vec<_> = changes
+        .iter()
+        .map(|entry| {
+            let detail = |key: &str| entry.details[key].clone();
+            (entry.actor.id.clone(), detail("muted_words_added"), detail("muted_words_removed"))
+        })
+        .collect();
+    let (owner, moderator) = (owner.id.to_string(), moderator.id.to_string());
     assert_eq!(
-        (changes[0].details["muted_words_added"].as_str(), changes[0].details["muted_words_removed"].as_str()),
-        ("たなか", "あほ")
+        told,
+        [
+            (owner, String::new(), "ばか".to_owned()),
+            (moderator.clone(), "たなか".to_owned(), String::new()),
+            (moderator, "ばか".to_owned(), String::new()),
+        ]
     );
-    // (Words are stored the way they are matched: folded to hiragana.)
-    assert_eq!(changes[1].details["muted_words_added"], "ばか, あほ");
-    assert_eq!(changes[1].details["muted_words_removed"], "");
 }

@@ -49,7 +49,6 @@ export {
   AUTO_HIDE_REPORTS,
   CHANNEL_DESCRIPTION_LENGTH,
   CHANNEL_NAME_LENGTH,
-  changeMutedWords,
   channelChanges,
   currentText,
   draftChanges,
