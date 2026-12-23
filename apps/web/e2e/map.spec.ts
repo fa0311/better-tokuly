@@ -997,6 +997,7 @@ test("an SOS notification opens the map on the person in need, and says so when 
     me,
   );
   const path = `/map?sos=${friends[0]?.id}`;
+  await openMap(page);
   await openMap(page, path);
   await expect(
     page.getByTestId("friend-sheet").getByRole("heading", { name: "Aoi", exact: true }),

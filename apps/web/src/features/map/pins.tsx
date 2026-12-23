@@ -173,7 +173,8 @@ export function FriendMarker({
     <MapPin
       lng={location.position.lng}
       lat={location.position.lat}
-      zIndex={focused ? 30 : sos ? 25 : location.online ? 12 : 10}
+      // Under what floats over the map (`z-20`): a pin never takes a tap meant for a control.
+      zIndex={focused ? 19 : sos ? 18 : location.online ? 12 : 10}
       offset={offset}
       glide={moving ? "steady" : "settle"}
       // A stand-in for an area has no exact spot to point at: no tail, centred on the area.
@@ -379,7 +380,7 @@ export function GatheringMarker({
     <MapPin
       lng={lng}
       lat={lat}
-      zIndex={20}
+      zIndex={17}
       people={{ id: `gathering:${id}`, memberIds: members.map((member) => member.id) }}
     >
       <button
