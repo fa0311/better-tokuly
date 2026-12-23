@@ -59,7 +59,8 @@ impl Admin {
             risks.push(AccessBlockRisk::ACCESS_BLOCK_RISK_OWN_ADDRESS);
         }
         if let Target::Network(network) = target
-            && (proxies::holds_internal(network) || self.core.cfg.trusted_proxies()?.any_in(network))
+            && (proxies::holds_internal(network)
+                || self.core.cfg.trusted_proxies().map_err(AppError::internal)?.any_in(network))
         {
             risks.push(AccessBlockRisk::ACCESS_BLOCK_RISK_INTERNAL_ADDRESS);
         }

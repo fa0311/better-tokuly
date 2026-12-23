@@ -85,7 +85,9 @@ function ChooseAddresses({
     () =>
       new Set(
         found.addresses
-          .filter((entry) => !entry.blocked && entry.risks.length === 0 && entry.otherAccounts === 0)
+          .filter(
+            (entry) => !entry.blocked && entry.risks.length === 0 && entry.otherAccounts === 0,
+          )
           .map((entry) => entry.address),
       ),
   );

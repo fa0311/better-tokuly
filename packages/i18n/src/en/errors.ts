@@ -98,7 +98,8 @@ export default {
   BLOCK_TARGET_INVALID: "Enter an IP address, a range or a mail domain",
   BLOCK_TOO_WIDE: "That range is too wide: /8 at most for IPv4, /19 for IPv6",
   ADDRESS_NOT_OFFERED: "This account did not use that address. Open the list again",
-  BLOCK_RISK_NOT_CONFIRMED: "One of these addresses is yours or this server's own. Please confirm once more",
+  BLOCK_RISK_NOT_CONFIRMED:
+    "One of these addresses is yours or this server's own. Please confirm once more",
   CANNOT_DEMOTE_SELF: "You cannot remove your own admin role",
   CANNOT_SANCTION_SELF: "You cannot do this to yourself",
   CASE_ALREADY_RESOLVED: "This case is already resolved",

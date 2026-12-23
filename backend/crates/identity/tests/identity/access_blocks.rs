@@ -231,6 +231,18 @@ async fn a_blocked_sign_in_answers_as_a_wrong_password_byte_for_byte() {
     // Signing up only: whoever has an account signs in.
     let sign_up_only = block(&app, &home.to_string(), false).await;
     assert_eq!(sign_in(&app, &tag).await, "");
+    // A suspended person too gets as far as without a block: to where they read why and appeal.
+    let suspend = async |at: Option<chrono::DateTime<chrono::Utc>>| {
+        sqlx::query("UPDATE users SET banned_at = $2 WHERE handle = $1::citext")
+            .bind(&tag)
+            .bind(at)
+            .execute(&app.core.db)
+            .await
+            .unwrap();
+    };
+    suspend(Some(chrono::Utc::now())).await;
+    assert_eq!(sign_in(&app, &tag).await, "ACCOUNT_BANNED");
+    suspend(None).await;
     access_blocks::lift_on(&mut app.core.db.acquire().await.unwrap(), sign_up_only.id, None).await.unwrap();
 
     let by_address = block(&app, &home.to_string(), true).await;

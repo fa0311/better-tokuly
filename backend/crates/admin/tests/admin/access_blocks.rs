@@ -126,24 +126,26 @@ async fn a_block_is_made_listed_lifted_and_on_record() {
     assert_eq!(made.created_by.as_option().unwrap().id, moderator.id.to_string());
     assert!(list(&app, &moderator, false).await.iter().any(|b| b.id == made.id));
 
+    // Who made it stops being a moderator: the block stays, and stays theirs.
+    let other = app.user_with_roles("mod", &["moderator"]).await;
+    sqlx::query("UPDATE users SET roles = '{}' WHERE id = $1").bind(moderator.id).execute(&app.core.db).await.unwrap();
+    let kept = list(&app, &other, false).await.into_iter().find(|b| b.id == made.id).expect("in force");
+    assert_eq!(kept.created_by.as_option().unwrap().id, moderator.id.to_string());
+
     let twice = app
-        .call::<_, CreateAccessBlockResponse>(
-            &format!("{ACCESS_BLOCKS}/CreateAccessBlock"),
-            Some(&moderator),
-            &wanted(&ip),
-        )
+        .call::<_, CreateAccessBlockResponse>(&format!("{ACCESS_BLOCKS}/CreateAccessBlock"), Some(&other), &wanted(&ip))
         .await
         .unwrap_err();
     assert_eq!(twice.reason, "ALREADY_BLOCKED");
 
     let lift = LiftAccessBlockRequest { id: made.id.clone(), note: "まちがい".into(), ..Default::default() };
     let call = format!("{ACCESS_BLOCKS}/LiftAccessBlock");
-    let lifted: LiftAccessBlockResponse = app.call(&call, Some(&moderator), &lift).await.unwrap();
-    assert_eq!(lifted.block.as_option().unwrap().lifted_by.as_option().unwrap().id, moderator.id.to_string());
-    let again = app.call::<_, LiftAccessBlockResponse>(&call, Some(&moderator), &lift).await.unwrap_err();
+    let lifted: LiftAccessBlockResponse = app.call(&call, Some(&other), &lift).await.unwrap();
+    assert_eq!(lifted.block.as_option().unwrap().lifted_by.as_option().unwrap().id, other.id.to_string());
+    let again = app.call::<_, LiftAccessBlockResponse>(&call, Some(&other), &lift).await.unwrap_err();
     assert_eq!(again.reason, "BLOCK_NOT_FOUND");
-    assert!(!list(&app, &moderator, false).await.iter().any(|b| b.id == made.id));
-    assert!(list(&app, &moderator, true).await.iter().any(|b| b.id == made.id));
+    assert!(!list(&app, &other, false).await.iter().any(|b| b.id == made.id));
+    assert!(list(&app, &other, true).await.iter().any(|b| b.id == made.id));
 
     let entries = audited(&app, &made.id).await;
     let actions: Vec<_> = entries.iter().map(|e| (e.0.as_str(), e.1.as_str())).collect();
@@ -158,7 +160,7 @@ async fn a_block_is_made_listed_lifted_and_on_record() {
         .await
         .unwrap();
     assert_eq!(admin.forget_ended_blocks().await.unwrap(), 1);
-    assert!(!list(&app, &moderator, true).await.iter().any(|b| b.id == made.id));
+    assert!(!list(&app, &other, true).await.iter().any(|b| b.id == made.id));
     let entries = audited(&app, &made.id).await;
     assert_eq!(entries.len(), 2);
     for (_, reason, before, after, _) in entries {
@@ -200,7 +202,7 @@ async fn what_cannot_be_a_block_is_refused() {
 #[tokio::test]
 async fn locking_oneself_or_the_server_out_takes_a_second_yes() {
     let mut slot = None;
-    let app = TestApp::start_with(
+    let mut app = TestApp::start_with(
         MIGRATIONS,
         |cfg| {
             cfg.mail_from = "Tokuly <no-reply@mail.tokuly-instance.example>".into();
@@ -223,9 +225,11 @@ async fn locking_oneself_or_the_server_out_takes_a_second_yes() {
         .execute(&app.core.db)
         .await
         .unwrap();
+    // The test's own address is a private one, which is a risk of its own.
+    app.ip = address().parse().unwrap();
     let [own_address, own_mail, server, internal] = RISKS;
     for (target, stored, risk) in [
-        (app.ip.to_string(), app.ip.to_string(), own_address),
+        (app.ip.to_string(), network(&app.ip.to_string()), own_address),
         (own_domain.clone(), own_domain.clone(), own_mail),
         ("tokuly-instance.example".into(), "tokuly-instance.example".into(), server),
         ("www.tokuly-web.example".into(), "tokuly-web.example".into(), server),
@@ -246,7 +250,8 @@ async fn locking_oneself_or_the_server_out_takes_a_second_yes() {
     }
 
     // From the command line the way back in needs no account, and is on record as nobody's.
-    let locked_out = list(&app, &moderator, false).await.into_iter().find(|b| b.target == app.ip.to_string()).unwrap();
+    let locked_out =
+        list(&app, &moderator, false).await.into_iter().find(|b| b.target == network(&app.ip.to_string())).unwrap();
     slot.unwrap().lift_block_from_server(locked_out.id.parse().unwrap()).await.unwrap();
     assert!(!list(&app, &moderator, false).await.iter().any(|b| b.id == locked_out.id));
     assert_eq!(audited(&app, &locked_out.id).await[1].0, "access_block.lifted");
