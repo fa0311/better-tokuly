@@ -1,25 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, community } from "@tokuly/api";
+import { community } from "@tokuly/api";
 import {
-  can,
   categoryOf,
-  communityHref,
   communityKeys,
   imageUrl,
   isStaff,
   refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
-import { Bell, CheckCheck, Clock, DoorOpen, Settings, ShieldAlert, UserPlus } from "lucide-react";
+import { Bell, CheckCheck, Clock, DoorOpen, Settings, ShieldAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import {
-  ProfileCount,
-  ProfileCounts,
-  ProfileLayout,
-  ProfileMoreButton,
-} from "#/components/profile";
+import { ProfileCount, ProfileCounts, ProfileLayout } from "#/components/profile";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -32,13 +25,12 @@ import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, communityClient, NS } from "./api";
+import { CommunityActions } from "./community-actions";
 import { useJoin } from "./join";
 import { CommunityIcon, Notice, RoleChip, TagList, useWhen, VisibilityChip } from "./parts";
-import { useShareMenu } from "./share";
 
 const S = community.MembershipStatus;
 const V = community.CommunityVisibility;
-const P = community.Permission;
 
 /**
  * A community's page in the one profile layout: what it is, the viewer's tie
@@ -46,11 +38,14 @@ const P = community.Permission;
  */
 export function CommunityProfile({
   community: c,
+  channelId,
   tabs,
   aside,
   children,
 }: {
   community: community.Community;
+  /** The channel its board shows: a thread started from the page starts there. */
+  channelId?: string;
   tabs?: ReactNode;
   aside?: ReactNode;
   children?: ReactNode;
@@ -84,10 +79,9 @@ export function CommunityProfile({
         </ProfileCounts>
       }
       primary={membership.primary}
-      secondary={membership.secondary}
       more={
         <>
-          <ProfileMoreButton about={c.name} actions={membership.more} />
+          {membership.manage}
           {membership.dialogs}
         </>
       }
@@ -95,6 +89,9 @@ export function CommunityProfile({
         <>
           <TagList tags={c.tags} className="mt-3" />
           <StandingNotice community={c} />
+          <div className="mt-4">
+            <CommunityActions community={c} channelId={channelId} />
+          </div>
         </>
       }
       tabs={tabs}
@@ -140,13 +137,11 @@ function StandingNotice({ community: c }: { community: community.Community }) {
 /**
  * The viewer and a community: `primary` is the `RelationButton` (参加 /
  * 参加を申請 / 申請中 / 参加中, whose menu holds a member's own settings and
- * leaving), `secondary` the staff's ways in (invite, manage), `more` a member's
- * inviting, the share and report entries. Render `dialogs` once.
+ * leaving), `manage` the staff's way in. Render `dialogs` once.
  */
 export function useMembership(c: community.Community): {
   primary: ReactNode;
-  secondary: ReactNode;
-  more: MenuAction[];
+  manage: ReactNode;
   dialogs: ReactNode;
 } {
   const { t } = useTranslation(NS);
@@ -156,13 +151,6 @@ export function useMembership(c: community.Community): {
   const [leaving, setLeaving] = useState(false);
   const status = c.viewer?.status ?? S.NONE;
   const joining = useJoin(c);
-  const share = useShareMenu({
-    path: communityHref(c.handle),
-    title: c.name,
-    subject: { type: common.SubjectType.COMMUNITY, id: c.id },
-    share: c.visibility !== V.HIDDEN,
-    report: c.viewer?.role !== community.MemberRole.OWNER,
-  });
 
   const leave = useMutation({
     mutationFn: () => communityClient().leaveCommunity({ communityId: c.id }),
@@ -210,54 +198,27 @@ export function useMembership(c: community.Community): {
       />
     );
 
-  const mayInvite = status === S.MEMBER && can(c, P.CREATE_INVITE);
-  const invite: MenuAction = {
-    label: t("invite.action"),
-    icon: <UserPlus />,
-    onSelect: () =>
-      void navigate({
-        to: "/g/$handle/manage/$section",
-        params: { handle: c.handle, section: "invites" },
-      }),
-  };
-
-  // The staff's only: what joining adds for a member (inviting) is in the more menu, so the row of
-  // buttons under the finger is the same before and after 参加.
-  const secondary = status === S.MEMBER && isStaff(c) && (
-    <>
-      {mayInvite && (
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<UserPlus className="size-4" />}
-          onClick={invite.onSelect}
-        >
-          {invite.label}
-        </Button>
+  const manage = status === S.MEMBER && isStaff(c) && (
+    <span className="relative">
+      <Button
+        variant="secondary"
+        size="icon-sm"
+        aria-label={t("manage.title")}
+        onClick={() => void navigate({ to: "/g/$handle/manage", params: { handle: c.handle } })}
+      >
+        <Settings className="size-5" />
+      </Button>
+      {(c.viewer?.pendingRequestCount ?? 0) + (c.viewer?.reviewQueueCount ?? 0) > 0 && (
+        <span className="pointer-events-none absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink" />
       )}
-      <span className="relative">
-        <Button
-          variant="secondary"
-          size="icon-sm"
-          aria-label={t("manage.title")}
-          onClick={() => void navigate({ to: "/g/$handle/manage", params: { handle: c.handle } })}
-        >
-          <Settings className="size-5" />
-        </Button>
-        {(c.viewer?.pendingRequestCount ?? 0) + (c.viewer?.reviewQueueCount ?? 0) > 0 && (
-          <span className="pointer-events-none absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink" />
-        )}
-      </span>
-    </>
+    </span>
   );
 
   return {
     primary,
-    secondary,
-    more: [...(mayInvite && !isStaff(c) ? [invite] : []), ...share.actions],
+    manage,
     dialogs: (
       <>
-        {share.sheets}
         <MembershipSettings community={c} open={settings} onOpenChange={setSettings} />
         <ConfirmDialog
           open={leaving}

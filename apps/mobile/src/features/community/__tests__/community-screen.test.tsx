@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { community, create } from "@tokuly/api";
+import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
@@ -30,7 +31,7 @@ function server(visibility: community.CommunityVisibility) {
       name: "ねこ部",
       visibility,
       memberCount: 3,
-      viewer: { status },
+      viewer: { status, permissions: status === S.MEMBER ? [community.Permission.POST] : [] },
     });
   jest.mocked(realtime).mockReturnValue({
     subscribe: (topic: string) => {
@@ -96,11 +97,15 @@ describe("CommunityScreen", () => {
     await show();
     expect(await screen.findByText("はじめまして！")).toBeOnTheScreen();
     expect(topics).toEqual(["community:c1"]);
-    expect(screen.queryByTestId("thread-new")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("action-thread")).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("community-join"));
     await waitFor(() => expect(joined).toEqual(["c1"]));
     expect(await screen.findByTestId("community-joined")).toBeOnTheScreen();
-    expect(await screen.findByTestId("thread-new")).toBeOnTheScreen();
+    // What a member can do here comes with the membership, each with this community filled in.
+    await fireEvent.press(await screen.findByTestId("action-thread"));
+    expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/g\/neko\/new/));
+    await fireEvent.press(screen.getByTestId("action-plan"));
+    expect(router.push).toHaveBeenLastCalledWith("/plans/new?community=neko");
   });
 
   it("keeps a restricted community behind its front door and asks to join", async () => {

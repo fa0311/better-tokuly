@@ -19,7 +19,7 @@ export const ACTIONS = {
   profile: { label: "map:actions.profile", icon: "UserRound" },
   ghost: { label: "map:ghost.title", icon: "Ghost" },
   shareLocation: { label: "map:shares.title", icon: "Link2" },
-  invite: { label: "plans:people.inviteTitle", icon: "UserPlus" },
+  invite: { label: "plans:people.invite", icon: "UserPlus" },
   // At a place.
   happened: { label: "map:actions.happened", icon: "Sparkles" },
   checkIn: { label: "places:actions.checkIn", icon: "MapPinCheck" },
@@ -35,7 +35,7 @@ export const ACTIONS = {
   hangout: { label: "spaces:hangouts.create", icon: "DoorOpen" },
   video: { label: "video:studio.upload.action", icon: "Clapperboard" },
   thread: { label: "community:compose.new", icon: "MessagesSquare" },
-  event: { label: "community:event.create", icon: "CalendarPlus" },
+  event: { label: "community:event.new", icon: "PartyPopper" },
   // With something somebody made.
   open: { label: "map:stories.open", icon: "Eye" },
   answer: { label: "notes:actions.reply", icon: "Reply" },

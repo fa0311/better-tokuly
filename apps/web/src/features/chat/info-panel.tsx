@@ -1,8 +1,7 @@
-import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, type common } from "@tokuly/api";
+import { chat } from "@tokuly/api";
 import { isGroup, isMuted, manages, peerOf } from "@tokuly/core/chat";
-import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
+import { GROUP_NAME_MAX, groupNameRule } from "@tokuly/core/chat/rules";
 import {
   Check,
   Crown,
@@ -27,14 +26,15 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { ActionTiles } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
+import { AddMembersDialog } from "./add-members";
 import { chatKeys, conversationClient } from "./api";
 import { InviteBotButton } from "./bot";
 import { ConversationAvatar } from "./conversation-avatar";
@@ -42,7 +42,7 @@ import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
 import { putAnswer } from "./conversations";
 import { errorMessage } from "./errors";
-import { FriendPicker } from "./friend-picker";
+import { useGroupActions } from "./group-actions";
 import { GroupIconPicker } from "./group-icon";
 import { GroupDoor } from "./invites";
 import { useMembers } from "./members";
@@ -93,6 +93,8 @@ export function InfoPanel({
           )}
         </div>
       )}
+
+      {group && <GroupActions />}
 
       <div className="grid grid-cols-3 gap-2">
         <Shortcut icon={<Search />} label={t("info.search")} onClick={() => onShow("search")} />
@@ -149,6 +151,18 @@ export function InfoPanel({
         )}
       </section>
     </div>
+  );
+}
+
+/** What the group can do together. */
+function GroupActions() {
+  const { conversation, me } = useConversationContext();
+  const { tiles, runs, dialogs } = useGroupActions();
+  return (
+    <>
+      <ActionTiles offers={tiles} about={titleOf(conversation, me.id)} runs={runs} />
+      {dialogs}
+    </>
   );
 }
 
@@ -441,12 +455,7 @@ function Members() {
       )}
       <LoadMore query={members} />
 
-      <AddMembersDialog
-        open={adding}
-        onOpenChange={setAdding}
-        memberIds={rows.flatMap((member) => (member.user ? [member.user.id] : []))}
-        onAdded={refresh}
-      />
+      <AddMembersDialog open={adding} onOpenChange={setAdding} />
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}
@@ -469,86 +478,5 @@ function Members() {
         }}
       />
     </section>
-  );
-}
-
-/** Which field a refusal of the server belongs under. */
-const ADD_FIELD_OF_REASON = { NO_MEMBERS: "users", TOO_MANY_MEMBERS: "users" } as const;
-
-function AddMembersDialog({
-  open,
-  onOpenChange,
-  memberIds,
-  onAdded,
-}: {
-  open: boolean;
-  onOpenChange(open: boolean): void;
-  memberIds: string[];
-  onAdded(): void;
-}) {
-  const { t } = useTranslation("chat");
-  const queryClient = useQueryClient();
-  const { conversation, capabilities } = useConversationContext();
-  const room = capabilities.maxGroupMembers - conversation.memberCount;
-  const form = useAppForm({
-    defaultValues: { users: [] as common.UserSummary[] },
-    onSubmit: async ({ value, formApi }) => {
-      try {
-        const response = await putAnswer(queryClient, conversation.id, () =>
-          conversationClient().addMembers({
-            conversationId: conversation.id,
-            userIds: value.users.map((user) => user.id),
-          }),
-        );
-        toast.success(t("toast.membersAdded", { count: response.added.length }));
-        formApi.reset();
-        onAdded();
-        onOpenChange(false);
-      } catch (refusal) {
-        const error = refuseFields(formApi, refusal, ADD_FIELD_OF_REASON, "chat");
-        if (error) toast.error(error);
-      }
-    },
-  });
-  const count = useStore(form.store, (state) => state.values.users.length);
-
-  return (
-    <form.AppForm>
-      <Dialog
-        open={open}
-        onOpenChange={onOpenChange}
-        title={t("members.addTitle")}
-        description={t("members.addLead")}
-        className="sm:h-[min(40rem,calc(100dvh-4rem))]"
-        footer={
-          <form.SubmitButton form="chat-add-members-form">
-            {t("members.addConfirm", { count })}
-          </form.SubmitButton>
-        }
-      >
-        <form.Form id="chat-add-members-form">
-          <form.AppField
-            name="users"
-            validators={{ onChange: groupMembersRule<common.UserSummary>(room) }}
-          >
-            {(field) => (
-              <>
-                <field.Control>
-                  {(users: common.UserSummary[], change) => (
-                    <FriendPicker
-                      selected={users}
-                      onChange={change}
-                      excludeIds={memberIds}
-                      limit={room}
-                    />
-                  )}
-                </field.Control>
-                <field.Errors namespace="chat" />
-              </>
-            )}
-          </form.AppField>
-        </form.Form>
-      </Dialog>
-    </form.AppForm>
   );
 }

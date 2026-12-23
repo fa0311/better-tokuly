@@ -1,4 +1,4 @@
-import { type chat, community, geo, identity, type moments, plans, toMillis } from "@tokuly/api";
+import { community, geo, identity, type moments, plans, toMillis } from "@tokuly/api";
 import { shareSurfaces } from "../engagement";
 import { BUMP_RADIUS_M, BUZZ_RADIUS_M, distanceTo, ghostRuleFor, seeEachOther } from "../map";
 import type { ActionId } from "./vocabulary";
@@ -41,8 +41,8 @@ export interface Subjects {
   event: { id: string; community: string; at?: Point };
   /** By its handle. */
   community: { handle: string };
-  /** A group chat, and those of its members who are the viewer's friends: only they can be invited. */
-  group: { conversationId: string; friendIds: readonly string[] };
+  /** A group chat. */
+  group: { conversationId: string };
   /** Friends in one spot. */
   gathering: { id: string; memberIds: readonly string[] };
   /** The viewer's own pin. */
@@ -108,16 +108,28 @@ export interface Said {
   community: {
     viewer: CommunityViewer | undefined;
     visibility: community.CommunityVisibility;
+    /** Whether a channel takes the viewer's post (`Channel.can_post`). */
+    posts: Told;
     now: number;
   };
-  /** `ConversationService/GetConversation`. */
-  group: Pick<chat.Conversation, "readOnly">;
+  /** `ConversationService/GetConversation`, and what `GetCapabilities` says of this server. */
+  group: {
+    /** The viewer is in it and may write there. */
+    open: boolean;
+    /** `Capabilities.calls_enabled`. */
+    calls: Told;
+    /** Whether it holds as many people as a group can (`Capabilities.max_group_members`). */
+    full: boolean;
+  };
   gathering: Record<never, never>;
   ownPin: Record<never, never>;
   hangout: Record<never, never>;
 }
 
-type CommunityViewer = Pick<community.CommunityViewer, "status" | "permissions" | "timeoutUntil">;
+type CommunityViewer = Pick<
+  community.CommunityViewer,
+  "status" | "role" | "permissions" | "timeoutUntil"
+>;
 
 /** Why an action is refused for now: an i18next key, and the distance it speaks of. */
 export interface Reason {
@@ -469,22 +481,37 @@ const EVENT: readonly Action<"event">[] = [
 const COMMUNITY: readonly Action<"community">[] = [
   { id: "joinCommunity", allowed: ({ viewer }) => mayJoin(viewer) },
   // `CommunityBoardService/CreateThread`; asking the community is a thread too. Boards say `can_post`.
-  { id: "thread", allowed: (said) => asMember(said, community.Permission.POST) },
+  {
+    id: "thread",
+    allowed: (said) => {
+      const member = asMember(said, community.Permission.POST);
+      return member === true && said.posts === false
+        ? { key: "community:channel.moderatorsOnly" }
+        : member;
+    },
+  },
   // `CommunityEventService/CreateEvent`
   { id: "event", allowed: (said) => asMember(said, community.Permission.CREATE_EVENT) },
+  {
+    // With the friends among its members: `CreatePlan` takes no others.
+    id: "plan",
+    path: ({ handle }) => address("/plans/new", { community: handle }),
+    allowed: ({ viewer }) => when(isMember(viewer)),
+  },
   { id: "invite", allowed: (said) => asMember(said, community.Permission.CREATE_INVITE) },
   { id: "share", allowed: mayShare },
-  { id: "report" },
+  { id: "report", allowed: ({ viewer }) => when(viewer?.role !== community.MemberRole.OWNER) },
 ];
 
 const GROUP: readonly Action<"group">[] = [
   { id: "message", path: ({ conversationId }) => `/chat/${seg(conversationId)}` },
-  { id: "call", allowed: ({ readOnly }) => when(!readOnly) },
+  // `CallService/StartCall`; a call that already runs is joined.
+  { id: "call", allowed: ({ open, calls }) => when(open && calls !== false) },
   {
-    // `CreatePlan` refuses everyone when one is not a friend, so only friends are filled in.
+    // With the friends among its members, the others named: `CreatePlan` takes only friends.
     id: "plan",
-    path: ({ friendIds }) => address("/plans/new", { invite: friendIds.join(",") }),
-    waits: both(2228),
+    path: ({ conversationId }) => address("/plans/new", { group: conversationId }),
+    allowed: ({ open }) => when(open),
   },
   {
     id: "showOnMap",
@@ -492,7 +519,11 @@ const GROUP: readonly Action<"group">[] = [
     waits: both(2228),
   },
   // `ConversationService/AddMembers`
-  { id: "invite", allowed: ({ readOnly }) => when(!readOnly) },
+  {
+    id: "invite",
+    allowed: ({ open, full }) =>
+      !open ? "never" : full ? { key: "errors:TOO_MANY_MEMBERS" } : true,
+  },
 ];
 
 const GATHERING: readonly Action<"gathering">[] = [

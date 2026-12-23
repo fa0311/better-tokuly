@@ -87,6 +87,9 @@ export function useCapabilities() {
   return capabilitiesOf(useQuery(capabilitiesQuery(conversationClient)).data);
 }
 
+/** Whether calls can be made here is not known yet: their room is kept meanwhile. */
+export const useCallsUnknown = () => useQuery(capabilitiesQuery(conversationClient)).isPending;
+
 /** The unread totals: worked out from the read states held, without the conversation being read on screen. */
 export function useUnread(): UnreadTotals {
   // One screen at a time on a phone: at most one conversation is being read.

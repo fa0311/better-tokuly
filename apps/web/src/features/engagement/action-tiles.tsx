@@ -134,8 +134,9 @@ function MoreTile({
   );
 }
 
+// Its own ink: in a message of one's own the text around it is white.
 const PILL =
-  "flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-full border-2 border-line bg-surface px-4 text-sm font-black hover:bg-surface-2";
+  "flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-full border-2 border-line bg-surface px-4 text-sm text-ink font-black hover:bg-surface-2";
 
 /**
  * The same slots at the foot of one line of a list: the first as a button with its name, the rest

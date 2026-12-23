@@ -154,7 +154,9 @@ action whose screen is still to be built names its issue in the model (`waits`),
 building it is removing that mark; tests hold every address against the routes of both apps.
 
 The form of a new plan reads what it starts from with `planStart` of `@tokuly/core/plans`: people, a
-place, a spot of the map, a day. A place its owner shows to friends only is never named to the people invited;
+place, a spot of the map, a day, a group or a community. Of a group or a community it asks the friends in it
+(`startPeople`: only a friend can be asked), names a group's other members, and offers to send the plan to the
+group. A place its owner shows to friends only is never named to the people invited;
 the form says it was left out.
 
 On the web the bar is `PageHeader` of `components/ui/page.tsx`, which every frame draws: `Page` (a scrolling

@@ -257,7 +257,7 @@ export default {
   },
   shareTo: { pick: "どのコミュニティに投稿する？", none: "まだコミュニティに入ってないよ" },
   compose: {
-    new: "スレッドを立てる",
+    new: "スレッド作成",
     threadTitle: "スレッドを立てる",
     channel: "チャンネル",
     noChannel: "いま投稿できるチャンネルがないよ。",
@@ -434,6 +434,7 @@ export default {
   },
   event: {
     title: "イベント",
+    new: "イベント作成",
     create: "イベントをつくる",
     created: "イベントをつくったよ！",
     upcoming: "これから",

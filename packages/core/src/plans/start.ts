@@ -1,5 +1,6 @@
 import { create, type geo, plans } from "@tokuly/api";
 import { mayNamePlace } from "../places";
+import type { StartPeople } from "./people";
 import type { PlanDraft } from "./plan";
 
 /**
@@ -12,6 +13,9 @@ export interface PlanStart {
   inviteeIds: string[];
   /** `handle`: of the one person asked, which finds them among more friends than one page holds. */
   handle?: string;
+  /** `group`: a group chat by its ID, and `community` by its handle: their members who are friends. */
+  group?: string;
+  community?: string;
   /** `place`: a place by its ID. */
   placeId?: string;
   /** `at=<lat>,<lng>`, and `name` when it has one: a spot on the map. */
@@ -34,6 +38,8 @@ export function planStart(query: Readonly<Record<string, unknown>>): PlanStart {
   return {
     inviteeIds: [...new Set((word("invite") ?? "").split(",").filter(Boolean))],
     handle: word("handle"),
+    group: word("group"),
+    community: word("community"),
     placeId: word("place"),
     spot: point && { ...point, name: word("name") },
     day: day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined,
@@ -48,25 +54,29 @@ function pointOf(text: string | undefined): { lat: number; lng: number } | undef
 
 /**
  * The new plan's draft: what was handed over (`draft`, the parts an address cannot carry), and over
- * it what the address says. `place` is the answer for `placeId`; `unnamed` names a spot without a name.
+ * it what the address says. `people` is the answer for `group` and `community` (`startPeople`), `place`
+ * the one for `placeId`; `unnamed` names a spot without a name.
  */
 export function draftFromStart(
   start: PlanStart,
   {
     draft,
+    people,
     place,
     viewerId,
     unnamed,
     zone,
   }: {
     draft: PlanDraft | null;
+    people?: StartPeople;
     place: geo.Place | undefined;
     viewerId: string | undefined;
     unnamed: string;
     zone: string;
   },
 ): PlanDraft {
-  const { inviteeIds, spot, day } = start;
+  const { spot, day } = start;
+  const inviteeIds = people?.friends.map((friend) => friend.id) ?? start.inviteeIds;
   const named = place && mayNamePlace(place, viewerId) ? place : undefined;
   return {
     ...draft,

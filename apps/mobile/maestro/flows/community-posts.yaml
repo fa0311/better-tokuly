@@ -24,9 +24,9 @@ env:
 
 # A thread of a title, a picture, a stamp and a poll, no text.
 - extendedWaitUntil:
-    visible: { id: "thread-new" }
+    visible: { id: "action-thread" }
     timeout: 15000
-- tapOn: { id: "thread-new" }
+- tapOn: { id: "action-thread" }
 - extendedWaitUntil:
     visible: { id: "thread-compose" }
     timeout: 15000

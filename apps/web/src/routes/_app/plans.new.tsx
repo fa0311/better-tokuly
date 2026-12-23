@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { PlanNewScreen } from "#/features/plans/plan/plan-new-screen";
 
 /** What a plan can be started from (`planStart` of `@tokuly/core/plans` reads it). */
-const PARTS = ["invite", "handle", "place", "at", "name", "day"] as const;
+const PARTS = ["invite", "handle", "group", "community", "place", "at", "name", "day"] as const;
 type Search = Partial<Record<(typeof PARTS)[number], string>>;
 
 /** `/plans/new?invite=<user ids>&place=<place id>…`: a new plan with those filled in already. */

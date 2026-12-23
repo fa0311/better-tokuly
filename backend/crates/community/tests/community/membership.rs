@@ -378,6 +378,17 @@ async fn the_directory_lists_staff_first_and_searches() {
             .await;
     assert_eq!(staff.members.len(), 1);
 
+    // The caller's own friends among them, not anybody else's, and nobody who is no member.
+    let friends = ListMembersRequest { friends_only: true, ..all.clone() };
+    assert!(members(&ctx, &early, &friends).await.members.is_empty());
+    ctx.befriend(&early, &late).await;
+    ctx.befriend(&early, &outsider).await;
+    ctx.befriend(&owner, &moderator).await;
+    let listed = members(&ctx, &early, &friends).await;
+    let ids: Vec<&str> = listed.members.iter().map(|member| member.user.id.as_str()).collect();
+    assert_eq!(ids, vec![late.id.to_string()]);
+    assert_eq!(ctx.reason(SVC, "ListMembers", Some(&outsider), &friends).await, "NOT_A_MEMBER");
+
     // The directory is for members; the count on the front page is all outsiders get.
     assert_eq!(ctx.reason(SVC, "ListMembers", Some(&outsider), &all).await, "NOT_A_MEMBER");
     assert_eq!(ctx.reason(SVC, "ListMembers", None, &all).await, "SIGN_IN_REQUIRED");

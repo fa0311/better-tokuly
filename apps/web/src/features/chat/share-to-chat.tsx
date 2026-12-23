@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type common, engagement } from "@tokuly/api";
 import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -44,6 +44,31 @@ async function linkOf(share: ShareToChatProps["share"]): Promise<string> {
   return share.url ?? response.url;
 }
 
+/** Sends it into these conversations, with a word before it: which of them took it, and what the others said. */
+export async function shareInto(
+  queryClient: QueryClient,
+  share: ShareToChatProps["share"],
+  conversationIds: Promise<string[]> | string[],
+  note = "",
+): Promise<{ sent: string[]; refusal: unknown }> {
+  const [url, ids] = await Promise.all([linkOf(share), conversationIds]);
+  const results = await Promise.allSettled(
+    ids.map(async (conversationId) => {
+      const { message } = await messageClient().sendMessage({
+        conversationId,
+        clientId: crypto.randomUUID(),
+        text: note ? `${note}\n${url}` : url,
+      });
+      if (message) storeCreated(queryClient, message);
+      return conversationId;
+    }),
+  );
+  return {
+    sent: results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])),
+    refusal: results.find((result) => result.status === "rejected")?.reason,
+  };
+}
+
 /**
  * "Send to a friend": pick conversations (or friends), add a note if you
  * like, and the link goes into each of them as a message.
@@ -66,24 +91,8 @@ export function ShareToChat({ open, onOpenChange, share, title, onShared }: Shar
   const submit = async () => {
     setSending(true);
     try {
-      const [url, conversationIds] = await Promise.all([linkOf(share), resolve(targets)]);
-      const text = note.trim() ? `${note.trim()}\n${url}` : url;
-      const results = await Promise.allSettled(
-        conversationIds.map(async (conversationId) => {
-          const { message } = await messageClient().sendMessage({
-            conversationId,
-            clientId: crypto.randomUUID(),
-            text,
-          });
-          if (message) storeCreated(queryClient, message);
-          return conversationId;
-        }),
-      );
-      const sent = results.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
-      );
-      const failed = results.find((result) => result.status === "rejected");
-      if (failed) toast.error(errorMessage(failed.reason));
+      const { sent, refusal } = await shareInto(queryClient, share, resolve(targets), note.trim());
+      if (refusal) toast.error(errorMessage(refusal));
       if (sent.length > 0) {
         toast.success(t("share.done", { count: sent.length }));
         onShared?.(sent);

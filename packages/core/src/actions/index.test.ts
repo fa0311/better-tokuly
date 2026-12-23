@@ -90,9 +90,9 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
   },
   community: {
     subject: { handle: "cats" },
-    said: { viewer: MEMBER, visibility: PUBLIC, now: NOW },
+    said: { viewer: MEMBER, visibility: PUBLIC, posts: true, now: NOW },
   },
-  group: { subject: { conversationId: "c1", friendIds: ["u1", "u2"] }, said: { readOnly: false } },
+  group: { subject: { conversationId: "c1" }, said: { open: true, calls: true, full: false } },
   gathering: { subject: { id: "g1", memberIds: ["u1", "u2"] }, said: {} },
   ownPin: { subject: {}, said: {} },
   hangout: { subject: { id: "h1" }, said: {} },
@@ -129,7 +129,7 @@ describe("the actions of each subject", () => {
       post: "react answer comments share save showOnMap place author open report",
       plan: "join wayThere comments share showOnMap",
       event: "joinCommunity join wayThere comments share showOnMap",
-      community: "joinCommunity thread event invite share report",
+      community: "joinCommunity thread event plan invite share report",
       group: "message call plan showOnMap invite",
       gathering: "wayThere react plan showOnMap",
       ownPin: "checkIn note plan reel shareLocation ghost",
@@ -334,11 +334,12 @@ describe("offers", () => {
     const ids = (status: community.MembershipStatus) =>
       all("community", "page", "web", {
         subject: { handle: "cats" },
-        said: { viewer: viewer(status), visibility: PUBLIC, now: NOW },
+        said: { viewer: viewer(status), visibility: PUBLIC, posts: true, now: NOW },
       }).slots.map((slot) => slot.id);
     expect(ids(community.MembershipStatus.MEMBER)).toEqual([
       "thread",
       "event",
+      "plan",
       "invite",
       "share",
       "report",
@@ -372,6 +373,28 @@ describe("offers", () => {
     }
   });
 
+  it("dims asking a community none of whose channels takes the viewer's post", () => {
+    const { slots } = all("community", "page", "web", {
+      subject: { handle: "cats" },
+      said: { ...FULL.community.said, posts: false },
+    });
+    expect(slots.find((slot) => slot.id === "thread")?.dimmed?.key).toBe(
+      "community:channel.moderatorsOnly",
+    );
+  });
+
+  it("gives a group what its chat has: a call where there are calls, a plan, inviting until it is full", () => {
+    const group = (said: Partial<Said["group"]>) =>
+      all("group", "page", "web", {
+        subject: { conversationId: "c1" },
+        said: { ...FULL.group.said, ...said },
+      });
+    expect(group({}).slots.map((slot) => slot.id)).toEqual(["call", "plan", "invite"]);
+    expect(group({ calls: false }).slots.map((slot) => slot.id)).toEqual(["plan", "invite"]);
+    expect(group({ open: false }).slots).toEqual([]);
+    expect(group({ full: true }).slots.at(-1)?.dimmed?.key).toBe("errors:TOO_MANY_MEMBERS");
+  });
+
   it("offers no plan at a place that may not be named to others", () => {
     const { slots } = all("place", "page", "web", {
       subject: { id: "s1" },
@@ -388,6 +411,7 @@ describe("offers", () => {
           timeoutUntil: timestampFromMs(NOW + 1000),
         }),
         visibility: PUBLIC,
+        posts: true,
         now: NOW,
       },
     });

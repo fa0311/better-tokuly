@@ -31,6 +31,7 @@ import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
+import { useGroupActions } from "./group-actions";
 import type { PanelKind } from "./info-panel";
 import { useLive, useLiveCall, usePresent, useTyping } from "./live";
 import { useNamedLink } from "./named-link";
@@ -69,6 +70,8 @@ export function ConversationHeader({
   const present = usePresent(conversation.id, me.id);
   const inCall = useCallSession((state) => Boolean(state.active));
   const conversationMenu = useConversationMenu(conversation, onDialog);
+  const groupActions = useGroupActions();
+  const groupMenu = useSlotMenu(groupActions.menu, groupActions.runs);
   const title = titleOf(conversation, me.id);
   const secret = isSecret(conversation);
   const person = !group && !secret && !conversation.readOnly && !peer?.deleted ? peer : undefined;
@@ -105,6 +108,7 @@ export function ConversationHeader({
 
   // The server cannot search, pin or list what a secret talk says.
   const menu: MenuAction[] = [
+    ...groupMenu,
     ...(secret
       ? []
       : [
@@ -194,6 +198,7 @@ export function ConversationHeader({
               />
             </>
           )}
+          {groupActions.dialogs}
         </HeaderActions>
       }
     />

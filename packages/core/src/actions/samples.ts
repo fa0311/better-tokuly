@@ -30,7 +30,7 @@ export const SAMPLES: { readonly [K in SubjectKind]: readonly Subjects[K][] } = 
   plan: [{ id: "l1", at: AT }],
   event: [{ id: "e1", community: "cats", at: AT }],
   community: [{ handle: "cats" }],
-  group: [{ conversationId: "c1", friendIds: ["u1", "u2"] }],
+  group: [{ conversationId: "c1" }],
   gathering: [{ id: "g1", memberIds: ["u1", "u2"] }],
   ownPin: [{}],
   hangout: [{ id: "h1" }],
