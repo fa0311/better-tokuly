@@ -6,24 +6,24 @@
 //! | typing and co-presence fan-out (gateway signals, queue groups) | — |
 //! | `chat.link_preview` job | — |
 //! | `chat.bot_reply` job (Tokuly Bot's answers) | — |
-//! | co-presence sweep (members who went away silently) | 10 s |
-//! | ringing time-out of calls | 5 s |
-//! | reconciliation of live calls with LiveKit | 30 s |
-//! | POV expiry (unanswered requests, unsaved answers) | 60 s |
-//! | link previews whose job was lost | 5 min |
-//! | texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions | 1 h (`chat.housekeeping`) |
+//! | job `chat.ringing`: ends the ringing of a call nobody answered | when its ringing time is up |
+//! | job `chat.presence`: co-presence of members who went away silently | 10 s |
+//! | job `chat.calls`: reconciliation of live calls with LiveKit | 30 s |
+//! | job `chat.povs`: POV expiry (unanswered requests, unsaved answers) | 1 min |
+//! | job `chat.links`: link previews whose job was lost | 5 min |
+//! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions | 1 h |
 //! | direct conversations of two erased accounts left by earlier erasures | at start |
 use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions},
-    jobs::{JobKind, JobOptions, Kind, Schedule, Tick},
-    prelude::*,
+    jobs::{JobKind, JobOptions, Kind, Schedule, ServeOptions, Tick},
 };
 
 use crate::{
     Chat,
     assist::bot::{BotReplyJob, JOB_BOT_REPLY},
+    calls::{Ringing, RingingJob},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, BIRTHDATE_GIVEN, CONTENT_REMOVED, FRIEND_ACCEPTED,
         USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
@@ -32,11 +32,37 @@ use crate::{
     server_notices::{JOB_NOTICES, NoticeBatch},
 };
 
-const PRESENCE_SWEEP_INTERVAL: Duration = Duration::from_secs(10);
-const RINGING_SWEEP_INTERVAL: Duration = Duration::from_secs(5);
-const CALL_RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
-const POV_SWEEP_INTERVAL: Duration = Duration::from_secs(60);
-const LINK_SWEEP_INTERVAL: Duration = Duration::from_secs(300);
+/// Announces members whose co-presence ran out without a goodbye, every ten seconds.
+struct Presence;
+
+impl Kind for Presence {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("chat.presence");
+}
+
+/// Compares live calls with LiveKit ([`Chat::reconcile_calls`]), every 30 seconds.
+struct Calls;
+
+impl Kind for Calls {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("chat.calls");
+}
+
+/// Expires POV requests and the answers nobody saved, every minute.
+struct Povs;
+
+impl Kind for Povs {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("chat.povs");
+}
+
+/// Queues the link previews again whose job was lost, every five minutes.
+struct Links;
+
+impl Kind for Links {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("chat.links");
+}
 
 /// Deletes removed texts past their retention and the secret chats' devices of ended sessions, every hour.
 struct Housekeeping;
@@ -93,6 +119,45 @@ impl Chat {
                 texts.map(drop)
             }
         });
+
+        let chat = self.clone();
+        // Again after success: nobody is being rung any more.
+        self.core.jobs.serve(Ringing, ServeOptions::default(), move |job: RingingJob| {
+            let chat = chat.clone();
+            async move { chat.end_ringing(job.call_id).await }
+        });
+
+        let chat = self.clone();
+        // Again after success: who was announced is out of the list. They are
+        // taken off it first, so those of a run that dies half-way are not
+        // announced; whoever opens the conversation reads that they are gone.
+        self.core.jobs.every(Presence, Schedule::EverySeconds(10), move || {
+            let chat = chat.clone();
+            async move { chat.sweep_presence().await.map(drop) }
+        });
+
+        let chat = self.clone();
+        // Again after success: LiveKit and the rows agree.
+        self.core.jobs.every(Calls, Schedule::EverySeconds(30), move || {
+            let chat = chat.clone();
+            async move { chat.reconcile_calls().await.map(drop) }
+        });
+
+        let chat = self.clone();
+        // Again after success: what has expired is marked in the transaction
+        // that removes it. The pushes follow the commit: a run that dies in
+        // between leaves the screens of those who have it open as they were.
+        self.core.jobs.every(Povs, Schedule::EveryMinutes(1, 0), move || {
+            let chat = chat.clone();
+            async move { chat.expire_povs().await.map(drop) }
+        });
+
+        let chat = self.clone();
+        // Again after success: a message has one waiting job.
+        self.core.jobs.every(Links, Schedule::EveryMinutes(5, 1), move || {
+            let chat = chat.clone();
+            async move { chat.sweep_link_previews().await.map(drop) }
+        });
     }
 
     /// Starts the chat workers. Call once, in worker processes.
@@ -136,47 +201,6 @@ impl Chat {
         tokio::spawn(async move {
             if let Err(e) = chat.sweep_erased_directs().await {
                 tracing::error!(error = %e, "sweeping the direct conversations of erased accounts failed");
-            }
-        });
-
-        self.spawn_periodic("co-presence sweep", PRESENCE_SWEEP_INTERVAL, |chat| async move {
-            chat.sweep_presence().await.map(|_| ())
-        });
-        self.spawn_periodic("call ringing time-out", RINGING_SWEEP_INTERVAL, |chat| async move {
-            chat.expire_ringing_calls().await.map(|_| ())
-        });
-        self.spawn_periodic("call reconciliation", CALL_RECONCILE_INTERVAL, |chat| async move {
-            chat.reconcile_calls().await.map(|_| ())
-        });
-        self.spawn_periodic(
-            "POV expiry",
-            POV_SWEEP_INTERVAL,
-            |chat| async move { chat.expire_povs().await.map(|_| ()) },
-        );
-        self.spawn_periodic("link preview sweep", LINK_SWEEP_INTERVAL, |chat| async move {
-            chat.sweep_link_previews().await.map(|_| ())
-        });
-    }
-
-    /// Runs `job` every `every` until shutdown, logging failures.
-    fn spawn_periodic<F, Fut>(&self, name: &'static str, every: Duration, job: F)
-    where
-        F: Fn(Chat) -> Fut + Send + 'static,
-        Fut: Future<Output = AppResult<()>> + Send + 'static,
-    {
-        let chat = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(every);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = chat.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(e) = job(chat.clone()).await {
-                            tracing::error!(job = name, error = %e, "periodic chat job failed");
-                        }
-                    }
-                }
             }
         });
     }

@@ -35,7 +35,7 @@ use connectrpc::ErrorCode;
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions},
     export::DataExporter,
-    jobs::JobOptions,
+    jobs::{JobKind, JobOptions, Kind, Schedule, Tick},
     model_calls::ModelHandle,
     prelude::*,
 };
@@ -77,11 +77,27 @@ use link_preview::Previews;
 use screening::Classifier;
 use tokuly_core::egress::Policy;
 
-/// How often waiting screenings are looked after.
-const SCREENING_INTERVAL: Duration = Duration::from_secs(60);
+/// How often each worker says how long the oldest upload has waited for its screening.
+const SCREENING_AGE_INTERVAL: Duration = Duration::from_secs(60);
 
-/// How often the janitor sweeps.
-const JANITOR_INTERVAL: Duration = Duration::from_secs(300);
+/// How often a process of the media role tidies its scratch space.
+const SCRATCH_INTERVAL: Duration = Duration::from_secs(300);
+
+/// Everything that has to happen eventually ([`Media::sweep`]), every five minutes.
+struct Janitor;
+
+impl Kind for Janitor {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("media.janitor");
+}
+
+/// Looks after the uploads that wait for their screening ([`Media::sweep_screening`]), every minute.
+struct Screening;
+
+impl Kind for Screening {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("media.screening");
+}
 
 pub struct MediaInner {
     pub core: Core,
@@ -222,8 +238,9 @@ impl Media {
     /// those of the media role.
     pub fn keep_scratch_tidy(&self) {
         let media = self.clone();
+        // A loop and no job: each process has a disk of its own.
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(JANITOR_INTERVAL);
+            let mut tick = tokio::time::interval(SCRATCH_INTERVAL);
             loop {
                 tokio::select! {
                     _ = media.core.shutdown.cancelled() => break,
@@ -250,6 +267,26 @@ impl Media {
             let media = media.clone();
             async move { media.run_transcode_turn(job).await.map(drop) }
         });
+
+        let media = self.clone();
+        // Again after success: what is gone is gone, what was queued again has a claim to lose.
+        self.core.jobs.every(Janitor, Schedule::EveryMinutes(5, 0), move || {
+            let media = media.clone();
+            async move {
+                let sweep = media.sweep().await?;
+                if sweep != Sweep::default() {
+                    tracing::info!(?sweep, "media janitor");
+                }
+                Ok(())
+            }
+        });
+
+        let media = self.clone();
+        // Again after success: an upload that was queued is not due, one that was moved is in its place.
+        self.core.jobs.every(Screening, Schedule::EveryMinutes(1, 0), move || {
+            let media = media.clone();
+            async move { media.sweep_screening().await }
+        });
     }
 
     /// Handles what moves a held upload: the hold itself, and a moderator's
@@ -269,8 +306,8 @@ impl Media {
         }
     }
 
-    /// Starts the janitor and the event consumers. Call once, in
-    /// worker processes.
+    /// Starts the event consumers and the measurement of what waits for its
+    /// screening. Call once, in worker processes.
     pub fn spawn_workers(&self) {
         let media = self.clone();
         tokio::spawn(async move {
@@ -292,13 +329,14 @@ impl Media {
 
         let media = self.clone();
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(SCREENING_INTERVAL);
+            // A loop and no job: a gauge keeps what its process measured last, so every process has to.
+            let mut tick = tokio::time::interval(SCREENING_AGE_INTERVAL);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tokio::select! {
                     _ = media.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => if let Err(e) = media.sweep_screening().await {
-                        tracing::error!(error = %e, "looking after waiting screenings failed");
+                    _ = tick.tick() => if let Err(e) = media.measure_screening().await {
+                        tracing::error!(error = %e, "measuring how long screenings wait failed");
                     },
                 }
             }
@@ -320,21 +358,6 @@ impl Media {
                 },
             )
             .await;
-        });
-
-        let media = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(JANITOR_INTERVAL);
-            loop {
-                tokio::select! {
-                    _ = media.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => match media.sweep().await {
-                        Ok(sweep) if sweep == Sweep::default() => {}
-                        Ok(sweep) => tracing::info!(?sweep, "media janitor"),
-                        Err(e) => tracing::error!(error = %e, "media janitor failed"),
-                    },
-                }
-            }
         });
     }
 

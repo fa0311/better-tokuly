@@ -359,7 +359,7 @@ impl Geo {
         self.refresh_viewers(row.user_id, &row.notify_user_ids).await
     }
 
-    /// Ends an SOS (by its sender, or by the sweeper after the maximum time).
+    /// Ends an SOS (by its sender, or by the job `geo.sos` after the maximum time).
     async fn end_sos(&self, row: SosRow) -> AppResult<()> {
         let name = self.display_name(row.user_id).await?;
         let mut tx = self.core.db.begin().await?;
@@ -392,10 +392,16 @@ impl Geo {
         .fetch_all(&self.core.db)
         .await?;
         let count = rows.len() as u64;
+        // They have ended, and no later run finds them: one that cannot be told of keeps no other from it.
+        let mut told = Ok(());
         for row in rows {
-            self.end_sos(row).await?;
+            let id = row.id;
+            if let Err(e) = self.end_sos(row).await {
+                tracing::error!(sos_id = %id, error = %e, "telling that an SOS ended failed");
+                told = told.and(Err(e));
+            }
         }
-        Ok(count)
+        told.map(|()| count)
     }
 
     /// Takes a user off the SOS alerts of someone they are no longer friends with.

@@ -390,8 +390,17 @@ async fn an_unanswered_call_is_declined_cancelled_or_missed() {
         .unwrap();
     assert!(missed_by_caller.calls.is_empty());
 
-    // Nobody answers in time.
+    // Nobody answers in time. What ends the ringing was queued with the call, for that moment.
     let call_id = start_call(&ctx, &taro, &direct.id, false).await.call.id.clone();
+    let due: bool = sqlx::query_scalar(
+        "SELECT j.run_at = k.ring_expires_at FROM graphile_worker._private_jobs j, chat_calls k
+         WHERE j.key = 'chat.ringing:' || k.id AND k.id = $1::uuid",
+    )
+    .bind(&call_id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert!(due);
     let sweeping = SWEEPS.lock().await;
     assert_eq!(ctx.chat.expire_ringing_calls().await.unwrap(), 0, "still ringing");
     let mut taro_events = ctx.listen(&taro).await;

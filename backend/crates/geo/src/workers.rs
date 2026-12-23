@@ -1,6 +1,6 @@
 //! Background work: the location stream consumer, the event consumer, the
-//! history flusher, the sweeper for everything that expires, and the daily
-//! retention pass.
+//! history flusher, and the jobs: what expires, SOS alerts nobody resolved,
+//! stuck imports, and the daily retention pass.
 use std::{
     collections::HashMap,
     hash::{Hash as _, Hasher as _},
@@ -31,7 +31,6 @@ const LOCATION_MAX_DELIVER: i64 = 5;
 /// Samples queued per lane before the consumer stops pulling.
 const LANE_DEPTH: usize = 256;
 const FLUSH_EVERY: Duration = Duration::from_secs(2);
-const SWEEP_EVERY: Duration = Duration::from_secs(15);
 /// Users per retention delete.
 const RETENTION_BATCH: usize = 500;
 
@@ -41,6 +40,22 @@ fn lane_of(user_id: Uuid, lanes: usize) -> usize {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     user_id.hash(&mut hasher);
     (hasher.finish() % lanes.max(1) as u64) as usize
+}
+
+/// Ends the SOS alerts nobody resolved in time, every 15 seconds. A kind of its own, so that no other expiry holds it up.
+struct Sos;
+
+impl Kind for Sos {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("geo.sos");
+}
+
+/// Ends everything else whose time is up ([`Geo::sweep`]), every 15 seconds.
+struct Sweep;
+
+impl Kind for Sweep {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("geo.sweep");
 }
 
 /// Fails the imports whose job died and deletes their files, every ten minutes.
@@ -99,6 +114,23 @@ impl Geo {
                 pruned.map(drop)
             }
         });
+
+        let geo = self.clone();
+        // Again after success: an SOS ends once. It ends before the people it
+        // alerted are told: of a run that dies in between they hear nothing,
+        // and see it over when they next open the map.
+        self.core.jobs.every(Sos, Schedule::EverySeconds(15), move || {
+            let geo = geo.clone();
+            async move { geo.expire_sos().await.map(drop) }
+        });
+
+        let geo = self.clone();
+        // Again after success: what has ended is not due. Those who watch are
+        // told after it ended, as with an SOS.
+        self.core.jobs.every(Sweep, Schedule::EverySeconds(15), move || {
+            let geo = geo.clone();
+            async move { geo.sweep().await }
+        });
     }
 
     /// Starts the background work of the geo domain (worker processes only).
@@ -124,6 +156,7 @@ impl Geo {
         });
 
         let geo = self.clone();
+        // A loop and no job: every process writes out what it holds in memory itself.
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(FLUSH_EVERY);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -141,40 +174,33 @@ impl Geo {
                 tracing::error!(error = %e, "location history lost at shutdown");
             }
         });
-
-        let geo = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(SWEEP_EVERY);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = geo.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => geo.sweep().await,
-                }
-            }
-        });
     }
 
-    /// Ends everything whose time is up: timed ghost rules, live shares,
-    /// waiting place alerts, unresolved SOS alerts, abandoned trips, and
-    /// gatherings whose members went silent. Run by the sweeper every few
-    /// seconds; public so tests and operators can trigger it.
-    pub async fn sweep(&self) {
-        let jobs: [(&str, AppResult<u64>); 6] = [
+    /// Ends what has run out of time, SOS alerts apart ([`Geo::expire_sos`]):
+    /// timed ghost rules, live shares, waiting place alerts, abandoned trips,
+    /// and gatherings whose members went silent. One that fails keeps no other
+    /// from ending; the first failure is returned. Public so tests and
+    /// operators can trigger it.
+    pub async fn sweep(&self) -> AppResult<()> {
+        let parts: [(&str, AppResult<u64>); 5] = [
             ("ghost rules", self.expire_ghost_rules().await),
             ("live shares", self.expire_live_shares().await),
             ("place alerts", self.expire_place_alerts().await),
-            ("sos", self.expire_sos().await),
             ("trips", self.expire_trips().await),
             ("gatherings", self.expire_gatherings().await),
         ];
-        for (job, result) in jobs {
+        let mut failed = Ok(());
+        for (part, result) in parts {
             match result {
                 Ok(0) => {}
-                Ok(ended) => tracing::debug!(job, ended, "expired"),
-                Err(e) => tracing::error!(job, error = %e, "expiry failed"),
+                Ok(ended) => tracing::debug!(part, ended, "expired"),
+                Err(e) => {
+                    tracing::error!(part, error = %e, "expiry failed");
+                    failed = failed.and(Err(e));
+                }
             }
         }
+        failed
     }
 
     /// Deletes raw history older than each user's `location_history_days`

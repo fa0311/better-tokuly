@@ -7,18 +7,19 @@
 //! | job `live.announce` | — | [`Live::announce`]: one batch of "went live" notifications |
 //! | job `live.archive` | — | [`Live::archive`]: recording → asset → video |
 //! | job `live.clip` | — | [`Live::cut_clip`]: cuts a clip |
-//! | reconciler | `reconcile_interval_seconds` | [`Live::reconcile`]: follows the media server, ends abandoned streams, samples viewers |
-//! | polls | 1 s | [`Live::tick_polls`]: closes polls whose time is up, pushes held-back vote counts |
-//! | recordings | 5 min | [`Live::sweep_recordings`] |
+//! | job `live.reconcile` | `reconcile_interval_seconds` | [`Live::reconcile`]: follows the media server, ends abandoned streams, samples viewers |
+//! | job `live.polls` | 1 s | [`Live::tick_polls`]: closes polls whose time is up, pushes held-back vote counts |
+//! | job `live.sweep` | 5 min | [`Live::sweep_recordings`] |
 //!
-//! The reconciler holds a short lock in Valkey, so several worker processes
-//! take turns instead of all asking the media server.
+//! The reconciler holds a short lock in Valkey: a process that stood still long
+//! enough to be taken for dead, and wakes up in the middle of its look at the
+//! media server, must not apply it beside the one that took over.
 use std::time::Duration;
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
     ids::Ref,
-    jobs::{JobOptions, ServeOptions},
+    jobs::{JobKind, JobOptions, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
 };
 use tokuly_media::events::AssetEvent;
@@ -45,10 +46,32 @@ use crate::{
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, stream_columns},
 };
 
-const POLL_TICK: Duration = Duration::from_secs(1);
-const SWEEP_INTERVAL: Duration = Duration::from_secs(300);
 const RECONCILE_LOCK: &str = "live:reconcile";
 const RECONCILE_LOCK_TTL: Duration = Duration::from_secs(60);
+
+/// Follows the media server and ends abandoned streams, every `reconcile_interval_seconds`.
+struct Reconcile;
+
+impl Kind for Reconcile {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("live.reconcile");
+}
+
+/// Closes the polls whose time is up and pushes held-back votes, every second.
+struct Polls;
+
+impl Kind for Polls {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("live.polls");
+}
+
+/// Recordings, stuck archives and clips, deleted streams, unfinished gifts, every five minutes.
+struct Sweep;
+
+impl Kind for Sweep {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("live.sweep");
+}
 
 impl Live {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
@@ -75,10 +98,56 @@ impl Live {
             let live = live.clone();
             async move { live.cut_clip(job).await }
         });
+
+        let live = self.clone();
+        // Again after success: the streams are as the media server says, and one ends once.
+        self.core.jobs.every(Reconcile, Schedule::about(self.cfg.reconcile_interval_seconds, 0), move || {
+            let live = live.clone();
+            async move { live.reconcile_alone().await }
+        });
+
+        let live = self.clone();
+        // Again after success: a poll is closed once. The pushes follow: a run
+        // that dies in between tells nobody, and players count the time down themselves.
+        self.core.jobs.every(Polls, Schedule::EverySeconds(1), move || {
+            let live = live.clone();
+            async move { live.tick_polls().await.map(drop) }
+        });
+
+        let live = self.clone();
+        // Again after success: what is gone is gone, what was queued or settled is marked.
+        self.core.jobs.every(Sweep, Schedule::EveryMinutes(5, 3), move || {
+            let live = live.clone();
+            async move {
+                let sweep = live.sweep_recordings().await?;
+                if sweep != Default::default() {
+                    tracing::info!(?sweep, "recordings swept");
+                }
+                Ok(())
+            }
+        });
     }
 
-    /// Starts the workers listed in the module documentation. Call once, in
-    /// worker processes.
+    /// [`Live::reconcile`], unless another process is at it: the lock is held
+    /// until the run is over, so two looks at the media server are never
+    /// applied in the wrong order. (It expires by itself if its holder dies.)
+    async fn reconcile_alone(&self) -> AppResult<()> {
+        let cache = &self.core.cache;
+        if !cache.set_nx(RECONCILE_LOCK, "1", RECONCILE_LOCK_TTL).await? {
+            return Ok(());
+        }
+        let reconciled = self.reconcile().await;
+        if let Err(error) = cache.del(RECONCILE_LOCK).await {
+            tracing::warn!(%error, "could not release the reconciler lock");
+        }
+        let report = reconciled?;
+        if report != Default::default() {
+            tracing::info!(?report, "live streams reconciled");
+        }
+        Ok(())
+    }
+
+    /// Starts the event consumer. Call once, in worker processes.
     pub fn spawn_workers(&self) {
         let live = self.clone();
         tokio::spawn(async move {
@@ -118,69 +187,6 @@ impl Live {
                 },
             )
             .await;
-        });
-
-        let live = self.clone();
-        tokio::spawn(async move {
-            let interval = Duration::from_secs(live.cfg.reconcile_interval_seconds.max(1));
-            let mut tick = tokio::time::interval(interval);
-            loop {
-                tokio::select! {
-                    _ = live.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        // One worker at a time: the lock is held until the
-                        // run is over, so two looks at the media server are
-                        // never applied in the wrong order. (It expires by
-                        // itself if its holder dies.)
-                        match live.core.cache.set_nx(RECONCILE_LOCK, "1", RECONCILE_LOCK_TTL.max(interval)).await {
-                            Ok(true) => {}
-                            Ok(false) => continue,
-                            Err(error) => {
-                                tracing::warn!(%error, "reconciler lock unavailable");
-                                continue;
-                            }
-                        }
-                        match live.reconcile().await {
-                            Ok(report) if report == Default::default() => {}
-                            Ok(report) => tracing::info!(?report, "live streams reconciled"),
-                            Err(error) => tracing::error!(%error, "reconciling live streams failed"),
-                        }
-                        if let Err(error) = live.core.cache.del(RECONCILE_LOCK).await {
-                            tracing::warn!(%error, "could not release the reconciler lock");
-                        }
-                    }
-                }
-            }
-        });
-
-        let live = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(POLL_TICK);
-            loop {
-                tokio::select! {
-                    _ = live.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(error) = live.tick_polls().await {
-                            tracing::error!(%error, "poll worker failed");
-                        }
-                    }
-                }
-            }
-        });
-
-        let live = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(SWEEP_INTERVAL);
-            loop {
-                tokio::select! {
-                    _ = live.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => match live.sweep_recordings().await {
-                        Ok(sweep) if sweep == Default::default() => {}
-                        Ok(sweep) => tracing::info!(?sweep, "recordings swept"),
-                        Err(error) => tracing::error!(%error, "sweeping recordings failed"),
-                    },
-                }
-            }
         });
     }
 

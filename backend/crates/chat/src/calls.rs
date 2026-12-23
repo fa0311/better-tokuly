@@ -12,13 +12,22 @@
 //!   who was rung declined; members who did not answer in time are marked
 //!   missed but may still join while the call lasts.
 //!
-//! Two workers keep calls honest: [`Chat::expire_ringing_calls`] (ringing
-//! times out) and [`Chat::reconcile_calls`] (participants who vanished from
-//! LiveKit without hanging up).
+//! Two jobs keep calls honest: [`Ringing`], queued with the call for when its
+//! ringing time is up ([`Chat::expire_ringing_calls`]), and every 30 seconds
+//! [`Chat::reconcile_calls`] (participants who vanished from LiveKit without
+//! hanging up).
 use std::{collections::HashSet, time::Duration};
 
+use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{analytics::AnalyticsEvent, events, livekit::LiveKit, outbound, prelude::*};
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    events,
+    jobs::{self, EnqueueOptions, JobKind, Kind},
+    livekit::LiveKit,
+    outbound,
+    prelude::*,
+};
 use tokuly_identity::users;
 use tokuly_proto::{chat as pb, common::PageInfo};
 use tokuly_social::{InteractionKind, graph};
@@ -42,6 +51,25 @@ pub const CONNECT_GRACE_SECONDS: i64 = 60;
 /// Participants of a group call whose time together is reported to the
 /// best-friend ranking.
 const MAX_RANKED_PARTICIPANTS: usize = 12;
+
+/// Ends the ringing of a call when its ringing time is up.
+pub(crate) struct Ringing;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct RingingJob {
+    pub call_id: Uuid,
+}
+
+impl Kind for Ringing {
+    type Payload = RingingJob;
+    const KIND: JobKind = JobKind::worker("chat.ringing");
+    // Phones ring until it is done.
+    const URGENT: bool = true;
+
+    fn key(job: &RingingJob) -> Option<String> {
+        Some(job.call_id.to_string())
+    }
+}
 
 fn calls_disabled() -> AppError {
     AppError::unimplemented("CALLS_DISABLED", "calls are not configured on this server")
@@ -414,6 +442,10 @@ impl Chat {
                 .bind(posted.row.id)
                 .fetch_one(&mut *tx)
                 .await?;
+            if rings {
+                let when_it_is_up = EnqueueOptions { run_at: Some(call.ring_expires_at) };
+                jobs::enqueue(&mut tx, Ringing, &RingingJob { call_id }, when_it_is_up).await?;
+            }
             events::emit(&mut *tx, CALL_STARTED, Key::of("call", call_id), Some(user_id), &CallStarted { call_id, conversation_id, started_by: user_id, video }).await?;
             for (callee, muted) in &callees {
                 // A direct call always rings through. In a group, members who
@@ -871,6 +903,24 @@ impl Chat {
             touched += 1;
         }
         Ok(touched)
+    }
+
+    /// The ringing time of a call is up: the handler of [`Ringing`].
+    pub(crate) async fn end_ringing(&self, call_id: Uuid) -> AppResult<()> {
+        self.expire_ringing_calls().await?;
+        let rings: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM chat_calls k JOIN chat_call_participants p ON p.call_id = k.id
+                            WHERE k.id = $1 AND k.state <> $2 AND p.state = $3)",
+        )
+        .bind(call_id)
+        .bind(call::ENDED)
+        .bind(party::RINGING)
+        .fetch_one(&self.core.db)
+        .await?;
+        // More calls were due than one pass takes, or this process's clock is
+        // behind the database's: in a moment.
+        ensure!(!rings, unavailable, "CALL_STILL_RINGS", "the ringing time of the call is not up yet");
+        Ok(())
     }
 
     /// Compares live calls with LiveKit: a participant marked as joined who
