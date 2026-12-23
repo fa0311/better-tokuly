@@ -16,6 +16,8 @@ export const liveKeys = {
     ["live", "list", "channel", channelId, status] as const,
   stream: (streamId: string) => ["live", "stream", streamId] as const,
   streams: ["live", "stream"] as const,
+  /** The stream key and the addresses that carry it: secrets, held only while they are shown. */
+  ingest: (streamId: string) => ["live", "ingest", streamId] as const,
   chat: (streamId: string) => ["live", "chat", streamId] as const,
   polls: (streamId: string) => ["live", "polls", streamId] as const,
   /** The viewer list of every stream. */

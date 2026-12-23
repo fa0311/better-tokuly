@@ -33,11 +33,14 @@ export function LivePlayer({
   playback,
   lowLatency,
   poster,
+  muted: startMuted = false,
   onSessionLost,
 }: {
   playback: live.Playback;
   lowLatency: boolean;
   poster?: string;
+  /** Starts without sound (the streamer's own monitor, which would echo). */
+  muted?: boolean;
   onSessionLost(): void;
 }) {
   const { t } = useTranslation("live");
@@ -46,7 +49,7 @@ export function LivePlayer({
   latest.current = { playback, onSessionLost };
   const [attempt, setAttempt] = useState(0);
   const failures = useRef(0);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(startMuted);
   const [waiting, setWaiting] = useState(true);
   const [offset, setOffset] = useState<number | null>(null);
 
@@ -127,6 +130,7 @@ export function LivePlayer({
           accessibilityRole="button"
           accessibilityLabel={t(muted ? "player.soundOn" : "player.soundOff")}
           onPress={() => setMuted(!muted)}
+          hitSlop={6}
           className="rounded-full bg-black/55 p-2"
         >
           {muted ? <VolumeX size={18} color="#ffffff" /> : <Volume2 size={18} color="#ffffff" />}

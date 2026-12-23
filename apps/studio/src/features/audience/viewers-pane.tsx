@@ -11,8 +11,8 @@ import { RestrictDialog } from "../chat/restrict-dialog";
 
 /**
  * Who is watching right now: everyone counted, the signed-in ones by name
- * with their role, and a way to time any of them out. Read again every 15
- * seconds while on air (nothing pushes the list).
+ * with their role, and a way to time any of them out. Read again and again
+ * while on air (`viewersRereadMs`: nothing pushes the list).
  */
 export function ViewersPane({ stream }: { stream: live.Stream }) {
   const { t, i18n } = useTranslation("live");

@@ -1,6 +1,13 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
-import { LiveChats, liveKeys, liveQueries, patchStream, refreshStream } from "@tokuly/core/live";
+import {
+  LiveChats,
+  liveKeys,
+  liveQueries,
+  patchStream,
+  pushedEncoder,
+  refreshStream,
+} from "@tokuly/core/live";
 import { reread } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { analyticsClient, chatClient, friendClient } from "#/lib/api";
@@ -93,16 +100,7 @@ export function followOwnStreams(queryClient: QueryClient): () => void {
       // A list being read may have been answered before the change: it is read again, not joined.
       void reread(queryClient, [liveKeys.lists]);
     } else if (event.case === "encoderState") {
-      const { streamId, connected, protocol } = event.value;
-      patchStream(queryClient, streamId, (stream) => ({
-        ...stream,
-        studio: stream.studio && {
-          ...stream.studio,
-          encoderConnected: connected,
-          encoderProtocol: protocol,
-        },
-      }));
-      refreshStream(queryClient, streamId);
+      pushedEncoder(queryClient, event.value);
     }
   });
 }

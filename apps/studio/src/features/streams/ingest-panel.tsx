@@ -1,5 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { maskSecret, maskUrl } from "@tokuly/core/live";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { liveQueries, maskSecret, maskUrl, storeIngest } from "@tokuly/core/live";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +9,6 @@ import { ConfirmDialog } from "#/components/dialog";
 import { SecretField } from "#/components/secret-field";
 import { streamClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { ingestKey, useIngestInfo } from "./queries";
 
 /**
  * What OBS needs: the RTMP server and the stream key, plus SRT and WHIP.
@@ -19,12 +18,14 @@ import { ingestKey, useIngestInfo } from "./queries";
 export function IngestPanel({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const query = useIngestInfo(streamId);
+  const query = useQuery(liveQueries.ingest(streamClient, streamId));
   const [rotating, setRotating] = useState(false);
   const rotate = useMutation({
+    // The answer holds the new key: not kept once the panel is closed.
+    gcTime: 0,
     mutationFn: () => streamClient().rotateStreamKey({ streamId }),
     onSuccess: ({ ingest }) => {
-      queryClient.setQueryData(ingestKey(streamId), ingest ?? null);
+      storeIngest(queryClient, streamId, ingest);
       setRotating(false);
       toast.success(t("ingest.rotated"));
     },

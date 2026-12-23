@@ -42,6 +42,7 @@ import { Countdown, formatMoment, LiveMark, StreamCard, thumbnailOf, ViewerCount
 import { LivePlayer } from "./player";
 import { PollSheet } from "./poll-sheet";
 import { useLiveRoom, useWatchingReport } from "./room";
+import { ViewersSheet } from "./viewers";
 
 const { StreamStatus, ArchiveStatus } = live;
 
@@ -455,6 +456,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
   const { colors } = useTheme();
   const [details, setDetails] = useState(false);
   const [polling, setPolling] = useState(false);
+  const [viewing, setViewing] = useState(false);
   const summary = stream.summary;
   if (!summary) return null;
   const subject: Subject = { type: common.SubjectType.LIVE_STREAM, id: summary.id };
@@ -462,6 +464,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
   const onAir = summary.status === StreamStatus.LIVE;
   const ended = summary.status === StreamStatus.ENDED;
   const owner = Boolean(stream.viewer?.isOwner);
+  const moderator = Boolean(stream.viewer?.isModerator);
   // The last minutes of a stream on air with rewinding, or the recording of one that is over.
   const clipSource =
     onAir && stream.dvrEnabled
@@ -479,7 +482,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           },
         ]
       : []),
-    ...(channel && (owner || stream.viewer?.isModerator)
+    ...(channel && (owner || moderator)
       ? [
           {
             key: "moderation",
@@ -492,8 +495,11 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           },
         ]
       : []),
-    ...(stream.viewer?.isModerator && !ended && !(stream.activePoll && !stream.activePoll.endedAt)
+    ...(moderator && !ended && !(stream.activePoll && !stream.activePoll.endedAt)
       ? [{ key: "poll", label: t("poll.create"), onPress: () => setPolling(true) }]
+      : []),
+    ...(moderator && !ended
+      ? [{ key: "viewers", label: t("viewersList.open"), onPress: () => setViewing(true) }]
       : []),
     ...(clipSource && isOpenStreamVisibility(summary.visibility)
       ? [
@@ -542,6 +548,8 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
       </View>
       <StreamDetailsSheet stream={stream} visible={details} onClose={() => setDetails(false)} />
       {polling && !ended && <PollSheet streamId={summary.id} onClose={() => setPolling(false)} />}
+      {/* Someone dismissed as a moderator while it is open no longer sees who watches. */}
+      {viewing && moderator && <ViewersSheet stream={stream} onClose={() => setViewing(false)} />}
       <ContentActions className="flex-nowrap">
         <StreamLike stream={stream} />
         {/* Live chat while on air; afterwards the recording is commented on like any video. */}

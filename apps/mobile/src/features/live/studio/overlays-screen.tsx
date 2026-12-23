@@ -408,6 +408,7 @@ function OverlayEditor({
   return (
     <View testID="overlay-editor" className="gap-4">
       <SecretField
+        share
         testID="overlay-url"
         label={t("overlays.url")}
         value={overlay.url}

@@ -1,3 +1,4 @@
+import { clone } from "@bufbuild/protobuf";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { common, create, live } from "@tokuly/api";
@@ -8,6 +9,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { copyText } from "#/lib/clipboard";
+import { useHiddenFromCapture } from "#/platform/capture";
 import { answerConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import lifecycle from "../../lifecycle";
@@ -21,6 +24,8 @@ jest.mock("expo-router", () => ({
   useFocusEffect: jest.fn(),
   usePreventRemove: jest.fn(),
 }));
+jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyText: jest.fn() }));
+jest.mock("#/platform/capture", () => ({ useHiddenFromCapture: jest.fn() }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: jest.fn() }));
 jest.mock("#/platform/permissions", () => ({
   ...jest.requireActual("#/platform/permissions"),
@@ -52,6 +57,30 @@ jest.mock("@livekit/react-native-webrtc", () => {
     },
   };
 });
+// The player is the device's.
+jest.mock("expo-video", () => ({
+  VideoView: () => null,
+  useVideoPlayer: () => ({
+    addListener: () => ({ remove: () => {} }),
+    replaceAsync: async () => {},
+    play: () => {},
+    currentOffsetFromLive: null,
+  }),
+}));
+const mockScreen = { inFront: true, look: () => {} };
+jest.mock("#/lib/screen-in-front", () => ({
+  useScreenInFront: () => {
+    const [inFront, setInFront] = require("react").useState(mockScreen.inFront);
+    mockScreen.look = () => setInFront(mockScreen.inFront);
+    return inFront;
+  },
+}));
+/** Another screen opens over the one under test, or goes again. */
+const inFront = (now: boolean) =>
+  act(async () => {
+    mockScreen.inFront = now;
+    mockScreen.look();
+  });
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({
     onFrame: () => () => {},
@@ -89,6 +118,15 @@ function onAirStream(studio: { encoderConnected?: boolean }) {
   });
 }
 
+const ingest = (key: string) =>
+  create(live.IngestInfoSchema, {
+    rtmpServerUrl: "rtmp://media.example/live",
+    rtmpStreamKey: key,
+    srtUrl: `srt://media.example:8890?streamid=${key}`,
+    whipUrl: "https://media.example/whip",
+    whipBearerToken: key,
+  });
+
 /** The API of one account: its stream, its channel, and what it was asked to write. */
 function account(
   name: string,
@@ -118,8 +156,15 @@ function account(
       listCircles: async () => ({ circles: [{ id: "k1", name: "部活", emoji: "🎸" }] }),
       getIngestInfo: async () => {
         calls.push(`${name}:ingest`);
-        return { ingest: { whipUrl: "https://media.example/whip", whipBearerToken: "secret" } };
+        return { ingest: ingest("secret") };
       },
+      rotateStreamKey: async () => {
+        calls.push(`${name}:rotate`);
+        return { ingest: ingest("brand-new") };
+      },
+      getRealtimeStats: async () => ({
+        stats: create(live.RealtimeStatsSchema, { status: stream.summary?.status }),
+      }),
       endStream: async () => {
         calls.push(`${name}:end`);
         return {
@@ -169,6 +214,7 @@ function confirmed() {
 beforeEach(async () => {
   await closeBroadcast();
   jest.clearAllMocks();
+  mockScreen.inFront = true;
 });
 
 describe("the control room", () => {
@@ -196,6 +242,76 @@ describe("the control room", () => {
     await fireEvent.press(screen.getByTestId("broadcast-stop"));
     expect(closeSession).toHaveBeenCalled();
     expect(screen.queryByTestId("broadcast-sending")).not.toBeOnTheScreen();
+  });
+
+  it("gives the encoder's key only when asked, replaces it after a question, and lets go of it", async () => {
+    const a = account("a");
+    signIn(a, "session-a");
+    await show(<ControlRoomScreen streamId="abc" />);
+    await screen.findByTestId("rtc-view");
+    expect(a.calls).toEqual([]);
+    expect(useHiddenFromCapture).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("control-method-encoder"));
+    expect(useBroadcast.getState().phase).toBe("idle");
+    expect(await screen.findByTestId("ingest-server")).toHaveTextContent(
+      "rtmp://media.example/live",
+    );
+    expect(screen.queryByText(/secret/)).toBeNull();
+    await fireEvent.press(screen.getByTestId("ingest-key-show"));
+    expect(screen.getByTestId("ingest-key")).toHaveTextContent("secret");
+    expect(useHiddenFromCapture).toHaveBeenCalled();
+    // Copied as a secret: Android's own preview of the clipboard shows dots.
+    await fireEvent.press(screen.getByTestId("ingest-key-copy"));
+    expect(copyText).toHaveBeenLastCalledWith("secret", { secret: true });
+    await fireEvent.press(screen.getByTestId("ingest-server-copy"));
+    expect(jest.mocked(copyText).mock.lastCall?.[1]).toEqual({ secret: false });
+
+    await fireEvent.press(screen.getByTestId("ingest-rotate"));
+    expect(a.calls).toEqual(["a:ingest"]);
+    await act(async () => confirmed());
+    expect(a.calls).toEqual(["a:ingest", "a:rotate"]);
+    expect(screen.getByTestId("ingest-key")).toHaveTextContent("brand-new");
+
+    // Another screen over it: the panel goes, and is masked again when it is back.
+    await inFront(false);
+    expect(screen.queryByTestId("ingest-panel")).toBeNull();
+    await inFront(true);
+    expect(await screen.findByTestId("ingest-panel")).toBeOnTheScreen();
+    expect(screen.queryByText(/secret|brand-new/)).toBeNull();
+  });
+
+  it("does not leave the camera while its picture is being sent", async () => {
+    jest.mocked(publishOverWhip).mockResolvedValue({
+      connection: { addEventListener: jest.fn() },
+      close: jest.fn(),
+    } as never);
+    signIn(account("a"), "session-a");
+    await show(<ControlRoomScreen streamId="abc" />);
+    await screen.findByTestId("rtc-view");
+    await fireEvent.press(screen.getByTestId("broadcast-start"));
+    await screen.findByTestId("broadcast-sending");
+    await fireEvent.press(screen.getByTestId("control-method-encoder"));
+    expect(screen.getByTestId("broadcast-sending")).toBeOnTheScreen();
+    expect(screen.queryByTestId("ingest-panel")).toBeNull();
+  });
+
+  it("shows an encoder's picture and the numbers before the start, with the camera off", async () => {
+    const coming = clone(live.StreamSchema, STREAM);
+    coming.studio = create(live.StreamStudioInfoSchema, { encoderConnected: true });
+    coming.playback = create(live.PlaybackSchema, { hlsUrl: "https://media.example/abc.m3u8" });
+    const a = account("a", coming);
+    signIn(a, "session-a");
+    await show(<ControlRoomScreen streamId="abc" />);
+    expect(await screen.findByTestId("control-monitor")).toBeOnTheScreen();
+    expect(await screen.findByTestId("control-health")).toBeOnTheScreen();
+    expect(screen.getByTestId("control-go-live")).toBeOnTheScreen();
+    expect(screen.queryByTestId("broadcast-panel")).toBeNull();
+    expect(useBroadcast.getState().phase).toBe("idle");
+    // The encoder has its key already: it is not read until the streamer asks for it.
+    expect(a.calls).toEqual([]);
+    await fireEvent.press(screen.getByTestId("ingest-open"));
+    expect(await screen.findByTestId("ingest-panel")).toBeOnTheScreen();
+    expect(a.calls).toEqual(["a:ingest"]);
   });
 
   it("ends the stream as the account that pressed it, once confirmed", async () => {
