@@ -11,6 +11,9 @@
 #   - SLOTS at a time for everything else.
 # A slot is a flock(2) lock held by this process's `flock` child, so a build that is killed
 # frees its slot by itself; nothing can leak.
+#
+# Runs on Linux and macOS (bash 3.2 there: no `exec {fd}>`), with what both have: `ps`, `pgrep` and
+# flock (Homebrew's on macOS).
 set -u
 # The real binary keeps the name `sccache`: under any other name it believes it is
 # masquerading as a compiler of that name and waits on itself forever.
@@ -27,6 +30,8 @@ START_MB=${RUSTC_GATE_START_MB:-3500}      # headroom any compilation waits for 
 # default port: a server cannot be stopped while it compiles, so the previous build's server
 # finishes its compilations there and is stopped once idle. (A new build takes the next port.)
 export SCCACHE_SERVER_PORT=${SCCACHE_SERVER_PORT:-4227}
+# Where the cache is and how large it may get (written by setup-build.sh).
+export SCCACHE_CONF=${SCCACHE_CONF:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/sccache.toml}
 
 # sccache's own commands and cargo's version probes are not compilations. (Build scripts'
 # feature probes are, spelled `--crate-name=name`.)
@@ -99,14 +104,14 @@ is_big() {
 # take: each one's peak minus what it holds now.
 count_big() {
   running=0 pending=0
-  local pid args rss
-  for pid in $(pgrep -x 'rustc|clippy-driver'); do
-    { args=" $(tr '\0' ' ' < "/proc/$pid/cmdline") "
-      rss=$(awk '/^VmRSS/ {print int($2/1024)}' "/proc/$pid/status"); } 2>/dev/null || continue # gone
-    is_big "$args" || continue
+  local pids args rss
+  pids=$(pgrep -d , -x 'rustc|clippy-driver') || return 0 # none runs
+  while read -r rss args; do
+    rss=$((rss / 1024))
+    is_big " $args " || continue
     running=$((running + 1))
-    [ "${rss:-0}" -lt "$BIG_MB" ] && pending=$((pending + BIG_MB - rss))
-  done
+    [ "$rss" -lt "$BIG_MB" ] && pending=$((pending + BIG_MB - rss))
+  done < <(ps -ww -o rss=,args= -p "$pids" 2>/dev/null) # one call for all of them
 }
 
 # Memory left, in MB, as memguard counts it: under the container's own limit (cgroup v2) the limit
@@ -114,8 +119,17 @@ count_big() {
 # used memory (the kernel frees it when needed): counting it made every build wait or be killed
 # while 15 GB were free. Past the limit the kernel kills whatever is largest, the shared services
 # included, long before the host's MemAvailable drops.
+# On macOS: free pages, the file cache and what programs marked as purgeable. The system compresses and
+# pages out the rest by itself, so a small number there is not yet a shortage: while the kernel says
+# the pressure is normal (1), an ordinary compilation may start.
 mem_available_mb() {
   local max
+  if [ ! -r /proc/meminfo ]; then
+    vm_stat | awk -v pressure="$(sysctl -n kern.memorystatus_vm_pressure_level)" -v start="$START_MB" '
+      /page size of/ {p=$8} /^Pages (free|purgeable):/ {n+=$3} /^File-backed pages:/ {n+=$3}
+      END {mb=int(n * p / 1048576); if (pressure == 1 && mb < start) mb=start; print mb}'
+    return
+  fi
   max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
   if [ "$max" = max ]; then awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo; return; fi
   awk -v max="$max" '
@@ -129,7 +143,7 @@ mem_available_mb() {
 wait_for_start() {
   local said='' avail
   while avail=$(mem_available_mb); [ "$avail" -lt "$START_MB" ]; do
-    [ -n "$said" ] || echo "rustc-gate: waits for memory (${avail} MB free under the container's limit, ${START_MB} MB needed to start)" >&2
+    [ -n "$said" ] || echo "rustc-gate: waits for memory (${avail} MB free, ${START_MB} MB needed to start)" >&2
     said=1; sleep 5
   done
 }
@@ -139,14 +153,15 @@ wait_for_start() {
 # free holds the memory. The admission is a flock(2) lock like the slots. It is held until the
 # compilation's rustc runs (found by its unique `-C metadata=`), so the next one counts it.
 admit() {
-  local lock avail said='' meta='' prev='' crate=''
+  local avail said='' meta='' prev='' crate=''
   for arg; do
     case "$prev" in -C) [ "${arg#metadata=}" != "$arg" ] && meta=$arg ;; --crate-name) crate=$arg ;; esac
     prev=$arg
   done
   say() { [ -n "$said" ] || echo "rustc-gate: $crate waits for memory ($*)" >&2; said=1; }
-  exec {lock}>"$SLOTS_DIR/admit"
-  flock --wait 5 "$lock" || { say "another big compilation waits before it"; flock "$lock"; }
+  # A number nobody uses: cargo's jobserver may be any low one, and the compiler still needs it.
+  exec 99>"$SLOTS_DIR/admit"
+  flock -w 5 99 || { say "another big compilation waits before it"; flock 99; }
   while :; do
     count_big
     avail=$(mem_available_mb)
@@ -154,20 +169,22 @@ admit() {
     say "$((avail / 1000)) GB free; $running big compilation(s) running will take $((pending / 1000)) GB more"
     sleep 5
   done
-  [ -n "$meta" ] && ( exec >/dev/null 2>&1
+  # Without the compiler's output, which cargo reads to its end: held open here, a compilation that
+  # ended before it was seen kept cargo waiting for the whole half minute.
+  if [ -n "$meta" ]; then
     for _ in $(seq 30); do
       kill -0 $$ || exit # done: a cache hit starts no rustc
-      for pid in $(pgrep -f -- "-C $meta "); do
-        case "$(cat "/proc/$pid/comm")" in rustc | clippy-driver) exit ;; esac
-      done
+      # On macOS `comm` has the path in front.
+      ps -o comm= -p "$(pgrep -d , -f -- "-C $meta ")" | grep -qE '(^|/)(rustc|clippy-driver) *$' && exit
       sleep 1
-    done ) &
-  exec {lock}>&-
+    done >/dev/null 2>&1 &
+  fi
+  exec 99>&-
 }
 
 # The kernel's OOM killer takes compilers before the shared services (adjustments can only be
 # raised without privilege: the services stay at the container's 800, a compilation goes to 900).
-echo 900 > /proc/$$/oom_score_adj 2>/dev/null || true
+[ -w "/proc/$$/oom_score_adj" ] && echo 900 >"/proc/$$/oom_score_adj" 2>/dev/null
 
 # The API crate waits for memory and then for its slot; the other big ones only for memory.
 case " $* " in

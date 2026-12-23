@@ -186,7 +186,7 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 | The same crates rebuilt per agent | sccache behind the gate, shared across worktrees (needs `CARGO_INCREMENTAL=0`) |
 | Disk: build directories grow fast | one `CARGO_TARGET_DIR` per agent, deleted when its PR merges; `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | One Android emulator for everyone | `machine/emulator-lock` wraps adb and maestro: installs and Maestro runs wait for the lock |
-| Gradle builds | `one-android-build.gradle` (in `~/.gradle/init.d`) runs one at a time |
+| Gradle builds | `one-android-build.gradle` (in `init.d` of the Gradle home `android.sh env` names) runs one at a time |
 | CPU: a hundred browsers from parallel Playwright runs starve every test | `e2e/machine-gate.ts` (from `playwright.config.ts`): two runs at a time, three workers each (`TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `$TOKULY_DEV_HOME/e2e-gate.json`), three workers each (two while the emulator runs), one run with WebGL on the GPU instead of SwiftShader; `dev.sh web-build-here` builds one at a time; `keepalive.sh` stops an emulator nobody has used for twenty minutes |
 | Test leftovers (NATS streams, databases) | testkit removes them at exit and sweeps older runs |
 | The shared services going down | they run detached, each in a session of its own, below builds in the OOM killer's order (`oom_score_adj`); `keepalive.sh` starts one again that stays down; every kill the tools make is in `logs/kills.log` with who asked (`stop_one` and `infra.sh` stop only the process they started) |

@@ -30,7 +30,8 @@ lock=$home/run/emulator.lock
 serves_metro() {
   local pid cwd
   pid=$(cat "$home/run/metro.pid" 2>/dev/null) && kill -0 "$pid" 2>/dev/null || return 1
-  cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null) || return 1
+  cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+  [ -n "$cwd" ] || return 1
   case "$cwd/" in "$repo"/*) return 0 ;; *) return 1 ;; esac
 }
 

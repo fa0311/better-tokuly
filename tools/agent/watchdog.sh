@@ -16,15 +16,13 @@ if [ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)"
   # Rerun as the version just pulled, once.
   [ "$(git rev-parse HEAD)" != "$before" ] && [ -z "${WATCHDOG_PULLED:-}" ] && WATCHDOG_PULLED=1 exec "$self" "$@"
 fi
+# GNU's date and stat, then BSD's (macOS).
+hours_ago() { date -d "$1 hours ago" "+$2" 2>/dev/null || date -v-"$1"H "+$2"; }
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
 state=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/watchdog.since
 mkdir -p "$(dirname "$state")" || exit 1
 since=$(cat "$state" 2>/dev/null || true)
-if [ -z "$since" ]; then
-  case "$(uname -s)" in
-    Darwin) since=$(date -u -v-2H +%FT%TZ) ;;
-    *) since=$(date -u -d '2 hours ago' +%FT%TZ) ;;
-  esac
-fi
+[ -n "$since" ] || since=$(TZ=UTC hours_ago 2 %FT%TZ)
 case "$(uname -s)" in
   Linux)
     echo "== env-check"
@@ -36,6 +34,11 @@ case "$(uname -s)" in
     free_gb=$(df -Pk "$HOME" | awk 'END { if (NF >= 4) printf "%d", $4 / 1024 / 1024 }')
     if [ -n "$free_gb" ]; then echo "disk free ${free_gb} GiB"; else echo "disk free unknown"; fi
     if xcode_path=$(xcode-select -p 2>/dev/null); then echo "Xcode: $xcode_path"; else echo "FAIL Xcode command-line tools are not selected"; fi
+    # A Mac set up as a development machine (setup-build.sh) is checked as one.
+    if [ -x "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/sccache" ]; then
+      echo "== env-check"
+      "$script_dir/machine/env-check.sh" | grep FAIL || true
+    fi
     ;;
   *)
     echo "== env-check"
@@ -44,23 +47,21 @@ case "$(uname -s)" in
 esac
 echo "== services"; tools/dev/infra.sh status 2>&1 | grep -v ' up ' || true
 printf 'dev api %s\n' "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:58081/healthz)"
-if [ "$(uname -s)" = Linux ]; then
-  dev_home=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
-  refresh_log=$dev_home/run/dev-api-refresh.log
-  # Not while a refresh still runs (one started below, by the last look), nor once a newer API is in
-  # place (a build of the lead's) than the refresh that failed.
-  if [ -s "$refresh_log" ] && ! tail -1 "$refresh_log" | grep -q '^dev API now runs' \
-    && ! kill -0 "$(cat "$dev_home/run/dev-api-refresh.pid" 2>/dev/null)" 2>/dev/null \
-    && ! [ "$dev_home/target/main/debug/tokuly" -nt "$refresh_log" ]; then
-    echo "FAIL last dev API refresh did not finish: $(tail -1 "$refresh_log")"
-  fi
+dev_home=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
+refresh_log=$dev_home/run/dev-api-refresh.log
+# Not while a refresh still runs (one started below, by the last look), nor once a newer API is in
+# place (a build of the lead's) than the refresh that failed.
+if [ -s "$refresh_log" ] && ! tail -1 "$refresh_log" | grep -q '^dev API now runs' \
+  && ! kill -0 "$(cat "$dev_home/run/dev-api-refresh.pid" 2>/dev/null)" 2>/dev/null \
+  && ! [ "$dev_home/target/main/debug/tokuly" -nt "$refresh_log" ]; then
+  echo "FAIL last dev API refresh did not finish: $(tail -1 "$refresh_log")"
 fi
 # The shared API must not be older than main's last backend change (a stale one makes agents chase ghosts).
 # dev-api-build.sh sets the binary's mtime to the commit time of the last backend change it was built from.
 bin=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main/debug/tokuly
 changed=$(git log -1 --format=%ct origin/main -- backend proto ':!*.md' 2>/dev/null || echo 0)
 refresh_pid=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/dev-api-refresh.pid
-if [ -x "$bin" ] && [ "$(stat -c %Y "$bin")" -lt "$changed" ] \
+if [ -x "$bin" ] && [ "$(mtime "$bin")" -lt "$changed" ] \
   && ! kill -0 "$(cat "$refresh_pid" 2>/dev/null)" 2>/dev/null; then
   # Refreshed here rather than reported: built from origin/main on this machine, one build at a time
   # behind rustc-gate (no CI image per push any more; logs in the run dir).
@@ -70,23 +71,24 @@ if [ -x "$bin" ] && [ "$(stat -c %Y "$bin")" -lt "$changed" ] \
 fi
 
 # Overload: the machine can hang at a high load with swap full before anyone looks.
+# (Swap on Linux only: macOS makes its swap larger as it needs it.)
+load=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg | awk '{print $2}'); cores=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+awk -v l="$load" -v c="$cores" 'BEGIN { exit !(l > 3 * c) }' && echo "FAIL load $load on $cores cores: find the build running too many jobs (ps -Ao pcpu,comm | sort -rn | head)"
 if [ "$(uname -s)" = Linux ]; then
-  load=$(cut -d' ' -f1 /proc/loadavg); cores=$(nproc)
   swap=$(awk '/SwapTotal/ {t=$2} /SwapFree/ {f=$2} END { if (t > 0) printf "%d", (t - f) * 100 / t; else print 0 }' /proc/meminfo)
-  awk -v l="$load" -v c="$cores" 'BEGIN { exit !(l > 3 * c) }' && echo "FAIL load $load on $cores cores: find the build running too many jobs (ps -eo comm --sort=-pcpu)"
   [ "$swap" -ge 90 ] && echo "FAIL swap ${swap}% used: the machine is about to hang; stop the biggest builds now"
 fi
 
 # Builds memguard killed in the last hour: agents fighting over memory, even if every thread is moving.
 memlog=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/memguard.log
 if [ -f "$memlog" ]; then
-  kills=$(awk -v since="$(date -d '1 hour ago' '+%F %T')" '($1 " " $2) >= since && /killing (rustc|mold|ld|java)/' "$memlog" | wc -l)
+  kills=$(awk -v since="$(hours_ago 1 '%F %T')" '($1 " " $2) >= since && /killing (rustc|mold|ld|java)/' "$memlog" | wc -l)
   [ "$kills" -gt 0 ] && echo "FAIL memguard killed $kills builds in the last hour: agents are fighting over memory (docs/agents/environments/linux.md)"
 fi
 
 # One build directory can fill the disk while diskguard must leave it alone (in use): name it.
 for t in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"/target/*/; do
-  gb=$(du -s --block-size=1G "$t" 2>/dev/null | cut -f1)
+  gb=$(du -sk "$t" 2>/dev/null | awk '{printf "%d", $1 / 1048576}')
   [ "${gb:-0}" -ge 20 ] && echo "FAIL build directory $(basename "$t") is ${gb} GB: ask its agent to clean it (cargo clean -p, one directory per agent)"
 done
 
