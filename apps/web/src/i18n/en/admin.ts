@@ -550,10 +550,9 @@ export default {
     liftedFromServer: "Server command line",
     tabs: { active: "In force", ended: "Ended" },
     kinds: { network: "IP address", domain: "Mail domain, with subdomains" },
-    covers: { signUp: "Sign-up", both: "Sign-up and sign-in" },
+    covers: { signUp: "Stops sign-up", both: "Stops sign-up and sign-in" },
     columns: {
       target: "Target",
-      covers: "Stops",
       stopped: "Stopped so far",
       created: "Blocked by",
       ends: "Ends",

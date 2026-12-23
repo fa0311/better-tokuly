@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -58,26 +59,29 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
       card: "title",
       className: "w-1/4",
       cell: (row) => (
-        <span className="flex min-w-0 flex-col">
-          <code className="font-mono font-bold [overflow-wrap:anywhere]">{row.target}</code>
-          <span className="text-xs font-normal text-ink-soft">
+        <span className="flex min-w-0 flex-col items-start">
+          <code
+            className={cn(
+              "font-mono font-bold",
+              // A domain can be long; an address is read as one.
+              row.kind === admin.AccessBlockKind.MAIL_DOMAIN
+                ? "[overflow-wrap:anywhere]"
+                : "whitespace-nowrap",
+            )}
+          >
+            {row.target}
+          </code>
+          <span className="text-xs font-normal whitespace-nowrap text-ink-soft">
             {t(
               row.kind === admin.AccessBlockKind.MAIL_DOMAIN
                 ? "accessBlocks.kinds.domain"
                 : "accessBlocks.kinds.network",
             )}
           </span>
+          <ToneChip className="mt-1" tone={row.coversSignIn ? "danger" : "warn"}>
+            {t(row.coversSignIn ? "accessBlocks.covers.both" : "accessBlocks.covers.signUp")}
+          </ToneChip>
         </span>
-      ),
-    },
-    {
-      key: "covers",
-      header: t("accessBlocks.columns.covers"),
-      card: "bare",
-      cell: (row) => (
-        <ToneChip tone={row.coversSignIn ? "danger" : "warn"}>
-          {t(row.coversSignIn ? "accessBlocks.covers.both" : "accessBlocks.covers.signUp")}
-        </ToneChip>
       ),
     },
     {
@@ -101,7 +105,9 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
       cell: (row) => (
         <span className="flex min-w-0 flex-col items-start gap-1">
           <UserCell user={row.createdBy} fallback={t("common.deletedUser")} />
-          <span className="text-xs text-ink-soft">{formatDateTime(row.createdAt)}</span>
+          <span className="text-xs whitespace-nowrap text-ink-soft">
+            {formatDateTime(row.createdAt)}
+          </span>
         </span>
       ),
     },
@@ -112,12 +118,12 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
         row.liftedAt ? (
           <span className="flex min-w-0 flex-col items-start gap-1">
             <UserCell user={row.liftedBy} fallback={t("accessBlocks.liftedFromServer")} />
-            <span className="text-xs text-ink-soft">
+            <span className="text-xs whitespace-nowrap text-ink-soft">
               {t("accessBlocks.liftedAt", { time: formatDateTime(row.liftedAt) })}
             </span>
           </span>
         ) : (
-          <span className="whitespace-nowrap">
+          <span>
             {row.expiresAt ? formatDateTime(row.expiresAt) : t("accessBlocks.untilLifted")}
           </span>
         ),

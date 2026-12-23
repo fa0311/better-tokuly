@@ -547,10 +547,9 @@ export default {
     liftedFromServer: "サーバーのコマンド",
     tabs: { active: "有効", ended: "終わったもの" },
     kinds: { network: "IPアドレス", domain: "メールのドメイン（サブドメインも）" },
-    covers: { signUp: "登録", both: "登録とログイン" },
+    covers: { signUp: "登録を止める", both: "登録とログインを止める" },
     columns: {
       target: "対象",
-      covers: "止めるもの",
       stopped: "止めた回数",
       created: "ブロックした人",
       ends: "終わり",
