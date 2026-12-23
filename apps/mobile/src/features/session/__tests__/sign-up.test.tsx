@@ -84,6 +84,42 @@ test("sends the birthday as the server takes it, and keeps what was typed while 
   );
 });
 
+test("a birthday comes only from what was turned and confirmed", async () => {
+  await open();
+  await type("password", "correct horse battery");
+  const button = screen.getByTestId("sign-up-birthdate");
+  const chosen = () => button.props.accessibilityValue.text;
+
+  // Confirmed where the wheels opened: today is nobody's answer.
+  await fireEvent.press(button);
+  await fireEvent.press(screen.getByTestId("sign-up-birthdate-picker-confirm"));
+  expect(chosen()).toBe("日付をえらぶ");
+
+  // Turned, not confirmed.
+  await fireEvent.press(button);
+  const picker = screen.getByTestId("sign-up-birthdate-date-picker");
+  await fireEvent(picker, "valueChange", {}, new Date("2000-04-01T00:00:00Z"));
+  expect(chosen()).toBe("日付をえらぶ");
+
+  await fireEvent.press(screen.getByTestId("sign-up-birthdate-picker-confirm"));
+  expect(chosen()).toBe("2000年4月1日");
+});
+
+test("an answer that belongs to no field stands in the room kept above the button", async () => {
+  mockSignUp.mockRejectedValue(
+    new ConnectError("slow", Code.ResourceExhausted, { "x-tokuly-error": "RATE_LIMITED" }),
+  );
+  await open();
+  expect(screen.getByTestId("sign-up-problem")).toHaveTextContent("");
+  await fill("2000-04-02");
+  await submit();
+  await waitFor(() =>
+    expect(screen.getByTestId("sign-up-problem")).toHaveTextContent(
+      "ちょっと待ってから、もう一度ためしてね",
+    ),
+  );
+});
+
 test("the server's refusal of an age stands at the birthday until it changes", async () => {
   mockSignUp.mockRejectedValue(
     new ConnectError("too young", Code.FailedPrecondition, { "x-tokuly-error": "AGE_RESTRICTED" }),

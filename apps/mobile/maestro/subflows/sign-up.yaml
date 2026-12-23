@@ -46,6 +46,7 @@ name: Sign up a new adult account from the welcome screen
           times: 4
           commands:
             - swipe: { start: "78%,78%", end: "78%,95%", duration: 150 }
+            - waitForAnimationToEnd
       - tapOn: { id: "sign-up-birthdate-picker-confirm" }
 - scrollUntilVisible:
     element: { id: "sign-up-submit" }

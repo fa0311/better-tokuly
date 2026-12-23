@@ -1,4 +1,5 @@
-import { todayYmd } from "@tokuly/core/plans";
+import { todayYmd, ymd } from "@tokuly/core/plans";
+import { formatterLocale } from "@tokuly/i18n/language";
 import { CalendarDays } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,8 +13,9 @@ const EARLIEST = new Date("1900-01-01T00:00:00Z");
 
 /**
  * A birthday, `YYYY-MM-DD` (empty until one is chosen), on the wheels of the platform's date
- * picker. They open at today: whoever confirms without choosing gives no age by accident. A day
- * has no time zone, so the picker works on UTC days.
+ * picker. They open at today, which is no answer: confirmed without turning them, the field stays
+ * empty (an account's birthday is given once). A day has no time zone, so the picker works on
+ * UTC days.
  */
 export function BirthdateField({
   label,
@@ -33,10 +35,14 @@ export function BirthdateField({
   const { t, i18n } = useTranslation(["auth", "common"]);
   const { colors } = useTheme();
   const [picking, setPicking] = useState(false);
-  const last = new Date(`${todayYmd(deviceZone())}T00:00:00Z`);
+  const today = todayYmd(deviceZone());
+  const last = new Date(`${today}T00:00:00Z`);
   const chosen = value ? new Date(`${value}T00:00:00Z`) : null;
   const text = chosen
-    ? chosen.toLocaleDateString(i18n.language, { dateStyle: "long", timeZone: "UTC" })
+    ? chosen.toLocaleDateString(formatterLocale(i18n.language, Intl.DateTimeFormat), {
+        dateStyle: "long",
+        timeZone: "UTC",
+      })
     : t("auth:signUp.birthdateChoose");
   return (
     <Field label={label} hint={hint} error={error}>
@@ -46,9 +52,9 @@ export function BirthdateField({
         accessibilityLabel={label}
         accessibilityValue={{ text }}
         onPress={() => setPicking(true)}
-        className={`min-h-12 flex-row items-center justify-between rounded-control border-2 bg-surface px-4 active:bg-surface-2 ${error ? "border-danger" : "border-line"}`}
+        className={`min-h-12 flex-row items-center gap-3 rounded-control border-2 bg-surface px-4 active:bg-surface-2 ${error ? "border-danger" : "border-line"}`}
       >
-        <Text className={`text-base ${chosen ? "text-ink" : "text-ink-faint"}`}>{text}</Text>
+        <Text className={`flex-1 text-base ${chosen ? "text-ink" : "text-ink-faint"}`}>{text}</Text>
         <CalendarDays size={18} color={colors["ink-soft"]} />
       </Pressable>
       <PickerSheet
@@ -62,7 +68,10 @@ export function BirthdateField({
         minimumDate={EARLIEST}
         maximumDate={last}
         confirmLabel={t("common:actions.done")}
-        onSelect={(date) => onChange(date.toISOString().slice(0, 10))}
+        onSelect={(date) => {
+          const day = ymd(date, "UTC");
+          if (value || day !== today) onChange(day);
+        }}
         onClose={() => setPicking(false)}
       />
     </Field>
