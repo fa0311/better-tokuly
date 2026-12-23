@@ -17,7 +17,7 @@ function FootprintStats({ profile, isSelf }: ProfileSectionProps) {
       />
       <ProfileCount
         value={stats.visitedCountryCount}
-        label={t("profile:stats.countries")}
+        label={t("profile:stats.countries", { count: stats.visitedCountryCount })}
         link={{ to: "/footprints" }}
       />
     </>

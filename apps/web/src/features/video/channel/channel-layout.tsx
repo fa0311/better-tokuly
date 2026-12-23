@@ -99,12 +99,12 @@ export function ChannelLayout({ handle }: { handle: string }) {
         <ProfileCounts>
           <ProfileCount
             value={formatCount(summary.subscriberCount)}
-            label={t("channel.subscribersLabel")}
+            label={t("channel.subscribersLabel", { count: Number(summary.subscriberCount) })}
             testId="subscriber-count"
           />
           <ProfileCount
             value={formatCount(channel.videoCount)}
-            label={t("channel.videosLabel")}
+            label={t("channel.videosLabel", { count: Number(channel.videoCount) })}
             link={{ to: "/c/$handle/$tab", params: { handle: summary.handle, tab: "videos" } }}
           />
         </ProfileCounts>

@@ -12,7 +12,7 @@ import { callClient, chatSync, useConversationList } from "./data";
 import { useLive } from "./live";
 import { clearOutbox, settle } from "./outbox";
 
-/** What an event says that no query holds: typing, read cursors, calls, a POV request, the message this phone was sending. */
+/** What an event says that no query holds: typing, who is there, read cursors, calls, a POV request, the message this phone was sending. */
 function noteLive(event: chat.ChatEvent["event"], myId: string): void {
   const live = useLive.getState();
   switch (event.case) {
@@ -35,6 +35,9 @@ function noteLive(event: chat.ChatEvent["event"], myId: string): void {
       break;
     case "typing":
       live.setTyping(event.value.conversationId, event.value.userId, event.value.typing);
+      break;
+    case "presence":
+      live.setPresent(event.value.conversationId, event.value.presentUserIds);
       break;
     case "call": {
       const call = event.value.call;
@@ -73,6 +76,8 @@ export function useChatSync(): void {
     const off = client.onFrame((frame) => {
       if (frame.topic) return;
       if (frame.body.case === "welcome") resynchronize(queryClient, chatSync);
+      else if (frame.body.case === "presence")
+        useLive.getState().setOnline(frame.body.value.userId, frame.body.value.online);
       else if (frame.body.case === "chat") {
         const event = frame.body.value.event;
         noteLive(event, myId);

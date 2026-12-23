@@ -197,7 +197,7 @@ function Shortcut({
       className="min-h-16 flex-1 items-center justify-center gap-1 rounded-2xl bg-surface py-3 active:bg-surface-2"
     >
       {icon}
-      <Text className="text-xs font-bold text-ink">{label}</Text>
+      <Text className="text-center text-xs font-bold text-ink">{label}</Text>
     </Pressable>
   );
 }
@@ -522,7 +522,7 @@ function Members({
   return (
     <View className="gap-2">
       <View className="flex-row flex-wrap items-center gap-1">
-        <Text className="flex-1 px-1 text-xs font-black tracking-wider text-ink-soft uppercase">
+        <Text className="grow px-1 text-xs font-black tracking-wider text-ink-soft uppercase">
           {t("members.title", { count: conversation.memberCount })}
         </Text>
         {room > 0 && (

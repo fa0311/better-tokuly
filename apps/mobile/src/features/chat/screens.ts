@@ -13,6 +13,10 @@ export default [
     name: "new-chat",
     options: () => ({ title: i18n.t("chat:new.title"), presentation: "modal" }),
   },
+  {
+    name: "new-group",
+    options: () => ({ title: i18n.t("chat:group.createTitle"), presentation: "modal" }),
+  },
   { name: "settings/chat-ai", options: () => ({ title: i18n.t("chat:aiSettings.title") }) },
   {
     name: "share-chat",

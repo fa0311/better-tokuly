@@ -52,7 +52,7 @@ export function useConversationActions() {
 
   return {
     setPinned: (conversation: chat.Conversation, pinned: boolean) =>
-      update(conversation, { pinned }, pinned ? t("toast.pinned") : t("toast.unpinned")),
+      update(conversation, { pinned }, pinned ? t("toast.kept") : t("toast.unkept")),
     mute: (conversation: chat.Conversation, forMs: MuteFor) =>
       update(
         conversation,

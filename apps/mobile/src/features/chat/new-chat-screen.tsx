@@ -1,175 +1,125 @@
-import { FlashList } from "@shopify/flash-list";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type chat, errorReason, social } from "@tokuly/api";
-import { chatKeys } from "@tokuly/core/chat";
-import { GROUP_NAME_MAX, groupNameRule } from "@tokuly/core/chat/rules";
-import { friendQueries } from "@tokuly/core/friends";
+import { useQuery } from "@tanstack/react-query";
+import type { common } from "@tokuly/api";
 import { router } from "expo-router";
-import { Check } from "lucide-react-native";
-import { type ComponentRef, useRef, useState } from "react";
+import { ChevronRight, UsersRound } from "lucide-react-native";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as v from "valibot";
-import { Button } from "#/components/button";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead } from "#/components/page";
-import { TextField } from "#/components/text-field";
-import { toast } from "#/components/toast";
-import { asAccount } from "#/features/session/as-account";
-import { api } from "#/lib/api";
-import { errorMessage, reasonText } from "#/lib/errors";
-import { useTheme } from "#/lib/theme";
+import { SearchField } from "#/components/search-field";
+import { useFriends } from "#/features/friends/data";
+import { useMe } from "#/features/session/store";
+import { profileClient } from "#/lib/api";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { TalkToBotCard } from "./bot";
-import { conversationClient } from "./data";
+import { Heading } from "./heading";
+import { useOpenDirect } from "./open-direct";
 
-const friendClient = () => api().service(social.FriendService);
+/** People are searched for once the typing pauses, by at least this many characters. */
+const SEARCH_AFTER_MS = 250;
+const SEARCH_FROM = 2;
 
-/** Opens a conversation that was just made: enough to draw at once, marked old so its extras still load. */
-function open(queryClient: ReturnType<typeof useQueryClient>, conversation: chat.Conversation) {
-  queryClient.setQueryData(chatKeys.conversation(conversation.id), conversation, { updatedAt: 0 });
-  router.replace({ pathname: "/chat/[id]", params: { id: conversation.id } });
+/** Anyone found by name or handle; whether they can be written to is up to their settings. */
+function usePeople(query: string) {
+  return useQuery({
+    queryKey: ["identity", "search", query],
+    queryFn: () => profileClient().searchUsers({ query }),
+    enabled: query.length >= SEARCH_FROM,
+  });
 }
 
 /**
- * A new chat with friends: one picked opens (or starts) the direct
- * conversation with them, more make a group, which needs a name: started without one, the field
- * says so and takes the keyboard.
+ * A new chat: a tap on a friend, or on anyone found by their handle, opens the direct conversation
+ * with them at once. A group is a step of its own (`/new-group`).
  */
 export function NewChatScreen() {
   const { t } = useTranslation("chat");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
-  const queryClient = useQueryClient();
+  const myId = useMe()?.user?.id;
+  const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<social.Friend[]>([]);
-  const [name, setName] = useState("");
-  const [problem, setProblem] = useState<string>();
-  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
-  const [busy, setBusy] = useState(false);
-  const friends = useQuery(friendQueries.list(friendClient, query.trim()));
-  const pickedIds = new Set(picked.map((friend) => friend.user?.id));
-
-  const toggle = (friend: social.Friend) =>
-    setPicked((held) =>
-      pickedIds.has(friend.user?.id)
-        ? held.filter((other) => other.user?.id !== friend.user?.id)
-        : [...held, friend],
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(typed.trim().replace(/^@/, "")), SEARCH_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const direct = useOpenDirect((id) => router.replace({ pathname: "/chat/[id]", params: { id } }));
+  const friends = useFriends(query);
+  const people = usePeople(query);
+  const friendUsers = (friends.data?.friends ?? []).flatMap((friend) =>
+    friend.user ? [friend] : [],
+  );
+  const others = (people.data?.results ?? []).flatMap(({ user }) =>
+    user && user.id !== myId && !friendUsers.some((friend) => friend.user?.id === user.id)
+      ? [user]
+      : [],
+  );
+  const row = (user: common.UserSummary | undefined, online?: boolean, detail?: string) =>
+    user && (
+      <UserRow
+        key={user.id}
+        testID={`pick-${user.handle}`}
+        user={user}
+        online={online}
+        detail={detail || undefined}
+        disabled={direct.opening}
+        onPress={() => direct.open(user.id)}
+      />
     );
-
-  const refuseName = (reason: string) => {
-    setProblem(reasonText(reason, { namespace: "chat" }));
-    nameField.current?.focus();
-  };
-
-  const start = async () => {
-    const group = picked.length > 1 ? v.safeParse(groupNameRule, name) : undefined;
-    if (group && !group.success) return refuseName(group.issues[0].message);
-    setBusy(true);
-    try {
-      const answer = await asAccount(
-        (): Promise<{ conversation?: chat.Conversation }> =>
-          group
-            ? conversationClient().createGroup({
-                name: group.output,
-                memberIds: picked.map((friend) => friend.user!.id),
-              })
-            : conversationClient().openDirect({ userId: picked[0]!.user!.id }),
-      );
-      if (answer?.conversation) open(queryClient, answer.conversation);
-    } catch (error) {
-      if (errorReason(error) === "GROUP_NAME_INVALID") refuseName("GROUP_NAME_INVALID");
-      else toast.error(errorMessage(error, { namespace: "chat" }));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const list = friends.data?.friends ?? [];
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="new-chat-screen">
       <KeyboardAvoidingView className="flex-1">
-        <Text className="px-4 pt-3 text-sm font-bold text-ink-soft">{tm("chat.newLead")}</Text>
-        <TextInput
-          accessibilityLabel={t("picker.search")}
-          placeholder={t("picker.search")}
-          placeholderTextColor={colors["ink-faint"]}
-          value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
-          className="mx-4 my-2 h-11 py-0 rounded-full bg-surface px-4 text-ink"
-        />
-        {!query && <TalkToBotCard />}
-        {notRead(friends) ? (
-          <NotRead query={friends} />
-        ) : (
-          <FlashList
-            data={list}
-            keyboardShouldPersistTaps="handled"
-            keyExtractor={(friend) => friend.user?.id ?? ""}
-            extraData={picked}
-            renderItem={({ item }) => {
-              const selected = pickedIds.has(item.user?.id);
-              return (
-                <UserRow
-                  testID={`pick-${item.user?.handle}`}
-                  user={item.user}
-                  online={item.online}
-                  detail={item.nickname || undefined}
-                  choice="checkbox"
-                  selected={selected}
-                  onPress={() => toggle(item)}
-                >
-                  <View
-                    className={`h-7 w-7 items-center justify-center rounded-full border-2 ${
-                      selected ? "border-brand bg-brand" : "border-line"
-                    }`}
-                  >
-                    {selected && <Check size={16} color={colors["on-brand"]} />}
-                  </View>
-                </UserRow>
-              );
-            }}
-            ListEmptyComponent={
-              query ? (
-                <EmptyState emoji="🔍" title={t("picker.noMatch")} />
-              ) : (
-                <EmptyState
-                  emoji="🫂"
-                  title={t("picker.noFriends")}
-                  body={t("picker.noFriendsBody")}
-                />
-              )
-            }
+        <View className="flex-row px-4 pt-3 pb-2">
+          <SearchField
+            testID="new-chat-search"
+            value={typed}
+            onChange={setTyped}
+            placeholder={t("new.search")}
           />
-        )}
-        {picked.length > 0 && (
-          <View className="gap-2 border-t border-line bg-surface px-4 py-3">
-            {picked.length > 1 && (
-              <TextField
-                ref={nameField}
-                testID="group-name"
-                label={t("group.name")}
-                placeholder={t("group.namePlaceholder")}
-                value={name}
-                onChangeText={(text) => {
-                  setName(text);
-                  setProblem(undefined);
-                }}
-                maxLength={GROUP_NAME_MAX}
-                error={problem}
-              />
-            )}
-            <Button testID="new-chat-start" block loading={busy} onPress={() => void start()}>
-              {picked.length === 1
-                ? tm("chat.startDirect", {
-                    name: picked[0]!.nickname || nameOf({ user: picked[0]!.user }),
-                  })
-                : tm("chat.startGroup", { count: picked.length + 1 })}
-            </Button>
-          </View>
-        )}
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="pb-12">
+          {!query && (
+            <>
+              <Pressable
+                testID="new-group-open"
+                accessibilityRole="button"
+                onPress={() => router.push("/new-group")}
+                className="mx-4 my-2 flex-row items-center gap-3 rounded-2xl border-2 border-ink bg-surface px-4 py-3 active:bg-surface-2"
+              >
+                <View className="size-11 items-center justify-center rounded-2xl bg-lime">
+                  <UsersRound size={22} color={INK_ON_BRIGHT} />
+                </View>
+                <View className="min-w-0 flex-1">
+                  <Text className="font-black text-ink">{t("group.createTitle")}</Text>
+                  <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
+                    {t("group.createLead")}
+                  </Text>
+                </View>
+                <ChevronRight size={20} color={colors["ink-faint"]} />
+              </Pressable>
+              <TalkToBotCard />
+            </>
+          )}
+          {notRead(friends) ? (
+            <NotRead query={friends} namespace="friends" />
+          ) : (
+            <>
+              {friendUsers.length > 0 && <Heading>{t("new.friends")}</Heading>}
+              {friendUsers.map((friend) => row(friend.user, friend.online, friend.nickname))}
+              {others.length > 0 && <Heading>{t("new.others")}</Heading>}
+              {others.map((user) => row(user))}
+              {friendUsers.length === 0 && others.length === 0 && !people.isFetching && (
+                <EmptyState
+                  emoji={query ? "🔍" : "🫶"}
+                  title={t(query ? "new.noMatch" : "new.noFriends")}
+                  body={t(query ? "new.noMatchBody" : "new.noFriendsBody")}
+                />
+              )}
+            </>
+          )}
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

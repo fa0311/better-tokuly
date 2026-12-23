@@ -3,6 +3,8 @@ import { isGroup, isMuted, peerOf } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
+  ArrowDownFromLine,
+  ArrowUpToLine,
   Bell,
   BellOff,
   Check,
@@ -10,8 +12,6 @@ import {
   EyeOff,
   Lock,
   LogOut,
-  Pin,
-  PinOff,
   X,
 } from "lucide-react";
 import type { MenuAction } from "#/components/ui/menu";
@@ -61,12 +61,12 @@ export function useConversationMenu(
     viewer.pinned
       ? {
           label: t("menu.unpin"),
-          icon: <PinOff />,
+          icon: <ArrowDownFromLine />,
           onSelect: () => void actions.setPinned(conversation, false),
         }
       : {
           label: t("menu.pin"),
-          icon: <Pin />,
+          icon: <ArrowUpToLine />,
           onSelect: () => void actions.setPinned(conversation, true),
         },
     muted

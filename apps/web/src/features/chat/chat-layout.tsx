@@ -1,4 +1,4 @@
-import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Outlet, useMatch, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { cn } from "#/lib/cn";
 import { ConversationList } from "./conversation-list";
@@ -15,7 +15,10 @@ export function ChatLayout({ openUser }: { openUser?: string }) {
   const openDirect = useOpenDirect();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [, , section] = pathname.replace(/\/+$/, "").split("/");
-  const inner = Boolean(section);
+  // Which of the two a phone shows goes by the page that is drawn, not by the address: while a
+  // conversation loads, the list it was opened from stays.
+  const list = useMatch({ from: "/_app/chat/", shouldThrow: false });
+  const inner = !list;
   const activeId = section && section !== "calls" ? section : undefined;
 
   const open = (conversationId: string) =>

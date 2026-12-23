@@ -161,9 +161,6 @@ export default {
     failedHint: "ページを読みこめなかったよ。電波をたしかめて、もう一度ためしてね！",
   },
   chat: {
-    newLead: "話したいともだちをえらんでね！ふたり以上えらぶとグループになるよ",
-    startDirect: "{{name}}と話す",
-    startGroup: "{{count}}人でグループをつくる",
     camera: "カメラで撮る",
     sending: "送信中…",
     waiting: "つながったら送るよ",

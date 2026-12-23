@@ -1,3 +1,4 @@
+import type { plans } from "@tokuly/api";
 import {
   freeBadge,
   freeExpiry,
@@ -9,7 +10,7 @@ import { router } from "expo-router";
 import { Check, ChevronRight, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
@@ -17,6 +18,173 @@ import { usePlanZone } from "../data";
 import { useAnswerFree, useFreeBoard } from "./data";
 import { FreeFriendSheet } from "./friend-sheet";
 import { SetFreeSheet } from "./set-free-sheet";
+
+/** Who is free, the person's own status, and what a tap does: shared by the strip and the slim row. */
+function useFreeNow() {
+  const now = useNow(15_000);
+  const board = useFreeBoard();
+  const answer = useAnswerFree();
+  const [setting, setSetting] = useState(false);
+  const [opened, setOpened] = useState<{ userId: string; draft?: PlanDraft } | null>(null);
+  const statuses = board.statuses.filter((status) => status.user && !hasFreeEnded(status, now));
+  const mine = board.mine && !hasFreeEnded(board.mine, now) ? board.mine : undefined;
+  const openedStatus = opened && statuses.find((status) => status.user?.id === opened.userId);
+  const open = (status: plans.FreeStatus) => setOpened({ userId: status.user?.id ?? "" });
+  return {
+    now,
+    board,
+    statuses,
+    mine,
+    /** The person's own tile: says ひま, or opens what they said. */
+    own: () => (mine ? router.push("/plans/free") : setSetting(true)),
+    open,
+    /** "あそぼ！": one tap answers, and the sheet that follows offers a chat or a plan. */
+    asobo: (status: plans.FreeStatus) =>
+      status.answeredByMe
+        ? open(status)
+        : answer.mutate(
+            { status },
+            {
+              onSuccess: (response) =>
+                response && setOpened({ userId: status.user?.id ?? "", draft: response.planDraft }),
+            },
+          ),
+    answering: answer.isPending,
+    sheets: (
+      <>
+        {setting && <SetFreeSheet current={mine} onClose={() => setSetting(false)} />}
+        {opened && openedStatus && (
+          <FreeFriendSheet
+            key={opened.userId}
+            status={openedStatus}
+            draft={opened.draft}
+            onClose={() => setOpened(null)}
+          />
+        )}
+      </>
+    ),
+  };
+}
+
+/**
+ * The strip where it is a guest, above the conversations: one row of one height, whatever it holds
+ * and while it is read, so the list under it never moves. While nobody is free it is the way to
+ * say so oneself; else pills that scroll sideways, the person's own first, each friend's with its
+ * "あそぼ！".
+ */
+export function FreeRow() {
+  const { t, i18n } = useTranslation("plans");
+  const { colors } = useTheme();
+  const zone = usePlanZone();
+  const free = useFreeNow();
+  const { mine, statuses, now } = free;
+  // One height for either state, as tall as the text the person asked for needs.
+  const height = 48 * Math.max(1, useWindowDimensions().fontScale);
+  const quiet = !mine && statuses.length === 0;
+  const own = (
+    <Pressable
+      testID={mine ? "free-mine" : "free-set"}
+      accessibilityRole="button"
+      onPress={free.own}
+      style={{ height }}
+      className={`flex-row items-center gap-2 rounded-full border-2 px-4 ${
+        mine ? "border-ink bg-lime" : "border-line bg-surface active:bg-surface-2"
+      } ${quiet ? "flex-1" : ""}`}
+    >
+      <Text className="text-lg">🙌</Text>
+      <Text className={`font-black ${mine ? "text-[#17122b]" : "text-ink"}`}>
+        {t(mine ? "free.strip.mine" : "free.strip.set")}
+      </Text>
+      {quiet && (
+        <>
+          <Text numberOfLines={1} className="min-w-0 flex-1 text-xs font-bold text-ink-soft">
+            {t("free.strip.setHint")}
+          </Text>
+          <Plus size={20} color={colors["ink-soft"]} />
+        </>
+      )}
+      {mine && mine.answerCount > 0 && (
+        <Text className="rounded-full bg-pink px-2 py-0.5 text-xs font-black text-white">
+          {t("free.strip.answers", { count: mine.answerCount })}
+        </Text>
+      )}
+    </Pressable>
+  );
+  return (
+    <View
+      testID="free-row"
+      accessibilityLabel={t("free.strip.title")}
+      style={{ height: height + 8 }}
+    >
+      {quiet ? (
+        <View className="flex-row px-4">{own}</View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-2 px-4"
+        >
+          {own}
+          {statuses.map((status) => (
+            <View
+              key={status.user?.id}
+              testID={`free-friend-${status.user?.handle}`}
+              style={{ height }}
+              className="max-w-72 flex-row items-center gap-2 rounded-full border-2 border-line bg-surface pr-1.5 pl-2"
+            >
+              <Pressable
+                testID={`free-open-${status.user?.handle}`}
+                accessibilityRole="button"
+                accessibilityLabel={t("free.friend.title", { name: nameOf(status) })}
+                onPress={() => free.open(status)}
+                className="h-full shrink flex-row items-center gap-2"
+              >
+                <UserFace user={status.user} size="sm" link={false} />
+                <View className="shrink">
+                  <UserName user={status.user} size="sm" link={false} />
+                  <Text numberOfLines={1} className="text-[11px] font-bold text-ink-soft">
+                    {freeBadge(i18n, status, zone, now)}
+                  </Text>
+                </View>
+              </Pressable>
+              <Asobo status={status} free={free} />
+            </View>
+          ))}
+        </ScrollView>
+      )}
+      {free.sheets}
+    </View>
+  );
+}
+
+/** "あそぼ！" to a friend who is free, or that it was said. */
+function Asobo({
+  status,
+  free,
+}: {
+  status: plans.FreeStatus;
+  free: ReturnType<typeof useFreeNow>;
+}) {
+  const { t } = useTranslation("plans");
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID={`free-asobo-${status.user?.handle}`}
+      accessibilityRole="button"
+      hitSlop={6}
+      disabled={free.answering}
+      onPress={() => free.asobo(status)}
+      className={`flex-row items-center gap-1 rounded-full px-3 py-1.5 ${status.answeredByMe ? "bg-surface-2" : "bg-brand"}`}
+    >
+      {status.answeredByMe && <Check size={14} color={colors["ink-soft"]} />}
+      <Text
+        className={`text-xs font-black ${status.answeredByMe ? "text-ink-soft" : "text-on-brand"}`}
+      >
+        {status.answeredByMe ? t("free.asoboSent") : t("free.asobo")}
+      </Text>
+    </Pressable>
+  );
+}
 
 /**
  * Who is free right now (ひま), as a row of faces that scrolls sideways: the
@@ -28,14 +196,8 @@ export function FreeStrip() {
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
   const zone = usePlanZone();
-  const now = useNow(15_000);
-  const board = useFreeBoard();
-  const answer = useAnswerFree();
-  const [setting, setSetting] = useState(false);
-  const [opened, setOpened] = useState<{ userId: string; draft?: PlanDraft } | null>(null);
-  const statuses = board.statuses.filter((status) => status.user && !hasFreeEnded(status, now));
-  const mine = board.mine && !hasFreeEnded(board.mine, now) ? board.mine : undefined;
-  const openedStatus = opened && statuses.find((status) => status.user?.id === opened.userId);
+  const free = useFreeNow();
+  const { mine, statuses, now, board } = free;
 
   return (
     <View testID="free-strip" className="gap-2">
@@ -63,7 +225,7 @@ export function FreeStrip() {
         <Pressable
           testID={mine ? "free-mine" : "free-set"}
           accessibilityRole="button"
-          onPress={() => (mine ? router.push("/plans/free") : setSetting(true))}
+          onPress={free.own}
           className={`h-40 w-28 items-center justify-center gap-1.5 rounded-card p-3 ${mine ? "bg-lime" : "bg-surface"}`}
         >
           {mine ? (
@@ -91,10 +253,9 @@ export function FreeStrip() {
           )}
         </Pressable>
         {statuses.map((status) => {
-          const userId = status.user?.id ?? "";
           return (
             <View
-              key={userId}
+              key={status.user?.id}
               testID={`free-friend-${status.user?.handle}`}
               className="h-40 w-28 items-center rounded-card bg-surface p-3"
             >
@@ -102,7 +263,7 @@ export function FreeStrip() {
                 testID={`free-open-${status.user?.handle}`}
                 accessibilityRole="button"
                 accessibilityLabel={t("free.friend.title", { name: nameOf(status) })}
-                onPress={() => setOpened({ userId })}
+                onPress={() => free.open(status)}
                 className="w-full items-center gap-1"
               >
                 <UserFace user={status.user} size="md" link={false} />
@@ -114,30 +275,9 @@ export function FreeStrip() {
                   {freeBadge(i18n, status, zone, now)}
                 </Text>
               </Pressable>
-              <Pressable
-                testID={`free-asobo-${status.user?.handle}`}
-                accessibilityRole="button"
-                disabled={answer.isPending}
-                onPress={() =>
-                  status.answeredByMe
-                    ? setOpened({ userId })
-                    : answer.mutate(
-                        { status },
-                        {
-                          onSuccess: (response) =>
-                            response && setOpened({ userId, draft: response.planDraft }),
-                        },
-                      )
-                }
-                className={`mt-auto flex-row items-center gap-1 rounded-full px-3 py-1.5 ${status.answeredByMe ? "bg-surface-2" : "bg-brand"}`}
-              >
-                {status.answeredByMe && <Check size={14} color={colors["ink-soft"]} />}
-                <Text
-                  className={`text-xs font-black ${status.answeredByMe ? "text-ink-soft" : "text-on-brand"}`}
-                >
-                  {status.answeredByMe ? t("free.asoboSent") : t("free.asobo")}
-                </Text>
-              </Pressable>
+              <View className="mt-auto">
+                <Asobo status={status} free={free} />
+              </View>
             </View>
           );
         })}
@@ -145,15 +285,7 @@ export function FreeStrip() {
       {board.paging.data !== undefined && statuses.length === 0 && (
         <Text className="px-1 text-xs font-bold text-ink-soft">{t("free.emptyBody")}</Text>
       )}
-      {setting && <SetFreeSheet current={mine} onClose={() => setSetting(false)} />}
-      {opened && openedStatus && (
-        <FreeFriendSheet
-          key={opened.userId}
-          status={openedStatus}
-          draft={opened.draft}
-          onClose={() => setOpened(null)}
-        />
-      )}
+      {free.sheets}
     </View>
   );
 }

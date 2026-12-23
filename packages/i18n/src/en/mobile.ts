@@ -161,9 +161,6 @@ export default {
     failedHint: "The page didn't load. Check your connection and try again!",
   },
   chat: {
-    newLead: "Pick who you want to talk to! Pick two or more for a group",
-    startDirect: "Talk to {{name}}",
-    startGroup: "Start a group of {{count}}",
     camera: "Take a photo",
     sending: "Sending…",
     waiting: "Sends once you're connected",

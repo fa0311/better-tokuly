@@ -337,10 +337,14 @@ function VideoList({ channelId }: { channelId: string }) {
                       })}
                     </span>
                     <span>
-                      {t("studio.videos.likes", { formatted: formatCount(summary.likeCount) })}
+                      {t("studio.videos.likes", {
+                        count: Number(summary.likeCount),
+                        formatted: formatCount(summary.likeCount),
+                      })}
                     </span>
                     <span>
                       {t("studio.videos.comments", {
+                        count: Number(summary.commentCount),
                         formatted: formatCount(summary.commentCount),
                       })}
                     </span>

@@ -88,6 +88,7 @@ function Details({ stream, summary }: { stream: live.Stream; summary: live.Strea
             <UserName channel={channel} />
             <Text className="text-xs text-ink-soft">
               {t("info.subscribers", {
+                count: Number(channel.subscriberCount),
                 formatted: formatCount(i18n.language, channel.subscriberCount),
               })}
             </Text>

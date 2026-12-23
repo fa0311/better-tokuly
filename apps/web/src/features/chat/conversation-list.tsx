@@ -2,13 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { type chat, toMillis } from "@tokuly/api";
 import { isGroup, isMuted, isSecret, peerOf } from "@tokuly/core/chat";
 import {
+  ArrowUpToLine,
   AtSign,
   BellOff,
   Check,
   Lock,
   MoreHorizontal,
   PhoneCall,
-  Pin,
   SquarePen,
 } from "lucide-react";
 import { useState } from "react";
@@ -243,7 +243,10 @@ function ConversationRow({
                 />
               )}
               {viewer?.pinned && (
-                <Pin className="size-3.5 shrink-0 text-ink-faint" aria-label={t("list.pinned")} />
+                <ArrowUpToLine
+                  className="size-3.5 shrink-0 text-ink-faint"
+                  aria-label={t("list.pinned")}
+                />
               )}
               <span className="ml-auto shrink-0 pl-2 text-xs font-bold text-ink-faint md:group-hover:invisible">
                 {listTime(toMillis(conversation.lastActivityAt))}

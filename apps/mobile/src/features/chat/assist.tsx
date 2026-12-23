@@ -105,6 +105,7 @@ export function useAssistant({
     action: {
       key: "assist",
       label: typed ? t("assist.rewrite") : t("assist.suggest"),
+      icon: <Sparkles size={20} color={colors.brand} />,
       disabled: rewriting.isPending || suggesting.isPending,
       onPress: () => (typed ? setChoosing(true) : suggesting.mutate()),
     },

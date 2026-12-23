@@ -20,7 +20,7 @@ function FootprintStats({ profile, isSelf }: ProfileSectionProps) {
       />
       <ProfileCount
         value={stats.visitedCountryCount}
-        label={t("stats.countries")}
+        label={t("stats.countries", { count: stats.visitedCountryCount })}
         onPress={() => router.push("/footprints")}
       />
     </>

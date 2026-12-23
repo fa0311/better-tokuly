@@ -321,10 +321,12 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
                   })}
                   {" · "}
                   {t("studio.videos.likes", {
+                    count: Number(item.likeCount),
                     formatted: formatCount(i18n.language, item.likeCount),
                   })}
                   {" · "}
                   {t("studio.videos.comments", {
+                    count: Number(item.commentCount),
                     formatted: formatCount(i18n.language, item.commentCount),
                   })}
                 </Text>

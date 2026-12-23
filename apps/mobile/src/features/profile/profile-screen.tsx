@@ -155,7 +155,7 @@ function PersonProfile({
             <ProfileCount
               testID="profile-friends"
               value={stats.friendCount}
-              label={t("stats.friends")}
+              label={t("stats.friends", { count: stats.friendCount })}
               // The own friends are a list of their own; someone else's are theirs to keep.
               onPress={isSelf ? () => router.push("/friends") : undefined}
             />
@@ -218,9 +218,18 @@ function PersonProfile({
       ownerOnly={
         isSelf && stats ? (
           <ProfileOwnerOnly>
-            <ProfileCount value={stats.introCount} label={t("stats.intros")} />
-            <ProfileCount value={Number(stats.profileViewCount)} label={t("stats.views")} />
-            <ProfileCount value={stats.bumpCount} label={t("stats.bumps")} />
+            <ProfileCount
+              value={stats.introCount}
+              label={t("stats.intros", { count: stats.introCount })}
+            />
+            <ProfileCount
+              value={Number(stats.profileViewCount)}
+              label={t("stats.views", { count: Number(stats.profileViewCount) })}
+            />
+            <ProfileCount
+              value={stats.bumpCount}
+              label={t("stats.bumps", { count: stats.bumpCount })}
+            />
             <ProfileSlotView slot="own" {...section} />
           </ProfileOwnerOnly>
         ) : undefined

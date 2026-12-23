@@ -254,7 +254,10 @@ function Hero({ stats }: { stats: geo.GetFootprintStatsResponse }) {
       </View>
       <View className="flex-row gap-2">
         <Fact label={t("hero.cells")} value={total.toLocaleString()} />
-        <Fact label={t("hero.countries")} value={String(stats.countryCount)} />
+        <Fact
+          label={t("hero.countries", { count: stats.countryCount })}
+          value={String(stats.countryCount)}
+        />
         <Fact label={t("hero.area")} value={`${km2.toFixed(km2 < 100 ? 1 : 0)} km²`} />
       </View>
     </Card>

@@ -5,8 +5,13 @@ import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
 import {
+  Aperture,
+  Camera,
   FileText,
   ImagePlus,
+  Images,
+  LayoutGrid,
+  MapPin,
   SendHorizontal,
   Smile,
   Sparkles,
@@ -104,6 +109,7 @@ export function Composer({
   const { t: tm } = useTranslation("mobile");
   const { t: tmedia } = useTranslation("media");
   const { colors } = useTheme();
+  const icon = (Icon: typeof Camera) => <Icon size={20} color={colors.ink} />;
   const queryClient = useQueryClient();
   const { maxTextLength, maxAttachments, assistEnabled } = useCapabilities();
   const textOnly = requestLeft >= 0;
@@ -584,25 +590,45 @@ export function Composer({
           {
             key: "camera",
             label: tmedia("add.take"),
+            icon: icon(Camera),
             disabled: room <= 0,
             onPress: adder.openCamera,
           },
           {
             key: "library",
             label: tmedia("add.library"),
+            icon: icon(Images),
             disabled: room <= 0,
             onPress: adder.openLibrary,
           },
           {
             key: "file",
             label: t("composer.file"),
+            icon: icon(FileText),
             disabled: room <= 0,
             onPress: () => void addFile(),
           },
-          { key: "place", label: t("composer.place"), onPress: () => setPlace(true) },
-          { key: "miniApp", label: t("composer.miniApp"), onPress: () => setMiniApps(true) },
+          {
+            key: "place",
+            label: t("composer.place"),
+            icon: icon(MapPin),
+            onPress: () => setPlace(true),
+          },
+          {
+            key: "miniApp",
+            label: t("composer.miniApp"),
+            icon: icon(LayoutGrid),
+            onPress: () => setMiniApps(true),
+          },
           ...(onRequestPov
-            ? [{ key: "pov", label: t("composer.pov"), onPress: onRequestPov }]
+            ? [
+                {
+                  key: "pov",
+                  label: t("composer.pov"),
+                  icon: icon(Aperture),
+                  onPress: onRequestPov,
+                },
+              ]
             : []),
           ...(assistEnabled ? [assistant.action] : []),
         ]}

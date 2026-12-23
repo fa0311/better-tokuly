@@ -2,49 +2,100 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, social } from "@tokuly/api";
 import { router } from "expo-router";
+import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
-import { api } from "#/lib/api";
+import { api, profileClient } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { NewChatScreen } from "../new-chat-screen";
+import { NewGroupScreen } from "../new-group-screen";
 
-jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { replace: jest.fn() } }));
+jest.mock("#/lib/api", () => ({
+  api: jest.fn(),
+  apiWith: jest.fn(),
+  authClient: jest.fn(),
+  profileClient: jest.fn(),
+}));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
+}));
 jest.mock("../bot", () => ({ TalkToBotCard: () => null }));
 
-test("a group without a name is not made: the field says so, and a name makes it", async () => {
-  const createGroup = jest.fn(async (_: unknown) => ({ conversation: { id: "c1" } }));
+const createGroup = jest.fn();
+const openDirect = jest.fn();
+beforeEach(() => {
+  jest.clearAllMocks();
+  createGroup.mockImplementation(async () => ({ conversation: { id: "g1" } }));
+  openDirect.mockImplementation(async () => ({ conversation: { id: "d1" } }));
+  jest.mocked(profileClient).mockReturnValue({
+    searchUsers: async () => ({ results: [{ user: { id: "stranger", handle: "stranger" } }] }),
+  } as never);
   jest.mocked(api).mockReturnValue({
     service: () => ({
-      listFriends: async () =>
+      listFriends: async ({ query }: { query: string }) =>
         create(social.ListFriendsResponseSchema, {
-          friends: ["aoi", "ren"].map((handle) => ({ user: { id: handle, handle } })),
+          friends: ["aoi", "ren"]
+            .filter((handle) => handle.includes(query))
+            .map((handle) => ({ user: { id: handle, handle } })),
         }),
       createGroup,
+      openDirect,
     }),
   } as never);
   useSessionStore.setState({ state: { status: "signedIn", sessionId: "s1", me: {} } as never });
-  await render(
+});
+
+const show = (page: ReactElement) =>
+  render(
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 320, height: 640 },
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
-        <NewChatScreen />
-      </QueryClientProvider>
+      <QueryClientProvider client={testQueryClient()}>{page}</QueryClientProvider>
     </SafeAreaProvider>,
   );
+
+test("a tap on a friend opens the chat with them at once", async () => {
+  await show(<NewChatScreen />);
   await fireEvent.press(await screen.findByTestId("pick-aoi"));
-  await fireEvent.press(screen.getByTestId("pick-ren"));
-  await fireEvent.press(screen.getByTestId("new-chat-start"));
+  await waitFor(() =>
+    expect(router.replace).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "d1" } }),
+  );
+  expect(openDirect).toHaveBeenCalledWith({ userId: "aoi" });
+  expect(createGroup).not.toHaveBeenCalled();
+});
+
+test("anyone is found by their handle; a group is a step of its own", async () => {
+  await show(<NewChatScreen />);
+  await fireEvent.press(await screen.findByTestId("new-group-open"));
+  expect(router.push).toHaveBeenCalledWith("/new-group");
+  await fireEvent.changeText(screen.getByTestId("new-chat-search"), "@stra");
+  await fireEvent.press(await screen.findByTestId("pick-stranger"));
+  await waitFor(() => expect(openDirect).toHaveBeenCalledWith({ userId: "stranger" }));
+  expect(screen.queryByTestId("pick-aoi")).toBeNull();
+});
+
+test("a group without a name or members is not made: each field says so", async () => {
+  await show(<NewGroupScreen />);
+  await screen.findByTestId("pick-aoi");
+  await fireEvent.press(screen.getByTestId("group-create"));
   expect(screen.getByText("グループ名は1〜50文字で入力してね")).toBeOnTheScreen();
+  expect(screen.getByTestId("group-members-line")).not.toHaveTextContent(/0/);
   expect(createGroup).not.toHaveBeenCalled();
 
+  await fireEvent.press(screen.getByTestId("pick-aoi"));
+  await fireEvent.press(screen.getByTestId("pick-ren"));
   await fireEvent.changeText(screen.getByTestId("group-name"), " 放課後 ");
   expect(screen.queryByText("グループ名は1〜50文字で入力してね")).toBeNull();
-  await fireEvent.press(screen.getByTestId("new-chat-start"));
-  await waitFor(() => expect(router.replace).toHaveBeenCalled());
-  expect(createGroup).toHaveBeenCalledWith({ name: "放課後", memberIds: ["aoi", "ren"] });
+  await fireEvent.press(screen.getByTestId("group-create"));
+  await waitFor(() =>
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "g1" } }),
+  );
+  expect(createGroup).toHaveBeenCalledWith({
+    name: "放課後",
+    memberIds: ["aoi", "ren"],
+    iconAssetId: "",
+  });
 });

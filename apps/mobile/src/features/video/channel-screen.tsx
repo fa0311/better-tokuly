@@ -173,11 +173,13 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                   <ProfileCount
                     testID="subscriber-count"
                     value={formatCount(i18n.language, summary.subscriberCount)}
-                    label={t("channel.subscribersLabel")}
+                    label={t("channel.subscribersLabel", {
+                      count: Number(summary.subscriberCount),
+                    })}
                   />
                   <ProfileCount
                     value={formatCount(i18n.language, channel.videoCount)}
-                    label={t("channel.videosLabel")}
+                    label={t("channel.videosLabel", { count: Number(channel.videoCount) })}
                   />
                 </ProfileCounts>
               }

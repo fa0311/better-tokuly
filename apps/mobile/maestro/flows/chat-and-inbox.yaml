@@ -151,7 +151,6 @@ env:
 # A new chat with the same friend opens the same conversation.
 - tapOn: { id: "chat-new" }
 - tapOn: { id: "${'pick-' + output.friend}" }
-- tapOn: { id: "new-chat-start" }
 - extendedWaitUntil:
     visible: "いいね、またあとで！"
     timeout: 15000
