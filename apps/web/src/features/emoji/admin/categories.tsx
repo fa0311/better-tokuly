@@ -91,6 +91,7 @@ export function Categories() {
   return (
     <div className="max-w-2xl">
       <form
+        method="post"
         className="flex items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();

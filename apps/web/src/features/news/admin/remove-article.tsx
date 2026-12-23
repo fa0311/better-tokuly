@@ -49,7 +49,7 @@ export function RemoveArticle() {
 
   return (
     <Pane title={t("staff.remove.title")}>
-      <form onSubmit={lookUp} className="flex flex-col gap-3 p-4">
+      <form method="post" onSubmit={lookUp} className="flex flex-col gap-3 p-4">
         <p className="text-sm leading-relaxed text-ink-soft">{t("staff.remove.lead")}</p>
         <TextField
           label={t("staff.remove.field")}

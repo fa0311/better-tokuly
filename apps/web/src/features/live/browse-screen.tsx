@@ -139,6 +139,7 @@ function LiveNow() {
       <h2 className="mb-2 text-lg font-black">{t("browse.liveNow")}</h2>
       <CategoryChips value={category} onChange={setCategory} />
       <form
+        method="post"
         className="mt-3 mb-4 flex h-11 items-center gap-2 rounded-full border-2 border-line bg-surface pr-1.5 pl-4 focus-within:border-brand"
         onSubmit={(event) => {
           event.preventDefault();

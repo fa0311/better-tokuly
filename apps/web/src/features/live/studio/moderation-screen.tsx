@@ -85,6 +85,7 @@ function Moderators({ channelId }: { channelId: string }) {
   return (
     <Section title={t("moderation.moderators")} lead={t("moderation.moderatorsLead")}>
       <form
+        method="post"
         className="flex items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -211,6 +212,7 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
     <Section title={t("moderation.words")} lead={t("moderation.wordsLead")}>
       {canChange && (
         <form
+          method="post"
           className="flex items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();

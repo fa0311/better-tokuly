@@ -172,6 +172,7 @@ function PromptField({
   const tooLong = charCount(value.trim()) > BOX_PROMPT_MAX;
   return (
     <form
+      method="post"
       className="flex items-start gap-2 px-3"
       onSubmit={(event) => {
         event.preventDefault();
@@ -232,6 +233,7 @@ function MutedWords({
     <div>
       <p className="text-sm leading-relaxed text-ink-soft">{t("settings.filterLead")}</p>
       <form
+        method="post"
         className="mt-3 flex gap-2"
         onSubmit={(event) => {
           event.preventDefault();

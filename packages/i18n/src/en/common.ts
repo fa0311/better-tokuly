@@ -6,6 +6,8 @@ export default {
       "Share your location, chat, post notes, watch videos, go live and share shorts in one app. Your now to your friends.",
     notFound: "Page not found",
     home: "Go home",
+    needsScript:
+      "This needs JavaScript. Turn it on in your browser's settings and open the page again.",
   },
   appName: "Tokuly",
   nav: {

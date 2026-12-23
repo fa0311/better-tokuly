@@ -163,6 +163,7 @@ export function ChatComposer({
         </p>
       )}
       <form
+        method="post"
         className="flex items-center gap-1.5"
         // A press opens nothing for a guest (a stamp picker opens on the press itself).
         onPointerDownCapture={(event) => askGuest(event, false)}

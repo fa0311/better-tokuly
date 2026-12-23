@@ -222,7 +222,7 @@ function AddPasskeyDialog({
       title={t("settings:security.passkeys.addTitle")}
       description={t("settings:security.passkeys.addLead")}
     >
-      <form onSubmit={submit} className="flex flex-col gap-4">
+      <form method="post" onSubmit={submit} className="flex flex-col gap-4">
         <TextField
           label={t("settings:security.passkeys.name")}
           hint={t("settings:security.passkeys.nameHint")}

@@ -378,6 +378,7 @@ function CheckIn({ event }: { event: community.CalendarEvent }) {
       <h3 className="font-black">{t("checkIn.title")}</h3>
       {going && !viewer?.checkedInAt && (
         <form
+          method="post"
           className="mt-2 flex items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();

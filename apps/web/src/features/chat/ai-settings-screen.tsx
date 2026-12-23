@@ -179,6 +179,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
   const name = providerName(provider);
   return (
     <form
+      method="post"
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();

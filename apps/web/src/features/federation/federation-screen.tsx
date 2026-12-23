@@ -188,6 +188,7 @@ function Following() {
     <>
       <Group title={t("following.search")} lead={t("following.searchHint")}>
         <form
+          method="post"
           className="flex items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();

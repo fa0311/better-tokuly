@@ -186,6 +186,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
       )}
 
       <form
+        method="post"
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();

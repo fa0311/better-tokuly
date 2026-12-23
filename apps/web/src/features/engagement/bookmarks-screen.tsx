@@ -267,7 +267,7 @@ function CollectionNameDialog({
         </>
       }
     >
-      <form id="collection-name" onSubmit={onSubmit}>
+      <form method="post" id="collection-name" onSubmit={onSubmit}>
         <TextField
           label={t("bookmarks.collectionName")}
           value={name}

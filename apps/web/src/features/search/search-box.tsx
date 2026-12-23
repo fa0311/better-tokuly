@@ -89,6 +89,7 @@ export function SearchBox({
     >
       <search className={cn("relative block", className)}>
         <form
+          method="post"
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
             submit(text);

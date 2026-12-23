@@ -159,7 +159,7 @@ function ById({ onPick }: { onPick(target: Target): void }) {
   };
   return (
     <Pane title={t("staff.documents.byIdTitle")}>
-      <form onSubmit={submit} className="flex flex-col gap-3 p-4">
+      <form method="post" onSubmit={submit} className="flex flex-col gap-3 p-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={selectId} className="px-1 text-sm font-bold text-ink-soft">
             {t("staff.documents.kind")}

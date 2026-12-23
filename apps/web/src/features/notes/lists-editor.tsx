@@ -81,6 +81,7 @@ function ListForm({ list, onDone }: { list?: notes.NoteList; onDone(): void }) {
     charCount(description.trim()) <= LIST_LIMITS.description;
   return (
     <form
+      method="post"
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();

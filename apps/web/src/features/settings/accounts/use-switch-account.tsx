@@ -55,7 +55,7 @@ export function useSwitchAccount(to?: string): {
         title={t("codeTitle", { handle: asking?.user?.handle ?? "" })}
         description={t("codeLead")}
       >
-        <form onSubmit={confirmCode} className="flex flex-col gap-4">
+        <form method="post" onSubmit={confirmCode} className="flex flex-col gap-4">
           <TextField
             label={t("code")}
             value={code}

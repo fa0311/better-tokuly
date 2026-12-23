@@ -1,0 +1,13 @@
+// A `<form>` without a method is sent by GET when the browser sends it itself (its code has not arrived,
+// or failed): every field lands in the address, the history and the logs, a password too. The page's
+// Content-Security-Policy refuses such a submit (`form-action` in `src/lib/security-headers.ts`); the
+// method is what holds where a browser does not follow it.
+language js
+
+or {
+  `<form $attributes>$_</form>`,
+  `<form $attributes />`
+} as $form where {
+  not $attributes <: contains `method="post"`,
+  register_diagnostic(span=$attributes, message="Without the method `post` the browser may send this form by GET, with every field in the address. Give it `method` = `post`, or use the `Form` of `#/components/ui/form`.", severity="error")
+}

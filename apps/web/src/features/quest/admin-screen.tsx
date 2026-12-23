@@ -109,7 +109,7 @@ function AdminTools() {
         <SectionTitle>{t("admin.give")}</SectionTitle>
         <p className="mt-1 text-sm text-ink-soft">{t("admin.giveHint")}</p>
 
-        <form onSubmit={search} className="mt-4 flex items-end gap-2">
+        <form method="post" onSubmit={search} className="mt-4 flex items-end gap-2">
           <TextField
             className="flex-1"
             label={t("admin.player")}

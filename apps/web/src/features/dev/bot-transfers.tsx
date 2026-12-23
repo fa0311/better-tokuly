@@ -207,7 +207,7 @@ export function HandOverSection({ bot }: { bot: dev.Bot }) {
             </Button>
           </div>
         ) : (
-          <form onSubmit={submit} className="flex flex-col gap-3">
+          <form method="post" onSubmit={submit} className="flex flex-col gap-3">
             <TextField
               label={t("bots.transfer.to")}
               hint={t("bots.transfer.toHint")}

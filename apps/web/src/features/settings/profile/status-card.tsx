@@ -158,7 +158,7 @@ function StatusDialog({
       onOpenChange={(open) => !open && onClose()}
       title={t("settings:profile.status.dialogTitle")}
     >
-      <form onSubmit={submit} className="flex flex-col gap-5">
+      <form method="post" onSubmit={submit} className="flex flex-col gap-5">
         <div className="flex gap-2">
           <TextField
             className="w-16 shrink-0 [&_input]:px-0 [&_input]:text-center [&_input]:text-2xl"

@@ -14,6 +14,7 @@ import { formIsLive } from "#/lib/early-submit";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { Button, type ButtonProps } from "./button";
 import { TextArea, type TextAreaProps, TextField, type TextFieldProps } from "./field";
+import { NeedsScript } from "./needs-script";
 
 /**
  * Forms on TanStack Form. A form gets its fields' rules as valibot schemas
@@ -243,7 +244,9 @@ function settled(store: {
  * browser's own checks are off (`noValidate`): the rules say what is wrong,
  * in the app's words. `id` lets a submit button outside it (a dialog's
  * footer, `form={id}`) send it. A submit made before this code ran waits for
- * it (`lib/early-submit.ts`) and is sent from here, checks and all.
+ * it (`lib/early-submit.ts`) and is sent from here, checks and all. The browser never sends it
+ * itself (`form-action` in `lib/security-headers.ts`); with scripting off `NeedsScript` stands in
+ * its place.
  */
 function Form({
   id,
@@ -275,16 +278,20 @@ function Form({
     if (element.current) formIsLive(element.current);
   }, []);
   return (
-    <form
-      ref={element}
-      id={id}
-      onSubmit={(event) => void submit(event)}
-      noValidate
-      className={className}
-      data-form=""
-    >
-      {children}
-    </form>
+    <>
+      <NeedsScript />
+      <form
+        method="post"
+        ref={element}
+        id={id}
+        onSubmit={(event) => void submit(event)}
+        noValidate
+        className={className}
+        data-form=""
+      >
+        {children}
+      </form>
+    </>
   );
 }
 

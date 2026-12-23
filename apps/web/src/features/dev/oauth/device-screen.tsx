@@ -37,7 +37,7 @@ export function DeviceScreen() {
       {code ? (
         <DeviceRequest key={code} code={code} onOtherCode={() => setCode(undefined)} />
       ) : (
-        <form onSubmit={submit} className="flex flex-col gap-4">
+        <form method="post" onSubmit={submit} className="flex flex-col gap-4">
           <p className="text-sm leading-relaxed text-ink-soft">{t("oauth.device.lead")}</p>
           <TextField
             label={t("oauth.device.code")}

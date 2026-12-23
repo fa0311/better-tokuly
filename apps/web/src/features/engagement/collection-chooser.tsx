@@ -142,7 +142,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
           ))}
         </ul>
       )}
-      <form onSubmit={onSubmit} className="mt-3 flex items-center gap-2">
+      <form method="post" onSubmit={onSubmit} className="mt-3 flex items-center gap-2">
         <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-control border-2 border-line bg-surface px-3 focus-within:border-brand">
           <FolderPlus className="size-5 shrink-0 text-ink-faint" />
           <input
