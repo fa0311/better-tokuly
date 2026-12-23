@@ -1,6 +1,6 @@
 -- Where an entry happened lives with the geo domain (0304_geo_wheres.sql);
 -- an entry keeps the ID. The locations stored so far move over in steps
--- (1303), and the columns go when all have (1305).
+-- (1304), and the columns go when all have (1306).
 ALTER TABLE activities
     ADD COLUMN where_id    uuid,
     -- The entry itself says where its author was (a trip's recap): others

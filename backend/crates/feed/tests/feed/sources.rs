@@ -43,6 +43,11 @@ impl SubjectResolver for Shorts {
         true
     }
 
+    async fn seen_among(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        // All of them: what the source withholds is asked for on its own.
+        Ok(ids.iter().copied().collect())
+    }
+
     async fn withheld_by_source(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         let closed = self.0.read().unwrap();
         let reaches = |still: &HashSet<Uuid>| viewer.is_some_and(|viewer| still.contains(&viewer));
@@ -106,6 +111,11 @@ async fn an_entry_goes_from_every_list_while_its_content_is_kept_from_the_reader
         assert_eq!(ids(&profile).contains(&posted.to_string()), shown, "profile");
         assert_eq!(reels(&ctx, user).await.reels.len(), usize::from(shown), "map stories");
         assert_eq!(tray(&ctx, user).await, usize::from(shown), "tray, with its picture");
+        let map: ListHappeningsResponse = ctx
+            .call("tokuly.feed.v1.HappeningService", "ListHappenings", Some(user), &ListHappeningsRequest::default())
+            .await
+            .unwrap();
+        assert_eq!(map.happenings.len(), usize::from(shown), "the map");
     };
     shown_everywhere(&adult, true).await;
     shown_everywhere(&minor, true).await;

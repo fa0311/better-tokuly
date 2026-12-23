@@ -1,4 +1,4 @@
-//! Migrations 1302 to 1305 and 2506 to 2509: what was stored before `Where` existed moves
+//! Migrations 1303 to 1306 and 2506 to 2509: what was stored before `Where` existed moves
 //! onto it. A test binary of its own: they touch every account and change
 //! tables of the database the tests of a binary share.
 use serde_json::{Value, json};
@@ -158,12 +158,12 @@ async fn what_was_stored_before_moves_over() {
 
     // The steps in between run twice: one that was stopped starts over.
     for migration in [
-        include_str!("../../../migrations/1302_feed_wheres.sql"),
-        include_str!("../../../migrations/1303_feed_wheres_carry_over.sql"),
-        include_str!("../../../migrations/1303_feed_wheres_carry_over.sql"),
-        include_str!("../../../migrations/1304_feed_wheres_index.sql"),
-        include_str!("../../../migrations/1304_feed_wheres_index.sql"),
-        include_str!("../../../migrations/1305_feed_wheres_only.sql"),
+        include_str!("../../../migrations/1303_feed_wheres.sql"),
+        include_str!("../../../migrations/1304_feed_wheres_carry_over.sql"),
+        include_str!("../../../migrations/1304_feed_wheres_carry_over.sql"),
+        include_str!("../../../migrations/1305_feed_wheres_index.sql"),
+        include_str!("../../../migrations/1305_feed_wheres_index.sql"),
+        include_str!("../../../migrations/1306_feed_wheres_only.sql"),
         include_str!("../../../migrations/2506_moments_where.sql"),
         include_str!("../../../migrations/2507_moments_where_carry_over.sql"),
         include_str!("../../../migrations/2507_moments_where_carry_over.sql"),

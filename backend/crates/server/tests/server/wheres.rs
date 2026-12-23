@@ -2,10 +2,13 @@
 //! domain's API: the friend who sees the author's precise, live position
 //! finds it on the map, the one who does not finds nothing, and no domain
 //! keeps or tells the position itself (`tokuly_core::wheres`).
+use std::{collections::HashSet, sync::Arc};
+
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use tokuly_ask::{Ask, AskConfig};
 use tokuly_community::{Community, CommunityConfig};
+use tokuly_core::{AppResult, Core};
 use tokuly_feed::{Feed, FeedConfig};
 use tokuly_geo::{Geo, GeoConfig};
 use tokuly_live::{Live, LiveConfig};
@@ -15,11 +18,11 @@ use tokuly_media::{
 };
 use tokuly_notes::{Notes, NotesConfig};
 use tokuly_plans::{Plans, PlansConfig};
-use tokuly_proto::media::AssetPurpose;
-use tokuly_shorts::{Shorts, ShortsConfig};
+use tokuly_proto::{common::SubjectType, media::AssetPurpose};
+use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach, Shorts, ShortsConfig};
 use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{TestApp, TestUser};
-use tokuly_video::{Video, VideoConfig};
+use tokuly_video::{Video, VideoConfig, access::Viewer};
 use tokuly_wallet::{Wallet, WalletConfig};
 use uuid::Uuid;
 
@@ -30,6 +33,29 @@ const MIGRATIONS: &[&str] = &[
 /// Where the author is: in the middle of nowhere.
 const SPOT: (f64, f64) = (-41.234567, -120.345678);
 const VENUE: (f64, f64) = (-40.5, -121.5);
+
+/// The live domain answers for clips, as in the server (`bridges.rs`).
+struct Clips(Core);
+
+#[async_trait::async_trait]
+impl ClipDirectory for Clips {
+    async fn clip_of(&self, _user_id: Uuid, _clip_id: &str) -> AppResult<Option<ClipMedia>> {
+        Ok(None)
+    }
+
+    async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+        let viewer = Viewer { user_id: viewer, ..Default::default() };
+        tokuly_live::clips::withheld_media(&self.0, &viewer, played).await
+    }
+
+    async fn closed_to(&self, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        tokuly_live::clips::closed_to(&self.0, viewer, clip_ids).await
+    }
+
+    async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
+        unreachable!("nobody is notified here")
+    }
+}
 
 struct World {
     app: TestApp,
@@ -57,6 +83,7 @@ impl World {
             let notes = Notes::new(c(), i(), NotesConfig::default()).expect("notes");
             let video = Video::new(c(), i(), VideoConfig::default()).expect("video");
             let shorts = Shorts::new(c(), i(), ShortsConfig::default(), media.ffmpeg()).expect("shorts");
+            shorts.set_clip_directory(Arc::new(Clips(c())));
             let live = Live::new(c(), i(), LiveConfig::default(), wallet, media.ffmpeg()).expect("live");
             let ask = Ask::new(c(), i(), AskConfig::default()).expect("ask");
             let plans = Plans::new(c(), i(), PlansConfig::default()).expect("plans");
@@ -345,6 +372,80 @@ async fn what_is_withdrawn_is_off_the_map_at_once() {
             );
         }
     }
+}
+
+/// A short made from somebody else's clip is on the map of those its source
+/// reaches at that moment.
+#[tokio::test]
+async fn a_short_is_on_the_map_only_of_those_its_source_reaches() {
+    let world = World::start().await;
+    let world = &world;
+    let db = &world.app.core.db;
+    let channel_of = async |user: &TestUser| {
+        let handle = format!("ch_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
+        let channel = world
+            .call(user, "video.v1.ChannelService/CreateChannel", json!({ "handle": handle, "name": "散歩" }))
+            .await;
+        text(&channel["channel"]["summary"]["id"])
+    };
+    // Far's video is what the clip was cut from.
+    let film = ready_video(&world.app.core, world.far.id, AssetPurpose::ASSET_PURPOSE_VIDEO).await.expect("video").id;
+    let source = json!({
+        "channelId": channel_of(&world.far).await,
+        "assetId": film,
+        "title": "もとの動画",
+        "visibility": "VISIBILITY_PUBLIC",
+    });
+    let source = world.call(&world.far, "video.v1.VideoService/CreateVideo", source).await;
+    let source_id: Uuid = text(&source["video"]["summary"]["id"]).parse().unwrap();
+    world.call(&world.far, "video.v1.VideoService/PublishVideo", json!({ "videoId": source_id })).await;
+
+    let short = json!({
+        "channelId": channel_of(&world.author).await,
+        "assetId": video(world, AssetPurpose::ASSET_PURPOSE_SHORT).await,
+        "visibility": "VISIBILITY_FRIENDS",
+        "onMap": true,
+    });
+    let short = text(&world.post("shorts.v1.ShortService/CreateShort", short).await["short"]["id"]);
+    let clip = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO live_clips (id, short_id, creator_id, channel_id, owner_id, video_id, title, start_seconds,
+                                 duration_seconds, status, asset_id)
+         SELECT $1, left($1::text, 8), s.owner_id, v.channel_id, v.owner_id, v.id, '神回', 0, 5, 2, s.asset_id
+         FROM shorts s, videos v WHERE s.id = $2::uuid AND v.id = $3",
+    )
+    .bind(clip)
+    .bind(&short)
+    .bind(source_id)
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE shorts SET source_type = $2, source_id = $3, owns_asset = false WHERE id = $1::uuid")
+        .bind(&short)
+        .bind(SubjectType::SUBJECT_TYPE_CLIP as i32)
+        .bind(clip)
+        .execute(db)
+        .await
+        .unwrap();
+    let on_nears_map = async || world.map_of(&world.near).await.iter().any(|(id, _)| *id == short);
+    let near_is = async |years: i32| {
+        sqlx::query("UPDATE users SET birthdate = (current_date - make_interval(years => $2))::date WHERE id = $1")
+            .bind(world.near.id)
+            .bind(years)
+            .execute(db)
+            .await
+            .unwrap();
+    };
+    near_is(15).await;
+    assert!(on_nears_map().await, "the source is open");
+    sqlx::query("UPDATE videos SET age_restricted = true WHERE id = $1").bind(source_id).execute(db).await.unwrap();
+    assert!(!on_nears_map().await, "the source became age-restricted and Near is 15");
+    near_is(30).await;
+    assert!(on_nears_map().await, "an adult");
+    let closed = json!({ "videoId": source_id, "visibility": "VISIBILITY_PRIVATE" });
+    world.call(&world.far, "video.v1.VideoService/UpdateVideo", closed).await;
+    assert!(!on_nears_map().await, "the source closed");
+    assert!(world.map_of(&world.author).await.iter().any(|(id, _)| *id == short), "one's own stays");
 }
 
 #[tokio::test]

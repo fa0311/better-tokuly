@@ -166,7 +166,7 @@ impl MapStoryService for Feed {
         handle(async {
             let user_id = ctx.user_id()?;
             let only = parse_opt_id(request.user_id)?;
-            let mut reader = self.reader_for(user_id).await?;
+            let reader = self.reader_for(user_id).await?;
 
             let authors = match only {
                 Some(other) if other == user_id => Vec::new(),
@@ -202,7 +202,7 @@ impl MapStoryService for Feed {
     ) -> ServiceResult<GetMapStoryTrayResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            let mut reader = self.reader_for(user_id).await?;
+            let reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
             let reels = self.load_reels(&reader, &friends).await?;
             let people =
@@ -227,7 +227,7 @@ impl MapStoryService for Feed {
             let activity_ids = request.activity_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
             self.core.cache.rate_limit(&format!("feed:story-seen:{user_id}"), 120, Duration::from_secs(60)).await?;
 
-            let mut reader = self.reader_for(user_id).await?;
+            let reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
             if friends.is_empty() {
                 return ok(MarkMapStorySeenResponse::default());

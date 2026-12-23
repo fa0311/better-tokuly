@@ -1,4 +1,4 @@
--- The entries written with a location while 1303 ran, and then the columns go.
+-- The entries written with a location while 1304 ran, and then the columns go.
 -- IDs are in the order of time, so those are above the last one that moved; an
 -- hour below it is looked through again for what was being written just then.
 -- (Looking through all of them would keep the log locked for that long.)

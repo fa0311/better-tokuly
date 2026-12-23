@@ -1,6 +1,6 @@
 -- Who signed up and what was posted while 2507 and 2508 ran, and then the
 -- columns go. The accounts first, before anything is locked. What was posted
--- meanwhile has an ID above the last one that moved (see 1305).
+-- meanwhile has an ID above the last one that moved (see 1306).
 DO $$
 DECLARE
     last uuid := '00000000-0000-0000-0000-000000000000';

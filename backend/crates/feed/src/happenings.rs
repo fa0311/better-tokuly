@@ -66,13 +66,23 @@ impl Feed {
         query.push(") AND (a.user_id = ").push_bind(viewer);
         query.push(" OR (a.audience >= ").push_bind(AUDIENCE_FRIENDS).push(concat!(" AND ", kind_shown!("a"), "))"));
         query.push(concat!(" AND ", author_active!("a")));
-        push_not_involving(&mut query, "a", &reader.hidden);
+        push_not_involving(&mut query, "a", reader);
         let rows: Vec<ActivityRow> = query.build_query_as().fetch_all(&self.core.db).await?;
+        // What a short was made from may be closed to the reader by now.
+        let made: Vec<(i32, Uuid)> = rows
+            .iter()
+            .filter(|row| row.user_id != viewer)
+            .filter_map(|row| row.subject_type.zip(row.subject_id))
+            .collect();
+        let withheld = self.core.subjects.withheld_by_source(made, reader.viewer).await?;
         let open: Vec<Uuid> =
             rows.iter().filter(|row| row.audience == AUDIENCE_PUBLIC).map(|row| row.user_id).collect();
         let taggers = reach::public_place_taggers_among(&self.core, &open).await?;
-        let mut by_where: HashMap<Uuid, ActivityRow> =
-            rows.into_iter().filter_map(|row| row.where_id.map(|id| (id, row))).collect();
+        let mut by_where: HashMap<Uuid, ActivityRow> = rows
+            .into_iter()
+            .filter(|row| row.user_id == viewer || row.subject_id.is_none_or(|id| !withheld.contains(&id)))
+            .filter_map(|row| row.where_id.map(|id| (id, row)))
+            .collect();
         Ok(wheres
             .into_iter()
             .filter_map(|place| Some(OnMap { row: by_where.remove(&place.id)?, place }))
