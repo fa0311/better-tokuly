@@ -38,11 +38,25 @@ jobs::enqueue(&mut tx, Deliver, &DeliverJob { delivery_id }, EnqueueOptions { ru
   cures (`AppError::is_permanent`) ends the job at once; "not found" is often a race and gets six tries. A panic and a
   run over its `time_limit` are failures like any other. Trying *somebody else's* endpoint again hours later is not a
   retry of the job but its next job, with a `run_at`: the attempt was made, and giving up is not a dead letter.
+- **Urgent** (`const URGENT: bool = true`): somebody waits for it right now, so when its process dies another has it
+  within ten seconds. For that, a process that stood still for six seconds is taken for dead too: running twice, even
+  twice at once, has to be harmless and cheap. Urgent are `notify.push_urgent` (a call that rings, was missed or answered
+  elsewhere, and an SOS) and `notify.push` (a message, a friend who arrived: news of the moment, and a second push
+  takes the place of the first). Not urgent: what shows its progress on a screen but works for minutes (imports,
+  exports), pages of an audience, and timers.
 - **Given up on**, the job stays in the table and is a [dead letter](cross-domain.md#dead-letters).
 
 A job starts up to 50 ms after the commit, or after its `run_at`: each process looks that often for kinds with
-work. A worker that is told to stop gives running jobs 5 seconds and then hands them back, which costs no try. The jobs of a process that died are taken over after two to three minutes, and that costs one: the job waits
-for its next try as if it had failed, and is given up on after its last.
+work, and at once when it is asked to (`core.jobs.look_now()`, after the commit, for an urgent job this process does
+itself). A worker that is told to stop gives running jobs 5 seconds and then hands them back, which costs no try.
+
+**A process that died**, was paused or is cut off from the database is noticed by its silence (`core/src/jobs/alive.rs`):
+its workers' rows are renewed every 2 seconds for urgent kinds and every 20 for the others, and whoever finds one
+silent for 6 seconds, or 2 minutes, lets go of its jobs: 4 to 8 seconds after the process died, or 2 to 2½ minutes. That costs a try. An
+urgent job is due at once, another waits as if it had failed, and each is given up on after its last try. A job that is
+taken over **gets a new ID**: the library settles a job by its ID and does not ask who holds it, and this way a process
+that only slept finds nothing to settle. A process that was silent itself (the database stood still) takes nothing
+over until the others had time to be heard.
 
 ## An audience
 
@@ -90,7 +104,7 @@ name it: only `core::jobs` and `core::db` do, and a migration queues with `enque
 and fork it or write the taking of jobs ourselves behind `core::jobs`.
 
 - **Schema `graphile_worker`.** `_private_jobs` holds what waits, runs or was given up on; a job that is done is deleted
-  with its completion, so nothing piles up. `_private_tasks` are the kinds, `_private_workers` the heartbeats,
+  with its completion, so nothing piles up. `_private_tasks` are the kinds, `_private_workers` the heartbeats (ours; the library's own recovery is off),
   `_private_known_crontabs` when each timer last ran, `_private_job_retirements` the jobs a newer one replaced.
   `core.prune_failed_jobs` deletes what was given up on after `TOKULY_DEAD_LETTER_RETENTION_DAYS`. The tables have
   row-level security without policies: only the role that owns them (the one that migrated) sees rows.
@@ -101,7 +115,7 @@ and fork it or write the taking of jobs ourselves behind `core::jobs`.
 - **Upgrading the crate.** It is pinned to one version (`=`), and an upgrade is a pull request of its own that reads the
   new files of `graphile_worker_migrations`. A worker keeps working on a newer schema unless one of them is marked
   *breaking*: then those of the release before stop taking jobs the moment the database is migrated, and the release
-  notes say that all roles are updated together. Check what reads or writes its tables directly: `core/src/jobs/failed.rs`, `queued.rs`
+  notes say that all roles are updated together. Check what reads or writes its tables directly: `core/src/jobs/alive.rs`, `failed.rs`, `queued.rs`
   and `wake.rs`, the function `enqueue_jobs` against its `add_jobs` (a migration replaces it and its comment, also when
   only the number changed; `a_job_is_queued_as_the_library_would` compares the rows of both), and the index `jobs_by_kind`. `wake.rs` also
   rewrites one condition of its statement that takes a job; if the text changed, nothing breaks but floods cost the
@@ -111,7 +125,9 @@ and fork it or write the taking of jobs ourselves behind `core::jobs`.
   `add_job` always notifies; `enqueue_jobs` does the same work without it. (The crate queues the timers itself, with
   the notification: one per timer and time of the clock, a few a minute.) Instead each process asks every 50 ms which
   of its kinds have a due job, one statement of an index probe per kind (about 0.5 ms, most of it planning), and wakes their workers. Nothing
-  here needs a session of its own, so a pooler in transaction mode would do.
+  here needs a session of its own, so a pooler in transaction mode would do. A `NOTIFY` in a transaction of its own
+  after the commit would hold nobody up, but was no faster than asking the own process to look: p50 7 to 13 ms and p95 35 to
+  39 ms against 6 to 12 and 26 to 38, where waiting for the next look has 23 to 30 and 65 to 77 (load 33 to 39).
 - **Cost.** A commit that queues a job costs about what any insert does and shares its flush with others: eight writers
   queued 500 to 1,600 a second on a busy development machine where they had 170 to 520 with `NOTIFY`, and 12,000 to
   39,000 jobs a second in transactions of 100.

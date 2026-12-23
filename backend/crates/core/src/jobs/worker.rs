@@ -4,8 +4,8 @@
 //! jobs takes no slot of another. A worker takes jobs when it is told that there
 //! are some ([`super::wake`]); [`POLL_EVERY`] is only in case it was not.
 //!
-//! It says every [`HEARTBEAT_EVERY`] that it lives. The jobs of one that has
-//! been silent for [`MISSED_AFTER`] are taken over by the others and count as
+//! Its process says that it lives ([`super::alive`]). The jobs of one that has
+//! been silent for too long are taken over by the others and count as
 //! failed once: a job that kills its process is given up on in the end. Those
 //! that a worker gives back because it was told to stop do not count.
 use std::{
@@ -18,8 +18,7 @@ use std::{
 
 use futures::future::BoxFuture;
 use graphile_worker::{
-    FailureReason, Job, JobFail, JobPermanentlyFail, JobRecovery, JobRecoveryResult, TaskHandler, WorkerContext,
-    WorkerOptions, WorkerRecoveryConfig,
+    Job, JobFail, JobPermanentlyFail, TaskHandler, WorkerContext, WorkerOptions, WorkerRecoveryConfig, WorkerStart,
 };
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -30,9 +29,6 @@ use super::{Jobs, Kind, NOT_FOUND_TRIES, Retries, Schedule, ServeOptions, Taking
 use crate::error::AppResult;
 
 const POLL_EVERY: Duration = Duration::from_secs(60);
-const HEARTBEAT_EVERY: Duration = Duration::from_secs(20);
-const MISSED_AFTER: Duration = Duration::from_secs(120);
-const LOOK_FOR_MISSED_EVERY: Duration = Duration::from_secs(60);
 /// How long running jobs may go on when the process stops; then they are given
 /// back. Less than what a container is given before it is killed (10 s).
 const GRACE: Duration = Duration::from_secs(5);
@@ -189,23 +185,6 @@ impl<K: Kind> Served<K> {
     }
 }
 
-/// What becomes of a job of any kind that its worker did not finish. One that
-/// gave it back when it stopped has not tried; one that died has, and the job
-/// waits for its next try like one that failed. (The library's own schedule
-/// for that grows to hours.)
-fn interrupted(jobs: &Jobs, job: &Job, reason: FailureReason) -> JobRecoveryResult {
-    if matches!(reason, FailureReason::ShutdownAborted) {
-        return JobRecoveryResult::Default;
-    }
-    let (name, attempt, tries) = (job.task_identifier(), *job.attempts(), *job.max_attempts());
-    count_run(name, if attempt < tries { "retry" } else { "buried" });
-    tracing::error!(job = name, attempt, tries, "a process died, or was cut off, while it did a job");
-    JobRecoveryResult::Reschedule {
-        run_at: time::OffsetDateTime::now_utc() + jobs.retries_of(name).delay(attempt),
-        attempts: Some(attempt),
-    }
-}
-
 /// Does the jobs of kind `K` until cancelled.
 pub(super) async fn work<K: Kind>(
     jobs: Jobs,
@@ -241,15 +220,15 @@ async fn work_once<K: Kind>(
 ) -> anyhow::Result<()> {
     let name = K::KIND.name();
     let (on_fail, on_last_fail) = ((jobs.db.clone(), served.clone()), (jobs.db.clone(), served.clone()));
-    let of_interrupted = jobs.clone();
+    // Held by the worker's runs too: it is said to live while one goes on.
+    let living = Arc::new(Mutex::new(None));
+    let (of_started, entered) = (jobs.clone(), living.clone());
     let worker = WorkerOptions::default()
         .database(jobs.wakes.database(jobs.db.clone(), name))
         .concurrency(options.concurrency.max(1))
         .poll_interval(POLL_EVERY)
-        .worker_recovery(WorkerRecoveryConfig::default().enabled(true))
-        .heartbeat_interval(HEARTBEAT_EVERY)
-        .sweep_interval(LOOK_FOR_MISSED_EVERY)
-        .sweep_threshold(MISSED_AFTER)
+        // Ours: `super::alive`.
+        .worker_recovery(WorkerRecoveryConfig::default().enabled(false))
         .listen_os_shutdown_signals(false)
         .shutdown_signal(cancel.clone().cancelled_owned())
         .shutdown_grace_period(GRACE)
@@ -265,14 +244,23 @@ async fn work_once<K: Kind>(
             let (db, served) = on_last_fail.clone();
             served.failed(db, failed.job, failed.error)
         })
-        .on(JobRecovery, move |recovery| {
-            std::future::ready(interrupted(&of_interrupted, &recovery.job, recovery.reason))
+        .on(WorkerStart, move |started| {
+            let (jobs, living) = (of_started.clone(), entered.clone());
+            async move {
+                let entered = jobs.alive.enter(&jobs, started.worker_id, K::URGENT).await;
+                *living.lock() = Some(entered);
+            }
         })
         .init()
         .await?;
     tracing::info!(job = name, concurrency = options.concurrency, "job worker started");
     let _taking = Taking::new(jobs, name);
-    worker.run().await?;
+    let ended = worker.run().await;
+    let living = living.lock().take();
+    if let Some(living) = living {
+        living.leave(&jobs.db).await;
+    }
+    ended?;
     Ok(())
 }
 

@@ -357,6 +357,12 @@ impl Notify {
             }
         };
         tx.commit().await?;
+        if let PushDecision::Queued(job) = &push
+            && job.cannot_wait()
+        {
+            // The consumer runs where the push jobs are done.
+            self.core.jobs.look_now();
+        }
 
         if let Some(row) = &stored {
             self.announce(row, &recipient.locale, unread, !request.push).await;

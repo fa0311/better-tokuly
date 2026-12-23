@@ -8,6 +8,10 @@
 //! one small query for all its kinds, every [`LOOK_EVERY`]. It finds a job by
 //! its state, so none is missed, and a retry or a `run_at` whose time has come
 //! starts as soon as a new job.
+//!
+//! Who has just queued an urgent job in a process that does it says so in
+//! passing ([`Wakes::look_now`]). A NOTIFY of its own after the commit, which
+//! would hold nobody up, is no faster.
 use std::{collections::HashMap, fmt, sync::Arc, time::Duration};
 
 use graphile_worker::{
@@ -16,7 +20,7 @@ use graphile_worker::{
 };
 use parking_lot::Mutex;
 use sqlx::PgPool;
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 /// How late a job starts at the most, on a machine with time to spare; half of
@@ -34,6 +38,8 @@ const NEW_JOB: &str = "jobs:insert";
 #[derive(Clone, Default)]
 pub(super) struct Wakes {
     workers: Arc<Mutex<Workers>>,
+    /// Ends the pause before the next look ([`Jobs::look_now`](super::Jobs::look_now)).
+    now: Arc<Notify>,
 }
 
 #[derive(Default)]
@@ -70,10 +76,15 @@ impl Wakes {
                 tokio::select! {
                     _ = cancel.cancelled() => break,
                     _ = tokio::time::sleep(pause) => {}
+                    _ = wakes.now.notified() => {}
                 }
             }
             wakes.workers.lock().looking = false;
         });
+    }
+
+    pub(super) fn look_now(&self) {
+        self.now.notify_one();
     }
 
     /// Tells the workers of the kinds that have a job whose time has come.

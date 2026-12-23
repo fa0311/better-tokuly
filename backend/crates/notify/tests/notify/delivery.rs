@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use jsonwebtoken::{Algorithm, Validation};
-use tokuly_core::outbound::{Localized, NotificationRequest};
+use tokuly_core::outbound::{CallSignal, Localized, NotificationRequest};
 use tokuly_notify::{
     consumer::{PushDecision, RequestOutcome},
     delivery::DeliveryReport,
@@ -381,4 +381,33 @@ async fn an_urgent_notification_is_pushed_at_high_urgency_even_while_paused() {
     assert_eq!(last.header("urgency"), "normal");
     let message = subscription.decrypt(&last.body);
     assert!(message["notification"].get("requireInteraction").is_none());
+}
+
+#[tokio::test]
+async fn an_sos_is_sent_however_late_and_a_ring_that_waits_gives_way_to_its_end() {
+    let ctx = start_with(tokuly_notify::NotifyConfig {
+        webpush_allow_insecure: true,
+        push_ttl_seconds: 60,
+        ..Default::default()
+    })
+    .await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let stub = Stub::accepting().await;
+    ctx.register(&alice, &Subscription::new(&format!("{}/phone", stub.url)).request()).await;
+    let mut job = ctx.deliver_for_push(&sos(&alice, &bob)).await;
+    job.created_at -= chrono::Duration::hours(1);
+    assert_eq!(ctx.notify.deliver_push(&job).await.unwrap().delivered, 1);
+    assert_eq!(stub.requests()[0].header("ttl"), "86400", "and kept for a phone that is off");
+
+    ctx.deliver_for_push(&call(&alice, &bob, CallSignal::Ring)).await;
+    ctx.deliver_for_push(&call(&alice, &bob, CallSignal::Missed)).await;
+    let waiting: Vec<String> = sqlx::query_scalar(
+        "SELECT payload ->> 'call' FROM graphile_worker._private_jobs
+         WHERE key LIKE 'notify.push_urgent:%' AND payload ->> 'user_id' = $1 AND payload ->> 'call' IS NOT NULL",
+    )
+    .bind(alice.id.to_string())
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(waiting, ["missed"]);
 }

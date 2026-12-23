@@ -37,7 +37,7 @@ channel, with `urgent = true` on the inbox entry. Rules 2 and 3 still apply.
 ConnectionService) is rung by the app itself, so its pushes go to the app's code, not the tray. `Ring` rings,
 `Missed` stops it and says it was missed, `Stop` stops it silently (answered or declined elsewhere). A call signal
 passes rule 4 and the cap like an urgent request. A producer can shorten how late a push may arrive
-(`NotificationRequest::ttl`, never beyond `TOKULY_PUSH_TTL_SECONDS`); a job still queued after it sends nothing.
+(`NotificationRequest::ttl`, never beyond `TOKULY_PUSH_TTL_SECONDS`); a job still queued after it sends nothing. An SOS has no such end.
 
 | Signal | FCM | APNs | APNs VoIP |
 |---|---|---|---|
@@ -186,7 +186,11 @@ Notify produces one kind itself: `system.test` (`PushService.SendTestPush`: push
 
 ## Background work
 
-- Event consumer `notify`.
+- Event consumer `notify`. What a process that died was reading goes to another after 9 seconds (elsewhere 30).
+- Job `notify.push_urgent`: the pushes of urgent requests and call signals, with workers of their own, so that they never
+  stand behind an announcement; tried for about two hours. The signals of one call to one person are one job and the
+  last counts, so a ring that waited, or whose process died, does not ring once the call was answered or missed; nor
+  after its `ttl`. An SOS is sent however late. In everything else it is `notify.push`.
 - Job `notify.push`: one per notification; sends the current text of a comment edited while it waited; dropped at
   delivery when its content was withdrawn, or when the recipient blocked, was blocked by or muted its actor
   meanwhile (not for `system`); up to 5 attempts. Queued in the transaction that writes the notification. A device
