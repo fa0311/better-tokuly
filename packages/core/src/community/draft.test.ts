@@ -1,6 +1,7 @@
-import { community } from "@tokuly/api";
+import { community, create, identity } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  communityVisibilityLimited,
   draftFields,
   draftProblems,
   draftTags,
@@ -48,5 +49,18 @@ describe("a community draft", () => {
     expect(offeredCommunityVisibilities(true)).toEqual([V.HIDDEN]);
     expect(emptyDraft().visibility).toBe(V.PUBLIC);
     expect(offeredCommunityVisibilities(false)).toEqual([V.PUBLIC, V.RESTRICTED, V.HIDDEN]);
+  });
+
+  it("is limited by the age of its owner, not of the staff who edits it", () => {
+    // `publicPostingLimited` is what the server says of an account under 16 or without a birthdate.
+    const young = create(identity.MeSchema, { user: { id: "me" }, publicPostingLimited: true });
+    const older = create(identity.MeSchema, { user: { id: "me" } });
+    const ownedBy = (id: string) => create(community.CommunitySchema, { owner: { id } });
+    expect(communityVisibilityLimited(young)).toBe(true);
+    expect(communityVisibilityLimited(young, ownedBy("me"))).toBe(true);
+    expect(communityVisibilityLimited(young, ownedBy("aoi"))).toBe(false);
+    expect(communityVisibilityLimited(older)).toBe(false);
+    expect(communityVisibilityLimited(older, ownedBy("me"))).toBe(false);
+    expect(communityVisibilityLimited(undefined)).toBe(false);
   });
 });

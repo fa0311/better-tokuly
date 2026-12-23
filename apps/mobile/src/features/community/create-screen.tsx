@@ -59,7 +59,9 @@ export function CreateCommunityScreen() {
   );
   return (
     <Page testID="create-community">
-      <Text className="px-1 text-sm text-ink-soft">{t("create.lead")}</Text>
+      <Text className="px-1 text-sm text-ink-soft">
+        {t(form.limited ? "create.leadLimited" : "create.lead")}
+      </Text>
       {atLimit && first && (
         <Text className="rounded-2xl bg-sun px-4 py-3 text-sm font-bold">
           {t("create.limit", { count: first.maxOwned })}

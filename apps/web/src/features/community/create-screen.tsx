@@ -54,7 +54,9 @@ export function CreateCommunityScreen() {
 
   return (
     <Page title={t("create.title")} back="/communities">
-      <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("create.lead")}</p>
+      <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">
+        {t(limited ? "create.leadLimited" : "create.lead")}
+      </p>
       {atLimit && (
         <Notice tone="warn" className="mb-4">
           {t("create.limit", { count: mine.maxOwned })}

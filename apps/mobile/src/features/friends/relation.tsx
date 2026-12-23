@@ -1,6 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, identity, social } from "@tokuly/api";
-import { followKeys, friendKeys, refreshFollows, summaryFromProfile } from "@tokuly/core/friends";
+import {
+  followKeys,
+  friendKeys,
+  friendRequestRefused,
+  refreshFollows,
+  summaryFromProfile,
+} from "@tokuly/core/friends";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -19,13 +25,16 @@ import { followClient, friendClient } from "./data";
 
 /**
  * One write as the account that tapped (`asAccount`): `undefined` when another
- * account took over meanwhile, and a refusal said in a toast.
+ * account took over meanwhile, and a refusal said in a toast, unless `answered` takes it.
  */
-async function write<T>(send: (account: Account) => Promise<T>): Promise<T | undefined> {
+async function write<T>(
+  send: (account: Account) => Promise<T>,
+  answered?: (error: unknown) => boolean,
+): Promise<T | undefined> {
   try {
     return await asAccount(send);
   } catch (error) {
-    toast.error(errorMessage(error, { namespace: "friends" }));
+    if (!answered?.(error)) toast.error(errorMessage(error, { namespace: "friends" }));
     return undefined;
   }
 }
@@ -40,8 +49,8 @@ export async function messageFriend(userId: string) {
  * ともだちになる / 承認する / 申請中 / ともだち for one person, as a
  * `RelationButton` (the web's `FriendButton`). Asking sends a request (or
  * accepts theirs); a request on its way can be withdrawn, asked first; a
- * friend's button opens メッセージ and ともだちから削除. Renders nothing for the
- * viewer and across a block.
+ * friend's button opens メッセージ and ともだちから削除. Where the server takes no
+ * request, the tap leads to what works instead. Renders nothing for the viewer and across a block.
  */
 export function FriendButton({
   user,
@@ -81,8 +90,14 @@ export function FriendButton({
 
   const ask = async () => {
     setBusy(true);
-    const answer = await write(() =>
-      friendClient().sendFriendRequest({ target: { case: "userId", value: user.id }, source }),
+    const answer = await write(
+      () =>
+        friendClient().sendFriendRequest({ target: { case: "userId", value: user.id }, source }),
+      (error) => {
+        if (!friendRequestRefused(error)) return false;
+        showOtherWays();
+        return true;
+      },
     );
     setBusy(false);
     if (!answer) return;
@@ -91,6 +106,15 @@ export function FriendButton({
     );
     await settle(answer.relationship);
   };
+
+  /** A QR code and an invite link work between people who know each other. */
+  const showOtherWays = () =>
+    void confirm({
+      title: t("otherWays.title"),
+      description: t("otherWays.body"),
+      confirmLabel: t("otherWays.action"),
+      onConfirm: () => router.push("/add-friend"),
+    });
 
   const withdraw = () =>
     void confirm({
@@ -207,7 +231,9 @@ export function useFriendMenu(
  * フォロー / フォローバック / 申請中 / フォロー中 / 相互フォロー for one person,
  * as the web's `FollowButton`: on a profile (quiet beside the main action) and
  * in a row of a list. A request on its way is taken back after asking; a
- * follow that holds opens フォローをやめる. Nothing for the viewer themselves.
+ * follow that holds opens フォローをやめる. Nothing for the viewer themselves. It is
+ * there also where the server takes no follow (`FOLLOW_NOT_ALLOWED`): a missing
+ * button would tell who is a minor.
  */
 export function FollowButton({
   user,
@@ -227,10 +253,8 @@ export function FollowButton({
   const shown = relation?.following ?? social.FollowState.NONE;
   const [override, setOverride] = useState<{ from: social.FollowState; to: social.FollowState }>();
   const [busy, setBusy] = useState(false);
-  if (relation?.self) return null;
+  if (relation?.self || relation?.blocked || user.deleted) return null;
   const current = override?.from === shown ? override.to : shown;
-  // Nothing to offer when the server does not take a follow from the viewer (and they follow nobody here yet).
-  if (relation && !relation.mayFollow && current === social.FollowState.NONE) return null;
   const followsYou = Boolean(relation?.followsYou);
   const name = nameOf({ user });
 

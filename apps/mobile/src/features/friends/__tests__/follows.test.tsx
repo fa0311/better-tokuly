@@ -100,7 +100,7 @@ async function show(tab: FollowListTab = "followers") {
 
 const follower = create(social.FollowEntrySchema, {
   user: aoi,
-  relation: { followsYou: true, friends: true, mayFollow: true },
+  relation: { followsYou: true, friends: true },
 });
 
 afterEach(() => jest.clearAllMocks());
@@ -116,6 +116,18 @@ describe("someone's follow lists", () => {
     // Someone else's followers are not the viewer's to remove.
     expect(screen.queryByTestId("remove-follower-aoi")).toBeNull();
     expect(screen.getByText("知り合い")).toBeTruthy();
+  });
+
+  it("offers a follow also where the server will take none: nothing tells who is a minor", async () => {
+    const entry = (mayFollow: boolean) =>
+      create(social.FollowEntrySchema, { user: aoi, relation: { mayFollow } });
+    serve({ entries: [entry(false)] });
+    await show();
+    const shown = (await screen.findByTestId("follow-aoi")).props.accessibilityLabel;
+    await screen.unmount();
+    serve({ entries: [entry(true)] });
+    await show();
+    expect((await screen.findByTestId("follow-aoi")).props.accessibilityLabel).toBe(shown);
   });
 
   it("says when a list is empty", async () => {

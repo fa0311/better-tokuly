@@ -3,6 +3,7 @@ import { community, media } from "@tokuly/api";
 import {
   type ArtDraft,
   CATEGORIES,
+  communityVisibilityLimited,
   emptyDraft,
   imageUrl,
   offeredCommunityVisibilities,
@@ -61,7 +62,8 @@ export const CommunityFields = withForm({
     const { t } = useTranslation(NS);
     const handle = useHandleValidators(current?.handle, communityHandle);
     // Under 16 only a hidden community is offered (the server stores the others hidden); what it is now stays shown.
-    const offered = offeredCommunityVisibilities(useMe()?.publicPostingLimited ?? false);
+    const limited = communityVisibilityLimited(useMe(), current);
+    const offered = offeredCommunityVisibilities(limited);
     const visibilities =
       current && !offered.includes(current.visibility) ? [current.visibility, ...offered] : offered;
     const [category, visibility] = useStore(form.store, (state) => [
@@ -178,6 +180,9 @@ export const CommunityFields = withForm({
                   </button>
                 ))}
               </div>
+              {limited && (
+                <p className="px-1 pt-1.5 text-sm text-ink-soft">{t("form.visibilityLimited")}</p>
+              )}
             </fieldset>
           )}
         </form.AppField>

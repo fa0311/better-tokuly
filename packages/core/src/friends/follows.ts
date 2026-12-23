@@ -26,7 +26,6 @@ export function summaryFromProfile(profile: identity.Profile): social.FollowSumm
     relation: {
       following: STATES[data.following ?? ""] ?? social.FollowState.NONE,
       followsYou: data.follows_you === "true",
-      mayFollow: data.may_follow === "true",
     },
   });
 }

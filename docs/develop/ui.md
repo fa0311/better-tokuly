@@ -260,6 +260,13 @@ an icon, a description or a third choice.
   (`NotRead` with `notRead(query)`, for every screen whose content is a query), and a read the network swallowed
   gives up after a time. Nothing spins without an end. A composer opens without what it would like to know first:
   the server refuses what is not allowed.
+- **What an account may not do is not offered as the first choice**, by the rule in `packages/core` that mirrors the
+  server's. A choice that is missing says from when it can be made (the audiences under 16, who gets into a
+  community).
+- **What depends on the other person's age looks the same for everyone.** ともだちになる and フォロー are on every
+  profile and row, also where the server will refuse: a button missing or worded otherwise on some profiles would tell
+  an adult who is a minor. The refusal does not say why, and a friend request's (`friendRequestRefused`) opens
+  ともだちになるには: what works between people who know each other, a QR code or an invite link.
 - **The sign that the phone is offline has a line the screen keeps for it** (the app's `OfflineLine`: under the
   header's title, `HeaderTitle`; a screen with a header of its own gives it a place there). It covers nothing and
   moves nothing when it comes and goes.

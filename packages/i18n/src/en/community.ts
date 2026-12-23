@@ -86,6 +86,7 @@ export default {
     short: "Create",
     title: "Start a community",
     lead: "A class, a club, a fandom: make a place for everyone to gather. You can change all of it later.",
+    leadLimited: "A class, a club, a fandom: make a place for everyone to gather.",
     action: "Create the community!",
     done: "Your community is ready!",
     limit: "You can own up to {{count}} communities. Close one or hand one over first.",
@@ -102,6 +103,8 @@ export default {
     school: "School name",
     schoolHint: "Leave empty to use the school on your profile",
     visibility: "Who gets in?",
+    visibilityLimited:
+      "Until you turn 16, and while no birthday is set, it becomes a place for people you invite only",
     tags: "Tags",
     tagsHint: "Up to 10, separated by spaces",
     icon: "Icon",

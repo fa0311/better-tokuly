@@ -1,4 +1,4 @@
-import { community } from "@tokuly/api";
+import { community, type identity } from "@tokuly/api";
 import * as v from "valibot";
 import { schoolNameRule } from "../profile/rules";
 import { communityDescriptionRule, communityNameRule, communityTagsRule, tagsOf } from "./rules";
@@ -38,6 +38,19 @@ export interface CommunityDraft {
  */
 export function offeredCommunityVisibilities(limited: boolean): community.CommunityVisibility[] {
   return limited ? [V.HIDDEN] : [V.PUBLIC, V.RESTRICTED, V.HIDDEN];
+}
+
+/**
+ * Whether the viewer's own age limits who gets into the community being made or edited. The server
+ * settles it by the owner, so it is the owner's to be told; staff under 16 of someone else's
+ * community choose as any staff does.
+ */
+export function communityVisibilityLimited(
+  me: identity.Me | null | undefined,
+  current?: community.Community,
+): boolean {
+  if (!me?.publicPostingLimited) return false;
+  return !current || current.owner?.id === me.user?.id;
 }
 
 export function emptyDraft(limited = false): CommunityDraft {
