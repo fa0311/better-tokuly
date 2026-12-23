@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import { largestRendition, startBandwidth } from "./playback";
 
 describe("the start of a video", () => {
-  it("goes by what was measured, and by less where the platform says so", () => {
+  it("goes by what videos measured, and on mobile data by less where the platform says so", () => {
     expect(startBandwidth({ measuredBps: 20_000_000 })).toBe(16_000_000);
-    expect(startBandwidth({ measuredBps: 20_000_000, downlinkMbps: 2 })).toBe(1_600_000);
+    // What Chrome reports on a fast line before it has loaded much.
+    const reported = { measuredBps: 20_000_000, downlinkMbps: 1.45 };
+    expect(startBandwidth(reported)).toBe(16_000_000);
+    expect(startBandwidth({ ...reported, cellular: true })).toBe(1_160_000);
     expect(startBandwidth({ measuredBps: 1_000_000, downlinkMbps: 9 })).toBe(800_000);
+    expect(startBandwidth({ downlinkMbps: 5 })).toBe(4_000_000);
   });
 
   it("does not take the browser's highest answer for a measurement", () => {

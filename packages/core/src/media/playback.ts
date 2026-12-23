@@ -27,17 +27,17 @@ const SAVING_BPS = 1_000_000;
 /** Bits a second to choose the first segment by. */
 export function startBandwidth(connection: Connection): number {
   const { cellular, saving, downlinkMbps, measuredBps } = connection;
-  const known = [
-    measuredBps && measuredBps > 0 ? measuredBps * SAFE_SHARE : undefined,
+  const measured = measuredBps && measuredBps > 0 ? measuredBps * SAFE_SHARE : undefined;
+  const reported =
     downlinkMbps && downlinkMbps > 0 && downlinkMbps < DOWNLINK_CEILING_MBPS
       ? downlinkMbps * 1_000_000 * SAFE_SHARE
-      : undefined,
-  ].filter((value) => value !== undefined);
-  const estimate = known.length
-    ? Math.min(...known)
-    : cellular
-      ? UNKNOWN_CELLULAR_BPS
-      : UNKNOWN_BPS;
+      : undefined;
+  // What videos measured wins: a browser that has loaded little reports 1 or 2 Mbit/s on a fast
+  // line. On the move the measurement may be of the network at home, so there the lower counts.
+  const estimate =
+    measured && reported && cellular
+      ? Math.min(measured, reported)
+      : (measured ?? reported ?? (cellular ? UNKNOWN_CELLULAR_BPS : UNKNOWN_BPS));
   return Math.round(saving ? Math.min(estimate, SAVING_BPS) : estimate);
 }
 
