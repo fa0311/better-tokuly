@@ -7,9 +7,9 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { toast } from "#/components/toast";
 import { hrefOf } from "#/features/navigation/destinations";
-import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
+import { ACTION_ICONS } from "./action-icons";
 
 /** What an action without an address does here. */
 export type ActionRuns = Partial<Record<ActionId, () => void>>;
@@ -47,7 +47,7 @@ export function ActionTiles({
     ...front.map((slot) => ({
       id: slot.id as string,
       label: t(slot.label),
-      Icon: NAV_ICONS[slot.icon],
+      Icon: ACTION_ICONS[slot.icon],
       reason: reasonOf(slot),
       onPress: () => press(slot),
     })),
@@ -81,7 +81,7 @@ export function ActionTiles({
         title={about}
         onClose={() => setOpen(false)}
         actions={more.map((slot) => {
-          const Icon = NAV_ICONS[slot.icon];
+          const Icon = ACTION_ICONS[slot.icon];
           return {
             key: slot.id,
             label: t(slot.label),

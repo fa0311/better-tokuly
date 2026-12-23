@@ -14,13 +14,18 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { handleOf, UserLink } from "#/components/identity";
-import { NavIcon } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { openDirectChat, useCallPerson } from "#/features/chat";
-import { ActionTiles, ReportDialog, useReason, useShareEntries } from "#/features/engagement";
+import {
+  ActionIcon,
+  ActionTiles,
+  ReportDialog,
+  useReason,
+  useShareEntries,
+} from "#/features/engagement";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -450,7 +455,7 @@ function NudgeRow({
           <NudgeTile
             key={id}
             testId={`nudge-${id}`}
-            icon={<NavIcon name={slot.icon} className={cn("size-5", tone)} />}
+            icon={<ActionIcon name={slot.icon} className={cn("size-5", tone)} />}
             label={id === "knock" && knocks > 0 ? `${t(slot.label)} ×${knocks}` : t(slot.label)}
             hint={refusal ?? t(hint)}
             unavailable={refusal !== undefined}

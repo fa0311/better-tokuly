@@ -1,5 +1,3 @@
-import type { IconName } from "../navigation";
-
 /**
  * The words and pictures of everything a person can do with a thing. One id is one name and one
  * icon wherever it stands: 「予定をつくる」 on a friend is 「予定をつくる」 at a place.
@@ -49,7 +47,13 @@ export const ACTIONS = {
   save: { label: "common:actions.save", icon: "Bookmark" },
   share: { label: "common:actions.share", icon: "Share2" },
   report: { label: "map:actions.report", icon: "Flag" },
-} as const satisfies Record<string, { label: string; icon: IconName }>;
+} as const satisfies Record<string, { label: string; icon: string }>;
 
 /** The stable name of an action: what an app's own function for it is looked up by. */
 export type ActionId = keyof typeof ACTIONS;
+
+/**
+ * A Lucide icon, by its component name. Apart from the navigation's, so that a card with actions
+ * does not bring the pictures of the whole hub along.
+ */
+export type ActionIconName = (typeof ACTIONS)[ActionId]["icon"];
