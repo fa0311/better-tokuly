@@ -32,6 +32,8 @@ export interface LayerScene {
   /** How lively motion may be; 0 draws only when something changed. */
   motion: number;
   focusedKey: string | null;
+  /** How long until a planned thing begins, as its flag says it. */
+  until(thing: Happening): string | undefined;
 }
 
 /** A pop that runs: when it began, and with what it bursts. */
@@ -71,6 +73,7 @@ export class HappeningsCanvas {
     calm: false,
     motion: 0,
     focusedKey: null,
+    until: () => undefined,
   };
   private drawn: readonly Drawn[] = [];
   /** The cards on the map in the last frame: each is one thing to tap. */
@@ -179,7 +182,7 @@ export class HappeningsCanvas {
   show(scene: LayerScene): void {
     this.scene = scene;
     const ids = new Set(scene.shown.map((thing) => thing.id));
-    this.pops = this.pops.filter((pop) => ids.has(pop.id));
+    this.pops = scene.motion > 0 ? this.pops.filter((pop) => ids.has(pop.id)) : [];
     if (scene.playing) ids.add("playing");
     this.element.dataset.playing = scene.playing?.user.id ?? "";
     this.sprites.keep(ids);
@@ -356,7 +359,10 @@ export class HappeningsCanvas {
     const seed = phase(entry.key);
     const bob = motion ? Math.sin(now / 620 + seed * 6) * 2 * motion : 0;
     const tilt = entry.form === "bubble" ? (seed - 0.5) * 0.14 : 0;
-    const sprite = entry.form === "bubble" ? this.sprites.bubble(entry) : this.sprites.badge(entry);
+    const sprite =
+      entry.form === "bubble"
+        ? this.sprites.bubble(entry, this.scene.until(entry.top))
+        : this.sprites.badge(entry);
     this.stamp(sprite, entry.x, entry.y + bob, spring(age), tilt + (motion ? bob * 0.006 : 0));
     if (age < POP_MS) this.sparks(entry.x, entry.y, age / POP_MS, motion);
     if (entry.key !== this.scene.focusedKey) return;

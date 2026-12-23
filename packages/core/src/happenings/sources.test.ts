@@ -1,14 +1,30 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { chat, create, feed, live, moments, notes, spaces } from "@tokuly/api";
+import {
+  chat,
+  community,
+  create,
+  feed,
+  live,
+  moments,
+  notes,
+  plans,
+  social,
+  spaces,
+  wallet,
+} from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   activityEntries,
   activityHappenings,
+  bumpFlight,
   callHappenings,
+  eventHappenings,
+  giftFlight,
   liveHappenings,
   mapStoryHappenings,
   merged,
   momentHappenings,
+  planHappenings,
   roomHappenings,
   storyHappenings,
 } from "./sources";
@@ -133,5 +149,97 @@ describe("together", () => {
       { user: aoi, room: "space:s", path: "/spaces/s" },
     ]);
     expect(roomHappenings(friends, null)).toEqual([]);
+  });
+});
+
+describe("plans and events", () => {
+  const place = { name: "駅前", location: { lat: 35, lng: 139 } };
+  const plan = (more: object) =>
+    create(plans.PlanSchema, { id: "p", title: "花火", place, ...more } as object);
+
+  it("stand at their place for their time, a day as a day of its own zone", () => {
+    const timed = plan({ time: { start: { case: "startAt", value: at } } });
+    const day = plan({
+      time: { start: { case: "startDate", value: "2026-12-24" }, timeZone: "Asia/Tokyo" },
+    });
+    expect(planHappenings([timed, day], "UTC")).toMatchObject([
+      { id: "plan:p", at: { lat: 35, lng: 139 }, startedAt: 1_000, endedAt: 10_801_000 },
+      {
+        startedAt: Date.UTC(2026, 11, 23, 15),
+        endedAt: Date.UTC(2026, 11, 24, 15),
+        allDay: true,
+      },
+    ]);
+    expect(planHappenings([timed], "UTC")[0]?.user).toBeUndefined();
+  });
+
+  it("are left out without a point, without a time, when over or called off", () => {
+    const time = { start: { case: "startAt", value: at } };
+    expect(
+      planHappenings(
+        [
+          plan({}),
+          plan({ time, place: { name: "どこか" } }),
+          plan({ time, over: true }),
+          plan({ time, status: plans.PlanStatus.CANCELLED }),
+        ],
+        "UTC",
+      ),
+    ).toEqual([]);
+    const event = (more: object) =>
+      create(community.CalendarEventSchema, {
+        id: "e",
+        startsAt: at,
+        path: "/e",
+        place,
+        ...more,
+      } as object);
+    expect(
+      eventHappenings([event({}), event({ cancelled: true }), event({ place: undefined })]),
+    ).toMatchObject([{ id: "event:e", kind: "plan", path: "/e" }]);
+  });
+});
+
+describe("flights", () => {
+  const entry = (more: object) =>
+    create(wallet.LedgerEntrySchema, {
+      id: "1",
+      kind: wallet.EntryKind.TRANSFER,
+      reason: "live.gift",
+      counterpart: aoi,
+      createdAt: at,
+      ...more,
+    } as object);
+
+  it("carry a gift from who gave it", () => {
+    expect(giftFlight(entry({ coinsDelta: -5n }), "ren", 0)).toMatchObject({
+      from: "ren",
+      to: "aoi",
+      by: ["ren"],
+    });
+    expect(giftFlight(entry({ earningsDelta: 4n }), "ren", 0)).toMatchObject({
+      from: "aoi",
+      to: "ren",
+      by: ["aoi"],
+    });
+  });
+
+  it("are none for a hidden side, a refund or a purchase", () => {
+    for (const more of [
+      { counterpart: undefined, counterpartHidden: true },
+      { refunded: true },
+      { kind: wallet.EntryKind.REFUND },
+      { reason: "stamp.pack" },
+    ])
+      expect(giftFlight(entry(more), "ren", 0)).toBeNull();
+  });
+
+  it("join the two who bumped, both of whom did it", () => {
+    const bump = create(social.BumpSchema, {
+      id: "b",
+      participants: [aoi, { id: "mei" }],
+      createdAt: at,
+    });
+    expect(bumpFlight(bump, 0)).toMatchObject({ from: "aoi", to: "mei", by: ["aoi", "mei"] });
   });
 });

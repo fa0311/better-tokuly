@@ -2,7 +2,9 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { common, create, geo } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  AHEAD_MS,
   arrivals,
+  countdown,
   FLIGHT_WAITS_MS,
   FRESH_MS,
   flightEnds,
@@ -13,6 +15,7 @@ import {
   NO_HAPPENINGS,
   nextLayer,
   STAYS_MS,
+  takeOff,
 } from "./model";
 
 const NOON = Date.UTC(2026, 11, 23, 12);
@@ -56,6 +59,12 @@ const input = (more: Partial<LayerInput>): LayerInput => ({
   happenings: [],
   viewerRooms: new Set(["call:1"]),
   ...more,
+});
+
+/** What a flight goes by: the layer as this input makes it. */
+const seenIn = (more: Partial<LayerInput>, before = NO_HAPPENINGS) => ({
+  ...nextLayer(before, input(more)),
+  now: more.now ?? NOON,
 });
 
 const ids = (state: LayerState) => state.shown.map((happening) => happening.id);
@@ -241,20 +250,26 @@ describe("privacy", () => {
   });
 
   it("draws no flight from or to a frozen friend for what they do", () => {
-    const flight = { from: "aoi", to: "ren", by: ["aoi"], at: NOON + MINUTE };
-    const at = (now: number) => flightEnds(flight, input({ now }));
+    const flight = {
+      from: "aoi",
+      to: "ren",
+      by: ["aoi"],
+      at: NOON + MINUTE,
+      heardAt: NOON + MINUTE,
+    };
+    const at = (now: number) => flightEnds(flight, seenIn({ now }));
     expect(at(NOON + MINUTE)).toBe("wait");
     expect(at(NOON + MINUTE + FLIGHT_WAITS_MS)).toEqual({ from: null, to: "ren" });
   });
 
   it("flies from a friend once a position confirms them, and to them for the viewer's own gift", () => {
     const pins = { aoi: pin("aoi", NOON + 5) };
-    const given = { from: "aoi", to: "ren", by: ["aoi"], at: NOON };
-    expect(flightEnds(given, input({ now: NOON + 5, pins }))).toEqual({ from: "aoi", to: "ren" });
-    const sent = { from: "ren", to: "aoi", by: ["ren"], at: NOON + MINUTE };
-    expect(flightEnds(sent, input({ now: NOON + MINUTE }))).toEqual({ from: "ren", to: "aoi" });
+    const given = { from: "aoi", to: "ren", by: ["aoi"], at: NOON, heardAt: NOON };
+    expect(flightEnds(given, seenIn({ now: NOON + 5, pins }))).toEqual({ from: "aoi", to: "ren" });
+    const sent = { from: "ren", to: "aoi", by: ["ren"], at: NOON + MINUTE, heardAt: NOON + MINUTE };
+    expect(flightEnds(sent, seenIn({ now: NOON + MINUTE }))).toEqual({ from: "ren", to: "aoi" });
     const blurred = { aoi: pin("aoi", NOON, { precision: geo.GhostMode.BLURRED }) };
-    expect(flightEnds(sent, input({ pins: blurred }))).toEqual({ from: "ren", to: null });
+    expect(flightEnds(sent, seenIn({ pins: blurred }))).toEqual({ from: "ren", to: null });
   });
 
   const happenings = [
@@ -301,5 +316,94 @@ describe("privacy", () => {
       }),
     );
     expect([...gatheredRooms(state.shown)]).toEqual([["call:1", ["mei"]]]);
+  });
+});
+
+describe("plans", () => {
+  const HOUR = 60 * MINUTE;
+  const plan = (id: string, startedAt: number, endedAt: number) =>
+    ({
+      ...thing(id, "", startedAt, { kind: "plan", at: { lat: 1, lng: 2 }, endedAt }),
+      user: undefined,
+    }) satisfies Happening;
+
+  it("stand at their place from three days before until they end, the soonest first, nobody's pin asked", () => {
+    const state = nextLayer(
+      NO_HAPPENINGS,
+      input({
+        pins: {},
+        happenings: [
+          plan("far", NOON + AHEAD_MS + MINUTE, NOON + AHEAD_MS + HOUR),
+          plan("tomorrow", NOON + 24 * HOUR, NOON + 25 * HOUR),
+          plan("running", NOON - HOUR, NOON + HOUR),
+          plan("over", NOON - 2 * HOUR, NOON),
+        ],
+      }),
+    );
+    expect(ids(state)).toEqual(["running", "tomorrow"]);
+  });
+
+  it("count down in the unit that says it", () => {
+    const left = (ms: number, allDay = false) => countdown({ startedAt: NOON + ms, allDay }, NOON);
+    expect(left(-MINUTE)).toEqual({ unit: "now", count: 0 });
+    expect(left(90 * SECOND)).toEqual({ unit: "minutes", count: 2 });
+    expect(left(HOUR)).toEqual({ unit: "minutes", count: 60 });
+    expect(left(5 * HOUR)).toEqual({ unit: "hours", count: 5 });
+    expect(left(47 * HOUR)).toEqual({ unit: "days", count: 2 });
+    expect(left(-HOUR, true)).toEqual({ unit: "today", count: 0 });
+    expect(left(3 * HOUR, true)).toEqual({ unit: "days", count: 1 });
+  });
+});
+
+describe("flights", () => {
+  const at = NOON + SECOND;
+  const told = { at, heardAt: at };
+  const bump = {
+    id: "b",
+    kind: "bump" as const,
+    from: "aoi",
+    to: "mei",
+    by: ["aoi", "mei"],
+    ...told,
+  };
+  const gift = { id: "g", kind: "gift" as const, from: "aoi", to: "ren", by: ["aoi"], ...told };
+  const seen = (...people: string[]) => ({
+    aoi: pin("aoi", people.includes("aoi") ? at + SECOND : NOON),
+    mei: pin("mei", people.includes("mei") ? at + SECOND : NOON),
+  });
+
+  it("wait for the positions that confirm them, then go", () => {
+    const early = takeOff([bump, gift], seenIn({ now: at, pins: seen() }));
+    expect(early).toEqual({ off: [], waiting: [bump, gift] });
+    const { off } = takeOff(early.waiting, seenIn({ now: at + SECOND, pins: seen("aoi", "mei") }));
+    expect(off).toEqual([
+      { flight: bump, from: "aoi", to: "mei" },
+      { flight: gift, from: "aoi", to: "ren" },
+    ]);
+  });
+
+  it("wait from when this device heard of them: a busy phone is told late", () => {
+    const heardAt = at + 2 * FLIGHT_WAITS_MS;
+    const heard = { ...bump, heardAt };
+    const { waiting } = takeOff([heard], seenIn({ now: heardAt + SECOND, pins: seen("aoi") }));
+    expect(waiting).toEqual([heard]);
+    const over = seenIn({ now: heardAt + FLIGHT_WAITS_MS, pins: seen("aoi") });
+    expect(takeOff(waiting, over)).toEqual({ off: [], waiting: [] });
+  });
+
+  it("tell nothing of a bump with a frozen friend, and let their gift come from the edge", () => {
+    const late = seenIn({ now: at + FLIGHT_WAITS_MS, pins: seen("mei") });
+    expect(takeOff([bump, gift], late)).toEqual({
+      off: [{ flight: gift, from: null, to: "ren" }],
+      waiting: [],
+    });
+  });
+
+  it("tell nothing of it when the frozen friend's clock runs ahead of the bump", () => {
+    const pins = { aoi: pin("aoi", at + MINUTE), mei: pin("mei", NOON) };
+    const before = nextLayer(NO_HAPPENINGS, input({ now: NOON, pins }));
+    const now = at + FLIGHT_WAITS_MS;
+    const later = { ...pins, mei: pin("mei", now) };
+    expect(takeOff([bump], seenIn({ now, pins: later }, before))).toEqual({ off: [], waiting: [] });
   });
 });

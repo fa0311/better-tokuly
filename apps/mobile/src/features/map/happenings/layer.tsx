@@ -23,9 +23,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { create } from "zustand";
 import { useMe } from "#/features/session/store";
-import { useAppInFront } from "#/lib/app-state";
 import { useNow } from "#/lib/clock";
-import { useScreenInFront } from "#/lib/screen-in-front";
 import { useTheme } from "#/lib/theme";
 import type { Crowd } from "../crowds";
 import { useFriendsById } from "../data";
@@ -48,6 +46,7 @@ import { Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
 import { EDGE, Ring, Sticker } from "./stickers";
 import { popped, useHappenings } from "./store";
+import { useWatched } from "./watched";
 
 /** One swing of what bobs, one beat of what is live. */
 const SWING_MS = 1_300;
@@ -56,13 +55,6 @@ const VOICES_EVERY_MS = 66;
 const POPS = 6;
 const POP_AFTER_MS = 450;
 const NO_SOS: ReadonlySet<string> = new Set();
-
-/** Whether the map is what the person looks at: nothing on it moves or asks otherwise. */
-function useWatched(): boolean {
-  const app = useAppInFront();
-  const screen = useScreenInFront();
-  return app && screen;
-}
 
 /** Keeps the layer in step with the pins, the friends and what the features tell. */
 export function HappeningsSync() {

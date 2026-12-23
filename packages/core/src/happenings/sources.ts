@@ -1,18 +1,24 @@
 import {
   chat,
+  type common,
+  type community,
   type feed,
   live,
   type moments,
   type notes,
+  plans,
+  type social,
   type spaces,
   toMillis,
+  wallet,
 } from "@tokuly/api";
 import * as v from "valibot";
 import { kindEmoji } from "../feed/activity";
 import { imageUrl } from "../media/image";
+import { addDays, combine } from "../plans/dates";
 import { storyCover } from "../stories/cache";
 import { BUBBLE_POINTS } from "./layout";
-import type { Happening, HappeningKind } from "./model";
+import type { Flight, Happening, HappeningKind } from "./model";
 
 /**
  * Each feature's answers as happenings. Every one reads something the server
@@ -206,6 +212,113 @@ export function roomHappenings(
       title: friend.title,
       room: `${venue.kind}:${venue.id}`,
     }));
+}
+
+const HOUR = 3_600_000;
+/** A plan without an end is taken to last this long. */
+const PLAN_LASTS_MS = 3 * HOUR;
+
+/** The viewer's plans at a place on the map: a flag there, theirs and not a person's doing. */
+export function planHappenings(list: readonly plans.Plan[], zone: string): Happening[] {
+  return list.flatMap((plan) => {
+    const location = plan.place?.location;
+    const when = planned(plan.time, zone);
+    if (!location || !when || plan.over || plan.status === plans.PlanStatus.CANCELLED) return [];
+    return [
+      {
+        id: `plan:${plan.id}`,
+        kind: "plan" as const,
+        at: { lat: location.lat, lng: location.lng },
+        ...when,
+        path: `/plans/${plan.id}`,
+        emoji: plan.emoji || "📅",
+        title: plan.title,
+      },
+    ];
+  });
+}
+
+function planned(
+  time: plans.PlanTime | undefined,
+  zone: string,
+): Pick<Happening, "startedAt" | "endedAt" | "allDay"> | null {
+  if (time?.start.case === "startAt") {
+    const startedAt = toMillis(time.start.value);
+    const endedAt =
+      time.end.case === "endAt" ? toMillis(time.end.value) : startedAt + PLAN_LASTS_MS;
+    return { startedAt, endedAt };
+  }
+  if (time?.start.case !== "startDate") return null;
+  // A day is that day where the plan was written.
+  const where = time.timeZone || zone;
+  const last = time.end.case === "endDate" ? time.end.value : time.start.value;
+  const start = combine(time.start.value, "00:00", where);
+  const end = combine(addDays(last, 1), "00:00", where);
+  return start && end ? { startedAt: start.getTime(), endedAt: end.getTime(), allDay: true } : null;
+}
+
+/** The community events the viewer answered to, where they take place. */
+export function eventHappenings(list: readonly community.CalendarEvent[]): Happening[] {
+  return list.flatMap((event) => {
+    const location = event.place?.location;
+    if (!location || !event.startsAt || event.cancelled) return [];
+    const startedAt = toMillis(event.startsAt);
+    return [
+      {
+        id: `event:${event.id}`,
+        kind: "plan" as const,
+        at: { lat: location.lat, lng: location.lng },
+        startedAt,
+        endedAt: event.endsAt ? toMillis(event.endsAt) : startedAt + PLAN_LASTS_MS,
+        path: event.path,
+        emoji: "🎪",
+        picture: imageUrl(event.cover, BUBBLE_POINTS),
+        title: event.title,
+      },
+    ];
+  });
+}
+
+/** The gift behind a movement of the viewer's coins, sent or received; hidden and refunded ones fly nowhere. */
+export function giftFlight(
+  entry: wallet.LedgerEntry | undefined,
+  viewerId: string,
+  heardAt: number,
+): (Flight & { with: common.UserSummary }) | null {
+  const other = entry?.counterpart;
+  if (!entry || !other || entry.counterpartHidden || entry.refunded) return null;
+  if (entry.kind !== wallet.EntryKind.TRANSFER || entry.reason !== "live.gift") return null;
+  const sent = entry.coinsDelta < 0n;
+  const [from, to] = sent ? [viewerId, other.id] : [other.id, viewerId];
+  return {
+    id: `gift:${entry.id}`,
+    kind: "gift",
+    from,
+    to,
+    by: [from],
+    at: toMillis(entry.createdAt),
+    heardAt,
+    with: other,
+  };
+}
+
+/** Two of the viewer's friends bumped: the doing of both. */
+export function bumpFlight(
+  bump: social.Bump,
+  heardAt: number,
+): (Flight & { people: readonly common.UserSummary[] }) | null {
+  const [one, other] = bump.participants;
+  if (!one || !other) return null;
+  return {
+    id: `bump:${bump.id}`,
+    kind: "bump",
+    from: one.id,
+    to: other.id,
+    by: [one.id, other.id],
+    at: toMillis(bump.createdAt),
+    heardAt,
+    people: [one, other],
+  };
 }
 
 /** One list from many sources: the same thing told twice (an entry in two answers) counts once. */

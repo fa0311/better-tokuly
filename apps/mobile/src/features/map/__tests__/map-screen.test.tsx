@@ -77,6 +77,18 @@ jest.mock("#/lib/api", () => ({
     }),
   }),
 }));
+let mockFrame: ((frame: unknown) => void) | undefined;
+jest.mock("#/lib/realtime", () => ({
+  realtime: () => ({
+    onFrame: (listener: (frame: unknown) => void) => {
+      mockFrame = listener;
+      return () => undefined;
+    },
+    onForeground: () => () => undefined,
+    onWelcome: () => () => undefined,
+    start: () => undefined,
+  }),
+}));
 const NOTHING = { happenings: [], withdrawn: new Set(), viewerRooms: new Set() };
 
 beforeEach(() => {
@@ -384,6 +396,67 @@ describe("the happenings layer", () => {
     await act(() => arrives(pin(now, geo.GhostMode.BLURRED)));
     expect(screen.queryByTestId("map-sheet")).toBeNull();
     expect(useHappenings.getState().playing).toBeNull();
+  });
+
+  it("stands a plan at its place as a flag that is nobody's, and opens it", async () => {
+    const now = Date.now();
+    const plan = {
+      ...note(now + 7_200_000, "plan:1"),
+      kind: "plan",
+      user: undefined,
+      at: { lat: 35.6595, lng: 139.7006 },
+      path: "/plans/1",
+      title: "花火",
+    };
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [plan] });
+    await map();
+    expect(drawn()).toEqual(["happening-place:plan:1"]);
+    // The flag tells how long is left.
+    expect(JSON.stringify(screen.toJSON())).toContain("あと2時間");
+    await fireEvent.press(screen.getByTestId("happening"));
+    expect(router.push).toHaveBeenCalledWith("/plans/1");
+  });
+
+  it("flies between two friends who bumped only while both are seen", async () => {
+    const now = Date.now();
+    const mei = { id: "mei", handle: "mei", displayName: "めい" };
+    jest.mocked(useFriendsById).mockReturnValue({
+      aoi: create(social.FriendSchema, { user: aoi }),
+      mei: create(social.FriendSchema, { user: mei }),
+    });
+    const at = (userId: string, when: number, precision = geo.GhostMode.PRECISE) =>
+      act(() => arrives({ ...pin(when, precision), userId }));
+    const bump = (id: string) =>
+      act(() =>
+        mockFrame?.({
+          topic: "",
+          body: {
+            case: "social",
+            value: {
+              event: {
+                case: "friendsBumped",
+                value: { id, participants: [aoi, mei], createdAt: timestampFromMs(now) },
+              },
+            },
+          },
+        }),
+      );
+    await at("aoi", now - 60_000);
+    await at("mei", now - 60_000);
+    await map();
+    // Mei froze her pin: it is never renewed.
+    await bump("1");
+    await at("aoi", now + 1_000);
+    await act(() => jest.advanceTimersByTime(7_000));
+    expect(screen.queryAllByText("🤝", { includeHiddenElements: true })).toEqual([]);
+    // Both confirmed: it flies, and is gone with the first who hides.
+    await at("mei", now + 1_000);
+    await bump("2");
+    expect(screen.queryAllByText("🤝", { includeHiddenElements: true }).length).toBeGreaterThan(0);
+    await at("mei", now + 2_000, geo.GhostMode.BLURRED);
+    expect(screen.queryAllByText("🤝", { includeHiddenElements: true })).toEqual([]);
+    await at("mei", now + 3_000);
+    expect(screen.queryAllByText("🤝", { includeHiddenElements: true })).toEqual([]);
   });
 
   it("is calm on request, and lists everything for a screen reader", async () => {

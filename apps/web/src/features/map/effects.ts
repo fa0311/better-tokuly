@@ -18,6 +18,17 @@ export type MapEffect =
   | { kind: "knock"; from: common.UserSummary; count: number }
   | { kind: "buzz"; from: common.UserSummary }
   | { kind: "bump"; id: string; with: common.UserSummary; pairCount: number; placeName: string }
+  /** Between two people of the map; an end without a place (`null`) is the map's edge. */
+  | {
+      kind: "flight";
+      what: "gift" | "bump";
+      from: string | null;
+      to: string | null;
+      /** In words too, if nothing else tells the viewer. */
+      said?: { user: common.UserSummary; words: string };
+    }
+  /** The viewer walked where they had not been; a whole region is a feast. */
+  | { kind: "newGround"; region: boolean }
   | { kind: "celebrate"; at?: { lat: number; lng: number } };
 
 /** How lively script-driven motion may be: the ドパガキ度 factor; 0 when the device asks for reduced motion or the map is calm. */

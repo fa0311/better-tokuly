@@ -33,6 +33,14 @@ export default {
     title: "Happening now",
     calm: "Calm map",
     more: "{{count}} more",
+    until: {
+      now: "Now",
+      today: "Today",
+      minutes: "in {{count}} min",
+      hours: "in {{count}} h",
+      days: "in {{count}} d",
+    },
+    gift: { sent: "A gift for {{name}}!", received: "A gift from {{name}}!" },
     kinds: {
       live: "Live now",
       together: "In a call with you",

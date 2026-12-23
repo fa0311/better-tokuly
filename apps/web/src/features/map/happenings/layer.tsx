@@ -1,5 +1,11 @@
-import { arrivals, type Drawn, nextLayer } from "@tokuly/core/happenings";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  arrivals,
+  countdown,
+  type Drawn,
+  type Happening,
+  nextLayer,
+} from "@tokuly/core/happenings";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nameOf } from "#/components/identity";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -11,6 +17,7 @@ import { useHappenings } from "../happenings-store";
 import { useMap } from "../map-view";
 import { useMapUi } from "../ui-store";
 import { HappeningsCanvas } from "./canvas";
+import { Flights } from "./flights";
 import { useOpenHappening } from "./open";
 import { useHappeningSources } from "./sources";
 
@@ -23,6 +30,7 @@ export function HappeningsLayer() {
   return (
     <>
       <LayerSync />
+      <Flights />
       <LayerCanvas />
     </>
   );
@@ -34,6 +42,7 @@ function LayerCanvas() {
   const { data: sos } = useActiveSos();
   const { layer, playing, calm, focusedKey } = useHappenings();
   const motion = useMotion();
+  const until = useUntil();
   const canvas = useRef<HappeningsCanvas | null>(null);
   const [drawn, setDrawn] = useState<readonly Drawn[]>([]);
   const openHappening = useOpenHappening();
@@ -69,8 +78,9 @@ function LayerCanvas() {
       calm,
       motion,
       focusedKey,
+      until,
     });
-  }, [viewerId, layer, sos, playing, calm, motion, focusedKey]);
+  }, [viewerId, layer, sos, playing, calm, motion, focusedKey, until]);
 
   // After what is shown: a pop needs its thing on the layer.
   useEffect(
@@ -85,9 +95,24 @@ function LayerCanvas() {
   return <DrawnList drawn={drawn} onOpen={open} />;
 }
 
+/** How long until a planned thing begins ("あと2時間"), again each minute. */
+export function useUntil(): (thing: Happening) => string | undefined {
+  const { t } = useTranslation("map");
+  const now = useNow(60_000);
+  return useCallback(
+    (thing) => {
+      if (thing.kind !== "plan") return undefined;
+      const { unit, count } = countdown(thing, Math.max(now, serverNow()));
+      return t(`happenings.until.${unit}`, { count });
+    },
+    [t, now],
+  );
+}
+
 /** What the canvas shows, for a keyboard and a screen reader. */
 function DrawnList({ drawn, onOpen }: { drawn: readonly Drawn[]; onOpen(entry: Drawn): void }) {
   const { t } = useTranslation("map");
+  const until = useUntil();
   return (
     <ul className="sr-only" aria-label={t("happenings.title")} data-testid="happenings-list">
       {drawn.map((entry) => (
@@ -103,9 +128,10 @@ function DrawnList({ drawn, onOpen }: { drawn: readonly Drawn[]; onOpen(entry: D
             onBlur={() => useHappenings.setState({ focusedKey: null })}
           >
             {[
-              nameOf({ user: entry.top.user }),
+              entry.top.user && nameOf({ user: entry.top.user }),
               t(`happenings.kinds.${entry.top.kind}`),
               entry.top.title,
+              until(entry.top),
               entry.more > 0 && t("happenings.more", { count: entry.more }),
             ]
               .filter(Boolean)

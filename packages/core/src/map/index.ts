@@ -66,6 +66,7 @@ export {
   reportDecision,
   reportSample,
   type SampleContext,
+  skippedSuffices,
   withReport,
 } from "./reporting";
 export {

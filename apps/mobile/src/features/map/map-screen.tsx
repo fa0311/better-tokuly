@@ -40,6 +40,7 @@ import { FriendList } from "./friend-list";
 import { CrowdPin, FriendPin, OwnDot } from "./friend-pin";
 import { GhostPanel, ghostChipText } from "./ghost";
 import {
+  HappeningFlights,
   HappeningPops,
   HappeningsLayer,
   HappeningsPanel,
@@ -314,6 +315,11 @@ export function MapScreen() {
         <HappeningPops width={mapSize.width} onReel={openReel} />
       </MapLibre>
       <HappeningsSync />
+      <HappeningFlights
+        view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
+        size={mapSize}
+        pinHeight={pinHeight}
+      />
 
       <View
         pointerEvents="box-none"

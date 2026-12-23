@@ -121,12 +121,15 @@ export class Sprites {
     return sprite;
   }
 
-  /** A bubble with its picture or glyph, whose it is at a place, and how many more there are. */
-  bubble({ top, more, host }: Drawn): Sprite {
+  /**
+   * A bubble with its picture or glyph, whose it is at a place, and how many more there are. A
+   * plan says how long until it begins (`until`).
+   */
+  bubble({ top, more, host }: Drawn, until = ""): Sprite {
     const picture = this.picture(top.picture, top.id);
-    const face = host === "place" ? this.face(top.user, top.id) : undefined;
+    const face = host === "place" && top.user ? this.face(top.user, top.id) : undefined;
     const size = BUBBLE_POINTS;
-    const key = `bubble ${top.id} ${more} ${host} ${picture ? 1 : 0}${face?.picture ? 1 : 0}`;
+    const key = `bubble ${top.id} ${more} ${host} ${until} ${picture ? 1 : 0}${face?.picture ? 1 : 0}`;
     const { look } = this;
     return this.make(
       key,
@@ -156,6 +159,7 @@ export class Sprites {
           context.fillText(top.emoji, 4, 4);
         }
         if (live) this.chip(context, size / 2, -2, "LIVE", look.danger, "#ffffff", look.ink);
+        if (until) this.chip(context, size / 2, -2, until, look.lime, DARK, look.ink);
         if (face) this.drawFace(context, face, 1, size - 1);
         if (more > 0)
           this.chip(context, size - 1, size - 2, `+${more}`, look.brand, look.onBrand, look.ink);
