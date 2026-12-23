@@ -40,8 +40,8 @@ jobs::enqueue(&mut tx, Deliver, &DeliverJob { delivery_id }, EnqueueOptions { ru
   retry of the job but its next job, with a `run_at`: the attempt was made, and giving up is not a dead letter.
 - **Given up on**, the job stays in the table and is a [dead letter](cross-domain.md#dead-letters).
 
-A job starts up to 50 ms after the commit, or after its `run_at`: each process looks that often for kinds with work. A worker that is told to stop gives running jobs 5 seconds and then hands them back, which costs
-no try. The jobs of a process that died are taken over after two to three minutes, and that costs one: the job waits
+A job starts up to 50 ms after the commit, or after its `run_at`: each process looks that often for kinds with
+work. A worker that is told to stop gives running jobs 5 seconds and then hands them back, which costs no try. The jobs of a process that died are taken over after two to three minutes, and that costs one: the job waits
 for its next try as if it had failed, and is given up on after its last.
 
 ## An audience
