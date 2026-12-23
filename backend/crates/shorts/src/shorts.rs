@@ -738,6 +738,10 @@ impl Shorts {
                 }
             }
         };
+        // Withheld: only its owner is told, by the refusal to attach it.
+        if asset.held && !own {
+            return Err(asset_not_found());
+        }
         state(&asset, "the clip is still being processed")?;
         ensure!(asset.is_ready(), precondition, "ASSET_NOT_READY", "the clip is still being processed");
         Ok(Media { asset, owns_asset: false, source: Some((SubjectType::SUBJECT_TYPE_CLIP as i32, clip_id)) })

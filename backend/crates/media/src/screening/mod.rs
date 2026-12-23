@@ -151,6 +151,7 @@ pub(crate) fn waits(purpose: AssetPurpose) -> bool {
 #[derive(sqlx::FromRow)]
 struct State {
     held: bool,
+    purpose: i32,
     matched: bool,
     verdict: i16,
     owner_id: Uuid,
@@ -163,18 +164,18 @@ struct State {
 /// Decides, from what screening found and who sees the asset now, whether it
 /// is a case and whether it is held, and announces what changed. Does nothing
 /// for assets that were not screened, that nothing was found in, and whose
-/// case is open or decided.
+/// case is open or decided. Whatever is held has a case: nothing new may use
+/// it ([`crate::assets::attach`]), so nobody would ever decide otherwise.
 ///
 /// | found | shown to | case | held |
 /// |---|---|---|---|
 /// | a known hash | anyone or no one | yes | yes |
-/// | hold | open | yes | yes |
-/// | hold | no one yet | no | yes |
+/// | hold | open; no one yet, uploaded for what others may see ([`waits`]) | yes | yes |
 /// | review | open | yes | no |
-/// | review, hold | chosen people only | no | no |
+/// | review, hold | chosen people only; no one yet, uploaded for them | no | no |
 pub(crate) async fn settle(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
     let state: Option<State> = sqlx::query_as(
-        "SELECT a.held_at IS NOT NULL AS held, s.matched, s.verdict, a.owner_id, a.kind, s.model, s.sexual, s.violence
+        "SELECT a.held_at IS NOT NULL AS held, a.purpose, s.matched, s.verdict, a.owner_id, a.kind, s.model, s.sexual, s.violence
          FROM media_assets a JOIN media_screenings s ON s.asset_id = a.id
          WHERE a.id = $1 AND a.deleted_at IS NULL AND s.case_opened_at IS NULL AND s.decided_at IS NULL
            AND (s.matched OR s.verdict > 0 OR a.held_at IS NOT NULL)
@@ -193,8 +194,9 @@ pub(crate) async fn settle(conn: &mut PgConnection, asset_id: Uuid) -> AppResult
     .bind(CASE_HOLDERS)
     .fetch_one(&mut *conn)
     .await?;
-    let hold = state.matched || (state.verdict == Verdict::Hold as i16 && (open || !used));
-    let case = state.matched || (state.verdict > 0 && open);
+    let purpose = buffa::EnumValue::<AssetPurpose>::from(state.purpose).as_known().unwrap_or_default();
+    let hold = state.matched || (state.verdict == Verdict::Hold as i16 && (open || (!used && waits(purpose))));
+    let case = hold || (state.verdict > 0 && open);
     if hold != state.held {
         set_held(&mut *conn, asset_id, hold).await?;
     }
@@ -243,22 +245,17 @@ async fn set_held(conn: &mut PgConnection, asset_id: Uuid, held: bool) -> AppRes
 }
 
 /// PROCESSING → READY for an asset whose results are stored, once nothing
-/// stands in its way: it was screened, and is not held where it is already
-/// used. (Held before anything uses it, it becomes READY so that its owner
-/// can go on and post it, which is when it becomes a case.)
+/// stands in its way: it was screened, and is not held.
 pub(crate) async fn publish(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Option<AssetRow>> {
     let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE media_assets SET status = $2, ready_at = now(), progress = 100
          WHERE id = $1 AND status = $3 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
-           AND (held_at IS NULL OR NOT EXISTS (
-                   SELECT 1 FROM media_asset_holders WHERE asset_id = $1 AND holder <> $4 AND holder NOT LIKE $5))
+           AND held_at IS NULL
          RETURNING {ASSET_COLUMNS}"
     )))
     .bind(asset_id)
     .bind(AssetStatus::ASSET_STATUS_READY as i32)
     .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
-    .bind(REVIEW_HOLDER)
-    .bind(CASE_HOLDERS)
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(row) = &row {
@@ -268,31 +265,33 @@ pub(crate) async fn publish(conn: &mut PgConnection, asset_id: Uuid) -> AppResul
     Ok(row)
 }
 
-/// [`publish`], and tells the clients.
+/// [`publish`], and tells the clients; tells the owner alone that it is
+/// withheld where that is what came of it.
 async fn publish_now(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     let row = publish(&mut tx, asset_id).await?;
     tx.commit().await?;
+    let row = match row {
+        Some(row) => Some(row),
+        None => crate::assets::load(core, asset_id).await?.filter(|row| row.held),
+    };
     if let Some(row) = row {
-        push_update(core, &placement::viewable(core, row).await?).await;
+        let row = placement::viewable(core, row).await?;
+        push_update(core, &row).await;
     }
     Ok(())
 }
 
 /// Screened, let go or released, and the process died before it was
-/// announced. Those whose objects are still to be moved come after that.
+/// announced. Those whose objects are still to be moved back come after that.
 pub(crate) async fn unpublished(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar(
-        "SELECT id FROM media_assets a
+        "SELECT id FROM media_assets
          WHERE status = $1 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
-           AND objects_held = (held_at IS NOT NULL)
-           AND (held_at IS NULL OR NOT EXISTS (
-                   SELECT 1 FROM media_asset_holders WHERE asset_id = a.id AND holder <> $2 AND holder NOT LIKE $3))
-         LIMIT $4",
+           AND held_at IS NULL AND NOT objects_held
+         LIMIT $2",
     )
     .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
-    .bind(REVIEW_HOLDER)
-    .bind(CASE_HOLDERS)
     .bind(limit)
     .fetch_all(&core.db)
     .await?)
@@ -359,6 +358,20 @@ pub(crate) async fn record(core: &Core, cfg: &MediaConfig, asset_id: Uuid, findi
     .bind(&hashes)
     .bind(finding.matched)
     .bind(verdict as i16)
+    .execute(&mut *tx)
+    .await?;
+    // The same picture of the same person, which a moderator let go: an upload
+    // that was withheld before it was used is picked again after that, and
+    // would otherwise be withheld every time.
+    sqlx::query(
+        "UPDATE media_screenings s SET decided_at = now()
+         WHERE s.asset_id = $1 AND NOT s.matched AND s.verdict > 0 AND s.decided_at IS NULL AND cardinality(s.hashes) > 0
+           AND EXISTS (
+               SELECT 1 FROM media_assets a JOIN media_screenings d ON d.asset_id = a.id
+               WHERE a.owner_id = (SELECT owner_id FROM media_assets WHERE id = $1) AND a.deleted_at IS NULL
+                 AND NOT d.matched AND d.decided_at IS NOT NULL AND d.hashes = s.hashes)",
+    )
+    .bind(asset_id)
     .execute(&mut *tx)
     .await?;
     settle(&mut tx, asset_id).await?;

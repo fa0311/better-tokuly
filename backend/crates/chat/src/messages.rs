@@ -739,7 +739,8 @@ impl Chat {
                 draft.stamp_id = Some(stamp_id);
             }
             if original.kind == msg::MEDIA {
-                // The uploads as they are now; ones deleted since are left out.
+                // The uploads as they are now; ones deleted since are left out,
+                // and so are withheld ones, which look the same to a recipient.
                 let asset_ids: Vec<Uuid> = original
                     .attachments()
                     .iter()
@@ -748,7 +749,7 @@ impl Chat {
                 draft.attachments = assets::find_many(core, &asset_ids)
                     .await?
                     .into_iter()
-                    .filter(|asset| !asset.has_status(AssetStatus::ASSET_STATUS_FAILED))
+                    .filter(|asset| !asset.held && !asset.has_status(AssetStatus::ASSET_STATUS_FAILED))
                     .collect();
                 ensure!(
                     !draft.attachments.is_empty() || !draft.text.is_empty(),

@@ -103,7 +103,8 @@ export default {
     short: "Being checked",
     title: "Being checked",
     hidden: "Nobody else can see it until that is done.",
-    leave: "This is taking longer than usual. You can leave this screen!",
+    leave:
+      "This is taking longer than usual. You can leave this screen: a notification tells you if anything comes up.",
     long: "Taking longer than usual",
   },
   errors: {

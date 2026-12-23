@@ -50,6 +50,10 @@ impl Shorts {
             return Ok(());
         }
         let Some(video) = assets::find(core, short.asset_id).await? else { return Ok(()) };
+        if video.held {
+            // Nothing is made of a withheld video: a frame of it would be a picture of its own.
+            return self.fall_back_to_poster(short.id, job.offset_ms).await;
+        }
 
         let dir = tempfile::tempdir().map_err(|e| AppError::internal(anyhow::anyhow!("cover scratch space: {e}")))?;
         let source = dir.path().join("source");

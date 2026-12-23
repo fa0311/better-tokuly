@@ -20,8 +20,6 @@ export interface Upload {
   /** 0..1 while the bytes go up. */
   progress: number;
   status: UploadStage | "ready";
-  /** It can be attached, but is withheld from others until it was checked. */
-  withheld?: boolean;
   /** Set once the asset can be attached. */
   assetId?: string;
 }
@@ -84,7 +82,7 @@ export function useUploads(rules: UploadRules) {
         (update) => patch(upload.key, { status: beingChecked(update) ? "checking" : "processing" }),
         controller.signal,
       );
-      patch(upload.key, { status: "ready", assetId: ready.id, withheld: ready.held });
+      patch(upload.key, { status: "ready", assetId: ready.id });
     } catch (error) {
       if (controller.signal.aborted) return;
       remove(upload.key);
@@ -166,7 +164,7 @@ export function UploadTile({
   onRemove(): void;
   className?: string;
 }) {
-  const { t } = useTranslation(["notes", "media"]);
+  const { t } = useTranslation("notes");
   return (
     <div
       className={cn(
@@ -192,16 +190,7 @@ export function UploadTile({
       ) : (
         <img src={upload.previewUrl} alt="" className="size-full object-cover" />
       )}
-      {upload.status !== "ready" ? (
-        <UploadVeil stage={upload.status} progress={upload.progress} />
-      ) : (
-        // It can be posted already, and nobody else sees it before the check is done.
-        upload.withheld && (
-          <span className="absolute inset-x-0 bottom-0 bg-black/65 py-0.5 text-center text-[11px] font-black text-white">
-            {t("media:check.short")}
-          </span>
-        )
-      )}
+      {upload.status !== "ready" && <UploadVeil stage={upload.status} progress={upload.progress} />}
       <button
         type="button"
         aria-label={t("uploads.remove")}

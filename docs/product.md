@@ -84,7 +84,7 @@ Every feature, in every app and every domain, follows these.
   [`docs/domains/identity.md`](domains/identity.md).
 - **Uploads are screened on this server.** Every picture and video is compared with the operator's list of known
   illegal pictures, private ones included, and scored by a model on the server itself; no picture goes to a third party.
-  What everyone may come across is not shown before that. In private content a score alone opens no case and hides
+  What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. In private content a score alone opens no case and hides
   nothing. Whoever uploaded something that is withheld is told so and hears the outcome, and only people decide
   ([`docs/domains/media.md`](domains/media.md#screening)).
 - **Third parties never get internal IDs.** Mini apps and bots get a per-app pseudonymous ID with at most a display

@@ -2,19 +2,19 @@ import { create, media } from "@tokuly/api";
 import { expect, it } from "vitest";
 import { beingChecked } from "./check";
 
-const { PROCESSING, READY, FAILED } = media.AssetStatus;
-const asset = (status: media.AssetStatus, progress: number, held = false) =>
-  create(media.AssetSchema, { status, progress, held });
+const { UNSPECIFIED, WAITING, WITHHELD } = media.AssetCheck;
+const { PROCESSING, READY } = media.AssetStatus;
+const asset = (status: media.AssetStatus, check: media.AssetCheck) =>
+  create(media.AssetSchema, { status, check, progress: 99 });
 
-it("is being checked once its files are made, and while it is withheld", () => {
-  expect(beingChecked(asset(PROCESSING, 99))).toBe(true);
-  expect(beingChecked(asset(PROCESSING, 99, true))).toBe(true);
-  expect(beingChecked(asset(READY, 100, true))).toBe(true);
+it("is being checked while it waits for that and while it is withheld, used or not", () => {
+  expect(beingChecked(asset(PROCESSING, WAITING))).toBe(true);
+  expect(beingChecked(asset(PROCESSING, WITHHELD))).toBe(true);
+  expect(beingChecked(asset(READY, WITHHELD))).toBe(true);
 });
 
-it("is not while it is made, once it is shown, or when it failed", () => {
+it("is not where the server says nothing of it, however far its files are", () => {
   expect(beingChecked(undefined)).toBe(false);
-  expect(beingChecked(asset(PROCESSING, 60))).toBe(false);
-  expect(beingChecked(asset(READY, 100))).toBe(false);
-  expect(beingChecked(asset(FAILED, 99))).toBe(false);
+  expect(beingChecked(asset(PROCESSING, UNSPECIFIED))).toBe(false);
+  expect(beingChecked(asset(READY, UNSPECIFIED))).toBe(false);
 });

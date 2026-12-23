@@ -117,6 +117,29 @@ describe("processing", () => {
     vi.useRealTimers();
   });
 
+  it("stops at once when it is called off between two connections", async () => {
+    vi.useFakeTimers();
+    const client = { async *watchAsset() {} };
+    const controller = new AbortController();
+    const waiting = waitForAsset(() => client as never, "a1", undefined, controller.signal);
+    const refused = expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort();
+    await refused;
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("gives up when no connection brings word of the asset", async () => {
+    vi.useFakeTimers();
+    const client = { watchAsset: vi.fn(async function* () {}) };
+    const refused = expect(waitForAsset(() => client as never, "a1")).rejects.toThrow();
+    await vi.runAllTimersAsync();
+    await refused;
+    expect(client.watchAsset).toHaveBeenCalledTimes(6);
+    vi.useRealTimers();
+  });
+
   it("does not wait for an asset that is gone", async () => {
     const client = {
       // biome-ignore lint/correctness/useYield: it is refused before anything comes.

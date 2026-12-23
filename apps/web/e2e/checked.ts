@@ -3,15 +3,16 @@ import type { Page } from "@playwright/test";
 import { media } from "@tokuly/api";
 
 const { PROCESSING, READY } = media.AssetStatus;
+const { WAITING, WITHHELD } = media.AssetCheck;
 
 /** What the server says about an upload of the page's own account. */
 export const CHECK = {
   /** Its files are made and it waits for its screening. */
-  waiting: { status: PROCESSING, progress: 99 },
-  /** In use and withheld (a video, a short). */
-  withheld: { status: PROCESSING, progress: 99, held: true },
-  /** A picture that was withheld: it is ready, and answers nobody. */
-  withheldPicture: { status: READY, progress: 100, held: true },
+  waiting: { status: PROCESSING, progress: 99, check: WAITING },
+  /** Withheld before it was let out. */
+  withheld: { status: PROCESSING, progress: 99, check: WITHHELD },
+  /** Withheld after it was shown: it is ready, and answers nobody. */
+  withheldPicture: { status: READY, progress: 100, check: WITHHELD },
   shown: { status: READY, progress: 100 },
 } as const;
 
@@ -56,6 +57,6 @@ export async function answerChecks(
   });
   await page.route(
     (url) => Boolean(assetId()) && url.pathname.includes(assetId()!),
-    (route) => ("held" in state() ? route.fulfill({ status: 404 }) : route.fallback()),
+    (route) => ("check" in state() ? route.fulfill({ status: 404 }) : route.fallback()),
   );
 }

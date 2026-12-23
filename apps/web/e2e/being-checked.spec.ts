@@ -94,10 +94,16 @@ test("a picture in the note composer says that it is being checked, and that it 
   await expect(veil(page).first()).toHaveText(LONG);
   expect(await page.getByTestId("upload").first().boundingBox()).toEqual(before);
 
-  state = CHECK.withheldPicture;
+  // Withheld, it reads the same, and nothing can be posted with it.
+  state = CHECK.withheld;
+  await page.clock.fastForward(5_000);
+  await expect(veil(page).first()).toHaveText(LONG);
+  await expect(page.getByTestId("note-submit")).toBeDisabled();
+
+  state = CHECK.shown;
   await page.clock.fastForward(5_000);
   await expect(veil(page)).toHaveCount(0);
-  await expect(page.getByTestId("upload").first()).toContainText("確認中");
+  await expect(page.getByTestId("note-submit")).toBeEnabled();
   expect(await page.getByTestId("upload").first().boundingBox()).toEqual(before);
 });
 
@@ -224,7 +230,10 @@ test("a video and a short on their way say that they are being checked, where th
   await makeVideoChannel(request, me, "放送部");
   const clip = await makeVideo(request, me, file, "文化祭のダンス");
   const short = await makeShort(request, me, file, "リハーサル");
-  let state: State | { status: number; progress: number } = { ...CHECK.waiting, progress: 40 };
+  let state: State | { status: number; progress: number } = {
+    status: CHECK.waiting.status,
+    progress: 40,
+  };
   await answerChecks(
     page,
     () => undefined,

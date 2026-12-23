@@ -5,13 +5,13 @@ use std::time::Duration;
 
 use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream};
 use futures::{Stream, StreamExt as _};
-use tokuly_core::{prelude::*, realtime::topic_subject};
+use tokuly_core::prelude::*;
 use tokuly_proto::media::*;
 
 use crate::{
     Media,
     assets::{self, AssetRow},
-    events::asset_topic,
+    events::wake_subject,
     lifecycle, screening,
     upload::NewUpload,
 };
@@ -23,15 +23,13 @@ const PREVIEWS_PER_MINUTE: u32 = 60;
 const WATCH_POLL: Duration = Duration::from_secs(5);
 
 /// What `viewer` may see of an asset: everything of their own, also while it
-/// is held; of others' only finished assets, in their public form. Location
-/// history to import is nobody else's business at all, not even that it
-/// exists, and neither is that an upload is held.
+/// is held; of others' only finished assets, in their public form, and only
+/// those they may know of ([`AssetRow::is_shown_to_others`]).
 async fn visible_to(core: &Core, row: AssetRow, viewer: Uuid) -> AppResult<Option<Asset>> {
     if row.owner_id == viewer {
         return Ok(Some(screening::placement::viewable(core, row).await?.to_proto()));
     }
-    let hidden = row.held || row.asset_purpose() == AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT;
-    Ok((!hidden && row.is_ready()).then(|| row.to_public_proto()))
+    Ok((row.is_shown_to_others() && row.is_ready()).then(|| row.to_public_proto()))
 }
 
 fn is_settled(row: &AssetRow) -> bool {
@@ -146,7 +144,7 @@ impl MediaService for Media {
             let asset_id = parse_id(request.asset_id)?;
             // Subscribe before reading, so a change between the read and the
             // subscription cannot be missed.
-            let updates = self.core.bus.subscribe(topic_subject(&asset_topic(asset_id))).await?;
+            let updates = self.core.bus.subscribe(wake_subject(asset_id)).await?;
             let row = assets::find(&self.core, asset_id)
                 .await?
                 .filter(|row| row.owner_id == user_id)
@@ -213,13 +211,13 @@ impl MediaService for Media {
 struct Watch {
     core: Core,
     asset_id: Uuid,
-    /// Wake-ups from the asset's realtime topic; `None` once the bus
+    /// Wake-ups ([`wake_subject`]); `None` once the bus
     /// subscription ended (the stream then only polls).
     updates: Option<async_nats::Subscriber>,
     /// The state read when the stream was opened; sent first.
     first: Option<AssetRow>,
-    /// `(status, progress, held)` of the last message sent, to skip no-op wake-ups.
-    last_sent: Option<(i32, i32, bool)>,
+    /// `(status, progress, check)` of the last message sent, to skip no-op wake-ups.
+    last_sent: Option<(i32, i32, AssetCheck)>,
     settled: bool,
 }
 
@@ -241,7 +239,7 @@ impl Watch {
                     }
                 },
             };
-            watch.last_sent = Some((row.status, row.progress, row.held));
+            watch.last_sent = Some((row.status, row.progress, row.check()));
             watch.settled = is_settled(&row);
             let row = match screening::placement::viewable(&watch.core, row).await {
                 Ok(row) => row,
@@ -255,8 +253,8 @@ impl Watch {
         })
     }
 
-    /// Waits until the asset differs from what was last sent. Pushes on the
-    /// asset topic are only wake-ups: the database row is what gets sent.
+    /// Waits until the asset differs from what was last sent. What comes over
+    /// the bus only wakes it: the database row is what gets sent.
     async fn next_change(&mut self) -> AppResult<Option<AssetRow>> {
         loop {
             let bus_closed = match &mut self.updates {
@@ -274,7 +272,7 @@ impl Watch {
                 self.updates = None;
             }
             let Some(row) = assets::find(&self.core, self.asset_id).await? else { return Ok(None) };
-            if self.last_sent != Some((row.status, row.progress, row.held)) {
+            if self.last_sent != Some((row.status, row.progress, row.check())) {
                 return Ok(Some(row));
             }
         }

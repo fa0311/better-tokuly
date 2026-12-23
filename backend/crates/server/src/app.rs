@@ -858,8 +858,9 @@ mod tests {
             visibility: tokuly_proto::common::Visibility::VISIBILITY_PUBLIC.into(),
             ..Default::default()
         };
-        let _: tokuly_proto::notes::CreateNoteResponse =
-            app.call("tokuly.notes.v1.NoteService/CreateNote", Some(&author), &request).await.unwrap();
+        let create = "tokuly.notes.v1.NoteService/CreateNote";
+        let refused = app.call::<_, tokuly_proto::notes::CreateNoteResponse>(create, Some(&author), &request).await;
+        assert_eq!(refused.unwrap_err().reason, "ASSET_BEING_CHECKED", "withheld, it cannot be posted");
         assert!(assets::find(core, asset.id).await.unwrap().unwrap().held);
         let flagged = app.events("media.asset.flagged").await.pop().expect("media asks for a case");
         domains.admin.handle_event(flagged).await.unwrap();
@@ -874,7 +875,7 @@ mod tests {
             app.call("tokuly.admin.v1.ModerationService/GetCase", Some(&moderator), &get).await.unwrap();
         let upload = &opened.uploads[0];
         assert!(upload.held && upload.model == "sure@1" && upload.violence_score > 0.9 && upload.sexual_score < 0.2);
-        assert_eq!(upload.shown_in.len(), 1, "the note");
+        assert!(upload.shown_in.is_empty(), "a case before it is posted");
         assert!(upload.viewable);
         let view =
             |asset_id: String| ViewCaseUploadRequest { case_id: case_id.clone(), asset_id, ..Default::default() };
@@ -897,7 +898,7 @@ mod tests {
         assert_eq!(looked, 1, "who looked is on record");
 
         let dismiss = ResolveCaseRequest {
-            case_id,
+            case_id: case_id.clone(),
             action: ModerationActionKind::MODERATION_ACTION_KIND_DISMISS.into(),
             ..Default::default()
         };
@@ -907,6 +908,11 @@ mod tests {
             domains.media.on_hold_event(event).await.unwrap();
         }
         assert!(!assets::find(core, asset.id).await.unwrap().unwrap().held);
+        let _: tokuly_proto::notes::CreateNoteResponse =
+            app.call(create, Some(&author), &request).await.expect("let go, it can be posted");
+        let opened: GetCaseResponse =
+            app.call("tokuly.admin.v1.ModerationService/GetCase", Some(&moderator), &get).await.unwrap();
+        assert_eq!(opened.uploads[0].shown_in.len(), 1, "the note");
     }
 
     /// The server plugs the geo domain's check of claimed positions into the

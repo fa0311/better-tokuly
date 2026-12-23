@@ -52,8 +52,10 @@
 //! An upload that screening held (`crate::screening`) is withheld from everyone
 //! but its owner and moderators: its objects leave the public bucket, so the
 //! URLs a domain stored stop answering, and answer again once it is released.
-//! Domains do nothing for it. A PROCESSING upload that is already used (a
-//! video) stays PROCESSING while it is held.
+//! Domains do nothing for it. An upload that was not READY before stays
+//! PROCESSING while it is held, and nothing new can use a held one: [`attach`]
+//! refuses it with `ASSET_BEING_CHECKED`, whichever domain asks. What only
+//! keeps the files, for a moderation case say, calls [`keep`].
 //!
 //! [`attach`], [`detach`] and [`detach_holder`] take a connection, so
 //! they join the caller's transaction: a reference and its hold are stored
@@ -72,10 +74,10 @@ use chrono::{DateTime, Utc};
 use tokuly_core::{prelude::*, storage::Bucket};
 use tokuly_proto::{
     common::Image,
-    media::{Asset, AssetKind, AssetPurpose, AssetStatus, Attachment, VideoInfo},
+    media::{Asset, AssetCheck, AssetKind, AssetPurpose, AssetStatus, Attachment, VideoInfo},
 };
 
-pub use crate::holders::{Shown, attach, detach, detach_holder, is_attached, set_shown};
+pub use crate::holders::{Shown, attach, detach, detach_holder, is_attached, keep, set_shown};
 pub use crate::lifecycle::delete;
 pub use crate::screening::{Evidence, Screening, evidence, holders_of, view};
 use crate::store;
@@ -112,6 +114,8 @@ pub struct AssetRow {
     pub holder_count: i32,
     /// Withheld from everyone but its owner and moderators (`crate::screening`).
     pub held: bool,
+    /// Its files are made and it is not let out yet: only its check is left.
+    pub made: bool,
     pub attrs: serde_json::Value,
     pub created_at: DateTime<Utc>,
     pub ready_at: Option<DateTime<Utc>>,
@@ -123,7 +127,8 @@ macro_rules! asset_columns {
             "id, owner_id, purpose, kind, status, content_type, size_bytes, file_name, sha256, original_key, multipart_id, \
              part_size, part_count, progress, error, attempts, ",
             $results,
-            ", holder_count, held_at IS NOT NULL AS held, attrs, created_at, ready_at"
+            ", holder_count, held_at IS NOT NULL AS held, \
+             status = 2 AND processed_at IS NOT NULL AS made, attrs, created_at, ready_at"
         )
     };
 }
@@ -198,6 +203,28 @@ impl AssetRow {
         self.video.clone().and_then(|v| serde_json::from_value(v).ok())
     }
 
+    /// What its owner is told about the check of the upload (nobody else is).
+    pub fn check(&self) -> AssetCheck {
+        if self.held {
+            AssetCheck::ASSET_CHECK_WITHHELD
+        } else if self.made {
+            AssetCheck::ASSET_CHECK_WAITING
+        } else {
+            AssetCheck::ASSET_CHECK_UNSPECIFIED
+        }
+    }
+
+    /// Whether anyone but its owner may know of the asset now: once it is
+    /// READY, or from the start where it is shown without waiting for its
+    /// check. A held one is not there for them, nor is location history to
+    /// import, not even that it exists.
+    pub(crate) fn is_shown_to_others(&self) -> bool {
+        let purpose = self.asset_purpose();
+        !self.held
+            && purpose != AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT
+            && (self.is_ready() || !crate::screening::waits(purpose))
+    }
+
     /// The asset as its owner sees it.
     pub fn to_proto(&self) -> Asset {
         Asset {
@@ -217,7 +244,7 @@ impl AssetRow {
             video: self.video().into(),
             waveform: self.waveform.clone().unwrap_or_default(),
             max_duration_seconds: self.max_duration_seconds(),
-            held: self.held,
+            check: self.check().into(),
             ..Default::default()
         }
     }
@@ -231,7 +258,7 @@ impl AssetRow {
         let mut asset = self.to_proto();
         asset.owner_id.clear();
         asset.file_name.clear();
-        asset.held = false;
+        asset.check = AssetCheck::ASSET_CHECK_UNSPECIFIED.into();
         if self.is_private_file() {
             asset.url.clear();
         }
@@ -304,7 +331,8 @@ pub async fn find_many(core: &Core, asset_ids: &[Uuid]) -> AppResult<Vec<AssetRo
 /// Resolves an asset a client wants to attach to something.
 ///
 /// Fails unless the asset exists, belongs to `owner_id`, was uploaded for one
-/// of `purposes`, and (when `must_be_ready`) finished processing.
+/// of `purposes`, and (when `must_be_ready`) finished processing. Whether it
+/// is withheld is for [`attach`] to say, which knows what uses it already.
 pub async fn require(
     core: &Core,
     asset_id: Uuid,
@@ -323,7 +351,12 @@ pub async fn require(
     if row.has_status(AssetStatus::ASSET_STATUS_FAILED) {
         bail!(precondition, "ASSET_FAILED", "the upload could not be processed");
     }
-    ensure!(!must_be_ready || row.is_ready(), precondition, "ASSET_NOT_READY", "the upload is still being processed");
+    if must_be_ready && !row.is_ready() {
+        if row.check() != AssetCheck::ASSET_CHECK_UNSPECIFIED {
+            return Err(crate::holders::being_checked());
+        }
+        bail!(precondition, "ASSET_NOT_READY", "the upload is still being processed");
+    }
     Ok(row)
 }
 
@@ -409,11 +442,8 @@ mod tests {
 
     #[test]
     fn a_preview_is_the_smallest_rendition_that_covers_it() {
-        let variant = |size: i32| tokuly_proto::common::ImageVariant {
-            size,
-            url: format!("/{size}.webp"),
-            ..Default::default()
-        };
+        let variant =
+            |size: i32| tokuly_proto::common::ImageVariant { size, url: format!("/{size}.webp"), ..Default::default() };
         let image = |sizes: &[i32]| Image {
             url: "/full.webp".into(),
             variants: sizes.iter().map(|size| variant(*size)).collect(),

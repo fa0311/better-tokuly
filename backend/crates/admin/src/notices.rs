@@ -92,7 +92,7 @@ pub(crate) fn content_held(user_id: Uuid, subject: (i32, Uuid)) -> NotificationR
     let mut request = NotificationRequest::new(
         user_id,
         KIND_CONTENT_HELD,
-        Localized::new("投稿した画像・動画を確認しています", "Your picture or video is being reviewed"),
+        Localized::new("アップロードした画像・動画を確認しています", "Your picture or video is being reviewed"),
         Localized::new(
             "運営による確認が終わるまで、ほかの人には表示されません。確認が終わりましたらお知らせします。",
             "Nobody else can see it until the Tokuly team has reviewed it. We will let you know when that is done.",
@@ -110,8 +110,8 @@ pub(crate) fn content_released(user_id: Uuid, subject: (i32, Uuid)) -> Notificat
         KIND_CONTENT_RELEASED,
         Localized::new("画像・動画の確認が終わりました", "Your picture or video has been reviewed"),
         Localized::new(
-            "確認の結果、もとの公開範囲で表示されるようになりました。お待たせいたしました。",
-            "It is shown again to everyone it was meant for. Thank you for waiting.",
+            "確認の結果、もとの公開範囲で表示できるようになりました。まだ投稿や設定をしていなかった場合は、もう一度選んでお使いください。お待たせいたしました。",
+            "It can be shown to everyone it was meant for. If you had not posted or set it yet, please choose it again. Thank you for waiting.",
         ),
         INBOX_PATH,
     );

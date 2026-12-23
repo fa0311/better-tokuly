@@ -108,6 +108,19 @@ async function putParts<B extends Bytes<B>>(
   await Promise.all(Array.from({ length: Math.min(PARALLEL_PARTS, created.partCount) }, worker));
 }
 
+/** Resolves after `ms`, or as soon as `signal` ends the wait. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done);
+  });
+}
+
 /** Connections lost one after the other, without word of the asset, before the wait gives up. */
 const RECONNECTS = 5;
 
@@ -142,7 +155,7 @@ export async function waitForAsset(
     }
     signal?.throwIfAborted();
     if (lost >= RECONNECTS) throw broken ?? new AssetFailedError("PROCESSING_FAILED");
-    await new Promise((resolve) => setTimeout(resolve, retryDelay(lost, broken)));
+    await pause(retryDelay(lost, broken), signal);
     signal?.throwIfAborted();
   }
 }
