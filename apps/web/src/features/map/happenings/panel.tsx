@@ -45,7 +45,7 @@ export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
                 )}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-bold text-ink-soft">
+                <span className="line-clamp-2 text-xs font-bold text-ink-soft">
                   {[nameOf({ user: thing.user }), compactAge(thing.startedAt)]
                     .filter(Boolean)
                     .join(" · ")}

@@ -849,6 +849,26 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
       ).catch(() => {});
     return { space: space.id, hangout: hangout.id };
   });
+  // The map draws what someone did once a position after it confirms them (docs/domains/geo.md).
+  await step("where they are now", undefined, async () => {
+    for (const [index, who] of friends.entries())
+      await rpc(
+        request,
+        "tokuly.geo.v1.LocationService/ReportLocations",
+        {
+          samples: [
+            {
+              position: offset(HOME, (index - 1) * 180, ((index + 1) % 3) * 120),
+              accuracyMeters: 10,
+              activity: "ACTIVITY_STILL",
+              batteryPercent: 73 - index * 7,
+              recordedAt: iso(Date.now()),
+            },
+          ],
+        },
+        who,
+      );
+  });
   const school = await step(
     "school",
     { exam: "", room: "", subject: "", term: "", assignment: "", examSubject: "" },

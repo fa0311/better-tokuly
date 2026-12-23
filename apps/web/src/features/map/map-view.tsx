@@ -165,7 +165,7 @@ export function MapView({
       {/* Sized, not positioned: the map library sets `position: relative` on its container. */}
       <div
         ref={container}
-        className="size-full not-data-credited:[&_.maplibregl-ctrl-attrib]:invisible"
+        className="size-full not-data-credited:[&_.maplibregl-ctrl-attrib]:hidden"
       />
       {map && (
         <MapContext.Provider value={map}>
