@@ -78,8 +78,8 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
         accessibilityRole="button"
         accessibilityLabel={t("call.accept")}
         onPress={() => {
-          setAnswered(true);
-          void joinCall(queryClient, call);
+          // Rings on, for the caller too, while the microphone is being asked for.
+          void joinCall(queryClient, call, () => setAnswered(true));
         }}
         className="size-12 items-center justify-center rounded-full bg-success"
       >

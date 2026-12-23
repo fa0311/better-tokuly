@@ -11,6 +11,7 @@ import {
   VideoPresets,
 } from "livekit-client";
 import { create } from "zustand";
+import { askPermission } from "#/components/permission";
 import { toast } from "#/components/toast";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
@@ -39,6 +40,8 @@ export interface ActiveCall {
   cameraOn: boolean;
   /** The camera in use faces the person. */
   frontCamera: boolean;
+  /** Somebody else has been in the connection: until then nobody can be heard, answered or not. */
+  met: boolean;
   /** Bumped whenever participants or tracks of the connection change. */
   revision: number;
 }
@@ -83,7 +86,10 @@ function update(patch: Partial<ActiveCall>): void {
     useCallSession.setState({ active: { ...active, ...patch, revision: active.revision + 1 } });
 }
 
-const touch = () => update({});
+/** The connection changed: what it holds is read again. */
+function touch(): void {
+  update((room?.remoteParticipants.size ?? 0) > 0 ? { met: true } : {});
+}
 
 function noteCall(queryClient: QueryClient, call: chat.Call): void {
   useLive.getState().setCall(call);
@@ -138,6 +144,7 @@ async function connect(
   await session.connect(credentials.url, credentials.token);
   if (!mine()) return;
   update({ phase: "connected" });
+  touch();
 
   try {
     await session.localParticipant.setMicrophoneEnabled(true);
@@ -155,6 +162,36 @@ async function connect(
   }
 }
 
+/**
+ * Asks for what the call needs before the server hears of it, so nobody waits in a call for an
+ * answer to a question: an incoming call rings on meanwhile, one the person starts has not rung
+ * yet. Without the microphone the call is not taken; without the camera it goes on as a voice call.
+ */
+async function askForDevices(
+  video: boolean,
+  incoming: boolean,
+): Promise<{ camera: boolean } | null> {
+  const microphone = await askPermission("microphone", {
+    reason: tm("chat.call.microphoneWhy"),
+    fallback: tm(incoming ? "chat.call.withoutIncoming" : "chat.call.withoutStarting"),
+  });
+  if (!microphone) return null;
+  return { camera: video && (await askForCamera()) };
+}
+
+const askForCamera = () =>
+  askPermission("camera", {
+    reason: t("call.cameraWhy"),
+    fallback: tm("chat.call.withoutCamera"),
+  });
+
+/** One call at a time: says so when the phone is already in one. */
+function busy(): boolean {
+  if (!useCallSession.getState().active) return false;
+  toast(t("call.toast.busy"));
+  return true;
+}
+
 function begin(
   account: Account,
   conversationId: string,
@@ -162,10 +199,7 @@ function begin(
   startedByMe: boolean,
   callId = "",
 ): boolean {
-  if (useCallSession.getState().active) {
-    toast(t("call.toast.busy"));
-    return false;
-  }
+  if (busy()) return false;
   owner = account;
   useCallSession.setState({
     active: {
@@ -178,23 +212,32 @@ function begin(
       micOn: false,
       cameraOn: false,
       frontCamera: true,
+      met: false,
       revision: 0,
     },
   });
   return true;
 }
 
-/** Accepts a ringing call, or joins the call running in a group. */
+/**
+ * Accepts a ringing call, or joins the call running in a group. `onTaken` runs once it is taken:
+ * the microphone is allowed and the server is asked; until then an incoming call rings on.
+ */
 export async function joinCall(
   queryClient: QueryClient,
   call: Pick<chat.Call, "id" | "conversationId" | "video">,
+  onTaken?: () => void,
 ): Promise<void> {
   const account = currentAccount();
-  if (!account || !begin(account, call.conversationId, call.video, false, call.id)) return;
+  if (!account || busy()) return;
+  const devices = await askForDevices(call.video, Boolean(onTaken));
+  if (!devices || !isActive(account)) return;
+  if (!begin(account, call.conversationId, call.video, false, call.id)) return;
+  onTaken?.();
   try {
     const response = await callService(account).joinCall({ callId: call.id });
     if (response.call) noteCall(queryClient, response.call);
-    await connect(response.credentials, call.video);
+    await connect(response.credentials, devices.camera);
   } catch (error) {
     await close();
     // Joined on the server but never connected: do not stay in the call as a ghost.
@@ -212,7 +255,9 @@ export async function startCall(
   video: boolean,
 ): Promise<void> {
   const account = currentAccount();
-  if (!account || !begin(account, conversationId, video, true)) return;
+  if (!account || busy()) return;
+  const devices = await askForDevices(video, false);
+  if (!devices || !isActive(account) || !begin(account, conversationId, video, true)) return;
   try {
     const response = await callService(account).startCall({ conversationId, video });
     if (!useCallSession.getState().active) {
@@ -227,7 +272,7 @@ export async function startCall(
       update({ callId: response.call.id });
       noteCall(queryClient, response.call);
     }
-    await connect(response.credentials, video);
+    await connect(response.credentials, devices.camera);
   } catch (error) {
     const started = useCallSession.getState().active?.callId;
     await close();
@@ -307,6 +352,8 @@ export async function toggleCamera(): Promise<void> {
       update({ cameraOn: false });
       return;
     }
+    const session = room;
+    if (!(await askForCamera()) || room !== session) return;
     await room.localParticipant.setCameraEnabled(true, cameraCapture(true), CAMERA_PUBLISH);
     // Turned back on, the track keeps the device it had: after a flip, that is the back camera.
     if (!active.frontCamera) await cameraTrack()?.restartTrack(cameraCapture(true));

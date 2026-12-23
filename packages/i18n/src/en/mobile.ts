@@ -173,6 +173,10 @@ export default {
     call: {
       choose: "How do you want to call?",
       flip: "Switch camera",
+      microphoneWhy: "So the others hear you in the call. Only while you talk!",
+      withoutIncoming: "You can't take the call, but you can decline it and answer in the chat.",
+      withoutStarting: "You can't call, but you can talk in the chat.",
+      withoutCamera: "You can call with voice only.",
       noMicrophone: "Couldn't use the microphone. Allow it for Tokuly in the Settings app",
       noCamera: "Couldn't use the camera. Allow it for Tokuly in the Settings app",
     },
@@ -281,17 +285,18 @@ export default {
     leaveTitle: "What about this note?",
     keepWriting: "Keep writing",
   },
+  headset: {
+    use: "Use Bluetooth headphones",
+    title: "Use your Bluetooth headphones?",
+    body: "Lets you hear calls and rooms on the headphones that are connected!",
+    fallback: "The sound plays on your phone's speaker.",
+  },
   spaces: {
     stageEmpty: "Nobody is on stage yet. Waiting for the host to come back…",
     noMicrophone: "The microphone isn't available. Allow Tokuly to use it in Settings",
     microphoneAsk: {
       title: "Can Tokuly use your microphone?",
       body: "Only while you talk in a room or a hangout. You can mute it any time!",
-    },
-    bluetoothAsk: {
-      title: "Connect your Bluetooth headphones?",
-      body: "Lets you hear rooms and hangouts on wireless headphones!",
-      fallback: "The sound plays on your phone's speaker.",
     },
     hangoutMicHint: "Your microphone turns on when you go in. You can mute it any time",
   },

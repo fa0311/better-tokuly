@@ -20,6 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { HeadsetButton } from "#/components/headset-button";
 import { nameOf, UserName } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -396,7 +397,9 @@ function LiveRoom({ space }: { space: spaces.Space }) {
               {t("room.leave")}
             </Button>
             <View className="flex-1 items-center">
-              {active?.phase !== "connected" && (
+              {active?.phase === "connected" ? (
+                <HeadsetButton color={colors.ink} className="size-12 bg-surface-2" />
+              ) : (
                 <Text className="text-xs font-bold text-ink-soft">
                   {t(active?.phase === "reconnecting" ? "room.reconnecting" : "room.connecting")}
                 </Text>

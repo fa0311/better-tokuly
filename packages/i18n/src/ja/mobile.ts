@@ -173,6 +173,10 @@ export default {
     call: {
       choose: "どっちでかける？",
       flip: "カメラを切りかえる",
+      microphoneWhy: "通話で、あなたの声を相手に届けるのに使うよ。話しているときだけ！",
+      withoutIncoming: "通話には出られないけど、断ってトークで返事できるよ。",
+      withoutStarting: "通話はできないけど、トークで話せるよ。",
+      withoutCamera: "声だけで通話できるよ。",
       noMicrophone: "マイクを使えなかったよ。設定アプリでTokulyにマイクを許可してね",
       noCamera: "カメラを使えなかったよ。設定アプリでTokulyにカメラを許可してね",
     },
@@ -280,17 +284,18 @@ export default {
     leaveTitle: "書きかけのノート、どうする？",
     keepWriting: "書きつづける",
   },
+  headset: {
+    use: "Bluetoothのイヤホンをつかう",
+    title: "Bluetoothのイヤホンをつなげてもいい？",
+    body: "通話やルームの音を、つながっているイヤホンで聞けるようになるよ！",
+    fallback: "スマホのスピーカーで聞けるから大丈夫！",
+  },
   spaces: {
     stageEmpty: "ステージにはまだだれもいないよ。ホストがもどるのを待ってるよ…",
     noMicrophone: "マイクが使えないみたい。設定でTokulyのマイクを許可してね",
     microphoneAsk: {
       title: "マイクを使ってもいい？",
       body: "ルームやたまり場で話すときだけ使うよ。ミュートはいつでもできるよ！",
-    },
-    bluetoothAsk: {
-      title: "Bluetoothのイヤホンをつなげてもいい？",
-      body: "ルームやたまり場の音をワイヤレスイヤホンで聞けるようになるよ！",
-      fallback: "スマホのスピーカーで聞けるから大丈夫！",
     },
     hangoutMicHint: "入るとマイクがONになるよ。ミュートはいつでもできるよ",
   },

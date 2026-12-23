@@ -45,6 +45,8 @@ export interface ActiveCall {
   cameraId: string;
   /** The browser refuses to play sound until the person taps. */
   audioBlocked: boolean;
+  /** Somebody else has been in the room: until then nobody can be heard, answered or not. */
+  met: boolean;
   /** Bumped whenever participants or tracks of the room change. */
   revision: number;
 }
@@ -124,7 +126,13 @@ export function currentRoom(): Room | null {
 
 const t = (key: string) => i18n.t(key, { ns: "chat" });
 
-const { update, touch } = sessionWriters(useCallSession);
+const { update, touch: bump } = sessionWriters(useCallSession);
+
+/** The room changed: what it holds is read again. */
+function touch(): void {
+  if (room?.remoteParticipants.size) update({ met: true });
+  bump();
+}
 
 function noteCall(queryClient: QueryClient, call: chat.Call): void {
   useLive.getState().setCall(call);
@@ -146,6 +154,7 @@ async function close(): Promise<void> {
 
 async function connect(
   credentials: chat.CallCredentials | undefined,
+  microphone: boolean,
   video: boolean,
 ): Promise<void> {
   if (!credentials) throw new Error("no call credentials");
@@ -201,9 +210,10 @@ async function connect(
   await session.connect(credentials.url, credentials.token);
   if (!mine()) return;
   update({ phase: "connected", audioBlocked: !session.canPlaybackAudio });
+  touch();
 
   // Refused, the call goes on: the person hears the others and can turn the microphone on later.
-  if (await askPermission("microphone")) {
+  if (microphone) {
     try {
       await session.localParticipant.setMicrophoneEnabled(true);
       update({ micOn: true });
@@ -244,6 +254,7 @@ function begin(conversationId: string, video: boolean, startedByMe: boolean, cal
       cameras: [],
       cameraId: "",
       audioBlocked: false,
+      met: false,
       revision: 0,
     },
   });
@@ -256,10 +267,13 @@ export async function joinCall(
   call: Pick<chat.Call, "id" | "conversationId" | "video">,
 ): Promise<void> {
   if (!begin(call.conversationId, call.video, false, call.id)) return;
+  // Asked before the call is taken: until the answer it rings on, and nobody waits in it.
+  const microphone = await askPermission("microphone");
+  if (useCallSession.getState().active?.callId !== call.id) return;
   try {
     const response = await callClient().joinCall({ callId: call.id });
     if (response.call) noteCall(queryClient, response.call);
-    await connect(response.credentials, call.video);
+    await connect(response.credentials, microphone, call.video);
   } catch (error) {
     toast.error(errorMessage(error));
     await close();
@@ -277,6 +291,9 @@ export async function startCall(
   video: boolean,
 ): Promise<void> {
   if (!begin(conversationId, video, true)) return;
+  // Asked before it rings on the other side.
+  const microphone = await askPermission("microphone");
+  if (!useCallSession.getState().active) return;
   try {
     const response = await callClient().startCall({ conversationId, video });
     if (!useCallSession.getState().active) {
@@ -291,7 +308,7 @@ export async function startCall(
       update({ callId: response.call.id });
       noteCall(queryClient, response.call);
     }
-    await connect(response.credentials, video);
+    await connect(response.credentials, microphone, video);
   } catch (error) {
     const started = useCallSession.getState().active?.callId;
     await close();

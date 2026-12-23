@@ -16,6 +16,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { HeadsetButton } from "#/components/headset-button";
 import { UserFace, UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { useConversation } from "../data";
@@ -150,7 +151,7 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
           />
         </View>
       ) : null}
-      <View className="absolute left-4 flex-row" style={{ top: insets.top + 16 }}>
+      <View className="absolute left-4 flex-row gap-3" style={{ top: insets.top + 16 }}>
         <Control
           testID="call-minimize"
           label={t("call.minimize")}
@@ -158,6 +159,7 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
         >
           <Minimize2 size={20} color="#ffffff" />
         </Control>
+        <HeadsetButton color="#ffffff" className="size-14 bg-white/20" />
       </View>
       <Controls active={active} bottom={insets.bottom + 24} />
     </View>

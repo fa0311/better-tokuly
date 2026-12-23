@@ -2,9 +2,11 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, fromDate } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { answerConfirm, pendingConfirms } from "#/components/confirm";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { type PermissionKind, requestPermission } from "#/platform/permissions";
 import { buttonsIn } from "#/testing/places";
 import { testQueryClient } from "#/testing/query";
 import { CallHistoryScreen } from "../calls/call-history-screen";
@@ -33,6 +35,12 @@ jest.mock("livekit-client", () => ({
       encoding: { maxBitrate: 1_700_000, maxFramerate: 30 },
     },
   },
+}));
+const mockAllowed: Partial<Record<PermissionKind, "ask" | "denied">> = {};
+jest.mock("#/platform/permissions", () => ({
+  permissionState: async (kind: PermissionKind) => mockAllowed[kind] ?? "granted",
+  requestPermission: jest.fn(async () => "granted"),
+  openPermissionSettings: jest.fn(),
 }));
 // LiveKit is the device's: a connection that opens at once and holds no one else.
 const mockRooms: {
@@ -170,6 +178,8 @@ async function host() {
 describe("calls", () => {
   beforeEach(() => {
     mockRooms.length = 0;
+    delete mockAllowed.microphone;
+    delete mockAllowed.camera;
     useCallSession.setState({ active: null });
     useLive.getState().reset();
   });
@@ -280,7 +290,7 @@ describe("calls", () => {
     await act(() => callEnded("call-1"));
   });
 
-  it("says that it rings until someone answers, then how long they have talked", async () => {
+  it("says that it rings until someone answers, connects until they are there, then how long they have talked", async () => {
     signIn(account());
     const queryClient = await host();
     await act(() => startCall(queryClient, "c1", false));
@@ -294,6 +304,12 @@ describe("calls", () => {
         }),
       ),
     );
+    // Answered is not yet heard.
+    expect(screen.getByTestId("call-status")).toHaveTextContent("接続中…");
+    await act(() => {
+      const { active } = useCallSession.getState();
+      if (active) useCallSession.setState({ active: { ...active, met: true } });
+    });
     expect(screen.getByTestId("call-status")).toHaveTextContent(/^1:0\d$/);
     await act(() => callEnded("call-1"));
   });
@@ -314,6 +330,44 @@ describe("calls", () => {
     await act(() => callEnded("call-2"));
     expect(screen.queryByTestId("call-screen")).toBeNull();
     expect(me.calls).not.toContain("leaveCall:call-2");
+  });
+
+  it("asks for the microphone while the call still rings, and answers only with it", async () => {
+    mockAllowed.microphone = "ask";
+    const me = account();
+    signIn(me);
+    await host();
+    await act(() => useLive.getState().setCall(ringing("call-2")));
+
+    // A no: nobody was told anything, and the call rings on, to answer or decline.
+    await act(() => fireEvent.press(screen.getByTestId("call-accept")));
+    expect(pendingConfirms()).toHaveLength(1);
+    await act(() => answerConfirm(false));
+    expect(me.calls).toEqual([]);
+    expect(screen.getByTestId("incoming-call")).toBeOnTheScreen();
+    expect(screen.queryByTestId("call-screen")).toBeNull();
+
+    await act(() => fireEvent.press(screen.getByTestId("call-accept")));
+    expect(me.calls).toEqual([]);
+    await act(() => answerConfirm(true));
+    expect(requestPermission).toHaveBeenCalledWith("microphone");
+    expect(me.calls).toEqual(["joinCall:call-2"]);
+    await waitFor(() => expect(screen.queryByTestId("incoming-call")).toBeNull());
+    await act(() => callEnded("call-2"));
+  });
+
+  it("goes on as a voice call where the camera is refused", async () => {
+    mockAllowed.camera = "denied";
+    const me = account();
+    signIn(me);
+    const queryClient = await host();
+    const starting = startCall(queryClient, "c1", true);
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+    await act(() => answerConfirm(false));
+    await act(() => starting);
+    expect(me.calls).toEqual(["startCall:c1:true"]);
+    expect(firstRoom().camera).not.toHaveBeenCalled();
+    await act(() => callEnded("call-1"));
   });
 
   it("declines a ringing call", async () => {
