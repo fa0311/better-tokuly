@@ -4,6 +4,7 @@ import { create, identity } from "@tokuly/api";
 import { VAULT } from "#/features/session/vault";
 import { api, resetApi } from "#/lib/api";
 import type { Account } from "../account";
+import { usePendingLink } from "../routing";
 import { switchAccount } from "../session";
 import { useSessionStore } from "../store";
 import { activeTokenStore, parkedTokens } from "../vault";
@@ -62,6 +63,17 @@ beforeEach(async () => {
 });
 
 describe("switchAccount", () => {
+  it("starts over where it was asked to, and only once it switched", async () => {
+    usePendingLink.getState().clear();
+    switchAnswer = create(identity.AuthResponseSchema, { mfaRequired: true });
+    await expect(switchAccount("s-alt", "", "/settings/x?state=s")).resolves.toBe("needsCode");
+    expect(usePendingLink.getState().link).toBeNull();
+    switchAnswer = signedInAs("alt", "s-alt", "rt-alt-rotated");
+    await expect(switchAccount("s-alt", "123456", "/settings/x?state=s")).resolves.toBe("switched");
+    expect(usePendingLink.getState().link).toBe("/settings/x?state=s");
+    usePendingLink.getState().clear();
+  });
+
   it("parks the account in use and starts over as the parked one", async () => {
     switchAnswer = signedInAs("alt", "s-alt", "rt-alt-rotated");
     const left: string[] = [];

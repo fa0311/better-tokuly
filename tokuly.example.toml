@@ -460,6 +460,10 @@
 # (TOKULY_SPOTIFY_API_URL; restart: api, worker)
 # spotify_api_url = "https://api.spotify.com"
 
+# Spotify's sign-in and token host (overridable for testing).
+# (TOKULY_SPOTIFY_ACCOUNTS_URL; restart: api, worker)
+# spotify_accounts_url = "https://accounts.spotify.com"
+
 # How many accounts one device may hold for quick switching.
 # (TOKULY_DEVICE_ACCOUNT_LIMIT; console; restart: api, worker)
 # device_account_limit = 5

@@ -13,6 +13,14 @@ import { testQueryClient } from "#/testing/query";
 import { ConnectionCallbackScreen, ConnectionsScreen } from "../connections-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+const mockAccounts = jest.fn();
+const mockSwitch = jest.fn();
+jest.mock("#/features/session/device-accounts", () => ({
+  useDeviceAccounts: (state: string) => mockAccounts(state),
+}));
+jest.mock("#/features/session/session", () => ({
+  switchAccount: (...asked: unknown[]) => mockSwitch(...asked),
+}));
 jest.mock("#/features/session/account", () => ({
   currentAccount: jest.fn(),
   isActive: () => true,
@@ -110,5 +118,46 @@ describe("the way back from a provider", () => {
     });
     await fireEvent.press(await screen.findByTestId("connection-back"));
     expect(router.replace).toHaveBeenCalledWith("/settings/connections");
+  });
+
+  describe("begun with another account", () => {
+    const here = "/settings/connection-callback?provider=spotify&code=c&state=s";
+    const began = { sessionId: "s-main", beganConnection: true, user: { handle: "main" } };
+    const inUse = { sessionId: "here", active: true, user: { handle: "other" } };
+    const show = async (accounts: object[]) => {
+      mockAccounts.mockReturnValue({ data: { accounts } });
+      const finishConnection = jest.fn(async () =>
+        Promise.reject(refused("CONNECTION_OF_ANOTHER_ACCOUNT")),
+      );
+      await open(back({}), { finishConnection });
+    };
+
+    it("offers to switch to it, and comes back here as that account", async () => {
+      mockSwitch.mockResolvedValue("switched");
+      await show([inUse, began]);
+      await fireEvent.press(await screen.findByTestId("connection-switch"));
+      await waitFor(() => expect(mockSwitch).toHaveBeenCalledWith("s-main", undefined, here));
+      expect(mockAccounts).toHaveBeenCalledWith("s");
+    });
+
+    it("asks for its second factor first", async () => {
+      mockSwitch.mockResolvedValue("switched");
+      await show([inUse, { ...began, mfaRequired: true }]);
+      await fireEvent.press(await screen.findByTestId("connection-switch"));
+      expect(mockSwitch).not.toHaveBeenCalled();
+      await fireEvent.changeText(await screen.findByTestId("switch-code"), "123456");
+      await fireEvent.press(screen.getByTestId("switch-code-submit"));
+      await waitFor(() => expect(mockSwitch).toHaveBeenCalledWith("s-main", "123456", here));
+    });
+
+    it("leads to its sign-in when it is not on this device, without naming it", async () => {
+      await show([inUse]);
+      await fireEvent.press(await screen.findByTestId("connection-sign-in"));
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: "/add-account",
+        params: { next: here },
+      });
+      expect(screen.queryByTestId("connection-switch")).toBeNull();
+    });
   });
 });

@@ -39,7 +39,7 @@ export function isDeepLink(path: string): boolean {
 }
 
 interface PendingLink {
-  /** A link into the signed-in app that waits for sign-in. */
+  /** Where the next start of the signed-in app goes: a link that waits for sign-in or a switch. */
   link: string | null;
   remember(path: string): void;
   clear(): void;

@@ -882,6 +882,7 @@ export default {
   BOT_HAS_NO_BIRTHDATE: "Botの年齢は持ち主の生年月日で決まるよ",
   BIRTHDAY_YEAR_RESTRICTED: "18歳未満は、生まれた年を「だれでも」には見せられないよ",
   CONNECTION_EXPIRED: "時間切れだよ。もう一度つないでみてね",
+  CONNECTION_OF_ANOTHER_ACCOUNT: "べつのアカウントで始めた連携だよ",
   EMAIL_ALREADY_VERIFIED: "メールアドレスはもう確認済みだよ",
   EMAIL_MISSING: "メールアドレスが登録されていないよ",
   EMAIL_UNCHANGED: "いまと同じメールアドレスだよ",

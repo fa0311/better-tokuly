@@ -882,6 +882,7 @@ export default {
   BOT_HAS_NO_BIRTHDATE: "A bot goes by the date of birth of its owner",
   BIRTHDAY_YEAR_RESTRICTED: "Under 18 the year of your birthday cannot be shown to everyone",
   CONNECTION_EXPIRED: "That took too long. Try connecting again",
+  CONNECTION_OF_ANOTHER_ACCOUNT: "This connection was started with another account",
   EMAIL_ALREADY_VERIFIED: "Your email is already verified",
   EMAIL_MISSING: "There is no email address on this account",
   EMAIL_UNCHANGED: "That is already your email address",

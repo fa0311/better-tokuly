@@ -15,9 +15,10 @@ import { enterAccount } from "./session";
 
 /**
  * Sign-in with a handle or e-mail and the password, then the second factor
- * when the account has one. `add`: beside the account in use (it is parked).
+ * when the account has one. `add`: beside the account in use (it is parked). `next`: where the
+ * app goes on as that account.
  */
-export function SignInScreen({ add = false }: { add?: boolean }) {
+export function SignInScreen({ add = false, next }: { add?: boolean; next?: string }) {
   const { t } = useTranslation("auth");
   const { t: ta } = useTranslation("accounts");
   const [identifier, setIdentifier] = useState("");
@@ -51,7 +52,7 @@ export function SignInScreen({ add = false }: { add?: boolean }) {
         setNeedsTotp(true);
         return;
       }
-      await enterAccount(response);
+      await enterAccount(response, next);
     } catch (e) {
       setError(errorMessage(e, { namespace: "accounts" }));
     } finally {

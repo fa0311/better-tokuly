@@ -44,7 +44,13 @@ export function CodePrompt({
           autoFocus
         />
         {error && <ErrorNote>{error}</ErrorNote>}
-        <Button block loading={busy} disabled={!code.trim()} onPress={() => onSubmit(code.trim())}>
+        <Button
+          testID="switch-code-submit"
+          block
+          loading={busy}
+          disabled={!code.trim()}
+          onPress={() => onSubmit(code.trim())}
+        >
           {t("codeSubmit")}
         </Button>
       </View>

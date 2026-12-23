@@ -39,6 +39,10 @@ export default function AppLayout() {
   useEffect(() => {
     if (to) usePendingLink.getState().remember(path);
   }, [to, path]);
+  // Shown: where this start was to go has been opened.
+  useEffect(() => {
+    if (!to) usePendingLink.getState().clear();
+  }, [to]);
   if (to) return <Redirect href={to} />;
   return (
     <AccountTheme>

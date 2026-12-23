@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { identity, toDate } from "@tokuly/api";
+import { errorReason, identity, toDate } from "@tokuly/api";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Music } from "lucide-react-native";
@@ -12,6 +12,8 @@ import { confirm } from "#/components/confirm";
 import { EmptyState, LoadFailed, Page, Skeleton, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { useDeviceAccounts } from "#/features/session/device-accounts";
+import { useSwitchAccount } from "#/features/session/use-switch-account";
 import { api } from "#/lib/api";
 import { useOnAppActive } from "#/lib/app-state";
 import { WEB_URL } from "#/lib/config";
@@ -176,7 +178,8 @@ function ProviderCard({
 /**
  * `/settings/connections/callback/:provider`: a provider's way back into the app, with `code` and
  * `state`, or without them when the person declined. The server finishes only a connection this
- * account began (`state`), so a link made by someone else connects nothing.
+ * account began (`state`), so a link made by someone else connects nothing. Begun with another
+ * account, it waits for that one.
  */
 export function ConnectionCallbackScreen({
   provider,
@@ -235,6 +238,11 @@ export function ConnectionCallbackScreen({
           body={t("connections.callback.cancelledBody")}
           action={back}
         />
+      ) : errorReason(finish.error) === "CONNECTION_OF_ANOTHER_ACCOUNT" ? (
+        <OthersConnection
+          state={state}
+          here={`/settings/connection-callback?${new URLSearchParams({ provider, code, state })}`}
+        />
       ) : finish.isError ? (
         <EmptyState
           emoji="😢"
@@ -249,5 +257,60 @@ export function ConnectionCallbackScreen({
         </View>
       )}
     </Page>
+  );
+}
+
+/**
+ * The connection was begun with another account. It is named when it is signed in on this device,
+ * and switching to it comes back `here`; otherwise signing in to it does.
+ */
+function OthersConnection({ state, here }: { state: string; here: string }) {
+  const { t } = useTranslation("settings");
+  const { switchTo, isSwitching, question } = useSwitchAccount(here);
+  const accounts = useDeviceAccounts(state);
+  if (accounts.isPending) return <Skeleton className="h-72 w-full" />;
+  // Not known is not "not signed in here".
+  if (!accounts.data)
+    return (
+      <LoadFailed
+        testID="connection-accounts-failed"
+        namespace="settings"
+        error={accounts.error}
+        retry={() => void accounts.refetch()}
+      />
+    );
+  const account = accounts.data.accounts.find(({ beganConnection }) => beganConnection);
+  const handle = account?.user?.handle ?? "";
+  return (
+    <>
+      <EmptyState
+        emoji="👥"
+        title={t("connections.callback.others")}
+        body={
+          account
+            ? t("connections.callback.othersBody", { handle })
+            : t("connections.callback.othersAwayBody")
+        }
+        action={
+          account ? (
+            <Button
+              testID="connection-switch"
+              loading={isSwitching(account)}
+              onPress={() => switchTo(account)}
+            >
+              {t("connections.callback.othersSwitch", { handle })}
+            </Button>
+          ) : (
+            <Button
+              testID="connection-sign-in"
+              onPress={() => router.push({ pathname: "/add-account", params: { next: here } })}
+            >
+              {t("connections.callback.othersSignIn")}
+            </Button>
+          )
+        }
+      />
+      {question}
+    </>
   );
 }
