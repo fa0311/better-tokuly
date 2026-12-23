@@ -50,7 +50,7 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
               className="pressable sticker-sm bg-surface p-3"
             />
             {asking === account.sessionId && (
-              <form onSubmit={submitCode} className="mt-2 flex items-end gap-2">
+              <form method="post" onSubmit={submitCode} className="mt-2 flex items-end gap-2">
                 <TextField
                   className="flex-1"
                   label={t("code")}

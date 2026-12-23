@@ -16,6 +16,8 @@ import { SwitchRow } from "#/components/form-rows";
 import { NotRead, Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { noteMade } from "#/features/engagement/next-step";
+import { PickPlaceSheet } from "#/features/places/pick-place-sheet";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, eventClient, NS, useCommunity } from "./data";
@@ -24,8 +26,9 @@ import { asAccount, eventClient, NS, useCommunity } from "./data";
  * `/g/<handle>/new-event`: a new event of the community — its name, when
  * (typed on the account's clock), online or where, how many may come, and
  * what it is about. Its page opens once it is made. The draft and the
- * request are `@tokuly/core/community`'s, as on the web; a cover picture
- * and a pin on the map are set on the web.
+ * request are `@tokuly/core/community`'s, as on the web; a place that is
+ * chosen brings its spot on the map along, a cover picture and a pin of one's
+ * own are set on the web.
  */
 export function NewEventScreen({ handle }: { handle: string }) {
   const { t } = useTranslation(NS);
@@ -34,6 +37,7 @@ export function NewEventScreen({ handle }: { handle: string }) {
   const c = community.data;
   const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
   const [draft, setDraft] = useState<EventDraft>(() => newEventDraft(Date.now(), zone));
+  const [picking, setPicking] = useState(false);
   const update = (patch: Partial<EventDraft>) => setDraft({ ...draft, ...patch });
   const save = useMutation({
     mutationFn: () =>
@@ -51,6 +55,7 @@ export function NewEventScreen({ handle }: { handle: string }) {
       queryClient.setQueryData(communityKeys.event(event.id), event);
       void queryClient.invalidateQueries({ queryKey: communityKeys.eventLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
+      noteMade(event.id);
       router.replace(`/g/${c.handle}/e/${event.id}`);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
@@ -144,6 +149,14 @@ export function NewEventScreen({ handle }: { handle: string }) {
             value={draft.placeName}
             onChangeText={(placeName) => update({ placeName })}
           />
+          <Button
+            testID="event-pick-place"
+            variant="secondary"
+            size="sm"
+            onPress={() => setPicking(true)}
+          >
+            {t("event.form.pickPlace")}
+          </Button>
           <TextField
             testID="event-address"
             label={t("event.form.address")}
@@ -178,6 +191,11 @@ export function NewEventScreen({ handle }: { handle: string }) {
       >
         {t("event.create")}
       </Button>
+      <PickPlaceSheet
+        visible={picking}
+        onClose={() => setPicking(false)}
+        onPick={(place) => update({ placeName: place.name, address: place.address, picked: place })}
+      />
     </Page>
   );
 }

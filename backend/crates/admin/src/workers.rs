@@ -99,7 +99,7 @@ impl Admin {
 
         let admin = self.clone();
         // Run again: each part does what is due and marks it done.
-        self.core.jobs.every(Maintenance, Schedule::EveryMinutes(1), move || {
+        self.core.jobs.every(Maintenance, Schedule::EveryMinutes(1, 0), move || {
             let admin = admin.clone();
             async move {
                 admin.run_maintenance().await;

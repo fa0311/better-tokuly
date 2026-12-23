@@ -639,7 +639,7 @@ async fn destinations_of_long_closed_requests_are_erased() {
     .await
     .unwrap();
 
-    wallet.run_maintenance(true).await;
+    wallet.run_housekeeping().await.unwrap();
     let list: ListPayoutRequestsResponse = app
         .call(&format!("{EARNINGS}/ListPayoutRequests"), Some(&creator), &ListPayoutRequestsRequest::default())
         .await

@@ -343,8 +343,10 @@ Consumed:
   links that are due through `tokuly_core::egress` and marks a link verified
   while the page has an `<a>` or `<link>` with `rel="me"` pointing at
   `<public url>/u/<handle>` or `/@<handle>`. Limited per account and day;
-  queued after links or the handle change, by `RecheckProfileLinks` and by a
-  six-hourly timer for links that are due. Idempotent.
+  queued in the transaction that changes the links or the handle, by
+  `RecheckProfileLinks` and by the timer `identity.profile.recheck`, every six
+  hours, for links that are due. One job per account; a run looks only at links
+  that are due, so running it twice fetches nothing twice.
 - Hourly timer — erases accounts whose deletion grace period ran out (the
   プロフ帳 and its uploads included) and emits `identity.user.deleted`; removes
   dead letters about accounts erased in the last day that were buried after the

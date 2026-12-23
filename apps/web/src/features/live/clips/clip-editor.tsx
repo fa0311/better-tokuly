@@ -105,6 +105,7 @@ function ClipForm({
   const [title, setTitle] = useState(defaultTitle.slice(0, 64));
   return (
     <form
+      method="post"
       className="mt-4 flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();

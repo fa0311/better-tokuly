@@ -98,3 +98,4 @@ export {
 export { SharingOffer } from "./sharing-offer";
 export { StaticMapPreview, type StaticMapPreviewProps } from "./static-map-preview";
 export type { MapStyleId } from "./tiles";
+export { StartTripDialog } from "./trips";

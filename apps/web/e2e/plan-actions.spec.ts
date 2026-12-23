@@ -1,0 +1,135 @@
+import { createCommunity } from "./communities";
+import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+
+const EVENTS = "tokuly.community.v1.CommunityEventService";
+const CENTER = { lat: 35.6595, lng: 139.7005 };
+
+test("a plan opens with the friend and with the place it was started from, and offers what comes next", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const friend = await createAccount(request, "Haruto");
+  await befriend(request, me, friend);
+  const name = `たこ焼き屋 ${Date.now().toString(36)}`;
+  const { place } = await rpc<{ place: { id: string } }>(
+    request,
+    "tokuly.geo.v1.PlaceService/CreatePlace",
+    {
+      name,
+      emoji: "🐙",
+      label: "PLACE_LABEL_CUSTOM",
+      center: CENTER,
+      radiusMeters: 60,
+      visibility: "VISIBILITY_PUBLIC",
+      category: "food",
+    },
+    friend,
+  );
+
+  await page.goto(`/plans/new?invite=${friend.userId}&handle=${friend.handle}`);
+  await expect(page.getByText(friend.displayName).first()).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("from-friend.png"), fullPage: true });
+
+  await page.goto(`/places/${place.id}`);
+  await page.getByRole("link", { name: "予定をつくる" }).click();
+  await expect(page).toHaveURL(new RegExp(`/plans/new\\?place=${place.id}`));
+  await expect(page.getByLabel("どこで？")).toHaveValue(name);
+  await page.screenshot({ path: testInfo.outputPath("from-place.png"), fullPage: true });
+  await page.getByLabel("なにする？").fill("たこパ");
+  await page.getByRole("button", { name: "この予定でさそう！" }).click();
+
+  // The plan's page: its place leads to the place, and the message offers the way there.
+  await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
+  await expect(
+    page.locator("[data-sonner-toast]").getByRole("button", { name: "向かう" }),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("plan.png"), fullPage: true });
+  await expect(page.getByRole("link", { name })).toHaveAttribute("href", `/places/${place.id}`);
+
+  // In the list the same actions stand under the card.
+  await page.goto("/plans");
+  await expect(page.getByRole("link", { name: /たこパ/ })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("plans.png") });
+});
+
+test("a plan's and an event's card in a chat carry their actions", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const friend = await createAccount(request, "Haruto");
+  await befriend(request, me, friend);
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    "tokuly.plans.v1.PlanService/CreatePlan",
+    {
+      title: "映画みよ",
+      inviteeIds: [me.userId],
+      place: { name: "映画館", location: CENTER },
+    },
+    friend,
+  );
+  const community = await createCommunity(request, friend);
+  const event = await createEvent(request, friend, community.id);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: me.userId },
+    friend,
+  );
+  const origin = new URL(testInfo.project.use.baseURL ?? "").origin;
+  for (const path of [`/g/${community.handle}/events/${event.id}`, `/plans/${plan.id}`])
+    await rpc(
+      request,
+      "tokuly.chat.v1.MessageService/SendMessage",
+      { conversationId: conversation.id, text: origin + path, clientId: crypto.randomUUID() },
+      friend,
+    );
+
+  await page.goto(`/chat/${conversation.id}`);
+  const answer = page.getByRole("button", { name: "参加", exact: true }).last();
+  await expect(answer).toBeVisible();
+  await expect(page.getByRole("button", { name: "コミュニティに参加する" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("chat.png") });
+  await answer.click();
+  await page.getByRole("menuitem", { name: /行く！/ }).click();
+  await expect(page.getByText("「行く！」で返事したよ")).toBeVisible();
+});
+
+test("who is no member of the community joins from the event, and can answer then", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const owner = await createAccount(request, "owner");
+  const community = await createCommunity(request, owner);
+  const event = await createEvent(request, owner, community.id);
+  await signInAs(page, me);
+  await page.goto(`/g/${community.handle}/events/${event.id}`);
+  const joining = page.getByRole("main").getByRole("button", { name: "コミュニティに参加する" });
+  await expect(joining).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("event-before.png"), fullPage: true });
+  await joining.click();
+  await expect(page.getByRole("button", { name: "行く！" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("event-after.png"), fullPage: true });
+});
+
+async function createEvent(
+  request: Parameters<typeof rpc>[0],
+  as: Account,
+  communityId: string,
+): Promise<{ id: string }> {
+  const { event } = await rpc<{ event: { id: string } }>(
+    request,
+    `${EVENTS}/CreateEvent`,
+    {
+      communityId,
+      title: "テスト前の勉強会",
+      startsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      place: { name: "図書室", location: CENTER },
+    },
+    as,
+  );
+  return event;
+}

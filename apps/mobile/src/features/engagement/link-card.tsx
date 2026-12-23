@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SUBJECT_TYPE_EMOJI } from "@tokuly/core/engagement";
 import {
+  actedLink,
   type LinkCard as Card,
   changedLinkTarget,
   linkCardTopic,
@@ -22,6 +23,7 @@ import { useCardTopic } from "#/lib/card-topic";
 import { mediaUrl, SERVER_URL } from "#/lib/config";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
+import { LINK_ACTIONS } from "#/seams/link-actions";
 import { engagementClient } from "./data";
 
 /** The links of one moment (a conversation opening, a timeline page) are asked for together. */
@@ -70,6 +72,8 @@ export interface LinkCardProps {
   onOpen?(url: string): void;
   /** Where the text around it has a menu under a long press (a message): the card has it too. */
   onLongPress?(): void;
+  /** In a conversation: a plan's and an event's card has what can be done with it under it. */
+  actions?: boolean;
 }
 
 const FRAME = "w-80 max-w-full flex-row items-center gap-3 rounded-2xl border-2 bg-surface p-3";
@@ -77,14 +81,20 @@ const FRAME = "w-80 max-w-full flex-row items-center gap-3 rounded-2xl border-2 
 /** Every card has one height, so what is under it does not move when it arrives; large text gets more. */
 const useCardHeight = () => Math.max(112, 84 * useWindowDimensions().fontScale + 28);
 
-/** The room of a card whose link is being read, as large as every card. */
-export function LinkCardPending() {
+/**
+ * The room of a card whose link is being read, as large as every card; `actionsOf` is the text with
+ * the link of one with `actions`, whose row has its room too.
+ */
+export function LinkCardPending({ actionsOf }: { actionsOf?: string }) {
+  const link = actionsOf && ownLinkIn(actionsOf);
   return (
-    <View
-      testID="link-card-pending"
-      style={{ height: useCardHeight() }}
-      className="w-80 max-w-full rounded-2xl bg-surface-2"
-    />
+    <View className={`w-80 max-w-full ${link && actedLink(link) ? "pb-[52px]" : ""}`}>
+      <View
+        testID="link-card-pending"
+        style={{ height: useCardHeight() }}
+        className="rounded-2xl bg-surface-2"
+      />
+    </View>
   );
 }
 
@@ -98,13 +108,28 @@ export function LinkCardPending() {
  *
  *   <LinkCard url="https://…/notes/…" fallback={<Preview />} />
  */
-export function LinkCard({
+export function LinkCard({ actions, ...props }: LinkCardProps) {
+  const card = useLinkCard(props.url);
+  const acted = actions && card?.status !== "plain" ? actedLink(props.url) : undefined;
+  if (!acted || !card) return <NamedCard {...props} />;
+  const Actions = card.status === "available" ? LINK_ACTIONS[acted] : undefined;
+  return (
+    <View className="w-80 max-w-full gap-2">
+      <NamedCard {...props} />
+      <View testID="link-card-actions" className="min-h-11">
+        {Actions && card.status === "available" && <Actions id={card.subject.id} />}
+      </View>
+    </View>
+  );
+}
+
+function NamedCard({
   url,
   fallback = null,
   pending = fallback,
   onOpen,
   onLongPress,
-}: LinkCardProps) {
+}: Omit<LinkCardProps, "actions">) {
   const { t } = useTranslation("engagement");
   const { colors } = useTheme();
   const height = useCardHeight();

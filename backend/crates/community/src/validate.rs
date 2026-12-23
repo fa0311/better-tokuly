@@ -36,6 +36,7 @@ pub const MAX_INVITE_USES: i32 = 10_000;
 pub const MAX_EVENT_DESCRIPTION_CHARS: usize = 3000;
 pub const MAX_PLACE_NAME_CHARS: usize = 100;
 pub const MAX_PLACE_ADDRESS_CHARS: usize = 200;
+pub const MAX_PLACE_ID_CHARS: usize = 100;
 pub const MAX_EVENT_CAPACITY: i32 = 100_000;
 pub const MAX_URL_BYTES: usize = 500;
 pub const MAX_SLOW_MODE_SECONDS: i32 = 6 * 3600;
@@ -336,6 +337,8 @@ pub struct Place {
     pub name: String,
     pub address: String,
     pub location: Option<(f64, f64)>,
+    /// A place of the geo domain, or empty; who may see it is decided there when it is opened.
+    pub place_id: String,
 }
 
 pub fn place(input: &pb::EventPlace) -> AppResult<Place> {
@@ -358,7 +361,14 @@ pub fn place(input: &pb::EventPlace) -> AppResult<Place> {
         }
         None => None,
     };
-    Ok(Place { name, address, location })
+    let place_id = input.place_id.trim();
+    ensure!(
+        text::fits(place_id, MAX_PLACE_ID_CHARS) && !place_id.chars().any(char::is_control),
+        invalid,
+        "PLACE_INVALID",
+        "the place ID is not valid"
+    );
+    Ok(Place { name, address, location, place_id: place_id.to_owned() })
 }
 
 /// The link of an online event: empty, or an http(s) URL.

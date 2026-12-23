@@ -458,7 +458,15 @@ export function TextMessage({ message, tone }: { message: chat.Message; tone: To
   const own = miniApp ? undefined : ownLinkAlone(message.text, window.location.origin);
   const words = <MessageText message={message} tone={tone} />;
   if (own)
-    return <LinkCard url={own} fallback={words} pending={<LinkCardPending />} onOpen={open} />;
+    return (
+      <LinkCard
+        url={own}
+        actions
+        fallback={words}
+        pending={<LinkCardPending actionsOf={own} />}
+        onOpen={open}
+      />
+    );
   if (!miniApp)
     return (
       <>
@@ -498,8 +506,9 @@ export function MessageLinkCard({ message, tone }: { message: chat.Message; tone
     return (
       <LinkCard
         url={own}
+        actions
         fallback={preview}
-        pending={<LinkCardPending className="mt-2" />}
+        pending={<LinkCardPending actionsOf={own} className="mt-2" />}
         onOpen={open}
         className="mt-2"
       />

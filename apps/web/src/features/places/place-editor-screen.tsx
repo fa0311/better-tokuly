@@ -183,6 +183,7 @@ function PlaceEditor({
   return (
     <Page title={title} back={placeId ? `/places/${placeId}` : "/places"} wide>
       <form
+        method="post"
         className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start"
         onSubmit={(event) => {
           event.preventDefault();

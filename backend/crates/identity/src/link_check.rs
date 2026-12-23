@@ -3,7 +3,7 @@
 //! Mastodon and Misskey use), so a visitor can tell that the YouTube
 //! channel or blog on a profile is really that person's.
 //!
-//! The check runs in the background (job [`crate::extras::LINK_CHECK_JOB`]),
+//! The check runs in the background (job [`CheckLinks`]),
 //! after links change, when the handle changes (the profile URL moves with
 //! it), on request (`RecheckProfileLinks`) and again for every link a week
 //! after its last check. At most 20 new links per account and day are
@@ -14,7 +14,11 @@
 use std::{ops::ControlFlow, time::Duration};
 
 use serde::{Deserialize, Serialize};
-use tokuly_core::prelude::*;
+use sqlx::{Postgres, Transaction};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Tick},
+    prelude::*,
+};
 use tokuly_media::link_preview::fetch;
 use url::Url;
 
@@ -32,6 +36,29 @@ const RECHECK_AFTER_DAYS: i32 = 7;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LinkCheckJob {
     pub user_id: Uuid,
+}
+
+/// Checks the links of one account that are due.
+pub(crate) struct CheckLinks;
+
+impl Kind for CheckLinks {
+    type Payload = LinkCheckJob;
+    const KIND: JobKind = JobKind::worker("identity.profile.links");
+    const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &LinkCheckJob) -> Option<String> {
+        Some(job.user_id.to_string())
+    }
+}
+
+/// Queues the links that were checked a week ago, and those that were left
+/// for another day, every six hours.
+pub(crate) struct Recheck;
+
+impl Kind for Recheck {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("identity.profile.recheck");
 }
 
 /// The `href`s of the `<a>` and `<link>` elements of `html` whose `rel`
@@ -147,32 +174,32 @@ impl Identity {
         Ok(checked)
     }
 
-    /// The handle changed: the profile URL moved, so every link must link
-    /// back to the new one.
-    pub(crate) async fn links_moved(&self, user_id: Uuid) -> AppResult<()> {
+    /// Every link is to be checked again: on request, or because the handle
+    /// changed and with it the profile URL they must link back to.
+    pub(crate) async fn check_links_again(&self, tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult<()> {
         sqlx::query("UPDATE profile_links SET checked_at = NULL WHERE user_id = $1")
             .bind(user_id)
-            .execute(&self.core.db)
+            .execute(&mut **tx)
             .await?;
-        self.enqueue_link_check(user_id).await;
-        Ok(())
+        jobs::enqueue(tx, CheckLinks, &LinkCheckJob { user_id }, EnqueueOptions::default()).await
     }
 
-    /// Queues the check of accounts whose links are due (the weekly
-    /// recheck, and links whose first check was never queued).
+    /// Queues the check of accounts whose links are due: the weekly recheck,
+    /// and links that waited for the next day's budget.
     pub async fn sweep_profile_links(&self) -> AppResult<usize> {
+        let mut tx = self.core.db.begin().await?;
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT DISTINCT user_id FROM profile_links
              WHERE checked_at IS NULL OR checked_at < now() - make_interval(days => $1)
              LIMIT 500",
         )
         .bind(RECHECK_AFTER_DAYS)
-        .fetch_all(&self.core.db)
+        .fetch_all(&mut *tx)
         .await?;
-        for user_id in &due {
-            self.enqueue_link_check(*user_id).await;
-        }
-        Ok(due.len())
+        let checks: Vec<LinkCheckJob> = due.into_iter().map(|user_id| LinkCheckJob { user_id }).collect();
+        jobs::enqueue_all(&mut tx, CheckLinks, &checks, EnqueueOptions::default()).await?;
+        tx.commit().await?;
+        Ok(checks.len())
     }
 
     /// A slot for fetching from `host`: at most [`PER_HOST_FETCHES`] at once
@@ -196,9 +223,6 @@ impl Identity {
         tokuly_core::egress::Policy { allow_loopback: self.cfg.profile_links_allow_loopback }
     }
 }
-
-/// How often the sweep runs.
-pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(6 * 3600);
 
 #[cfg(test)]
 mod tests {

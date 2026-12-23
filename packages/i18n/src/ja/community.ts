@@ -257,7 +257,7 @@ export default {
   },
   shareTo: { pick: "どのコミュニティに投稿する？", none: "まだコミュニティに入ってないよ" },
   compose: {
-    new: "スレッドを立てる",
+    new: "スレッド作成",
     threadTitle: "スレッドを立てる",
     channel: "チャンネル",
     noChannel: "いま投稿できるチャンネルがないよ。",
@@ -434,6 +434,7 @@ export default {
   },
   event: {
     title: "イベント",
+    new: "イベント作成",
     create: "イベントをつくる",
     created: "イベントをつくったよ！",
     upcoming: "これから",
@@ -507,6 +508,7 @@ export default {
       place: "場所のなまえ",
       placePlaceholder: "第2体育館、駅前のカフェ…",
       address: "住所（なくてもOK）",
+      pickPlace: "場所からえらぶ",
       pin: "地図にピンを立てる",
       pinHint: "地図をタップするか、ピンを動かして場所を決めてね",
       pinRemove: "ピンをはずす",

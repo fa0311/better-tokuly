@@ -152,7 +152,9 @@ export function contentSecurityPolicy(
     "frame-src": miniApp ? [miniApp] : EMBED_ORIGINS,
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
-    "form-action": ["'self'"],
+    // The app's code sends what forms hold; the browser never does by itself (scripting off, a press
+    // before the code is there), which would put a password into an address.
+    "form-action": ["'none'"],
     // A page with buttons inside a hostile frame can be clicked through a decoy.
     "frame-ancestors": embeddable ? ["*"] : ["'none'"],
   };

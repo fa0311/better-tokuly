@@ -32,20 +32,24 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf } from "#/components/identity";
+import { PlaceLink } from "#/components/named-links";
 import { LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
+import { openInMaps } from "#/lib/maps";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { sharePlanCalendar } from "./calendar-file";
 import { usePlan, usePlanZone } from "./data";
 import { Participants } from "./participants";
 import { Chip, PlanEmoji, PlanMissing } from "./parts";
-import { openInMaps, PlaceMap } from "./place";
+import { PlaceMap } from "./place";
+import { planOffers, planSubject, usePlanRuns } from "./plan-actions";
 import { RsvpCard } from "./rsvp-card";
 
 /**
@@ -86,6 +90,10 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
       : "",
   ].filter(Boolean);
 
+  const { runs, sheet } = usePlanRuns(plan);
+  const next = useNextStep(AFTER.planMade, runs);
+  useJustMade(plan.id, t("plans:plan.created"), () => next({ plan: planSubject(plan) }));
+
   const cancel = useMutation({
     mutationFn: () =>
       asViewer((service) =>
@@ -112,17 +120,6 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
       danger: true,
       onConfirm: run,
     });
-  const share = () =>
-    router.push(
-      `/share-chat?url=${encodeURIComponent(planUrl(plan))}&title=${encodeURIComponent(plan.title)}` as never,
-    );
-  const next = useNextStep(AFTER.planMade, {
-    wayThere: () => plan.place && openInMaps(plan.place),
-    share,
-  });
-  useJustMade(plan.id, t("plans:plan.created"), () =>
-    next({ plan: { id: plan.id, at: plan.place?.location } }),
-  );
   const actions: SheetAction[] = [
     ...(isHostLike(plan) && !cancelled
       ? [
@@ -142,11 +139,6 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
           },
         ]
       : []),
-    {
-      key: "share",
-      label: t("plans:plan.menu.share"),
-      onPress: share,
-    },
     ...(iAmHost
       ? []
       : [
@@ -238,24 +230,31 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         </Fact>
         {plan.place?.name ? (
           <Fact icon={<MapPin size={20} color={INK_ON_BRIGHT} />} box="bg-sky">
-            <Pressable
+            <PlaceLink
               testID="plan-place"
-              accessibilityRole="link"
-              accessibilityHint={t("mobile:plans.openInMaps")}
-              onPress={() => plan.place && openInMaps(plan.place)}
-            >
-              <Text className="font-bold text-ink">{plan.place.name}</Text>
-              {plan.place.address ? (
-                <Text className="text-sm text-ink-soft">{plan.place.address}</Text>
-              ) : null}
-              {plan.place.location && <PlaceMap location={plan.place.location} />}
-              <View className="mt-2 flex-row items-center gap-1">
+              placeId={plan.place.placeId}
+              name={plan.place.name}
+              className="font-bold text-ink"
+            />
+            {plan.place.address ? (
+              <Text className="text-sm text-ink-soft">{plan.place.address}</Text>
+            ) : null}
+            {plan.place.location ? (
+              <PlaceMap location={plan.place.location} />
+            ) : (
+              // Without a point there is no way there to offer, but its words can be looked up.
+              <Pressable
+                testID="plan-place-search"
+                accessibilityRole="link"
+                onPress={() => plan.place && openInMaps(plan.place)}
+                className="min-h-11 flex-row items-center gap-1"
+              >
                 <Navigation size={14} color={colors.brand} />
                 <Text className="text-sm font-black text-brand">
                   {t("mobile:plans.openInMaps")}
                 </Text>
-              </View>
-            </Pressable>
+              </Pressable>
+            )}
           </Fact>
         ) : null}
         {!cancelled && !plan.over && plan.time?.start.case && reminders.length > 0 && (
@@ -272,6 +271,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         </Text>
       </Card>
 
+      <ActionTiles offers={planOffers(plan, "page")} about={plan.title} runs={runs} />
       <RsvpCard plan={plan} />
       <Participants plan={plan} />
 
@@ -319,6 +319,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         actions={actions}
         onClose={() => setMenu(false)}
       />
+      {sheet}
       <ReportSheet
         subject={reporting ? { type: common.SubjectType.PLAN, id: plan.id } : null}
         onClose={() => setReporting(false)}

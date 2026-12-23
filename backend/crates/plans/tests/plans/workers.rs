@@ -14,9 +14,10 @@ use tokuly_proto::{common::SubjectType, plans::*};
 
 #[tokio::test]
 async fn workers_send_what_is_due_and_consume_events() {
-    let ctx = start_with(PlansConfig { worker_interval_seconds: 1, ..PlansConfig::default() }).await;
+    let ctx = start_with(PlansConfig::default()).await;
     let core = &ctx.app.core;
     ctx.plans.spawn_workers();
+    core.jobs.start_kind(tokuly_core::jobs::JobKind::worker("plans.due"), &core.shutdown);
     // The worker process also runs the relay that moves outbox rows to the event stream.
     tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
 
@@ -31,6 +32,7 @@ async fn workers_send_what_is_due_and_consume_events() {
     };
     let _: SetFreeStatusResponse = ctx.call(FREE, "SetFreeStatus", mika, &status).await.unwrap();
     ctx.sql("UPDATE free_statuses SET starts_at = now() - interval '4 hours', ends_at = now() - interval '1 minute' WHERE user_id = $1", mika.id).await;
+    ctx.app.tick("plans.due").await;
     let mut left: i64 = 1;
     for _ in 0..120 {
         left = sqlx::query_scalar("SELECT count(*) FROM free_statuses WHERE user_id = $1")

@@ -206,6 +206,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
           ))}
         </div>
         <form
+          method="post"
           className="flex items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();

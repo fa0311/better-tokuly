@@ -40,7 +40,7 @@ impl Federation {
         });
         // Run again: both read, or remove, what is there.
         let federation = self.clone();
-        self.core.jobs.every(Measure, Schedule::EveryMinutes(1), move || {
+        self.core.jobs.every(Measure, Schedule::EveryMinutes(1, 0), move || {
             let federation = federation.clone();
             async move { federation.report_waiting_deliveries().await }
         });

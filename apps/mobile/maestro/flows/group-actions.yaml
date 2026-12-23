@@ -1,0 +1,66 @@
+appId: app.tokuly.mobile
+name: A plan started from a group and from a community opens with the friends in it
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/group-actions.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# The group's header has what its info page has.
+- openLink: "tokuly://chat/${output.groupId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "conversation-menu" }
+    timeout: 20000
+- tapOn: { id: "conversation-menu" }
+- waitForAnimationToEnd
+- takeScreenshot: group-actions-01-menu
+- tapOn: { id: "sheet-info" }
+- extendedWaitUntil:
+    visible: { id: "conversation-info" }
+    timeout: 15000
+- assertVisible: { id: "action-invite" }
+- waitForAnimationToEnd
+- takeScreenshot: group-actions-02-info
+- tapOn: { id: "action-plan" }
+
+# The friend is asked, who is no friend is named, and the group can be told.
+- extendedWaitUntil:
+    visible: { id: "plan-not-friends" }
+    timeout: 15000
+- takeScreenshot: group-actions-03-from-group
+- tapOn: { id: "plan-form-title" }
+- inputText: "Tako party"
+- hideKeyboard
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: plan-to-group }
+- takeScreenshot: group-actions-04-to-group
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: plan-create }
+- extendedWaitUntil:
+    visible: { id: "plan-screen" }
+    timeout: 15000
+
+# From a community: the friend who is in it.
+- openLink: "tokuly://g/${output.handle}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "action-plan" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: group-actions-05-community
+- tapOn: { id: "action-plan" }
+- extendedWaitUntil:
+    visible: { id: "plan-form-title" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Haruto"
+- takeScreenshot: group-actions-06-from-community

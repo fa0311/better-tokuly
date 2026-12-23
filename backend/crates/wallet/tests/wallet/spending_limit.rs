@@ -441,7 +441,7 @@ async fn a_checkout_that_could_still_be_paid_keeps_counting() {
 
     // The wallet keeps trying, and the room is free once the void takes.
     *fakepay.refuse_voids.lock().unwrap() = false;
-    wallet.run_maintenance(false).await;
+    wallet.close_checkouts().await.unwrap();
     assert_eq!(limit(&app, &fan).await.spent_yen, 0);
     gift(&app, &fan, &creator, 5000).await.unwrap();
 }

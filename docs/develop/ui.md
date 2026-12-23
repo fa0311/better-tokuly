@@ -146,9 +146,18 @@ profile and their conversation alike, and never asks again who is meant.
   leads to the new thing's page leaves the toast to that page (`noteMade`, `useJustMade`).
 
 The web draws a card's slots with `ActionTiles` of `features/engagement`, the app with its own `ActionTiles`
-in the same place; a bar, a row and a profile draw them with `ActionButtons` and `ActionMain` beside it. An
+in the same place; a bar, a row and a profile draw them with `ActionButtons` and `ActionMain` beside it. A plan
+or an event in a list, and under the card of its link in a conversation, has `ActionRow`: the first action with
+its name, the rest behind もっと見る, in a row whose height is there before the actions are. An area with such a
+row writes once what its actions do (`usePlanRuns`, `useEventRuns`), for its page and its cards alike. An
 action whose screen is still to be built names its issue in the model (`waits`), so
 building it is removing that mark; tests hold every address against the routes of both apps.
+
+The form of a new plan reads what it starts from with `planStart` of `@tokuly/core/plans`: people, a
+place, a spot of the map, a day, a group or a community. Of a group or a community it asks the friends in it
+(`startPeople`: only a friend can be asked), names a group's other members, and offers to send the plan to the
+group. A place its owner shows to friends only is never named to the people invited;
+the form says it was left out.
 
 On the web the bar is `PageHeader` of `components/ui/page.tsx`, which every frame draws: `Page` (a scrolling
 page; `NotesPage` and the staff console's `ConsolePage` are built on it), `FillPage` (a screen that takes the

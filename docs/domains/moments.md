@@ -180,7 +180,7 @@ priority: the window is two minutes).
 
 ## Background work
 
-- Planner (`Moments::plan`) — maps every time zone to its band, draws today and
+- Timer `moments.plan` (`Moments::plan`) — maps every time zone to its band, draws today and
   tomorrow of each band, queues `moments.prompt` for every due day not
   queued yet, in the transaction that says it is (`queued_at`).
 - Job `moments.prompt` (`PromptJob { day_id }`, several attempts; also queued by

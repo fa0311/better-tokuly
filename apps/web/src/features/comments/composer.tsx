@@ -269,6 +269,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
 
   return (
     <form
+      method="post"
       className="flex items-start gap-3"
       onSubmit={(event) => {
         event.preventDefault();

@@ -1,7 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
-import { common, community, toMillis } from "@tokuly/api";
+import { type community, toMillis } from "@tokuly/api";
 import {
-  can,
   canRead,
   categoryOf,
   isMember,
@@ -10,11 +9,10 @@ import {
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
 import { router, Stack } from "expo-router";
-import { CalendarDays, PenLine, Settings2, UserPlus, UsersRound } from "lucide-react-native";
+import { CalendarDays, Settings2, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import {
@@ -23,16 +21,15 @@ import {
   ProfileCounts,
   ProfileHandle,
   ProfileHeader,
-  ProfileMoreButton,
 } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
-import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useMe } from "#/features/session/store";
 import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./board";
-import { itemsOf, NS, useAnnouncements, useChannels, useCommunity } from "./data";
+import { CommunityActions } from "./community-actions";
+import { itemsOf, NS, useAnnouncements, useCommunity } from "./data";
 import { MembershipButton } from "./membership";
 import { CommunityIcon, CommunityMissing } from "./parts";
 import { useCommunityTopic } from "./topic";
@@ -55,8 +52,15 @@ export function CommunityScreen({ handle }: { handle: string }) {
   );
 }
 
-/** The community in the one profile layout: banner, icon, name, what it is, and the caller's membership as the main action. */
-function Header({ community: c }: { community: community.Community }) {
+/** The community in the one profile layout: banner, icon, name, what it is, the caller's membership as the main action, and what can be done in it. */
+function Header({
+  community: c,
+  channelId,
+}: {
+  community: community.Community;
+  /** The channel its board shows. */
+  channelId?: string;
+}) {
   const { t, i18n } = useTranslation(NS);
   const category = categoryOf(c.category);
   const timedOut = timeoutUntilMs(c.viewer, Date.now());
@@ -87,7 +91,6 @@ function Header({ community: c }: { community: community.Community }) {
           </ProfileCounts>
         }
         primary={<MembershipButton community={c} block />}
-        more={<CommunityMore community={c} />}
         about={
           timedOut > 0 ? (
             <Text className="rounded-control bg-sun/30 px-3 py-2 text-xs font-bold text-ink">
@@ -103,41 +106,14 @@ function Header({ community: c }: { community: community.Community }) {
           ) : undefined
         }
       />
+      <View className="px-4 pt-4">
+        <CommunityActions community={c} channelId={channelId} />
+      </View>
     </View>
   );
 }
 
-/** Inviting (a member who may) and sharing, as in the web's more menu. */
-function CommunityMore({ community: c }: { community: community.Community }) {
-  const { t } = useTranslation(NS);
-  const { t: te } = useTranslation("engagement");
-  const share = useShareSheet({ type: common.SubjectType.COMMUNITY, id: c.id }, { title: c.name });
-  const invite = !isStaff(c) && can(c, community.Permission.CREATE_INVITE);
-  return (
-    <>
-      <ProfileMoreButton
-        title={c.name}
-        actions={[
-          ...(invite
-            ? [
-                {
-                  key: "invite",
-                  label: t("invite.action"),
-                  onPress: () => router.push(`/g/${c.handle}/manage/invites`),
-                },
-              ]
-            : []),
-          ...(c.visibility === community.CommunityVisibility.HIDDEN
-            ? []
-            : [{ key: "share", label: te("share.label"), onPress: share.open }]),
-        ]}
-      />
-      {share.sheet}
-    </>
-  );
-}
-
-/** The ways out of the community's screen: its members, its events, inviting, the staff's pages. */
+/** The ways out of the community's screen: its members, its events, the staff's pages. */
 function Links({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
@@ -157,15 +133,6 @@ function Links({ community: c }: { community: community.Community }) {
           label={t("tabs.events")}
           onPress={() => router.push(`/g/${c.handle}/events`)}
         />
-        {/* The staff's only: joining adds no row for a member, whose 招待 is in the more menu. */}
-        {isStaff(c) && can(c, community.Permission.CREATE_INVITE) && (
-          <Row
-            testID="community-invite"
-            icon={<UserPlus size={20} color={colors.ink} />}
-            label={t("invite.action")}
-            onPress={() => router.push(`/g/${c.handle}/manage/invites`)}
-          />
-        )}
         {isStaff(c) && (
           <Row
             testID="community-manage"
@@ -182,13 +149,9 @@ function Links({ community: c }: { community: community.Community }) {
 
 function Inside({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>("boards");
   const board = useBoard(c.id);
   const news = useAnnouncements(c.id, tab === "news");
-  const channels = useChannels(c.id);
-  // `can_post` is the server's word on the channel, the caller's role and a timeout together.
-  const mayPost = isMember(c) && (channels.data ?? []).some((channel) => channel.canPost);
   const rows = tab === "boards" ? boardRows(board) : tab === "news" ? itemsOf(news.data) : [];
   const list = tab === "boards" ? board.threads : news;
 
@@ -204,7 +167,7 @@ function Inside({ community: c }: { community: community.Community }) {
         }}
         ListHeaderComponent={
           <View>
-            <Header community={c} />
+            <Header community={c} channelId={board.channelId} />
             <Links community={c} />
             <View className="px-4 pb-3">
               <Tabs
@@ -234,22 +197,6 @@ function Inside({ community: c }: { community: community.Community }) {
         }
         ListFooterComponent={<View className="h-24">{list.isFetchingNextPage && <Spinner />}</View>}
       />
-      {mayPost && tab === "boards" && (
-        <View className="absolute right-4 bottom-6">
-          <Button
-            testID="thread-new"
-            size="lg"
-            icon={<PenLine size={20} color={colors["on-brand"]} />}
-            onPress={() =>
-              router.push(
-                `/g/${c.handle}/new${board.channelId ? `?channel=${board.channelId}` : ""}`,
-              )
-            }
-          >
-            {t("compose.new")}
-          </Button>
-        </View>
-      )}
     </View>
   );
 }

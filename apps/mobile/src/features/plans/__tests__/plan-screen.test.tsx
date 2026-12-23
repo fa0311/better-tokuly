@@ -85,6 +85,7 @@ function signIn() {
       sent.push({ method: "createReport", request });
       return {};
     },
+    recordShare: async () => ({ url: "https://tokuly.example/plans/p1" }),
     createPlan: async (request: unknown) => {
       sent.push({ method: "createPlan", request });
       return { plan: create(plans.PlanSchema, { id: "p2", title: "new" }) };
@@ -166,11 +167,11 @@ describe("PlanScreen", () => {
     expect(await screen.findByText("あなたの返事")).toBeOnTheScreen();
   });
 
-  it("opens the place in the map app", async () => {
+  it("starts the way to its place in the map app", async () => {
     signIn();
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await show(<PlanScreen planId="p1" />);
-    await act(async () => fireEvent.press(await screen.findByTestId("plan-place")));
+    await act(async () => fireEvent.press(await screen.findByTestId("action-wayThere")));
     expect(openURL).toHaveBeenCalledWith(
       expect.stringMatching(/^(geo:35\.66,139\.7\?q=|maps:\?ll=35\.66,139\.7&q=)/),
     );
@@ -210,8 +211,8 @@ describe("PlanScreen", () => {
   it("sends the plan to a chat and reports it", async () => {
     const { sent } = signIn();
     await show(<PlanScreen planId="p1" />);
-    await act(async () => fireEvent.press(await screen.findByTestId("plan-menu")));
-    await act(async () => fireEvent.press(screen.getByTestId("sheet-share")));
+    await act(async () => fireEvent.press(await screen.findByTestId("action-share")));
+    await act(async () => fireEvent.press(await screen.findByTestId("sheet-chat")));
     expect(router.push).toHaveBeenCalledWith(
       expect.stringMatching(/^\/share-chat\?url=.*%2Fplans%2Fp1&title=/),
     );
@@ -251,7 +252,7 @@ describe("PlanScreen", () => {
 describe("PlanNewScreen", () => {
   it("starts with the friend it was opened for and creates the plan on the account's clock", async () => {
     const { sent } = signIn();
-    await show(<PlanNewScreen inviteId="yui" />);
+    await show(<PlanNewScreen start={{ inviteeIds: ["yui"] }} />);
     expect(await screen.findByText("ゆい")).toBeOnTheScreen();
 
     // Nothing is sent before the plan has a name.
@@ -291,13 +292,13 @@ describe("PlanNewScreen", () => {
     service.listFriends = async ({ query }: { query: string }) => ({
       friends: query === "yui" ? [{ user: YUI }] : [],
     });
-    await show(<PlanNewScreen inviteId="yui" inviteHandle="yui" />);
+    await show(<PlanNewScreen start={{ inviteeIds: ["yui"], handle: "yui" }} />);
     expect(await screen.findByText("ゆい")).toBeOnTheScreen();
   });
 
   it("ends a night out after midnight on the next day", async () => {
     const { sent } = signIn();
-    await show(<PlanNewScreen />);
+    await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
     await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "カウントダウン"));
     await act(() => fireEvent.press(screen.getByTestId("plan-when-time")));
     const day = addDays(todayYmd("Asia/Tokyo"), 1);
@@ -323,7 +324,7 @@ describe("PlanNewScreen", () => {
     const { min, max } = planStartRange(today);
     const day = addDays(today, 1);
 
-    await show(<PlanNewScreen />);
+    await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
     await act(() => fireEvent.press(screen.getByTestId("plan-when-date")));
     await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));
     const startPicker = screen.getByTestId("plan-date-picker");
@@ -354,7 +355,7 @@ describe("PlanNewScreen", () => {
 
     await withPlatform("android", async () => {
       signIn();
-      await show(<PlanNewScreen />);
+      await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
       await act(() => fireEvent.press(screen.getByTestId("plan-when-date")));
       await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));
       await waitFor(() => expect(DateTimePickerAndroid.open).toHaveBeenCalledTimes(1));
@@ -375,7 +376,7 @@ describe("PlanNewScreen", () => {
     const today = todayYmd("Asia/Tokyo");
 
     await withPlatform("ios", async () => {
-      await show(<PlanNewScreen />);
+      await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
       await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "きょうの予定"));
       await act(() => fireEvent.press(screen.getByTestId("plan-when-date")));
       await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));
@@ -395,7 +396,7 @@ describe("PlanNewScreen", () => {
     jest.mocked(DateTimePickerAndroid.open).mockClear();
 
     await withPlatform("android", async () => {
-      await show(<PlanNewScreen />);
+      await show(<PlanNewScreen start={{ inviteeIds: [] }} />);
       await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "あしたの予定"));
       await act(() => fireEvent.press(screen.getByTestId("plan-when-time")));
       await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));

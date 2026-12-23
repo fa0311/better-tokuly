@@ -625,6 +625,7 @@ function Notes({
         </ul>
       )}
       <form
+        method="post"
         className={cn("flex flex-col gap-2 p-4", notes.length > 0 && "border-t-2 border-line")}
         onSubmit={(event) => {
           event.preventDefault();

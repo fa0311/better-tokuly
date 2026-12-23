@@ -892,6 +892,33 @@ async fn links_are_verified_by_a_link_back_and_keep_it_while_their_url_stays() {
 }
 
 #[tokio::test]
+async fn saved_links_wait_as_one_job() {
+    let ext = start(IdentityConfig { profile_links_allow_loopback: true, ..Default::default() }).await;
+    let user = ext.app.user("Queued").await;
+    let page = serve_page(format!(r#"<a rel="me" href="http://localhost:8080/u/{}">me</a>"#, user.handle)).await;
+    let items = vec![ProfileLinkInput { url: format!("{page}/me"), ..Default::default() }];
+    let links = ProfileLinkList { items, ..Default::default() };
+    update(&ext, &user, &UpdateProfileExtrasRequest { links: links.into(), ..Default::default() }).await.unwrap();
+    let _: RecheckProfileLinksResponse = ext
+        .app
+        .call(
+            "tokuly.identity.v1.AccountService/RecheckProfileLinks",
+            Some(&user),
+            &RecheckProfileLinksRequest::default(),
+        )
+        .await
+        .unwrap();
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM graphile_worker._private_jobs WHERE key = 'identity.profile.links:' || $1",
+    )
+    .bind(user.id.to_string())
+    .fetch_one(&ext.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(waiting, 1, "saved and asked for again: one job");
+}
+
+#[tokio::test]
 async fn the_link_check_does_not_reach_private_addresses() {
     // Loopback is not allowed by default: the page is never fetched.
     let ext = start(IdentityConfig::default()).await;

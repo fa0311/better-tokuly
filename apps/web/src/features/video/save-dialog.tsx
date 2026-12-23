@@ -170,6 +170,7 @@ function NewPlaylistForm({ videoId, onDone }: { videoId: string; onDone(): void 
 
   return (
     <form
+      method="post"
       className="mt-3 flex flex-col gap-3 rounded-2xl bg-surface-2 p-3"
       onSubmit={(event) => {
         event.preventDefault();

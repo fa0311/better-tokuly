@@ -1,3 +1,4 @@
+import { actedLink } from "@tokuly/core/link-cards";
 import { type ReactNode, Suspense } from "react";
 import { onDemand } from "#/components/on-demand";
 import { Skeleton } from "#/components/ui/page";
@@ -11,9 +12,19 @@ const FirstLinkCard = onDemand(
   "nothing",
 );
 
-/** The room of a card whose link is being read (`pending` of `LinkCard`), as large as every card. */
-export function LinkCardPending({ className }: { className?: string }): ReactNode {
-  return <Skeleton className={cn("h-28 w-80 max-w-full rounded-2xl", className)} />;
+/**
+ * The room of a card whose link is being read (`pending` of `LinkCard`), as large as every card;
+ * `actionsOf` is the link of one with `actions`, whose row has its room too.
+ */
+export function LinkCardPending({
+  actionsOf,
+  className,
+}: {
+  actionsOf?: string;
+  className?: string;
+}): ReactNode {
+  const card = <Skeleton className={cn("h-28 w-80 max-w-full rounded-2xl", className)} />;
+  return actionsOf && actedLink(actionsOf) ? <div className="pb-13">{card}</div> : card;
 }
 
 /** `LinkCard` for one link, loaded when it is first drawn; `fallback` shows meanwhile. */

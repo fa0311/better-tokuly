@@ -3,7 +3,7 @@
 //! | What | How often |
 //! |---|---|
 //! | event consumer `moments` (see `cleanup`) | — |
-//! | planner: time zones to bands, days ahead, prompts due (see `days`) | `TOKULY_MOMENTS_WORKER_INTERVAL_SECONDS` (20 s) |
+//! | job `moments.plan`: time zones to bands, days ahead, prompts due (see `days`) | `TOKULY_MOMENTS_WORKER_INTERVAL_SECONDS` (20 s) |
 //! | job `moments.prompt`: announce a day and tell its region | queued by the planner, or by an admin's `SendPromptNow` |
 //! | purge of what was kept for reports | hourly |
 //!
@@ -15,7 +15,6 @@ use std::time::Duration;
 use tokuly_core::{
     events::{self, ConsumeOptions},
     jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
-    prelude::*,
 };
 
 use crate::{
@@ -32,6 +31,14 @@ impl Kind for Purge {
     const KIND: JobKind = JobKind::worker("moments.purge");
 }
 
+/// Draws the days ahead and queues the prompts that are due ([`Moments::plan`]), every `worker_interval_seconds`.
+struct Plan;
+
+impl Kind for Plan {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("moments.plan");
+}
+
 impl Moments {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
@@ -43,6 +50,13 @@ impl Moments {
         self.core.jobs.serve(Prompt, options, move |job: PromptJob| {
             let moments = moments.clone();
             async move { moments.send_prompt(job.day_id).await.map(drop) }
+        });
+
+        let moments = self.clone();
+        // Run again: a day is drawn once, and queued once.
+        self.core.jobs.every(Plan, Schedule::about(self.cfg.worker_interval_seconds, 0), move || {
+            let moments = moments.clone();
+            async move { moments.plan().await.map(drop) }
         });
 
         let moments = self.clone();
@@ -73,32 +87,6 @@ impl Moments {
                 },
             )
             .await;
-        });
-
-        let every = Duration::from_secs(self.cfg.worker_interval_seconds);
-        self.spawn_periodic("planner", every, |moments| async move { moments.plan().await.map(|_| ()) });
-    }
-
-    /// Runs `job` every `every` until shutdown, logging failures.
-    fn spawn_periodic<F, Fut>(&self, name: &'static str, every: Duration, job: F)
-    where
-        F: Fn(Moments) -> Fut + Send + 'static,
-        Fut: Future<Output = AppResult<()>> + Send + 'static,
-    {
-        let moments = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(every);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = moments.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(e) = job(moments.clone()).await {
-                            tracing::error!(job = name, error = %e, "periodic moments job failed");
-                        }
-                    }
-                }
-            }
         });
     }
 }

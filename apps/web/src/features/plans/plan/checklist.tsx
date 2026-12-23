@@ -249,6 +249,7 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
         )}
         {allowed ? (
           <form
+            method="post"
             className="mt-2 flex items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault();

@@ -163,6 +163,7 @@ export function PartyChat({
         })}
       </div>
       <form
+        method="post"
         className="flex items-center gap-2 border-t-2 border-line px-3 py-2"
         onSubmit={(event) => {
           event.preventDefault();

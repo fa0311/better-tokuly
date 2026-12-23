@@ -21,9 +21,9 @@
 //!   the server writes.
 //!
 //! [`events`] holds the payloads of the events this domain emits.
-use std::{ops::Deref, sync::Arc, time::Duration};
+use std::{ops::Deref, sync::Arc};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{jobs::Schedule, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::{
     common::SubjectType,
@@ -92,6 +92,7 @@ impl Plans {
         identity.add_profile_extension(Arc::new(plans.clone()));
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLAN, Arc::new(plans.clone()));
         core.exporters.register(Arc::new(maintenance::PlansExporter::new(core.clone())));
+        plans.register_jobs();
         Ok(plans)
     }
 
@@ -108,28 +109,21 @@ impl Plans {
         CalendarServiceExt::register(me, router)
     }
 
-    /// Starts the background work: the event consumer (deleted accounts,
-    /// ended friendships, blocks, moderation) and the worker that sends
-    /// whatever has become due (see [`Self::run_due_work`]).
+    /// Declares how this domain's jobs are done; their kinds say which processes do them.
+    pub(crate) fn register_jobs(&self) {
+        let plans = self.clone();
+        // Again after success: what was due has been marked in the transaction that did it.
+        self.core.jobs.every(maintenance::Due, Schedule::about(self.cfg.worker_interval_seconds, 0), move || {
+            let plans = plans.clone();
+            async move { plans.run_due_work().await.map(drop) }
+        });
+    }
+
+    /// Starts the event consumer (deleted accounts, ended friendships, blocks,
+    /// moderation).
     pub fn spawn_workers(&self) {
         let plans = self.clone();
         tokio::spawn(async move { plans.run_event_consumer().await });
-
-        let plans = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(plans.cfg.worker_interval_seconds));
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = plans.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(e) = plans.run_due_work().await {
-                            tracing::error!(error = %e, "plans worker pass failed");
-                        }
-                    }
-                }
-            }
-        });
     }
 
     /// Pushes a plans event to every connected device of the given users.

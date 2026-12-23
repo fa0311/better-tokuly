@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet, Text } from "react-native";
 import { api } from "#/lib/api";
+import { LINK_ACTIONS } from "#/seams/link-actions";
 import { testQueryClient } from "#/testing/query";
 import { LinkCard, TextLinkCard } from "../link-card";
 
@@ -29,6 +30,7 @@ jest.mock("#/lib/realtime", () => ({
 }));
 
 const NOTE = "https://tokuly.test/notes/n1";
+const PLAN = "https://tokuly.test/plans/0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const HIDDEN = "https://tokuly.test/places/p1";
 const PAGE = "https://tokuly.test/settings";
 
@@ -131,6 +133,41 @@ describe("LinkCard", () => {
     expect(await screen.findByTestId("link-card-unavailable")).toBeTruthy();
     expect(screen.queryByTestId("link-card")).toBeNull();
     expect(screen.queryByText("preview")).toBeNull();
+  });
+
+  it("keeps the room of a plan's actions under its card in a conversation", async () => {
+    const row = jest.fn((_props: { id: string }) => <Text testID="row" />);
+    const drawn = LINK_ACTIONS.plan;
+    LINK_ACTIONS.plan = row;
+    server();
+    const target = (available: boolean) => ({
+      url: PLAN,
+      subject: {
+        subject: { type: common.SubjectType.PLAN, id: available ? "p1" : "" },
+        available,
+        title: available ? "カラオケ" : "",
+        imageUrl: "",
+        path: "",
+      },
+      state: engagement.SubjectState.UNSPECIFIED,
+    });
+    TARGETS[PLAN] = target(true);
+    const shown = await render(wrap(<LinkCard url={PLAN} actions />));
+    expect(await screen.findByTestId("row")).toBeTruthy();
+    expect(row.mock.calls[0]?.[0]).toEqual({ id: "p1" });
+    await shown.unmount();
+
+    // Elsewhere the card stands alone; one who may not see the plan gets the room and no action.
+    const alone = await render(wrap(<LinkCard url={PLAN} />));
+    expect(await screen.findByTestId("link-card")).toBeTruthy();
+    expect(screen.queryByTestId("link-card-actions")).toBeNull();
+    await alone.unmount();
+    TARGETS[PLAN] = target(false);
+    await render(wrap(<LinkCard url={PLAN} actions />));
+    expect(await screen.findByTestId("link-card-unavailable")).toBeTruthy();
+    expect(screen.getByTestId("link-card-actions")).toBeTruthy();
+    expect(screen.queryByTestId("row")).toBeNull();
+    LINK_ACTIONS.plan = drawn;
   });
 
   it("leaves a link that names no thing to its fallback", async () => {

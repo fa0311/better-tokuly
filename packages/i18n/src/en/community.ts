@@ -437,6 +437,7 @@ export default {
   },
   event: {
     title: "Event",
+    new: "New event",
     create: "Create an event",
     created: "Event created!",
     upcoming: "Upcoming",
@@ -507,6 +508,7 @@ export default {
       place: "Place",
       placePlaceholder: "Gym 2, the café by the station…",
       address: "Address (optional)",
+      pickPlace: "Choose a place",
       pin: "Put a pin on the map",
       pinHint: "Tap the map or drag the pin to set the spot",
       pinRemove: "Remove pin",

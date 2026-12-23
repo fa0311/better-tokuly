@@ -271,6 +271,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
             <SectionTitle>{t("anniv.settings")}</SectionTitle>
             <div className="flex flex-col gap-3 rounded-card bg-surface p-4">
               <form
+                method="post"
                 className="flex items-end gap-2"
                 onSubmit={(event) => {
                   event.preventDefault();

@@ -13,6 +13,8 @@ Settings live in three places. The higher one wins; a setting none of them sets 
   type stops the backend with a message naming the key.
 - A value set by the environment or `tokuly.toml` is locked in the console. The console's 「設定を書き出す」
   downloads the settings in force, secrets excluded, as a `tokuly.toml`.
+- A setting that says how often something runs (`…_interval_seconds`) is met by the clock: that often, or a little more
+  often where a minute, an hour or a day cannot be divided by it (45 seconds is every 30), and at least once a day.
 - Settings read per request (rate limits, media limits) apply at once; for the others the console names the processes
   to restart (`docker compose restart api worker media models`).
 - An empty `TOKULY_X=` means "not set", except for settings where the example file says `empty is a value`
@@ -93,8 +95,8 @@ Everything reaches Caddy from the CDN's addresses, and Caddy drops `X-Forwarded-
 clients would count as one address and hit the per-address rate and connection limits. Add the CDN's published ranges
 in two places:
 
-- Caddy: a global block at the top of [`infra/caddy/Caddyfile`](../../infra/caddy/Caddyfile):
-  `{ servers { trusted_proxies static <ranges…> } }`.
+- Caddy: in the global block at the top of [`infra/caddy/Caddyfile`](../../infra/caddy/Caddyfile):
+  `servers { trusted_proxies static <ranges…> }`.
 - Tokuly: the same ranges, besides the defaults, in `TOKULY_TRUSTED_PROXIES` and `TOKULY_RT_TRUSTED_PROXIES`.
 
 ## Terms, privacy policy and community rules

@@ -194,17 +194,16 @@ it runs: days, state, next milestone).
 
 ## Background work
 
-`Quest::spawn_workers` (worker processes only; every job may run in several processes). No job-queue jobs.
+`Quest::spawn_workers` (worker processes only): the consumers and the timers.
 
 - Event and analytics consumers `quest`.
-- Flush (every 500 ms) — days whose delay is over go to PostgreSQL; one process per player at a time.
-- Streak sweep (every minute, first after the grace) — ends overdue streaks, sends "expires soon" reminders.
-- Payouts (every minute) — coins of mission claims and level-ups a stopped process left ungranted; streak restores it
+- `quest.flush` (every second) — days whose delay is over go to PostgreSQL; one process per player at a time.
+- `quest.streaks` (every minute; not before the process ran for the grace) — ends overdue streaks, sends "expires soon" reminders.
+- `quest.payouts` (every minute) — coins of mission claims and level-ups a stopped process left ungranted; streak restores it
   left unfinished.
-- Seasons (every 10 minutes) — finalizes months that are over everywhere; each participant is settled by whichever
-  process gets to them first.
-- Badge rarity — recomputed on an interval.
-- Pruning (every 6 hours) — missions past their claim window, per-day metric rows, once-a-day keys.
+- `quest.seasons` (every 10 minutes) — finalizes months that are over everywhere; each participant is settled once.
+- `quest.rarity` — recomputes badge rarity on an interval.
+- `quest.prune` (every 6 hours) — missions past their claim window, per-day metric rows, once-a-day keys.
 
 The day hashes in Valkey hold absolute values and PostgreSQL only takes the difference, so losing Valkey loses at most
 the seconds not yet written, and writing a day twice changes nothing.

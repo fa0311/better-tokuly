@@ -29,7 +29,11 @@ use std::time::Duration;
 use chrono::{DateTime, Datelike as _, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
-use tokuly_core::{db, events, jobs::JobKind, prelude::*};
+use tokuly_core::{
+    db, events,
+    jobs::{self, EnqueueOptions},
+    prelude::*,
+};
 use tokuly_media::assets;
 use tokuly_proto::{
     common::{AudienceRef, LocalizedText, Visibility},
@@ -39,12 +43,13 @@ use tokuly_proto::{
 use unicode_normalization::UnicodeNormalization as _;
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use crate::{Identity, maintenance::UserRef};
+use crate::{
+    Identity,
+    link_check::{CheckLinks, LinkCheckJob},
+    maintenance::UserRef,
+};
 
 const LONG_BIO_MAX: usize = 2000;
-
-/// Job that checks an account's links for a link back.
-pub const LINK_CHECK_JOB: JobKind = JobKind::worker("identity.profile.links");
 
 /// How close a viewer is to an owner, as the social graph says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -936,21 +941,12 @@ impl Identity {
         if !changed.is_empty() {
             emit_profile_updated(&mut tx, user_id, &changed).await?;
         }
-        tx.commit().await?;
         if links_to_check {
-            self.enqueue_link_check(user_id).await;
+            jobs::enqueue(&mut tx, CheckLinks, &LinkCheckJob { user_id }, EnqueueOptions::default()).await?;
         }
+        tx.commit().await?;
         let birthdate = crate::users::get(core, user_id).await?.birthdate;
         self.own_extras(user_id, birthdate).await
-    }
-
-    /// Queues the background check of `user_id`'s links. A failure to queue
-    /// is logged: the periodic sweep picks unchecked links up later.
-    pub(crate) async fn enqueue_link_check(&self, user_id: Uuid) {
-        let job = crate::link_check::LinkCheckJob { user_id };
-        if let Err(e) = self.core.jobs.enqueue_unique(LINK_CHECK_JOB, &user_id.to_string(), &job).await {
-            tracing::warn!(%user_id, error = %e, "profile link check not queued");
-        }
     }
 
     /// Stores (or clears) the pinned song and announces it.

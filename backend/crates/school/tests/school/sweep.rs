@@ -77,7 +77,7 @@ async fn sessions_nobody_is_behind_are_ended_where_they_were_last_believed() {
     // 18:22: `me` has been silent for 17 minutes, `guest` for 12.
     ctx.pass(12);
     ctx.heartbeat(&host).await;
-    let report = ctx.school.sweep(ctx.school.now()).await;
+    let report = ctx.school.sweep(ctx.school.now()).await.unwrap();
     assert!(report.sessions_ended >= 1, "{report:?}");
     let logged = ctx.sessions(&me).await;
     assert_eq!(
@@ -406,7 +406,7 @@ async fn several_workers_sweeping_at_once_do_each_thing_once() {
     // as when several worker processes tick together.
     ctx.at(2026, 4, 13, 8, 40);
     let at = ctx.school.now();
-    let reports = futures::future::join_all((0..6).map(|_| ctx.school.sweep(at))).await;
+    let reports = futures::future::try_join_all((0..6).map(|_| ctx.school.sweep(at))).await.unwrap();
     assert_eq!(ctx.notifications_for(me.id, "school.class_soon").await.len(), 1);
     assert_eq!(ctx.notifications_for(me.id, "school.assignment_due").await.len(), 1);
     assert_eq!(ctx.app.events_by("school.study.session_ended", me.id).await.len(), 1);

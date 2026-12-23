@@ -296,7 +296,7 @@ impl CommunityService for Domain {
             let access = self.access(&caller, request.community_id).await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let role = request.role.to_i32();
-            let (members, info) = self.list_members(&access, request.query, role, &page).await?;
+            let (members, info) = self.list_members(&access, request.query, role, request.friends_only, &page).await?;
             ok(ListMembersResponse { members, page: info.into(), ..Default::default() })
         })
         .await

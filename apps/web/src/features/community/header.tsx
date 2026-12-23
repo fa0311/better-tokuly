@@ -1,32 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, community } from "@tokuly/api";
+import { community } from "@tokuly/api";
 import {
-  can,
   categoryOf,
-  communityHref,
   communityKeys,
   imageUrl,
-  inviteCodeOf,
   isStaff,
   refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
-import { Bell, CheckCheck, Clock, DoorOpen, Settings, ShieldAlert, UserPlus } from "lucide-react";
+import { Bell, CheckCheck, Clock, DoorOpen, Settings, ShieldAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import {
-  ProfileCount,
-  ProfileCounts,
-  ProfileLayout,
-  ProfileMoreButton,
-} from "#/components/profile";
+import { ProfileCount, ProfileCounts, ProfileLayout } from "#/components/profile";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
 import type { MenuAction } from "#/components/ui/menu";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -34,12 +25,12 @@ import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, communityClient, NS } from "./api";
+import { CommunityActions } from "./community-actions";
+import { useJoin } from "./join";
 import { CommunityIcon, Notice, RoleChip, TagList, useWhen, VisibilityChip } from "./parts";
-import { useShareMenu } from "./share";
 
 const S = community.MembershipStatus;
 const V = community.CommunityVisibility;
-const P = community.Permission;
 
 /**
  * A community's page in the one profile layout: what it is, the viewer's tie
@@ -47,11 +38,14 @@ const P = community.Permission;
  */
 export function CommunityProfile({
   community: c,
+  channelId,
   tabs,
   aside,
   children,
 }: {
   community: community.Community;
+  /** The channel its board shows: a thread started from the page starts there. */
+  channelId?: string;
   tabs?: ReactNode;
   aside?: ReactNode;
   children?: ReactNode;
@@ -85,10 +79,9 @@ export function CommunityProfile({
         </ProfileCounts>
       }
       primary={membership.primary}
-      secondary={membership.secondary}
       more={
         <>
-          <ProfileMoreButton about={c.name} actions={membership.more} />
+          {membership.manage}
           {membership.dialogs}
         </>
       }
@@ -96,6 +89,9 @@ export function CommunityProfile({
         <>
           <TagList tags={c.tags} className="mt-3" />
           <StandingNotice community={c} />
+          <div className="mt-4">
+            <CommunityActions community={c} channelId={channelId} />
+          </div>
         </>
       }
       tabs={tabs}
@@ -141,50 +137,21 @@ function StandingNotice({ community: c }: { community: community.Community }) {
 /**
  * The viewer and a community: `primary` is the `RelationButton` (参加 /
  * 参加を申請 / 申請中 / 参加中, whose menu holds a member's own settings and
- * leaving), `secondary` the staff's ways in (invite, manage), `more` a member's
- * inviting, the share and report entries. Render `dialogs` once.
+ * leaving), `manage` the staff's way in. Render `dialogs` once.
  */
 export function useMembership(c: community.Community): {
   primary: ReactNode;
-  secondary: ReactNode;
-  more: MenuAction[];
+  manage: ReactNode;
   dialogs: ReactNode;
 } {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [asking, setAsking] = useState(false);
   const [settings, setSettings] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [withdrawing, setWithdrawing] = useState(false);
   const status = c.viewer?.status ?? S.NONE;
-  const share = useShareMenu({
-    path: communityHref(c.handle),
-    title: c.name,
-    subject: { type: common.SubjectType.COMMUNITY, id: c.id },
-    share: c.visibility !== V.HIDDEN,
-    report: c.viewer?.role !== community.MemberRole.OWNER,
-  });
+  const joining = useJoin(c);
 
-  const done = (joined: community.JoinCommunityResponse) => {
-    if (joined.community) storeCommunity(queryClient, joined.community);
-    refreshMembership(queryClient, c.id);
-    toast.success(joined.status === S.MEMBER ? t("join.welcome") : t("join.requested"));
-  };
-  const join = useMutation({
-    mutationFn: () => communityClient().joinCommunity({ communityId: c.id }),
-    onSuccess: done,
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
-  const cancel = useMutation({
-    mutationFn: () => communityClient().cancelJoinRequest({ communityId: c.id }),
-    onSuccess: () => {
-      setWithdrawing(false);
-      refreshMembership(queryClient, c.id);
-      toast(t("join.cancelled"));
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
   const leave = useMutation({
     mutationFn: () => communityClient().leaveCommunity({ communityId: c.id }),
     onSuccess: () => {
@@ -221,70 +188,37 @@ export function useMembership(c: community.Community): {
       <RelationButton
         kind="join"
         about={c.name}
-        state={status === S.MEMBER ? "active" : status === S.REQUESTED ? "requested" : "none"}
+        state={joining.state}
         reverse={c.visibility !== V.PUBLIC}
         size="sm"
-        loading={join.isPending}
-        onClick={
-          status === S.REQUESTED
-            ? () => setWithdrawing(true)
-            : c.visibility === V.PUBLIC
-              ? () => join.mutate()
-              : () => setAsking(true)
-        }
+        loading={joining.loading}
+        onClick={joining.press}
         actions={status === S.MEMBER ? own : undefined}
         data-testid="join-button"
       />
     );
 
-  const mayInvite = status === S.MEMBER && can(c, P.CREATE_INVITE);
-  const invite: MenuAction = {
-    label: t("invite.action"),
-    icon: <UserPlus />,
-    onSelect: () =>
-      void navigate({
-        to: "/g/$handle/manage/$section",
-        params: { handle: c.handle, section: "invites" },
-      }),
-  };
-
-  // The staff's only: what joining adds for a member (inviting) is in the more menu, so the row of
-  // buttons under the finger is the same before and after 参加.
-  const secondary = status === S.MEMBER && isStaff(c) && (
-    <>
-      {mayInvite && (
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<UserPlus className="size-4" />}
-          onClick={invite.onSelect}
-        >
-          {invite.label}
-        </Button>
+  const manage = status === S.MEMBER && isStaff(c) && (
+    <span className="relative">
+      <Button
+        variant="secondary"
+        size="icon-sm"
+        aria-label={t("manage.title")}
+        onClick={() => void navigate({ to: "/g/$handle/manage", params: { handle: c.handle } })}
+      >
+        <Settings className="size-5" />
+      </Button>
+      {(c.viewer?.pendingRequestCount ?? 0) + (c.viewer?.reviewQueueCount ?? 0) > 0 && (
+        <span className="pointer-events-none absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink" />
       )}
-      <span className="relative">
-        <Button
-          variant="secondary"
-          size="icon-sm"
-          aria-label={t("manage.title")}
-          onClick={() => void navigate({ to: "/g/$handle/manage", params: { handle: c.handle } })}
-        >
-          <Settings className="size-5" />
-        </Button>
-        {(c.viewer?.pendingRequestCount ?? 0) + (c.viewer?.reviewQueueCount ?? 0) > 0 && (
-          <span className="pointer-events-none absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink" />
-        )}
-      </span>
-    </>
+    </span>
   );
 
   return {
     primary,
-    secondary,
-    more: [...(mayInvite && !isStaff(c) ? [invite] : []), ...share.actions],
+    manage,
     dialogs: (
       <>
-        {share.sheets}
         <MembershipSettings community={c} open={settings} onOpenChange={setSettings} />
         <ConfirmDialog
           open={leaving}
@@ -296,94 +230,10 @@ export function useMembership(c: community.Community): {
           loading={leave.isPending}
           onConfirm={() => leave.mutate()}
         />
-        <ConfirmDialog
-          open={withdrawing}
-          onOpenChange={setWithdrawing}
-          title={t("join.cancelTitle")}
-          description={t("join.cancelBody", { name: c.name })}
-          confirmLabel={t("join.cancelConfirm")}
-          loading={cancel.isPending}
-          onConfirm={() => cancel.mutate()}
-        />
-        {status !== S.MEMBER && status !== S.BANNED && (
-          <JoinRequestDialog community={c} open={asking} onOpenChange={setAsking} onJoined={done} />
-        )}
+        {joining.dialogs}
       </>
     ),
   };
-}
-
-/** Asking to join a community that is not open: its questions, or an invite code that lets one straight in. */
-function JoinRequestDialog({
-  community: c,
-  open,
-  onOpenChange,
-  onJoined,
-}: {
-  community: community.Community;
-  open: boolean;
-  onOpenChange(open: boolean): void;
-  onJoined(response: community.JoinCommunityResponse): void;
-}) {
-  const { t } = useTranslation(NS);
-  const [answers, setAnswers] = useState<string[]>([]);
-  const [code, setCode] = useState("");
-  const inviteCode = inviteCodeOf(code);
-  const join = useMutation({
-    mutationFn: () =>
-      communityClient().joinCommunity({
-        communityId: c.id,
-        inviteCode,
-        answers: inviteCode ? [] : c.joinQuestions.map((_, index) => answers[index]?.trim() ?? ""),
-      }),
-    onSuccess: (response) => {
-      onOpenChange(false);
-      onJoined(response);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
-  const complete =
-    Boolean(inviteCode) || c.joinQuestions.every((_, index) => answers[index]?.trim());
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("join.requestTitle", { name: c.name })}
-      description={t("join.requestBody")}
-      footer={
-        <Button loading={join.isPending} disabled={!complete} onClick={() => join.mutate()}>
-          {inviteCode ? t("join.withCode") : t("join.send")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {c.joinQuestions.map((question, index) => (
-          <TextArea
-            key={question}
-            label={question}
-            maxLength={500}
-            value={answers[index] ?? ""}
-            disabled={Boolean(inviteCode)}
-            onChange={(event) =>
-              setAnswers((current) => {
-                const next = [...current];
-                next[index] = event.target.value;
-                return next;
-              })
-            }
-          />
-        ))}
-        <TextField
-          label={t("join.codeLabel")}
-          hint={t("join.codeHint")}
-          value={code}
-          autoCapitalize="off"
-          autoComplete="off"
-          onChange={(event) => setCode(event.target.value)}
-        />
-      </div>
-    </Dialog>
-  );
 }
 
 const LEVELS = [

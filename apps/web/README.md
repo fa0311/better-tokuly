@@ -97,6 +97,7 @@ type. Two features can be built side by side without touching the same file.
 | `background.tsx` | a component | runs on every page while signed in: realtime listeners, toasts, ringing |
 | `hub-card.tsx` | a component | a widget on the hub page instead of the tile |
 | `nav.ts` | `NavClaim` | which primary item (map, chat, notes, watch) is lit on the area's routes, beyond its sub-pages |
+| `link-actions.ts` | `LinkActions` | what can be done with the area's things from their card in a conversation |
 | `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot: a number, the owner's own number, a link to its page about them, a more-menu entry, a card, a tab |
 | `badges.ts` | `BadgeSource` | the area's badge, from its queries |
 | `settings-section.ts` | `SettingsSection` | how the web opens a page of the settings (`SETTINGS_PAGES` has its name, group and words) |
@@ -231,6 +232,12 @@ type. Two features can be built side by side without touching the same file.
   (`src/lib/security-headers.ts`, applied in `src/start.ts`): scripts run from this origin or with
   the response's nonce, no inline handlers or `eval`. A new site the browser must reach or a new
   browser feature is added there; the browser tests fail on a violation.
+- What people type into a form leaves the page only through its code. The browser never sends a form itself
+  (`form-action 'none'`; every `<form>` says `method="post"`, a lint rule): a press before the code is there
+  is held and sent by the code (`src/lib/early-submit.ts`; after five seconds the form says that it waits), and with scripting off `<NeedsScript>`
+  (`components/ui/needs-script.tsx`) stands in the place of a form the server draws. An address that arrives
+  with a form's fields in it is redirected to the page without them (`src/lib/form-in-address.ts`): a new
+  page with a server-drawn form, or one that asks for a password, is listed there.
 - The operator's terms, privacy policy and community rules (`/terms`, `/privacy`, `/rules`) come from
   Markdown files or addresses the deployment provides (`src/lib/legal.ts`, served as `/legal.json`);
   Tokuly ships no legal text, and a missing document says so on its page.

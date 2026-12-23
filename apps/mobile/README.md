@@ -89,6 +89,7 @@ there). Two features can be built side by side without touching the same file.
 | `tabs.tsx` | `TabEntry[]` | a tab; its route is `app/(app)/(tabs)/<name>.tsx` |
 | `screens.ts` | `ScreenEntry[]` | how its routes under `app/(app)/` are presented: title, modal, no header |
 | `links.ts` | `LinkTarget[]` | which of the server's paths (notifications, pushes) open which of its screens |
+| `link-actions.tsx` | `LinkActions` | what can be done with the area's things from their card in a conversation |
 | `settings-rows.ts` | `SettingsRow[]` | how the app opens pages of the settings (`SETTINGS_PAGES` has their names, groups and words) |
 | `settings-card.tsx` | `SettingsCard` | a control on the settings screen itself |
 | `badges.ts` | `BadgeSources` | unread counts by key, shown by the tabs that name the key |

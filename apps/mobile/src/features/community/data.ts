@@ -118,6 +118,11 @@ export function useEvents(communityId: string, past: boolean) {
   });
 }
 
+/** The coming events the caller goes to or is interested in, whatever the community. */
+export function useMyEvents() {
+  return useInfiniteQuery(communityQueries.myEvents(eventClient));
+}
+
 /** One event; `null` when it was removed or is not the caller's to read. */
 export function useEvent(eventId: string) {
   return useQuery(communityQueries.event(eventClient, eventId));

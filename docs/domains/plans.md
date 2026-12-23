@@ -148,7 +148,7 @@ only): `plans.created` (the host; subject `SUBJECT_TYPE_PLAN`, invitees) and `pl
 
 ## Background work
 
-`Plans::spawn_workers` starts the event consumer and one timer calling `Plans::run_due_work` every
+`Plans::spawn_workers` starts the event consumer and the timer `plans.due`, which calls `Plans::run_due_work` every
 `TOKULY_PLANS_WORKER_INTERVAL_SECONDS`. A pass, in order: delete ended free statuses; day-before reminders (for a plan
 on a day without a time, the evening before at `TOKULY_PLANS_DAY_BEFORE_HOUR`); "soon" reminders
 (`remind_minutes_before`); attendance (`plans.plan.attended` plus activity, at the end, or 3 hours after a start

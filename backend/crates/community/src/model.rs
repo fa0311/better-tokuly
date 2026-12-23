@@ -443,7 +443,8 @@ impl ReplyRow {
 macro_rules! event_columns {
     () => {
         "e.id, e.community_id, e.organizer_id, e.title, e.description, e.starts_at, e.ends_at, e.online, e.online_url, \
-         e.place_name, e.place_address, e.place_lat, e.place_lng, e.cover, e.cover_asset_id, e.capacity, e.going_count, \
+         e.place_name, e.place_address, e.place_lat, e.place_lng, e.place_id, e.cover, e.cover_asset_id, e.capacity, \
+         e.going_count, \
          e.waitlist_count, e.interested_count, e.attended_count, e.like_count, e.comment_count, e.cancelled_at, \
          e.cancel_reason, e.edit_count, e.deleted_at, e.created_at"
     };
@@ -465,6 +466,7 @@ pub struct EventRow {
     pub place_address: String,
     pub place_lat: Option<f64>,
     pub place_lng: Option<f64>,
+    pub place_id: String,
     pub cover: Option<Value>,
     pub cover_asset_id: Option<Uuid>,
     pub capacity: i32,

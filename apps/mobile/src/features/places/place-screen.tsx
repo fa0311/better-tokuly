@@ -1,10 +1,18 @@
 import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, geo, toDate, toMillis } from "@tokuly/api";
+import { offers } from "@tokuly/core/actions";
 import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
-import { type LatLng, labelMeta, placeKeys, toLatLng, visibilityKey } from "@tokuly/core/places";
-import { router, Stack, useNavigation } from "expo-router";
+import {
+  type LatLng,
+  labelMeta,
+  mayNamePlace,
+  placeKeys,
+  toLatLng,
+  visibilityKey,
+} from "@tokuly/core/places";
+import { type Href, router, Stack, useNavigation } from "expo-router";
 import {
   Bookmark,
   BookmarkCheck,
@@ -15,7 +23,7 @@ import {
 } from "lucide-react-native";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Platform, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
@@ -23,6 +31,7 @@ import { UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
+import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import {
   ContentActions,
   LikeAction,
@@ -33,23 +42,16 @@ import {
 import { useEngagement } from "#/features/engagement/data";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit } from "#/features/history/parts";
+import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
 import { errorMessage, notThere } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
+import { openInMaps } from "#/lib/maps";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, placeClient, usePlace, usePlaceVisits } from "./data";
 import { PlaceBubble } from "./parts";
 
 const KNOWN_BADGES = ["GOOD_FOR_GROUPS", "BEST_FRIENDS_HANG_HERE", "LOYAL_REGULARS"];
-
-/** Where the place is in the device's own map app, for the way there. */
-function openInMaps(center: LatLng, name: string): void {
-  const at = `${center.lat},${center.lng}`;
-  const label = encodeURIComponent(name);
-  void Linking.openURL(
-    Platform.OS === "ios" ? `maps:?ll=${at}&q=${label}` : `geo:${at}?q=${at}(${label})`,
-  );
-}
 
 /** `/places/<id>`: everything about one place, as far as the server lets the viewer know it. */
 export function PlaceScreen({ placeId }: { placeId: string }) {
@@ -149,6 +151,15 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const shared = visibilityKey(place.visibility) !== "private";
   const regulars = query.data?.regulars ?? [];
   const friendsVisited = query.data?.friendsVisited ?? [];
+  // The page has buttons of its own for the rest.
+  const { front, more } = offers(
+    "place",
+    { id: place.id },
+    { named: mayNamePlace(place, me?.user?.id) },
+    { surface: "page", client: "app" },
+  );
+  const plan = [...front, ...more].find(({ id }) => id === "plan");
+  const PlanIcon = ACTION_ICONS.CalendarPlus;
 
   return (
     <Page testID="place">
@@ -209,10 +220,20 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
             testID="place-directions"
             variant="secondary"
             icon={<Navigation size={16} color={colors.ink} />}
-            onPress={() => openInMaps(center, place.name)}
+            onPress={() => openInMaps({ name: place.name, location: center })}
           >
             {t("place.directions")}
           </Button>
+          {plan?.path && (
+            <Button
+              testID="place-plan"
+              variant="secondary"
+              icon={<PlanIcon size={16} color={colors.ink} />}
+              onPress={() => router.push(hrefOf(plan.path ?? "") as Href)}
+            >
+              {t(plan.label)}
+            </Button>
+          )}
         </View>
         {badges.length > 0 && (
           <View className="flex-row flex-wrap gap-2">

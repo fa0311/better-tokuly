@@ -77,6 +77,7 @@ export function SafetySection({ community: c }: { community: community.Community
       <SectionTitle>{t("manage.safety.words")}</SectionTitle>
       <p className="px-1 text-sm text-ink-soft">{t("manage.safety.wordsHint")}</p>
       <form
+        method="post"
         className="mt-2 flex items-start gap-2"
         onSubmit={(event) => {
           event.preventDefault();

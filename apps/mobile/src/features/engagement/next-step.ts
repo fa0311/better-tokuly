@@ -1,23 +1,26 @@
-import { type ActionId, nextStep, type Steps, type Subjects } from "@tokuly/core/actions";
+import { nextStep, type Steps, type Subjects } from "@tokuly/core/actions";
 import { type Href, router } from "expo-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
 import { hrefOf } from "#/features/navigation/destinations";
+import type { ActionRuns } from "./action-tiles";
 
 /**
  * The one next step of something just done (`AFTER` of `@tokuly/core/actions`), as the button of
- * the toast that says it is done, as on the web. `runs` are the steps that are no address.
+ * the toast that says it is done, as on the web. `runs` are the steps that are no address;
+ * of a choice it is the first.
  * Nothing when none can be taken.
  */
 export function useNextStep(
   steps: Steps,
-  runs: Partial<Record<ActionId, () => void>> = {},
+  runs: ActionRuns = {},
 ): (things: Partial<Subjects>) => { action: { label: string; onClick(): void } } | undefined {
   const { t } = useTranslation();
   return (things) => {
     const slot = nextStep(steps, things, "app");
-    const run = slot && runs[slot.id];
+    const way = slot && runs[slot.id];
+    const run = Array.isArray(way) ? way[0]?.onPress : way;
     if (!slot || !(slot.path || run)) return undefined;
     return {
       action: {

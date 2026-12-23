@@ -116,7 +116,7 @@ profile or starting within two weeks). The map reuses `school.now` and `school.s
 
 ## Background work
 
-No job-queue jobs. `School::spawn_workers` starts the event consumer and a sweep (`School::sweep`) every
+`School::spawn_workers` starts the event consumer and the timer `school.sweep` (`School::sweep`) every
 `sweep_interval_seconds`. One pass:
 
 1. pushes `room_timer` for rooms whose phase ended by itself;
@@ -125,8 +125,8 @@ No job-queue jobs. `School::spawn_workers` starts the event consumer and a sweep
 4. sends the class reminders that are due;
 5. sends the assignment reminders that are due.
 
-Every step claims rows with locks (`SKIP LOCKED` where it matters), so several worker processes can run it. The limits
-also apply when a user's own client shows up again, so they hold where no worker runs.
+A step that fails does not keep the ones after it from running; the pass then fails and is run again. Every step claims
+rows with locks (`SKIP LOCKED` where it matters), so a pass that runs twice does nothing twice. The limits also apply when a user's own client shows up again, so they hold where no worker runs.
 
 ## Registrations
 

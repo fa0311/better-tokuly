@@ -93,7 +93,9 @@ impl Stamp {
             "the stamp pack and personal stamp limits must be positive"
         );
         subjects::register(&core, &identity);
-        Ok(Self(Arc::new(StampInner { core, identity, cfg, media: std::sync::OnceLock::new() })))
+        let stamp = Self(Arc::new(StampInner { core, identity, cfg, media: std::sync::OnceLock::new() }));
+        stamp.register_jobs();
+        Ok(stamp)
     }
 
     /// Answers the deprecated `StampLibraryService.CutOutSubject` with the

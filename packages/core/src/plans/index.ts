@@ -69,6 +69,7 @@ export { RememberedFreeAudience, rememberedFreeAudienceText } from "./free-audie
 export { type IcsEvent, planIcsEvent } from "./ics-event";
 export { planKeys } from "./keys";
 export { CURRENCIES, formatMoney, minorDigits, moneyInputValue, parseMoney } from "./money";
+export { namesInLine, type StartPeople, startPeople } from "./people";
 export {
   canInvite,
   canWork,
@@ -130,3 +131,4 @@ export {
   splitMethodKey,
   toExpenseInput,
 } from "./split";
+export { draftFromStart, type PlanStart, planStart } from "./start";

@@ -119,6 +119,7 @@ export function SourceDialog({
       }
     >
       <form
+        method="post"
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();

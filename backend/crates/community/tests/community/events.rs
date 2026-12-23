@@ -41,6 +41,7 @@ async fn events_are_put_on_the_calendar_by_those_allowed() {
             name: "第2体育館".into(),
             address: "東京都".into(),
             location: tokuly_proto::common::LatLng { lat: 35.68, lng: 139.76, ..Default::default() }.into(),
+            place_id: "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b".into(),
             ..Default::default()
         }
         .into(),
@@ -55,6 +56,7 @@ async fn events_are_put_on_the_calendar_by_those_allowed() {
     assert_eq!(event.organizer.id, moderator.id.to_string());
     assert_eq!((event.title.as_str(), event.capacity, event.going_count), ("オフ会", 20, 1));
     assert_eq!((event.place.name.as_str(), event.place.location.lat), ("第2体育館", 35.68));
+    assert_eq!(event.place.place_id, "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b");
     assert!(!event.online && !event.cancelled);
     // Two hours unless said otherwise.
     assert_eq!(event.ends_at.seconds - event.starts_at.seconds, 7200);
@@ -93,6 +95,13 @@ async fn an_event_is_validated() {
         ("TIME_INVALID", CreateEventRequest { ends_at: ts(now() + Duration::days(40)), ..base.clone() }),
         ("PLACE_INVALID", CreateEventRequest { place: Default::default(), ..base.clone() }),
         ("PLACE_INVALID", CreateEventRequest { place: EventPlace::default().into(), ..base.clone() }),
+        (
+            "PLACE_INVALID",
+            CreateEventRequest {
+                place: EventPlace { name: "公園".into(), place_id: "x".repeat(101), ..Default::default() }.into(),
+                ..base.clone()
+            },
+        ),
         ("URL_INVALID", CreateEventRequest { online: true, online_url: "javascript:alert(1)".into(), ..base.clone() }),
         ("CAPACITY_INVALID", CreateEventRequest { capacity: -1, ..base.clone() }),
         ("COMMUNITY_NOT_FOUND", CreateEventRequest { community_id: "no-such-community".into(), ..base.clone() }),
@@ -242,12 +251,12 @@ async fn events_are_edited_cancelled_and_removed_by_those_who_run_them() {
     assert!(updated.event.online && updated.event.place.as_option().is_none());
     let in_person = UpdateEventRequest {
         event_id: by_id(&event),
-        place: EventPlace { name: "公園".into(), ..Default::default() }.into(),
+        place: EventPlace { name: "公園".into(), place_id: "p1".into(), ..Default::default() }.into(),
         ..Default::default()
     };
     let updated: UpdateEventResponse = ctx.call(SVC, "UpdateEvent", Some(&organizer), &in_person).await.unwrap();
     assert!(!updated.event.online && updated.event.online_url.is_empty());
-    assert_eq!(updated.event.place.name, "公園");
+    assert_eq!((updated.event.place.name.as_str(), updated.event.place.place_id.as_str()), ("公園", "p1"));
 
     // Called off by a moderator: it stays on the calendar, marked, and everyone who answered hears why.
     let cancel = CancelEventRequest { event_id: by_id(&event), reason: "雨のため".into(), ..Default::default() };

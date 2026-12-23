@@ -56,7 +56,7 @@ function CodeForm({ onSubmit }: { onSubmit(code: string): void }) {
       <div className="text-5xl">📲</div>
       <h2 className="mt-3 text-xl font-black">{t("security.device.enterTitle")}</h2>
       <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("security.device.enterLead")}</p>
-      <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
+      <form method="post" onSubmit={submit} className="mt-5 flex flex-col gap-4">
         <TextField
           label={t("security.device.code")}
           value={value}

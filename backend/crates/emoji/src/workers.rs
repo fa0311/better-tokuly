@@ -1,5 +1,5 @@
 //! Background work of the emoji domain: reacting to other domains' events,
-//! the import and export jobs, the usage worker and periodic upkeep.
+//! the import and export jobs, and the jobs by the clock.
 use std::time::Duration;
 
 use tokuly_core::{
@@ -22,8 +22,6 @@ use crate::{
     validate::REASON_MAX_CHARS,
 };
 
-/// How often the cache is reconciled and imports and exports are swept.
-const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
 /// The longest one pack is read or written.
 const PACK_TIME_LIMIT: Duration = Duration::from_secs(3600);
 /// The note on an emoji taken down without a stated reason.
@@ -35,6 +33,22 @@ struct Prune;
 impl Kind for Prune {
     type Payload = Tick;
     const KIND: JobKind = JobKind::worker("emoji.prune");
+}
+
+/// Moves the use counters into the database and recomputes "popular", every `usage_flush_seconds`.
+struct Usage;
+
+impl Kind for Usage {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("emoji.usage");
+}
+
+/// Reconciles the catalogue cache and sweeps imports and exports, every minute.
+struct Maintenance;
+
+impl Kind for Maintenance {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("emoji.maintenance");
 }
 
 impl Emoji {
@@ -65,13 +79,24 @@ impl Emoji {
             let emoji = emoji.clone();
             async move { emoji.prune().await }
         });
+
+        let emoji = self.clone();
+        // Again after success: a counter that was moved is gone from the cache.
+        self.core.jobs.every(Usage, Schedule::about(self.cfg.usage_flush_seconds.max(5), 9), move || {
+            let emoji = emoji.clone();
+            async move { emoji.aggregate_usage().await.map(drop) }
+        });
+
+        let emoji = self.clone();
+        // Again after success: the cache says what the database says.
+        self.core.jobs.every(Maintenance, Schedule::EveryMinutes(1, 0), move || {
+            let emoji = emoji.clone();
+            async move { emoji.maintain().await }
+        });
     }
 
-    /// Starts the emoji workers (worker processes only):
-    /// - the consumer of `identity.user.deleted`, `media.asset.*` and
-    ///   `admin.content.removed`;
-    /// - the usage worker, every `usage_flush_seconds`;
-    /// - maintenance every minute.
+    /// Starts the emoji workers (worker processes only): the consumer of
+    /// `identity.user.deleted`, `media.asset.*` and `admin.content.removed`.
     pub fn spawn_workers(&self) {
         let emoji = self.clone();
         tokio::spawn(async move {
@@ -88,36 +113,6 @@ impl Emoji {
                 },
             )
             .await;
-        });
-
-        let emoji = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(emoji.cfg.usage_flush_seconds.max(5)));
-            loop {
-                tokio::select! {
-                    _ = emoji.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(e) = emoji.aggregate_usage().await {
-                            tracing::error!(error = %e, "emoji usage aggregation failed");
-                        }
-                    }
-                }
-            }
-        });
-
-        let emoji = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(MAINTENANCE_INTERVAL);
-            loop {
-                tokio::select! {
-                    _ = emoji.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        if let Err(e) = emoji.maintain().await {
-                            tracing::error!(error = %e, "emoji maintenance failed");
-                        }
-                    }
-                }
-            }
         });
     }
 

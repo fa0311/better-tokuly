@@ -134,6 +134,96 @@ function MoreTile({
   );
 }
 
+// Its own ink: in a message of one's own the text around it is white.
+const PILL =
+  "flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-full border-2 border-line bg-surface px-4 text-sm text-ink font-black hover:bg-surface-2";
+
+/**
+ * The same slots at the foot of one line of a list: the first as a button with its name, the rest
+ * behind 「もっと見る」. Without a slot in front the row still takes its height, so a list keeps its
+ * shape.
+ */
+export function ActionRow({
+  offers: { front, more },
+  about,
+  runs,
+  className,
+}: {
+  offers: Offers;
+  about: string;
+  runs: ActionRuns;
+  className?: string;
+}) {
+  const { t, ready } = useTranslation(namespacesOfSlots(front));
+  const reasonOf = useReason(front);
+  const rest = useSlotMenu(more, runs);
+  const pill = (slot: Slot) => {
+    const run = runs[slot.id];
+    const reason = reasonOf(slot);
+    const face = (
+      <>
+        <ActionIcon name={slot.icon} className="size-4 shrink-0" />
+        <span className="min-h-[1lh] truncate">{t(slot.label)}</span>
+      </>
+    );
+    if (reason)
+      return (
+        <button
+          key={slot.id}
+          type="button"
+          aria-disabled
+          aria-description={reason}
+          onClick={() => toast(reason)}
+          className={cn(PILL, "opacity-55")}
+        >
+          {face}
+        </button>
+      );
+    if (slot.path)
+      return (
+        <Link key={slot.id} {...linkTo(slot.path)} className={PILL}>
+          {face}
+        </Link>
+      );
+    const button = (
+      <button
+        key={slot.id}
+        type="button"
+        onClick={typeof run === "function" ? run : undefined}
+        className={PILL}
+      >
+        {face}
+      </button>
+    );
+    return Array.isArray(run) ? (
+      <Menu key={slot.id} title={t(slot.label)} actions={run} trigger={button} align="start" />
+    ) : (
+      button
+    );
+  };
+  return (
+    <div className={cn("flex h-11 items-center gap-2", className)} data-testid="action-row">
+      {/* A button without its name yet would widen when the name comes. */}
+      {ready && front.map(pill)}
+      {rest.length > 0 && (
+        <Menu
+          title={about}
+          actions={rest}
+          trigger={
+            <button
+              type="button"
+              aria-label={t("common:actions.more")}
+              className={cn(PILL, "ml-auto w-11 shrink-0 px-0")}
+            >
+              <Ellipsis className="size-5" />
+            </button>
+          }
+        />
+      )}
+    </div>
+  );
+}
+
 function Tile({
   icon,
   label,
@@ -154,7 +244,7 @@ function TileLabel({ children }: { children: string }) {
 }
 
 /** A model's path for `Link`, which takes the query apart from the address. */
-function linkTo(path: string) {
+export function linkTo(path: string) {
   const [to = "", query = ""] = path.split("?");
   return { to, search: Object.fromEntries(new URLSearchParams(query)) };
 }

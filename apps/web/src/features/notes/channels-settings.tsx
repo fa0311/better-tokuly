@@ -108,6 +108,7 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
       <p className="text-sm text-ink-soft">{t("manage.moderatorsLead")}</p>
       {channel.isOwner && (
         <form
+          method="post"
           className="flex items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();

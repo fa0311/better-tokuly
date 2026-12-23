@@ -8,6 +8,7 @@ use tokuly_proto::{
     common::PageInfo,
     community::{self as pb, MemberRole, MembershipStatus, ModerationAction, Permission},
 };
+use tokuly_social::graph;
 
 use crate::{
     Community,
@@ -494,6 +495,7 @@ impl Community {
         access: &Access,
         query: &str,
         role: i32,
+        friends_only: bool,
         page: &Page,
     ) -> AppResult<(Vec<pb::Member>, PageInfo)> {
         if !access.is_member() && !access.site_moderator {
@@ -505,6 +507,10 @@ impl Community {
             self.limit("member-search", who, 120, Duration::from_secs(60)).await?;
         }
         let blocked = self.blocked(access.user_id).await?;
+        let friends = match access.user_id {
+            Some(user_id) if friends_only => Some(graph::friend_ids(&self.core, user_id).await?),
+            _ => None,
+        };
         let after: Option<(i32, Time, Uuid)> = page.decode()?;
         let (after_role, after_joined, after_user) = match after {
             Some((role, joined, user)) => (Some(role), Some(joined), Some(user)),
@@ -518,6 +524,7 @@ impl Community {
                 AND ($2 = 0 OR m.role = $2)
                 AND ($3 = '' OR u.display_name ILIKE $4 OR u.handle::text ILIKE $4)
                 AND NOT (m.user_id = ANY($5))
+                AND ($10::uuid[] IS NULL OR m.user_id = ANY($10))
                 AND ($6::int IS NULL OR m.role < $6 OR (m.role = $6 AND (m.joined_at, m.user_id) > ($7, $8)))
               ORDER BY m.role DESC, m.joined_at, m.user_id
               LIMIT $9"
@@ -531,6 +538,7 @@ impl Community {
         .bind(after_joined)
         .bind(after_user)
         .bind(page.fetch())
+        .bind(&friends)
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |row| (row.role, row.joined_at, row.user_id));

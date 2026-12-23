@@ -85,6 +85,7 @@ export function ChannelForm({
   const trimmed = name.trim();
   return (
     <form
+      method="post"
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();

@@ -100,18 +100,31 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     expect(routeOf(hrefOf(to).replace(/[?#].*$/, ""))).toBeDefined();
   });
 
-  it("hands a new plan its friend and a new place its spot", () => {
-    // The two addresses that carry something: kept on the way, and read by the screen.
+  it("hands a new plan what it starts from and a new place its spot", () => {
+    // The addresses that carry something: kept on the way, and read by the screen.
     const carried = LEADS.filter(({ to }) => to.includes("?"));
-    expect(carried.map(({ name }) => name)).toEqual(["friend: plan", "point: addPlace"]);
-    const read = {
-      "friend: plan": path.join("app", "(app)", "plans", "new.tsx"),
-      "point: addPlace": path.join("src", "features", "places", "place-editor-screen.tsx"),
-    };
+    expect(carried.map(({ name }) => name)).toEqual([
+      "friend: plan",
+      "place: plan",
+      "point: plan",
+      "point: addPlace",
+    ]);
+    const read = (name: string) =>
+      readFileSync(
+        name.endsWith(": plan")
+          ? path.join("app", "(app)", "plans", "new.tsx")
+          : path.join("src", "features", "places", "place-editor-screen.tsx"),
+        "utf8",
+      );
     for (const { name, to } of carried) {
       const query = to.slice(to.indexOf("?"));
       expect(hrefOf(to)).toContain(query);
-      const code = readFileSync(read[name as keyof typeof read], "utf8");
+      const code = read(name);
+      // The form of a new plan hands all it is given to `planStart`, whose test reads the values.
+      if (name.endsWith(": plan")) {
+        expect(code).toContain("planStart(params)");
+        continue;
+      }
       for (const part of query.slice(1).split("&"))
         expect(code).toMatch(new RegExp(`\\b${part.split("=")[0]}\\?: string`));
     }

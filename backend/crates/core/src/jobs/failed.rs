@@ -66,6 +66,26 @@ pub(super) async fn settle(db: &PgPool, id: i64, error: &str, retry_in: Option<D
     Ok(if replaced > 0 { Settled::Replaced } else { Settled::Kept })
 }
 
+/// Has another process go on at once with a job whose own was told to stop. The
+/// run that ends here is not counted. One that was queued again meanwhile is
+/// left to that.
+pub(super) async fn hand_over(db: &PgPool, id: i64) -> AppResult<()> {
+    let handed_over = sqlx::query(
+        "UPDATE graphile_worker._private_jobs j
+         SET attempts = GREATEST(attempts - 1, 0), run_at = now(), last_error = NULL, updated_at = now()
+         WHERE id = $1 AND locked_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM graphile_worker._private_job_retirements r WHERE r.id = j.id)",
+    )
+    .bind(id)
+    .execute(db)
+    .await?
+    .rows_affected();
+    if handed_over == 0 {
+        settle(db, id, "", None).await?;
+    }
+    Ok(())
+}
+
 /// The jobs that were given up on, oldest first, as letters with their IDs.
 pub(crate) async fn list(db: &PgPool, consumer_prefix: Option<&str>, limit: i64) -> AppResult<Vec<(i64, DeadLetter)>> {
     type Row = (i64, String, String, Option<String>, i16, DateTime<Utc>, serde_json::Value);

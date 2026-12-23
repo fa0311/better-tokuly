@@ -146,6 +146,7 @@ export function PartyGuestScreen({ code }: { code: string }) {
             )}
             {party.allowGuests ? (
               <form
+                method="post"
                 className="flex flex-col gap-3 text-left"
                 onSubmit={(event) => {
                   event.preventDefault();

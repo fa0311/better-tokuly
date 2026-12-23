@@ -1,4 +1,5 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
+import { withoutFormFields } from "#/lib/form-in-address";
 import {
   contentSecurityPolicy,
   deploymentFrom,
@@ -47,9 +48,21 @@ const securityHeaders = createMiddleware().server(async ({ next, pathname, reque
 });
 
 /**
+ * An address with a password or another field of a form in it (`#/lib/form-in-address`) is left for
+ * the same page without it: first of all, so nothing renders it or writes it down.
+ */
+const nothingTypedInAddress = createMiddleware().server(({ next, request }) => {
+  const location = withoutFormFields(new URL(request.url));
+  if (location === undefined) return next();
+  return new Response(null, { status: 303, headers: { location, "cache-control": "no-store" } });
+});
+
+/**
  * Declaring a start instance replaces Start's default middleware, so the
  * CSRF check of server functions is listed here explicitly.
  */
 const csrf = createCsrfMiddleware({ filter: (context) => context.handlerType === "serverFn" });
 
-export const startInstance = createStart(() => ({ requestMiddleware: [csrf, securityHeaders] }));
+export const startInstance = createStart(() => ({
+  requestMiddleware: [nothingTypedInAddress, csrf, securityHeaders],
+}));

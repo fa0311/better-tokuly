@@ -120,6 +120,16 @@ describe("community events", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/g/tennis/e/e9"));
   });
 
+  it("asks who is no member to join first, in the place of the answers", async () => {
+    eventsOf();
+    const { viewer } = club;
+    club.viewer = undefined;
+    await show(<EventScreen handle="tennis" eventId="e1" />);
+    expect(await screen.findByTestId("event-join-community")).toBeTruthy();
+    expect(screen.queryByTestId("event-going")).toBeNull();
+    club.viewer = viewer;
+  });
+
   it("answers going, and shows who is going", async () => {
     const written = eventsOf();
     await show(<EventScreen handle="tennis" eventId="e1" />);

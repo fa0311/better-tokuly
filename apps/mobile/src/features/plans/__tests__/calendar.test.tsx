@@ -141,7 +141,7 @@ describe("the calendar", () => {
 
   it("a plan from the calendar starts on its day", async () => {
     const sent = server();
-    await show(<PlanNewScreen day="2026-12-24" />);
+    await show(<PlanNewScreen start={{ inviteeIds: [], day: "2026-12-24" }} />);
     await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "クリスマス会"));
     await act(() => fireEvent.press(screen.getByTestId("plan-create")));
     expect(sent.at(-1)).toEqual({

@@ -16,6 +16,7 @@ const SEAMS = [
   "badges",
   "forget-user",
   "lifecycle",
+  "link-actions",
   "links",
   "profile",
   "screens",

@@ -12,8 +12,11 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef } from "react"
 import * as v from "valibot";
 import { formIsLive } from "#/lib/early-submit";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { useHydrating } from "#/lib/use-hydrating";
+import { useTranslation } from "#/lib/use-translation";
 import { Button, type ButtonProps } from "./button";
 import { TextArea, type TextAreaProps, TextField, type TextFieldProps } from "./field";
+import { NeedsScript } from "./needs-script";
 
 /**
  * Forms on TanStack Form. A form gets its fields' rules as valibot schemas
@@ -238,12 +241,24 @@ function settled(store: {
   });
 }
 
+/** Under a form whose code is not there yet: shown by `EARLY_SUBMIT_SCRIPT` once a press has waited long. */
+function StillLoading() {
+  const { t } = useTranslation("common");
+  return (
+    <p hidden role="alert" data-still-loading="" className="mt-4 px-1 text-sm text-danger">
+      {t("document.stillLoading")}
+    </p>
+  );
+}
+
 /**
  * The `<form>` element: submitting runs the rules and then `onSubmit`. The
  * browser's own checks are off (`noValidate`): the rules say what is wrong,
  * in the app's words. `id` lets a submit button outside it (a dialog's
  * footer, `form={id}`) send it. A submit made before this code ran waits for
- * it (`lib/early-submit.ts`) and is sent from here, checks and all.
+ * it (`lib/early-submit.ts`) and is sent from here, checks and all. The browser never sends it
+ * itself (`form-action` in `lib/security-headers.ts`); with scripting off `NeedsScript` stands in
+ * its place.
  */
 function Form({
   id,
@@ -271,20 +286,26 @@ function Form({
     if (form.state.isValid) await form.handleSubmit();
   };
   const element = useRef<HTMLFormElement>(null);
+  const hydrating = useHydrating();
   useEffect(() => {
     if (element.current) formIsLive(element.current);
   }, []);
   return (
-    <form
-      ref={element}
-      id={id}
-      onSubmit={(event) => void submit(event)}
-      noValidate
-      className={className}
-      data-form=""
-    >
-      {children}
-    </form>
+    <>
+      <NeedsScript />
+      <form
+        method="post"
+        ref={element}
+        id={id}
+        onSubmit={(event) => void submit(event)}
+        noValidate
+        className={className}
+        data-form=""
+      >
+        {children}
+      </form>
+      {hydrating && <StillLoading />}
+    </>
   );
 }
 

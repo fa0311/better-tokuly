@@ -1,5 +1,5 @@
 import { community } from "@tokuly/api";
-import { CATEGORIES, inviteCodeOf } from "@tokuly/core/community";
+import { CATEGORIES, handleOfPath, inviteCodeOf } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { Plus, Search } from "lucide-react-native";
 import { useState } from "react";
@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -18,8 +18,10 @@ import {
   useDirectory,
   useFriendsCommunities,
   useMyCommunities,
+  useMyEvents,
   useTrending,
 } from "./data";
+import { EventCard } from "./event-card";
 import { CommunityIcon, CommunityRow } from "./parts";
 
 type Tab = "my" | "find";
@@ -94,7 +96,9 @@ function InviteCodeBox() {
 function Mine({ onFind }: { onFind(): void }) {
   const { t } = useTranslation(NS);
   const mine = useMyCommunities();
-  if (mine.isPending) return <Spinner />;
+  // What stands under the communities is there with them, not a moment later.
+  const events = useMyEvents();
+  if (mine.isPending || events.isLoading) return <Spinner />;
   if (mine.error && !mine.communities)
     return (
       <View className="px-4">
@@ -132,11 +136,35 @@ function Mine({ onFind }: { onFind(): void }) {
         />
       }
       ListFooterComponent={
-        <View className="pt-4 pb-12">
+        <View className="gap-6 pt-4 pb-12">
+          <MyEvents communities={mine.communities ?? []} />
           <InviteCodeBox />
         </View>
       }
     />
+  );
+}
+
+/** The coming events the viewer answered, of every community, as on the web. */
+function MyEvents({ communities }: { communities: community.Community[] }) {
+  const { t } = useTranslation(NS);
+  const events = useMyEvents();
+  const items = itemsOf(events.data);
+  if (items.length === 0) return null;
+  return (
+    <View testID="my-events" className="gap-3 px-4">
+      <Text className="text-lg font-black text-ink">{t("discover.myEvents")}</Text>
+      {items.map((event) => (
+        <EventCard
+          key={event.id}
+          event={event}
+          handle={handleOfPath(event.path)}
+          community={communities.find((c) => c.id === event.communityId)}
+          named
+        />
+      ))}
+      <LoadMore button query={events} />
+    </View>
   );
 }
 

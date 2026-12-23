@@ -190,6 +190,7 @@ export function StartTripDialog({
     >
       {!destination ? (
         <form
+          method="post"
           onSubmit={(event) => {
             event.preventDefault();
             setSubmitted(query.trim());

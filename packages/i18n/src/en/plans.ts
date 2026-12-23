@@ -108,6 +108,17 @@ export default {
     title: "Plan",
     new: "Make a plan",
     newTitle: "New plan",
+    start: {
+      spot: "This spot",
+      placeLeftOut: "A place only friends can see can't go in a plan. Write where to meet instead.",
+      notFriends: "Only friends can be asked along, so not: {{names}}",
+      between: ", ",
+      notFriendsMore: "{{count}} more",
+      share: "Send it to the group too",
+      shareHint:
+        "Whoever you ask can answer from the card in the chat. Others there can't see what's in it.",
+      notShared: "Your plan is made, but it couldn't be sent to the group",
+    },
     create: "Send the invites!",
     created: "Plan created!",
     editTitle: "Edit the plan",

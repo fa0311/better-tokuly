@@ -1,40 +1,77 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { EMPTY_FORM, formFromDraft, toCreateRequest } from "@tokuly/core/plans";
+import { common, geo } from "@tokuly/api";
+import { mayNamePlace, placeQueries } from "@tokuly/core/places";
+import {
+  draftFromStart,
+  formFromDraft,
+  namesInLine,
+  type PlanStart,
+  startPeople,
+  toCreateRequest,
+} from "@tokuly/core/plans";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
+import { SwitchRow } from "#/components/ui/switch";
 import { noteMade } from "#/features/engagement/next-step";
+import { api } from "#/lib/api";
+import { loadNow } from "#/lib/load-module";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { planClient, rememberPlan, useFriends } from "../api";
 import { planTimeZone } from "../dates";
 import { type PlanDraft, takePlanDraft } from "../draft";
 import { PLAN_FIELD_OF_REASON, PlanFields } from "./plan-form";
 
 /**
- * `/plans/new`: a new plan, empty, with a friend invited (`inviteId`, from the address) or started
- * from somewhere else ("あそぼ！", a day of the calendar).
+ * `/plans/new`: a new plan, empty or with whom, where and what day it was started from filled in
+ * (`start`, from the address; `takePlanDraft`, what an address cannot carry: a friend's ひま).
  */
-export function PlanNewScreen({ inviteId }: { inviteId?: string }) {
+export function PlanNewScreen({ start }: { start: PlanStart }) {
   const { t } = useTranslation("plans");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const me = useMe();
+  const [draft] = useState<PlanDraft | null>(takePlanDraft);
   const friends = useFriends();
-  const [draft] = useState<PlanDraft | null>(
-    () => takePlanDraft() ?? (inviteId ? { inviteeIds: [inviteId] } : null),
+  const place = useQuery({
+    ...placeQueries.place(() => api().service(geo.PlaceService), start.placeId ?? ""),
+    enabled: Boolean(start.placeId),
+  });
+  const people = useQuery(startPeople(api, start, me?.user?.id));
+  const [toGroup, setToGroup] = useState(false);
+  const zone = planTimeZone();
+  const found = place.data?.place;
+  const filled = draftFromStart(start, {
+    draft,
+    people: people.data,
+    place: found,
+    viewerId: me?.user?.id,
+    unnamed: t("plan.start.spot"),
+    zone,
+  });
+  // Someone else's place for friends stays between them: whoever is asked would read it here.
+  const placeLeftOut = Boolean(
+    start.placeId && !place.isPending && !(found && mayNamePlace(found, me?.user?.id)),
   );
 
   // Until the person types, the form follows the draft (its invitees appear once the friends are
   // known): an untouched form takes new default values.
-  const friendUsers = (friends.data ?? []).flatMap((friend) => (friend.user ? [friend.user] : []));
+  const friendUsers =
+    people.data?.friends ??
+    (friends.data ?? []).flatMap((friend) => (friend.user ? [friend.user] : []));
+  const others = people.data?.others ?? [];
   const form = useAppForm({
-    defaultValues: draft ? formFromDraft(draft, friendUsers, planTimeZone()) : EMPTY_FORM,
+    defaultValues: formFromDraft(filled, friendUsers, zone),
     onSubmit: async ({ value, formApi }) => {
       try {
-        const { plan } = await planClient().createPlan(toCreateRequest(value, planTimeZone()));
+        const { plan } = await planClient().createPlan(toCreateRequest(value, zone));
         rememberPlan(queryClient, plan);
         if (!plan) return;
+        if (start.group && toGroup) await tellGroup(start.group, plan.id);
         // Its page says that it was made, with what can be done next.
         noteMade(plan.id);
         void navigate({ to: "/plans/$planId", params: { planId: plan.id }, replace: true });
@@ -45,11 +82,48 @@ export function PlanNewScreen({ inviteId }: { inviteId?: string }) {
     },
   });
 
+  const tellGroup = async (group: string, id: string) => {
+    try {
+      const { shareInto } = await loadNow(() => import("#/features/chat"));
+      const share = { subject: { type: common.SubjectType.PLAN, id } };
+      const { refusal } = await shareInto(queryClient, share, [group]);
+      if (refusal) throw refusal;
+    } catch {
+      toast.error(t("plan.start.notShared"));
+    }
+  };
+
   return (
-    <Page title={t("plan.newTitle")} back="/plans">
+    <Page title={t("plan.newTitle")} back="/plans" waitFor={[friends, place, people]}>
       <form.AppForm>
         <form.Form className="flex flex-col gap-6">
+          {placeLeftOut && (
+            <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
+              {t("plan.start.placeLeftOut")}
+            </p>
+          )}
+          {others.length > 0 && (
+            <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
+              {t("plan.start.notFriends", {
+                names: namesInLine(
+                  others.map((user) => nameOf({ user })),
+                  {
+                    between: t("plan.start.between"),
+                    more: (count) => t("plan.start.notFriendsMore", { count }),
+                  },
+                ),
+              })}
+            </p>
+          )}
           <PlanFields form={form} withInvitees />
+          {start.group && (
+            <SwitchRow
+              label={t("plan.start.share")}
+              hint={t("plan.start.shareHint")}
+              checked={toGroup}
+              onChange={setToGroup}
+            />
+          )}
           <form.SubmitButton size="lg" block>
             {t("plan.create")}
           </form.SubmitButton>

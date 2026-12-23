@@ -163,6 +163,7 @@ impl Quest {
             rule_marks: parking_lot::Mutex::new(std::collections::HashMap::new()),
         }));
         identity.add_profile_extension(Arc::new(quest.clone()));
+        quest.register_jobs();
         Ok(quest)
     }
 
