@@ -40,7 +40,10 @@ request only when your assignment says so: then commit the fixes onto its branch
    a job.
 
 Web and mobile changes also: anything against [`docs/develop/ui.md`](../develop/ui.md) (a name that does not
-open its page, a missing verified mark, an overlay or gesture written by hand, a new hub entry), dead-end flows, unhandled states (loading, empty, error, offline, signed out),
+open its page, a missing verified mark, an overlay or gesture written by hand, a new hub entry), anything that
+moves once it is shown (a menu that closes or loses entries by itself, a control that changes place or size
+between states, content pushed by what arrives later: compare the screenshot gallery's shots of the changed
+screens), dead-end flows, unhandled states (loading, empty, error, offline, signed out),
 text overflowing a 360 px screen, missing Japanese or English strings, controls without an accessible name,
 optimistic updates never rolled back, unbounded lists that are not virtualised, anything that works only in the
 dev server.
