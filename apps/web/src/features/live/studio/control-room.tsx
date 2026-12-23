@@ -16,9 +16,11 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, FillPage, PageHeader } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -121,7 +123,12 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
         ) : which === "polls" ? (
           <PollsPane stream={stream} />
         ) : (
-          <ReceivedGifts channelId={summary.channel?.id ?? ""} streamId={summary.id} />
+          <>
+            {stream.studio?.giftsAgeRestricted && (
+              <p className="pb-3 text-sm font-bold text-ink-soft">🎁 {t("gift.ageRestricted")}</p>
+            )}
+            <ReceivedGifts channelId={summary.channel?.id ?? ""} streamId={summary.id} />
+          </>
         )}
       </Scroller>
     );
@@ -462,7 +469,10 @@ function PollsPane({ stream }: { stream: live.Stream }) {
       {past.map((poll) => (
         <PollCard key={poll.id} poll={poll} canVote={false} canManage={false} />
       ))}
-      {!open && past.length === 0 && !query.isPending && (
+      {query.isLoadingError && (
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />
+      )}
+      {!open && past.length === 0 && query.isSuccess && (
         <EmptyState emoji="📊" title={t("poll.emptyTitle")} body={t("poll.emptyBody")} />
       )}
       <CreatePollDialog streamId={streamId} open={creating} onOpenChange={setCreating} />
@@ -532,6 +542,12 @@ function RaidDialog({
     >
       {candidates.isPending ? (
         <PaneSpinner />
+      ) : candidates.isLoadingError ? (
+        <LoadFailed
+          error={candidates.error}
+          retry={() => void candidates.refetch()}
+          namespace="live"
+        />
       ) : candidates.data?.length ? (
         <ul className="flex flex-col gap-2">
           {candidates.data.map((candidate) => (
@@ -551,9 +567,11 @@ function RaidDialog({
                     <span className="line-clamp-2 text-sm leading-snug font-black">
                       <EmojiText text={candidate.title} />
                     </span>
-                    <span className="block truncate text-xs font-bold text-ink-soft">
-                      {candidate.channel?.name}
-                    </span>
+                    <UserName
+                      channel={candidate.channel}
+                      link={false}
+                      className="flex text-xs font-bold text-ink-soft"
+                    />
                     <span className="block text-xs font-bold text-ink-faint">
                       {t("viewers", {
                         formatted: formatCount(candidate.viewerCount, i18n.language),

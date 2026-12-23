@@ -5,6 +5,7 @@ import { liveQueries, tierByLevel } from "@tokuly/core/live";
 import { useState } from "react";
 import { UserByline } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -88,6 +89,9 @@ function GiftList({
   query: {
     data?: { pages: { gifts: live.Gift[] }[] };
     isPending: boolean;
+    isLoadingError: boolean;
+    error: unknown;
+    refetch(): unknown;
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
     fetchNextPage(): unknown;
@@ -105,6 +109,8 @@ function GiftList({
         <Skeleton className="h-16 w-full" />
       </div>
     );
+  if (query.isLoadingError)
+    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />;
   if (gifts.length === 0) return <EmptyState emoji="🎁" title={emptyTitle} body={emptyBody} />;
   return (
     <>

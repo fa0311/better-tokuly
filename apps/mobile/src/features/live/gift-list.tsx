@@ -1,9 +1,10 @@
+import { FlashList } from "@shopify/flash-list";
 import { type live, toMillis } from "@tokuly/api";
 import { tierByLevel } from "@tokuly/core/live";
 import { router } from "expo-router";
 import type { ReactElement, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { UserByline } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -83,7 +84,7 @@ export function GiftList({
   const tiers = useGiftTiers().data?.tiers ?? [];
   const gifts = query.data?.pages.flatMap((page): live.Gift[] => page.gifts) ?? [];
   return (
-    <FlatList
+    <FlashList
       testID={testID}
       data={gifts}
       keyExtractor={(gift) => gift.id}

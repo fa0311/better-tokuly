@@ -131,7 +131,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/studio/live/$streamId` | `studio/live/[id]` (going live from the phone, chat, viewers with timing out and banning, polls, the gifts of the stream, the raid); the encoder's server and key for OBS, the monitor of what viewers get and the numbers of a picture that comes in before the start are the web's | partial |
 | `/studio/live/$streamId/edit` | `studio/live/[id]/edit` | same |
 | `/studio/live`, `/studio/live/$streamId/analytics` | `studio/live/index`, `studio/live/[id]/analytics` | same |
-| `/studio/live/moderation` | `studio/live/moderation` (`?channel=` opens one channel, also one the person only moderates; timing out or banning someone starts at their chat line, as on the web) | same |
+| `/studio/live/moderation` | `studio/live/moderation` (`?channel=` opens one channel, also one the person only moderates; timing out or banning someone starts at their chat line or in the control room's viewers, as on the web) | same |
 | `/studio/live/overlays` | `studio/live/overlays` (the preview is the web's own page, `/overlay/preview`, in a web view) | same |
 | `/spaces` | `spaces/index` | partial |
 | `/spaces/$spaceId` | `spaces/[id]` | partial |

@@ -6,6 +6,7 @@ import {
   mentionOf,
   RESTRICT_DURATIONS,
   RESTRICT_REASON_LENGTH,
+  rereadRestricted,
 } from "@tokuly/core/live";
 import { AtSign, Ban, Flag, Pin, Timer, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -19,7 +20,7 @@ import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { chatClient, liveKeys } from "../api";
+import { chatClient } from "../api";
 
 /**
  * Times a person out of a channel's chats, or bans them for good. For the
@@ -56,7 +57,7 @@ export function RestrictDialog({
           name: nameOf({ user }),
         }),
       );
-      void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
+      rereadRestricted(queryClient, channelId);
       onOpenChange(false);
       setReason("");
       setDeleteMessages(false);

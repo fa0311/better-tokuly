@@ -10,6 +10,7 @@ import {
   pushedStream,
   raidTargetGone,
   refreshStream,
+  rereadRestricted,
   storePoll,
 } from "./cache";
 import { liveKeys } from "./keys";
@@ -284,5 +285,33 @@ describe("raidTargetGone", () => {
   it("keeps the pick for anything else (a limit, a network error)", () => {
     expect(raidTargetGone(refused("RATE_LIMITED"))).toBe(false);
     expect(raidTargetGone(new Error("offline"))).toBe(false);
+  });
+});
+
+describe("raidTargets", () => {
+  it("offers only streams on air the whole audience can follow, never the raiding one", async () => {
+    const { PUBLIC, FRIENDS } = common.Visibility;
+    const card = (id: string, visibility = PUBLIC, status = live.StreamStatus.LIVE) =>
+      create(live.StreamSummarySchema, { id, visibility, status });
+    const client = {
+      listFriendStreams: async () => ({ streams: [card("friend"), card("closed", FRIENDS)] }),
+      listLiveStreams: async () => ({
+        streams: [card("s1"), card("friend"), card("over", PUBLIC, live.StreamStatus.ENDED)],
+      }),
+    };
+    const { queryFn } = liveQueries.raidTargets(() => client as never, "s1");
+    const targets = await queryFn({ signal: new AbortController().signal });
+    expect(targets.map((target) => target.id)).toEqual(["friend"]);
+  });
+});
+
+describe("rereadRestricted", () => {
+  it("has the restrictions, the moderators and the viewer list read again", () => {
+    const queryClient = new QueryClient();
+    const keys = [liveKeys.restrictions("c1"), liveKeys.moderators("c1"), liveKeys.viewers("s1")];
+    for (const key of [...keys, liveKeys.bannedWords("c1")]) queryClient.setQueryData(key, []);
+    rereadRestricted(queryClient, "c1");
+    for (const key of keys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(liveKeys.bannedWords("c1"))?.isInvalidated).toBe(false);
   });
 });

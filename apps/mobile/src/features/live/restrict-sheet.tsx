@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, live } from "@tokuly/api";
-import { liveKeys, RESTRICT_DURATIONS, RESTRICT_REASON_LENGTH } from "@tokuly/core/live";
+import { RESTRICT_DURATIONS, RESTRICT_REASON_LENGTH, rereadRestricted } from "@tokuly/core/live";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -48,7 +48,7 @@ export function RestrictSheet({
           name: nameOf({ user }),
         }),
       );
-      void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
+      rereadRestricted(queryClient, channelId);
     },
   });
   const send = () =>

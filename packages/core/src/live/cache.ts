@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { type common, errorReason, live, type social } from "@tokuly/api";
 import { type ClientSource, journal, nextCursor, pushTo, pushToAll, reread } from "../query";
+import { isOpenStreamVisibility } from "./details";
 import { liveKeys } from "./keys";
 import { addChatMessages, mergePoll, removeChatMessage, removeChatUser } from "./model";
 
@@ -62,6 +63,8 @@ export const liveQueries = {
       const seen = new Set<string>([streamId]);
       return [...friends.streams, ...everyone.streams].filter((candidate) => {
         if (candidate.status !== live.StreamStatus.LIVE || seen.has(candidate.id)) return false;
+        // The whole audience must be able to follow: a friends-only stream is refused.
+        if (!isOpenStreamVisibility(candidate.visibility)) return false;
         seen.add(candidate.id);
         return true;
       });
@@ -80,7 +83,8 @@ export const liveQueries = {
 
   /**
    * Who is watching a stream on air, for the streamer and the channel's moderators. Nothing pushes
-   * the list: it is read again every 15 seconds while it is shown.
+   * the list: it is read again every 15 seconds while it is shown, and whenever it is shown again.
+   * Who watched a moment ago is not kept once it is closed.
    */
   viewers: (client: ClientSource<typeof live.LiveStreamService>, streamId: string) => ({
     queryKey: liveKeys.viewers(streamId),
@@ -89,6 +93,8 @@ export const liveQueries = {
     initialPageParam: "",
     getNextPageParam: nextCursor,
     refetchInterval: 15_000,
+    staleTime: 0,
+    gcTime: 0,
   }),
 
   /**
@@ -447,6 +453,18 @@ export function storePoll(queryClient: QueryClient, poll: live.Poll | undefined)
     activePoll: mergePoll(stream.activePoll, poll),
   }));
   void queryClient.invalidateQueries({ queryKey: liveKeys.polls(poll.streamId) });
+}
+
+/**
+ * After someone was timed out or banned: the channel's restrictions, its moderators (a restricted
+ * moderator is none any more) and the viewer list, which shows their role, are read again.
+ */
+export function rereadRestricted(queryClient: QueryClient, channelId: string): void {
+  void reread(queryClient, [
+    liveKeys.restrictions(channelId),
+    liveKeys.moderators(channelId),
+    liveKeys.watching,
+  ]);
 }
 
 /**

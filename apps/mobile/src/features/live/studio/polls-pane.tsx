@@ -17,8 +17,12 @@ export function PollsPane({ stream }: { stream: live.Stream }) {
   const streamId = stream.summary?.id ?? "";
   const [creating, setCreating] = useState(false);
   const query = usePolls(streamId);
-  const open = stream.activePoll && !stream.activePoll.endedAt ? stream.activePoll : undefined;
-  const past = (query.data ?? []).filter((poll) => poll.id !== open?.id);
+  // What the stream says of its last poll is newer than the list: one just closed is over at once.
+  const latest = stream.activePoll;
+  const open = latest && !latest.endedAt ? latest : undefined;
+  const past = (query.data ?? [])
+    .filter((poll) => poll.id !== open?.id)
+    .map((poll) => (poll.id === latest?.id ? latest : poll));
   const writable = stream.summary?.status !== live.StreamStatus.ENDED;
   return (
     <ScrollView testID="polls" contentContainerClassName="gap-3 pt-2 pb-12">

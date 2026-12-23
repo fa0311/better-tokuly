@@ -18,6 +18,8 @@ export const liveKeys = {
   streams: ["live", "stream"] as const,
   chat: (streamId: string) => ["live", "chat", streamId] as const,
   polls: (streamId: string) => ["live", "polls", streamId] as const,
+  /** The viewer list of every stream. */
+  watching: ["live", "viewers"] as const,
   viewers: (streamId: string) => ["live", "viewers", streamId] as const,
   supporters: (streamId: string) => ["live", "supporters", streamId] as const,
   tiers: ["live", "tiers"] as const,

@@ -1,16 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type live, toMillis } from "@tokuly/api";
+import { live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { pollShares, storePoll } from "@tokuly/core/live";
 import { BarChart3, Check } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { toast } from "#/components/toast";
 import { useNow } from "#/lib/clock";
-import { errorMessage } from "#/lib/errors";
-import { pollClient } from "./data";
 import { clock } from "./parts";
+import { useWrite } from "./studio/write";
 
 /**
  * A poll in a stream: tap an option to cast the one vote, then watch the
@@ -29,7 +26,6 @@ export function PollCard({
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const now = useNow(1000);
-  const [busy, setBusy] = useState(false);
   const closed = poll.endedAt !== undefined;
   const left = poll.endsAt ? Math.max(0, Math.ceil((toMillis(poll.endsAt) - now) / 1000)) : 0;
   const shares = pollShares(poll);
@@ -37,24 +33,21 @@ export function PollCard({
   const showResults = voted || closed || !canVote;
   const leading = Math.max(...poll.options.map((option) => Number(option.voteCount)));
 
-  const run = async (work: () => Promise<{ poll?: live.Poll }>) => {
-    setBusy(true);
-    try {
-      storePoll(queryClient, (await work()).poll);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "live" }));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const vote = (option: number) => {
-    const client = pollClient();
-    void run(() => client.votePoll({ pollId: poll.id, option }));
-  };
-  const end = () => {
-    const client = pollClient();
-    void run(() => client.endPoll({ pollId: poll.id }));
-  };
+  const store = (answer: { poll?: live.Poll }) => storePoll(queryClient, answer.poll);
+  const vote = useWrite(
+    `live-poll-${poll.id}`,
+    (account, option: number) =>
+      account.api.service(live.LivePollService).votePoll({ pollId: poll.id, option }),
+    store,
+    { once: true },
+  );
+  const end = useWrite(
+    `live-poll-${poll.id}`,
+    (account, pollId: string) => account.api.service(live.LivePollService).endPoll({ pollId }),
+    store,
+    { once: true },
+  );
+  const busy = vote.isPending || end.isPending;
 
   return (
     <View testID="poll-card" className="mx-3 mt-2 rounded-2xl border-2 border-line bg-surface p-3">
@@ -77,17 +70,15 @@ export function PollCard({
               accessibilityRole="button"
               accessibilityState={{ selected: mine }}
               disabled={!canVote || voted || closed || busy}
-              onPress={() => vote(choice)}
-              className="h-10 flex-row items-center gap-2 overflow-hidden rounded-xl border-2 border-line px-3"
+              onPress={() => vote.write(choice)}
+              className="min-h-11 flex-row items-center gap-2 overflow-hidden rounded-xl border-2 border-line px-3 py-2"
             >
               <View
                 className={`absolute inset-y-0 left-0 ${mine || wins ? "bg-lime" : "bg-brand-soft"}`}
                 style={{ width: showResults ? `${shares[index] ?? 0}%` : "0%" }}
               />
               {mine && <Check size={16} color="#17122b" accessibilityLabel={t("poll.yourVote")} />}
-              <Text numberOfLines={1} className="flex-1 text-sm font-bold text-ink">
-                {option.text}
-              </Text>
+              <Text className="min-w-0 flex-1 text-sm font-bold text-ink">{option.text}</Text>
               {showResults && (
                 <Text testID="poll-share" className="text-sm font-bold text-ink">
                   {shares[index]}%
@@ -102,7 +93,13 @@ export function PollCard({
           {t("poll.votes", { formatted: compactCount(Number(poll.totalVotes), i18n.language) })}
         </Text>
         {canManage && !closed && (
-          <Pressable accessibilityRole="button" disabled={busy} onPress={end} className="px-2 py-1">
+          <Pressable
+            testID="poll-end"
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => end.write(poll.id)}
+            className="min-h-11 justify-center px-2"
+          >
             <Text className="text-sm font-black text-ink-soft">{t("poll.end")}</Text>
           </Pressable>
         )}

@@ -1,10 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Code, ConnectError, create, live } from "@tokuly/api";
+import { Code, ConnectError, common, create, live } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import i18n from "#/lib/i18n";
 import { testQueryClient } from "#/testing/query";
 import { ReceivedGifts } from "../../gift-list";
 import { PollsPane } from "../polls-pane";
@@ -12,7 +13,11 @@ import { RaidSheet } from "../raid-sheet";
 import { ViewersPane } from "../viewers-pane";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+let mockFocused = true;
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  useIsFocused: () => mockFocused,
+}));
 
 const { StreamStatus, ChatRole } = live;
 
@@ -23,12 +28,13 @@ const stream = (status = StreamStatus.LIVE, more: { activePoll?: live.Poll } = {
     ...more,
   });
 
-const poll = (id: string, question: string) =>
+const poll = (id: string, question: string, more: { endedAt?: { seconds: bigint } } = {}) =>
   create(live.PollSchema, {
     id,
     streamId: "s1",
     question,
     options: [{ text: "はい" }, { text: "いいえ" }],
+    ...more,
   });
 
 function answers(methods: Record<string, unknown>) {
@@ -53,6 +59,7 @@ async function show(element: React.ReactElement) {
 }
 
 beforeEach(() => {
+  mockFocused = true;
   useSessionStore.setState({
     state: {
       status: "signedIn",
@@ -92,6 +99,14 @@ describe("the viewers pane", () => {
     const listViewers = jest.fn();
     answers({ listViewers });
     await show(<ViewersPane stream={stream(StreamStatus.UPCOMING)} />);
+    expect(listViewers).not.toHaveBeenCalled();
+  });
+
+  it("is not read while another screen is in front of it", async () => {
+    mockFocused = false;
+    const listViewers = jest.fn();
+    answers({ listViewers });
+    await show(<ViewersPane stream={stream()} />);
     expect(listViewers).not.toHaveBeenCalled();
   });
 
@@ -145,6 +160,31 @@ describe("the polls pane", () => {
   });
 });
 
+describe("closing a poll", () => {
+  it("is sent once however often it is tapped, and is over at once in the list", async () => {
+    const open = poll("p1", "いまの");
+    let answer = (_: unknown) => {};
+    const endPoll = jest.fn((_request: unknown) => new Promise((resolve) => (answer = resolve)));
+    answers({ listPolls: async () => ({ polls: [open] }), endPoll });
+    const element = (activePoll: live.Poll) => (
+      <PollsPane stream={stream(StreamStatus.LIVE, { activePoll })} />
+    );
+    await show(element(open));
+    const end = await screen.findByTestId("poll-end");
+    await act(async () => {
+      fireEvent.press(end);
+      fireEvent.press(end);
+    });
+    expect(endPoll).toHaveBeenCalledTimes(1);
+    await act(async () => answer({}));
+    await screen.unmount();
+    // The list still says it is open.
+    const over = poll("p1", "いまの", { endedAt: { seconds: 1n } });
+    await show(element(over));
+    expect(await screen.findByText(i18n.t("live:poll.closed"))).toBeOnTheScreen();
+  });
+});
+
 describe("the gifts pane", () => {
   it("reads the gifts of this stream alone, with their total", async () => {
     const listReceivedGifts = jest.fn(async (_request: unknown) =>
@@ -163,7 +203,13 @@ describe("the gifts pane", () => {
 });
 
 describe("the raid", () => {
-  const onAir = (id: string) => ({ id, shortId: id, title: id, status: StreamStatus.LIVE });
+  const onAir = (id: string) => ({
+    id,
+    shortId: id,
+    title: id,
+    status: StreamStatus.LIVE,
+    visibility: common.Visibility.PUBLIC,
+  });
 
   it("goes to the picked stream; one that went off air is not offered again", async () => {
     const lists = [[onAir("gone"), onAir("ren")], [onAir("ren")]];

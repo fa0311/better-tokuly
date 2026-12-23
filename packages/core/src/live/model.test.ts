@@ -13,7 +13,7 @@ import {
   giftEntry,
   maskSecret,
   maskUrl,
-  mayRestrictViewer,
+  mayRestrict,
   mentionOf,
   mergePoll,
   newIdempotencyKey,
@@ -25,6 +25,7 @@ import {
   sameGift,
   slowModeWait,
   tierFor,
+  viewersOf,
 } from "./model";
 
 const tier = (level: number, minCoins: bigint, gradientColors: string[] = []) =>
@@ -265,12 +266,23 @@ describe("chat line rights", () => {
     const person = (role: live.ChatRole, id: string) =>
       create(live.ViewerSchema, { role, user: { id } });
     const { VIEWER, MODERATOR, OWNER } = live.ChatRole;
-    expect(mayRestrictViewer(person(VIEWER, "v"), moderator, "m")).toBe(true);
-    expect(mayRestrictViewer(person(MODERATOR, "m2"), moderator, "m")).toBe(false);
-    expect(mayRestrictViewer(person(MODERATOR, "m2"), owner, "o")).toBe(true);
-    expect(mayRestrictViewer(person(OWNER, "o"), moderator, "m")).toBe(false);
-    expect(mayRestrictViewer(person(VIEWER, "m"), moderator, "m")).toBe(false);
-    expect(mayRestrictViewer(person(VIEWER, "v"), viewer, "x")).toBe(false);
+    expect(mayRestrict(person(VIEWER, "v"), moderator, "m")).toBe(true);
+    expect(mayRestrict(person(MODERATOR, "m2"), moderator, "m")).toBe(false);
+    expect(mayRestrict(person(MODERATOR, "m2"), owner, "o")).toBe(true);
+    expect(mayRestrict(person(OWNER, "o"), moderator, "m")).toBe(false);
+    expect(mayRestrict(person(VIEWER, "m"), moderator, "m")).toBe(false);
+    expect(mayRestrict(person(VIEWER, "v"), viewer, "x")).toBe(false);
+    expect(mayRestrict(person(VIEWER, "v"), undefined, undefined)).toBe(false);
+    const gone = create(live.ViewerSchema, { role: VIEWER, user: { id: "v", deleted: true } });
+    expect(mayRestrict(gone, owner, "o")).toBe(false);
+  });
+
+  it("lists a viewer once who moved between the pages while they were read", () => {
+    const page = (...ids: string[]) => ({
+      viewers: ids.map((id) => create(live.ViewerSchema, { user: { id } })),
+    });
+    const people = viewersOf([page("a", "b"), page("b", "c")]);
+    expect(people.map((viewer) => viewer.user?.id)).toEqual(["a", "b", "c"]);
   });
 
   it("lets a viewer delete only their own lines, never a gift, and pin nothing", () => {

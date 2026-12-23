@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -82,7 +83,11 @@ export function RaidSheet({ streamId, onClose }: { streamId: string; onClose(): 
                 key={candidate.id}
                 stream={candidate}
                 picked={candidate.id === picked}
-                onPick={() => setPicked(candidate.id)}
+                onPick={() => {
+                  setPicked(candidate.id);
+                  // What was said of the one picked before is not about this one.
+                  raid.reset();
+                }}
               />
             ))}
           </ScrollView>
@@ -146,9 +151,12 @@ function Candidate({
         <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
           {emojiText(stream.title, 14)}
         </Text>
-        <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
-          {stream.channel?.name}
-        </Text>
+        <UserName
+          channel={stream.channel}
+          size="xs"
+          className="font-bold text-ink-soft"
+          link={false}
+        />
         <ViewerCount count={stream.viewerCount} />
       </View>
     </Pressable>
