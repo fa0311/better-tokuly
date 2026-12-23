@@ -15,7 +15,7 @@ import { NS, useReviewQueue } from "../data";
 import { Byline, Notice } from "../parts";
 import { PostBody, PostImages } from "../post-body";
 import { StaffList } from "./list";
-import { HistorySheet, RemoveDialog, RevealSheet } from "./sheets";
+import { HistorySheet, ReasonDialog, RevealSheet } from "./sheets";
 import { useStaffWrite } from "./write";
 
 const { RESTORE, REMOVE } = community.ReviewDecision;
@@ -155,7 +155,11 @@ function QueueItem({
         </Button>
       </View>
       {open === "removal" && (
-        <RemoveDialog
+        <ReasonDialog
+          testID="queue-removal"
+          title={t("manage.queue.removeTitle")}
+          description={t("manage.queue.removeBody")}
+          confirmLabel={t("manage.queue.remove")}
           loading={review.isPending}
           error={review.error ? refusal(review.error) : undefined}
           onConfirm={(reason) => review.write({ decision: REMOVE, reason })}

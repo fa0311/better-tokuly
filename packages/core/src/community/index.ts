@@ -10,11 +10,16 @@ export {
   applyCommunityEvent,
   dropClosedCommunity,
   dropFromList,
+  dropMember,
+  dropReply,
+  dropThread,
   patchReplies,
   patchThread,
   refreshMembership,
   rereadCommunity,
   storeCommunity,
+  storeMember,
+  storeThread,
   upsertReply,
 } from "./cache";
 export { CATEGORY_KEYS, type CategoryKey } from "./categories";
@@ -98,6 +103,26 @@ export {
   VISIBILITY_KEYS,
   votePercent,
 } from "./model";
+export {
+  BAN_DEFAULT,
+  BAN_LENGTHS,
+  type MemberAction,
+  memberActions,
+  memberTimeoutMs,
+  REPLY_BODY_LENGTH,
+  type ReplyAction,
+  replyActions,
+  THREAD_BODY_LENGTH,
+  THREAD_TAGS_MAX,
+  THREAD_TITLE_LENGTH,
+  type ThreadAction,
+  type ThreadEdit,
+  TIMEOUT_DEFAULT,
+  TIMEOUTS,
+  threadActions,
+  threadChanges,
+  threadEditOf,
+} from "./moderate";
 export {
   emptyThreadPoll,
   POLL_DEADLINES,

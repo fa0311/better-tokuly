@@ -6,7 +6,11 @@ import {
   applyCommunityEvent,
   dropClosedCommunity,
   dropFromList,
+  dropMember,
+  dropReply,
+  dropThread,
   rereadCommunity,
+  storeMember,
   upsertReply,
 } from "./cache";
 import { communityKeys } from "./keys";
@@ -227,7 +231,8 @@ it("forgets what the staff read once the caller's own standing changed", () => {
   const queryClient = new QueryClient();
   const { invites, log, channels } = communityKeys;
   const all = community.ModerationAction.UNSPECIFIED;
-  for (const key of [invites("c1"), log("c1", all), channels("c1"), invites("c2")])
+  const members = communityKeys.members("c1", "", community.MemberRole.UNSPECIFIED);
+  for (const key of [invites("c1"), log("c1", all), members, channels("c1"), invites("c2")])
     queryClient.setQueryData(key, ["read"]);
   applyCommunityEvent(
     queryClient,
@@ -239,6 +244,8 @@ it("forgets what the staff read once the caller's own standing changed", () => {
   );
   expect(queryClient.getQueryData(invites("c1"))).toBeUndefined();
   expect(queryClient.getQueryData(log("c1", all))).toBeUndefined();
+  // Others' timeouts and their reasons are the staff's.
+  expect(queryClient.getQueryData(members)).toBeUndefined();
   expect(queryClient.getQueryData(channels("c1"))).toEqual(["read"]);
   expect(queryClient.getQueryData(invites("c2"))).toEqual(["read"]);
 });
@@ -272,5 +279,95 @@ describe("closing a community", () => {
     const loaded = queryClient.getQueryData<{ pages: ReturnType<typeof page>[] }>(communityKeys.my);
     expect(loaded?.pages.map((p) => p.communities.map((c) => c.id))).toEqual([["a"], ["c"]]);
     expect(queryClient.getQueryState(communityKeys.my)?.isInvalidated).toBe(true);
+  });
+});
+
+describe("what the staff did", () => {
+  it("counts a deleted reply once, whether the push or the answer comes first", () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(communityKeys.thread("t1"), { ...thread, replyCount: 2 });
+    queryClient.setQueryData(communityKeys.replies("t1", false), {
+      pages: [{ items: [reply("r1"), reply("r2")], nextCursor: "" }],
+      pageParams: [""],
+    });
+    const count = () =>
+      queryClient.getQueryData<community.Thread>(communityKeys.thread("t1"))?.replyCount;
+    applyCommunityEvent(
+      queryClient,
+      {
+        case: "replyRemoved",
+        value: create(community.ReplyRemovedSchema, {
+          threadId: "t1",
+          replyId: "r1",
+          replyCount: 1,
+        }),
+      },
+      noBoards,
+    );
+    dropReply(queryClient, reply("r1"));
+    expect(count()).toBe(1);
+    dropReply(queryClient, reply("r2"));
+    expect(count()).toBe(0);
+  });
+
+  it("does not count away a deleted reply that waited for review", () => {
+    const queryClient = new QueryClient();
+    const held = { ...reply("r1"), state: community.PostState.HIDDEN };
+    queryClient.setQueryData(communityKeys.thread("t1"), { ...thread, replyCount: 2 });
+    queryClient.setQueryData(communityKeys.replies("t1", false), {
+      pages: [{ items: [held], nextCursor: "" }],
+      pageParams: [""],
+    });
+    dropReply(queryClient, held);
+    expect(queryClient.getQueryData<community.Thread>(communityKeys.thread("t1"))?.replyCount).toBe(
+      2,
+    );
+  });
+
+  it("takes a deleted thread out of the board, its pins and the followed ones", () => {
+    const queryClient = new QueryClient();
+    const options = { channelId: "", sort: 0, window: 0, tag: "" };
+    const board = communityKeys.threads("c1", options);
+    const other = create(community.ThreadSchema, { id: "t2", communityId: "c1" });
+    queryClient.setQueryData(board, {
+      pages: [{ pinned: [thread], items: [thread, other], nextCursor: "" }],
+      pageParams: [""],
+    });
+    queryClient.setQueryData(communityKeys.followed, {
+      pages: [{ items: [thread], nextCursor: "" }],
+      pageParams: [""],
+    });
+    queryClient.setQueryData(communityKeys.thread("t1"), thread);
+    dropThread(queryClient, thread);
+    expect(queryClient.getQueryData(board)).toMatchObject({
+      pages: [{ pinned: [], items: [other] }],
+    });
+    expect(queryClient.getQueryData(communityKeys.followed)).toMatchObject({
+      pages: [{ items: [] }],
+    });
+    expect(queryClient.getQueryData(communityKeys.thread("t1"))).toBeUndefined();
+  });
+
+  it("shows a member's new role, and drops one who is out, in every list", () => {
+    const queryClient = new QueryClient();
+    const R = community.MemberRole;
+    const person = (id: string, role = R.MEMBER) =>
+      create(community.MemberSchema, { user: { id }, role });
+    const lists = [
+      communityKeys.members("c1", "", R.UNSPECIFIED),
+      communityKeys.members("c1", "a", R.UNSPECIFIED),
+    ];
+    for (const key of lists)
+      queryClient.setQueryData(key, {
+        pages: [{ items: [person("a"), person("b")], nextCursor: "" }],
+        pageParams: [""],
+      });
+    const shown = (key: readonly unknown[]) =>
+      queryClient
+        .getQueryData<Pages<community.Member>>(key)
+        ?.pages[0]?.items.map((each) => [each.user?.id, each.role]);
+    storeMember(queryClient, "c1", person("a", R.MODERATOR));
+    dropMember(queryClient, "c1", "b");
+    for (const key of lists) expect(shown(key)).toEqual([["a", R.MODERATOR]]);
   });
 });

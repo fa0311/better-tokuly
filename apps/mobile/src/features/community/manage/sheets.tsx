@@ -30,42 +30,70 @@ export function SheetError({ children, testID }: { children?: string; testID: st
   );
 }
 
-/** Taking someone's post down, with a reason they are told. Mounted for one post. */
-export function RemoveDialog({
+/**
+ * A question of the staff that takes a reason (a removal, a timeout, a ban), as the web's
+ * `ReasonDialog`. A refusal is said in it. Mounted for one question.
+ */
+export function ReasonDialog({
+  title,
+  description,
+  confirmLabel,
+  required,
+  danger = true,
   loading,
   error,
   onConfirm,
   onClose,
+  children,
+  testID,
 }: {
+  title: string;
+  description?: string;
+  confirmLabel: string;
+  /** The reason must be given. */
+  required?: boolean;
+  danger?: boolean;
   loading: boolean;
   error?: string;
   onConfirm(reason: string): void;
   onClose(): void;
+  /** More fields above the reason (a duration). */
+  children?: ReactNode;
+  testID: string;
 }) {
   const { t } = useTranslation(NS);
   const [reason, setReason] = useState("");
+  const [missing, setMissing] = useState(false);
   return (
     <ConfirmDialog
       open
-      testID="queue-removal"
+      testID={testID}
       onOpenChange={(open) => !open && onClose()}
-      title={t("manage.queue.removeTitle")}
-      description={t("manage.queue.removeBody")}
-      confirmLabel={t("manage.queue.remove")}
-      danger
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      danger={danger}
       loading={loading}
-      onConfirm={() => onConfirm(reason.trim())}
+      onConfirm={() => {
+        if (required && !reason.trim()) setMissing(true);
+        else onConfirm(reason.trim());
+      }}
     >
+      {children}
       <TextField
-        testID="queue-removal-reason"
-        label={t("reason.optional")}
+        testID={`${testID}-reason`}
+        label={required ? t("reason.required") : t("reason.optional")}
         value={reason}
         maxLength={STAFF_REASON_LENGTH}
+        error={missing ? t("reason.missing") : undefined}
         editable={!loading}
         multiline
-        onChangeText={setReason}
+        onChangeText={(text) => {
+          setReason(text);
+          setMissing(false);
+        }}
       />
-      <SheetError testID="queue-removal-error">{error}</SheetError>
+      <SheetError testID={`${testID}-error`}>{error}</SheetError>
     </ConfirmDialog>
   );
 }

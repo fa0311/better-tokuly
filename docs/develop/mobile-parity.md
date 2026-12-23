@@ -215,4 +215,4 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/quest/u/$handle` | `quest/u/[handle]`, from the rankings and the profile | same |
 | `/communities/new` | `new-community` (the fields of the settings page, as on the web) | same |
 | `/g/$handle/manage`, `/g/$handle/manage/$section` | `g/[handle]/manage`, `g/[handle]/manage/[section]` (requests, posts in review, invites, channels, settings, safety, bans, log) | same |
-| `/g/$handle?tab=members`, `/g/$handle/t/$threadId` (the staff's menus) | `g/[handle]/members`, `g/[handle]/t/[id]`; roles, timeouts, bans, and removing, pinning or locking a post are not there | partial |
+| `/g/$handle?tab=members`, `/g/$handle/t/$threadId` (the members' and staff's menus) | `g/[handle]/members`, `g/[handle]/t/[id]` (roles, handing over, timeouts, removing and bans on a member; edit, pin, lock, announce, closing the poll, history, looking up an anonymous author, share, report and delete on a thread; edit, history, looking up, report and delete on a reply). The menus are the same; a reply's reaction bar and the replies' order are the web's | partial |
