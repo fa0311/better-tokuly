@@ -86,7 +86,7 @@ impl Feed {
     /// everyone may see is one only while its author is in `place_taggers`
     /// (`reach::public_place_taggers_among`): otherwise its location is
     /// withheld (`activity::Context::location`).
-    fn push_story_conditions(&self, query: &mut QueryBuilder<Postgres>, place_taggers: HashSet<Uuid>, hidden: &[Uuid]) {
+    fn push_story_conditions(&self, query: &mut QueryBuilder<Postgres>, place_taggers: HashSet<Uuid>, reader: &Reader) {
         query
             .push(" AND a.lat IS NOT NULL AND a.occurred_at > now() - make_interval(hours => ")
             .push_bind(self.cfg.map_story_hours as i32);
@@ -94,14 +94,23 @@ impl Feed {
         query.push(" AND (a.audience <> ").push_bind(AUDIENCE_PUBLIC).push(" OR a.user_id = ANY(");
         query.push_bind(Vec::from_iter(place_taggers)).push("))");
         query.push(concat!(" AND ", kind_shown!("a"), " AND ", author_active!("a")));
-        push_not_involving(query, "a", hidden);
+        push_not_involving(query, "a", reader);
     }
 
-    /// The reels of `authors` as `viewer` sees them.
-    pub(crate) async fn load_reels(&self, viewer: Uuid, authors: &[Uuid], hidden: &[Uuid]) -> AppResult<Vec<Reel>> {
+    /// Asks what of `authors`' entries inside the window is withheld from the
+    /// reader ([`Self::push_story_conditions`] leaves it out).
+    async fn learn_withheld_stories(&self, reader: &mut Reader, authors: &[Uuid]) -> AppResult<()> {
+        let window = chrono::Duration::hours(i64::from(self.cfg.map_story_hours));
+        self.learn_withheld(reader, authors, Some(now() - window), None).await?;
+        Ok(())
+    }
+
+    /// The reels of `authors` as `reader` sees them.
+    pub(crate) async fn load_reels(&self, reader: &mut Reader, authors: &[Uuid]) -> AppResult<Vec<Reel>> {
         if authors.is_empty() {
             return Ok(Vec::new());
         }
+        self.learn_withheld_stories(reader, authors).await?;
         let place_taggers = reach::public_place_taggers_among(&self.core, authors).await?;
         let mut query: QueryBuilder<Postgres> = QueryBuilder::new(concat!(
             "SELECT ",
@@ -109,16 +118,17 @@ impl Feed {
             ", (v.activity_id IS NOT NULL) AS seen
              FROM activities a LEFT JOIN map_story_views v ON v.activity_id = a.id AND v.viewer_id = "
         ));
-        query.push_bind(viewer).push(" WHERE a.user_id = ANY(").push_bind(authors.to_vec()).push(")");
-        self.push_story_conditions(&mut query, place_taggers, hidden);
+        query.push_bind(reader.viewer).push(" WHERE a.user_id = ANY(").push_bind(authors.to_vec()).push(")");
+        self.push_story_conditions(&mut query, place_taggers, reader);
         query.push(" ORDER BY a.occurred_at DESC, a.id DESC LIMIT ").push_bind(MAX_STORY_ROWS);
         let rows: Vec<StoryRow> = query.build_query_as().fetch_all(&self.core.db).await?;
         Ok(group_reels(rows.into_iter().map(|story| (story.row, story.seen)).collect()))
     }
 
     /// The caller's own reel as friends see it. Own items never count as unseen.
-    async fn own_reel(&self, user_id: Uuid) -> AppResult<Option<Reel>> {
-        let mut reels = self.load_reels(user_id, &[user_id], &[]).await?;
+    async fn own_reel(&self, reader: &Reader, user_id: Uuid) -> AppResult<Option<Reel>> {
+        let mut author = Reader { hidden: Vec::new(), ..reader.clone() };
+        let mut reels = self.load_reels(&mut author, &[user_id]).await?;
         Ok(reels.pop().map(|mut reel| {
             reel.items.iter_mut().for_each(|(_, seen)| *seen = true);
             reel
@@ -175,7 +185,7 @@ impl MapStoryService for Feed {
         handle(async {
             let user_id = ctx.user_id()?;
             let only = parse_opt_id(request.user_id)?;
-            let reader = self.reader_for(user_id).await?;
+            let mut reader = self.reader_for(user_id).await?;
 
             let authors = match only {
                 Some(other) if other == user_id => Vec::new(),
@@ -187,8 +197,8 @@ impl MapStoryService for Feed {
                 }
                 None => self.visible_friends(user_id, &reader.hidden).await?,
             };
-            let reels = self.load_reels(user_id, &authors, &reader.hidden).await?;
-            let own = self.own_reel(user_id).await?;
+            let reels = self.load_reels(&mut reader, &authors).await?;
+            let own = self.own_reel(&reader, user_id).await?;
 
             let my_reel = match &own {
                 Some(reel) => self.reels_to_proto(&reader, std::slice::from_ref(reel)).await?.pop(),
@@ -211,9 +221,9 @@ impl MapStoryService for Feed {
     ) -> ServiceResult<GetMapStoryTrayResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            let reader = self.reader_for(user_id).await?;
+            let mut reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
-            let reels = self.load_reels(user_id, &friends, &reader.hidden).await?;
+            let reels = self.load_reels(&mut reader, &friends).await?;
             let people =
                 tokuly_identity::summaries(&self.core, &reels.iter().map(|reel| reel.user_id).collect::<Vec<_>>())
                     .await?;
@@ -236,12 +246,13 @@ impl MapStoryService for Feed {
             let activity_ids = request.activity_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
             self.core.cache.rate_limit(&format!("feed:story-seen:{user_id}"), 120, Duration::from_secs(60)).await?;
 
-            let reader = self.reader_for(user_id).await?;
+            let mut reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
             if friends.is_empty() {
                 return ok(MarkMapStorySeenResponse::default());
             }
             let place_taggers = reach::public_place_taggers_among(&self.core, &friends).await?;
+            self.learn_withheld_stories(&mut reader, &friends).await?;
             // Only what the caller could actually have watched is recorded:
             // a friend's item that is a map story for them right now.
             let mut query: QueryBuilder<Postgres> =
@@ -251,7 +262,7 @@ impl MapStoryService for Feed {
                 .push(", a.id, a.user_id FROM activities a WHERE a.id = ANY(")
                 .push_bind(activity_ids);
             query.push(") AND a.user_id = ANY(").push_bind(friends).push(")");
-            self.push_story_conditions(&mut query, place_taggers, &reader.hidden);
+            self.push_story_conditions(&mut query, place_taggers, &reader);
             query.push(" ON CONFLICT DO NOTHING");
             let marked = query.build().execute(&self.core.db).await?.rows_affected();
             ok(MarkMapStorySeenResponse { marked_count: marked as i32, ..Default::default() })

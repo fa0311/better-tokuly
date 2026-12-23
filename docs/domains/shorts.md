@@ -39,14 +39,20 @@ Vertical videos on the channels of [video](video.md).
   channel: media the server made is never someone's own upload) has no age restriction of its own and follows the clip at
   every read: while the clip's video is age-restricted, a guest or an account under 18 does not get the short
   (left out of every feed, grid and list and as a remix's original, `SHORT_NOT_FOUND` by link), and its owner, if one
-  of them, keeps it without `playback` and `studio.asset_id`. What stays, as for the clip and the video themselves, is
-  the card: title, cover and comments through the subject resolver, search and notifications, and a sound's origin.
-  Nothing is stored on the short, so lifting the restriction brings it back. `hydrate::shorts` is the one place that
-  asks (`ClipDirectory::withheld`). While the owner of the clip's source is **closed**, the short does not exist for
-  whoever is not tied to that owner, card included, and its sound shows no origin (`ClipDirectory::closed_to`, asked by
-  `shorts::can_watch_now`, `hydrate::shorts` and `sounds`); whoever cut the clip keeps it. So it is for a locked adult's
-  clips too: a copy posted from a clip reaches no further than the clip. An upload that only names a clip as its
-  `source` is its owner's own footage and follows nothing.
+  of them, keeps it without `playback` and `studio.asset_id`. The short also reaches no further than the clip's source
+  does today: not whoever the source was made private or narrowed for since, not who is in a block with its owner, and
+  while that owner is **closed** (a locked adult too) only whoever is tied to them; whoever cut the clip keeps it. What
+  the channel's owner posts from a clip of their own channel has the audience they chose, and follows only whether they
+  are closed.
+  A short withheld for either reason is gone everywhere, whoever shares it: its page and lists, the card of a link in a
+  chat, its comments and likes, search, entries in feeds, on profiles and on the map, the origin of its sound, the
+  picture of a notification, the saved and liked shorts of an export. (An age-restricted *video* keeps its card, which
+  its owner answers for; the short's card would show the footage without the restriction's mark.) Only reporting
+  stays, for whoever could open it but for the age restriction and for whoever was told of a mention in it. Nothing is
+  stored on the short, so lifting the restriction brings it back. `hydrate::withheld_by_clip` is the one rule, asked by
+  `hydrate::shorts`, `shorts::can_watch_now`, `sounds`, and by whoever keeps a copy of a short through
+  `SubjectResolver::withheld_by_source` ([cross-domain](../develop/backend/cross-domain.md#content-made-from-other-content)).
+  An upload that only names a clip as its `source` is its owner's own footage and follows nothing.
 - A short posted from a clip goes with the clip (`live.clip.deleted`: deleted by its creator or by the owner of the
   channel it was cut from, or with its video, stream, channel or account): once the clip is gone nothing can say
   who may watch that footage. As when the owner deletes, a short that was reported or told someone of a mention is
@@ -112,8 +118,8 @@ the caller cut it and it is ready; the server bridges it to the live domain
 short from a clip" accepts only media the caller owns.
 `ClipDirectory::withheld(viewer, [(clip, media)])` answers with the media the viewer may not play today
 (`tokuly_live::clips::withheld_media`: the clip's `Source::playback_block`, or the clip is gone).
-`ClipDirectory::closed_to(&viewer, [clip])` answers with the clips whose source's owner is closed to the viewer
-(`tokuly_live::clips::closed_to`). `ClipDirectory::reach_now(clip)` answers both the other way round, for telling people
+`ClipDirectory::closed_to(&viewer, [clip])` answers with the clips whose source does not reach the viewer today: its
+audience, its owner closed, a block (`tokuly_live::clips::closed_to`). `ClipDirectory::reach_now(clip)` answers both the other way round, for telling people
 (`tokuly_live::clips::reach_now`): a mention and the announcement to subscribers go only to whom the clip reaches (adults
 when its source is age-restricted), and while that is not everyone the short's activity entry is the owner's alone.
 

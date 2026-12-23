@@ -45,8 +45,6 @@ const SPREAD_LOOKAHEAD: usize = 8;
 pub(crate) struct CardQuery<'a> {
     /// Whose entries: the reader's friends.
     pub authors: &'a [Uuid],
-    /// Everyone hidden from the reader by a block.
-    pub hidden: &'a [Uuid],
     pub kind_prefix: Option<&'a str>,
     /// Keyset of the last head of the previous page.
     pub after: Option<(Time, Uuid)>,
@@ -73,8 +71,29 @@ impl Feed {
         Duration::minutes(i64::from(self.cfg.burst_minutes))
     }
 
-    /// The next `limit` burst heads visible to the reader, newest first.
-    pub(crate) async fn card_heads(&self, q: &CardQuery<'_>) -> AppResult<Vec<ActivityRow>> {
+    /// The next `limit` burst heads visible to the reader, newest first, with
+    /// everything withheld from the reader known for [`Self::bursts`].
+    ///
+    /// What is withheld is asked about after reading, for as far as the page
+    /// and its bursts reach, and the page is read again without it: an entry
+    /// that is not shown is neither a head nor what makes an older one part of
+    /// a burst, so nothing visible is lost with it and pages stay full.
+    pub(crate) async fn card_heads(&self, reader: &mut Reader, q: &CardQuery<'_>) -> AppResult<Vec<ActivityRow>> {
+        // An entry just above the page decides whether the first ones on it are heads.
+        let to = q.after.map(|(at, _)| at + self.burst_window());
+        loop {
+            let heads = self.read_heads(reader, q).await?;
+            let from = heads
+                .last()
+                .filter(|_| heads.len() as i64 >= q.limit)
+                .map(|head| head.occurred_at - Duration::hours(i64::from(BURST_MAX_SPAN_HOURS)));
+            if !self.learn_withheld(reader, q.authors, from, to).await? {
+                return Ok(heads);
+            }
+        }
+    }
+
+    async fn read_heads(&self, reader: &Reader, q: &CardQuery<'_>) -> AppResult<Vec<ActivityRow>> {
         if q.authors.is_empty() {
             return Ok(Vec::new());
         }
@@ -86,7 +105,7 @@ impl Feed {
         query.push_bind(q.authors.to_vec());
         query.push("::uuid[]) AS author(id) CROSS JOIN LATERAL (SELECT a.* FROM activities a WHERE a.user_id = author.id AND a.audience >= ").push_bind(AUDIENCE_FRIENDS);
         query.push(concat!(" AND ", author_active!("a"), " AND ", kind_shown!("a")));
-        push_not_involving(&mut query, "a", q.hidden);
+        push_not_involving(&mut query, "a", reader);
         push_kind_filter(&mut query, "a", q.kind_prefix);
         if let Some((at, id)) = q.after {
             query.push(" AND (a.occurred_at, a.id) < (").push_bind(at).push(", ").push_bind(id).push(")");
@@ -98,11 +117,11 @@ impl Feed {
                       AND (n.occurred_at, n.id) > (a.occurred_at, a.id) AND n.occurred_at <= a.occurred_at + make_interval(mins => ",
             );
             query.push_bind(self.cfg.burst_minutes as i32).push(")");
-            push_not_involving(&mut query, "n", q.hidden);
+            push_not_involving(&mut query, "n", reader);
             query.push(")");
         }
         if q.home {
-            self.push_home_rules(&mut query, q);
+            self.push_home_rules(&mut query, reader, q);
         }
         query.push(" ORDER BY a.occurred_at DESC, a.id DESC LIMIT ").push_bind(q.limit);
         query.push(") a ORDER BY a.occurred_at DESC, a.id DESC LIMIT ").push_bind(q.limit);
@@ -110,7 +129,7 @@ impl Feed {
     }
 
     /// The home feed's extra conditions on a head `a`.
-    fn push_home_rules(&self, query: &mut QueryBuilder<Postgres>, q: &CardQuery<'_>) {
+    fn push_home_rules(&self, query: &mut QueryBuilder<Postgres>, reader: &Reader, q: &CardQuery<'_>) {
         // Only entries with a card type (`kinds::card_type` as data).
         query.push(" AND (COALESCE(a.subject_type, 0) = ANY(").push_bind(kinds::card_subject_types());
         query.push(") OR EXISTS (SELECT 1 FROM unnest(").push_bind(kinds::card_kind_prefixes());
@@ -128,7 +147,7 @@ impl Feed {
             .push_bind(SAME_CONTENT_DAYS)
             .push(")");
         query.push(concat!(" AND ", kind_shown!("d")));
-        push_not_involving(query, "d", q.hidden);
+        push_not_involving(query, "d", reader);
         query.push("))");
 
         // A pairwise event recorded by both people: keep the entry of the
@@ -146,7 +165,7 @@ impl Feed {
     }
 
     /// Loads the older entries of each head's burst.
-    pub(crate) async fn bursts(&self, heads: Vec<ActivityRow>, hidden: &[Uuid]) -> AppResult<Vec<Burst>> {
+    pub(crate) async fn bursts(&self, heads: Vec<ActivityRow>, reader: &Reader) -> AppResult<Vec<Burst>> {
         if heads.is_empty() || self.cfg.burst_minutes == 0 {
             return Ok(heads.into_iter().map(|head| Burst { head, older: Vec::new() }).collect());
         }
@@ -160,7 +179,7 @@ impl Feed {
                    AND m.occurred_at >= h.occurred_at - make_interval(hours => "
         ));
         query.push_bind(BURST_MAX_SPAN_HOURS).push(")");
-        push_not_involving(&mut query, "m", hidden);
+        push_not_involving(&mut query, "m", reader);
         query.push(" ORDER BY m.occurred_at DESC, m.id DESC LIMIT ").push_bind(BURST_MAX_MEMBERS);
         query.push(") a WHERE h.id = ANY(").push_bind(heads.iter().map(|head| head.id).collect::<Vec<_>>());
         query.push(") ORDER BY h.id, a.occurred_at DESC, a.id DESC");

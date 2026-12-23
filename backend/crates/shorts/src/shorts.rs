@@ -170,6 +170,11 @@ impl ShortRow {
         self.source_id.filter(|_| self.source_type == SubjectType::SUBJECT_TYPE_CLIP as i32 && !self.owns_asset)
     }
 
+    /// [`Self::clip_played`] with the media it plays of it.
+    pub fn clip_media(&self) -> Option<(Uuid, Uuid)> {
+        Some((self.clip_played()?, self.asset_id))
+    }
+
     pub fn facts(&self) -> ShortFacts {
         ShortFacts {
             owner_id: self.owner_id,
@@ -334,9 +339,23 @@ pub async fn find_watchable(domain: &Shorts, viewer: &Viewer, reference: &str) -
 }
 
 /// Whether `viewer` may watch `short` right now: [`access::can_watch`],
-/// `Viewer::reaches_now`, and, for one posted from a clip, whether the clip's
-/// source reaches them ([`ClipDirectory::closed_to`]).
+/// `Viewer::reaches_now`, and, for one posted from a clip, whether the clip
+/// reaches them ([`hydrate::withheld_by_clip`]).
 pub async fn can_watch_now(
+    core: &Core,
+    clips: Option<&dyn ClipDirectory>,
+    viewer: &Viewer,
+    short: &ShortRow,
+) -> AppResult<bool> {
+    let (owner, open, locked) = short.lock_facts();
+    Ok(access::can_watch(viewer, &short.facts())
+        && viewer.reaches_now(core, owner, open, locked).await?
+        && hydrate::withheld_by_clip(clips, viewer, std::iter::once(short)).await?.is_empty())
+}
+
+/// [`can_watch_now`] with an age restriction of the clip's source left aside:
+/// whether the short is in an audience `viewer` belongs to.
+pub(crate) async fn reaches_now(
     core: &Core,
     clips: Option<&dyn ClipDirectory>,
     viewer: &Viewer,
@@ -348,8 +367,26 @@ pub async fn can_watch_now(
         && (viewer.is(owner) || hydrate::closed_clips(clips, viewer, std::iter::once(short)).await?.is_empty()))
 }
 
-/// Of `short_ids`, those a visitor without an account may open right now:
-/// [`can_watch_now`] for a page of a list, asked once.
+/// Of `short_ids`, those posted from a clip that `viewer` may not see right
+/// now because of the clip ([`hydrate::withheld_by_clip`]).
+pub async fn withheld_among(
+    core: &Core,
+    clips: Option<&dyn ClipDirectory>,
+    viewer: Option<Uuid>,
+    short_ids: &[Uuid],
+) -> AppResult<HashSet<Uuid>> {
+    let rows = find_many(core, short_ids).await?;
+    if !rows.iter().any(|row| row.clip_played().is_some()) {
+        return Ok(HashSet::new());
+    }
+    let viewer = Viewer::load(core, viewer).await?;
+    hydrate::withheld_by_clip(clips, &viewer, rows.iter()).await
+}
+
+/// Of `short_ids`, those open to everyone right now: [`can_watch_now`] of a
+/// visitor without an account for a page of a list, asked once. An age
+/// restriction of the clip's source is left aside ([`withheld_among`] answers
+/// it for the reader of the list).
 pub async fn open_among(
     core: &Core,
     clips: Option<&dyn ClipDirectory>,

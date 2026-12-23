@@ -14,8 +14,9 @@
 //! or deleted owners, and content of owners who may not open things to
 //! everyone today (the minors' rule, `tokuly_identity::age::Everyone`; a
 //! place of theirs, from 18 only, `tokuly_social::reach`), and what follows
-//! something of a third person ([`FOLLOWS_A_SOURCE`]) that is not open to
-//! everyone today. The
+//! something of a third person (`SubjectResolver::follows_a_source`: a clip
+//! its stream or video, a short the clip it was posted from) that is not open
+//! to everyone today or is kept from the caller (an age limit). The
 //! first is also part of the engine filter (so counts and pages are right);
 //! the others normally never match, because the indexer keeps such documents
 //! out, and exist for the moments before the indexer catches up and for a
@@ -40,12 +41,6 @@ use crate::{
     kinds::{self, KINDS, Kind},
     text::{HIGHLIGHT_END, HIGHLIGHT_START, parse_highlight, plain_segments},
 };
-
-/// Kinds that follow the audience of something that may belong to somebody
-/// other than the document's owner: a clip its stream or video, a short the
-/// clip it was posted from.
-const FOLLOWS_A_SOURCE: &[(&str, SubjectType)] =
-    &[("clip", SubjectType::SUBJECT_TYPE_CLIP), ("short", SubjectType::SUBJECT_TYPE_SHORT)];
 
 /// Kinds that show something of a third person inside: their picture and some
 /// of their `extra` are not in the document, their domain is asked for each
@@ -384,11 +379,11 @@ impl Search {
         let people: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kinds::USER).map(|hit| hit.doc.id).collect();
         let findable =
             tokuly_social::reach::may_many(&self.core, caller, &people, tokuly_social::reach::Action::Find).await?;
-        let closed = self.closed_by_source(&hits).await?;
+        let withheld = self.withheld_by_source(&hits, caller).await?;
         let mut shown = self.shown_by_source(&hits, caller).await?;
         let mut presented = Vec::with_capacity(hits.len());
         for mut hit in hits {
-            if closed.contains(&hit.doc.id) || hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
+            if withheld.contains(&hit.doc.id) || hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
                 continue;
             }
             let Some(kind) = kinds::by_name(&hit.doc.kind) else { continue };
@@ -435,22 +430,27 @@ impl Search {
         Ok(presented)
     }
 
-    /// The hits of [`FOLLOWS_A_SOURCE`] that not everyone may open today. The
-    /// owner of such a hit is whoever cut or posted it; whose content it
-    /// shows, and whether that is open, only its domain can say: asked once
-    /// per kind for the whole page (`SubjectResolver::open_among`).
-    async fn closed_by_source(&self, hits: &[RawHit]) -> AppResult<HashSet<Uuid>> {
-        let mut closed = HashSet::new();
-        for (kind, subject_type) in FOLLOWS_A_SOURCE {
-            let ids: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == *kind).map(|hit| hit.doc.id).collect();
-            // Not registered: this process does not serve that domain.
-            if ids.is_empty() || !self.core.subjects.is_registered(*subject_type) {
+    /// The hits made from something else that are not shown to `caller`
+    /// today: not everyone may open them, or their source is kept from the
+    /// caller. The owner of such a hit is whoever cut or posted it; whose
+    /// content it shows, and whether that is open, only its domain can say:
+    /// asked once per kind for the whole page (`SubjectResolver::open_among`,
+    /// `SubjectResolver::withheld_by_source`). A kind this process does not
+    /// serve has nobody to ask.
+    async fn withheld_by_source(&self, hits: &[RawHit], caller: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let mut withheld = HashSet::new();
+        for subject_type in self.core.subjects.following_a_source() {
+            let Some(kind) = kinds::by_subject_type(subject_type as i32) else { continue };
+            let ids: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kind.name).map(|hit| hit.doc.id).collect();
+            if ids.is_empty() {
                 continue;
             }
-            let open = self.core.subjects.open_among(*subject_type, &ids).await?;
-            closed.extend(ids.into_iter().filter(|id| !open.contains(id)));
+            let open = self.core.subjects.open_among(subject_type, &ids).await?;
+            let asked = ids.iter().map(|id| (subject_type as i32, *id));
+            withheld.extend(self.core.subjects.withheld_by_source(asked, caller).await?);
+            withheld.extend(ids.into_iter().filter(|id| !open.contains(id)));
         }
-        Ok(closed)
+        Ok(withheld)
     }
 
     /// What the hits of [`SHOWS_A_SOURCE`] show of others' content, as the

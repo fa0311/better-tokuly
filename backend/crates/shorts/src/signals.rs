@@ -404,11 +404,9 @@ impl Shorts {
             .collect();
         viewer.drop_closed(core, &mut reports, |report| report.short.lock_facts()).await?;
         let clips = self.clip_directory();
-        let closed =
-            hydrate::closed_clips(clips.as_deref(), viewer, reports.iter().map(|report| &report.short)).await?;
-        reports.retain(|report| {
-            viewer.is(report.short.owner_id) || !report.short.clip_played().is_some_and(|clip| closed.contains(&clip))
-        });
+        let withheld =
+            hydrate::withheld_by_clip(clips.as_deref(), viewer, reports.iter().map(|report| &report.short)).await?;
+        reports.retain(|report| !withheld.contains(&report.short.id));
         let (own, reports): (Vec<Report>, Vec<Report>) =
             reports.into_iter().partition(|report| viewer.is(report.short.owner_id));
         if let (Some(user_id), false) = (viewer.user_id, own.is_empty()) {

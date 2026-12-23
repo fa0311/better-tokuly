@@ -23,19 +23,38 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Clips,
     access::{self, Viewer},
+    hydrate,
     shorts::{self, ShortRow, short_columns},
     signals,
 };
 
 /// Registers the resolver and the exporter. Called once from `Shorts::new`.
 pub(crate) fn register(core: &Core, clips: Clips) {
-    core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(ShortSubjects { core: core.clone(), clips }));
-    core.exporters.register(Arc::new(ShortsExporter { core: core.clone() }));
+    let subjects = ShortSubjects { core: core.clone(), clips: clips.clone() };
+    core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(subjects));
+    core.exporters.register(Arc::new(ShortsExporter { core: core.clone(), clips }));
 }
 
 struct ShortSubjects {
     core: Core,
     clips: Clips,
+}
+
+impl ShortSubjects {
+    fn info(short: &ShortRow, watchable: bool) -> SubjectInfo {
+        SubjectInfo {
+            id: short.id,
+            owner_id: short.owner_id,
+            title: short.title(),
+            path: short.path(),
+            image_url: short.cover_url(),
+            // Drafts have no audience to hear from. The engagement contract
+            // has one switch for comments and reactions alike, so a short
+            // with comments off takes no likes either.
+            interactions_enabled: watchable && short.comments_enabled && short.is_published(),
+            own_replies: false,
+        }
+    }
 }
 
 #[async_trait]
@@ -47,29 +66,44 @@ impl SubjectResolver for ShortSubjects {
         let clips = self.clips.read().clone();
         let watchable = shorts::can_watch_now(&self.core, clips.as_deref(), &viewer, &short).await?;
         // Someone who was notified of a mention in this short can always
-        // point at it (to report it), whatever its owner did with it
-        // since: made it private, took the mention out, deleted it.
+        // point at it, whatever its owner did with it since: made it
+        // private, took the mention out, deleted it. What the clip it was
+        // posted from keeps from them has no card all the same: they can
+        // still report it (below).
         let was_told = viewer.user_id.is_some_and(|user_id| short.mentions_told.contains(&user_id));
-        if !watchable && !was_told {
+        if !watchable
+            && (!was_told
+                || !hydrate::withheld_by_clip(clips.as_deref(), &viewer, std::iter::once(&short)).await?.is_empty())
+        {
             return Ok(None);
         }
-        Ok(Some(SubjectInfo {
-            id: short.id,
-            owner_id: short.owner_id,
-            title: short.title(),
-            path: short.path(),
-            image_url: short.cover_url(),
-            // Drafts have no audience to hear from. The engagement contract
-            // has one switch for comments and reactions alike, so a short
-            // with comments off takes no likes either.
-            interactions_enabled: watchable && short.comments_enabled && short.is_published(),
-            own_replies: false,
-        }))
+        Ok(Some(Self::info(&short, watchable)))
+    }
+
+    /// A short stays reportable for whoever was told of a mention in it, and
+    /// for whoever could open it but for the age restriction of the clip's
+    /// source: they may have seen it before that was set.
+    async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let Some(short) = shorts::find_ref(&self.core, id).await? else { return Ok(None) };
+        let was_told = viewer.is_some_and(|user_id| short.mentions_told.contains(&user_id));
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let clips = self.clips.read().clone();
+        let reportable = was_told || shorts::reaches_now(&self.core, clips.as_deref(), &viewer, &short).await?;
+        Ok(reportable.then(|| Self::info(&short, false)))
     }
 
     async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         let clips = self.clips.read().clone();
         shorts::open_among(&self.core, clips.as_deref(), ids).await
+    }
+
+    fn follows_a_source(&self) -> bool {
+        true
+    }
+
+    async fn withheld_by_source(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let clips = self.clips.read().clone();
+        shorts::withheld_among(&self.core, clips.as_deref(), viewer, ids).await
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
@@ -104,6 +138,7 @@ impl SubjectResolver for ShortSubjects {
 /// The `shorts` section of a personal data export.
 struct ShortsExporter {
     core: Core,
+    clips: Clips,
 }
 
 #[async_trait]
@@ -122,15 +157,20 @@ impl DataExporter for ShortsExporter {
         // open: an export is not a way to learn that a short one can no
         // longer see (private now, or its owner blocked them) still exists.
         let viewer = Viewer::load(&self.core, Some(user_id)).await?;
+        let clips = self.clips.read().clone();
         let kept = |sql: &'static str| {
-            let viewer = &viewer;
+            let (viewer, clips) = (&viewer, &clips);
             async move {
-                let mut rows: Vec<(serde_json::Value, Uuid, i32, bool)> = viewer.query_as(sql).fetch_all(db).await?;
+                let mut rows: Vec<(serde_json::Value, Uuid, Uuid, i32, bool)> =
+                    viewer.query_as(sql).fetch_all(db).await?;
                 viewer
-                    .drop_closed(&self.core, &mut rows, |(_, owner_id, visibility, locked)| {
+                    .drop_closed(&self.core, &mut rows, |(_, _, owner_id, visibility, locked)| {
                         (*owner_id, tokuly_video::access::is_open(*visibility), *locked)
                     })
                     .await?;
+                let ids: Vec<Uuid> = rows.iter().map(|(_, short_id, ..)| *short_id).collect();
+                let withheld = shorts::withheld_among(&self.core, clips.as_deref(), viewer.user_id, &ids).await?;
+                rows.retain(|(_, short_id, ..)| !withheld.contains(short_id));
                 AppResult::Ok(serde_json::Value::Array(rows.into_iter().map(|(entry, ..)| entry).collect()))
             }
         };
@@ -153,12 +193,12 @@ impl DataExporter for ShortsExporter {
                  FROM shorts s WHERE s.owner_id = $1 ORDER BY s.id"
             ).await?,
             "saved": kept(concat!(
-                "SELECT jsonb_build_object('short_id', v.short_id, 'saved_at', v.created_at), s.owner_id, s.visibility, s.owner_locked
+                "SELECT jsonb_build_object('short_id', v.short_id, 'saved_at', v.created_at), s.id, s.owner_id, s.visibility, s.owner_locked
                  FROM short_saves v JOIN shorts s ON s.id = v.short_id
                  WHERE v.user_id = $1 AND ", access::watchable!(), " ORDER BY v.created_at"
             )).await?,
             "liked": kept(concat!(
-                "SELECT jsonb_build_object('short_id', l.short_id, 'liked_at', l.created_at), s.owner_id, s.visibility, s.owner_locked
+                "SELECT jsonb_build_object('short_id', l.short_id, 'liked_at', l.created_at), s.id, s.owner_id, s.visibility, s.owner_locked
                  FROM short_likes l JOIN shorts s ON s.id = l.short_id
                  WHERE l.user_id = $1 AND l.liked AND ", access::watchable!(), " ORDER BY l.created_at"
             )).await?,

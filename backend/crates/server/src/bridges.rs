@@ -578,9 +578,9 @@ impl ClipDirectory for ClipsForShorts {
     }
 
     async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
-        let tokuly_live::clips::ClipReach { only, adults_only } =
+        let tokuly_live::clips::ClipReach { only, hidden, adults_only } =
             tokuly_live::clips::reach_now(&self.core, clip_id).await?;
-        Ok(ClipReach { only, adults_only })
+        Ok(ClipReach { only, hidden, adults_only })
     }
 }
 

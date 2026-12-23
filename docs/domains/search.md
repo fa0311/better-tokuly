@@ -61,7 +61,9 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   A `clip` or `short` belongs to whoever cut or posted it but may show
   somebody else's stream or video, so their domains are asked which of a
   page's hits a visitor may open right now (`SubjectResolver::open_among`,
-  once per kind), and the others are left out. Like every hit left out on
+  once per kind) and which are kept from the caller
+  (`SubjectResolver::withheld_by_source`: a short whose clip is
+  age-restricted, from a minor), and those are left out. Like every hit left out on
   our side of the engine they stay in the counts, and a page may hold fewer
   than asked for; the next page is not affected.
   A `playlist` shows a video of anyone's: its `image_url` and

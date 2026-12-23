@@ -208,16 +208,32 @@ pub async fn unread_count<'e, E: PgExecutor<'e>>(executor: E, user_id: Uuid) -> 
     Ok(unread)
 }
 
-/// Rows as API messages for a reader with `locale`, with their actors' summaries.
+/// Rows as API messages for their recipient (one for all of them) with
+/// `locale`, with their actors' summaries.
+///
+/// A picture of something made from other content (a short from a clip) is a
+/// picture of that content: it is left out while that is kept from the
+/// recipient (`SubjectResolver::withheld_by_source`). The words stay: they
+/// are what the recipient was told, and what leads them to report it.
 pub async fn to_protos(core: &Core, rows: &[NotificationRow], locale: &str) -> AppResult<Vec<Notification>> {
     // An unnamed actor is not even looked up.
     let mut actor_ids: Vec<Uuid> = rows.iter().filter_map(NotificationRow::shown_actor_id).collect();
     actor_ids.sort_unstable();
     actor_ids.dedup();
     let actors = tokuly_identity::summaries(core, &actor_ids).await?;
+    let pictured = rows.iter().filter(|row| row.image_url.is_some());
+    let subjects = pictured.filter_map(|row| row.subject_type.zip(row.subject_id));
+    let recipient = rows.first().map(|row| row.user_id);
+    let withheld = core.subjects.withheld_by_source(subjects, recipient).await?;
     Ok(rows
         .iter()
-        .map(|row| row.to_proto(locale, row.shown_actor_id().and_then(|id| actors.get(&id).cloned())))
+        .map(|row| {
+            let mut notification = row.to_proto(locale, row.shown_actor_id().and_then(|id| actors.get(&id).cloned()));
+            if row.subject_id.is_some_and(|id| withheld.contains(&id)) {
+                notification.image_url = String::new();
+            }
+            notification
+        })
         .collect())
 }
 

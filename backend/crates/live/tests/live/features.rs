@@ -1840,3 +1840,73 @@ async fn under_sixteen_clips_of_what_was_open_before_follow_it() {
         }
     }
 }
+
+/// What was posted from someone else's clip reaches no further than the clip:
+/// it follows the source's audience as that is now, and whoever is in a block
+/// with the source's owner. What the channel's owner posts from a clip of their
+/// own channel has the audience they chose.
+#[tokio::test]
+async fn what_is_posted_from_a_clip_follows_the_audience_its_source_has_now() {
+    let ctx = start().await;
+    let (streamer, fan) = (ctx.app.user("streamer").await, ctx.app.user("fan").await);
+    let (friend, follower) = (ctx.app.user("friend").await, ctx.app.user("follower").await);
+    let (stranger, blocked) = (ctx.app.user("stranger").await, ctx.app.user("blocked").await);
+    ctx.befriend(&friend, &streamer).await;
+    ctx.follow(&follower, &streamer).await;
+    ctx.block(&streamer, &blocked).await;
+    let channel = ctx.channel(&streamer, "配信者").await;
+    let source = video(&ctx, &streamer, &channel, Visibility::VISIBILITY_PUBLIC).await;
+    let clip_by = async |user: &TestUser| {
+        let cut = CreateClipRequest {
+            video_id: source.id.to_string(),
+            title: "神回".into(),
+            duration_seconds: 5.0,
+            ..Default::default()
+        };
+        let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(user), &cut).await.unwrap();
+        let clip = created.clip.as_option().unwrap().clone();
+        make_ready(&ctx, &clip.id).await;
+        id(&clip.id)
+    };
+    let (fans, own) = (clip_by(&fan).await, clip_by(&streamer).await);
+    let everyone = [Some(&streamer), Some(&fan), Some(&friend), Some(&follower), Some(&stranger), Some(&blocked), None];
+    let reached = async |clip: Uuid| {
+        let told = clips::reach_now(&ctx.app.core, clip).await.unwrap();
+        let mut reached = Vec::new();
+        for viewer in everyone {
+            let user_id = viewer.map(|user| user.id);
+            let loaded = tokuly_video::access::Viewer::load(&ctx.app.core, user_id).await.unwrap();
+            let open = clips::closed_to(&ctx.app.core, &loaded, &[clip]).await.unwrap().is_empty();
+            if let Some(user_id) = user_id.filter(|_| clip == fans) {
+                let tells =
+                    !told.hidden.contains(&user_id) && told.only.as_ref().is_none_or(|only| only.contains(&user_id));
+                assert_eq!(tells, open, "whom one is told to: the same people");
+                let asked = [(SubjectType::SUBJECT_TYPE_CLIP as i32, clip)];
+                let kept = ctx.app.core.subjects.withheld_by_source(asked, Some(user_id)).await.unwrap();
+                assert_eq!(kept.is_empty(), open, "the clip itself");
+            }
+            reached.push(open);
+        }
+        reached
+    };
+    let set = async |sql: &'static str, value: i32| {
+        sqlx::query(sql).bind(source.id).bind(value).execute(&ctx.app.core.db).await.unwrap();
+    };
+    const VISIBILITY: &str = "UPDATE videos SET visibility = $2 WHERE id = $1";
+    //                                streamer, fan, friend, follower, stranger, blocked, guest
+    assert_eq!(reached(fans).await, [true, true, true, true, true, false, true]);
+    for (visibility, expected) in [
+        (Visibility::VISIBILITY_UNLISTED, [true, true, true, true, true, false, true]),
+        (Visibility::VISIBILITY_FOLLOWERS, [true, true, true, true, false, false, false]),
+        (Visibility::VISIBILITY_FRIENDS, [true, true, true, false, false, false, false]),
+        (Visibility::VISIBILITY_PRIVATE, [true, true, false, false, false, false, false]),
+        (Visibility::VISIBILITY_PUBLIC, [true, true, true, true, true, false, true]),
+    ] {
+        set(VISIBILITY, visibility as i32).await;
+        assert_eq!(reached(fans).await, expected, "{visibility:?}");
+        assert_eq!(reached(own).await, [true; 7], "{visibility:?}: the streamer's own footage");
+    }
+    // Back to a draft.
+    set("UPDATE videos SET status = $2 WHERE id = $1", 1).await;
+    assert_eq!(reached(fans).await, [true, true, false, false, false, false, false]);
+}

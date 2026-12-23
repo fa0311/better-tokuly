@@ -34,21 +34,13 @@ impl HomeFeedService for Feed {
             let user_id = ctx.user_id()?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
-            let reader = self.reader_for(user_id).await?;
+            let mut reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
 
-            let mut heads = self
-                .card_heads(&CardQuery {
-                    authors: &friends,
-                    hidden: &reader.hidden,
-                    kind_prefix: None,
-                    after,
-                    limit: page.fetch(),
-                    home: true,
-                })
-                .await?;
+            let query = CardQuery { authors: &friends, kind_prefix: None, after, limit: page.fetch(), home: true };
+            let mut heads = self.card_heads(&mut reader, &query).await?;
             let info = page.finish(&mut heads, ActivityRow::key);
-            let bursts = spread(self.bursts(heads, &reader.hidden).await?, |burst| burst.head.user_id);
+            let bursts = spread(self.bursts(heads, &reader).await?, |burst| burst.head.user_id);
             ok(ListHomeFeedResponse {
                 cards: self.to_cards(&reader, &bursts).await?,
                 page: info.into(),

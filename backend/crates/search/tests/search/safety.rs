@@ -1,6 +1,9 @@
 //! What must never reach a caller: content hidden by a block, and markup or
 //! forged highlights smuggled in through indexed text.
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use tokuly_core::{
     prelude::*,
@@ -270,6 +273,8 @@ async fn a_channel_clip_is_left_out_of_someone_elses_search_of_the_account() {
 /// Stands in for the live domain: only `open` can be opened by a visitor.
 struct OpenClips {
     open: Uuid,
+    /// The account it is kept from all the same.
+    kept_from: Option<Uuid>,
 }
 
 #[async_trait::async_trait]
@@ -286,6 +291,14 @@ impl SubjectResolver for OpenClips {
             own_replies: false,
         }))
     }
+
+    fn follows_a_source(&self) -> bool {
+        true
+    }
+
+    async fn withheld_by_source(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        Ok(ids.iter().filter(|_| viewer.is_some() && viewer == self.kept_from).copied().collect())
+    }
 }
 
 /// A clip's document belongs to whoever cut it: whether what it was cut from
@@ -299,8 +312,26 @@ async fn a_clip_whose_source_is_closed_today_is_not_found() {
     let closed = doc("clip", Some(fan.id), &format!("{word} closed"));
     ctx.index(&[open.clone(), closed.clone()]).await;
     assert_eq!(ctx.find(Some(&stranger), &word).await.hits.len(), 2);
-    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_CLIP, Arc::new(OpenClips { open: open.id }));
+    ctx.app
+        .core
+        .subjects
+        .register(SubjectType::SUBJECT_TYPE_CLIP, Arc::new(OpenClips { open: open.id, kept_from: None }));
     assert_eq!(hit_ids(&ctx.find(Some(&stranger), &word).await.hits), vec![open.id.to_string()]);
+}
+
+/// A short posted from a clip whose video is age-restricted is open to
+/// everyone but minors, so each caller is asked about.
+#[tokio::test]
+async fn a_short_kept_from_the_caller_is_not_found_by_them() {
+    let ctx = start().await;
+    let (fan, adult, minor) = (ctx.app.user("fan").await, ctx.app.user("adult").await, ctx.app.user("minor").await);
+    let word = unique("restrictedshort");
+    let short = doc("short", Some(fan.id), &format!("{word} short"));
+    ctx.index(std::slice::from_ref(&short)).await;
+    let shorts = OpenClips { open: short.id, kept_from: Some(minor.id) };
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(shorts));
+    assert_eq!(hit_ids(&ctx.find(Some(&adult), &word).await.hits), vec![short.id.to_string()]);
+    assert!(ctx.find(Some(&minor), &word).await.hits.is_empty());
 }
 
 /// Stands in for the video domain: the playlists it knows, as everyone gets

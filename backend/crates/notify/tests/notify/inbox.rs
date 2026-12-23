@@ -1,8 +1,12 @@
 //! `InboxService`: reading the inbox (list, filters, unread counts).
-use std::time::Duration;
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
+use tokuly_core::{
+    AppResult,
+    subject::{SubjectInfo, SubjectResolver},
+};
 use tokuly_proto::{
-    common::PageRequest,
+    common::{PageRequest, SubjectType},
     notify::{mark_read_request::Target, *},
 };
 use tokuly_testkit::TestUser;
@@ -201,4 +205,47 @@ async fn bulk_changes_tell_other_devices_to_refetch() {
     )
     .await;
     assert_eq!(big.notifications.len(), 100);
+}
+
+/// Stands in for the shorts domain: every short is kept from one account.
+struct KeptFrom(Uuid);
+
+#[async_trait::async_trait]
+impl SubjectResolver for KeptFrom {
+    async fn resolve(&self, _id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        Ok(None)
+    }
+
+    fn follows_a_source(&self) -> bool {
+        true
+    }
+
+    async fn withheld_by_source(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        Ok(ids.iter().filter(|_| viewer == Some(self.0)).copied().collect())
+    }
+}
+
+/// The cover of a short from a clip is a frame of the clip's source: once that
+/// is kept from someone, a notification they already have does not show it. It
+/// stays, because it is how they report what they were told.
+#[tokio::test]
+async fn a_picture_kept_from_the_recipient_today_is_left_out() {
+    let ctx = start().await;
+    let (adult, minor) = (ctx.app.user("adult").await, ctx.app.user("minor").await);
+    let short = Uuid::now_v7();
+    for user in [&adult, &minor] {
+        let request = notice(user, "shorts.mention", "チャンネル")
+            .subject(SubjectType::SUBJECT_TYPE_SHORT, short)
+            .image("https://media.example/cover.webp");
+        ctx.deliver_to_inbox(&request).await;
+    }
+    let picture = async |user: &TestUser| {
+        let inbox = ctx.inbox(user).await;
+        assert_eq!((titles(&inbox), inbox.notifications[0].subject.is_set()), (vec!["チャンネル"], true));
+        inbox.notifications[0].image_url.clone()
+    };
+    assert!(!picture(&minor).await.is_empty());
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(KeptFrom(minor.id)));
+    assert!(picture(&minor).await.is_empty());
+    assert!(!picture(&adult).await.is_empty());
 }

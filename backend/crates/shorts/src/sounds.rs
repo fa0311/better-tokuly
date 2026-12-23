@@ -31,6 +31,7 @@ use tokuly_proto::{
 use crate::{
     Shorts,
     access::{self, ShortFacts, Viewer},
+    hydrate,
     shorts::{ShortRow, Tx, short_columns},
     text,
 };
@@ -79,10 +80,11 @@ pub struct SoundRow {
     pub origin_cover: Option<serde_json::Value>,
     /// The clip the origin short plays ([`ShortRow::clip_played`]).
     pub origin_clip_id: Option<Uuid>,
-    /// Whether that clip's source does not reach the viewer the row was read
-    /// for ([`crate::ClipDirectory::closed_to`]).
+    pub origin_asset_id: Option<Uuid>,
+    /// Whether that clip does not reach the viewer the row was read for
+    /// ([`hydrate::withheld_clips`]).
     #[sqlx(skip)]
-    pub origin_clip_closed: bool,
+    pub origin_withheld: bool,
 }
 
 macro_rules! sound_select {
@@ -91,7 +93,8 @@ macro_rules! sound_select {
          o.channel_id AS origin_channel_id, o.owner_id AS origin_owner_id, o.status AS origin_status, \
          o.visibility AS origin_visibility, o.suspended AS origin_suspended, o.circle_id AS origin_circle_id, \
          o.owner_locked AS origin_owner_locked, o.allow_remix AS origin_allow_remix, \
-         o.cover AS origin_cover, CASE WHEN NOT o.owns_asset AND o.source_type = 8 THEN o.source_id END AS origin_clip_id \
+         o.cover AS origin_cover, CASE WHEN NOT o.owns_asset AND o.source_type = 8 THEN o.source_id END AS origin_clip_id, \
+         o.asset_id AS origin_asset_id \
          FROM short_sounds d LEFT JOIN shorts o ON o.id = d.origin_short_id"
     };
 }
@@ -111,7 +114,7 @@ impl SoundRow {
     /// Whether the viewer may open the short the sound comes from.
     fn origin_visible_to(&self, viewer: &Viewer) -> bool {
         self.origin().is_some_and(|origin| {
-            access::can_watch(viewer, &origin) && (!self.origin_clip_closed || viewer.is(origin.owner_id))
+            access::can_watch(viewer, &origin) && (!self.origin_withheld || viewer.is(origin.owner_id))
         })
     }
 
@@ -161,15 +164,14 @@ pub async fn find(domain: &Shorts, viewer: &Viewer, sound_id: Uuid) -> AppResult
 /// Sound rows whose origin's owner reads as locked while they are closed
 /// right now (`tokuly_social::graph::closed_among`): such an owner's short is
 /// shown behind a sound to their followers and friends only. An origin posted
-/// from a clip is held to the clip's source as well, for `viewer`.
+/// from a clip is held to the clip as well, for `viewer`.
 async fn settle_closed(domain: &Shorts, viewer: &Viewer, mut rows: Vec<SoundRow>) -> AppResult<Vec<SoundRow>> {
     let core = &domain.core;
-    let clip_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.origin_clip_id).collect();
-    if let Some(clips) = domain.clip_directory().filter(|_| !clip_ids.is_empty()) {
-        let closed = clips.closed_to(viewer, &clip_ids).await?;
-        for row in &mut rows {
-            row.origin_clip_closed = row.origin_clip_id.is_some_and(|clip| closed.contains(&clip));
-        }
+    let played_by = |row: &SoundRow| row.origin_clip_id.zip(row.origin_asset_id);
+    let played: Vec<(Uuid, Uuid)> = rows.iter().filter_map(played_by).collect();
+    let withheld = hydrate::withheld_clips(domain.clip_directory().as_deref(), viewer, &played).await?;
+    for row in &mut rows {
+        row.origin_withheld = played_by(row).is_some_and(|played| withheld.contains(&played));
     }
     let doubtful: Vec<Uuid> = rows
         .iter()
@@ -399,7 +401,8 @@ mod tests {
             origin_allow_remix: Some(allow_remix),
             origin_cover: None,
             origin_clip_id: None,
-            origin_clip_closed: false,
+            origin_asset_id: None,
+            origin_withheld: false,
         }
     }
 

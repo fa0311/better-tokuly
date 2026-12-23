@@ -12,6 +12,7 @@ use std::{
 };
 
 use async_trait::async_trait;
+use buffa::Enumeration as _;
 use parking_lot::RwLock;
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
@@ -85,9 +86,11 @@ pub trait SubjectResolver: Send + Sync + 'static {
         self.resolve(id, viewer).await
     }
 
-    /// Of `ids`, the subjects a visitor without an account may open right
-    /// now ([`Self::resolve`] with no viewer), for a page of a list shown to
-    /// everyone. Asks one by one unless the domain can answer for all at once.
+    /// Of `ids`, the subjects that are open to everyone right now, for a page
+    /// of a list shown to everyone: what a visitor without an account may open
+    /// ([`Self::resolve`] with no viewer), an age limit left aside (that one is
+    /// the reader's: [`Self::withheld_by_source`]). Asks one by one unless the
+    /// domain can answer for all at once.
     async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         let mut open = HashSet::new();
         for id in ids {
@@ -96,6 +99,24 @@ pub trait SubjectResolver: Send + Sync + 'static {
             }
         }
         Ok(open)
+    }
+
+    /// Whether subjects of this type are made from something else (a clip from
+    /// a stream or a video, a short from a clip) and reach only whom that
+    /// source reaches. Its owner may close, narrow, restrict or delete it, and
+    /// not all of that has an event about the subject. So whoever keeps a copy
+    /// of such a subject asks [`Self::withheld_by_source`] each time it shows
+    /// the copy; a type that says yes answers there.
+    fn follows_a_source(&self) -> bool {
+        false
+    }
+
+    /// Of `ids`, the subjects that must not be shown to `viewer` (`None`: a
+    /// visitor) right now because of what they were made from. Never one of
+    /// the viewer's own. Says nothing about the subject's own audience, which
+    /// its events carry.
+    async fn withheld_by_source(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        Ok(HashSet::new())
     }
 
     /// Of `ids`, what `viewer` (`None`: a visitor) gets right now of the parts
@@ -179,6 +200,37 @@ impl Subjects {
     /// [`SubjectResolver::open_among`]).
     pub async fn open_among(&self, subject_type: SubjectType, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         self.resolver(subject_type)?.open_among(ids).await
+    }
+
+    /// The subject types whose copies have to be asked about when they are
+    /// shown (see [`SubjectResolver::follows_a_source`]).
+    pub fn following_a_source(&self) -> Vec<SubjectType> {
+        let resolvers = self.resolvers.read();
+        let following = resolvers.iter().filter(|(_, resolver)| resolver.follows_a_source());
+        following.filter_map(|(kind, _)| SubjectType::from_i32(*kind)).collect()
+    }
+
+    /// Of `subjects` (type and ID, as stored), the IDs that must not be shown
+    /// to `viewer` right now because of what they were made from (see
+    /// [`SubjectResolver::withheld_by_source`]). Asks each domain once, and
+    /// only those whose subjects follow a source.
+    pub async fn withheld_by_source(
+        &self,
+        subjects: impl IntoIterator<Item = (i32, Uuid)>,
+        viewer: Option<Uuid>,
+    ) -> AppResult<HashSet<Uuid>> {
+        let mut asked: HashMap<i32, HashSet<Uuid>> = HashMap::new();
+        for (kind, id) in subjects {
+            asked.entry(kind).or_default().insert(id);
+        }
+        let mut withheld = HashSet::new();
+        for (kind, ids) in asked {
+            let resolver = self.resolvers.read().get(&kind).filter(|resolver| resolver.follows_a_source()).cloned();
+            if let Some(resolver) = resolver {
+                withheld.extend(resolver.withheld_by_source(&Vec::from_iter(ids), viewer).await?);
+            }
+        }
+        Ok(withheld)
     }
 
     /// What `viewer` gets right now of the parts of `ids` that are not their

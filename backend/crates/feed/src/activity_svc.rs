@@ -195,7 +195,7 @@ impl ActivityService for Feed {
         request: ServiceRequest<'_, ListUserActivityRequest>,
     ) -> ServiceResult<ListUserActivityResponse> {
         handle(async {
-            let reader = self.reader(&ctx).await?;
+            let mut reader = self.reader(&ctx).await?;
             let owner_id = parse_id(request.user_id)?;
             let prefix = kinds::parse_prefix(request.kind_prefix)?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
@@ -230,19 +230,26 @@ impl ActivityService for Feed {
                 return ok(ListUserActivityResponse::default());
             }
 
-            let mut query: QueryBuilder<Postgres> =
-                QueryBuilder::new(concat!("SELECT ", activity_columns!(), " FROM activities a WHERE a.user_id = "));
-            query.push_bind(owner_id).push(" AND a.audience >= ").push_bind(least_audience);
-            if !own {
-                query.push(concat!(" AND ", kind_shown!("a")));
-                push_not_involving(&mut query, "a", &reader.hidden);
-            }
-            push_kind_filter(&mut query, "a", prefix.as_deref());
-            if let Some((at, id)) = after {
-                query.push(" AND (a.occurred_at, a.id) < (").push_bind(at).push(", ").push_bind(id).push(")");
-            }
-            query.push(" ORDER BY a.occurred_at DESC, a.id DESC LIMIT ").push_bind(page.fetch());
-            let mut rows: Vec<ActivityRow> = query.build_query_as().fetch_all(&self.core.db).await?;
+            // Read again while something on the page turns out to be withheld.
+            let mut rows: Vec<ActivityRow> = loop {
+                let mut query: QueryBuilder<Postgres> =
+                    QueryBuilder::new(concat!("SELECT ", activity_columns!(), " FROM activities a WHERE a.user_id = "));
+                query.push_bind(owner_id).push(" AND a.audience >= ").push_bind(least_audience);
+                if !own {
+                    query.push(concat!(" AND ", kind_shown!("a")));
+                    push_not_involving(&mut query, "a", &reader);
+                }
+                push_kind_filter(&mut query, "a", prefix.as_deref());
+                if let Some((at, id)) = after {
+                    query.push(" AND (a.occurred_at, a.id) < (").push_bind(at).push(", ").push_bind(id).push(")");
+                }
+                query.push(" ORDER BY a.occurred_at DESC, a.id DESC LIMIT ").push_bind(page.fetch());
+                let rows: Vec<ActivityRow> = query.build_query_as().fetch_all(&self.core.db).await?;
+                let from = rows.last().filter(|_| rows.len() as i64 >= page.fetch()).map(|row| row.occurred_at);
+                if !self.learn_withheld(&mut reader, &[owner_id], from, after.map(|(at, _)| at)).await? {
+                    break rows;
+                }
+            };
             let info = page.finish(&mut rows, ActivityRow::key);
 
             let hidden_kinds = if own { Some(self.hidden_kinds(owner_id).await?) } else { None };
@@ -265,21 +272,19 @@ impl ActivityService for Feed {
             let prefix = kinds::parse_prefix(request.kind_prefix)?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
-            let reader = self.reader_for(user_id).await?;
+            let mut reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
 
-            let mut heads = self
-                .card_heads(&CardQuery {
-                    authors: &friends,
-                    hidden: &reader.hidden,
-                    kind_prefix: prefix.as_deref(),
-                    after,
-                    limit: page.fetch(),
-                    home: false,
-                })
-                .await?;
+            let query = CardQuery {
+                authors: &friends,
+                kind_prefix: prefix.as_deref(),
+                after,
+                limit: page.fetch(),
+                home: false,
+            };
+            let mut heads = self.card_heads(&mut reader, &query).await?;
             let info = page.finish(&mut heads, ActivityRow::key);
-            let bursts = self.bursts(heads, &reader.hidden).await?;
+            let bursts = self.bursts(heads, &reader).await?;
             ok(ListFriendsActivityResponse {
                 cards: self.to_cards(&reader, &bursts).await?,
                 page: info.into(),

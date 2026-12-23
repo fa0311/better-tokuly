@@ -11,6 +11,10 @@
 //! - blocks: an entry that involves someone hidden from the reader (as the
 //!   person it is about or as one of the people it names) is left out
 //!   ([`push_not_involving`]), because its summary carries that person's name;
+//! - content made from something else (a short from a clip) that does not reach
+//!   the reader today, because of what it was made from: the entry quotes its
+//!   caption and cover, and its source closes or becomes age-restricted
+//!   without an event ([`Feed::learn_withheld`]);
 //! - the location of an entry everyone may see: only while its author may tag
 //!   a place publicly, from 18 ([`Context::location`]).
 //!
@@ -338,6 +342,10 @@ pub(crate) struct Reader {
     pub locale: String,
     /// Everyone hidden from the viewer by a block, in either direction.
     pub hidden: Vec<Uuid>,
+    /// Content kept from the viewer because of what it was made from, as far
+    /// as [`Feed::learn_withheld`] asked. A list of other people's entries is
+    /// shown only once it was asked about all of it.
+    pub withheld: Vec<Uuid>,
 }
 
 impl Reader {
@@ -346,17 +354,24 @@ impl Reader {
     }
 }
 
-/// Adds `AND <the entry aliased `alias` involves nobody in `hidden`>` to a
-/// query: neither the person it is about nor the people it names.
-pub(crate) fn push_not_involving(query: &mut QueryBuilder<Postgres>, alias: &str, hidden: &[Uuid]) {
+/// Adds `AND <the entry aliased `alias` involves nothing kept from `reader`>`
+/// to a query: neither the person it is about nor the people it names are
+/// hidden from them, nor is the content it is about withheld.
+pub(crate) fn push_not_involving(query: &mut QueryBuilder<Postgres>, alias: &str, reader: &Reader) {
+    if !reader.withheld.is_empty() {
+        query.push(format!(" AND ({alias}.subject_id IS NULL OR {alias}.subject_id <> ALL("));
+        query.push_bind(reader.withheld.clone());
+        query.push("))");
+    }
+    let hidden = &reader.hidden;
     if hidden.is_empty() {
         return;
     }
     let user_subject = SubjectType::SUBJECT_TYPE_USER as i32;
     query.push(format!(" AND NOT ({alias}.with_user_ids && "));
-    query.push_bind(hidden.to_vec());
+    query.push_bind(hidden.clone());
     query.push(format!(") AND NOT (COALESCE({alias}.subject_type, 0) = {user_subject} AND {alias}.subject_id = ANY("));
-    query.push_bind(hidden.to_vec());
+    query.push_bind(hidden.clone());
     query.push("))");
 }
 
@@ -406,6 +421,7 @@ impl Feed {
                     viewer: None,
                     locale: if language.is_empty() { "ja".to_owned() } else { language },
                     hidden: Vec::new(),
+                    withheld: Vec::new(),
                 })
             }
         }
@@ -422,7 +438,47 @@ impl Feed {
             viewer: Some(user_id),
             locale: locale.filter(|l| !l.is_empty()).unwrap_or_else(|| "ja".to_owned()),
             hidden,
+            withheld: Vec::new(),
         })
+    }
+
+    /// Asks which content behind the entries of `authors` between `from` and
+    /// `to` (`None`: without end) is kept from the reader right now because of
+    /// what it was made from (`SubjectResolver::withheld_by_source`), and
+    /// remembers it in `reader`. Whether there was any it did not know yet:
+    /// what was read before that has to be read again.
+    ///
+    /// The author keeps their own entries, so nothing is asked for them.
+    pub(crate) async fn learn_withheld(
+        &self,
+        reader: &mut Reader,
+        authors: &[Uuid],
+        from: Option<Time>,
+        to: Option<Time>,
+    ) -> AppResult<bool> {
+        let types: Vec<i32> = self.core.subjects.following_a_source().into_iter().map(|kind| kind as i32).collect();
+        let authors: Vec<Uuid> = authors.iter().copied().filter(|author| reader.viewer != Some(*author)).collect();
+        if types.is_empty() || authors.is_empty() {
+            return Ok(false);
+        }
+        let subjects: Vec<(i32, Uuid)> = sqlx::query_as(
+            "SELECT DISTINCT a.subject_type, a.subject_id FROM activities a
+             WHERE a.user_id = ANY($1) AND a.subject_type = ANY($2) AND a.subject_id IS NOT NULL AND a.audience >= $3
+               AND ($4::timestamptz IS NULL OR a.occurred_at >= $4) AND ($5::timestamptz IS NULL OR a.occurred_at <= $5)
+               AND a.subject_id <> ALL($6)",
+        )
+        .bind(authors)
+        .bind(types)
+        .bind(AUDIENCE_FRIENDS)
+        .bind(from)
+        .bind(to)
+        .bind(&reader.withheld)
+        .fetch_all(&self.core.db)
+        .await?;
+        let withheld = self.core.subjects.withheld_by_source(subjects, reader.viewer).await?;
+        let learned = !withheld.is_empty();
+        reader.withheld.extend(withheld);
+        Ok(learned)
     }
 
     /// What the rows refer to.
@@ -697,7 +753,7 @@ mod tests {
     }
 
     fn reader(locale: &str, hidden: Vec<Uuid>) -> Reader {
-        Reader { viewer: Some(Uuid::now_v7()), locale: locale.to_owned(), hidden }
+        Reader { viewer: Some(Uuid::now_v7()), locale: locale.to_owned(), hidden, withheld: Vec::new() }
     }
 
     fn summary(id: Uuid, name: &str) -> UserSummary {

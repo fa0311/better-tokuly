@@ -1009,7 +1009,7 @@ impl ClipDirectory for RestrictedClip {
     }
 
     async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
-        Ok(ClipReach { only: None, adults_only: clip_id == self.clip })
+        Ok(ClipReach { adults_only: clip_id == self.clip, ..Default::default() })
     }
 }
 
@@ -1065,7 +1065,25 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
         let page: ListChannelShortsResponse = ctx.call(DISCOVERY, "ListChannelShorts", viewer, &grid).await.unwrap();
         page.shorts.iter().map(|short| short.caption.clone()).collect::<Vec<_>>()
     };
+    const SHORT: SubjectType = SubjectType::SUBJECT_TYPE_SHORT;
+    // Whether it resolves for a card or a comment, and whether a stored copy of it is withheld.
+    let carded = async |viewer: Option<&TestUser>| {
+        let (subjects, viewer) = (&ctx.app.core.subjects, viewer.map(|user| user.id));
+        let asked = [&from_clip, &own].map(|short| (SHORT as i32, id(&short.id)));
+        let withheld = subjects.withheld_by_source(asked, viewer).await.unwrap();
+        assert!(!withheld.contains(&id(&own.id)), "her own footage follows nothing");
+        (subjects.resolve(SHORT, &from_clip.short_id, viewer).await.is_ok(), withheld.contains(&id(&from_clip.id)))
+    };
+    let sound_id = from_clip.sound.as_option().expect("its own sound").id.clone();
+    let sound_leads_to_it = async |viewer: Option<&TestUser>| {
+        let request = GetSoundRequest { sound_id: sound_id.clone(), ..Default::default() };
+        let got: GetSoundResponse = ctx.call(DISCOVERY, "GetSound", viewer, &request).await.unwrap();
+        let sound = got.sound.as_option().unwrap();
+        assert_eq!(sound.cover.is_set(), !sound.origin_short_id.is_empty());
+        !sound.origin_short_id.is_empty()
+    };
     for viewer in [None, Some(&minor), Some(&adult)] {
+        assert_eq!(carded(viewer).await, (true, false));
         assert!(ctx.get(viewer, &from_clip.short_id).await.unwrap().playback.as_option().is_some());
         assert_eq!(listed(viewer).await, vec!["自分の動画", "切り抜きから"]);
         assert_eq!(remixed(viewer).await, from_clip.short_id);
@@ -1082,9 +1100,22 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
         let got: BatchGetShortsResponse = ctx.call(SHORTS, "BatchGetShorts", viewer, &batch).await.unwrap();
         assert!(got.shorts.is_empty());
         assert!(remixed(viewer).await.is_empty(), "a remix does not lead to it");
+        assert_eq!(
+            carded(viewer).await,
+            (false, true),
+            "a link's card, its comments and likes; what search and feeds ask"
+        );
+        assert!(!sound_leads_to_it(viewer).await, "nor does its sound");
     }
+    // They may have seen it before: it can still be reported.
+    let reported = ctx.app.core.subjects.resolve_for_report(SHORT, &from_clip.short_id, Some(minor.id)).await;
+    assert_eq!(reported.unwrap().id, id(&from_clip.id));
+    let save = SaveShortRequest { short_id: from_clip.short_id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason(SHORTS, "SaveShort", Some(&minor), &save).await, "SHORT_NOT_FOUND");
     for viewer in [&adult, &alice] {
         assert_eq!(remixed(Some(viewer)).await, from_clip.short_id);
+        assert_eq!(carded(Some(viewer)).await, (true, false));
+        assert!(sound_leads_to_it(Some(viewer)).await);
         assert!(ctx.get(Some(viewer), &from_clip.short_id).await.unwrap().playback.as_option().is_some());
         assert_eq!(listed(Some(viewer)).await, vec!["自分の動画", "切り抜きから"]);
     }
@@ -1094,6 +1125,10 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     assert!(hers.playback.as_option().is_none() && hers.status == ShortStatus::SHORT_STATUS_PUBLISHED);
     // The asset's ID would lead to the same media (`MediaService.GetAsset`).
     assert!(hers.studio.as_option().unwrap().asset_id.is_empty());
+    assert_eq!(carded(Some(&alice)).await, (true, false), "her own is never withheld");
+    // The clip is gone, and the event about it still on its way.
+    ctx.shorts.set_clip_directory(Arc::new(GoneClips));
+    assert_eq!(carded(Some(&adult)).await, (false, true));
 }
 
 #[tokio::test]
@@ -1512,7 +1547,7 @@ impl ClipDirectory for ClosedClip {
 
     async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
         let only = (clip_id == self.clip).then(|| self.reached.iter().copied().collect());
-        Ok(ClipReach { only, adults_only: false })
+        Ok(ClipReach { only, ..Default::default() })
     }
 }
 
@@ -1553,6 +1588,9 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
         let user_id = viewer.map(|user| user.id);
         let card = ctx.app.core.subjects.resolve(SubjectType::SUBJECT_TYPE_SHORT, &short.short_id, user_id).await;
         assert_eq!(card.is_ok(), reached);
+        let asked = [&short, &other].map(|short| (SubjectType::SUBJECT_TYPE_SHORT as i32, id(&short.id)));
+        let withheld = ctx.app.core.subjects.withheld_by_source(asked, user_id).await.unwrap();
+        assert_eq!(withheld, HashSet::from_iter((!reached).then(|| id(&short.id))), "what the feed asks");
         let request = ListChannelShortsRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
         let grid: ListChannelShortsResponse = ctx.call(DISCOVERY, "ListChannelShorts", viewer, &request).await.unwrap();
         assert_eq!(grid.shorts.iter().any(|listed| listed.id == short.id), reached);

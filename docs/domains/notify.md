@@ -63,6 +63,10 @@ of `data`, including events folded into it while unread.
 - Audience narrowed (`visible_to` events): withdrawn from everyone but the owner and `visible_to` for entries up to
   `changed_at`; the latest change per ID is remembered, so an older change does nothing and a request or push from
   before it is dropped for everyone it left out.
+- Kept from the recipient by what it was made from (a short from a clip whose source closed or became
+  age-restricted, `Subjects::withheld_by_source`): the inbox leaves the picture out while that lasts. The words stay,
+  because they are how the recipient finds what they were told and can report it. A push already queued is not asked
+  about again.
 - `system` entries are never withdrawn (the takedown notice refers to the content taken down). Delivered pushes
   cannot be recalled.
 

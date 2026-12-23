@@ -46,7 +46,8 @@ becomes a video.
   READY, for `CreateShort` (which checks through the clip), and empty for everyone else. A clip the owner cut from
   their own channel is the channel's: `Clip.creator` is empty for everyone else and search leaves the hit's owner out
   (`extra.channel_clip`). A source that becomes restricted, or whose owner is closed, hides the clip from everyone it
-  does not reach.
+  does not reach, and with it what others posted from the clip (`clips::closed_to`; `clips::reach_now` is the same
+  rule as a list of people, for telling them).
 - `Clip.creator` is empty as well while the creator is under 16 or without a birthdate, for everyone but the creator,
   their friends and the owner of the channel (`clips::unnamed`), and `ListClips` by that creator then lists nothing.
 - The audience of a stream is settled when it is made, when it is edited and again when it goes on air (`go_live`), by
