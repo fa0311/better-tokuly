@@ -55,8 +55,9 @@ its workers' rows are renewed every 2 seconds for urgent kinds and every 20 for 
 silent for 6 seconds, or 2 minutes, lets go of its jobs: 4 to 8 seconds after the process died, or 2 to 2½ minutes. That costs a try. An
 urgent job is due at once, another waits as if it had failed, and each is given up on after its last try. A job that is
 taken over **gets a new ID**: the library settles a job by its ID and does not ask who holds it, and this way a process
-that only slept finds nothing to settle. A process that was silent itself (the database stood still) takes nothing
-over until the others had time to be heard.
+that only slept finds nothing to settle. A process that was silent itself (the database stood still or was started
+again, or the process has just started) takes nothing over until it has been heard for five seconds, so that the others
+are heard first: the only process there was, killed and started at once, has its urgent jobs back about 6 seconds after it started.
 
 ## An audience
 

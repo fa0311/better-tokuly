@@ -232,6 +232,14 @@ impl Notify {
             // Blocked or muted while the push waited.
             return Ok(report);
         }
+        let replaced;
+        let job = match self.replaced_by(job).await? {
+            Some(newer) => {
+                replaced = newer;
+                &replaced
+            }
+            None => job,
+        };
         // A comment edited while the push waited: its text now, or nothing
         // for a mention the edit took out.
         let edited;
@@ -308,6 +316,27 @@ impl Notify {
             }
         }
         Ok(report)
+    }
+
+    /// The job with what its inbox entry says since a newer event with the same
+    /// collapse key took the entry over while the push waited. The push of that
+    /// one may be on the device already, and this one takes its place there: an
+    /// SOS that was held up must not replace "resolved".
+    async fn replaced_by(&self, job: &PushJob) -> AppResult<Option<PushJob>> {
+        let Some(id) = job.notification_id else { return Ok(None) };
+        let newer = inbox::changed_since(&self.core.db, id, job.created_at).await?;
+        Ok(newer.map(|entry| PushJob {
+            actor_id: entry.shown_actor_id(),
+            actor_unnamed: entry.actor_unnamed,
+            title: entry.title(),
+            body: entry.body(),
+            kind: entry.kind,
+            category: entry.category,
+            image_url: entry.image_url,
+            path: entry.path,
+            data: entry.data,
+            ..job.clone()
+        }))
     }
 
     /// The name a sender-only push shows for `actor_id`: their display name,

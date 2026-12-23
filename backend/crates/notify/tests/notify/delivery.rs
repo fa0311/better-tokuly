@@ -411,3 +411,24 @@ async fn an_sos_is_sent_however_late_and_a_ring_that_waits_gives_way_to_its_end(
     .unwrap();
     assert_eq!(waiting, ["missed"]);
 }
+
+#[tokio::test]
+async fn an_sos_that_was_held_up_does_not_take_the_place_of_its_end() {
+    let ctx = start_insecure().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let stub = Stub::accepting().await;
+    let subscription = Subscription::new(&format!("{}/phone", stub.url));
+    ctx.register(&alice, &subscription.request()).await;
+    let held_up = ctx.deliver_for_push(&sos(&alice, &bob)).await;
+    let mut over = sos(&alice, &bob);
+    over.kind = "geo.sos_resolved".to_owned();
+    over.title = Localized::same("resolved");
+    over.urgent = false;
+    let over = ctx.deliver_for_push(&over).await;
+    for job in [&over, &held_up] {
+        assert_eq!(ctx.notify.deliver_push(job).await.unwrap().delivered, 1);
+    }
+    let shown: Vec<_> =
+        stub.requests().iter().map(|r| subscription.decrypt(&r.body)["notification"]["title"].clone()).collect();
+    assert_eq!(shown, ["resolved", "resolved"], "the last one stays on the screen");
+}

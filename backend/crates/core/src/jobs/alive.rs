@@ -25,7 +25,7 @@ use std::{
 };
 
 use parking_lot::Mutex;
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::{Connection as _, PgConnection, PgExecutor, PgPool, postgres::PgConnectOptions};
 
 use super::{Jobs, count_run};
 
@@ -37,11 +37,17 @@ const ORDINARY_ROUNDS: u32 = 10;
 /// Three rounds missed: at the latest two seconds later the job is let go of.
 const URGENT: Duration = Duration::from_secs(6);
 const ORDINARY: Duration = Duration::from_secs(120);
-/// A round that takes longer than this has failed.
-const ROUND_LIMIT: Duration = Duration::from_secs(5);
-/// Whoever was silent itself does not judge others: when the database stood
-/// still, everybody was. The others get a round to be heard again.
-const JUDGES_WITHIN: Duration = Duration::from_secs(4);
+/// Saying that the workers live, or looking for those who do not, has failed
+/// when it takes longer. Short enough that a process whose connection died
+/// without a word is heard on a new one before it is missed.
+const STEP_LIMIT: Duration = Duration::from_secs(3);
+/// Whoever was not heard itself for longer than this was cut off.
+const CUT_OFF: Duration = Duration::from_secs(4);
+/// A process judges the others only after it has been heard itself for this
+/// long without a break. When the database stood still or was started again,
+/// everybody was silent: each gets the time a round takes at the worst to be
+/// heard again, counted from when the first one was.
+const JUDGES_AFTER: Duration = ROUND_EVERY.saturating_add(STEP_LIMIT);
 
 /// The workers of this process.
 #[derive(Clone, Default)]
@@ -121,39 +127,89 @@ impl Alive {
 /// While this process has workers: renews them and takes over from others. It
 /// goes on while they finish what they do before the process stops.
 async fn rounds(alive: Alive, jobs: Jobs) {
-    // Connections of its own: jobs that use up the pool must not make their
-    // workers look dead.
-    let db = PgPoolOptions::new()
-        .max_connections(2)
-        .acquire_timeout(ROUND_LIMIT)
-        .idle_timeout(Duration::from_secs(300))
-        .connect_lazy_with((*jobs.db.connect_options()).clone());
-    let mut heard = Instant::now();
+    let mut line = Line { options: (*jobs.db.connect_options()).clone(), connection: None };
+    let mut heard = Heard::default();
+    let mut ticks = tokio::time::interval(ROUND_EVERY);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     for round in 0_u32.. {
-        tokio::time::sleep(ROUND_EVERY).await;
+        ticks.tick().await;
         let ordinary = round.is_multiple_of(ORDINARY_ROUNDS);
-        let Some(mine) = alive.due(ordinary) else { break };
-        let done = tokio::time::timeout(ROUND_LIMIT, async {
-            renew(&db, &mine).await?;
-            if heard.elapsed() > JUDGES_WITHIN {
-                return Ok(Vec::new());
-            }
-            // One whose row is gone is looked for more rarely: every job is read for it.
-            take_over(&db, &jobs, ordinary).await
-        });
-        match done.await {
-            Ok(Ok(taken)) => {
-                heard = Instant::now();
-                taken.iter().for_each(Taken::report);
-            }
-            Ok(Err(e)) => tracing::warn!(error = %e, "could not say that the job workers live"),
-            Err(_) => tracing::warn!("saying that the job workers live took too long"),
+        // After a break all say it: the ordinary ones were silent as well, and
+        // must not wait for their turn until somebody judges.
+        let Some(mine) = alive.due(ordinary || heard.cut_off()) else { break };
+        if let Err(e) = line.step(async |db| renew(db, &mine).await).await {
+            tracing::warn!(error = %e, "could not say that the job workers live");
+            continue;
+        }
+        heard.now();
+        if !heard.may_judge() {
+            continue;
+        }
+        // One whose row is gone is looked for more rarely: every job is read for it.
+        match line.step(async |db| take_over(db, &jobs, ordinary).await).await {
+            Ok(taken) => taken.iter().for_each(Taken::report),
+            Err(e) => tracing::warn!(error = %e, "could not look for job workers that died"),
         }
     }
-    db.close().await;
+    if let Some(connection) = line.connection {
+        let _ = connection.close().await;
+    }
 }
 
-async fn renew(db: &PgPool, workers: &[(String, bool)]) -> sqlx::Result<()> {
+/// A connection of its own: jobs that use up the pool must not make their
+/// workers look dead. Not a pool either: one whose connection dies without a
+/// word goes on counting it until TCP gives up, a quarter of an hour later.
+struct Line {
+    options: PgConnectOptions,
+    connection: Option<PgConnection>,
+}
+
+impl Line {
+    /// Does one thing on it within [`STEP_LIMIT`]. After a failure the next
+    /// step connects anew.
+    async fn step<T>(&mut self, work: impl AsyncFnOnce(&mut PgConnection) -> sqlx::Result<T>) -> anyhow::Result<T> {
+        let connection = self.connection.take();
+        let step = async {
+            let mut connection = match connection {
+                Some(connection) => connection,
+                None => PgConnection::connect_with(&self.options).await?,
+            };
+            let done = work(&mut connection).await?;
+            Ok::<_, sqlx::Error>((done, connection))
+        };
+        let (done, connection) = tokio::time::timeout(STEP_LIMIT, step)
+            .await
+            .map_err(|_| anyhow::anyhow!("no answer in {STEP_LIMIT:?}"))??;
+        self.connection = Some(connection);
+        Ok(done)
+    }
+}
+
+/// Since when, and when last, this process said that its workers live.
+#[derive(Default)]
+struct Heard {
+    unbroken: Option<(Instant, Instant)>,
+}
+
+impl Heard {
+    fn cut_off(&self) -> bool {
+        self.unbroken.is_none_or(|(_, last)| last.elapsed() > CUT_OFF)
+    }
+
+    fn now(&mut self) {
+        let now = Instant::now();
+        self.unbroken = Some(match self.unbroken {
+            Some((since, _)) if !self.cut_off() => (since, now),
+            _ => (now, now),
+        });
+    }
+
+    fn may_judge(&self) -> bool {
+        self.unbroken.is_some_and(|(since, _)| since.elapsed() >= JUDGES_AFTER)
+    }
+}
+
+async fn renew(db: impl PgExecutor<'_>, workers: &[(String, bool)]) -> sqlx::Result<()> {
     if workers.is_empty() {
         return Ok(());
     }
@@ -202,7 +258,7 @@ struct Held {
 ///
 /// `gone`: also of workers that have no row, which one that was paused can be
 /// for the moment between taking a job and saying that it lives.
-async fn take_over(db: &PgPool, jobs: &Jobs, gone: bool) -> sqlx::Result<Vec<Taken>> {
+async fn take_over(db: &mut PgConnection, jobs: &Jobs, gone: bool) -> sqlx::Result<Vec<Taken>> {
     let mut tx = db.begin().await?;
     // Locked, so that one that comes back says so after this. Rows of the
     // library's own heartbeat (the release before) say nothing about silence.
