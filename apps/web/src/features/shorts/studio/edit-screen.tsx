@@ -242,7 +242,7 @@ function EditForm({
         )}
       </FormSection>
 
-      {published && videoUrl && (
+      {published && (
         <FormSection title={t("form.cover.title")}>
           <CoverPicker
             src={videoUrl}

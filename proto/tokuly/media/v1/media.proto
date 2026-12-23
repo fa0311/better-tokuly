@@ -176,8 +176,13 @@ enum AssetStatus {
   ASSET_STATUS_UPLOADING = 1;
   // Bytes stored; waiting for or undergoing processing.
   ASSET_STATUS_PROCESSING = 2;
+  // Everything there will be is there.
   ASSET_STATUS_READY = 3;
   ASSET_STATUS_FAILED = 4;
+  // A short video that can be used and played like a READY one, while the
+  // rest of it is still being made: `VideoInfo` has its first rendition, and
+  // no `mp4_url`, `preview_url` or loudness yet. Becomes READY, never FAILED.
+  ASSET_STATUS_PLAYABLE = 5;
 }
 
 // How far the server's look at an upload is, before others may see it. It is
@@ -249,18 +254,21 @@ message VideoInfo {
   int32 width = 2;
   int32 height = 3;
   double frame_rate = 4;
-  // Adaptive HLS (CMAF) master playlist.
+  // Adaptive HLS (CMAF) master playlist. The address never changes; while the
+  // asset is PLAYABLE the playlist lists one rendition, later all of them.
   string hls_url = 5;
-  // Progressive MP4 (fast start) for short clips and downloads.
+  // Progressive MP4 (fast start) for short clips and downloads. Empty while
+  // the asset is PLAYABLE, and for long videos.
   string mp4_url = 6;
   tokuly.common.v1.Image poster = 7;
   // WebVTT thumbnail track (sprite sheets) for seek previews.
   string storyboard_url = 8;
   repeated Rendition renditions = 9;
   bool has_audio = 10;
-  // Short muted looping preview (animated WebP) for hover/feed cards.
+  // Short muted looping preview (animated WebP) for hover/feed cards. Empty
+  // while the asset is PLAYABLE.
   string preview_url = 11;
-  // Integrated loudness in LUFS, for normalization.
+  // Integrated loudness in LUFS, for normalization; 0 when not measured (yet).
   double loudness_lufs = 12;
 }
 

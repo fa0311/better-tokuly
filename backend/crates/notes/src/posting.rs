@@ -385,13 +385,13 @@ impl Notes {
         let mut attachments = Vec::with_capacity(unique.len());
         let mut videos = 0;
         for asset_id in unique {
-            let asset = assets::require_ready(&self.core, asset_id, author, &purposes).await?;
+            let asset = assets::require_playable(&self.core, asset_id, author, &purposes).await?;
             match asset.asset_kind() {
                 AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION => {}
                 AssetKind::ASSET_KIND_VIDEO => videos += 1,
                 _ => bail!(invalid, "ATTACHMENT_UNSUPPORTED", "notes carry images or a video"),
             }
-            attachments.push(asset.to_attachment());
+            attachments.push(asset.stored_attachment());
         }
         ensure!(
             videos == 0 || attachments.len() == 1,

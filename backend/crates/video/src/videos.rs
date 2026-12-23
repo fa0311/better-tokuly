@@ -92,7 +92,6 @@ pub struct VideoRow {
     pub published_at: Option<Time>,
     pub announced_at: Option<Time>,
     /// `tokuly.media.v1.VideoInfo` as proto JSON, once processed.
-    pub playback: Option<serde_json::Value>,
     pub duration_seconds: f64,
     pub view_count: i64,
     pub like_count: i64,
@@ -122,7 +121,7 @@ macro_rules! video_columns {
         "v.id, v.short_id, v.channel_id, v.owner_id, v.asset_id, v.origin, v.origin_id, v.title, v.description, v.tags, \
          v.category, v.game, v.chapters, v.thumbnail, v.thumbnail_asset_id, v.visibility, v.circle_id, v.allow_link, v.age_restricted, \
          v.comments_enabled, v.notify_subscribers, v.status, v.processing, v.processing_error, v.scheduled_at, \
-         v.published_at, v.announced_at, v.playback, v.duration_seconds, v.view_count, v.like_count, v.dislike_count, \
+         v.published_at, v.announced_at, v.duration_seconds, v.view_count, v.like_count, v.dislike_count, \
          v.comment_count, v.trending_score, v.suspended, v.owner_locked, v.replacement_asset_id, v.replacement_processing, \
          v.replacement_error, v.replacement_requested_at, v.replaced_at, v.retired_asset_id, v.retired_at, v.created_at, \
          v.updated_at"
@@ -209,10 +208,6 @@ impl VideoRow {
 
     pub fn thumbnail_url(&self) -> Option<String> {
         self.thumbnail().map(|image| image.url).filter(|url| !url.is_empty())
-    }
-
-    pub fn playback(&self) -> Option<VideoInfo> {
-        self.playback.clone().and_then(|value| serde_json::from_value(value).ok())
     }
 
     pub fn chapters(&self) -> Vec<Chapter> {
@@ -333,6 +328,17 @@ pub(crate) async fn of_channel_in(
 /// Cards for `rows`, in order, as `viewer` sees them: with the channel and,
 /// for signed-in viewers, where they left off.
 pub async fn summaries(core: &Core, viewer: &Viewer, rows: &[VideoRow]) -> AppResult<Vec<VideoSummary>> {
+    let played: Vec<Uuid> = rows.iter().filter(|row| row.is_ready()).map(|row| row.asset_id).collect();
+    summaries_of(core, viewer, rows, &assets::videos(core, &played).await?).await
+}
+
+/// [`summaries`] for whoever has asked for what plays already.
+async fn summaries_of(
+    core: &Core,
+    viewer: &Viewer,
+    rows: &[VideoRow],
+    playback: &HashMap<Uuid, VideoInfo>,
+) -> AppResult<Vec<VideoSummary>> {
     if rows.is_empty() {
         return Ok(Vec::new());
     }
@@ -371,7 +377,7 @@ pub async fn summaries(core: &Core, viewer: &Viewer, rows: &[VideoRow]) -> AppRe
                 visibility: access::shown_visibility(row.visibility, viewer.is(row.owner_id)).into(),
                 status: row.status.into(),
                 processing: row.processing.into(),
-                preview_url: row.playback().map(|info| info.preview_url).unwrap_or_default(),
+                preview_url: playback.get(&row.asset_id).map(|info| info.preview_url.clone()).unwrap_or_default(),
                 age_restricted: row.age_restricted,
                 origin: row.origin.into(),
                 category: row.category.into(),
@@ -434,14 +440,18 @@ pub async fn to_proto(core: &Core, viewer: &Viewer, row: &VideoRow) -> AppResult
         replaceable: crate::replace::is_replaceable(row),
         ..Default::default()
     });
+    let mut playback = match row.is_ready() {
+        true => assets::videos(core, &[row.asset_id]).await?,
+        false => HashMap::new(),
+    };
     Ok(Video {
-        summary: summary(core, viewer, row).await?.into(),
+        summary: summaries_of(core, viewer, std::slice::from_ref(row), &playback).await?.pop().into(),
         description: row.description.clone(),
         tags: row.tags.clone(),
         game: row.game.clone(),
         chapters: row.chapters(),
         comments_enabled: row.comments_enabled,
-        playback: if block.is_none() { row.playback().into() } else { None.into() },
+        playback: playback.remove(&row.asset_id).filter(|_| block.is_none()).into(),
         playback_block: block.unwrap_or(PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED).into(),
         subtitles: subtitles::list(core, row.id).await?,
         viewer: viewer_state.into(),
@@ -634,7 +644,7 @@ impl CheckedVideo {
         sqlx::query(
             "INSERT INTO videos (id, short_id, channel_id, owner_id, asset_id, origin, origin_id, title, description, tags, category,
                                  game, chapters, thumbnail, thumbnail_asset_id, visibility, allow_link, age_restricted,
-                                 comments_enabled, notify_subscribers, processing, playback, duration_seconds, suspended,
+                                 comments_enabled, notify_subscribers, processing, poster, duration_seconds, suspended,
                                  circle_id, owner_locked)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
                      $25, $26)",
@@ -660,7 +670,7 @@ impl CheckedVideo {
         .bind(new.comments_enabled)
         .bind(new.notify_subscribers)
         .bind(if ready { READY } else { PROCESSING })
-        .bind(if ready { asset.video.clone() } else { None })
+        .bind(if ready { asset.image.clone() } else { None })
         .bind(if ready { duration } else { 0.0 })
         .bind(channel.suspended)
         .bind(new.circle_id)
@@ -1062,15 +1072,14 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
     let proof = access::publishing_proof(core, video.owner_id).await?;
     let mut tx = core.db.begin().await?;
     let updated: Option<Uuid> = sqlx::query_scalar(
-        "UPDATE videos SET processing = 2, processing_error = '', playback = $2, duration_seconds = $3,
-                thumbnail = CASE WHEN thumbnail_asset_id IS NULL THEN $4 ELSE thumbnail END
+        "UPDATE videos SET processing = 2, processing_error = '', poster = $2, duration_seconds = $3,
+                thumbnail = CASE WHEN thumbnail_asset_id IS NULL THEN $2 ELSE thumbnail END
          WHERE id = $1 AND processing = 1
          RETURNING id",
     )
     .bind(video.id)
-    .bind(&asset.video)
-    .bind(duration)
     .bind(&asset.image)
+    .bind(duration)
     .fetch_optional(&mut *tx)
     .await?;
     if updated.is_none() {

@@ -227,7 +227,7 @@ impl Video {
         // cleared. Search documents that showed the picture show the new one.
         let mut tx = self.core.db.begin().await?;
         let videos: Vec<Uuid> = sqlx::query_scalar(
-            "UPDATE videos SET thumbnail_asset_id = NULL, thumbnail = playback -> 'poster' WHERE thumbnail_asset_id = $1
+            "UPDATE videos SET thumbnail_asset_id = NULL, thumbnail = poster WHERE thumbnail_asset_id = $1
              RETURNING id",
         )
         .bind(asset_id)

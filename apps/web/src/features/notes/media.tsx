@@ -12,7 +12,7 @@ import { BeingChecked } from "#/components/being-checked";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { useAutoplay } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
-import { attachVideo } from "#/lib/hls";
+import { attachVideo, useVideoSource } from "#/lib/hls";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
@@ -313,18 +313,16 @@ function ViewerArrow({
  * Attaches a video to a `<video>` element (`attachVideo`), once `active`:
  * the player library is not fetched before.
  */
-export function useVideoSource(
+export function useAttachedVideo(
   element: RefObject<HTMLVideoElement | null>,
   video: media.VideoInfo | undefined,
   active: boolean,
 ): void {
-  const hlsUrl = video?.hlsUrl ?? "";
-  const mp4Url = video?.mp4Url ?? "";
+  const source = useVideoSource(video);
   useEffect(() => {
     const target = element.current;
-    if (!target || !active || (!hlsUrl && !mp4Url)) return;
-    return attachVideo(target, { hlsUrl, mp4Url });
-  }, [element, hlsUrl, mp4Url, active]);
+    if (target && active && source) return attachVideo(target, source);
+  }, [element, source, active]);
 }
 
 /**
@@ -354,7 +352,7 @@ export function NoteVideo({
   const [takenOver, setTakenOver] = useState(false);
   const [playing, setPlaying] = useState(false);
   const autoplay = useAutoplay();
-  useVideoSource(element, video, seen);
+  useAttachedVideo(element, video, seen);
 
   useEffect(() => {
     const target = element.current;

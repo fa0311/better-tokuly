@@ -291,7 +291,7 @@ impl Source<'_> {
     /// Filters every decoded frame passes through before scaling, each
     /// followed by a comma (empty when none apply). Rotation needs no
     /// filter: ffmpeg applies the display matrix on its own.
-    fn frame_filters(&self) -> String {
+    pub(super) fn frame_filters(&self) -> String {
         let mut filters = String::new();
         if self.video.interlaced {
             filters.push_str("yadif,");

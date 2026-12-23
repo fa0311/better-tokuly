@@ -13,7 +13,7 @@ use tokuly_media::assets;
 use tokuly_proto::{
     chat as pb,
     common::{LocalizedText, StampRef, UserSummary},
-    media::{AssetKind, Attachment, LinkPreview},
+    media::{Attachment, LinkPreview},
 };
 
 use crate::{
@@ -286,12 +286,7 @@ impl Chat {
             message.mentions_everyone = row.mention_all;
             message.big_emoji_count = if row.kind == msg::TEXT { content::big_emoji_count(&row.text) } else { 0 };
             message.stamp = row.stamp_id.and_then(|id| stamps.get(&id).cloned()).into();
-            let mut attachments = row.attachments();
-            if attachments.iter().any(|attachment| attachment.kind == AssetKind::ASSET_KIND_FILE) {
-                // Private files are served through short-lived URLs.
-                assets::refresh_attachments(core, &mut attachments).await?;
-            }
-            message.attachments = attachments;
+            message.attachments = row.attachments();
             message.location =
                 row.location.clone().and_then(|value| serde_json::from_value::<pb::LocationShare>(value).ok()).into();
             message.link_preview =
@@ -337,6 +332,8 @@ impl Chat {
             message.ai_messages_left_out = left_out.contains(&row.id);
             messages.push(message);
         }
+        // Videos as they are now, and files through short-lived URLs.
+        assets::refresh_attachments(core, messages.iter_mut().flat_map(|message| &mut message.attachments)).await?;
         Ok(messages)
     }
 

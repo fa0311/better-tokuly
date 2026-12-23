@@ -70,9 +70,14 @@
 	# (s-maxage=0: an unchanged object costs a 304 and no body), browsers keep
 	# a copy for five minutes. A CDN that caches longer must purge on
 	# `media.asset.deleted`: docs/domains/media.md, "Caches and CDNs". The
-	# value is the media domain's `store::PUBLIC_CACHE` (a test keeps them
-	# equal); it replaces whatever an object was stored with.
+	# values are the media domain's `store::PUBLIC_CACHE` and, for the one file
+	# that is written twice, `store::PLAYLIST_CACHE` (a test keeps them equal);
+	# they replace whatever an object was stored with.
 	handle_path /media/* {
+		map {path} {media_cache} {
+			~/hls/master\.m3u8$ "public, no-cache"
+			default "public, max-age=300, s-maxage=0, must-revalidate"
+		}
 		# The asset an object belongs to, for CDNs that purge by tag.
 		@asset path_regexp asset ^/(?:img|anim|video|audio|file)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/
 		header @asset Cache-Tag "asset-{re.asset.1}"
@@ -82,7 +87,7 @@
 		header Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"
 		rewrite * /tokuly-media{uri}
 		reverse_proxy {$TOKULY_EDGE_STORAGE:storage:9000} {
-			header_down Cache-Control "public, max-age=300, s-maxage=0, must-revalidate"
+			header_down Cache-Control {media_cache}
 		}
 	}
 

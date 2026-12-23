@@ -38,6 +38,7 @@ pub const CIRCLE_DELETED: &str = "social.circle.deleted";
 pub const STREAM_VISIBILITY_CHANGED: &str = "live.stream.visibility_changed";
 pub const FRIEND_REMOVED: &str = "social.friend.removed";
 pub const CONTENT_REMOVED: &str = "admin.content.removed";
+pub const ASSET_PLAYABLE: &str = tokuly_media::events::ASSET_PLAYABLE;
 pub const ASSET_READY: &str = tokuly_media::events::ASSET_READY;
 pub const ASSET_FAILED: &str = tokuly_media::events::ASSET_FAILED;
 pub const ASSET_DELETED: &str = tokuly_media::events::ASSET_DELETED;

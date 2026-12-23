@@ -8,7 +8,7 @@ import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
-import { attachVideo } from "#/lib/hls";
+import { attachVideo, useVideoSource } from "#/lib/hls";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import type { LightboxProps } from "./lightbox";
@@ -49,7 +49,9 @@ export function LightboxView({
   const downloadUrl = !item
     ? undefined
     : video
-      ? item.attachment.video?.mp4Url || item.attachment.url
+      ? // The button comes when the MP4 does.
+        item.attachment.video?.mp4Url ||
+        (isStream(item.attachment.url) ? undefined : item.attachment.url)
       : item.attachment.url || pictureOf(item.attachment)?.url;
 
   return (
@@ -87,6 +89,12 @@ export function LightboxView({
             >
               <MessageSquareShare className="size-5" />
             </button>
+          ),
+          // Its place is kept, so that nothing moves when it comes.
+          !downloadUrl && video && (
+            <span key="save" aria-hidden className={`${round} invisible`}>
+              <Download className="size-5" />
+            </span>
           ),
           downloadUrl && (
             <a
@@ -139,6 +147,9 @@ export function LightboxView({
   );
 }
 
+/** Whether the address is a stream's, which plays but is no file to save. */
+const isStream = (url: string): boolean => url.includes(".m3u8");
+
 /** How tall the browser's control bar is at most: a drag that starts there moves its sliders. */
 const CONTROLS_PX = 40;
 /** What a focused video does itself (seek, volume, play); Escape still closes the lightbox. */
@@ -169,13 +180,13 @@ export function LightboxVideo({
   }, [current]);
   const info = attachment.video;
   // A stream has every quality; a video still being processed, or opened from a secret chat, is one file.
-  const hlsUrl = info?.hlsUrl || (attachment.url.includes(".m3u8") ? attachment.url : "");
+  const hlsUrl = info?.hlsUrl || (isStream(attachment.url) ? attachment.url : "");
   const mp4Url = info?.mp4Url || (hlsUrl === attachment.url ? "" : attachment.url);
+  const source = useVideoSource({ hlsUrl, mp4Url });
 
   useEffect(() => {
-    if (element.current && (hlsUrl || mp4Url))
-      return attachVideo(element.current, { hlsUrl, mp4Url });
-  }, [hlsUrl, mp4Url]);
+    if (element.current && source) return attachVideo(element.current, source);
+  }, [source]);
 
   return (
     <video

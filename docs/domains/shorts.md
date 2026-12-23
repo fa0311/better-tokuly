@@ -147,8 +147,8 @@ Consumed (durable consumer `shorts`; delivery is at least once and unordered,
 so every handler gives the same result for a duplicate, late or reordered
 event, or one about a row that is gone):
 
-- `media.asset.ready` / `.failed` — the draft playing the asset is published
-  (streams, size, poster copied in) or fails; a short waiting for it as its
+- `media.asset.playable` / `.ready` / `.failed` — the draft playing the asset is published
+  (length and poster copied in; what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for)) or fails; a short waiting for it as its
   cover frame shows it or falls back to the poster; the owner is notified of
   a failure.
 - `media.asset.deleted` — the short playing it is deleted; a cover falls back

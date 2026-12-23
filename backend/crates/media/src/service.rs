@@ -23,13 +23,13 @@ const PREVIEWS_PER_MINUTE: u32 = 60;
 const WATCH_POLL: Duration = Duration::from_secs(5);
 
 /// What `viewer` may see of an asset: everything of their own, also while it
-/// is held; of others' only finished assets, in their public form, and only
+/// is held; of others' only assets that can be shown, in their public form, and only
 /// those they may know of ([`AssetRow::is_shown_to_others`]).
 async fn visible_to(core: &Core, row: AssetRow, viewer: Uuid) -> AppResult<Option<Asset>> {
     if row.owner_id == viewer {
         return Ok(Some(screening::placement::viewable(core, row).await?.to_proto()));
     }
-    Ok((row.is_shown_to_others() && row.is_ready()).then(|| row.to_public_proto()))
+    Ok((row.is_shown_to_others() && row.is_playable()).then(|| row.to_public_proto()))
 }
 
 fn is_settled(row: &AssetRow) -> bool {

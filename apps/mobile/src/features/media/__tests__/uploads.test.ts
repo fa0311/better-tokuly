@@ -26,7 +26,8 @@ jest.mock("#/platform/transfer", () => ({
 }));
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 
-const READY = create(media.AssetSchema, { id: "asset-1", status: media.AssetStatus.READY });
+// Playable is enough: nothing waits for the rest of a video.
+const PLAYABLE = create(media.AssetSchema, { id: "asset-1", status: media.AssetStatus.PLAYABLE });
 
 /** A fake API object of one account: the media and story services, recording every call. */
 function account(name: string) {
@@ -52,8 +53,8 @@ function account(name: string) {
         putUrl: `https://store/${part}`,
       })),
     })),
-    completeUpload: record("completeUpload", () => ({ asset: READY })),
-    getAsset: record("getAsset", () => ({ asset: READY })),
+    completeUpload: record("completeUpload", () => ({ asset: PLAYABLE })),
+    getAsset: record("getAsset", () => ({ asset: PLAYABLE })),
   };
   const storyService = {
     createStory: record("createStory", (request: { idempotencyKey: string }) => ({
@@ -124,7 +125,7 @@ describe("uploads", () => {
       progress: 99,
       check: media.AssetCheck.WAITING,
     });
-    const updates = [waiting, READY];
+    const updates = [waiting, PLAYABLE];
     const service = {
       ...a.object.service(media.MediaService),
       completeUpload: async () => ({ asset: waiting }),
@@ -154,8 +155,8 @@ describe("uploads", () => {
       return { seen, upload };
     };
     const first = start();
-    expect((await first.upload).status).toBe(media.AssetStatus.READY);
-    expect(first.seen).toEqual([waiting, READY]);
+    expect((await first.upload).status).toBe(media.AssetStatus.PLAYABLE);
+    expect(first.seen).toEqual([waiting, PLAYABLE]);
 
     updates.pop();
     updates.push(waiting);

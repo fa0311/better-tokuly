@@ -34,7 +34,7 @@ use tokuly_video::{
 use crate::{
     Live, chat, clips,
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_READY, Announce, AnnounceJob, ArchiveJob, CHANNEL_DELETED,
+        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, ArchiveJob, CHANNEL_DELETED,
         CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged, ClipJob,
         ContentRemoved, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved, FriendRemoved,
         JOB_ARCHIVE, JOB_CLIP, STREAM_ENDED, STREAM_STARTED, StreamEvent, USER_BANNED, USER_BLOCKED, USER_DELETED,
@@ -97,6 +97,7 @@ impl Live {
                     CIRCLE_DELETED,
                     FRIEND_REMOVED,
                     CONTENT_REMOVED,
+                    ASSET_PLAYABLE,
                     ASSET_READY,
                     ASSET_FAILED,
                     ASSET_DELETED,
@@ -187,7 +188,9 @@ impl Live {
     /// tests can deliver events without a running relay.
     pub async fn handle_event(&self, event: Event) -> AppResult<()> {
         match event.topic.as_str() {
-            ASSET_READY | ASSET_FAILED => self.sync_clip_asset(event.data::<AssetEvent>()?.asset_id).await,
+            ASSET_PLAYABLE | ASSET_READY | ASSET_FAILED => {
+                self.sync_clip_asset(event.data::<AssetEvent>()?.asset_id).await
+            }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetEvent>()?.asset_id).await,
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
             USER_BANNED | USER_UNBANNED => self.on_user_suspended(event.data::<UserRef>()?.user_id).await,

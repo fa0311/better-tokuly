@@ -110,7 +110,7 @@ impl Shorts {
     /// Gives up on a frame cover: the short shows its poster frame again.
     async fn fall_back_to_poster(&self, short_id: Uuid, offset_ms: i32) -> AppResult<()> {
         sqlx::query(
-            "UPDATE shorts SET cover_kind = 1, cover_offset_ms = NULL, cover = playback -> 'poster'
+            "UPDATE shorts SET cover_kind = 1, cover_offset_ms = NULL, cover = poster
              WHERE id = $1 AND cover_kind = 2 AND cover_offset_ms = $2 AND cover_asset_id IS NULL
                AND cover_pending_asset_id IS NULL",
         )
@@ -156,7 +156,7 @@ impl Shorts {
             None => {
                 sqlx::query_scalar(
                     "UPDATE shorts SET cover_pending_asset_id = NULL, cover_kind = 1, cover_offset_ms = NULL,
-                            cover = playback -> 'poster'
+                            cover = poster
                      WHERE cover_pending_asset_id = $1 RETURNING id",
                 )
                 .bind(asset_id)

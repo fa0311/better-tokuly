@@ -42,11 +42,12 @@ use crate::{
     Shorts,
     access::{self, FRIENDS, PUBLIC},
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_READY, Announce, AnnounceJob, CHANNEL_DELETED, CHANNEL_SUBSCRIBED,
-        CHANNEL_UNSUBSCRIBED, CLIP_DELETED, COMMENT_PUBLISHED, CONTENT_REMOVED, ChannelDeleted, ChannelSubscribed,
-        ClipDeleted, CommentPublished, ContentRemoved, CoverJob, FOLLOW_SETTINGS_CHANGED, JOB_COVER, REACTION_CHANGED,
-        REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged, Reindex, ReindexJob, ReindexRequested, ReportCreated,
-        SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef,
+        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, CHANNEL_DELETED,
+        CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CLIP_DELETED, COMMENT_PUBLISHED, CONTENT_REMOVED, ChannelDeleted,
+        ChannelSubscribed, ClipDeleted, CommentPublished, ContentRemoved, CoverJob, FOLLOW_SETTINGS_CHANGED, JOB_COVER,
+        REACTION_CHANGED, REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged, Reindex, ReindexJob, ReindexRequested,
+        ReportCreated, SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
+        UserBlocked, UserRef,
     },
     hashtags, listing, ranking,
     shorts::{self, Removal, ShortRow, short_columns},
@@ -114,6 +115,7 @@ impl Shorts {
                 shorts.core.bus.clone(),
                 "shorts",
                 &[
+                    ASSET_PLAYABLE,
                     ASSET_READY,
                     ASSET_FAILED,
                     ASSET_DELETED,
@@ -244,7 +246,9 @@ impl Shorts {
     /// Public so tests can deliver events without a running relay.
     pub async fn handle_event(&self, event: Event) -> AppResult<()> {
         match event.topic.as_str() {
-            ASSET_READY | ASSET_FAILED => self.on_asset_processed(event.data::<AssetEvent>()?.asset_id).await,
+            ASSET_PLAYABLE | ASSET_READY | ASSET_FAILED => {
+                self.on_asset_processed(event.data::<AssetEvent>()?.asset_id).await
+            }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetEvent>()?.asset_id).await,
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
             USER_BANNED | USER_UNBANNED => self.on_user_standing_changed(event.data::<UserRef>()?.user_id).await,
@@ -329,7 +333,7 @@ impl Shorts {
             let context = listing::Context::load(self, &short).await?;
             let mut tx = core.db.begin().await?;
             sqlx::query(
-                "UPDATE shorts SET cover_asset_id = NULL, cover_kind = 1, cover_offset_ms = NULL, cover = playback -> 'poster'
+                "UPDATE shorts SET cover_asset_id = NULL, cover_kind = 1, cover_offset_ms = NULL, cover = poster
                  WHERE id = $1 AND cover_asset_id = $2",
             )
             .bind(short.id)

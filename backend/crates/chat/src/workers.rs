@@ -25,8 +25,8 @@ use crate::{
     Chat,
     assist::bot::{BotReplyJob, JOB_BOT_REPLY},
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_READY, BIRTHDATE_GIVEN, CONTENT_REMOVED, FRIEND_ACCEPTED, USER_BLOCKED,
-        USER_CREATED, USER_DELETED, USER_UNBLOCKED,
+        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, BIRTHDATE_GIVEN, CONTENT_REMOVED, FRIEND_ACCEPTED,
+        USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
     },
     send::{JOB_LINK_PREVIEW, LinkPreviewJob},
     server_notices::{JOB_NOTICES, NoticeBatch},
@@ -110,6 +110,7 @@ impl Chat {
                     USER_BLOCKED,
                     USER_UNBLOCKED,
                     FRIEND_ACCEPTED,
+                    ASSET_PLAYABLE,
                     ASSET_READY,
                     ASSET_FAILED,
                     ASSET_DELETED,

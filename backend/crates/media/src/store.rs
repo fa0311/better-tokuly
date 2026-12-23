@@ -31,14 +31,27 @@ use tokuly_core::{config::Config, prelude::*, storage::Bucket};
 /// `Cache-Control` of everything written to the media bucket, and what the
 /// edge sends for it (`infra/caddy/Caddyfile`; a test keeps them equal).
 ///
-/// Keys are content-addressed or scoped to an asset that never changes once
-/// READY, but every object can be *removed* (deleted by its owner, taken
+/// Keys are content-addressed or written once per asset, but every object can be *removed* (deleted by its owner, taken
 /// down by a moderator) and must stop being served at once. So no shared
 /// cache may answer without asking the edge (`s-maxage=0`, revalidated: an
 /// unchanged object costs a `304` and no body), and browsers keep a copy
 /// for five minutes. A CDN that wants to cache longer purges on
 /// `media.asset.deleted` (`docs/domains/media.md`, "Caches and CDNs").
+///
+/// The master playlist of a video is the one object that is written twice (it
+/// gains the renditions that were not there when the video was first shown):
+/// it is [`PLAYLIST_CACHE`].
 pub const PUBLIC_CACHE: &str = "public, max-age=300, s-maxage=0, must-revalidate";
+
+/// `Cache-Control` of a video's master playlist ([`MASTER_PLAYLIST`]): kept,
+/// and asked about before every use, by browsers too. A playlist of a few
+/// hundred bytes costs nothing, and none that lists one rendition stays in use
+/// once there are more. What it lists (segments, their playlists) never
+/// changes under its name.
+pub const PLAYLIST_CACHE: &str = "public, no-cache";
+
+/// File name of a video's master playlist, below `hls/`.
+pub const MASTER_PLAYLIST: &str = "master.m3u8";
 
 /// `Cache-Control` of every download of a private file.
 pub const PRIVATE_NO_STORE: &str = "private, no-store";
@@ -366,7 +379,10 @@ mod tests {
         let caddyfile = std::fs::read_to_string(path).expect("infra/caddy/Caddyfile");
         let start = caddyfile.find("handle_path /media/* {").expect("the /media/* block");
         let block = &caddyfile[start..start + caddyfile[start..].find("\n\t}").expect("end of the block")];
-        assert!(block.contains(&format!("header_down Cache-Control \"{PUBLIC_CACHE}\"")), "{block}");
+        assert!(block.contains("header_down Cache-Control {media_cache}"), "{block}");
+        assert!(block.contains(&format!("default \"{PUBLIC_CACHE}\"")), "{block}");
+        let master = MASTER_PLAYLIST.replace('.', "\\.");
+        assert!(block.contains(&format!("~/hls/{master}$ \"{PLAYLIST_CACHE}\"")), "{block}");
         assert!(!block.contains("immutable") && !block.contains("max-age=31536000"), "{block}");
         assert!(PUBLIC_CACHE.contains("s-maxage=0") && PUBLIC_CACHE.contains("must-revalidate"));
     }

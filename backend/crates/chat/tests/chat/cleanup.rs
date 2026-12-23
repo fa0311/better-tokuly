@@ -8,6 +8,7 @@ use crate::common;
 
 use common::*;
 use tokuly_core::events::Event;
+use tokuly_media::testing::set_video_step;
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
     common::SubjectType,
@@ -495,21 +496,36 @@ async fn a_video_gets_its_final_shape_when_processing_ends() {
     let message_id = message.message.id.clone();
     assert_eq!(message.message.attachments[0].status, AssetStatus::ASSET_STATUS_PROCESSING);
 
-    set_asset_status(&ctx, &video, AssetStatus::ASSET_STATUS_READY).await;
+    // It plays before all of it is there.
     let mut hanako_events = ctx.listen(&hanako).await;
-    let ready = event(
-        "media.asset.ready",
-        serde_json::json!({ "asset_id": video, "owner_id": taro.id, "purpose": 5, "kind": 2 }),
-    );
+    let asset_id = video.parse().unwrap();
+    let about = serde_json::json!({ "asset_id": video, "owner_id": taro.id, "purpose": 5, "kind": 2 });
+    set_video_step(&ctx.app.core, asset_id, AssetStatus::ASSET_STATUS_PLAYABLE).await.unwrap();
+    ctx.chat.handle_event(&event("media.asset.playable", about.clone())).await.unwrap();
+    let updates = updated_messages(&ctx.events(&mut hanako_events).await);
+    assert_eq!(updates.len(), 1);
+    let first = updates[0].0.attachments[0].clone();
+    assert_eq!(first.status, AssetStatus::ASSET_STATUS_PLAYABLE);
+    assert!(!first.video.hls_url.is_empty() && first.video.mp4_url.is_empty());
+
+    set_video_step(&ctx.app.core, asset_id, AssetStatus::ASSET_STATUS_READY).await.unwrap();
+    let ready = event("media.asset.ready", about);
     ctx.chat.handle_event(&ready).await.unwrap();
     let updates = updated_messages(&ctx.events(&mut hanako_events).await);
     assert_eq!(updates.len(), 1);
     assert_eq!(updates[0].1, MessageUpdateReason::MESSAGE_UPDATE_REASON_ATTACHMENT);
-    assert_eq!(updates[0].0.attachments[0].status, AssetStatus::ASSET_STATUS_READY);
-    assert_eq!(ctx.message(&hanako, &message_id).await.attachments[0].status, AssetStatus::ASSET_STATUS_READY);
-    // Delivered twice: nothing changed, nothing is pushed.
-    ctx.chat.handle_event(&ready).await.unwrap();
-    assert!(ctx.events(&mut hanako_events).await.is_empty());
+    let complete = &updates[0].0.attachments[0];
+    assert_eq!(complete.status, AssetStatus::ASSET_STATUS_READY);
+    assert!(!complete.video.mp4_url.is_empty() && complete.video.hls_url == first.video.hls_url);
+    assert_eq!(&ctx.message(&hanako, &message_id).await.attachments[0], complete);
+    // Nothing of what plays is in the message.
+    let stored: serde_json::Value =
+        sqlx::query_scalar("SELECT attachments -> 0 FROM chat_messages WHERE id = $1::uuid")
+            .bind(&message_id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert!(!stored.to_string().contains(".m3u8") && !stored.to_string().contains("clip.mp4"), "{stored}");
 
     // A failed upload shows as failed.
     let broken = ctx.upload(&taro, AssetPurpose::ASSET_PURPOSE_CHAT_VIDEO, AssetKind::ASSET_KIND_VIDEO).await;

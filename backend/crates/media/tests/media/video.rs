@@ -131,6 +131,8 @@ async fn video_becomes_hls_with_poster_storyboard_preview_and_mp4() {
     assert_eq!(info.renditions[0].url, sibling(&info.hls_url, "360p/index.m3u8"));
     let served = h.media_response(&info.hls_url).await;
     assert_eq!(served.headers()["content-type"], "application/vnd.apple.mpegurl");
+    assert_eq!(served.headers()["cache-control"], "public, no-cache", "it may grow");
+    let served = h.media_response(&info.renditions[0].url).await;
     assert_eq!(
         served.headers()["cache-control"],
         "public, max-age=300, s-maxage=0, must-revalidate",

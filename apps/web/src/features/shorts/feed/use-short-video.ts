@@ -2,7 +2,7 @@ import type { media } from "@tokuly/api";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { useAutoplay } from "#/features/settings/preferences";
-import { attachVideo } from "#/lib/hls";
+import { attachVideo, useVideoSource } from "#/lib/hls";
 import { StayMeter } from "../stay";
 
 const MUTED_KEY = "tokuly.shorts.muted";
@@ -73,28 +73,23 @@ export function useShortVideo(
   const meter = useRef(new StayMeter());
   const wantsPause = useRef(false);
   const muted = useFeedSound((sound) => sound.muted || sound.blocked);
-  const mp4Url = playback?.mp4Url ?? "";
-  const hlsUrl = playback?.hlsUrl ?? "";
+  const source = useVideoSource(playback);
 
   // The stream: attached on mount, released on unmount.
   useEffect(() => {
     const element = video.current;
-    if (!element || (!mp4Url && !hlsUrl)) return;
-    const detach = attachVideo(
-      element,
-      { hlsUrl, mp4Url },
-      {
-        config: { maxBufferLength: 10 },
-        onFail: () => setState((current) => ({ ...current, failed: true })),
-      },
-    );
+    if (!element || !source) return;
+    const detach = attachVideo(element, source, {
+      config: { maxBufferLength: 10 },
+      onFail: () => setState((current) => ({ ...current, failed: true })),
+    });
     return () => {
       detach();
       element.pause();
       element.removeAttribute("src");
       element.load();
     };
-  }, [video, mp4Url, hlsUrl]);
+  }, [video, source]);
 
   // Sound follows the feed's setting.
   useEffect(() => {

@@ -7,7 +7,7 @@
  *
  * and, for features that show pictures and videos of their own: the upload
  * tray (`useUploads`, `UploadTile`), the full-screen `ImageViewer`, and the
- * HLS-aware `useVideoSource`.
+ * HLS-aware `useAttachedVideo`.
  */
 
 export { charCount } from "@tokuly/core/notes";
@@ -17,8 +17,8 @@ export {
   attachmentImage,
   ImageViewer,
   isVideo,
+  useAttachedVideo,
   useOnScreen,
-  useVideoSource,
 } from "./media";
 export { NoteCard, type NoteCardProps } from "./note-card";
 export { ProfileNotes, type ProfileNotesProps } from "./profile-notes";

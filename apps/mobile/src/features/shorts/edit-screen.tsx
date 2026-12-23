@@ -93,7 +93,7 @@ function EditForm({ short }: { short: shorts.Short }) {
   const changes = shortFormChanges(saved, form);
   const dirty = cover !== undefined || Object.keys(changes).length > 0;
   const circleMissing = form.visibility === common.Visibility.CIRCLE && !form.circleId;
-  const videoUrl = mediaUrl(short.playback?.mp4Url);
+  const videoUrl = mediaUrl(short.playback?.mp4Url || short.playback?.hlsUrl) ?? "";
   const current: CoverChoice | SavedImage =
     short.coverKind === CoverKind.FRAME
       ? { kind: "frame", seconds: (short.studio?.coverOffsetMs ?? 0) / 1000 }
@@ -185,7 +185,7 @@ function EditForm({ short }: { short: shorts.Short }) {
             numberOfLines={1}
           />
         )}
-        {short.status === ShortStatus.PUBLISHED && videoUrl && (
+        {short.status === ShortStatus.PUBLISHED && (
           <Section title={t("form.cover.title")}>
             <View className="p-4">
               <CoverPicker

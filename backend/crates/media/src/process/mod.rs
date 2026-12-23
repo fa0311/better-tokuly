@@ -14,6 +14,9 @@
 //! difference decides what happens next: a rejected upload becomes FAILED at
 //! once, infrastructure trouble is retried, and a cancelled job (the asset
 //! was deleted meanwhile) just cleans up after itself.
+//!
+//! A short video takes two jobs (`lifecycle`: PLAYABLE); the second,
+//! [`Media::work_on_rest`], can fail only in the sense that it is not done.
 use std::{
     path::PathBuf,
     sync::Mutex,
@@ -21,7 +24,7 @@ use std::{
 };
 
 use tokuly_core::{prelude::*, storage::Bucket};
-use tokuly_proto::media::AssetKind;
+use tokuly_proto::media::{AssetKind, AssetStatus};
 
 use crate::{
     Media,
@@ -111,6 +114,8 @@ where
 pub struct Progress {
     core: Core,
     asset_id: Uuid,
+    /// What the asset is while this job's step is to be done.
+    status: i32,
     /// Last reported percent and when it was reported.
     last: Mutex<(i32, Instant)>,
 }
@@ -124,8 +129,8 @@ const SCRATCH_ABANDONED_AFTER_SECONDS: i64 = 600;
 const PROGRESS_MIN_INTERVAL: Duration = Duration::from_secs(1);
 
 impl Progress {
-    pub fn new(core: &Core, asset_id: Uuid) -> Self {
-        Self { core: core.clone(), asset_id, last: Mutex::new((-1, Instant::now())) }
+    pub fn new(core: &Core, asset: &AssetRow) -> Self {
+        Self { core: core.clone(), asset_id: asset.id, status: asset.status, last: Mutex::new((-1, Instant::now())) }
     }
 
     /// Records `percent`. Fails with [`ProcessError::Cancelled`] when the
@@ -141,7 +146,17 @@ impl Progress {
             }
             *last = (percent, Instant::now());
         }
-        if lifecycle::report_progress(&self.core, self.asset_id, percent).await? {
+        self.report(percent).await
+    }
+
+    /// Fails like [`Self::set`] when the job has nothing to do any more, asked
+    /// right now: before what must not happen to an asset someone else finished.
+    pub async fn still_wanted(&self) -> ProcessResult<()> {
+        self.report(0).await
+    }
+
+    async fn report(&self, percent: i32) -> ProcessResult<()> {
+        if lifecycle::report_progress(&self.core, self.asset_id, self.status, percent).await? {
             Ok(())
         } else {
             Err(ProcessError::Cancelled)
@@ -217,6 +232,9 @@ impl Media {
     /// Processes an asset this worker has claimed.
     async fn work_on(&self, asset: AssetRow) -> AppResult<()> {
         let core = &self.core;
+        if asset.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) {
+            return self.work_on_rest(asset).await;
+        }
         if asset.attempts > MAX_ATTEMPTS {
             tracing::error!(asset_id = %asset.id, attempts = asset.attempts, "asset gave up after repeated processing failures");
             lifecycle::fail(core, asset.id, "PROCESSING_FAILED").await?;
@@ -224,14 +242,14 @@ impl Media {
         }
         let _heartbeat = Heartbeat::start(core, asset.id);
         let started = Instant::now();
-        let progress = Progress::new(core, asset.id);
+        let progress = Progress::new(core, &asset);
         match self.process(&asset, &progress).await {
             Ok(processed) => {
                 if lifecycle::finish(core, asset.id, processed, self.screening_on()).await?.is_none() {
                     // Deleted while we were working: take our output with us.
                     self.discard_output(&asset).await;
                 } else {
-                    tracing::info!(asset_id = %asset.id, kind = asset.kind, elapsed_ms = started.elapsed().as_millis() as u64, "asset ready");
+                    tracing::info!(asset_id = %asset.id, kind = asset.kind, elapsed_ms = started.elapsed().as_millis() as u64, "asset processed");
                 }
                 Ok(())
             }
@@ -255,6 +273,56 @@ impl Media {
                 Err(error)
             }
         }
+    }
+
+    /// Makes what a PLAYABLE video still lacks. Nothing in here takes away
+    /// what plays: a failure is tried again, and after the last one the asset
+    /// stays as it is ([`lifecycle::give_up_rest`]).
+    async fn work_on_rest(&self, asset: AssetRow) -> AppResult<()> {
+        let core = &self.core;
+        let give_up = async |why: String| -> AppResult<()> {
+            tracing::error!(asset_id = %asset.id, attempts = asset.attempts, why, "a video keeps only its first rendition");
+            if lifecycle::give_up_rest(core, asset.id).await?.is_none() {
+                self.leave_rest(&asset).await?;
+            }
+            Ok(())
+        };
+        if asset.attempts > MAX_ATTEMPTS {
+            return give_up("its processing ended with the process each time".to_owned()).await;
+        }
+        let _heartbeat = Heartbeat::start(core, asset.id);
+        let started = Instant::now();
+        let progress = Progress::new(core, &asset);
+        match self.process_video_rest(&asset, &progress).await {
+            Ok(processed) => {
+                if lifecycle::complete_rest(core, asset.id, processed).await?.is_none() {
+                    self.leave_rest(&asset).await?;
+                } else {
+                    tracing::info!(asset_id = %asset.id, elapsed_ms = started.elapsed().as_millis() as u64, "asset complete");
+                }
+                Ok(())
+            }
+            Err(ProcessError::Cancelled) => self.leave_rest(&asset).await,
+            Err(ProcessError::Rejected { reason, detail }) => give_up(format!("{reason}: {detail}")).await,
+            Err(ProcessError::Transient(error)) if asset.attempts >= MAX_ATTEMPTS => give_up(error.to_string()).await,
+            Err(ProcessError::Transient(error)) => {
+                lifecycle::release(core, asset.id).await?;
+                Err(error)
+            }
+        }
+    }
+
+    /// Ends a second step whose asset was deleted or held while it ran: what it
+    /// wrote goes where the asset's other objects went. One that was held and
+    /// given back meanwhile is done again from the start.
+    async fn leave_rest(&self, asset: &AssetRow) -> AppResult<()> {
+        self.discard_output(asset).await;
+        let now = crate::assets::load(&self.core, asset.id).await?;
+        if now.is_some_and(|row| row.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) && !row.held) {
+            lifecycle::release(&self.core, asset.id).await?;
+            lifecycle::enqueue_rest(&self.core, asset.id).await;
+        }
+        Ok(())
     }
 
     /// Removes whatever a job wrote for an asset that was deleted while it

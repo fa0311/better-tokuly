@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` and `0401_media_screening.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0402_media_playable.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -38,11 +38,27 @@ pictures and videos as media assets.
   before anything is transcoded. The length is measured from the packets, not
   the container header, so a file cannot understate it; the limit is told to
   clients in `max_duration_seconds` of the upload and the asset.
+- **A short video plays before it is complete.** Stories, shorts, vlogs and the videos of notes and chats are made in two
+  steps (`recipe::plays_early`), each a turn of its own on the transcoder:
+
+  | Step | Makes | Then |
+  |---|---|---|
+  | first | one rung (720p, or the source's own size if that is smaller), the sound, the poster in its final size, the storyboard, whose frames screening looks at, a master playlist with that rung | screening where it comes first, then `PLAYABLE` |
+  | second | the other rungs, AV1, the preview, the MP4, the loudness, and last the master playlist with everything | `READY` |
+
+  `PLAYABLE` is shown and used like `READY`; `READY` says that nothing more comes. The second step only adds: it writes
+  no object of the first again but the master playlist. A failure clears nothing and is tried again; after the last try
+  (three, counted anew) the asset becomes `READY` with what it has, `rest_pending` stays set on its row and the log has
+  an error. Only a failure in the first step fails the upload. When the asset is deleted or held meanwhile, the step
+  stops and what it wrote goes where the rest went: away, or to `held/`, and it is made after a release. Long-form
+  videos and live archives, whose wait is expected, avatar videos (15 seconds, played from their MP4) and everything that
+  is not a video go from `PROCESSING` to `READY`.
 - **Fair transcoding.** Owners take turns: a `media.transcode` job transcodes
   the waiting video that is fairest to go next (each owner's oldest, owners
   with fewer running first), and an owner past the per-account concurrency
   gets no more until one ends, so one backlog never holds up anyone's first
-  video. Long-form uploads and live archives, which can take hours, use at most
+  video. The second step of a short video comes after everything of its owner that nobody can watch yet, and after
+  what others uploaded up to five minutes later; it counts as one of the owner's running transcodes. Long-form uploads and live archives, which can take hours, use at most
   `TOKULY_MEDIA_LONG_TRANSCODES` of the transcoders, so a story never waits behind
   a film. On top, an account has a daily budget of transcoded minutes, in which a minute
   counts by the size of its top rung (four at 2160p); a video that fits only up to
@@ -83,8 +99,27 @@ pictures and videos as media assets.
   format the pipeline cannot decode, or a photo it would refuse for its size, is converted first
   (`apps/mobile/src/features/media/prepare.ts`). Where a photo was taken is removed here: the renditions have no
   metadata. The original, metadata included, stays in the private bucket; no reader of the content gets it.
-- Processing failures are retried a few times for infrastructure errors, then
+- Processing failures (of the first step, where there are two) are retried a few times for infrastructure errors, then
   the asset fails with `PROCESSING_FAILED`; a rejected input fails at once.
+
+### Pictures are copied, videos are asked for
+
+What a domain keeps of an asset, for every domain that shows one:
+
+- **Pictures** (`Image`: the variants, a poster included) never change once the asset can be shown. A domain copies
+  them into its rows.
+- **What a video plays** (`VideoInfo`: the addresses, the renditions, the size, the MP4, the loudness) grows while the
+  video is already being watched. A domain keeps the asset's ID and the poster, and asks media when it shows the video:
+  `assets::videos(core, &ids)` for a page of rows, one query (`assets::video` for one row).
+- **An `Attachment`** (notes, chats) is stored as `AssetRow::stored_attachment()`, which leaves out of a video what
+  grows, and passed through `assets::refresh_attachments` when it is read, a page at a time. That also signs the
+  URLs of private files anew.
+- `AssetRow::is_playable` (`assets::require_playable` for a client's ID) says whether something can be shown. Only who
+  needs what the second step makes asks for `is_ready` (`assets::require_ready`).
+
+So nothing goes stale and no event has to reach a copy. `media.asset.ready` after `media.asset.playable` is for who has
+something on a screen: chat pushes the message again. The column is private to the crate (`AssetRow::video`), so the
+asset's description cannot be stored elsewhere by the way.
 
 ### Holders
 
@@ -108,8 +143,8 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
 - `assets::delete(core, id, None)` (a domain on its own authority, such as a
   takedown) deletes regardless and drops the holds; holders learn of it
   through `media.asset.deleted`.
-- A ready asset nothing has held for the configured time is deleted by the
-  janitor; the clock starts when it became ready or when its last holder
+- An asset that can be shown and that nothing has held for the configured time is deleted by the
+  janitor; the clock starts when it became so or when its last holder
   detached. Account deletion removes only the account's unheld assets.
 - **Every domain that keeps an asset's URLs must attach it**, or those URLs
   die when the janitor collects the asset.
@@ -243,9 +278,10 @@ bounded per client, per site and per process.
 ## For other domains
 
 - Attach and detach holders as above, in the transaction that stores or drops
-  the reference. Domains that hold a not-yet-ready asset (a video being
+  the reference. Domains that hold an asset that cannot be shown yet (a short being
   published, a message whose attachment is still transcoding) consume
-  `media.asset.ready` and `media.asset.failed` to move their state forward.
+  `media.asset.playable`, `media.asset.ready` (an asset of one step has only this one) and `media.asset.failed` to move
+  their state forward.
 - `tokuly_media::create_asset_from_file` creates an asset from a server-made
   file (the shorts cover frame); `Media::process_now(asset_id)` and
   `Media::transcode_next()` run one job in place (tests and tools).
@@ -265,8 +301,9 @@ actor is the asset's owner.
 
 Emitted:
 
-- `media.asset.ready` — processing finished, in the transaction that makes
-  the asset ready.
+- `media.asset.playable` — a short video can be shown; the rest of it follows. In the transaction that makes it so.
+- `media.asset.ready` — everything of the asset is there, in the transaction that makes
+  the asset ready. Ordered after `playable` (both are keyed by the asset).
 - `media.asset.failed` — the upload was rejected or could not be processed;
   `error` is a reason such as `UNSUPPORTED_CONTENT`, `CORRUPT_MEDIA`,
   `NOT_A_VIDEO`, `NO_AUDIO`, `IMAGE_TOO_LARGE`, `ANIMATION_TOO_LARGE`,
@@ -307,7 +344,7 @@ None. The domains that own the content notify about it.
   `media.screen_backfill` by the models role (`tokuly models`); the worker does the rest.
 - `media.process` — images, animations, voice messages and deferred file
   checks, with a concurrency setting.
-- `media.transcode` — video, on the fair queue above.
+- `media.transcode` — video, on the fair queue above; a short video takes two.
 - These two claim the asset (`media_assets.heartbeat_at`), so duplicates are no-ops.
 - Scratch sweep (every few minutes, media role) — removes the working files in `TOKULY_MEDIA_WORK_DIR` that a killed
   process left: those of assets without a heartbeat for ten minutes.
@@ -336,14 +373,20 @@ None. The domains that own the content notify about it.
 
 ### Caches and CDNs
 
-Keys in the media bucket never change their content, but any can be
+Keys in the media bucket never change their content, with one exception, but any can be
 **removed**, and a removed object must stop being served at once, so nothing
 is cached as immutable:
 
+| File | `Cache-Control` | Why |
+|---|---|---|
+| `hls/master.m3u8` | `public, no-cache` | the exception: it gains rungs once. Kept, but asked about before every use (an `ETag`, a 304), so nobody starts a video with the one-rung list after the others are there. Its address never changes |
+| everything else: a rung's own playlist, segments, the MP4, sprites, pictures | `public, max-age=300, s-maxage=0, must-revalidate` | written once; five minutes in a browser, asked about by a CDN, so that a removal counts |
+
+A player that fetched the short list goes on playing its rung and finds the others the next time it loads the video.
+
 - `assets::delete` commits the deletion, then purges the objects (the janitor
   retries if the object store fails).
-- The edge (`infra/caddy/Caddyfile`) serves `/media/*` with
-  `Cache-Control: public, max-age=300, s-maxage=0, must-revalidate` and tags
+- The edge (`infra/caddy/Caddyfile`) serves `/media/*` with these headers and tags
   every object of an asset with `Cache-Tag` and `Surrogate-Key`
   `asset-<asset_id>`.
 

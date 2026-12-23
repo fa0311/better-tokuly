@@ -17,7 +17,7 @@
 //! ```
 //!
 //! What other domains use:
-//! - [`assets`] to resolve asset IDs received from clients ([`assets::require_ready`]…);
+//! - [`assets`] to resolve asset IDs received from clients ([`assets::require_playable`], [`assets::require_ready`]…);
 //! - [`link_preview`] for link metadata in messages and notes (its pictures
 //!   are served by [`Media::http_routes`]);
 //! - [`remote_av`] for videos and recordings of other servers' posts,
@@ -337,10 +337,13 @@ impl Media {
         });
     }
 
-    /// Processes one asset right here instead of waiting for a worker, and
-    /// returns once it is READY or FAILED. Meant for tests and tooling; a
+    /// Processes one asset right here instead of waiting for a worker, both
+    /// steps of a short video included, and returns once it is READY or FAILED
+    /// (or waits for its screening). Meant for tests and tooling; a
     /// queued job for the same asset later finds nothing left to do.
     pub async fn process_now(&self, asset_id: Uuid) -> AppResult<()> {
+        self.run_job(ProcessJob { asset_id }).await?;
+        // Nothing to do unless that was the first step of two.
         self.run_job(ProcessJob { asset_id }).await
     }
 

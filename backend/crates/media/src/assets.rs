@@ -7,18 +7,28 @@
 //! A client uploads a file, gets an asset ID, and passes it to some other
 //! RPC ("set my avatar", "send this message"). The receiving domain then:
 //!
-//! 1. **Resolves** the ID with [`require_ready`] (or [`require_image_json`],
-//!    or [`require`] when a still-processing asset is acceptable). That
-//!    checks that the asset exists, belongs to the caller, was uploaded for
-//!    an acceptable purpose and finished processing. It returns the
-//!    [`AssetRow`], from which [`AssetRow::image`], [`AssetRow::to_attachment`]
-//!    and friends produce what is stored and sent to clients.
+//! 1. **Resolves** the ID with [`require_playable`] (or [`require_image_json`],
+//!    [`require_ready`] when it needs the MP4 of a video, or [`require`] when a
+//!    still-processing asset is acceptable). That checks that the asset exists,
+//!    belongs to the caller, was uploaded for an acceptable purpose and can be
+//!    shown. It returns the [`AssetRow`], from which [`AssetRow::image`] and
+//!    [`AssetRow::stored_attachment`] produce what is stored.
 //! 2. **Attaches** it, in the same transaction that stores the reference:
 //!    `assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN)`,
 //!    saying who will see it ([`Shown`]); [`set_shown`] when that changes.
 //! 3. **Detaches** it when the reference goes away: [`detach`] when one
 //!    reference is replaced or removed (a new avatar replaces the old one),
 //!    [`detach_holder`] when the holding thing itself is deleted.
+//!
+//! # Pictures are copied, videos are asked for
+//!
+//! What the database of a domain may repeat of an asset is what never changes
+//! once the asset can be shown: its ID, its `Image` (for a video: the poster),
+//! its length and size. A video goes on changing after that (renditions, the
+//! MP4, the loudness; a new state nobody thought of), so its `VideoInfo` is
+//! never stored outside this domain. Whoever shows videos asks for them once
+//! per page: [`videos`] by ID, or [`refresh_attachments`] for stored
+//! [`Attachment`]s. `tools/ci/domain-boundaries.py` checks it.
 //!
 //! # Holders: what keeps an asset alive
 //!
@@ -34,9 +44,9 @@
 //!   [`delete`] with an owner fail with `ASSET_IN_USE` while a holder
 //!   exists. An avatar in use does not vanish because its uploader pruned
 //!   their uploads.
-//! - **Unheld assets are temporary.** A READY asset that has had no holder
+//! - **Unheld assets are temporary.** A usable asset that has had no holder
 //!   for `TOKULY_MEDIA_UNATTACHED_TTL_HOURS` (48 h by default) is deleted by
-//!   the janitor, counted from when it became ready or from when its last
+//!   the janitor, counted from when it became usable or from when its last
 //!   holder detached. An upload that is never used cleans itself up; so does
 //!   an asset whose message was deleted. **A domain that stores an asset's
 //!   URLs without attaching it will find them dead two days later.**
@@ -65,8 +75,8 @@
 //!
 //! Private files (chat files, subtitles) have no permanent URL: every row
 //! returned by this module carries a freshly presigned download URL valid for
-//! [`PRIVATE_URL_TTL`]. A domain that stores an [`Attachment`] must therefore
-//! renew file URLs when it serves it later: [`refresh_attachments`].
+//! [`PRIVATE_URL_TTL`]. [`refresh_attachments`] renews those of stored
+//! [`Attachment`]s as well.
 use std::{collections::HashMap, time::Duration};
 
 use bytes::Bytes;
@@ -108,7 +118,8 @@ pub struct AssetRow {
     /// presigned URL (the column itself stays empty).
     pub url: String,
     pub image: Option<serde_json::Value>,
-    pub video: Option<serde_json::Value>,
+    /// Read through [`AssetRow::video`] and [`videos`]: nobody stores it elsewhere.
+    pub(crate) video: Option<serde_json::Value>,
     pub waveform: Option<Vec<u8>>,
     /// How many holders use the asset (see the module documentation).
     pub holder_count: i32,
@@ -133,20 +144,27 @@ macro_rules! asset_columns {
     };
 }
 
-/// The columns of an [`AssetRow`]. An asset has no results until it is READY:
+/// The columns of an [`AssetRow`]. An asset has no results until it is PLAYABLE or READY:
 /// one whose results wait for screening shows none, to its owner either, so
 /// that nothing copies the URLs of a picture nobody may see yet.
 pub const ASSET_COLUMNS: &str = asset_columns!(
-    "CASE WHEN status = 3 THEN url ELSE '' END AS url, CASE WHEN status = 3 THEN image END AS image, \
-     CASE WHEN status = 3 THEN video END AS video, CASE WHEN status = 3 THEN waveform END AS waveform"
+    "CASE WHEN status IN (3, 5) THEN url ELSE '' END AS url, CASE WHEN status IN (3, 5) THEN image END AS image, \
+     CASE WHEN status IN (3, 5) THEN video END AS video, CASE WHEN status IN (3, 5) THEN waveform END AS waveform"
 );
 
 /// [`ASSET_COLUMNS`] with the results as stored, for screening and for moderators.
 pub(crate) const STORED_COLUMNS: &str = asset_columns!("url, image, video, waveform");
 
 impl AssetRow {
+    /// Whether everything of the asset is there (the MP4 of a clip, all rungs).
     pub fn is_ready(&self) -> bool {
         self.status == AssetStatus::ASSET_STATUS_READY as i32
+    }
+
+    /// Whether the asset can be used and shown: READY, or a short video of
+    /// which the first rendition is there and the rest is being made.
+    pub fn is_playable(&self) -> bool {
+        self.is_ready() || self.has_status(AssetStatus::ASSET_STATUS_PLAYABLE)
     }
 
     /// Whether anything holds the asset (as of when the row was read).
@@ -215,14 +233,14 @@ impl AssetRow {
     }
 
     /// Whether anyone but its owner may know of the asset now: once it is
-    /// READY, or from the start where it is shown without waiting for its
+    /// can be shown, or from the start where it is shown without waiting for its
     /// check. A held one is not there for them, nor is location history to
     /// import, not even that it exists.
     pub(crate) fn is_shown_to_others(&self) -> bool {
         let purpose = self.asset_purpose();
         !self.held
             && purpose != AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT
-            && (self.is_ready() || !crate::screening::waits(purpose))
+            && (self.is_playable() || !crate::screening::waits(purpose))
     }
 
     /// The asset as its owner sees it.
@@ -265,7 +283,18 @@ impl AssetRow {
         asset
     }
 
-    /// The asset as an attachment embedded in messages, notes and stories.
+    /// The asset as what embeds it stores it (messages, notes, stories). Of a
+    /// video that is only what never changes; the rest is asked for when it is
+    /// shown ([`refresh_attachments`]).
+    pub fn stored_attachment(&self) -> Attachment {
+        let attachment = self.to_attachment();
+        if !self.has_kind(AssetKind::ASSET_KIND_VIDEO) {
+            return attachment;
+        }
+        Attachment { url: String::new(), video: None.into(), status: Default::default(), ..attachment }
+    }
+
+    /// The asset as an attachment as it is now, to be shown at once.
     pub fn to_attachment(&self) -> Attachment {
         Attachment {
             asset_id: self.id.to_string(),
@@ -328,17 +357,44 @@ pub async fn find_many(core: &Core, asset_ids: &[Uuid]) -> AppResult<Vec<AssetRo
     Ok(rows)
 }
 
+/// What plays of each video in `asset_ids`, as it is now: for content that
+/// shows videos, once per page. Those that cannot be played (yet) are left out.
+pub async fn videos(core: &Core, asset_ids: &[Uuid]) -> AppResult<HashMap<Uuid, VideoInfo>> {
+    if asset_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<(Uuid, serde_json::Value)> = sqlx::query_as(
+        "SELECT id, video FROM media_assets
+         WHERE id = ANY($1) AND status IN (3, 5) AND video IS NOT NULL AND deleted_at IS NULL",
+    )
+    .bind(asset_ids)
+    .fetch_all(&core.db)
+    .await?;
+    rows.into_iter()
+        .map(|(id, video)| match serde_json::from_value(video) {
+            Ok(video) => Ok((id, video)),
+            Err(e) => Err(AppError::internal(anyhow::anyhow!("asset video decode: {e}"))),
+        })
+        .collect()
+}
+
+/// [`videos`] for a single one.
+pub async fn video(core: &Core, asset_id: Uuid) -> AppResult<Option<VideoInfo>> {
+    Ok(videos(core, &[asset_id]).await?.remove(&asset_id))
+}
+
 /// Resolves an asset a client wants to attach to something.
 ///
 /// Fails unless the asset exists, belongs to `owner_id`, was uploaded for one
-/// of `purposes`, and (when `must_be_ready`) finished processing. Whether it
-/// is withheld is for [`attach`] to say, which knows what uses it already.
+/// of `purposes`, and (when `must_be_playable`) can be shown
+/// ([`AssetRow::is_playable`]). Whether it is withheld is for [`attach`] to
+/// say, which knows what uses it already.
 pub async fn require(
     core: &Core,
     asset_id: Uuid,
     owner_id: Uuid,
     purposes: &[AssetPurpose],
-    must_be_ready: bool,
+    must_be_playable: bool,
 ) -> AppResult<AssetRow> {
     let row = find(core, asset_id).await?.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
     ensure!(row.owner_id == owner_id, not_found, "ASSET_NOT_FOUND", "asset not found");
@@ -351,7 +407,7 @@ pub async fn require(
     if row.has_status(AssetStatus::ASSET_STATUS_FAILED) {
         bail!(precondition, "ASSET_FAILED", "the upload could not be processed");
     }
-    if must_be_ready && !row.is_ready() {
+    if must_be_playable && !row.is_playable() {
         if row.check() != AssetCheck::ASSET_CHECK_UNSPECIFIED {
             return Err(crate::holders::being_checked());
         }
@@ -360,14 +416,28 @@ pub async fn require(
     Ok(row)
 }
 
-/// Shorthand for [`require`] with `must_be_ready = true`.
-pub async fn require_ready(
+/// Shorthand for [`require`] with `must_be_playable = true`.
+pub async fn require_playable(
     core: &Core,
     asset_id: Uuid,
     owner_id: Uuid,
     purposes: &[AssetPurpose],
 ) -> AppResult<AssetRow> {
     require(core, asset_id, owner_id, purposes, true).await
+}
+
+/// [`require_playable`] for what needs the whole asset: a file of its own that
+/// is made last (the MP4 of a video). Everything but a short video is
+/// complete as soon as it can be shown.
+pub async fn require_ready(
+    core: &Core,
+    asset_id: Uuid,
+    owner_id: Uuid,
+    purposes: &[AssetPurpose],
+) -> AppResult<AssetRow> {
+    let row = require_playable(core, asset_id, owner_id, purposes).await?;
+    ensure!(row.is_ready(), precondition, "ASSET_NOT_READY", "the upload is still being processed");
+    Ok(row)
 }
 
 /// Resolves an image asset and returns its `Image` as stored JSON, ready to
@@ -379,7 +449,7 @@ pub async fn require_image_json(
     owner_id: Uuid,
     purposes: &[AssetPurpose],
 ) -> AppResult<serde_json::Value> {
-    let row = require_ready(core, asset_id, owner_id, purposes).await?;
+    let row = require_playable(core, asset_id, owner_id, purposes).await?;
     ensure!(
         row.has_kind(AssetKind::ASSET_KIND_IMAGE) || row.has_kind(AssetKind::ASSET_KIND_ANIMATION),
         invalid,
@@ -405,25 +475,29 @@ pub fn preview_url(image: &Image) -> Option<String> {
     Some(fitting.map_or(&image.url, |v| &v.url)).filter(|url| !url.is_empty()).cloned()
 }
 
-/// Renews the download URLs of private files in stored attachments. Call it
-/// on attachments read back from your own tables before returning them;
-/// attachments of other kinds (and of deleted assets) are left untouched.
-pub async fn refresh_attachments(core: &Core, attachments: &mut [Attachment]) -> AppResult<()> {
-    let file = AssetKind::ASSET_KIND_FILE;
-    let ids: Vec<Uuid> =
-        attachments.iter().filter(|a| a.kind == file).filter_map(|a| Uuid::parse_str(&a.asset_id).ok()).collect();
-    if ids.is_empty() {
-        return Ok(());
-    }
-    let fresh: HashMap<String, String> = find_many(core, &ids)
-        .await?
+/// Brings stored attachments up to date: videos as they are now, and fresh
+/// download URLs for private files. Call it once for all the attachments of a
+/// response, read back from your own tables, before returning them; pictures
+/// and voice messages (and what was deleted) are left untouched.
+pub async fn refresh_attachments<'a>(
+    core: &Core,
+    attachments: impl IntoIterator<Item = &'a mut Attachment>,
+) -> AppResult<()> {
+    let mut changing: Vec<(Uuid, &mut Attachment)> = attachments
         .into_iter()
-        .filter(|row| row.is_private_file())
-        .map(|row| (row.id.to_string(), row.url))
+        .filter(|a| a.kind == AssetKind::ASSET_KIND_FILE || a.kind == AssetKind::ASSET_KIND_VIDEO)
+        .filter_map(|a| Some((Uuid::parse_str(&a.asset_id).ok()?, a)))
         .collect();
-    for attachment in attachments.iter_mut().filter(|a| a.kind == file) {
-        if let Some(url) = fresh.get(&attachment.asset_id) {
-            attachment.url.clone_from(url);
+    let mut ids: Vec<Uuid> = changing.iter().map(|(id, _)| *id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let now: HashMap<Uuid, AssetRow> = find_many(core, &ids).await?.into_iter().map(|row| (row.id, row)).collect();
+    for (id, attachment) in &mut changing {
+        let Some(row) = now.get(id) else { continue };
+        if row.has_kind(AssetKind::ASSET_KIND_VIDEO) {
+            **attachment = row.to_attachment();
+        } else if row.is_private_file() {
+            attachment.url.clone_from(&row.url);
         }
     }
     Ok(())

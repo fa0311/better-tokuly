@@ -2,13 +2,14 @@
 //!
 //! | Topic | When |
 //! |---|---|
-//! | `media.asset.ready` | processing finished; the asset can be attached |
+//! | `media.asset.playable` | a short video can be attached and plays; `ready` follows |
+//! | `media.asset.ready` | processing finished, everything of the asset is there |
 //! | `media.asset.failed` | the upload was rejected or could not be processed |
 //! | `media.asset.deleted` | the owner (or account deletion) removed the asset |
 //! | `media.asset.flagged` | screening asks for a moderation case ([`AssetFlagged`]) |
 //! | `media.asset.hold_changed` | an asset was held or given back ([`AssetRef`]); consumed here |
 //!
-//! The first three carry an [`AssetEvent`]. Realtime: every state or progress change
+//! The first four carry an [`AssetEvent`]. Realtime: every state or progress change
 //! is pushed as `MediaEvent.asset_updated` to the owner, and to the topic
 //! [`asset_topic`] once others may know of the asset.
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ use tokuly_proto::media::MediaEvent;
 
 use crate::assets::AssetRow;
 
+pub const ASSET_PLAYABLE: &str = "media.asset.playable";
 pub const ASSET_READY: &str = "media.asset.ready";
 pub const ASSET_FAILED: &str = "media.asset.failed";
 pub const ASSET_DELETED: &str = "media.asset.deleted";

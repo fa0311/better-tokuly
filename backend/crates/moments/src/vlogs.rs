@@ -18,8 +18,8 @@ use tokuly_core::{events, geoindex, prelude::*};
 use tokuly_identity::users;
 use tokuly_media::assets;
 use tokuly_proto::{
-    common::LatLng,
-    media::{AssetKind, AssetPurpose, VideoInfo},
+    common::{Image, LatLng},
+    media::{AssetKind, AssetPurpose},
     moments::{PostVlogRequest, Vlog, VlogAudience, VlogDay, VlogRef, moments_event::Event as Push},
 };
 use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
@@ -61,7 +61,8 @@ pub fn vlog_path(vlog_id: Uuid) -> String {
 pub struct VlogRow {
     pub id: Uuid,
     pub user_id: Uuid,
-    pub video: serde_json::Value,
+    pub asset_id: Uuid,
+    pub poster: Option<serde_json::Value>,
     pub caption: String,
     pub lat: Option<f64>,
     pub lng: Option<f64>,
@@ -73,12 +74,13 @@ pub struct VlogRow {
     pub deleted_at: Option<Time>,
 }
 
-pub const VLOG_COLUMNS: &str = "v.id, v.user_id, v.video, v.caption, v.lat, v.lng, v.audience, v.circle_id, v.date,
+pub const VLOG_COLUMNS: &str =
+    "v.id, v.user_id, v.asset_id, v.poster, v.caption, v.lat, v.lng, v.audience, v.circle_id, v.date,
      v.hour, v.posted_at, v.deleted_at";
 
 impl VlogRow {
-    pub fn video(&self) -> VideoInfo {
-        serde_json::from_value(self.video.clone()).unwrap_or_default()
+    pub fn poster(&self) -> Option<Image> {
+        assets::image_from_json(self.poster.as_ref())
     }
 
     /// The audience as the social graph names it.
@@ -127,9 +129,8 @@ impl Moments {
             _ => bail!(invalid, "INVALID_AUDIENCE", "unknown audience, or a circle audience without its circle"),
         };
         // Everything read through the pool is read before the transaction.
-        let asset = assets::require_ready(core, asset_id, user_id, VIDEO).await?;
+        let asset = assets::require_playable(core, asset_id, user_id, VIDEO).await?;
         ensure!(asset.has_kind(AssetKind::ASSET_KIND_VIDEO), invalid, "ASSET_NOT_VIDEO", "a video is required");
-        let video = asset.video.clone().or_not_found("ASSET_NOT_READY", "the video has not been processed")?;
         let zone: Option<String> = sqlx::query_scalar("SELECT time_zone FROM users WHERE id = $1")
             .bind(user_id)
             .fetch_optional(&core.db)
@@ -138,14 +139,14 @@ impl Moments {
 
         let mut tx = core.db.begin().await?;
         let vlog_id: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO moment_vlogs (user_id, asset_id, video, caption, lat, lng, audience, circle_id, date, hour)
+            "INSERT INTO moment_vlogs (user_id, asset_id, poster, caption, lat, lng, audience, circle_id, date, hour)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
              ON CONFLICT (asset_id) DO NOTHING
              RETURNING id",
         )
         .bind(user_id)
         .bind(asset_id)
-        .bind(&video)
+        .bind(&asset.image)
         .bind(&caption)
         .bind(location.map(|(lat, _)| lat))
         .bind(location.map(|(_, lng)| lng))
@@ -303,8 +304,8 @@ impl Moments {
             .filter(|_| (1970..=9999).contains(&year))
             .and_then(|month| NaiveDate::from_ymd_opt(year, month, 1))
             .ok_or_else(|| AppError::invalid("INVALID_MONTH", "a year and a month (1-12) are required"))?;
-        let rows: Vec<(NaiveDate, i64, serde_json::Value)> = sqlx::query_as(
-            "SELECT date, count(*), (array_agg(video ORDER BY posted_at, id))[1]
+        let rows: Vec<(NaiveDate, i64, Option<serde_json::Value>)> = sqlx::query_as(
+            "SELECT date, count(*), (array_agg(poster ORDER BY posted_at, id))[1]
              FROM moment_vlogs
              WHERE user_id = $1 AND deleted_at IS NULL AND date >= $2 AND date < $3
              GROUP BY date ORDER BY date",
@@ -316,13 +317,10 @@ impl Moments {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(date, count, video)| VlogDay {
+            .map(|(date, count, poster)| VlogDay {
                 date: date.to_string(),
                 count: count as i32,
-                poster: serde_json::from_value::<VideoInfo>(video)
-                    .ok()
-                    .and_then(|video| video.poster.as_option().cloned())
-                    .into(),
+                poster: assets::image_from_json(poster.as_ref()).into(),
                 ..Default::default()
             })
             .collect())
@@ -334,6 +332,8 @@ impl Moments {
         let core = &self.core;
         let people: Vec<Uuid> = rows.iter().map(|vlog| vlog.user_id).collect();
         let names = tokuly_identity::summaries(core, &people).await?;
+        let asset_ids: Vec<Uuid> = rows.iter().map(|vlog| vlog.asset_id).collect();
+        let videos = assets::videos(core, &asset_ids).await?;
         let placed: Vec<Uuid> =
             rows.iter().filter(|vlog| vlog.user_id != viewer && vlog.lat.is_some()).map(|vlog| vlog.user_id).collect();
         let seen = geoindex::seen_precisely(&core.cache, &placed, viewer).await?;
@@ -361,7 +361,7 @@ impl Moments {
                 Vlog {
                     id: row.id.to_string(),
                     author: users::pick(&names, row.user_id).into(),
-                    video: row.video().into(),
+                    video: videos.get(&row.asset_id).cloned().into(),
                     caption: row.caption.clone(),
                     posted_at: ts(row.posted_at),
                     date: row.date.to_string(),

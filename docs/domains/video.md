@@ -185,8 +185,8 @@ Emitted:
 
 Consumed (durable consumer `video`, every handler idempotent):
 
-- `media.asset.ready` — the video playing the asset becomes ready (streams,
-  duration, poster copied in, chapters past the end dropped, a pending
+- `media.asset.ready` — the video playing the asset becomes ready (duration
+  and poster copied in, chapters past the end dropped, a pending
   publication goes live); the owner is notified and pushed `video_updated`.
   For a replacement's upload the video switches to it.
 - `media.asset.failed` — the video's processing fails, a pending publication is

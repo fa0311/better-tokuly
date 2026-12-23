@@ -186,10 +186,18 @@ impl Notes {
                 extras.highlighted = highlighted.into_iter().collect();
             }
         }
-        Ok(rows
+        let mut stories: Vec<Story> = rows
             .iter()
             .map(|row| story_proto(row, tokuly_identity::users::pick(&owners, row.owner_id), viewer.id, &extras))
-            .collect())
+            .collect();
+        self.refresh_media(&mut stories).await?;
+        Ok(stories)
+    }
+
+    /// The videos of the stories as they are now.
+    async fn refresh_media(&self, stories: &mut [Story]) -> AppResult<()> {
+        let media = stories.iter_mut().flat_map(|story| &mut story.items).filter_map(|item| item.media.as_option_mut());
+        assets::refresh_attachments(&self.core, media).await
     }
 
     /// The story, or `STORY_NOT_FOUND` — also when the viewer may not see it.
@@ -220,7 +228,7 @@ impl Notes {
                 "a caption has at most {MAX_CAPTION_CHARS} characters"
             );
             let asset =
-                assets::require_ready(&self.core, *asset_id, owner, &[AssetPurpose::ASSET_PURPOSE_STORY]).await?;
+                assets::require_playable(&self.core, *asset_id, owner, &[AssetPurpose::ASSET_PURPOSE_STORY]).await?;
             ensure!(
                 matches!(
                     asset.asset_kind(),
@@ -230,7 +238,7 @@ impl Notes {
                 "ATTACHMENT_UNSUPPORTED",
                 "stories are made of photos and videos"
             );
-            resolved.push(StoryItem { media: asset.to_attachment().into(), caption, ..Default::default() });
+            resolved.push(StoryItem { media: asset.stored_attachment().into(), caption, ..Default::default() });
         }
         Ok(resolved)
     }
@@ -352,7 +360,9 @@ impl Notes {
         // unwatched, without the owner's numbers.
         let summary = tokuly_identity::summary(core, owner).await?;
         let recipients = if story.is_close_friends() { chosen } else { viewer.friends().to_vec() };
-        let for_friends = story_proto(&story, summary, None, &StoryExtras::default());
+        let mut for_friends = [story_proto(&story, summary, None, &StoryExtras::default())];
+        self.refresh_media(&mut for_friends).await?;
+        let [for_friends] = for_friends;
         self.push_users(recipients, Push::StoryPosted(Box::new(for_friends))).await;
         // The owner's other devices get the owner's view.
         if let Some(own) = self.stories_to_proto(&viewer, std::slice::from_ref(&story)).await?.pop() {

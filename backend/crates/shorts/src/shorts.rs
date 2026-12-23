@@ -4,7 +4,7 @@
 //! A short follows the upload it plays:
 //!
 //! ```text
-//! PROCESSING ──media.asset.ready, ≤ 180 s, not wider than 16:9──▶ PUBLISHED
+//! PROCESSING ──media.asset.playable, ≤ 180 s, not wider than 16:9──▶ PUBLISHED
 //!      └───────media.asset.failed, or too long / too wide───────▶ FAILED
 //! ```
 //!
@@ -111,7 +111,6 @@ pub struct ShortRow {
     pub withdrawn_at: Option<Time>,
     pub processing_error: String,
     /// `tokuly.media.v1.VideoInfo` as proto JSON, once processed.
-    pub playback: Option<serde_json::Value>,
     pub duration_seconds: f64,
     pub width: i32,
     pub height: i32,
@@ -149,7 +148,7 @@ macro_rules! short_columns {
          s.mentions_told, s.cover, s.cover_kind, s.cover_asset_id, s.cover_offset_ms, s.cover_pending_asset_id, \
          s.visibility, s.comments_enabled, s.allow_remix, s.allow_duet, s.notify_subscribers, s.sound_id, s.remix_of_id, \
          s.remix_kind, s.source_type, s.source_id, s.status, s.reported_at, s.withdrawn_at, s.processing_error, \
-         s.playback, s.duration_seconds, s.width, s.height, s.view_count, s.like_count, s.comment_count, s.share_count, \
+         s.duration_seconds, s.width, s.height, s.view_count, s.like_count, s.comment_count, s.share_count, \
          s.save_count, s.loop_count, s.remix_count, s.watch_ratio_sum, s.watch_samples, s.score, s.trending, \
          s.milestone, s.pinned_at, s.suspended, s.circle_id, s.owner_locked, s.listed, s.announced_at, s.announce_cursor, s.published_at, \
          s.created_at, s.updated_at"
@@ -223,10 +222,6 @@ impl ShortRow {
 
     pub fn cover_url(&self) -> Option<String> {
         self.cover().map(|image| image.url).filter(|url| !url.is_empty())
-    }
-
-    pub fn playback(&self) -> Option<VideoInfo> {
-        self.playback.clone().and_then(|value| serde_json::from_value(value).ok())
     }
 
     pub fn mentions(&self) -> Vec<StoredMention> {
@@ -536,7 +531,7 @@ impl Shorts {
         let mentions = resolve_mentions(core, &owner, &parsed.handles).await?;
         let media = self.resolve_media(owner_id, new.asset_id, new.source.as_ref()).await?;
         if let Some(problem) =
-            media.asset.video().filter(|_| media.asset.is_ready()).and_then(|info| format_problem(&self.cfg, &info))
+            media.asset.video().filter(|_| media.asset.is_playable()).and_then(|info| format_problem(&self.cfg, &info))
         {
             return Err(format_error(problem, &self.cfg));
         }
@@ -743,7 +738,7 @@ impl Shorts {
             return Err(asset_not_found());
         }
         state(&asset, "the clip is still being processed")?;
-        ensure!(asset.is_ready(), precondition, "ASSET_NOT_READY", "the clip is still being processed");
+        ensure!(asset.is_playable(), precondition, "ASSET_NOT_READY", "the clip is still being processed");
         Ok(Media { asset, owns_asset: false, source: Some((SubjectType::SUBJECT_TYPE_CLIP as i32, clip_id)) })
     }
 
@@ -838,17 +833,18 @@ async fn resolve_remix(domain: &Shorts, creator: &Viewer, reference: &str, kind:
 // ───────────────────────────── processing results ─────────────────────────────
 
 impl Shorts {
-    /// Brings a draft in step with the state of its media asset: READY
+    /// Brings a draft in step with the state of its media asset: PLAYABLE
+    /// (or READY)
     /// publishes it (or fails it, when the video is too long or too wide);
     /// FAILED records why. Idempotent; called after creation, for
-    /// `media.asset.ready` / `failed`, and by the worker that catches missed
+    /// `media.asset.playable` / `ready` / `failed`, and by the worker that catches missed
     /// events.
     pub async fn sync_processing(&self, short: &ShortRow) -> AppResult<()> {
         if short.status != PROCESSING {
             return Ok(());
         }
         let Some(asset) = assets::find(&self.core, short.asset_id).await? else { return Ok(()) };
-        if asset.is_ready() {
+        if asset.is_playable() {
             match asset.video() {
                 Some(info) => match format_problem(&self.cfg, &info) {
                     None => self.apply_ready(short, &asset, &info).await,
@@ -872,7 +868,7 @@ impl Shorts {
         let mut tx = core.db.begin().await?;
         // Until a cover of the creator's choosing exists, the poster stands in.
         let updated: Option<Uuid> = sqlx::query_scalar(concat!(
-            "UPDATE shorts SET status = 2, processing_error = '', playback = $2, duration_seconds = $3, width = $4,
+            "UPDATE shorts SET status = 2, processing_error = '', poster = $2, duration_seconds = $3, width = $4,
                     height = $5, published_at = now(),
                     cover = CASE WHEN cover_asset_id IS NULL THEN $6 ELSE cover END, visibility = ",
             tokuly_video::visibility_at_publishing!("$7"),
@@ -880,7 +876,7 @@ impl Shorts {
              RETURNING id",
         ))
         .bind(short.id)
-        .bind(&asset.video)
+        .bind(&asset.image)
         .bind(info.duration_seconds)
         .bind(info.width)
         .bind(info.height)
@@ -1088,7 +1084,7 @@ impl Shorts {
             // Without an image of its own the cover is the poster frame
             // (for a FRAME cover: until the frame has been cut).
             sqlx::query(
-                "UPDATE shorts SET cover = COALESCE($2, playback -> 'poster'), cover_kind = $3, cover_asset_id = $4,
+                "UPDATE shorts SET cover = COALESCE($2, poster), cover_kind = $3, cover_asset_id = $4,
                         cover_offset_ms = $5, cover_pending_asset_id = NULL
                  WHERE id = $1",
             )

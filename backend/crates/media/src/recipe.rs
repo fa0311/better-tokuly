@@ -296,6 +296,15 @@ pub fn is_long_form(purpose: AssetPurpose) -> bool {
 /// The purposes [`is_long_form`] names.
 pub const LONG_FORM: [AssetPurpose; 2] = [AssetPurpose::ASSET_PURPOSE_VIDEO, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE];
 
+/// Whether a video of this purpose is shown from its first rung on, before the
+/// rest of its renditions exist (`lifecycle`: PLAYABLE). Every clip that
+/// somebody waits for is. Long-form is not, whose wait is expected, nor the
+/// moving avatar, of which a profile keeps nothing but its MP4 file, the last
+/// thing that is made.
+pub fn plays_early(purpose: AssetPurpose) -> bool {
+    !is_long_form(purpose) && purpose != AssetPurpose::ASSET_PURPOSE_AVATAR_VIDEO
+}
+
 /// What the HLS ladder of a purpose is encoded for. `on_gpu`: a hardware
 /// encoder encodes it; without one, long videos stop at the rung the CPU
 /// keeps up with.

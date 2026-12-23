@@ -210,7 +210,7 @@ impl VideoService for Video {
                             .await?;
                     }
                     None => {
-                        sqlx::query("UPDATE videos SET thumbnail = playback -> 'poster', thumbnail_asset_id = NULL WHERE id = $1")
+                        sqlx::query("UPDATE videos SET thumbnail = poster, thumbnail_asset_id = NULL WHERE id = $1")
                             .bind(video.id)
                             .execute(&mut *tx)
                             .await?;

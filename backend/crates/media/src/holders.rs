@@ -109,7 +109,7 @@ where
     check_holder(holder)?;
     let mut tx = db.begin().await?;
     let asset: Option<(bool, bool)> = sqlx::query_as(
-        "SELECT status = 3 AND screening_since IS NOT NULL, held_at IS NOT NULL FROM media_assets
+        "SELECT status IN (3, 5) AND screening_since IS NOT NULL, held_at IS NOT NULL FROM media_assets
          WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
     )
     .bind(asset_id)
@@ -160,7 +160,7 @@ where
 pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> AppResult<()> {
     // The assets first and in ID order, like every other statement here.
     let changed: Vec<(Uuid, bool)> = sqlx::query_as(
-        "SELECT id, status = 3 AND screening_since IS NOT NULL FROM media_assets
+        "SELECT id, status IN (3, 5) AND screening_since IS NOT NULL FROM media_assets
          WHERE id IN (SELECT asset_id FROM media_asset_holders
                       WHERE holder = $1 AND (open IS DISTINCT FROM $2 OR unnamed <> $3))
          ORDER BY id FOR UPDATE",

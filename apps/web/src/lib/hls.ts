@@ -1,6 +1,7 @@
 import { type Connection, startBandwidth } from "@tokuly/core/media";
 import type Hls from "hls.js";
 import type { HlsConfig } from "hls.js";
+import { useEffect, useMemo, useRef } from "react";
 import { loadModule, loadNow } from "./load-module";
 
 /**
@@ -81,6 +82,33 @@ export function createHls(HlsPlayer: typeof Hls, config: Partial<HlsConfig> = {}
   return player;
 }
 
+/** Where a video plays from. The file is asked for when it is needed. */
+export interface VideoSource {
+  hlsUrl: string;
+  mp4Url(): string;
+}
+
+/**
+ * The source of a video for an effect that starts a player: the same one for
+ * as long as the same stream plays. A short video gets its MP4 while people
+ * watch it, which must not start it over. `undefined` without an address.
+ */
+export function useVideoSource(
+  video: { hlsUrl: string; mp4Url: string } | undefined,
+): VideoSource | undefined {
+  const hlsUrl = video?.hlsUrl ?? "";
+  const mp4Url = video?.mp4Url ?? "";
+  const latest = useRef(mp4Url);
+  useEffect(() => {
+    latest.current = mp4Url;
+  }, [mp4Url]);
+  const file = hlsUrl ? "" : mp4Url;
+  return useMemo(
+    () => (hlsUrl || file ? { hlsUrl, mp4Url: () => (hlsUrl ? latest.current : file) } : undefined),
+    [hlsUrl, file],
+  );
+}
+
 /**
  * Attaches an upload to a plain `<video>`: HLS, so that the quality follows
  * the connection, and the MP4 (which has only the best one) where that cannot
@@ -90,7 +118,7 @@ export function createHls(HlsPlayer: typeof Hls, config: Partial<HlsConfig> = {}
  */
 export function attachVideo(
   element: HTMLVideoElement,
-  { hlsUrl, mp4Url }: { hlsUrl: string; mp4Url: string },
+  { hlsUrl, mp4Url }: VideoSource,
   { config, onFail }: { config?: Partial<HlsConfig>; onFail?(): void } = {},
 ): () => void {
   let player: Hls | undefined;
@@ -105,21 +133,21 @@ export function attachVideo(
   };
   const playStream = ({ default: HlsPlayer }: Awaited<ReturnType<typeof loadHls>>) => {
     if (stopped) return;
-    if (!HlsPlayer.isSupported()) return playFile(mp4Url);
+    if (!HlsPlayer.isSupported()) return playFile(mp4Url());
     const created = createHls(HlsPlayer, config);
     player = created;
     created.on(HlsPlayer.Events.ERROR, (_event, data) => {
       if (!data.fatal) return;
       created.destroy();
       player = undefined;
-      playFile(mp4Url);
+      playFile(mp4Url());
     });
     created.loadSource(hlsUrl);
     created.attachMedia(element);
   };
-  if (!hlsUrl) playFile(mp4Url);
+  if (!hlsUrl) playFile(mp4Url());
   else if (playsHlsItself(element)) playFile(hlsUrl);
-  else if (mp4Url || onFail) loadHls().then(playStream, () => playFile(mp4Url));
+  else if (mp4Url() || onFail) loadHls().then(playStream, () => playFile(mp4Url()));
   else stopLoading = loadModule(loadHls, playStream);
   return () => {
     stopped = true;

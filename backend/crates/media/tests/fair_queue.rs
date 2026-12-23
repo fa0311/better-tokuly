@@ -47,11 +47,13 @@ async fn one_accounts_backlog_does_not_hold_up_anyone_elses_video() {
 
     // The real turns, one after the other: round-robin, every video done.
     // Alice had the last turn above, so Bob, served longest ago, goes first.
+    // Nobody waits to watch a second step: they come after every first one.
     let mut order = Vec::new();
     while let Some(id) = h.media.transcode_next().await.unwrap() {
         order.push(id);
     }
-    assert_eq!(order, vec![bobs, backlog[0], backlog[1], backlog[2]]);
+    let round = [bobs, backlog[0], backlog[1], backlog[2]];
+    assert_eq!(order, [round, round].concat());
     for (user, id) in [(&alice, backlog[0]), (&bob, bobs), (&alice, backlog[2])] {
         let asset = h.get_asset(user, &id.to_string()).await.unwrap();
         assert_eq!(asset.status, AssetStatus::ASSET_STATUS_READY, "{}", asset.error);
@@ -75,6 +77,27 @@ async fn one_accounts_backlog_does_not_hold_up_anyone_elses_video() {
         release_claim(core, id).await.unwrap();
     }
     while h.media.transcode_next().await.unwrap().is_some() {}
+
+    // They do not wait forever: five minutes on, one is any video's equal.
+    let (gil, hal) = (h.app.user("gil").await, h.app.user("hal").await);
+    let gils = upload(&h, &gil, &clip).await;
+    assert_eq!(h.media.transcode_next().await.unwrap(), Some(gils));
+    let hals = upload(&h, &hal, &clip).await;
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(hals));
+    release_claim(core, hals).await.unwrap();
+    sqlx::query("UPDATE media_transcode_turns SET last_turn_at = now() - interval '6 minutes'")
+        .execute(&core.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE media_assets SET created_at = now() - interval '6 minutes' WHERE id = $1")
+        .bind(gils)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(gils));
+    release_claim(core, gils).await.unwrap();
+    while h.media.transcode_next().await.unwrap().is_some() {}
+
     let (dan, eve, fay) = (h.app.user("dan").await, h.app.user("eve").await, h.app.user("fay").await);
     let film = upload_as(&h, &dan, AssetPurpose::ASSET_PURPOSE_VIDEO, &clip).await;
     let second_film = upload_as(&h, &eve, AssetPurpose::ASSET_PURPOSE_VIDEO, &clip).await;
