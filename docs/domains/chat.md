@@ -20,7 +20,9 @@ writing assistant and Tokuly Bot.
     good when they leave, lose the right to invite, or their account goes. Resetting one ends it and makes the next
     in one step. Managers see who joined by which invite, also by one that ended.
   - The page shows the group's name, picture and size to whoever holds the link, signed in or not: no members, no
-    messages, not who made it.
+    messages, not who made it. So the picture counts as open content from the first link on
+    ([screening](media.md#screening)): one that may not be shown to everyone refuses the link, and a new picture is
+    refused while a link works.
   - Every refusal is one answer, `INVITE_INVALID`, so that a link tells nothing about the group or its people: an
     unknown, ended or used-up code, a full group, a block with a manager or with the invite's creator, a removal, or
     the reach policy (`Action::JoinGroup`: an adult and a minor who are neither friends nor friends of friends do not

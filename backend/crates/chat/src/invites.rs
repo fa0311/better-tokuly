@@ -21,6 +21,9 @@
 //!   asks other tables through the pool, which a held transaction must not
 //!   wait for) and compared again under the lock: when someone joined in
 //!   between, the decision is made again for them.
+//! - What the page of a link shows is open to anyone, so a group's picture
+//!   passes the gate of open content (`tokuly_media::gate`) when an invite is
+//!   made, and a new picture does while one works ([`icon_audience`]).
 //! - A group may make joiners wait for a manager (`join_approval`); a member
 //!   a manager removed comes back by no invite until a manager allows it.
 use std::{collections::HashSet, time::Duration};
@@ -35,7 +38,7 @@ use tokuly_social::{graph, reach};
 use crate::{
     Chat,
     access::{self, Access, conversation_not_found},
-    conversations::{ensure_group, not_allowed},
+    conversations::{ensure_group, icon_holder, not_allowed},
     events::{MEMBER_JOINED, MemberJoined},
     model::{ConversationRow, MEMBER, MemberRow, SystemPayload, role},
     notices,
@@ -107,6 +110,19 @@ pub(crate) async fn end_unentitled_tx(tx: &mut Transaction<'_, Postgres>, conver
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// Who sees the picture of a group: its members, or anyone while a link to it
+/// works.
+pub(crate) async fn icon_audience(conn: &mut sqlx::PgConnection, conversation_id: Uuid) -> AppResult<assets::Audience> {
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM chat_invites WHERE conversation_id = $1 AND revoked_at IS NULL
+                        AND (expires_at IS NULL OR expires_at > now()))",
+    )
+    .bind(conversation_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(if linked { assets::Audience::OPEN } else { assets::Audience::CHOSEN })
 }
 
 /// Takes back the requests to join `conversation_id` of `user_ids` (they were
@@ -236,6 +252,7 @@ impl Chat {
         );
         self.limit_making(user_id).await?;
         let creator = tokuly_identity::summary(&self.core, user_id).await?;
+        assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], assets::Audience::OPEN).await?;
         let mut tx = self.core.db.begin().await?;
         self.lock_to_invite(&mut tx, conversation_id, user_id).await?;
         let active: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -260,9 +277,9 @@ impl Chat {
         self.core.cache.rate_limit(&format!("chat-invite-create:{user_id}"), 30, Duration::from_secs(3600)).await
     }
 
-    /// Locks the group for a change to its invites (so their cap holds) and
-    /// reads the caller's right under the lock: whoever lost it meanwhile
-    /// makes none.
+    /// Locks the group for a new invite (so their cap holds), reads the
+    /// caller's right under the lock (whoever lost it meanwhile makes none)
+    /// and opens the group's picture to whoever will hold the link.
     async fn lock_to_invite(
         &self,
         tx: &mut Transaction<'_, Postgres>,
@@ -274,6 +291,9 @@ impl Chat {
         if !me.manages() && !conv.members_can_invite {
             return Err(not_allowed());
         }
+        // The gate was asked before the transaction; this looks once more.
+        let shown = assets::Shown::as_admitted(assets::Audience::OPEN);
+        assets::set_shown(&mut *tx, &icon_holder(conversation_id), shown).await?;
         Ok(me)
     }
 
@@ -288,6 +308,7 @@ impl Chat {
         self.invitable_group(user_id, conversation_id).await?;
         self.limit_making(user_id).await?;
         let creator = tokuly_identity::summary(&self.core, user_id).await?;
+        assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], assets::Audience::OPEN).await?;
         let mut tx = self.core.db.begin().await?;
         let me = self.lock_to_invite(&mut tx, conversation_id, user_id).await?;
         let old: Option<(i32, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(

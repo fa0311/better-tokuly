@@ -904,3 +904,41 @@ async fn a_reset_and_a_join_at_once_leave_no_way_in_by_the_old_link() {
         assert_eq!(ctx.join_reason(&late, &old.code).await, "INVITE_INVALID");
     }
 }
+
+/// The page of a link shows the group's picture to anyone, so what screening
+/// keeps from open content gets no link, and does not replace the picture of
+/// a group that has one.
+#[tokio::test]
+async fn a_picture_that_may_not_be_shown_openly_gets_no_link() {
+    use tokuly_proto::media::{AssetKind, AssetPurpose};
+    let ctx = start().await;
+    let (group, owner, _) = ctx.group_of("アイコン", 1).await;
+    let icon = async || {
+        let id = ctx.upload(&owner, AssetPurpose::ASSET_PURPOSE_AVATAR, AssetKind::ASSET_KIND_IMAGE).await;
+        // Scored above the hold threshold (`screening::Verdict`).
+        sqlx::query(
+            "INSERT INTO media_screenings (asset_id, verdict) VALUES ($1::uuid, 2)
+             ON CONFLICT (asset_id) DO UPDATE SET verdict = 2",
+        )
+        .bind(&id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+        UpdateGroupRequest { conversation_id: group.id.clone(), icon_asset_id: Some(id), ..Default::default() }
+    };
+    // Its members may see it: they were chosen.
+    let _: UpdateGroupResponse = ctx.call("Conversation", "UpdateGroup", &owner, &icon().await).await.unwrap();
+    let create = CreateGroupInviteRequest { conversation_id: group.id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason("GroupInvite", "CreateGroupInvite", &owner, &create).await, "ASSET_BEING_CHECKED");
+
+    let none = UpdateGroupRequest {
+        conversation_id: group.id.clone(),
+        icon_asset_id: Some(String::new()),
+        ..Default::default()
+    };
+    let _: UpdateGroupResponse = ctx.call("Conversation", "UpdateGroup", &owner, &none).await.unwrap();
+    let invite = ctx.invite(&owner, &group.id, 0).await;
+    assert_eq!(ctx.reason("Conversation", "UpdateGroup", &owner, &icon().await).await, "ASSET_BEING_CHECKED");
+    let stranger = ctx.app.user("stranger").await;
+    assert!(ctx.preview(&stranger, &invite.code).await.icon.as_option().is_none_or(|icon| icon.url.is_empty()));
+}

@@ -328,6 +328,10 @@ impl Chat {
             .cache
             .rate_limit(&format!("chat-group-update:{user_id}"), 60, std::time::Duration::from_secs(3600))
             .await?;
+        if let Some(Some((_, asset_id))) = &icon {
+            let audience = invites::icon_audience(&mut *self.core.db.acquire().await?, conversation_id).await?;
+            assets::admit(&self.core, &[*asset_id], audience).await?;
+        }
 
         let mut tx = self.core.db.begin().await?;
         let conv = access::lock_conversation(&mut tx, conversation_id).await?;
@@ -361,7 +365,8 @@ impl Chat {
                     assets::detach(&mut *tx, old, &holder).await?;
                 }
                 if let Some(new) = new_asset {
-                    assets::attach(&mut *tx, new, &holder, assets::Shown::CHOSEN).await?;
+                    let audience = invites::icon_audience(&mut tx, conversation_id).await?;
+                    assets::attach(&mut *tx, new, &holder, assets::Shown::as_admitted(audience)).await?;
                 }
                 let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_ICON_CHANGED, Some(user_id));
                 announcements.push(self.post(&mut tx, &mut current, Draft::system(payload)).await?);

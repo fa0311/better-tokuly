@@ -18,7 +18,9 @@ service GroupInviteService {
   // An invite is its creator's word: it ends for good when they leave the group
   // or may no longer invite. A secret talk has no invites (NOT_A_GROUP).
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, EXPIRY_INVALID,
-  // MAX_USES_INVALID, TOO_MANY_INVITES, RATE_LIMITED.
+  // MAX_USES_INVALID, TOO_MANY_INVITES, RATE_LIMITED, ASSET_BEING_CHECKED (the
+  // group's picture cannot be shown to everyone, or not yet; the page of an
+  // invite does).
   rpc CreateGroupInvite(CreateGroupInviteRequest) returns (CreateGroupInviteResponse);
   // The invites of a group, newest first: those that work, then (for the owner
   // and admins) the latest that ended after someone used them. A member who is
@@ -33,7 +35,7 @@ service GroupInviteService {
   // a new code, no uses yet, the same number of uses and the same time to run.
   // For its creator, the owner and admins.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, INVITE_INVALID (it
-  // ended already), RATE_LIMITED.
+  // ended already), RATE_LIMITED, ASSET_BEING_CHECKED (as CreateGroupInvite).
   rpc ResetGroupInvite(ResetGroupInviteRequest) returns (ResetGroupInviteResponse);
   // Who joined by an invite, latest first; also of one that ended. Owner and
   // admins only.
