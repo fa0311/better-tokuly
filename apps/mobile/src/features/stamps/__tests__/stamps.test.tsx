@@ -1,15 +1,15 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, identity, stamp } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { answerConfirm, pendingConfirms, resetConfirms } from "#/components/confirm";
+import { resetConfirms } from "#/components/confirm";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
-import { said } from "#/testing/overlays";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CreatorScreen } from "../creator-screen";
 import { LibraryScreen } from "../library-screen";
@@ -20,6 +20,7 @@ import { StoreScreen } from "../store-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+jest.mock("react-native-vision-camera", () => ({}));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   Stack: { Screen: () => null },
@@ -73,6 +74,7 @@ function server({ switchOnInstall = false, price = 0, coins = 0n } = {}) {
   let switched = false;
   let installed = false;
   let favorites = ["s1"];
+  let recents = ["s1", "s2"];
   const calls: string[] = [];
   const client = {
     service: () => ({
@@ -90,7 +92,7 @@ function server({ switchOnInstall = false, price = 0, coins = 0n } = {}) {
       },
       listFavoriteStamps: async () => ({
         stamps: favorites.map((id) =>
-          create(stamp.StampSchema, { stampRef: ref(id, "にゃー"), favorited: true }),
+          create(stamp.StampSchema, { stampRef: ref(id, "にゃー"), favorited: true, usable: true }),
         ),
       }),
       favoriteStamp: async (request: { stampId: string }) => {
@@ -108,6 +110,40 @@ function server({ switchOnInstall = false, price = 0, coins = 0n } = {}) {
         installed = true;
         return { pack: paidPack(true).summary };
       },
+      getStamp: async ({ stampId }: { stampId: string }) => ({
+        stamp: item(stampId, "にゃー"),
+        pack: freePack(installed).summary,
+        canSave: !installed,
+      }),
+      saveStamp: async (request: { stampId: string }) => {
+        calls.push(`save ${request.stampId}`);
+        installed = true;
+        return { outcome: stamp.SaveOutcome.PACK_INSTALLED, pack: freePack(true).summary };
+      },
+      searchLibraryStamps: async (request: { query: string }) => {
+        calls.push(`search library ${request.query}`);
+        return { stamps: request.query === "neko" ? [item("s7", "ねこ")] : [] };
+      },
+      listRecentStamps: async ({ order }: { order: stamp.RecentOrder }) => {
+        const stamps = recents.map((id) => item(id, `used ${id}`));
+        return { stamps: order === stamp.RecentOrder.MOST_USED ? stamps.reverse() : stamps };
+      },
+      clearRecentStamps: async ({ stampId = "" }: { stampId?: string }) => {
+        calls.push(`forget ${stampId || "all"}`);
+        recents = stampId ? recents.filter((id) => id !== stampId) : [];
+        return {};
+      },
+      listPurchasedPacks: async () => ({ packs: [paidPack(installed).summary!] }),
+      listUsageLog: async () => ({
+        entries: [
+          create(stamp.UsageEntrySchema, {
+            id: "e1",
+            stamp: item("s1", "にゃー"),
+            context: stamp.UsageContext.CHAT,
+            sentAt: { seconds: BigInt(Math.floor(Date.now() / 1000)), nanos: 0 },
+          }),
+        ],
+      }),
       getLibrary: async () =>
         create(stamp.GetLibraryResponseSchema, {
           recents: [item("s1", "にゃー")],
@@ -236,14 +272,70 @@ describe("LibraryScreen", () => {
   });
 });
 
+describe("the library's other views", () => {
+  const open = async (tab: string) => {
+    await show(<LibraryScreen />);
+    await fireEvent.press(screen.getByTestId(`stamp-library-tab-${tab}`));
+  };
+
+  it("finds a stamp by a word, and opens it", async () => {
+    const calls = server();
+    await show(<LibraryScreen />);
+    await fireEvent.changeText(screen.getByTestId("stamp-library-search"), " neko ");
+    await fireEvent.press(await screen.findByTestId("stamp-s7"));
+    expect(calls).toContain("search library neko");
+    expect(screen.queryByTestId("stamp-library-tab-packs")).toBeNull();
+    await fireEvent.press(await screen.findByTestId("stamp-save"));
+    await waitFor(() => expect(calls).toContain("save s7"));
+    expect(said).toHaveBeenCalledWith("「ねこスタンプ」を追加したよ！");
+    await fireEvent.press(screen.getByTestId("stamp-library-search-clear"));
+    expect(screen.getByTestId("stamp-library-tab-packs")).toBeOnTheScreen();
+  });
+
+  it("takes one out of the stamps used last, and all after a question", async () => {
+    const calls = server();
+    await open("recents");
+    await screen.findByTestId("stamp-s1");
+    await fireEvent.press(screen.getByTestId("stamp-recents-tidy"));
+    await fireEvent.press(screen.getByLabelText("used s1 を履歴から消す"));
+    await waitFor(() => expect(screen.queryByTestId("stamp-s1")).toBeNull());
+    await waitFor(() => expect(calls).toEqual(["forget s1"]));
+    await fireEvent.press(screen.getByTestId("stamp-recents-clear"));
+    expect(calls).toEqual(["forget s1"]);
+    await answerNextConfirm(true);
+    expect(await screen.findByText("まだスタンプを使ってないよ")).toBeOnTheScreen();
+    expect(calls).toEqual(["forget s1", "forget all"]);
+  });
+
+  it("puts a bought pack back into the picker", async () => {
+    const calls = server({ price: 100 });
+    await open("purchased");
+    await fireEvent.press(await screen.findByTestId("pack-add-back-p1"));
+    await waitFor(() => expect(calls).toEqual(["install"]));
+    await waitFor(() => expect(screen.queryByTestId("pack-add-back-p1")).toBeNull());
+  });
+
+  it("says where and on which day a stamp was sent", async () => {
+    server();
+    await open("log");
+    expect(await screen.findByText("今日")).toBeOnTheScreen();
+    expect(screen.getByText("チャットで送信")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("stamp-sent-e1"));
+    await fireEvent.press(await screen.findByTestId("stamp-pack-open"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/stamps/[packId]",
+      params: { packId: "neko" },
+    });
+  });
+});
+
 describe("favourites", () => {
-  it("are listed in the library, and a tap takes one out after a question", async () => {
+  it("are listed in the library, and one opened can be taken out", async () => {
     const calls = server();
     await show(<LibraryScreen />);
     await fireEvent.press(screen.getByTestId("stamp-library-tab-favorites"));
     await fireEvent.press(await screen.findByTestId("stamp-s1"));
-    expect(pendingConfirms()[0]?.confirmLabel).toBe("お気に入りからはずす");
-    await act(async () => answerConfirm(true));
+    await fireEvent.press(await screen.findByText("お気に入りからはずす"));
     await waitFor(() => expect(calls).toContain("unfavorite s1"));
     expect(await screen.findByText("お気に入りはまだないよ")).toBeOnTheScreen();
   });
@@ -252,8 +344,7 @@ describe("favourites", () => {
     const calls = server();
     await show(<PackScreen packId="neko" />);
     await fireEvent.press(await screen.findByTestId("stamp-s1"));
-    expect(pendingConfirms()[0]?.confirmLabel).toBe("お気に入りに追加");
-    await act(async () => answerConfirm(true));
+    await fireEvent.press(await screen.findByText("お気に入りに追加"));
     await waitFor(() => expect(calls).toContain("favorite s1"));
   });
 });
@@ -277,6 +368,35 @@ describe("StampPicker", () => {
     await fireEvent.press(cell);
     await fireEvent.press(cell);
     expect(onPick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("StampPicker's shelves", () => {
+  it("search everything the person has", async () => {
+    const calls = server();
+    const onPick = jest.fn();
+    await show(<StampPicker visible onPick={onPick} onClose={() => {}} />);
+    await fireEvent.changeText(await screen.findByTestId("stamp-picker-search"), "neko");
+    await fireEvent.press(await screen.findByTestId("stamp-s7"));
+    expect(calls).toContain("search library neko");
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: "s7" }));
+  });
+
+  it("open a held stamp instead of sending it", async () => {
+    server();
+    const onPick = jest.fn();
+    await show(<StampPicker visible onPick={onPick} onClose={() => {}} />);
+    await fireEvent(await screen.findByTestId("stamp-s1"), "longPress");
+    expect(await screen.findByTestId("stamp-sheet")).toBeOnTheScreen();
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("offer to make the first stamp of one's own", async () => {
+    server();
+    await show(<StampPicker visible onPick={() => {}} onClose={() => {}} />);
+    await fireEvent.press(await screen.findByTestId("stamp-shelf-personal"));
+    await fireEvent.press(screen.getByTestId("stamp-picker-make"));
+    expect(await screen.findByText("ライブラリから選ぶ")).toBeOnTheScreen();
   });
 });
 

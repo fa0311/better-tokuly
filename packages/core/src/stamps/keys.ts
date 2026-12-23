@@ -18,6 +18,7 @@ export const stampKeys = {
   installed: ["stamp", "library", "installed"] as const,
   purchased: ["stamp", "library", "purchased"] as const,
   favorites: ["stamp", "library", "favorites"] as const,
+  recentLists: ["stamp", "library", "recents"] as const,
   recents: (order: stamp.RecentOrder) => ["stamp", "library", "recents", order] as const,
   personal: ["stamp", "library", "personal"] as const,
   librarySearch: (query: string) => ["stamp", "library", "search", query] as const,

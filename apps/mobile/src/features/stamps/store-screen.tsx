@@ -1,16 +1,16 @@
 import { stamp } from "@tokuly/api";
 import { router } from "expo-router";
-import { LibraryBig, Search, X } from "lucide-react-native";
+import { LibraryBig } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useShelf, useStoreHome } from "./data";
-import { PackRow, Shelf } from "./parts";
+import { PackRow, SearchField, Shelf } from "./parts";
 
 /**
  * The stamp store: the team's picks, the ranking and what is new, the most
@@ -35,27 +35,12 @@ export function StoreScreen({
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="stamp-store">
       <View className="flex-row items-center gap-2 px-4 pt-3 pb-2">
-        <View className="h-11 flex-1 flex-row items-center gap-2 rounded-full bg-surface px-4">
-          <Search size={18} color={colors["ink-faint"]} />
-          <TextInput
-            testID="stamp-search"
-            value={text}
-            onChangeText={setText}
-            placeholder={t("search.placeholder")}
-            placeholderTextColor={colors["ink-faint"]}
-            returnKeyType="search"
-            className="flex-1 text-base text-ink"
-          />
-          {text !== "" && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("search.clear")}
-              onPress={() => setText("")}
-            >
-              <X size={18} color={colors["ink-soft"]} />
-            </Pressable>
-          )}
-        </View>
+        <SearchField
+          testID="stamp-search"
+          value={text}
+          onChange={setText}
+          placeholder={t("search.placeholder")}
+        />
         <Pressable
           testID="stamp-library"
           accessibilityRole="button"

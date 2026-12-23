@@ -4,9 +4,16 @@
  * names of pack states and send contexts, and the creator studio's rules. Review stays
  * in the web app until another app has it.
  */
-export { markUninstalled, patchPack, patchStamp, refreshHoldings } from "./cache";
+export {
+  dropRecent,
+  markUninstalled,
+  patchPack,
+  patchStamp,
+  refreshHoldings,
+  refreshRecents,
+} from "./cache";
 export { stampKeys } from "./keys";
-export { contextKey, statusKey } from "./model";
+export { contextKey, statusKey, usageDays } from "./model";
 export { type ShelfFilter, stampQueries } from "./queries";
 export {
   carryPackEdits,

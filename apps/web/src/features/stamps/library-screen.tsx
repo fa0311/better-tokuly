@@ -7,7 +7,15 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { stamp, toDate } from "@tokuly/api";
-import { contextKey, stampKeys, stampQueries } from "@tokuly/core/stamps";
+import {
+  contextKey,
+  dropRecent,
+  refreshRecents,
+  stampKeys,
+  stampQueries,
+  usageDays,
+} from "@tokuly/core/stamps";
+import { LIBRARY_TABS, type LibraryTab } from "@tokuly/core/stamps/tabs";
 import { GripVertical, MoreHorizontal, Plus, Smile, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -24,7 +32,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient, useInstallPack, useUninstallPack } from "./api";
 import { PersonalStampMaker } from "./editor/stamp-maker";
-import { LIBRARY_TABS, type LibraryTab } from "./library-search";
 import { PackRow, SearchField, StampGrid, StampTile } from "./parts";
 import { StampPicker } from "./picker";
 import { StampImage } from "./stamp-image";
@@ -129,10 +136,7 @@ function StoreLink() {
 
 function SearchResults({ query, onOpen }: { query: string; onOpen: OpenStamp }) {
   const { t } = useTranslation("stamps");
-  const { data, isPending } = useQuery({
-    queryKey: stampKeys.librarySearch(query),
-    queryFn: () => libraryClient().searchLibraryStamps({ query, limit: 60 }),
-  });
+  const { data, isPending } = useQuery(stampQueries.librarySearch(libraryClient, query));
   if (isPending) return <GridSkeleton />;
   if (!data?.stamps.length)
     return (
@@ -355,13 +359,7 @@ function PersonalStamps({ onOpen }: { onOpen: OpenStamp }) {
 
 function Favorites({ onOpen }: { onOpen: OpenStamp }) {
   const { t } = useTranslation("stamps");
-  const favorites = useInfiniteQuery({
-    queryKey: stampKeys.favorites,
-    queryFn: ({ pageParam }) =>
-      libraryClient().listFavoriteStamps({ page: { limit: 60, cursor: pageParam } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const favorites = useInfiniteQuery(stampQueries.favorites(libraryClient));
   const stamps = favorites.data?.pages.flatMap((page) => page.stamps) ?? [];
   if (favorites.isPending) return <GridSkeleton />;
   if (stamps.length === 0)
@@ -399,26 +397,14 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
   const [tidying, setTidying] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const value = order === "most" ? stamp.RecentOrder.MOST_USED : stamp.RecentOrder.LAST_USED;
-  const recents = useQuery({
-    queryKey: stampKeys.recents(value),
-    queryFn: () => libraryClient().listRecentStamps({ order: value, limit: 64 }),
-  });
+  const recents = useQuery(stampQueries.recents(libraryClient, value));
   const stamps = recents.data?.stamps ?? [];
 
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["stamp", "library", "recents"] }),
-      queryClient.invalidateQueries({ queryKey: stampKeys.libraryHome }),
-    ]);
+  const refresh = () => refreshRecents(queryClient);
   const forget = useMutation({
     mutationFn: (stampId: string) => libraryClient().clearRecentStamps({ stampId }),
     // The tile disappears at once, from both orders.
-    onMutate: (stampId) =>
-      queryClient.setQueriesData<stamp.ListRecentStampsResponse>(
-        { queryKey: ["stamp", "library", "recents"] },
-        (data) =>
-          data && { ...data, stamps: data.stamps.filter((item) => item.stampRef?.id !== stampId) },
-      ),
+    onMutate: (stampId) => dropRecent(queryClient, stampId),
     onError: (error) => toast.error(errorMessage(error, { namespace: "stamps" })),
     onSettled: refresh,
   });
@@ -515,13 +501,7 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
 function Purchased() {
   const { t } = useTranslation("stamps");
   const install = useInstallPack();
-  const purchased = useInfiniteQuery({
-    queryKey: stampKeys.purchased,
-    queryFn: ({ pageParam }) =>
-      libraryClient().listPurchasedPacks({ page: { limit: 50, cursor: pageParam } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const purchased = useInfiniteQuery(stampQueries.purchased(libraryClient));
   const packs = purchased.data?.pages.flatMap((page) => page.packs) ?? [];
   if (purchased.isPending) return <RowsSkeleton />;
   if (packs.length === 0)
@@ -566,46 +546,18 @@ function Purchased() {
 
 // ───────────────────────────── Usage log ─────────────────────────────
 
-/** "今日" / "昨日" / a date with its weekday. */
-function dayLabel(date: Date, language: string, today: string, yesterday: string): string {
-  const startOfDay = (value: Date) =>
-    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-  const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
-  if (days === 0) return today;
-  if (days === 1) return yesterday;
-  return date.toLocaleDateString(language, {
-    year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  });
-}
-
 function UsageLog({ onOpen }: { onOpen: OpenStamp }) {
   const { t, i18n } = useTranslation("stamps");
-  const log = useInfiniteQuery({
-    queryKey: stampKeys.usageLog,
-    queryFn: ({ pageParam }) =>
-      libraryClient().listUsageLog({ page: { limit: 50, cursor: pageParam } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const log = useInfiniteQuery(stampQueries.usageLog(libraryClient));
   const entries = log.data?.pages.flatMap((page) => page.entries) ?? [];
   if (log.isPending) return <RowsSkeleton />;
   if (entries.length === 0)
     return <EmptyState emoji="📮" title={t("library.logEmpty")} body={t("library.logEmptyBody")} />;
 
-  // Entries arrive newest first; a heading starts each new day.
-  const days: { label: string; entries: stamp.UsageEntry[] }[] = [];
-  for (const entry of entries) {
-    const sent = toDate(entry.sentAt);
-    const label = sent
-      ? dayLabel(sent, i18n.language, t("library.today"), t("library.yesterday"))
-      : "";
-    const day = days[days.length - 1];
-    if (day && day.label === label) day.entries.push(entry);
-    else days.push({ label, entries: [entry] });
-  }
+  const days = usageDays(entries, i18n.language, {
+    today: t("library.today"),
+    yesterday: t("library.yesterday"),
+  });
 
   return (
     <>

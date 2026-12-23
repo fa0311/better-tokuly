@@ -76,15 +76,8 @@ export function useCreatorPreview(userId: string) {
 }
 
 /** The stamps the person marked as favourites, newest first. */
-export function useFavorites() {
-  return useInfiniteQuery({
-    queryKey: stampKeys.favorites,
-    queryFn: ({ pageParam }: { pageParam: string }) =>
-      libraryClient().listFavoriteStamps({ page: { limit: SHELF_PAGE * 2, cursor: pageParam } }),
-    initialPageParam: "",
-    getNextPageParam: (last: stamp.ListFavoriteStampsResponse) =>
-      last.page?.nextCursor || undefined,
-  });
+export function useFavorites(enabled = true) {
+  return useInfiniteQuery({ ...stampQueries.favorites(libraryClient), enabled });
 }
 
 /**
@@ -119,6 +112,28 @@ export async function setFavorite(
 
 export function useInstalled() {
   return useInfiniteQuery(stampQueries.installed(libraryClient));
+}
+
+/** The person's own stamps, all of them. */
+export function usePersonal(enabled = true) {
+  return useQuery({ ...stampQueries.personal(libraryClient), enabled });
+}
+
+/** What the person has or may send that matches a word or an emoji; nothing is asked for none. */
+export function useLibrarySearch(query: string) {
+  return useQuery({ ...stampQueries.librarySearch(libraryClient, query), enabled: query !== "" });
+}
+
+export function useRecents(order: stamp.RecentOrder) {
+  return useQuery(stampQueries.recents(libraryClient, order));
+}
+
+export function usePurchased() {
+  return useInfiniteQuery(stampQueries.purchased(libraryClient));
+}
+
+export function useUsageLog() {
+  return useInfiniteQuery(stampQueries.usageLog(libraryClient));
 }
 
 /**

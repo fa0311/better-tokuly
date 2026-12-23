@@ -11,6 +11,23 @@ export function refreshHoldings(queryClient: QueryClient): Promise<unknown> {
   ]);
 }
 
+/** Reads the stamps used last again, in every order and in the pickers. */
+export function refreshRecents(queryClient: QueryClient): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: stampKeys.recentLists }),
+    queryClient.invalidateQueries({ queryKey: stampKeys.libraryHome }),
+  ]);
+}
+
+/** Takes one stamp out of the ones used last, in both orders, before the server has. */
+export function dropRecent(queryClient: QueryClient, stampId: string): void {
+  queryClient.setQueriesData<stamp.ListRecentStampsResponse>(
+    { queryKey: stampKeys.recentLists },
+    (data) =>
+      data && { ...data, stamps: data.stamps.filter((item) => item.stampRef?.id !== stampId) },
+  );
+}
+
 type Replacer = (message: { $typeName: string }) => unknown;
 
 /**

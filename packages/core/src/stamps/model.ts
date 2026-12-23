@@ -1,4 +1,23 @@
-import { stamp } from "@tokuly/api";
+import { stamp, toDate } from "@tokuly/api";
+import { dayLabel } from "../feed/activity";
+
+/** What was sent, newest first, under a heading per day. */
+export function usageDays(
+  entries: readonly stamp.UsageEntry[],
+  language: string,
+  words: { today: string; yesterday: string },
+  now = new Date(),
+): { label: string; entries: stamp.UsageEntry[] }[] {
+  const days: { label: string; entries: stamp.UsageEntry[] }[] = [];
+  for (const entry of entries) {
+    const sent = toDate(entry.sentAt);
+    const label = sent ? dayLabel(sent, language, words, now) : "";
+    const day = days.at(-1);
+    if (day?.label === label) day.entries.push(entry);
+    else days.push({ label, entries: [entry] });
+  }
+  return days;
+}
 
 /** The i18n key (in the `stamps` namespace) naming a pack status. */
 export function statusKey(status: stamp.PackStatus): string {
