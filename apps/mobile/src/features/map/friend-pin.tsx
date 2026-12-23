@@ -13,12 +13,15 @@ export function FriendPin({
   online,
   now,
   onPress,
+  onHeight,
 }: {
   friend: social.Friend | undefined;
   location: geo.FriendLocation;
   online: boolean;
   now: number;
   onPress(): void;
+  /** From the top of the face to the point it stands on: larger text makes the pill taller. */
+  onHeight?(height: number): void;
 }) {
   const { colors } = useTheme();
   const faded = pinState(location, now) !== "live";
@@ -28,6 +31,7 @@ export function FriendPin({
       accessibilityRole="button"
       accessibilityLabel={`${friendName(friend)} · ${pinLabel(location, now)}`}
       onPress={onPress}
+      onLayout={(event) => onHeight?.(Math.round(event.nativeEvent.layout.height))}
       className="items-center"
       style={{ opacity: faded ? 0.6 : 1 }}
     >

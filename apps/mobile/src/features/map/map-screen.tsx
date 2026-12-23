@@ -1,32 +1,32 @@
-import {
-  Camera,
-  type CameraRef,
-  GeoJSONSource,
-  Layer,
-  Map as MapLibre,
-  Marker,
-} from "@maplibre/maplibre-react-native";
+import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { mapPanel } from "@tokuly/core/navigation";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
-  Camera as CameraIcon,
   ChevronLeft,
   ChevronRight,
   Ellipsis,
   Ghost,
   LocateFixed,
   Search,
+  Sparkles,
   Users,
   X,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BackHandler, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { Tabs } from "#/components/tabs";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
 import { SectionSwitcher } from "#/features/navigation/section-switcher";
 import { nearParam } from "#/features/search/data";
@@ -39,24 +39,38 @@ import { FriendCard } from "./friend-card";
 import { FriendList } from "./friend-list";
 import { CrowdPin, FriendPin, OwnDot } from "./friend-pin";
 import { GhostPanel, ghostChipText } from "./ghost";
+import {
+  HappeningPops,
+  HappeningsLayer,
+  HappeningsPanel,
+  HappeningsSync,
+  LAYERS,
+  middleOf,
+  openDrawn,
+  PlayingPin,
+  ReelPanel,
+  useHappenings,
+} from "./happenings";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
-import { useMapMoments } from "./moments-data";
-import { MomentMapPanel } from "./moments-layer";
 import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
 import { SharingCard } from "./sharing-card";
 
 /** Tokyo, until this device or a friend says where to look. */
 const DEFAULT_CENTER: [number, number] = [139.7006, 35.6595];
 const DEFAULT_ZOOM = 11;
+/** A pin at the usual text size, until one is measured. */
+const PIN_HEIGHT = 71;
 
 type ListPanel = { kind: "list"; memberIds?: string[] };
 
 type Panel =
   | { kind: "friend"; userId: string; fromList?: ListPanel }
-  | { kind: "moment"; momentId: string }
+  /** What happens at one pin or place, or on the whole map. */
+  | { kind: "happenings"; ids?: string[] }
+  /** What one friend did today, played along the map. */
+  | { kind: "reel"; userId: string }
   | ListPanel
-  | { kind: "moments" }
   | { kind: "ghost" }
   | { kind: "sharing" }
   | { kind: "more" }
@@ -89,9 +103,16 @@ export function MapScreen() {
   const [friendSearch, setFriendSearch] = useState("");
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
-  const [mapView, setMapView] = useState({ center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM });
-  const [layer, setLayer] = useState<"friends" | "moments">("friends");
-  const momentsQuery = useMapMoments(layer === "moments");
+  const [mapView, setMapView] = useState({
+    center: DEFAULT_CENTER,
+    zoom: DEFAULT_ZOOM,
+    bearing: 0,
+    /** What is in the middle of the screen: `center` is in the middle of what a sheet leaves free. */
+    middle: DEFAULT_CENTER,
+  });
+  const [pinHeight, setPinHeight] = useState(PIN_HEIGHT);
+  const calm = useHappenings((state) => state.calm);
+  const setCalm = useHappenings((state) => state.setCalm);
 
   const closePanel = useCallback(() => {
     Keyboard.dismiss();
@@ -112,12 +133,6 @@ export function MapScreen() {
     }, [backPanel, panel]),
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      if (layer === "moments") void momentsQuery.refetch();
-    }, [layer, momentsQuery.refetch]),
-  );
-
   // An address can open a panel (`/map?panel=ghost`, as on the web), once.
   const { panel: asked } = useLocalSearchParams<{ panel?: string }>();
   useEffect(() => {
@@ -133,42 +148,8 @@ export function MapScreen() {
   const selected = panel?.kind === "friend" ? panel.userId : null;
   const crowds = crowdsAt(pins, zoom, selected);
   const crowded = new Set(crowds.flatMap((crowd) => crowd.members.map((member) => member.userId)));
-  const visibleMoments = useMemo(
-    () =>
-      layer === "moments" &&
-      momentsQuery.data?.unlocked &&
-      !momentsQuery.isFetching &&
-      !momentsQuery.isError
-        ? momentsQuery.data.moments.filter((moment) => moment.location)
-        : [],
-    [layer, momentsQuery.data, momentsQuery.isError, momentsQuery.isFetching],
-  );
-
-  const hasFitMomentsOnEntry = useRef(false);
-  useEffect(() => {
-    if (layer !== "moments") {
-      hasFitMomentsOnEntry.current = false;
-      return;
-    }
-    if (hasFitMomentsOnEntry.current || visibleMoments.length === 0) return;
-    const locations = visibleMoments.flatMap((moment) =>
-      moment.location ? [[moment.location.lng, moment.location.lat] as const] : [],
-    );
-    if (locations.length === 0) return;
-    const west = Math.min(...locations.map(([lng]) => lng));
-    const east = Math.max(...locations.map(([lng]) => lng));
-    const south = Math.min(...locations.map(([, lat]) => lat));
-    const north = Math.max(...locations.map(([, lat]) => lat));
-    if (west === east && south === north)
-      camera.current?.easeTo({ center: [west, south], zoom: 14, duration: 600 });
-    else {
-      camera.current?.fitBounds([west, south, east, north], {
-        padding: { top: 140, right: 70, bottom: 320, left: 70 },
-        duration: 600,
-      });
-    }
-    hasFitMomentsOnEntry.current = true;
-  }, [layer, visibleMoments]);
+  const alone = pins.filter((location) => !crowded.has(location.userId));
+  const readAloud = useScreenReader();
 
   const focus = (lng: number, lat: number, withSheet = false) =>
     camera.current?.easeTo({
@@ -179,11 +160,11 @@ export function MapScreen() {
     });
   const openFriend = (userId: string, fromList?: ListPanel) => {
     Keyboard.dismiss();
-    setLayer("friends");
     setPanel({ kind: "friend", userId, fromList });
     const position = locations[userId]?.position;
     if (position) focus(position.lng, position.lat, true);
   };
+  const openReel = (userId: string) => setPanel({ kind: "reel", userId });
   const openList = (crowd?: Crowd) => {
     setFriendSearch("");
     setPanel({ kind: "list", memberIds: crowd?.members.map((member) => member.userId) });
@@ -213,13 +194,14 @@ export function MapScreen() {
       focus(west, south);
       return;
     }
-    // Leave room for the tall markers, status controls and bottom toolbar.
+    // Leave room for the pins and their bubbles, the title, the round buttons and the bottom toolbar.
     const side = Math.min(48, mapSize.width / 6);
-    const vertical = Math.min(104, mapSize.height / 3);
+    const right = Math.min(insets.right + 96, mapSize.width / 4);
+    const vertical = Math.min(insets.top + 250, mapSize.height / 3);
     camera.current?.fitBounds([west, south, east, north], {
       padding: {
         top: vertical,
-        right: side,
+        right,
         bottom: Math.min(overlayBottom + 84, mapSize.height / 3),
         left: side,
       },
@@ -233,8 +215,11 @@ export function MapScreen() {
         ? friendName(friends[panel.userId])
         : t("friend.gone"),
     list: t("list.title"),
-    moments: t("moments.layer"),
-    moment: t("moments.layer"),
+    happenings: t("happenings.title"),
+    reel:
+      panel?.kind === "reel" && friends[panel.userId]?.user
+        ? friendName(friends[panel.userId])
+        : t("stories.title"),
     ghost: t("ghost.title"),
     sharing: mobile("map.sharingTitle"),
     more: t("controls.more"),
@@ -244,7 +229,9 @@ export function MapScreen() {
   const listSubtitle =
     panel?.kind === "list" && !listMemberIds && Object.keys(friends).length > 0
       ? t("list.count", { shown: pins.length, total: Object.keys(friends).length })
-      : undefined;
+      : panel?.kind === "reel"
+        ? t("stories.subtitle")
+        : undefined;
 
   return (
     <View
@@ -266,88 +253,67 @@ export function MapScreen() {
         onRegionIsChanging={(event) => setZoom(Math.round(event.nativeEvent.zoom * 4) / 4)}
         onRegionDidChange={({ nativeEvent: view }) => {
           setZoom(Math.round(view.zoom * 4) / 4);
-          setMapView({ center: view.center, zoom: view.zoom });
+          setMapView({
+            center: view.center,
+            zoom: view.zoom,
+            bearing: view.bearing,
+            middle: middleOf(view.bounds),
+          });
         }}
       >
         <Camera ref={camera} initialViewState={{ center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }} />
-        {layer === "moments" && visibleMoments.length > 0 && (
-          <GeoJSONSource
-            id="moment-points"
-            data={{
-              type: "FeatureCollection",
-              features: visibleMoments.flatMap((moment) =>
-                moment.location
-                  ? [
-                      {
-                        type: "Feature" as const,
-                        id: moment.id,
-                        properties: { momentId: moment.id },
-                        geometry: {
-                          type: "Point" as const,
-                          coordinates: [moment.location.lng, moment.location.lat],
-                        },
-                      },
-                    ]
-                  : [],
-              ),
-            }}
-            onPress={(event) => {
-              event.stopPropagation();
-              const momentId = event.nativeEvent.features[0]?.properties?.momentId;
-              if (typeof momentId !== "string") return;
-              const moment = visibleMoments.find((item) => item.id === momentId);
-              if (!moment?.location) return;
-              setPanel({ kind: "moment", momentId });
-              focus(moment.location.lng, moment.location.lat, true);
-            }}
-          >
-            <Layer
-              id="moment-points-layer"
-              type="circle"
-              paint={{
-                "circle-color": theme.colors.ink,
-                "circle-radius": 9,
-                "circle-stroke-color": theme.colors.surface,
-                "circle-stroke-width": 3,
-              }}
-            />
-          </GeoJSONSource>
-        )}
-        {layer === "friends" && own && (
-          <Marker id="own" lngLat={[own.lng, own.lat]}>
+        <HappeningsLayer
+          pins={alone}
+          crowds={crowds}
+          own={own}
+          view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
+          size={mapSize}
+          pinHeight={pinHeight}
+          onOpen={(entry) =>
+            openDrawn(entry, (ids) => setPanel({ kind: "happenings", ids }), openReel)
+          }
+        />
+        {own && (
+          <Marker id="own" lngLat={[own.lng, own.lat]} style={{ zIndex: LAYERS.pin }}>
             <OwnDot />
           </Marker>
         )}
-        {layer === "friends" &&
-          crowds.map((crowd) => (
-            <Marker key={crowd.key} id={`crowd-${crowd.key}`} lngLat={[crowd.lng, crowd.lat]}>
-              <CrowdPin
-                members={crowd.members.map((member) => friends[member.userId])}
-                label={t("cluster.label", { count: crowd.members.length })}
-                onPress={() => openCrowd(crowd)}
-              />
-            </Marker>
-          ))}
-        {layer === "friends" &&
-          pins
-            .filter((location) => !crowded.has(location.userId))
-            .map((location) => (
-              <Marker
-                key={location.userId}
-                id={`friend-${location.userId}`}
-                lngLat={[location.position?.lng ?? 0, location.position?.lat ?? 0]}
-                anchor="bottom"
-              >
-                <FriendPin
-                  friend={friends[location.userId]}
-                  location={location}
-                  online={Boolean(online[location.userId])}
-                  now={now}
-                  onPress={() => openFriend(location.userId)}
-                />
-              </Marker>
-            ))}
+        {crowds.map((crowd) => (
+          <Marker
+            key={crowd.key}
+            id={`crowd-${crowd.key}`}
+            lngLat={[crowd.lng, crowd.lat]}
+            style={{ zIndex: LAYERS.pin }}
+          >
+            <CrowdPin
+              members={crowd.members.map((member) => friends[member.userId])}
+              label={t("cluster.label", { count: crowd.members.length })}
+              onPress={() => openCrowd(crowd)}
+            />
+          </Marker>
+        ))}
+        {alone.map((location) => (
+          <Marker
+            key={location.userId}
+            id={`friend-${location.userId}`}
+            lngLat={[location.position?.lng ?? 0, location.position?.lat ?? 0]}
+            anchor="bottom"
+            style={{ zIndex: LAYERS.pin }}
+          >
+            <FriendPin
+              friend={friends[location.userId]}
+              location={location}
+              online={Boolean(online[location.userId])}
+              now={now}
+              onPress={() => openFriend(location.userId)}
+              onHeight={setPinHeight}
+            />
+          </Marker>
+        ))}
+        <PlayingPin />
+        <HappeningPops width={mapSize.width} onReel={openReel} />
       </MapLibre>
+      <HappeningsSync />
 
       <View
         pointerEvents="box-none"
@@ -384,8 +350,14 @@ export function MapScreen() {
             />
           )}
           <SharingStatus onPress={() => setPanel({ kind: "sharing" })} />
-          {layer === "moments" && (
-            <MomentsStatus query={momentsQuery} onPress={() => setPanel({ kind: "moments" })} />
+          {readAloud && (
+            <StatusPill
+              testID="happenings-list"
+              tone="surface"
+              icon={<Sparkles size={14} color={theme.colors.ink} />}
+              label={t("happenings.title")}
+              onPress={() => setPanel({ kind: "happenings" })}
+            />
           )}
           <SharingStatus undelivered onPress={() => setPanel({ kind: "sharing" })} />
         </View>
@@ -418,7 +390,6 @@ export function MapScreen() {
           icon={<Text className="text-lg">🌏</Text>}
           disabled={!own && pins.length === 0}
           onPress={() => {
-            setLayer("friends");
             closePanel();
             showEveryone();
           }}
@@ -436,9 +407,16 @@ export function MapScreen() {
           icon={<Ellipsis size={20} color={theme.colors.ink} />}
           onPress={() => setPanel({ kind: "more" })}
         />
+        <MapAction
+          testID="map-calm"
+          label={t("happenings.calm")}
+          icon={<Sparkles size={20} color={calm ? theme.colors["on-brand"] : theme.colors.ink} />}
+          active={calm}
+          onPress={() => setCalm(!calm)}
+        />
       </View>
 
-      {!panel && layer === "friends" && (
+      {!panel && (
         <View
           pointerEvents="box-none"
           className="absolute inset-x-0"
@@ -496,15 +474,15 @@ export function MapScreen() {
               onBack={panel.kind === "friend" && panel.fromList ? backPanel : undefined}
               onClose={closePanel}
             >
-              {panel.kind === "moments" || panel.kind === "moment" ? (
-                <MomentMapPanel
-                  query={momentsQuery}
-                  selected={
-                    panel.kind === "moment"
-                      ? visibleMoments.find((moment) => moment.id === panel.momentId)
-                      : undefined
-                  }
-                  onRetry={() => void momentsQuery.refetch()}
+              {panel.kind === "happenings" ? (
+                <HappeningsPanel ids={panel.ids} onEmpty={closePanel} onReel={openReel} />
+              ) : panel.kind === "reel" ? (
+                <ReelPanel
+                  key={panel.userId}
+                  userId={panel.userId}
+                  now={now}
+                  onMove={(lng, lat) => focus(lng, lat, true)}
+                  onDone={closePanel}
                 />
               ) : panel.kind === "friend" ? (
                 <FriendCard
@@ -533,25 +511,22 @@ export function MapScreen() {
               ) : panel.kind === "sharing" ? (
                 <SharingCard />
               ) : (
-                <View className="gap-3">
-                  <Tabs
-                    testID="map-layer"
-                    value={layer}
-                    onChange={(next) => {
-                      setLayer(next);
-                      closePanel();
-                    }}
-                    items={[
-                      { value: "friends", label: t("moments.friendsLayer"), badge: pins.length },
-                      { value: "moments", label: t("moments.layer") },
-                    ]}
-                  />
+                <View className="gap-1">
                   <Pressable
                     className="min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2"
                     accessibilityRole="button"
                     onPress={() => setPanel({ kind: "sharing" })}
                   >
                     <Text className="font-bold text-ink">{mobile("map.sharingTitle")}</Text>
+                    <ChevronRight size={18} color={theme.colors["ink-soft"]} />
+                  </Pressable>
+                  <Pressable
+                    testID="map-moments"
+                    className="min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2"
+                    accessibilityRole="button"
+                    onPress={() => router.push("/moments/friends")}
+                  >
+                    <Text className="font-bold text-ink">{t("moments.feed")}</Text>
                     <ChevronRight size={18} color={theme.colors["ink-soft"]} />
                   </Pressable>
                 </View>
@@ -666,7 +641,7 @@ const PILL_TONES = {
 
 /**
  * A state shown on the map without opening anything (sharing, ghost mode, the
- * moments layer); a tap opens the card that changes it, as the chevron says.
+ * list of what happens); a tap opens the card that changes it, as the chevron says.
  */
 function StatusPill({
   label,
@@ -790,40 +765,13 @@ function SharingStatus({
   );
 }
 
-/** What the moments layer shows, or why it shows nothing. */
-function MomentsStatus({
-  query,
-  onPress,
-}: {
-  query: ReturnType<typeof useMapMoments>;
-  onPress(): void;
-}) {
-  const { t } = useTranslation("map");
-  const { colors } = useTheme();
-  const count = query.data?.moments.filter((moment) => moment.location).length ?? 0;
-  const [emoji, label] =
-    query.isPending || query.isFetching
-      ? ["⏳", t("moments.loading")]
-      : query.isError
-        ? ["⚠️", t("moments.loadError")]
-        : !query.data?.unlocked
-          ? ["🔒", t("moments.lockedTitle")]
-          : count === 0
-            ? ["🌤️", t("moments.emptyTitle")]
-            : [null, t("moments.count", { count })];
-  return (
-    <StatusPill
-      testID="moments-status"
-      tone="surface"
-      icon={
-        emoji ? (
-          <Text className="text-xs">{emoji}</Text>
-        ) : (
-          <CameraIcon size={14} color={colors.ink} />
-        )
-      }
-      label={label}
-      onPress={onPress}
-    />
-  );
+/** Whether a screen reader is on: what the engine draws is read from a list then. */
+function useScreenReader(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then(setOn);
+    const change = AccessibilityInfo.addEventListener("screenReaderChanged", setOn);
+    return () => change.remove();
+  }, []);
+  return on;
 }

@@ -21,31 +21,65 @@ interface LocationsStore extends LiveLocations {
   setSnapshot(snapshot: geo.ListFriendLocationsResponse, ticket: number): void;
   /** The pins the device kept from the last run, until this one hears of each friend. */
   showKept(pins: geo.FriendLocation[]): void;
-  /** `removalSequence`: set when the pin shows someone who just became visible. */
+  /**
+   * On the map with the next frame, together with what else arrives by then.
+   * `removalSequence`: set when the pin shows someone who just became visible.
+   */
   upsert(location: geo.FriendLocation, removalSequence?: bigint): void;
-  /** `removalSequence`: the number of the pushed removal, if it has one. */
+  /** Off the map at once. `removalSequence`: the number of the pushed removal, if it has one. */
   remove(userId: string, removalSequence?: bigint): void;
+  /** With the next frame, as {@link upsert}. */
   setOnline(userId: string, online: boolean): void;
   /** Everything about friends and the own position, for the next account. */
   clear(): void;
   setOwn(position: OwnPosition | null): void;
 }
 
+type Edit = (live: LiveLocations) => LiveLocations;
+
+/** Each change of the map draws all of it again: what the server pushes together changes it once. */
+const FRAME_MS = 16;
+
 /** Live state of the map (the rules of each edit are `@tokuly/core/map`). */
-export const useLocations = create<LocationsStore>((set, get) => ({
-  ...NO_LOCATIONS,
-  own: null,
-  askSnapshot: () => {
-    set(askedForSnapshot);
-    return get().asked;
-  },
-  setSnapshot: (snapshot, ticket) => set((state) => withSnapshot(state, snapshot, ticket)),
-  showKept: (pins) => set((state) => withKeptPins(state, pins)),
-  upsert: (location, removalSequence) =>
-    set((state) => withLocation(state, location, removalSequence)),
-  remove: (userId, removalSequence) =>
-    set((state) => withoutFriend(state, userId, removalSequence)),
-  setOnline: (userId, online) => set((state) => withPresence(state, userId, online)),
-  clear: () => set((state) => ({ ...cleared(state), own: null })),
-  setOwn: (own) => set({ own }),
-}));
+export const useLocations = create<LocationsStore>((set, get) => {
+  let arrived: Edit[] = [];
+  let frame: ReturnType<typeof setTimeout> | undefined;
+  const taken = () => {
+    clearTimeout(frame);
+    frame = undefined;
+    const edits = arrived;
+    arrived = [];
+    return edits;
+  };
+  /** With the others of this frame. */
+  const soon = (edit: Edit) => {
+    arrived.push(edit);
+    frame ??= setTimeout(() => now(), FRAME_MS);
+  };
+  /** At once, after what arrived before it: the edits keep their order. */
+  const now = (edit?: Edit) => {
+    const edits = edit ? [...taken(), edit] : taken();
+    if (edits.length > 0)
+      set((state) => edits.reduce<LiveLocations>((live, one) => one(live), state));
+  };
+  return {
+    ...NO_LOCATIONS,
+    own: null,
+    askSnapshot: () => {
+      now(askedForSnapshot);
+      return get().asked;
+    },
+    setSnapshot: (snapshot, ticket) => now((live) => withSnapshot(live, snapshot, ticket)),
+    showKept: (pins) => now((live) => withKeptPins(live, pins)),
+    upsert: (location, removalSequence) =>
+      soon((live) => withLocation(live, location, removalSequence)),
+    remove: (userId, removalSequence) =>
+      now((live) => withoutFriend(live, userId, removalSequence)),
+    setOnline: (userId, online) => soon((live) => withPresence(live, userId, online)),
+    clear: () => {
+      taken();
+      set((state) => ({ ...cleared(state), own: null }));
+    },
+    setOwn: (own) => set({ own }),
+  };
+});

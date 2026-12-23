@@ -1,11 +1,15 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { create, geo, social } from "@tokuly/api";
+import { common, create, geo, social } from "@tokuly/api";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
+import { AccessibilityInfo } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { testQueryClient } from "#/testing/query";
 import { useFriendsById } from "../data";
+import { clearHappenings, useHappenings } from "../happenings";
+import lifecycle from "../lifecycle";
 import { useLocations } from "../locations-store";
 import { MapScreen } from "../map-screen";
 import { useSharing } from "../sharing";
@@ -24,9 +28,11 @@ jest.mock("@maplibre/maplibre-react-native", () => {
       React.useImperativeHandle(ref, () => ({ fitBounds: mockFitBounds, easeTo: mockEaseTo }));
       return null;
     }),
-    GeoJSONSource: Stub,
-    Layer: () => null,
-    Marker: Stub,
+    GeoJSONSource: ({ id, children, ...props }: { id: string; children?: ReactNode }) =>
+      require("react").createElement(View, { testID: id, ...props }, children),
+    Layer: ({ id }: { id: string }) => require("react").createElement(View, { testID: id }),
+    Marker: ({ id, children }: { id: string; children?: ReactNode }) =>
+      require("react").createElement(View, { testID: id }, children),
   };
 });
 jest.mock("expo-router", () => ({
@@ -40,17 +46,43 @@ jest.mock("../data", () => ({
   useFriendsById: jest.fn(),
   useGhostSettings: () => ({ data: undefined }),
 }));
-jest.mock("../moments-data", () => ({
-  useMapMoments: () => ({
-    data: undefined,
-    isPending: true,
-    isFetching: false,
-    refetch: jest.fn(),
+const mockSources = jest.fn();
+jest.mock("../happenings/sources", () => ({ useHappeningSources: () => mockSources() }));
+const mockSeen = jest.fn(async (_request: unknown) => ({}));
+jest.mock("#/lib/api", () => ({
+  api: () => ({
+    service: () => ({
+      listMapStories: async () => ({
+        reels: [
+          {
+            user: { id: "aoi", handle: "aoi", displayName: "あおい" },
+            items: [
+              {
+                seen: false,
+                activity: {
+                  id: "v1",
+                  kindLabel: "チェックイン",
+                  summary: "渋谷カフェにいた",
+                  path: "/map",
+                  imageUrl: "",
+                  withUsers: [],
+                  location: { lat: 35.66, lng: 139.7 },
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      markMapStorySeen: (request: unknown) => mockSeen(request),
+    }),
   }),
 }));
+const NOTHING = { happenings: [], withdrawn: new Set(), viewerRooms: new Set() };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSources.mockReturnValue(NOTHING);
+  clearHappenings();
   useLocations.getState().clear();
   jest.mocked(useFriendsById).mockReturnValue({});
   useSharing.setState({
@@ -93,15 +125,14 @@ describe("MapScreen", () => {
   it("says that positions do not get through below the other notices, so that none of them moves", async () => {
     const access = useSharing.getState().access;
     if (access) useSharing.setState({ access: { ...access, foreground: "granted" }, choice: "on" });
+    jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
     await renderMap();
-    await fireEvent.press(screen.getByTestId("map-more"));
-    await fireEvent.press(screen.getByTestId("map-layer-moments"));
     await act(() => useSharing.setState({ delivery: { acceptedAt: null, missed: 2 } }));
     const shown = JSON.stringify(screen.toJSON());
     expect(screen.getAllByTestId("sharing-status-undelivered")).toHaveLength(1);
-    expect(shown.indexOf('"moments-status"')).toBeGreaterThan(-1);
+    expect(shown.indexOf('"happenings-list"')).toBeGreaterThan(-1);
     expect(shown.indexOf('"sharing-status-undelivered"')).toBeGreaterThan(
-      shown.indexOf('"moments-status"'),
+      shown.indexOf('"happenings-list"'),
     );
   });
 
@@ -160,11 +191,13 @@ describe("MapScreen", () => {
   it("fits all visible friend pins including this device once a location is available", async () => {
     await renderMap();
     expect(screen.getByTestId("map-show-everyone")).toBeDisabled();
-    const { upsert, setOwn } = useLocations.getState();
+    const { upsert, askSnapshot, setOwn } = useLocations.getState();
     await act(() => {
       upsert(
         create(geo.FriendLocationSchema, { userId: "friend", position: { lng: 139, lat: 35 } }),
       );
+      // Pins arrive with the next frame, or with the next edit that does not wait.
+      askSnapshot();
       setOwn({
         lng: 140,
         lat: 34,
@@ -194,5 +227,185 @@ describe("MapScreen", () => {
       pathname: "/u/[handle]",
       params: { handle: "alice" },
     });
+  });
+});
+
+describe("the happenings layer", () => {
+  const aoi = { id: "aoi", handle: "aoi", displayName: "あおい" };
+  const pin = (recordedAt: number, precision = geo.GhostMode.PRECISE) =>
+    create(geo.FriendLocationSchema, {
+      userId: "aoi",
+      precision,
+      position: { lng: 139.7006, lat: 35.6595 },
+      recordedAt: timestampFromMs(recordedAt),
+    });
+  const note = (startedAt: number, id = "activity:1") => ({
+    id,
+    kind: "post",
+    user: create(common.UserSummarySchema, aoi),
+    at: "pin",
+    startedAt,
+    path: "/notes/1",
+    emoji: "📝",
+    title: "駅前のクレープ屋さん",
+  });
+  /** The server pushes a pin: it is on the map with the next frame. */
+  const arrives = (location: geo.FriendLocation) => {
+    useLocations.getState().upsert(location);
+    jest.advanceTimersByTime(16);
+  };
+  /** The stickers on the map, by the pin or place they stand at. */
+  const drawn = () =>
+    screen.queryAllByTestId(/^happening-(pin|place):/).map(({ props }) => props.testID);
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: 1_800_000_000_000 });
+    jest.mocked(useFriendsById).mockReturnValue({
+      aoi: create(social.FriendSchema, { user: aoi }),
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  async function map() {
+    await renderMap();
+    await fireEvent(screen.getByTestId("map-screen"), "layout", {
+      nativeEvent: { layout: { width: 390, height: 844 } },
+    });
+  }
+  it("draws what a friend did at their pin, and opens it", async () => {
+    const now = Date.now();
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
+    arrives(pin(now - 30_000));
+    await map();
+    expect(drawn()).toEqual(["happening-pin:aoi"]);
+    await fireEvent.press(screen.getByTestId("happening"));
+    expect(router.push).toHaveBeenCalledWith("/notes/1");
+  });
+
+  it("draws nothing they did after they were last seen: a frozen pin tells nothing", async () => {
+    const now = Date.now();
+    arrives(pin(now - 60_000));
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 30_000)] });
+    await map();
+    expect(drawn()).toEqual([]);
+  });
+
+  it("takes everything of theirs away with the precise pin, in the middle of its burst too", async () => {
+    const now = Date.now();
+    arrives(pin(now - 60_000));
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 30_000)] });
+    await map();
+    await act(() => arrives(pin(now - 1_000)));
+    await act(() => jest.advanceTimersByTime(10));
+    expect(screen.getByTestId("happening-pop")).toBeOnTheScreen();
+    expect(drawn()).toHaveLength(1);
+    await act(() => arrives(pin(now, geo.GhostMode.BLURRED)));
+    expect(screen.queryByTestId("happening-pop")).toBeNull();
+    expect(drawn()).toEqual([]);
+    expect(useHappenings.getState().layer.people).toEqual({});
+  });
+
+  it("puts a ring around who has a story, and takes it away with what was taken back", async () => {
+    const now = Date.now();
+    const story = { ...note(now - 50_000, "story:1"), kind: "story", emoji: "📸" };
+    const happenings = [note(now - 60_000), story];
+    mockSources.mockReturnValue({ ...NOTHING, happenings });
+    arrives(pin(now - 30_000));
+    await map();
+    expect(screen.getByTestId("ring-story")).toBeOnTheScreen();
+    mockSources.mockReturnValue({ ...NOTHING, happenings, withdrawn: new Set(["story:1"]) });
+    await act(() => arrives(pin(now - 20_000)));
+    expect(screen.queryByTestId("ring-story")).toBeNull();
+    expect(drawn()).toEqual(["happening-pin:aoi"]);
+  });
+
+  it("plays nothing again that was there before every feature had answered", async () => {
+    const now = Date.now();
+    arrives(pin(now));
+    mockSources.mockReturnValue({ ...NOTHING, happenings: undefined });
+    await map();
+    expect(useHappenings.getState().layer.shown).toEqual([]);
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
+    await act(() => arrives(pin(now)));
+    await act(() => jest.advanceTimersByTime(1_000));
+    expect(useHappenings.getState().layer.shown).toHaveLength(1);
+    expect(screen.queryByTestId("happening-pop")).toBeNull();
+  });
+
+  it("lets two posts at one pin take turns, and opens the one whose card is tapped", async () => {
+    const now = Date.now();
+    arrives(pin(now - 60_000));
+    await map();
+    const posts = [
+      { ...note(now - 30_000, "activity:1"), title: "いち" },
+      { ...note(now - 20_000, "activity:2"), title: "に", path: "/notes/2" },
+    ];
+    mockSources.mockReturnValue({ ...NOTHING, happenings: posts });
+    await act(() => arrives(pin(now - 1_000)));
+    await act(() => jest.advanceTimersByTime(1_000));
+    expect(screen.getAllByTestId("happening-pop")).toHaveLength(1);
+    expect(screen.getByText("に")).toBeOnTheScreen();
+    await act(() => jest.advanceTimersByTime(4_000));
+    expect(screen.getByText("いち")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("happening-pop"));
+    expect(router.push).toHaveBeenCalledWith("/notes/1");
+    // It has its whole time, from when its turn came.
+    await act(() => jest.advanceTimersByTime(3_000));
+    expect(screen.getByText("いち")).toBeOnTheScreen();
+    await act(() => jest.advanceTimersByTime(2_000));
+    expect(screen.queryByTestId("happening-pop")).toBeNull();
+  });
+
+  it("plays a friend's reel for a check-in, which has no screen of its own", async () => {
+    const now = Date.now();
+    const visit = { ...note(now - 60_000), kind: "other", path: "" };
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [visit] });
+    arrives(pin(now - 30_000));
+    await map();
+    await fireEvent.press(screen.getByTestId("happening"));
+    expect(await screen.findByTestId("reel-item")).toBeOnTheScreen();
+    expect(screen.getByText("渋谷カフェにいた")).toBeOnTheScreen();
+    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.7, 35.66] }));
+    expect(mockSeen).toHaveBeenCalledWith({ activityIds: ["v1"] });
+    // One item: after its time the reel is over, and the map is as before.
+    await act(() => jest.advanceTimersByTime(6_100));
+    expect(screen.queryByTestId("map-sheet")).toBeNull();
+    expect(useHappenings.getState().playing).toBeNull();
+  });
+
+  it("ends a friend's reel, and takes them off the place it stands them at, when they hide", async () => {
+    const now = Date.now();
+    const visit = { ...note(now - 60_000), kind: "other", path: "" };
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [visit] });
+    arrives(pin(now - 30_000));
+    await map();
+    await fireEvent.press(screen.getByTestId("happening"));
+    expect(await screen.findByTestId("reel-item")).toBeOnTheScreen();
+    await act(() => arrives(pin(now, geo.GhostMode.BLURRED)));
+    expect(screen.queryByTestId("map-sheet")).toBeNull();
+    expect(useHappenings.getState().playing).toBeNull();
+  });
+
+  it("is calm on request, and lists everything for a screen reader", async () => {
+    jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
+    const now = Date.now();
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
+    arrives(pin(now - 30_000));
+    await map();
+    await fireEvent.press(screen.getByTestId("happenings-list"));
+    expect(screen.getByTestId("happening-post")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("map-calm"));
+    expect(drawn()).toEqual([]);
+    expect(useHappenings.getState().calm).toBe(true);
+  });
+
+  it("leaves with the account", async () => {
+    const now = Date.now();
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
+    arrives(pin(now - 30_000));
+    await map();
+    expect(useHappenings.getState().layer.shown).toHaveLength(1);
+    await act(() => lifecycle.forget());
+    expect(useHappenings.getState().layer.shown).toEqual([]);
   });
 });
