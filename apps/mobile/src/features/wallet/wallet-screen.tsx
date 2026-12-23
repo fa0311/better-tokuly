@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -86,12 +86,19 @@ function BalanceCard() {
     >
       <Text className="text-sm font-black text-on-brand opacity-80">{t("home.balance")}</Text>
       {balance ? (
-        <Text testID="wallet-coins" className="text-5xl font-black text-on-brand">
-          {coinText(balance.coins)}
-        </Text>
+        // One height, whatever is known: the page under the card stays where it is.
+        <View className="min-h-14 justify-center">
+          <Text testID="wallet-coins" className="text-5xl font-black text-on-brand">
+            {coinText(balance.coins)}
+          </Text>
+        </View>
       ) : isError ? (
-        <Pressable accessibilityRole="button" onPress={() => void refetch()}>
-          <Text className="py-3 font-bold text-on-brand underline">{t("home.balanceError")}</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void refetch()}
+          className="min-h-14 justify-center"
+        >
+          <Text className="font-bold text-on-brand underline">{t("home.balanceError")}</Text>
         </Pressable>
       ) : (
         <View className="h-14 justify-center">
@@ -122,7 +129,8 @@ function BalanceCard() {
 function BonusCard() {
   const { t } = useTranslation("wallet");
   const { colors } = useTheme();
-  const { data: bonus, isPending, refetch } = useDailyBonus();
+  const read = useDailyBonus();
+  const { data: bonus, refetch } = read;
   /** Coins of the claim made on this screen just now. */
   const [won, setWon] = useState<bigint | null>(null);
   const { claim, claiming } = useClaimBonus(setWon, (message) => toast.error(message));
@@ -144,7 +152,7 @@ function BonusCard() {
     if (claimable) setWon(null);
   }, [claimable]);
 
-  if (isPending) return <Spinner />;
+  if (notRead(read)) return <NotRead query={read} namespace="wallet" compact />;
   if (!bonus || bonus.cycle.length === 0) return null;
   const collected = collectedSteps(bonus);
   const left = countdown(unlocksAt, now);
@@ -260,12 +268,13 @@ function BonusCard() {
 /** The latest movements; they share their data with the history screen. */
 function Recent() {
   const { t } = useTranslation("wallet");
-  const { entries, isPending } = useLedger(wallet.LedgerAccount.UNSPECIFIED);
+  const ledger = useLedger(wallet.LedgerAccount.UNSPECIFIED);
+  const { entries } = ledger;
   const [open, setOpen] = useState<wallet.LedgerEntry | null>(null);
   return (
     <Section title={t("home.recent")}>
-      {isPending ? (
-        <Spinner />
+      {notRead(ledger) ? (
+        <NotRead query={ledger} compact />
       ) : entries.length === 0 ? (
         <EmptyState emoji="🪙" title={t("home.recentEmpty")} body={t("home.recentEmptyBody")} />
       ) : (

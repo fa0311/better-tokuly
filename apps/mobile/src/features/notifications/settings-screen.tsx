@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { Page, Row, Section, Spinner } from "#/components/page";
+import { NotRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useNow } from "#/lib/clock";
@@ -41,7 +41,7 @@ export function NotificationSettingsScreen() {
           <CategoriesSection preferences={preferences.data} />
         </>
       ) : (
-        <Spinner />
+        <NotRead query={preferences} namespace="notifications" />
       )}
       <Section>
         <Row

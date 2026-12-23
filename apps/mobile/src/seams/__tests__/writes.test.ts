@@ -24,6 +24,8 @@ const ALLOWED: Record<Problem, string[]> = {
     "lib/query.ts",
     "lib/realtime.ts",
     "components/offline-note.tsx",
+    // Which renditions a player may load: less on mobile data. It reads, and sends nothing.
+    "lib/playback.ts",
   ],
   late: [
     // Signing in, out and over: this is what changes the account in use.

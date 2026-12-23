@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
+import { NotRead, notRead, Skeleton } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useWrite } from "#/features/session/use-write";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -36,6 +37,16 @@ export function AiMessageConsentSwitch() {
   const { t } = useTranslation("chat");
   const settings = useAssistSettings();
   const answer = useAnswer();
+  // What was answered is not known: the page says so in the switch's place, instead of leaving it out.
+  if (notRead(settings))
+    return (
+      <NotRead
+        query={settings}
+        namespace="chat"
+        compact
+        loading={<Skeleton className="h-16 w-full" />}
+      />
+    );
   const data = settings.data;
   if (!data) return null;
   if (data.messageUseAnswered)
