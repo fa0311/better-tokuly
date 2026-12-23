@@ -55,8 +55,7 @@ goes out once, through the job `moments.prompt`:
    whose own day is of an earlier date moves to this day, and those that take
    prompts (not suspended, not too young) get one `moments.prompt`
    notification, committed with the cursor. A job that dies, runs twice or in
-   two processes tells nobody twice; the planner queues it again until the
-   region is fully told.
+   two processes tells nobody twice.
 
 An admin may send a band's prompt of today **now** (`MomentAdminService.SendPromptNow`):
 step 1 at once with the admin as actor, then the job tells the region. Once per
@@ -185,11 +184,11 @@ priority: the window is two minutes).
 ## Background work
 
 - Planner (`Moments::plan`) — maps every time zone to its band, draws today and
-  tomorrow of each band, queues `moments.prompt` for every due day not fully
-  told.
+  tomorrow of each band, queues `moments.prompt` for every due day not
+  queued yet, in the transaction that says it is (`queued_at`).
 - Job `moments.prompt` (`PromptJob { day_id }`, several attempts; also queued by
   `SendPromptNow`) — `Moments::send_prompt`.
-- Purge (`Moments::purge`, hourly) — deletes for good what was kept for reports
+- Timer `moments.purge` (`Moments::purge`, hourly) — deletes for good what was kept for reports
   past the evidence period: deleted moments with their reactions, replaced or
   taken-back reactions, deleted vlogs (`Moments::purge_vlogs`); uploads
   released, `subject.deleted` emitted.

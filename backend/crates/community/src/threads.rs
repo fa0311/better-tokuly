@@ -8,6 +8,7 @@ use tokuly_core::{
     analytics::AnalyticsEvent,
     events as core_events,
     ids::{Ref, new_short_id},
+    jobs::{self, EnqueueOptions},
     outbound::{self, SearchDoc},
     prelude::*,
 };
@@ -27,7 +28,7 @@ use crate::{
     posting::{self, thread_holder},
     render::View,
     validate,
-    workers::AnnounceJob,
+    workers::{Announce, AnnounceJob},
 };
 
 /// Pinned threads one channel may have.
@@ -959,10 +960,10 @@ impl Community {
             };
             self.log_thread_action(&mut tx, action, actor, thread).await?;
         }
-        tx.commit().await?;
         if first_time {
-            self.queue_announcement(AnnounceJob { thread_id: thread.id }).await;
+            jobs::enqueue(&mut tx, Announce, &AnnounceJob { thread_id: thread.id }, EnqueueOptions::default()).await?;
         }
+        tx.commit().await?;
         self.push_thread_updated(&access.community, &updated).await;
         Ok(updated)
     }

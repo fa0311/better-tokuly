@@ -24,7 +24,7 @@ use tokuly_proto::notify::{NotificationReceived, UnreadCount, notify_event::Even
 use crate::{
     Notify, blocks,
     categories::{self, Category},
-    delivery::PushJob,
+    delivery::{self, PushJob},
     edits::{self, COMMENT_EDITED_TOPIC, INTERACTION_EDITED_TOPIC},
     events::{
         BIRTHDATE_GIVEN_TOPIC, BirthdateGiven, FRIEND_PREFS_CHANGED_TOPIC, FriendPrefsChanged, USER_BLOCKED_TOPIC,
@@ -352,11 +352,7 @@ impl Notify {
             Ok(()) => {
                 let job =
                     push_job(event, &request, category, stored.as_ref(), &unread, withdrawable_refs, blockable_actor);
-                // Queued before the commit: if queuing fails nothing is
-                // recorded and the event is retried as a whole. The job is
-                // unique per event, so a retry after a failed commit does not
-                // push twice.
-                self.enqueue_push(&job).await?;
+                delivery::enqueue_push(&mut tx, &job).await?;
                 PushDecision::Queued(job)
             }
         };

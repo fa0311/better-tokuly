@@ -16,7 +16,7 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
     events,
-    jobs::JobKind,
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
     outbound::{self, SearchDoc},
     prelude::*,
 };
@@ -55,22 +55,55 @@ pub const MAX_PINNED: i64 = 5;
 /// How long a retried request finds the note it created the first time.
 const IDEMPOTENCY_WINDOW: Duration = Duration::from_secs(600);
 
-/// Name of the background job that fetches a note's link preview.
-pub const JOB_LINK_PREVIEW: JobKind = JobKind::worker("notes.link_preview");
-/// Name of the background job that puts a new note into the antennas it matches.
-pub const JOB_ANTENNA_MATCH: JobKind = JobKind::worker("notes.antenna_match");
+/// The job that fetches a note's link preview.
+pub struct LinkPreview;
 
-/// Name of the background job that tells followers who turned on post
-/// notifications (tokuly.social.v1 notify level ALL) about a new note.
-pub const JOB_POST_NOTIFY: JobKind = JobKind::worker("notes.post_notify");
+impl Kind for LinkPreview {
+    type Payload = LinkPreviewJob;
+    const KIND: JobKind = JobKind::worker("notes.link_preview");
+    /// A page that does not answer is not worth many attempts.
+    const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
+    const WAS_ON_THE_BUS: bool = true;
 
-/// Payload of [`JOB_POST_NOTIFY`].
+    fn key(job: &LinkPreviewJob) -> Option<String> {
+        Some(job.note_id.to_string())
+    }
+}
+
+/// The job that puts a new note into the antennas it matches.
+pub struct AntennaMatch;
+
+impl Kind for AntennaMatch {
+    type Payload = AntennaMatchJob;
+    const KIND: JobKind = JobKind::worker("notes.antenna_match");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &AntennaMatchJob) -> Option<String> {
+        Some(job.note_id.to_string())
+    }
+}
+
+/// The job that tells followers who turned on post notifications
+/// (tokuly.social.v1 notify level ALL) about a new note.
+pub struct PostNotify;
+
+impl Kind for PostNotify {
+    type Payload = PostNotifyJob;
+    const KIND: JobKind = JobKind::worker("notes.post_notify");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &PostNotifyJob) -> Option<String> {
+        Some(job.note_id.to_string())
+    }
+}
+
+/// Payload of [`PostNotify`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PostNotifyJob {
     pub note_id: Uuid,
 }
 
-/// Payload of [`JOB_ANTENNA_MATCH`].
+/// Payload of [`AntennaMatch`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AntennaMatchJob {
     pub note_id: Uuid,
@@ -798,6 +831,16 @@ impl Notes {
                 outbound::notify(&mut *tx, &copy::direct(&actor, recipient, &note)).await?;
             }
         }
+        let at_once = EnqueueOptions::default();
+        if note.link_url.is_some() {
+            jobs::enqueue(&mut tx, LinkPreview, &LinkPreviewJob { note_id: note.id }, at_once).await?;
+        }
+        // Followers who asked to hear of every post are told in the background.
+        if note.reply_to_id.is_none() && note.visibility != visibility::PRIVATE {
+            jobs::enqueue(&mut tx, PostNotify, &PostNotifyJob { note_id: note.id }, at_once).await?;
+        }
+        // Antennas are matched in the background: a post never waits for them.
+        jobs::enqueue(&mut tx, AntennaMatch, &AntennaMatchJob { note_id: note.id }, at_once).await?;
         tx.commit().await?;
         if locked_now != copy_locked {
             // This domain's copy is behind (an event still on its way, or
@@ -821,32 +864,6 @@ impl Notes {
         }
         if let Some(parent) = parent.as_ref().filter(|_| answered) {
             self.record_interaction(author, parent.author_id, InteractionKind::Message).await;
-        }
-        if note.link_url.is_some()
-            && let Err(e) = core
-                .jobs
-                .enqueue_unique(JOB_LINK_PREVIEW, &note.id.to_string(), &LinkPreviewJob { note_id: note.id })
-                .await
-        {
-            tracing::warn!(error = %e, note_id = %note.id, "queueing the link preview failed");
-        }
-        // Followers who asked to hear of every post are told in the background.
-        if note.reply_to_id.is_none()
-            && note.visibility != visibility::PRIVATE
-            && let Err(e) = core
-                .jobs
-                .enqueue_unique(JOB_POST_NOTIFY, &note.id.to_string(), &PostNotifyJob { note_id: note.id })
-                .await
-        {
-            tracing::warn!(error = %e, note_id = %note.id, "queueing post notifications failed");
-        }
-        // Antennas are matched in the background: a post never waits for them.
-        if let Err(e) = core
-            .jobs
-            .enqueue_unique(JOB_ANTENNA_MATCH, &note.id.to_string(), &AntennaMatchJob { note_id: note.id })
-            .await
-        {
-            tracing::warn!(error = %e, note_id = %note.id, "queueing the antenna match failed");
         }
         core.analytics
             .track(AnalyticsEvent::new("note.post").user(Some(author)).subject("note", note.id).props(

@@ -5,7 +5,11 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{outbound::Localized, prelude::*};
 use tokuly_proto::notify::*;
 
-use crate::{Notify, categories, delivery::PushJob, devices, inbox};
+use crate::{
+    Notify, categories,
+    delivery::{self, PushJob},
+    devices, inbox,
+};
 
 /// Kind of the notification `SendTestPush` sends.
 pub const TEST_KIND: &str = "system.test";
@@ -144,7 +148,9 @@ impl PushService for Notify {
                 ttl_seconds: None,
                 created_at: now(),
             };
-            self.enqueue_push(&job).await?;
+            let mut tx = self.core.db.begin().await?;
+            delivery::enqueue_push(&mut tx, &job).await?;
+            tx.commit().await?;
             ok(SendTestPushResponse { device_count: device_count.min(i32::MAX as usize) as i32, ..Default::default() })
         })
         .await

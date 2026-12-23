@@ -14,12 +14,14 @@ use crate::{
 };
 
 /// Recipients told per transaction.
-const FANOUT_BATCH: usize = 500;
+const FANOUT_BATCH: usize = 100;
 
 impl Notes {
     /// Tells the followers who asked for it about a new note (the
-    /// `notes.post_notify` job). Idempotent: a second run collapses into the
-    /// same inbox entries. Returns how many were told.
+    /// `notes.post_notify` job), a batch per transaction. Who was told is
+    /// written down with the telling (`note_recipients`), so another run, even
+    /// one at the same time, goes on where this one stopped. Returns how many
+    /// were told.
     pub async fn notify_post(&self, note_id: Uuid) -> AppResult<usize> {
         let core = &self.core;
         let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1");
@@ -40,19 +42,26 @@ impl Notes {
             return Ok(0);
         }
         let author = tokuly_identity::summary(core, note.author_id).await?;
+        // One order for all, so two runs wait for each other, never in a circle.
+        readers.sort_unstable();
+        let mut told = 0;
         for chunk in readers.chunks(FANOUT_BATCH) {
             let mut tx = core.db.begin().await?;
-            sqlx::query("INSERT INTO note_recipients (note_id, user_id) SELECT $1, * FROM unnest($2::uuid[]) ON CONFLICT DO NOTHING")
-                .bind(note.id)
-                .bind(chunk)
-                .execute(&mut *tx)
-                .await?;
-            for reader in chunk {
+            let new: Vec<Uuid> = sqlx::query_scalar(
+                "INSERT INTO note_recipients (note_id, user_id) SELECT $1, * FROM unnest($2::uuid[])
+                 ON CONFLICT DO NOTHING RETURNING user_id",
+            )
+            .bind(note.id)
+            .bind(chunk)
+            .fetch_all(&mut *tx)
+            .await?;
+            for reader in &new {
                 outbound::notify(&mut *tx, &new_post(&author, *reader, &note)).await?;
             }
             tx.commit().await?;
+            told += new.len();
         }
-        Ok(readers.len())
+        Ok(told)
     }
 }
 

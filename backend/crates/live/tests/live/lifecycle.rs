@@ -348,6 +348,12 @@ async fn going_on_air_is_announced_to_those_who_asked_subscribers_and_friends() 
         }
     }
     assert_eq!(told, 2, "the two subscribers who were not reminded, are not silent and not blocked");
+    // Again, twice at once, from the start: the stream says that all were told.
+    let (one, two) = tokio::join!(
+        ctx.live.announce(job(AnnouncePhase::Reminders, None)),
+        ctx.live.announce(job(AnnouncePhase::Subscribers, None))
+    );
+    assert_eq!((one.unwrap(), two.unwrap()), (0, 0));
 
     let reminder = ctx.notifications(&reminded, "live.reminder").await;
     assert_eq!(reminder.len(), 1);

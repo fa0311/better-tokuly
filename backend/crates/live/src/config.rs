@@ -215,7 +215,7 @@ impl Default for LiveConfig {
             max_open_streams: 20,
             raids_received_per_hour: 3,
             report_interval_seconds: 15,
-            announce_batch_size: 500,
+            announce_batch_size: 100,
         }
     }
 }

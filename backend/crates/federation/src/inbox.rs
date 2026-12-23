@@ -588,14 +588,13 @@ impl Federation {
         }
         let kind = if accepted { "Accept" } else { "Reject" };
         let answer = documents::answer(&self.urls, kind, actor_id, follow_id, &signer.uri, new_id());
-        let queued = delivery::queue(
+        delivery::queue(
             &mut tx,
             &Outgoing { user_id, kind: if accepted { "accept" } else { "reject" }, activity: &answer, note: None },
             std::slice::from_ref(&signer.inbox),
         )
         .await?;
         tx.commit().await?;
-        self.dispatch(&queued).await;
         Ok((StatusCode::ACCEPTED, if accepted { "accepted" } else { "rejected" }))
     }
 
@@ -648,7 +647,6 @@ impl Federation {
         let (actor_uri, follow_id) = removed.or_not_found("FOLLOWER_NOT_FOUND", "no such follower")?;
         // Followers exist only for accounts that have an actor.
         let actor_id = actor_id.or_not_found("FOLLOWER_NOT_FOUND", "no such follower")?;
-        let mut queued = Vec::new();
         if block {
             sqlx::query(
                 "INSERT INTO federation_blocked_actors (user_id, actor_uri) VALUES ($1, $2) ON CONFLICT DO NOTHING",
@@ -658,23 +656,20 @@ impl Federation {
             .execute(&mut *tx)
             .await?;
             // A block goes both ways: following them ends too.
-            queued.extend(self.end_follow(&mut tx, user_id, actor_id, &actor_uri).await?);
+            self.end_follow(&mut tx, user_id, actor_id, &actor_uri).await?;
         }
         let inbox: Option<String> = sqlx::query_scalar("SELECT inbox FROM federation_remote_actors WHERE uri = $1")
             .bind(&actor_uri)
             .fetch_optional(&mut *tx)
             .await?;
         let reject = documents::answer(&self.urls, "Reject", actor_id, &follow_id, &actor_uri, new_id());
-        queued.extend(
-            delivery::queue(
-                &mut tx,
-                &Outgoing { user_id, kind: "reject", activity: &reject, note: None },
-                &inbox.into_iter().collect::<Vec<_>>(),
-            )
-            .await?,
-        );
+        delivery::queue(
+            &mut tx,
+            &Outgoing { user_id, kind: "reject", activity: &reject, note: None },
+            &inbox.into_iter().collect::<Vec<_>>(),
+        )
+        .await?;
         tx.commit().await?;
-        self.dispatch(&queued).await;
         Ok(())
     }
 }

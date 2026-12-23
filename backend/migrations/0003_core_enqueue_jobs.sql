@@ -55,24 +55,3 @@ BEGIN
     END IF;
 END;
 $$;
-
--- Ends the run of the job with this key and payload in the caller's
--- transaction: what the run did and that it is done are true together. The
--- row is retired, so it is not tried again should its process die before the
--- library takes it out. False when no such job is being done: another process
--- took it over and has ended it.
-CREATE FUNCTION finish_job(whole_key text, body jsonb) RETURNS boolean LANGUAGE plpgsql AS $$
-DECLARE
-    done bigint;
-BEGIN
-    PERFORM pg_advisory_xact_lock(hashtext(whole_key));
-    UPDATE graphile_worker._private_jobs j SET key = NULL, attempts = j.max_attempts, updated_at = now()
-    WHERE j.key = whole_key AND j.locked_at IS NOT NULL AND j.payload::jsonb = body
-    RETURNING j.id INTO done;
-    IF done IS NULL THEN
-        RETURN false;
-    END IF;
-    INSERT INTO graphile_worker._private_job_retirements (id) VALUES (done) ON CONFLICT DO NOTHING;
-    RETURN true;
-END;
-$$;

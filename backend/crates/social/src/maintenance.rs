@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     export::DataExporter,
+    jobs::{self, EnqueueOptions},
     prelude::*,
 };
 use tokuly_identity::maintenance::{BirthdateGiven, UserCreated, UserRef};
@@ -14,10 +15,10 @@ use tokuly_proto::social::social_event::Event as Push;
 use crate::{
     Social, circles,
     events::{
-        ApproveWaitingJob, BlockChanged, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CircleDeleted, CircleMembersChanged,
-        FOLLOW_CREATED, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_ACCEPTED, FRIEND_PREFS_CHANGED, FRIEND_REMOVED,
-        FollowCreated, FollowRemoved, FollowSettingsChanged, FriendAccepted, FriendPrefsChanged, FriendRemoved,
-        JOB_APPROVE_WAITING, USER_BLOCKED, USER_UNBLOCKED,
+        ApproveWaiting, ApproveWaitingJob, BlockChanged, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CircleDeleted,
+        CircleMembersChanged, FOLLOW_CREATED, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_ACCEPTED,
+        FRIEND_PREFS_CHANGED, FRIEND_REMOVED, FollowCreated, FollowRemoved, FollowSettingsChanged, FriendAccepted,
+        FriendPrefsChanged, FriendRemoved, USER_BLOCKED, USER_UNBLOCKED,
     },
     idcache, map_reactions, nearby, ranking,
 };
@@ -141,7 +142,9 @@ impl Social {
                 let changed: FollowSettingsChanged = event.data()?;
                 if !changed.locked {
                     let job = ApproveWaitingJob { user_id: changed.user_id };
-                    self.core.jobs.enqueue_unique(JOB_APPROVE_WAITING, &event.id.to_string(), &job).await?;
+                    let mut tx = self.core.db.begin().await?;
+                    jobs::enqueue(&mut tx, ApproveWaiting, &job, EnqueueOptions::default()).await?;
+                    tx.commit().await?;
                 }
                 Ok(())
             }

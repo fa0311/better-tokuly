@@ -35,7 +35,6 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     bus::Bus,
-    ensure,
     error::{AppError, AppResult},
     settings::Process,
 };
@@ -191,7 +190,7 @@ pub async fn enqueue<K: Kind>(
 /// key the last one counts.
 ///
 /// Not for one job per recipient of something: that is one job which names the
-/// audience and goes through it page by page ([`finish`]).
+/// audience and goes through it page by page (`docs/develop/backend/jobs.md`).
 pub async fn enqueue_all<K: Kind>(
     tx: &mut Transaction<'_, Postgres>,
     _kind: K,
@@ -238,38 +237,6 @@ async fn put<K: Kind>(
         .execute(&mut **tx)
         .await?;
     Ok(())
-}
-
-/// Ends the run of `job` in the transaction that holds what it did, and queues
-/// `next` in its place, if there is more to do. For a handler that must not do
-/// its work twice: a job whose process dies after this commits is not run
-/// again, while otherwise it would be.
-///
-/// It is how work goes through an audience: each run does one page, and
-/// commits it together with the job of the next one, under the same key.
-///
-/// The kind has a key, and `job` is what the handler was given. Fails when no
-/// such job is being done, since another process took it over and ended it, or
-/// it was queued anew meanwhile: the caller's work is then rolled back.
-pub async fn finish<K: Kind>(
-    tx: &mut Transaction<'_, Postgres>,
-    _kind: K,
-    job: &K::Payload,
-    next: Option<&K::Payload>,
-) -> AppResult<()> {
-    let name = K::KIND.name;
-    let key = whole_key::<K>(job)
-        .ok_or_else(|| AppError::internal(anyhow::anyhow!("jobs of {name} have no key to be finished by")))?;
-    let ours: bool = sqlx::query_scalar("SELECT finish_job($1, $2)")
-        .bind(key)
-        .bind(encode::<K>(job)?)
-        .fetch_one(&mut **tx)
-        .await?;
-    ensure!(ours, unavailable, "JOB_ENDED_ELSEWHERE", "this run of {name} was ended or replaced meanwhile");
-    match next {
-        Some(next) => put::<K>(tx, std::slice::from_ref(next), EnqueueOptions::default()).await,
-        None => Ok(()),
-    }
 }
 
 #[derive(Clone)]

@@ -14,27 +14,45 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions},
-    jobs::JobOptions,
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
 };
 
 use crate::{
     Moments,
-    days::{JOB_PROMPT, PromptJob},
+    days::{Prompt, PromptJob},
     events::{ASSET_DELETED, BIRTHDATE_GIVEN, CONTENT_REMOVED, USER_CREATED, USER_DELETED},
 };
 
-const PURGE_INTERVAL: Duration = Duration::from_secs(3600);
+/// Removes what was kept for reports, every hour.
+struct Purge;
+
+impl Kind for Purge {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("moments.purge");
+}
 
 impl Moments {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let moments = self.clone();
-        // Telling a large region takes a while; the lease is renewed while it runs.
-        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 20 };
-        self.core.jobs.handle(JOB_PROMPT, options, move |job: PromptJob| {
+        // Telling a large region takes a while.
+        let options = ServeOptions { concurrency: 2, time_limit: Duration::from_secs(3600) };
+        // Run again: the day says how far the telling got, and that is moved in
+        // the transaction that tells a page.
+        self.core.jobs.serve(Prompt, options, move |job: PromptJob| {
             let moments = moments.clone();
-            async move { moments.send_prompt(job.day_id).await.map(|_| ()) }
+            async move { moments.send_prompt(job.day_id).await.map(drop) }
+        });
+
+        let moments = self.clone();
+        // Run again: what was kept long enough is gone.
+        self.core.jobs.every(Purge, Schedule::HourlyAt(47), move || {
+            let moments = moments.clone();
+            async move {
+                moments.purge().await?;
+                moments.purge_vlogs().await.map(drop)
+            }
         });
     }
 
@@ -59,10 +77,6 @@ impl Moments {
 
         let every = Duration::from_secs(self.cfg.worker_interval_seconds);
         self.spawn_periodic("planner", every, |moments| async move { moments.plan().await.map(|_| ()) });
-        self.spawn_periodic("purge", PURGE_INTERVAL, |moments| async move {
-            moments.purge().await?;
-            moments.purge_vlogs().await.map(|_| ())
-        });
     }
 
     /// Runs `job` every `every` until shutdown, logging failures.

@@ -269,9 +269,20 @@ async fn followers_who_asked_hear_of_every_post_they_may_see() {
     let note = ctx.post(&author, "新しいノート").await;
     let friends_only =
         ctx.post_visible_to(&author, "ともだちだけ", tokuly_proto::common::Visibility::VISIBILITY_FRIENDS).await;
+    let queued: Vec<String> = sqlx::query_scalar(
+        "SELECT split_part(key, ':', 1) FROM graphile_worker._private_jobs WHERE key LIKE '%:' || $1 ORDER BY 1",
+    )
+    .bind(&note.id)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(queued, ["notes.antenna_match", "notes.post_notify"], "queued with the note, and no link to look at");
     assert_eq!(ctx.notes.notify_post(id(&note.id)).await.unwrap(), 1);
     assert_eq!(ctx.notes.notify_post(id(&friends_only.id)).await.unwrap(), 0, "not for followers who may not see it");
     assert_eq!(ctx.notes.notify_post(id(&note.id)).await.unwrap(), 0, "told once");
-    assert_eq!(ctx.notifications_for(fan.id, "notes.post").await.len(), 1);
+    let again = ctx.post(&author, "もうひとつ").await;
+    let (one, two) = tokio::join!(ctx.notes.notify_post(id(&again.id)), ctx.notes.notify_post(id(&again.id)));
+    assert_eq!(one.unwrap() + two.unwrap(), 1, "once by two runs at once");
+    assert_eq!(ctx.notifications_for(fan.id, "notes.post").await.len(), 2);
     assert!(ctx.notifications_for(quiet.id, "notes.post").await.is_empty());
 }

@@ -121,7 +121,7 @@ async fn an_error_no_retry_cures_ends_the_job_where_an_operator_sees_it_and_can_
     let user = Uuid::now_v7();
     enqueue(core, Refused, &Item { id: user, n: 1 }).await;
     // One that this release cannot read.
-    sqlx::query("SELECT graphile_worker.add_job('jobtest.refused', '{\"old\": true}'), pg_notify('tokuly_jobs', 'jobtest.refused')")
+    sqlx::query("SELECT graphile_worker.add_job('jobtest.refused', '{\"old\": true}')")
         .execute(&core.db)
         .await
         .unwrap();
@@ -435,10 +435,7 @@ async fn a_run_has_a_time_limit_and_old_failures_are_forgotten() {
     // A core of its own: this one's workers have stopped.
     let other = Core::connect(core.cfg.clone()).await.unwrap();
     let prune = JobKind::worker("core.prune_failed_jobs");
-    let (stop, run) = (
-        CancellationToken::new(),
-        "SELECT graphile_worker.add_job('core.prune_failed_jobs'), pg_notify('tokuly_jobs', 'core.prune_failed_jobs')",
-    );
+    let (stop, run) = (CancellationToken::new(), "SELECT graphile_worker.add_job('core.prune_failed_jobs')");
     other.jobs.start_kind(prune, &stop);
     given_up("6 days").await;
     sqlx::query(run).execute(&core.db).await.unwrap();
@@ -447,6 +444,163 @@ async fn a_run_has_a_time_limit_and_old_failures_are_forgotten() {
     given_up("8 days").await;
     sqlx::query(run).execute(&core.db).await.unwrap();
     until("it is forgotten", async || letters(core, "jobtest.endless").await.is_empty()).await;
+    stop.cancel();
+}
+
+struct Same;
+impl Kind for Same {
+    type Payload = Item;
+    const KIND: JobKind = JobKind::worker("jobtest.same");
+    fn key(item: &Item) -> Option<String> {
+        (item.n > 0).then(|| item.id.to_string())
+    }
+}
+
+/// `enqueue_jobs` is the library's `add_jobs` but for the notification: this is
+/// what tells when an upgrade of the library makes them differ.
+#[tokio::test]
+async fn a_job_is_queued_as_the_library_would() {
+    let app = app().await;
+    let core = &app.core;
+    let kept = |id: Uuid| {
+        sqlx::query_scalar::<_, serde_json::Value>(
+            "SELECT to_jsonb(j) - ARRAY['id', 'created_at', 'updated_at', 'payload', 'key', 'locked_by', 'locked_at', 'run_at']
+                    || jsonb_build_object('n', j.payload -> 'n', 'keyed', j.key IS NOT NULL, 'locked', j.locked_at IS NOT NULL,
+                           'retired', EXISTS (SELECT 1 FROM graphile_worker._private_job_retirements r WHERE r.id = j.id))
+             FROM graphile_worker._private_jobs j WHERE j.payload ->> 'id' = $1 ORDER BY j.id",
+        )
+        .bind(id.to_string())
+        .fetch_all(&core.db)
+    };
+    let library = async |item: &Item| {
+        sqlx::query("SELECT graphile_worker.add_job('jobtest.same', $1, max_attempts := 12, job_key := $2)")
+            .bind(sqlx::types::Json(item))
+            .bind(Same::key(item).map(|key| format!("jobtest.same:{key}")))
+            .execute(&core.db)
+            .await
+            .unwrap();
+    };
+    let take = async |id: Uuid| {
+        sqlx::query(
+            "UPDATE graphile_worker._private_jobs SET locked_by = 'jobtest', locked_at = now(), attempts = 1
+             WHERE payload ->> 'id' = $1",
+        )
+        .bind(id.to_string())
+        .execute(&core.db)
+        .await
+        .unwrap();
+    };
+    let (ours, theirs) = (Uuid::now_v7(), Uuid::now_v7());
+    // Without a key; with one; that again; while it is done.
+    for n in [0, 1, 2, 3] {
+        if n == 3 {
+            take(ours).await;
+            take(theirs).await;
+        }
+        enqueue(core, Same, &Item { id: ours, n }).await;
+        library(&Item { id: theirs, n }).await;
+        assert_eq!(kept(ours).await.unwrap(), kept(theirs).await.unwrap(), "after {n}");
+    }
+    assert_eq!(kept(ours).await.unwrap().len(), 3);
+
+    // Several at once: of those with one key the last counts.
+    let (one, two) = (Uuid::now_v7(), Uuid::now_v7());
+    let mut tx = core.db.begin().await.unwrap();
+    let items = [Item { id: one, n: 1 }, Item { id: two, n: 1 }, Item { id: one, n: 2 }];
+    jobs::enqueue_all(&mut tx, Same, &items, EnqueueOptions::default()).await.unwrap();
+    tx.commit().await.unwrap();
+    let (first, second) = (kept(one).await.unwrap(), kept(two).await.unwrap());
+    assert_eq!((first.len(), first[0]["n"].as_i64(), second.len()), (1, Some(2), 1));
+}
+
+#[tokio::test]
+async fn a_job_queued_by_many_at_once_under_one_key_is_one_job() {
+    let app = app().await;
+    let core = &app.core;
+    let id = Uuid::now_v7();
+    futures::future::join_all((1..=20).map(|n| async move { enqueue(core, Same, &Item { id, n }).await })).await;
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM graphile_worker._private_jobs WHERE payload ->> 'id' = $1")
+            .bind(id.to_string())
+            .fetch_one(&core.db)
+            .await
+            .unwrap();
+    assert_eq!(left, 1);
+}
+
+struct Paged;
+impl Kind for Paged {
+    type Payload = Item;
+    const KIND: JobKind = JobKind::worker("jobtest.paged");
+    fn key(item: &Item) -> Option<String> {
+        Some(item.id.to_string())
+    }
+}
+
+/// How work goes through an audience: a run commits its page together with the
+/// next job, under the same key.
+#[tokio::test]
+async fn a_run_that_queued_the_next_one_is_not_done_again_when_its_process_dies() {
+    let app = app().await;
+    let core = &app.core;
+    let id = Uuid::now_v7();
+    enqueue(core, Paged, &Item { id, n: 1 }).await;
+    sqlx::query("INSERT INTO graphile_worker._private_workers (id, started_at, last_heartbeat_at) VALUES ('died-paged', now() - interval '1 hour', now() - interval '10 minutes')")
+        .execute(&core.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE graphile_worker._private_jobs SET locked_by = 'died-paged', locked_at = now() - interval '11 minutes', attempts = 1
+         WHERE payload ->> 'id' = $1",
+    )
+    .bind(id.to_string())
+    .execute(&core.db)
+    .await
+    .unwrap();
+    // The last thing it did.
+    enqueue(core, Paged, &Item { id, n: 2 }).await;
+
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    core.jobs.serve(Paged, ServeOptions::default(), move |item: Item| {
+        sink.lock().unwrap().push(item.n);
+        async { Ok(()) }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Paged::KIND, &stop);
+    until("the dead one's job is let go of", async || rows(core, "jobtest.paged").await == [(12, 12, false)]).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(*seen.lock().unwrap(), [2]);
+    assert!(letters(core, "jobtest.paged").await.is_empty(), "and it is nobody's trouble");
+    stop.cancel();
+}
+
+kind!(Asked, "jobtest.asked", Item);
+
+/// The statement of the library that takes a job is changed on its way
+/// (`of_one_kind` in `core::jobs::wake`): after an upgrade it may read
+/// differently, and a flood of one kind would slow all others.
+#[tokio::test]
+async fn a_worker_asks_for_the_jobs_of_its_kind_alone() {
+    let app = app().await;
+    let core = &app.core;
+    core.jobs.serve(Asked, ServeOptions::default(), |_: Item| async { Ok(()) });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Asked::KIND, &stop);
+    until("the statement is seen", async || {
+        enqueue(core, Asked, &Item { id: Uuid::now_v7(), n: 1 }).await;
+        let asked: Vec<String> = sqlx::query_scalar(
+            "SELECT query FROM pg_stat_activity
+             WHERE datname = current_database() AND query ILIKE '%skip locked%' AND query ILIKE '%_private_jobs%'
+               AND pid <> pg_backend_pid()",
+        )
+        .fetch_all(&core.db)
+        .await
+        .unwrap();
+        assert!(asked.iter().all(|sql| !sql.contains("task_id = any(")), "{asked:?}");
+        asked.iter().any(|sql| sql.contains("task_id = ($2::int[])[1]"))
+    })
+    .await;
     stop.cancel();
 }
 

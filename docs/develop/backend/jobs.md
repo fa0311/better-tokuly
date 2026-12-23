@@ -40,10 +40,24 @@ jobs::enqueue(&mut tx, Deliver, &DeliverJob { delivery_id }, EnqueueOptions { ru
   retry of the job but its next job, with a `run_at`: the attempt was made, and giving up is not a dead letter.
 - **Given up on**, the job stays in the table and is a [dead letter](cross-domain.md#dead-letters).
 
-A job starts within milliseconds of the commit (the worker is notified), one with a `run_at`, and a retry, up to 5
-seconds after its time. A worker that is told to stop gives running jobs 5 seconds and then hands them back, which costs
+A job starts up to 50 ms after the commit, or after its `run_at`: each process looks that often for kinds with work. A worker that is told to stop gives running jobs 5 seconds and then hands them back, which costs
 no try. The jobs of a process that died are taken over after two to three minutes, and that costs one: the job waits
 for its next try as if it had failed, and is given up on after its last.
+
+## An audience
+
+Telling thousands of people, or servers, is not one job and not thousands. The transaction that causes it queues **one**
+job that names what to tell of; each run tells one page of about 100, so no transaction is long, no crash repeats much
+and other work gets its turn between pages.
+
+- **How far it got is a column of the domain** (`announce_cursor`), not the payload. The run claims the page by moving
+  the cursor from what it read (`UPDATE … WHERE announce_cursor IS NOT DISTINCT FROM $read`), and in that transaction
+  writes the notifications and queues the next page under the same key. Of two runs at once one gets the page; a run
+  after the end, or an event that comes again, finds the end.
+- **Queuing the next page retires the run that queues it** (same key), so a process that dies after that commit does not
+  have its page done again.
+- **Rows that fare differently** (deliveries, each with its own answer and pause) are stored with a `batch` instead: a
+  run takes those that are due and queues the batch's next job for the first that will be.
 
 ## Timers
 
@@ -69,8 +83,8 @@ that names it and the role to start, and `tokuly.jobs.unserved`. The media role 
 ## The queue
 
 The table and the taking of jobs are the crate [`graphile_worker`](https://docs.rs/graphile_worker) (MIT). Domains never
-name it: only `core::jobs` and `core::db` do, and a migration may call `graphile_worker.add_job` (named arguments, the
-key as `<kind>:<key>`). Should it stop being maintained, we keep its schema, which is plain tables and SQL functions,
+name it: only `core::jobs` and `core::db` do, and a migration queues with `enqueue_jobs(kind, payloads, keys, due, tries)`
+(`0003_core_enqueue_jobs.sql`; the key as `<kind>:<key>`). Should it stop being maintained, we keep its schema, which is plain tables and SQL functions,
 and fork it or write the taking of jobs ourselves behind `core::jobs`.
 
 - **Schema `graphile_worker`.** `_private_jobs` holds what waits, runs or was given up on; a job that is done is deleted
@@ -84,16 +98,21 @@ and fork it or write the taking of jobs ourselves behind `core::jobs`.
 - **Upgrading the crate.** It is pinned to one version (`=`), and an upgrade is a pull request of its own that reads the
   new files of `graphile_worker_migrations`. A worker keeps working on a newer schema unless one of them is marked
   *breaking*: then those of the release before stop taking jobs the moment the database is migrated, and the release
-  notes say that all roles are updated together. Check the statements of `core/src/jobs/failed.rs` and `queued.rs`,
-  which read its tables directly, and `add_job`'s arguments.
-- **Connections.** Each kind has a worker of its own on the process's pool, and one connection per process listens for
-  new jobs (`LISTEN`). That needs a session: Tokuly connects straight to PostgreSQL, and a pooler in transaction mode
-  would cut the notifications, leaving the look every 5 seconds.
-- **Cost.** Commits that notify take turns in PostgreSQL, whatever the number of writers, and queuing one job takes 1 to 2
-  ms: a few hundred transactions a second can queue a job, on the whole server. Many jobs in one transaction share its
-  notification (well over 1,000 a second), so a fan-out queues its jobs together, or is one job that queues the next
-  batch. Every kind reads one index in the order of time: 200,000 jobs of one kind that are due cost the others about
-  0.2 s at every look, so a flood is split, not queued at once.
+  notes say that all roles are updated together. Check what reads or writes its tables directly: `core/src/jobs/failed.rs`, `queued.rs`
+  and `wake.rs`, the function `enqueue_jobs` against its `add_jobs`, and the index `jobs_by_kind`. `wake.rs` also
+  rewrites one condition of its statement that takes a job; if the text changed, nothing breaks but floods cost the
+  other kinds time again, and `a_worker_asks_for_the_jobs_of_its_kind_alone` fails.
+- **No `NOTIFY`.** A commit that notifies holds one lock of the whole server until its WAL is on disk, so such commits
+  are flushed one at a time, whatever the number of writers (`PreCommit_Notify` in PostgreSQL's `async.c`). The crate's
+  `add_job` always notifies; `enqueue_jobs` does the same work without it. Instead each process asks every 50 ms which
+  of its kinds have a due job, one statement of a few index probes (0.1 to 0.2 ms), and wakes their workers. Nothing
+  here needs a session of its own, so a pooler in transaction mode would do.
+- **Cost.** A commit that queues a job costs about what any insert does and shares its flush with others: eight writers
+  queued 500 to 1,600 a second on a busy development machine where they had 170 to 520 with `NOTIFY`, and 12,000 to
+  39,000 jobs a second in transactions of 100.
+- **Floods.** A worker takes its kind's jobs from the index `jobs_by_kind`, so 200,000 due jobs of one kind cost the
+  others nothing measurable (under 0.5 ms a look; 91 ms before). They still share the database and the process: an
+  audience is pages, not a job each.
 - **Logs.** The crate logs the payload of a job that fails; that target is switched off whatever `RUST_LOG` says
   (`core/src/telemetry.rs`), and `core::jobs` logs the failure without it.
 

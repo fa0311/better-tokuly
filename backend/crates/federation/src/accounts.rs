@@ -258,7 +258,7 @@ impl Federation {
             .await?;
         // The farewell of an earlier "off" must not arrive after this "on".
         sqlx::query(
-            "UPDATE federation_deliveries SET status = 'cancelled', next_attempt_at = NULL, completed_at = now()
+            "UPDATE federation_deliveries SET status = 'cancelled', retry_at = NULL, completed_at = now()
              WHERE user_id = $1 AND kind = 'delete_actor' AND status IN ('pending', 'retrying')",
         )
         .bind(user_id)
@@ -282,13 +282,13 @@ impl Federation {
         let Some((true, actor_id)) = account else { return Ok(()) };
         let inboxes = delivery::follower_inboxes(&mut tx, user_id).await?;
         let farewell = documents::delete_actor(&self.urls, actor_id, new_id());
-        let mut queued = delivery::queue(
+        delivery::queue(
             &mut tx,
             &Outgoing { user_id, kind: "delete_actor", activity: &farewell, note: None },
             &inboxes,
         )
         .await?;
-        queued.extend(self.unfollow_all(&mut tx, user_id, actor_id).await?);
+        self.unfollow_all(&mut tx, user_id, actor_id).await?;
         sqlx::query("UPDATE federation_accounts SET enabled = false, disabled_at = now() WHERE user_id = $1")
             .bind(user_id)
             .execute(&mut *tx)
@@ -301,7 +301,6 @@ impl Federation {
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
-        self.dispatch(&queued).await;
         Ok(())
     }
 
@@ -333,14 +332,13 @@ impl Federation {
         .await?;
         ensure!(updated.rows_affected() == 1, precondition, "FEDERATION_OFF", "the account does not federate");
         let inboxes = delivery::follower_inboxes(&mut tx, user_id).await?;
-        let queued = delivery::queue(
+        delivery::queue(
             &mut tx,
             &Outgoing { user_id, kind: "update_actor", activity: &announcement, note: None },
             &inboxes,
         )
         .await?;
         tx.commit().await?;
-        self.dispatch(&queued).await;
         Ok(())
     }
 }

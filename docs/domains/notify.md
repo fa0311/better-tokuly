@@ -188,9 +188,11 @@ Notify produces one kind itself: `system.test` (`PushService.SendTestPush`: push
 - Event consumer `notify`.
 - Job `notify.push`: one per notification; sends the current text of a comment edited while it waited; dropped at
   delivery when its content was withdrawn, or when the recipient blocked, was blocked by or muted its actor
-  meanwhile (not for `system`); up to 5 attempts.
+  meanwhile (not for `system`); up to 5 attempts. Queued in the transaction that writes the notification. A device
+  that took it is written down right after (`notify_push_done`), so another run reaches only the others; a process
+  that dies between the push service's yes and that line sends to the one device twice.
 - Timer `notify.retention`, hourly: inbox entries past `TOKULY_NOTIFY_RETENTION_DAYS`; handled-event
-  markers, withdrawn-content markers and remembered edits and audience changes after 8 days; push registrations of revoked or expired sessions.
+  markers, withdrawn-content markers, remembered edits and audience changes and the devices reached after 8 days; push registrations of revoked or expired sessions.
 
 ## Settings
 

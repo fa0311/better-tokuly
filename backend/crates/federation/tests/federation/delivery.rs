@@ -333,12 +333,18 @@ async fn failing_inboxes_are_retried_then_given_up() {
     let (id, _, _) = ctx.pending(&yui).await.remove(0);
     assert!(matches!(ctx.fed.deliver(id).await.unwrap(), Some(tokuly_federation::delivery::Outcome::Retry(_))));
     let next: Option<chrono::DateTime<chrono::Utc>> =
-        sqlx::query_scalar("SELECT next_attempt_at FROM federation_deliveries WHERE id = $1")
+        sqlx::query_scalar("SELECT retry_at FROM federation_deliveries WHERE id = $1")
             .bind(id)
             .fetch_one(&ctx.app.core.db)
             .await
             .unwrap();
     assert!(next.unwrap() > chrono::Utc::now() + chrono::Duration::seconds(30));
+    assert_eq!(ctx.fed.deliver(id).await.unwrap(), None, "not before its time");
+    sqlx::query("UPDATE federation_deliveries SET retry_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     assert!(matches!(ctx.fed.deliver(id).await.unwrap(), Some(tokuly_federation::delivery::Outcome::Retry(_))));
     let status: String = sqlx::query_scalar("SELECT status FROM federation_deliveries WHERE id = $1")
         .bind(id)
@@ -346,4 +352,120 @@ async fn failing_inboxes_are_retried_then_given_up() {
         .await
         .unwrap();
     assert_eq!(status, "failed");
+}
+
+/// The jobs that wait for these batches: when each runs, in seconds from now.
+async fn jobs_of(ctx: &Ctx, user: &TestUser) -> Vec<f64> {
+    sqlx::query_scalar(
+        "SELECT extract(epoch FROM j.run_at - now())::float8 FROM graphile_worker._private_jobs j
+         WHERE j.key IN (SELECT 'federation.deliver:' || batch FROM federation_deliveries WHERE user_id = $1)
+         ORDER BY j.run_at",
+    )
+    .bind(user.id)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_batch_has_one_job_which_sends_what_is_due_and_comes_back_for_the_rest() {
+    let ctx = start().await;
+    let (remote, other) = (Remote::start().await, Remote::start().await);
+    let yui = followed(&ctx, &remote).await;
+    let follow = other.follow("bob", &ctx.actor_url(&yui).await);
+    assert_eq!(ctx.send(other.signed("bob", "/ap/inbox", &follow)).await.status, 202);
+    ctx.deliver_all(&yui).await;
+    // Bob's server is down.
+    sqlx::query("UPDATE federation_remote_actors SET shared_inbox = 'http://127.0.0.1:9/inbox' WHERE uri = $1")
+        .bind(other.actor("bob"))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "DELETE FROM graphile_worker._private_jobs WHERE key LIKE 'federation.deliver:%' AND key IN
+                 (SELECT 'federation.deliver:' || batch FROM federation_deliveries WHERE user_id = $1)",
+    )
+    .bind(yui.id)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    let note = ctx.post(&yui, "ふたつのサーバーへ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    assert_eq!(ctx.pending(&yui).await.len(), 2);
+    assert_eq!(jobs_of(&ctx, &yui).await.len(), 1, "queued with them, one for both");
+    let batch: uuid::Uuid = sqlx::query_scalar("SELECT DISTINCT batch FROM federation_deliveries WHERE note_id = $1")
+        .bind(note)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+
+    let before = remote.received().len();
+    ctx.fed.deliver_batch(batch).await.unwrap();
+    assert_eq!(remote.received().len(), before + 1);
+    let left = ctx.pending(&yui).await;
+    assert_eq!(left.len(), 1, "only the server that is down");
+    let next = jobs_of(&ctx, &yui).await;
+    assert!(next.len() == 1 && (30.0..=61.0).contains(&next[0]), "after the pause: {next:?}");
+
+    // The job runs again, twice at once: nothing is due, nothing is sent, and it still comes back.
+    let (one, two) = tokio::join!(ctx.fed.deliver_batch(batch), ctx.fed.deliver_batch(batch));
+    (one.unwrap(), two.unwrap());
+    assert_eq!(remote.received().len(), before + 1);
+    let attempts: i32 = sqlx::query_scalar("SELECT attempt_count FROM federation_deliveries WHERE id = $1")
+        .bind(left[0].0)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!((attempts, jobs_of(&ctx, &yui).await.len()), (1, 1));
+
+    // A process died while it was sending: its claim is waited for.
+    sqlx::query("UPDATE federation_deliveries SET retry_at = NULL, claimed_at = now() WHERE id = $1")
+        .bind(left[0].0)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.fed.deliver_batch(batch).await.unwrap();
+    let next = jobs_of(&ctx, &yui).await;
+    assert!(next.len() == 1 && (240.0..=301.0).contains(&next[0]), "{next:?}");
+}
+
+/// What an instance of the release before stores and schedules while an
+/// upgrade is rolled out, and what the migration does with what waited then.
+#[tokio::test]
+async fn deliveries_of_the_release_before_become_jobs() {
+    let ctx = start().await;
+    let yui = ctx.federating("yui").await;
+    let db = &ctx.app.core.db;
+    let id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, next_attempt_at)
+         VALUES ($1, 'accept', 'https://old.example/1', 'https://old.example/inbox', '{}', now() + interval '2 minutes')
+         RETURNING id",
+    )
+    .bind(yui.id)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let next = jobs_of(&ctx, &yui).await;
+    assert!(next.len() == 1 && (60.0..=121.0).contains(&next[0]), "{next:?}");
+    sqlx::query(
+        "UPDATE federation_deliveries SET status = 'retrying', attempt_count = 3, next_attempt_at = now() + interval '16 minutes'
+         WHERE id = $1",
+    )
+    .bind(id)
+    .execute(db)
+    .await
+    .unwrap();
+    let next = jobs_of(&ctx, &yui).await;
+    assert!(next.len() == 1 && (900.0..=961.0).contains(&next[0]), "{next:?}");
+    let (batch, waits, swept): (uuid::Uuid, bool, bool) = sqlx::query_as(
+        "SELECT batch, retry_at > now(), next_attempt_at IS NOT NULL FROM federation_deliveries WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    assert_eq!((batch, waits, swept), (id, true, false), "a batch of one; the old sweep finds nothing");
+    // The payload it put on the bus names the same batch.
+    let job: tokuly_federation::delivery::DeliverJob = serde_json::from_value(json!({ "delivery_id": id })).unwrap();
+    assert_eq!(job.batch, id);
 }

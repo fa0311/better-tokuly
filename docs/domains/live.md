@@ -279,7 +279,8 @@ is public).
 
 ## Background work
 
-- Job `live.announce` — one batch of reminders, subscribers or friends, then queues the next.
+- Job `live.announce` — one page of reminders, subscribers or friends; how far it got is on the stream
+  (`announce_phase`, `announce_cursor`) and moves in the transaction that tells the page and queues the next.
 - Job `live.archive` (media role) — joins the recording segments from going on air to the end and creates the asset; then,
   in one transaction under the lock of the stream's row, writes the video (same title, description, tags, audience,
   circle included; `VIDEO_ORIGIN_LIVE_ARCHIVE`) and the links of the stream and its clips to it, so an archive never

@@ -2,11 +2,14 @@
 //! (`federation_deliveries`).
 //!
 //! A delivery is stored in the transaction that decides it, then settled
-//! by attempts. Each attempt is one `federation.deliver` job; a failed one
-//! schedules the next (`next_attempt_at`, growing fourfold), and a sweep
-//! queues whatever is due — so a retry survives restarts and a lost job only
-//! delays a delivery. An answer of 2xx delivers it; any other 4xx (but 408
-//! and 429) fails it for good, as does running out of attempts.
+//! by attempts. An answer of 2xx delivers it; any other 4xx (but 408 and 429)
+//! fails it for good, as does running out of attempts; anything else is tried
+//! again after a pause that grows fourfold, each inbox at its own pace.
+//!
+//! What is stored together is one batch for every [`BATCH`] inboxes, and a
+//! batch has one job at a time ([`Deliver`]), queued with it. The job makes the
+//! attempts that are due and queues the next job of its batch while any
+//! delivery of it is open ([`Federation::deliver_batch`]).
 //!
 //! Every attempt asks again whether it may still go: a note's Create or
 //! Update only while that publication of the note stands, a Follow only
@@ -16,22 +19,49 @@
 use std::{sync::Arc, time::Duration};
 
 use axum::http::Method;
+use chrono::{DateTime, Utc};
+use futures::StreamExt as _;
 use opentelemetry::KeyValue;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgConnection;
-use tokuly_core::{egress, jobs::JobKind, prelude::*};
+use sqlx::{PgConnection, Postgres, Transaction};
+use tokuly_core::{
+    egress,
+    jobs::{self, EnqueueOptions, JobKind, Kind},
+    prelude::*,
+};
 
 use crate::{Federation, documents, signatures};
 
-pub const DELIVER_JOB: JobKind = JobKind::worker("federation.deliver");
 /// How much of an inbox's answer is read.
 const MAX_ANSWER_BYTES: usize = 16 * 1024;
+/// Deliveries that share a job.
+const BATCH: usize = 100;
+/// Attempts one job makes at a time.
+const AT_A_TIME: usize = 8;
+
+/// The job that makes the attempts of a batch that are due. A batch has one at
+/// a time.
+pub struct Deliver;
+
+impl Kind for Deliver {
+    type Payload = DeliverJob;
+    const KIND: JobKind = JobKind::worker("federation.deliver");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &DeliverJob) -> Option<String> {
+        Some(job.batch.to_string())
+    }
+}
 
 /// The job payload.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliverJob {
-    pub delivery_id: Uuid,
+    /// The release before had a job per delivery; what it stored are batches of
+    /// one, named by the delivery (`2609_federation_delivery_batches.sql`,
+    /// where the end of this alias is noted).
+    #[serde(alias = "delivery_id")]
+    pub batch: Uuid,
 }
 
 /// An activity to deliver.
@@ -67,7 +97,7 @@ pub(crate) async fn forget_notes(tx: &mut PgConnection, user_id: Uuid, note_id: 
          SET activity = jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type'),
              status = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN 'cancelled' ELSE status END,
              last_error = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN 'the note was withdrawn' ELSE last_error END,
-             next_attempt_at = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN NULL ELSE next_attempt_at END,
+             retry_at = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN NULL ELSE retry_at END,
              completed_at = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN now() ELSE completed_at END
          WHERE user_id = $1 AND kind IN ('create', 'update') AND ($2::uuid IS NULL OR note_id = $2)",
     )
@@ -78,51 +108,68 @@ pub(crate) async fn forget_notes(tx: &mut PgConnection, user_id: Uuid, note_id: 
     Ok(())
 }
 
-/// Stores the deliveries of `out` to `inboxes` (once per activity and
-/// inbox, whatever happens twice). Hand the IDs to [`Federation::dispatch`]
-/// after the commit.
+/// Stores the deliveries of `out` to `inboxes` with the jobs that make them;
+/// once per activity and inbox, whatever happens twice.
+pub(crate) async fn queue(tx: &mut Transaction<'_, Postgres>, out: &Outgoing<'_>, inboxes: &[String]) -> AppResult<()> {
+    let to: Vec<(i32, &str)> = inboxes.iter().map(|inbox| (1, inbox.as_str())).collect();
+    store(tx, Some(out.user_id), out.kind, out.note, &[out.activity], &to).await
+}
+
+/// Like [`queue`], for activities that go to one inbox each.
+pub(crate) async fn queue_each(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+    kind: &'static str,
+    addressed: &[(Value, String)],
+) -> AppResult<()> {
+    let activities: Vec<&Value> = addressed.iter().map(|(activity, _)| activity).collect();
+    let to: Vec<(i32, &str)> = (1..).zip(addressed).map(|(nth, (_, inbox))| (nth, inbox.as_str())).collect();
+    store(tx, Some(user_id), kind, None, &activities, &to).await
+}
+
 /// Queues an activity of this server's own (signed with its key, naming no
-/// account here) for `inbox`: a forwarded report (`flag`). Queued once per
-/// activity ID and inbox.
+/// account here) for `inbox`: a forwarded report (`flag`).
 pub(crate) async fn queue_from_server(
-    tx: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     kind: &'static str,
     activity: &Value,
     inbox: &str,
-) -> AppResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar(
-        "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, next_attempt_at)
-         VALUES (NULL, $1, $2, $3, $4, now() + interval '2 minutes')
-         ON CONFLICT (activity_id, inbox) DO NOTHING RETURNING id",
-    )
-    .bind(kind)
-    .bind(activity["id"].as_str().unwrap_or_default())
-    .bind(inbox)
-    .bind(activity)
-    .fetch_optional(&mut *tx)
-    .await?)
+) -> AppResult<()> {
+    store(tx, None, kind, None, &[activity], &[(1, inbox)]).await
 }
 
-pub(crate) async fn queue(tx: &mut PgConnection, out: &Outgoing<'_>, inboxes: &[String]) -> AppResult<Vec<Uuid>> {
-    if inboxes.is_empty() {
-        return Ok(Vec::new());
-    }
-    let activity_id = out.activity["id"].as_str().unwrap_or_default();
-    // `next_attempt_at` is the safety net: if the job is lost, the sweep queues another.
-    Ok(sqlx::query_scalar(
-        "INSERT INTO federation_deliveries (user_id, kind, activity_id, note_id, generation, inbox, activity, next_attempt_at)
-         SELECT $1, $2, $3, $4, $5, inbox, $7, now() + interval '2 minutes' FROM unnest($6::text[]) AS inbox
-         ON CONFLICT (activity_id, inbox) DO NOTHING RETURNING id",
+/// `to`: which of `activities` (from 1) goes to which inbox.
+async fn store(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Option<Uuid>,
+    kind: &'static str,
+    note: Option<(Uuid, i32)>,
+    activities: &[&Value],
+    to: &[(i32, &str)],
+) -> AppResult<()> {
+    let batches: Vec<Uuid> = to.chunks(BATCH).flat_map(|chunk| std::iter::repeat_n(new_id(), chunk.len())).collect();
+    let (nth, inboxes): (Vec<i32>, Vec<&str>) = to.iter().copied().unzip();
+    let stored: Vec<Uuid> = sqlx::query_scalar(
+        "WITH stored AS (
+             INSERT INTO federation_deliveries (user_id, kind, activity_id, note_id, generation, inbox, activity, batch)
+             SELECT $1, $2, COALESCE(a.activity ->> 'id', ''), $3, $4, t.inbox, a.activity, t.batch
+             FROM unnest($6::int[], $7::text[], $8::uuid[]) AS t (nth, inbox, batch)
+             JOIN unnest($5::jsonb[]) WITH ORDINALITY AS a (activity, nth) ON a.nth = t.nth
+             ON CONFLICT (activity_id, inbox) DO NOTHING RETURNING batch)
+         SELECT DISTINCT batch FROM stored",
     )
-    .bind(out.user_id)
-    .bind(out.kind)
-    .bind(activity_id)
-    .bind(out.note.map(|(id, _)| id))
-    .bind(out.note.map(|(_, generation)| generation))
+    .bind(user_id)
+    .bind(kind)
+    .bind(note.map(|(id, _)| id))
+    .bind(note.map(|(_, generation)| generation))
+    .bind(activities)
+    .bind(nth)
     .bind(inboxes)
-    .bind(out.activity)
-    .fetch_all(&mut *tx)
-    .await?)
+    .bind(batches)
+    .fetch_all(&mut **tx)
+    .await?;
+    let batches: Vec<DeliverJob> = stored.into_iter().map(|batch| DeliverJob { batch }).collect();
+    jobs::enqueue_all(tx, Deliver, &batches, EnqueueOptions::default()).await
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -151,16 +198,6 @@ pub enum Outcome {
 }
 
 impl Federation {
-    /// Queues the first attempt of each delivery. A job that cannot be
-    /// queued is left to the sweep.
-    pub(crate) async fn dispatch(&self, ids: &[Uuid]) {
-        for delivery_id in ids {
-            if let Err(e) = self.core.jobs.enqueue(DELIVER_JOB, &DeliverJob { delivery_id: *delivery_id }).await {
-                tracing::warn!(%delivery_id, error = %e, "federation delivery not queued; the sweep will pick it up");
-            }
-        }
-    }
-
     /// Whether the delivery may still go, and if not, why.
     async fn still_wanted(&self, delivery: &DeliveryRow) -> AppResult<Option<&'static str>> {
         // Nothing goes to a suspended server, not even a withdrawal.
@@ -240,7 +277,7 @@ impl Federation {
             &url,
             Some(&body),
             documents::ACTIVITY_JSON,
-            chrono::Utc::now(),
+            Utc::now(),
         )
         .map_err(AppError::internal)?;
         let mut request = self.http.post(url).header("content-type", documents::ACTIVITY_JSON);
@@ -268,16 +305,62 @@ impl Federation {
         })
     }
 
-    /// Makes the next attempt at a delivery, if one is due and nobody else
-    /// is making it: the body of the `federation.deliver` job. Returns how
-    /// it ended, `None` when there was nothing to do.
+    /// The body of the `federation.deliver` job: makes the attempts of the
+    /// batch that are due, and queues its next job while any is still open.
+    pub async fn deliver_batch(&self, batch: Uuid) -> AppResult<()> {
+        // The database's clock, which is what the job was due by.
+        let (began, due): (DateTime<Utc>, Vec<Uuid>) = sqlx::query_as(
+            "SELECT now(), ARRAY(
+                 SELECT id FROM federation_deliveries
+                 WHERE batch = $1 AND status IN ('pending', 'retrying') AND (retry_at IS NULL OR retry_at <= now())
+                 ORDER BY id)",
+        )
+        .bind(batch)
+        .fetch_one(&self.core.db)
+        .await?;
+        futures::stream::iter(due)
+            .for_each_concurrent(AT_A_TIME, async |delivery_id| {
+                // Our own trouble, not the inbox's. The attempt does not count
+                // and is made again when its claim is over.
+                if let Err(e) = self.attempt(delivery_id, began).await {
+                    tracing::warn!(%delivery_id, error = %e, "federation delivery could not be attempted");
+                }
+            })
+            .await;
+
+        let mut tx = self.core.db.begin().await?;
+        let next: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT min(GREATEST(COALESCE(retry_at, now()), claimed_at + interval '5 minutes'))
+             FROM federation_deliveries WHERE batch = $1 AND status IN ('pending', 'retrying')",
+        )
+        .bind(batch)
+        .fetch_one(&mut *tx)
+        .await?;
+        if next.is_some() {
+            jobs::enqueue(&mut tx, Deliver, &DeliverJob { batch }, EnqueueOptions { run_at: next }).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Makes the next attempt at one delivery (see [`Self::attempt`]).
     pub async fn deliver(&self, delivery_id: Uuid) -> AppResult<Option<Outcome>> {
+        self.attempt(delivery_id, Utc::now()).await
+    }
+
+    /// Makes the next attempt at a delivery, if one was due at `began` and
+    /// nobody else is making it. Returns how it ended, `None` when there was
+    /// nothing to do. The pause before another is counted from `began`, so
+    /// what failed together is tried again together.
+    async fn attempt(&self, delivery_id: Uuid, began: DateTime<Utc>) -> AppResult<Option<Outcome>> {
         let claimed: Option<DeliveryRow> = sqlx::query_as(
             "UPDATE federation_deliveries SET claimed_at = now()
-             WHERE id = $1 AND status IN ('pending', 'retrying') AND (claimed_at IS NULL OR claimed_at < now() - interval '5 minutes')
+             WHERE id = $1 AND status IN ('pending', 'retrying') AND (retry_at IS NULL OR retry_at <= $2)
+               AND (claimed_at IS NULL OR claimed_at < now() - interval '5 minutes')
              RETURNING id, user_id, kind, note_id, generation, inbox, activity, attempt_count",
         )
         .bind(delivery_id)
+        .bind(began)
         .fetch_optional(&self.core.db)
         .await?;
         let Some(delivery) = claimed else { return Ok(None) };
@@ -285,21 +368,21 @@ impl Federation {
             Some(why) => Outcome::Cancelled(why),
             None => self.send(&delivery).await?,
         };
-        self.settle(&delivery, &outcome).await?;
+        self.settle(&delivery, &outcome, began).await?;
         Ok(Some(outcome))
     }
 
-    async fn settle(&self, delivery: &DeliveryRow, outcome: &Outcome) -> AppResult<()> {
+    async fn settle(&self, delivery: &DeliveryRow, outcome: &Outcome, began: DateTime<Utc>) -> AppResult<()> {
         let attempts = delivery.attempt_count + i32::from(!matches!(outcome, Outcome::Cancelled(_)));
         let (status, error, next) = match outcome {
             Outcome::Delivered => ("delivered", String::new(), None),
             Outcome::Cancelled(why) => ("cancelled", (*why).to_owned(), None),
             Outcome::Failed(why) => ("failed", why.clone(), None),
             Outcome::Retry(why) if attempts >= self.cfg.max_attempts => ("failed", why.clone(), None),
-            Outcome::Retry(why) => ("retrying", why.clone(), Some(chrono::Utc::now() + self.cfg.retry_delay(attempts))),
+            Outcome::Retry(why) => ("retrying", why.clone(), Some(began + self.cfg.retry_delay(attempts))),
         };
         sqlx::query(
-            "UPDATE federation_deliveries SET status = $2, last_error = $3, attempt_count = $4, next_attempt_at = $5, claimed_at = NULL,
+            "UPDATE federation_deliveries SET status = $2, last_error = $3, attempt_count = $4, retry_at = $5, claimed_at = NULL,
                     completed_at = CASE WHEN $5::timestamptz IS NULL THEN now() END
              WHERE id = $1",
         )
@@ -311,22 +394,6 @@ impl Federation {
         .execute(&self.core.db)
         .await?;
         Ok(())
-    }
-
-    /// Queues every delivery whose next attempt is due. Run periodically;
-    /// returns how many were queued.
-    pub async fn queue_due_deliveries(&self) -> AppResult<usize> {
-        // Moving the due time forward is the lease: a job that gets lost is queued again later.
-        let due: Vec<Uuid> = sqlx::query_scalar(
-            "UPDATE federation_deliveries SET next_attempt_at = now() + interval '5 minutes'
-             WHERE id IN (SELECT id FROM federation_deliveries WHERE next_attempt_at <= now()
-                          ORDER BY next_attempt_at LIMIT 500 FOR UPDATE SKIP LOCKED)
-             RETURNING id",
-        )
-        .fetch_all(&self.core.db)
-        .await?;
-        self.dispatch(&due).await;
-        Ok(due.len())
     }
 
     /// Records how many deliveries wait to be sent, by status (pending, retrying):
@@ -350,7 +417,7 @@ impl Federation {
     /// moderator suspended them). The hourly janitor (`workers`).
     pub async fn purge(&self) -> AppResult<()> {
         sqlx::query(
-            "DELETE FROM federation_deliveries WHERE next_attempt_at IS NULL AND status NOT IN ('pending', 'retrying')
+            "DELETE FROM federation_deliveries WHERE status NOT IN ('pending', 'retrying')
              AND created_at < now() - interval '7 days'",
         )
         .execute(&self.core.db)
@@ -386,8 +453,9 @@ impl Federation {
         Ok(())
     }
 
-    /// For the worker: the lease of a delivery job outlasts the slowest attempt.
-    pub(crate) fn delivery_lease(&self) -> Duration {
-        self.cfg.timeout() * 2 + Duration::from_secs(30)
+    /// For the worker: longer than a batch takes whose every inbox is slow.
+    pub(crate) fn batch_time_limit(&self) -> Duration {
+        let attempt = self.cfg.timeout() * 2 + Duration::from_secs(30);
+        attempt * u32::try_from(BATCH.div_ceil(AT_A_TIME)).unwrap_or(u32::MAX)
     }
 }

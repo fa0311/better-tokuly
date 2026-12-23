@@ -11,7 +11,7 @@ use tokuly_core::{
 use crate::{
     Notify,
     consumer::{CONSUMER_NAME, TOPICS},
-    delivery::{PUSH_JOB, PushJob, job_options},
+    delivery::{Push, PushJob, SERVE},
     devices,
 };
 
@@ -40,6 +40,8 @@ pub struct RetentionReport {
     pub edits: u64,
     /// The latest audience changes of content (`notify_audiences`).
     pub audiences: u64,
+    /// Which devices a push was done with (`notify_push_done`).
+    pub pushes_done: u64,
     pub devices: u64,
 }
 
@@ -47,7 +49,11 @@ impl Notify {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let notify = self.clone();
-        self.core.jobs.handle(PUSH_JOB, job_options(), move |job: PushJob| {
+        // Run again after it was done: every device is written down as done, so
+        // nothing is sent. A process that dies between a push service's yes
+        // and writing it down sends to that device again, where a notification
+        // with a collapse key takes the place of the first.
+        self.core.jobs.serve(Push, SERVE, move |job: PushJob| {
             let notify = notify.clone();
             async move { notify.run_push_job(job).await }
         });
@@ -166,6 +172,23 @@ impl Notify {
             .execute(db)
             .await?;
             report.audiences += done.rows_affected();
+            if done.rows_affected() < SWEEP_BATCH as u64 {
+                break;
+            }
+        }
+        // A push older than this is not sent any more, nor again.
+        loop {
+            let done = sqlx::query(
+                "DELETE FROM notify_push_done WHERE ctid = ANY (ARRAY(
+                     SELECT ctid FROM notify_push_done
+                     WHERE done_at < now() - make_interval(days => 1, secs => $1) LIMIT $2
+                 ))",
+            )
+            .bind(f64::from(self.cfg.push_ttl_seconds))
+            .bind(SWEEP_BATCH)
+            .execute(db)
+            .await?;
+            report.pushes_done += done.rows_affected();
             if done.rows_affected() < SWEEP_BATCH as u64 {
                 break;
             }

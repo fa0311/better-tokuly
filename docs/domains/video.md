@@ -262,8 +262,9 @@ which are anyone's: its picture and their number are asked when a hit is shown
 
 ## Background work
 
-- `video.announce` — one batch of `video.published` notifications per job,
-  then queues the next.
+- Job `video.announce` — one page of `video.published` notifications, which moves
+  the cursor on the video (`announce_cursor`) and queues the next page in the same
+  transaction; run again, or after an event that comes again, it tells nobody twice.
 - Publishing sweep — publishes due scheduled videos, catches up videos and
   replacements whose `media.asset.*` event was missed, and deletes files
   replaced more than ten minutes ago.

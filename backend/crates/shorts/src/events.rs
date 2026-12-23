@@ -11,7 +11,10 @@
 //! | `shorts.short.visibility_changed` | [`ShortVisibilityChanged`] | a published short got another audience, or its owner locked or unlocked their account |
 //! | `shorts.short.viewed` | [`ShortViewed`] | a signed-in non-owner viewer's view counted |
 use serde::{Deserialize, Serialize};
-use tokuly_core::{jobs::JobKind, prelude::*};
+use tokuly_core::{
+    jobs::{JobKind, Kind},
+    prelude::*,
+};
 
 pub const SHORT_CREATED: &str = "shorts.short.created";
 pub const SHORT_PUBLISHED: &str = "shorts.short.published";
@@ -186,9 +189,34 @@ pub struct ReindexJob {
     pub after: Option<Uuid>,
 }
 
-pub const JOB_ANNOUNCE: JobKind = JobKind::worker("shorts.announce");
+/// Tells the next batches of a channel's subscribers about a new short.
+pub struct Announce;
+
+impl Kind for Announce {
+    type Payload = AnnounceJob;
+    const KIND: JobKind = JobKind::worker("shorts.announce");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &AnnounceJob) -> Option<String> {
+        Some(job.short_id.to_string())
+    }
+}
+
+/// Goes through the search documents of a kind, a batch per job. Asked for
+/// again, it starts over.
+pub struct Reindex;
+
+impl Kind for Reindex {
+    type Payload = ReindexJob;
+    const KIND: JobKind = JobKind::worker("shorts.reindex");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &ReindexJob) -> Option<String> {
+        Some(job.kind.clone())
+    }
+}
+
 pub const JOB_COVER: JobKind = JobKind::media("shorts.cover");
-pub const JOB_REINDEX: JobKind = JobKind::worker("shorts.reindex");
 
 /// Our view of `live.clip.deleted`: a clip is gone.
 #[derive(Debug, Clone, Deserialize)]

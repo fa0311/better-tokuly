@@ -135,9 +135,8 @@ impl Federation {
         let token = keys::b64url(&self.core.keys.mac("federation/flag", report.report_id.as_bytes())[..18]);
         let flag = documents::flag(&self.urls, &token, &objects, &report.text);
         let mut tx = self.core.db.begin().await?;
-        let queued = delivery::queue_from_server(&mut tx, "flag", &flag, &inbox).await?;
+        delivery::queue_from_server(&mut tx, "flag", &flag, &inbox).await?;
         tx.commit().await?;
-        self.dispatch(&queued.into_iter().collect::<Vec<_>>()).await;
         Ok(())
     }
 

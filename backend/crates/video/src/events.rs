@@ -14,7 +14,10 @@
 //! | `video.video.viewed` | [`VideoViewed`] | a signed-in non-owner viewer's view counted |
 //! | `video.playlist.deleted` | [`PlaylistEvent`] | a playlist is gone |
 use serde::{Deserialize, Serialize};
-use tokuly_core::{jobs::JobKind, prelude::*};
+use tokuly_core::{
+    jobs::{JobKind, Kind},
+    prelude::*,
+};
 
 pub const CHANNEL_CREATED: &str = "video.channel.created";
 pub const CHANNEL_UPDATED: &str = "video.channel.updated";
@@ -147,9 +150,22 @@ pub struct UserRef {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnnounceJob {
     pub video_id: Uuid,
-    /// Subscribers up to and including this user ID have been handled.
+    /// Subscribers up to and including this user ID have been handled. Only
+    /// for an announcement the release before began; the video says it now
+    /// (`announce_cursor`).
     #[serde(default)]
     pub after: Option<Uuid>,
 }
 
-pub const JOB_ANNOUNCE: JobKind = JobKind::worker("video.announce");
+/// The job of an [`AnnounceJob`]: one page of the subscribers.
+pub struct Announce;
+
+impl Kind for Announce {
+    type Payload = AnnounceJob;
+    const KIND: JobKind = JobKind::worker("video.announce");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &AnnounceJob) -> Option<String> {
+        Some(job.video_id.to_string())
+    }
+}

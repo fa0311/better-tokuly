@@ -70,7 +70,7 @@ pub mod signatures;
 mod workers;
 
 pub use config::FederationConfig;
-pub use delivery::DELIVER_JOB;
+pub use delivery::Deliver;
 pub use notes::{
     PublicNote, PublicNotes, RemoteAuthor, RemoteEmoji, RemoteImage, RemoteMedia, RemoteMediaKind, RemotePost,
     RemoteTimeline,

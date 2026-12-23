@@ -29,7 +29,7 @@ use std::{collections::HashMap, time::Duration};
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
-    jobs::JobOptions,
+    jobs::{self, EnqueueOptions, JobOptions, ServeOptions},
     outbound,
     prelude::*,
 };
@@ -42,12 +42,11 @@ use crate::{
     Shorts,
     access::{self, FRIENDS, PUBLIC},
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_READY, AnnounceJob, CHANNEL_DELETED, CHANNEL_SUBSCRIBED,
+        ASSET_DELETED, ASSET_FAILED, ASSET_READY, Announce, AnnounceJob, CHANNEL_DELETED, CHANNEL_SUBSCRIBED,
         CHANNEL_UNSUBSCRIBED, CLIP_DELETED, COMMENT_PUBLISHED, CONTENT_REMOVED, ChannelDeleted, ChannelSubscribed,
-        ClipDeleted, CommentPublished, ContentRemoved, CoverJob, FOLLOW_SETTINGS_CHANGED, JOB_ANNOUNCE, JOB_COVER,
-        JOB_REINDEX, REACTION_CHANGED, REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged, ReindexJob,
-        ReindexRequested, ReportCreated, SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED, USER_DELETED,
-        USER_UNBANNED, UserBlocked, UserRef,
+        ClipDeleted, CommentPublished, ContentRemoved, CoverJob, FOLLOW_SETTINGS_CHANGED, JOB_COVER, REACTION_CHANGED,
+        REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged, Reindex, ReindexJob, ReindexRequested, ReportCreated,
+        SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef,
     },
     hashtags, listing, ranking,
     shorts::{self, Removal, ShortRow, short_columns},
@@ -81,10 +80,11 @@ impl Shorts {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let shorts = self.clone();
-        let options = JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 };
-        self.core.jobs.handle(JOB_ANNOUNCE, options, move |job: AnnounceJob| {
+        // Run again: the short says how far the telling got, and that is moved
+        // in the transaction that tells a batch.
+        self.core.jobs.serve(Announce, ServeOptions::default(), move |job: AnnounceJob| {
             let shorts = shorts.clone();
-            async move { shorts.announce(job).await.map(|_| ()) }
+            async move { shorts.announce(job).await.map(drop) }
         });
 
         let shorts = self.clone();
@@ -96,8 +96,9 @@ impl Shorts {
         });
 
         let shorts = self.clone();
-        let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 5 };
-        self.core.jobs.handle(JOB_REINDEX, options, move |job: ReindexJob| {
+        // Run again: the same documents are written from the same rows.
+        let options = ServeOptions { concurrency: 1, ..Default::default() };
+        self.core.jobs.serve(Reindex, options, move |job: ReindexJob| {
             let shorts = shorts.clone();
             async move { shorts.reindex(job).await }
         });
@@ -270,7 +271,9 @@ impl Shorts {
                 let requested: ReindexRequested = event.data()?;
                 if matches!(requested.kind.as_str(), "short" | "hashtag") {
                     let job = ReindexJob { kind: requested.kind, after: None };
-                    self.core.jobs.enqueue_unique(JOB_REINDEX, &format!("{}:{}", job.kind, event.id), &job).await?;
+                    let mut tx = self.core.db.begin().await?;
+                    jobs::enqueue(&mut tx, Reindex, &job, EnqueueOptions::default()).await?;
+                    tx.commit().await?;
                 }
                 Ok(())
             }
@@ -278,7 +281,9 @@ impl Shorts {
                 let published: ShortEvent = event.data()?;
                 if published.first_publication {
                     let job = AnnounceJob { short_id: published.id, after: None };
-                    self.core.jobs.enqueue_unique(JOB_ANNOUNCE, &format!("{}:start", published.id), &job).await?;
+                    let mut tx = self.core.db.begin().await?;
+                    jobs::enqueue(&mut tx, Announce, &job, EnqueueOptions::default()).await?;
+                    tx.commit().await?;
                 }
                 Ok(())
             }
@@ -650,10 +655,20 @@ impl Shorts {
 
         let batch_size = self.cfg.announce_batch_size.max(1) as usize;
         let mut notified = 0;
-        for _ in 0..ANNOUNCE_BATCHES_PER_JOB {
+        for nth in 1..=ANNOUNCE_BATCHES_PER_JOB {
             let start = listeners.partition_point(|user_id| *user_id <= cursor);
             let batch = &listeners[start..listeners.len().min(start + batch_size)];
-            let Some(last) = batch.last().copied() else { break };
+            let Some(last) = batch.last().copied() else {
+                // Nobody (left) to tell.
+                sqlx::query("UPDATE shorts SET announce_cursor = $2 WHERE id = $1 AND announce_cursor = $3")
+                    .bind(short.id)
+                    .bind(ANNOUNCE_FINISHED)
+                    .bind(cursor)
+                    .execute(&core.db)
+                    .await?;
+                break;
+            };
+            let more = start + batch.len() < listeners.len();
             let engaged: Vec<Uuid> = sqlx::query_scalar(
                 "SELECT l.user_id FROM short_likes l JOIN shorts s ON s.id = l.short_id
                  WHERE s.channel_id = $1 AND l.user_id = ANY($2) AND l.liked
@@ -669,9 +684,10 @@ impl Shorts {
             .await?;
             let mut tx = core.db.begin().await?;
             // Claim the batch: whoever moves the cursor past it tells it.
-            let claimed = sqlx::query("UPDATE shorts SET announce_cursor = $2 WHERE id = $1 AND announce_cursor < $2")
+            let claimed = sqlx::query("UPDATE shorts SET announce_cursor = $2 WHERE id = $1 AND announce_cursor = $3")
                 .bind(short.id)
-                .bind(last)
+                .bind(if more { last } else { ANNOUNCE_FINISHED })
+                .bind(cursor)
                 .execute(&mut *tx)
                 .await?
                 .rows_affected()
@@ -686,18 +702,15 @@ impl Shorts {
                 outbound::notify(&mut *tx, &published_notification(*user_id, &short, &channel, push)).await?;
                 notified += 1;
             }
+            if more && nth == ANNOUNCE_BATCHES_PER_JOB {
+                let next = AnnounceJob { short_id: short.id, after: Some(last) };
+                jobs::enqueue(&mut tx, Announce, &next, EnqueueOptions::default()).await?;
+            }
             tx.commit().await?;
+            if !more {
+                break;
+            }
             cursor = last;
-        }
-        if listeners.last().is_some_and(|final_listener| *final_listener > cursor) {
-            let next = AnnounceJob { short_id: short.id, after: Some(cursor) };
-            core.jobs.enqueue_unique(JOB_ANNOUNCE, &format!("{}:{cursor}", short.id), &next).await?;
-        } else {
-            sqlx::query("UPDATE shorts SET announce_cursor = $2 WHERE id = $1")
-                .bind(short.id)
-                .bind(ANNOUNCE_FINISHED)
-                .execute(&core.db)
-                .await?;
         }
         Ok(notified)
     }
@@ -752,7 +765,9 @@ impl Shorts {
         };
         if let Some(last) = last {
             let next = ReindexJob { kind: job.kind.clone(), after: Some(last) };
-            core.jobs.enqueue_unique(JOB_REINDEX, &format!("{}:{last}", job.kind), &next).await?;
+            let mut tx = core.db.begin().await?;
+            jobs::enqueue(&mut tx, Reindex, &next, EnqueueOptions::default()).await?;
+            tx.commit().await?;
         }
         Ok(())
     }

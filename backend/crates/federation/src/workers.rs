@@ -1,34 +1,58 @@
 //! Background work of the federation domain (worker processes only).
-use std::time::Duration;
-
 use tokuly_core::{
     events::{self, ConsumeOptions},
-    jobs::JobOptions,
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
 };
 
 use crate::{
     Federation, cleanup,
-    delivery::{DELIVER_JOB, DeliverJob},
+    delivery::{Deliver, DeliverJob},
     publishing, reports,
 };
 
-/// How often deliveries whose retry is due are queued.
-const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
-const HOUSEKEEPING_INTERVAL: Duration = Duration::from_secs(3600);
+/// Measures how many deliveries wait, every minute.
+struct Measure;
+
+impl Kind for Measure {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("federation.measure");
+}
+
+/// Removes what is past its keep-by date, every hour.
+struct Housekeeping;
+
+impl Kind for Housekeeping {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("federation.housekeeping");
+}
 
 impl Federation {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let federation = self.clone();
-        let options = JobOptions { concurrency: 16, lease: federation.delivery_lease(), max_deliver: 3 };
-        self.core.jobs.handle(DELIVER_JOB, options, move |job: DeliverJob| {
+        let options = ServeOptions { concurrency: 4, time_limit: federation.batch_time_limit() };
+        // Run again after it was done: what is settled is not due, so nothing
+        // is sent. A process that dies between an inbox's answer and writing it
+        // down sends that activity again, under the ID the inbox knows it by.
+        self.core.jobs.serve(Deliver, options, move |job: DeliverJob| {
             let federation = federation.clone();
-            async move { federation.deliver(job.delivery_id).await.map(|_| ()) }
+            async move { federation.deliver_batch(job.batch).await }
+        });
+        // Run again: both read, or remove, what is there.
+        let federation = self.clone();
+        self.core.jobs.every(Measure, Schedule::EveryMinutes(1), move || {
+            let federation = federation.clone();
+            async move { federation.report_waiting_deliveries().await }
+        });
+        let federation = self.clone();
+        self.core.jobs.every(Housekeeping, Schedule::HourlyAt(41), move || {
+            let federation = federation.clone();
+            async move { federation.purge().await }
         });
     }
 
-    /// Starts the consumers of the notes events and of account deletions,
-    /// the delivery job, the retry sweep and housekeeping.
+    /// Starts the consumers of the events of notes, accounts, moderation and
+    /// reports.
     pub fn spawn_workers(&self) {
         let core = &self.core;
 
@@ -98,30 +122,6 @@ impl Federation {
                 },
             )
             .await;
-        });
-
-        let federation = self.clone();
-        tokio::spawn(async move {
-            let mut sweep = tokio::time::interval(SWEEP_INTERVAL);
-            let mut housekeeping = tokio::time::interval(HOUSEKEEPING_INTERVAL);
-            loop {
-                tokio::select! {
-                    _ = federation.core.shutdown.cancelled() => break,
-                    _ = sweep.tick() => {
-                        if let Err(e) = federation.queue_due_deliveries().await {
-                            tracing::warn!(error = %e, "federation retry sweep failed");
-                        }
-                        if let Err(e) = federation.report_waiting_deliveries().await {
-                            tracing::debug!(error = %e, "federation delivery queue not measured");
-                        }
-                    }
-                    _ = housekeeping.tick() => {
-                        if let Err(e) = federation.purge().await {
-                            tracing::warn!(error = %e, "federation cleanup failed");
-                        }
-                    }
-                }
-            }
         });
     }
 }

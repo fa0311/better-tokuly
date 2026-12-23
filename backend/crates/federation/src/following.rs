@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use serde_json::Value;
-use sqlx::PgConnection;
+use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_media::link_preview::image_proxy::{self, Kind};
 use tokuly_proto::{
@@ -201,14 +201,13 @@ impl Federation {
                 .execute(&mut *tx)
                 .await?;
             let follow = documents::follow_out(&self.urls, me.actor_id, &follow_id, &actor.uri);
-            let queued = delivery::queue(
+            delivery::queue(
                 &mut tx,
                 &Outgoing { user_id, kind: "follow", activity: &follow, note: None },
                 std::slice::from_ref(&actor.inbox),
             )
             .await?;
             tx.commit().await?;
-            self.dispatch(&queued).await;
         }
         self.view(user_id, &actor).await
     }
@@ -222,22 +221,20 @@ impl Federation {
             .fetch_optional(&mut *tx)
             .await?;
         let Some(actor_id) = actor_id else { return Ok(()) };
-        let queued = self.end_follow(&mut tx, user_id, actor_id, actor_url).await?;
+        self.end_follow(&mut tx, user_id, actor_id, actor_url).await?;
         tx.commit().await?;
-        self.dispatch(&queued).await;
         Ok(())
     }
 
     /// Ends the follow of `actor_uri` by `user_id`, if there is one: the
     /// posts leave the following timeline, and its server is told (`Undo`).
-    /// Hand the deliveries to `dispatch` after the commit.
     pub(crate) async fn end_follow(
         &self,
-        tx: &mut PgConnection,
+        tx: &mut Transaction<'_, Postgres>,
         user_id: Uuid,
         actor_id: Uuid,
         actor_uri: &str,
-    ) -> AppResult<Vec<Uuid>> {
+    ) -> AppResult<()> {
         let ended: Option<(String, String)> = sqlx::query_as(
             "DELETE FROM federation_following f USING federation_remote_actors a
              WHERE a.uri = f.actor_uri AND f.user_id = $1 AND f.actor_uri = $2
@@ -245,9 +242,9 @@ impl Federation {
         )
         .bind(user_id)
         .bind(actor_uri)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await?;
-        let Some((follow_id, inbox)) = ended else { return Ok(Vec::new()) };
+        let Some((follow_id, inbox)) = ended else { return Ok(()) };
         self.timeline().remove_reader(tx, user_id, Some(actor_uri)).await?;
         let undo = documents::undo_follow(&self.urls, actor_id, &follow_id, actor_uri, new_id());
         delivery::queue(tx, &Outgoing { user_id, kind: "undo_follow", activity: &undo, note: None }, &[inbox]).await
@@ -256,20 +253,26 @@ impl Federation {
     /// Ends every follow of `user_id` (the account leaves the fediverse).
     pub(crate) async fn unfollow_all(
         &self,
-        tx: &mut PgConnection,
+        tx: &mut Transaction<'_, Postgres>,
         user_id: Uuid,
         actor_id: Uuid,
-    ) -> AppResult<Vec<Uuid>> {
-        let followed: Vec<String> = sqlx::query_scalar("SELECT actor_uri FROM federation_following WHERE user_id = $1")
-            .bind(user_id)
-            .fetch_all(&mut *tx)
-            .await?;
-        let mut queued = Vec::new();
-        for actor_uri in followed {
-            queued.extend(self.end_follow(tx, user_id, actor_id, &actor_uri).await?);
-        }
+    ) -> AppResult<()> {
+        let ended: Vec<(String, String, String)> = sqlx::query_as(
+            "DELETE FROM federation_following f USING federation_remote_actors a
+             WHERE a.uri = f.actor_uri AND f.user_id = $1
+             RETURNING f.follow_id, f.actor_uri, a.inbox",
+        )
+        .bind(user_id)
+        .fetch_all(&mut **tx)
+        .await?;
+        let undone: Vec<(serde_json::Value, String)> = ended
+            .into_iter()
+            .map(|(follow_id, actor_uri, inbox)| {
+                (documents::undo_follow(&self.urls, actor_id, &follow_id, &actor_uri, new_id()), inbox)
+            })
+            .collect();
         self.timeline().remove_reader(tx, user_id, None).await?;
-        Ok(queued)
+        delivery::queue_each(tx, user_id, "undo_follow", &undone).await
     }
 
     /// `BlockRemoteAccount`: neither follows the other any more (its server
@@ -292,9 +295,8 @@ impl Federation {
             .bind(user_id)
             .fetch_optional(&mut *tx)
             .await?;
-        let mut queued = Vec::new();
         if let Some(actor_id) = actor_id {
-            queued.extend(self.end_follow(&mut tx, user_id, actor_id, actor_uri).await?);
+            self.end_follow(&mut tx, user_id, actor_id, actor_uri).await?;
             let follower: Option<(String, String)> = sqlx::query_as(
                 "DELETE FROM federation_followers f USING federation_remote_actors a
                  WHERE a.uri = f.actor_uri AND f.user_id = $1 AND f.actor_uri = $2
@@ -306,18 +308,15 @@ impl Federation {
             .await?;
             if let Some((follow_id, inbox)) = follower {
                 let reject = documents::answer(&self.urls, "Reject", actor_id, &follow_id, actor_uri, new_id());
-                queued.extend(
-                    delivery::queue(
-                        &mut tx,
-                        &Outgoing { user_id, kind: "reject", activity: &reject, note: None },
-                        &[inbox],
-                    )
-                    .await?,
-                );
+                delivery::queue(
+                    &mut tx,
+                    &Outgoing { user_id, kind: "reject", activity: &reject, note: None },
+                    &[inbox],
+                )
+                .await?;
             }
         }
         tx.commit().await?;
-        self.dispatch(&queued).await;
         Ok(())
     }
 

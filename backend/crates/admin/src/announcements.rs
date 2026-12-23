@@ -6,8 +6,9 @@
 //! visible to users.
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    jobs::JobKind,
+    jobs::{self, EnqueueOptions, JobKind, Kind},
     outbound::{self, Localized},
     prelude::*,
 };
@@ -26,11 +27,17 @@ const EXCERPT_CHARS: usize = 140;
 const IMAGE_URL_MAX_LEN: usize = 2048;
 
 /// Background job that notifies every active user about one announcement.
-pub const BROADCAST_JOB: JobKind = JobKind::worker("admin.announcement.broadcast");
+pub struct Broadcast;
 
-/// A broadcast that has not finished after this long is queued again (its
-/// job was lost or failed permanently); it resumes where it stopped.
-const BROADCAST_REQUEUE_AFTER_MINUTES: i32 = 60;
+impl Kind for Broadcast {
+    type Payload = BroadcastJob;
+    const KIND: JobKind = JobKind::worker("admin.announcement.broadcast");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &BroadcastJob) -> Option<String> {
+        Some(job.announcement_id.to_string())
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BroadcastJob {
@@ -287,6 +294,21 @@ fn strip_inline_markdown(line: &str) -> String {
     out.replace(['*', '`'], "").replace("__", "").replace("~~", "").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// [`Admin::queue_due_broadcasts`], also part of publishing one. The mark
+/// (`broadcast_queued_at`) and the job are there together.
+pub(crate) async fn queue_due_broadcasts_in(tx: &mut Transaction<'_, Postgres>) -> AppResult<u64> {
+    let due: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE announcements SET broadcast_queued_at = now()
+         WHERE notify_users AND notified_at IS NULL AND published_at <= now() AND broadcast_queued_at IS NULL
+         RETURNING id",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let due: Vec<BroadcastJob> = due.into_iter().map(|announcement_id| BroadcastJob { announcement_id }).collect();
+    jobs::enqueue_all(tx, Broadcast, &due, EnqueueOptions::default()).await?;
+    Ok(due.len() as u64)
+}
+
 /// Whether a broadcast pass has more users to notify.
 #[derive(Debug, PartialEq, Eq)]
 enum Progress {
@@ -313,33 +335,12 @@ impl Admin {
     }
 
     /// Queues the broadcast job of every published announcement that asked
-    /// to notify users and has not finished doing so. Called when an
-    /// announcement is published and periodically by the worker (which is
-    /// what picks up scheduled announcements when their time comes).
+    /// to notify users and has none yet. Called by the worker every minute,
+    /// which is what picks up scheduled announcements when their time comes.
     pub async fn queue_due_broadcasts(&self) -> AppResult<u64> {
-        let due: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(
-            "SELECT id, published_at FROM announcements
-             WHERE notify_users AND notified_at IS NULL AND published_at <= now()
-               AND (broadcast_queued_at IS NULL OR broadcast_queued_at < now() - make_interval(mins => $1))
-             ORDER BY published_at LIMIT 20",
-        )
-        .bind(BROADCAST_REQUEUE_AFTER_MINUTES)
-        .fetch_all(&self.core.db)
-        .await?;
-        let mut queued = 0;
-        for (announcement_id, published_at) in due {
-            // Processes racing to queue the same publication collapse into
-            // one job; publishing again (a new publish time) queues a new one.
-            let publication = format!("{announcement_id}:{}", published_at.timestamp_millis());
-            // Enqueue first: a job without the mark is merely repeated (the
-            // job is idempotent), a mark without a job would never be sent.
-            self.core.jobs.enqueue_unique(BROADCAST_JOB, &publication, &BroadcastJob { announcement_id }).await?;
-            sqlx::query("UPDATE announcements SET broadcast_queued_at = now() WHERE id = $1")
-                .bind(announcement_id)
-                .execute(&self.core.db)
-                .await?;
-            queued += 1;
-        }
+        let mut tx = self.core.db.begin().await?;
+        let queued = queue_due_broadcasts_in(&mut tx).await?;
+        tx.commit().await?;
         Ok(queued)
     }
 

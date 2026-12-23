@@ -1,4 +1,5 @@
-//! Background work: the event consumer, two jobs and four timers.
+//! Background work: the event consumer, two jobs and four timers. The
+//! reminders and the maintenance are jobs by the clock.
 //!
 //! | what | name | does |
 //! |---|---|---|
@@ -8,14 +9,14 @@
 //! | timer | hot scores | recomputes the "hot" order of threads |
 //! | timer | trend scores | recomputes which communities are trending |
 //! | timer | reminders | sends event reminders that are due (every minute) |
-//! | timer | maintenance | prunes expired bans and old declined requests, purges removed content whose retention is over, restarts stuck announcements |
+//! | timer | maintenance | prunes expired bans and old declined requests, purges removed content whose retention is over (every ten minutes) |
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions},
-    jobs::{self, EnqueueOptions, JobKind, JobOptions, Kind, ServeOptions},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
     outbound,
     prelude::*,
 };
@@ -28,10 +29,8 @@ use crate::{
     notices, threads,
 };
 
-pub const JOB_ANNOUNCE: JobKind = JobKind::worker("community.announce");
-
 /// Members notified per transaction while an announcement goes out.
-const ANNOUNCE_CHUNK: i64 = 500;
+const ANNOUNCE_CHUNK: i64 = 100;
 /// Threads handled per transaction by a sweep.
 const SWEEP_CHUNK: i64 = 200;
 /// Threads scored per statement by the hot-score timer.
@@ -40,8 +39,6 @@ const HOT_BATCH: i64 = 500;
 const HOT_DAYS: i32 = 30;
 /// The window the trending score looks at.
 const TREND_DAYS: i32 = 7;
-const REMINDER_INTERVAL: Duration = Duration::from_secs(60);
-const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(600);
 /// Days a declined join request is kept (and silently stands in the way of a new one).
 const DECLINED_REQUEST_DAYS: i32 = 7;
 
@@ -49,6 +46,35 @@ const DECLINED_REQUEST_DAYS: i32 = 7;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnnounceJob {
     pub thread_id: Uuid,
+}
+
+/// The job of an [`AnnounceJob`].
+pub struct Announce;
+
+impl Kind for Announce {
+    type Payload = AnnounceJob;
+    const KIND: JobKind = JobKind::worker("community.announce");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &AnnounceJob) -> Option<String> {
+        Some(job.thread_id.to_string())
+    }
+}
+
+/// Sends the event reminders that are due, every minute.
+struct Reminders;
+
+impl Kind for Reminders {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("community.reminders");
+}
+
+/// Every ten minutes ([`Community::run_maintenance`]).
+struct Maintenance;
+
+impl Kind for Maintenance {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("community.maintenance");
 }
 
 /// Bring the search documents in line with a community (or one channel of
@@ -81,10 +107,25 @@ impl Community {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let community = self.clone();
-        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(120), max_deliver: 5 };
-        self.core.jobs.handle(JOB_ANNOUNCE, options, move |job: AnnounceJob| {
+        // Run again: the thread says how far the telling got, and that is moved
+        // in the transaction that tells a chunk.
+        let options = ServeOptions { concurrency: 2, time_limit: Duration::from_secs(3600) };
+        self.core.jobs.serve(Announce, options, move |job: AnnounceJob| {
             let community = community.clone();
             async move { community.run_announcement(job.thread_id).await }
+        });
+
+        let community = self.clone();
+        // Run again: a reminder that went out is marked in its transaction.
+        self.core.jobs.every(Reminders, Schedule::EveryMinutes(1), move || {
+            let community = community.clone();
+            async move { community.send_due_reminders().await.map(drop) }
+        });
+        let community = self.clone();
+        // Run again: what was past its time is gone.
+        self.core.jobs.every(Maintenance, Schedule::EveryMinutes(10), move || {
+            let community = community.clone();
+            async move { community.run_maintenance().await }
         });
 
         let community = self.clone();
@@ -125,12 +166,6 @@ impl Community {
             Duration::from_secs(self.cfg.trend_interval_seconds),
             |community| async move { community.refresh_trend_scores().await.map(|_| ()) },
         );
-        self.spawn_timer("community event reminders", REMINDER_INTERVAL, |community| async move {
-            community.send_due_reminders().await.map(|_| ())
-        });
-        self.spawn_timer("community maintenance", MAINTENANCE_INTERVAL, |community| async move {
-            community.run_maintenance().await
-        });
     }
 
     /// Runs `job` every `every` until shutdown, logging failures.
@@ -154,14 +189,6 @@ impl Community {
                 }
             }
         });
-    }
-
-    /// Queues the notification of the members about an announcement. If
-    /// queueing fails the maintenance timer picks the announcement up.
-    pub(crate) async fn queue_announcement(&self, job: AnnounceJob) {
-        if let Err(error) = self.core.jobs.enqueue_unique(JOB_ANNOUNCE, &job.thread_id.to_string(), &job).await {
-            tracing::warn!(%error, thread_id = %job.thread_id, "queueing an announcement failed; maintenance will retry");
-        }
     }
 
     /// Queues a sweep in the transaction it follows from.
@@ -391,8 +418,7 @@ impl Community {
 
     /// Housekeeping: bans that ran out and declined requests that are old
     /// enough to be asked again are deleted; removed content whose
-    /// retention is over is purged; announcements whose notification job
-    /// got lost are queued again.
+    /// retention is over is purged.
     pub async fn run_maintenance(&self) -> AppResult<()> {
         let db = &self.core.db;
         self.purge_removed().await?;
@@ -401,16 +427,6 @@ impl Community {
             .bind(DECLINED_REQUEST_DAYS)
             .execute(db)
             .await?;
-        let stuck: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM community_threads
-             WHERE announced_at IS NOT NULL AND announce_done_at IS NULL AND announced_at < now() - interval '10 minutes'
-             ORDER BY announced_at LIMIT 100",
-        )
-        .fetch_all(db)
-        .await?;
-        for thread_id in stuck {
-            self.queue_announcement(AnnounceJob { thread_id }).await;
-        }
         Ok(())
     }
 }

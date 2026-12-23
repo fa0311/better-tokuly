@@ -117,8 +117,15 @@ async fn an_admin_sends_todays_prompt_now_once() {
     for user in [&aoi, &ren] {
         assert_eq!(ctx.notifications(user, KIND_PROMPT).await.len(), 1, "{}", user.handle);
     }
+    let queued: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM graphile_worker._private_jobs WHERE key = 'moments.prompt:' || $1")
+            .bind(day.to_string())
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(queued, 1, "queued with the day's start");
     // The planner has nothing left to do for it.
-    assert!(!ctx.moments.due_days().await.unwrap().contains(&day));
+    assert!(!ctx.moments.plan().await.unwrap().contains(&day));
 
     let listed = ctx.regions(&admin).await;
     let names: Vec<&str> = listed.iter().map(|row| row.region.as_str()).collect();

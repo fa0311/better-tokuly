@@ -71,6 +71,10 @@ async fn subscribers_are_told_about_a_new_video_according_to_their_level() {
     assert_eq!(ctx.video.announce(AnnounceJob { video_id, after: None }).await.unwrap(), 2);
     assert_eq!(ctx.video.announce(AnnounceJob { video_id, after: Some(subscribers[1]) }).await.unwrap(), 1);
     assert_eq!(ctx.video.announce(AnnounceJob { video_id, after: Some(subscribers[2]) }).await.unwrap(), 0);
+    // Again, twice at once, or from the event that comes again: the video says that all were told.
+    let job = AnnounceJob { video_id, after: None };
+    let (one, two) = tokio::join!(ctx.video.announce(job.clone()), ctx.video.announce(job));
+    assert_eq!((one.unwrap(), two.unwrap()), (0, 0));
 
     // ALL: inbox and push. PERSONALIZED: inbox, and a push only for those who keep watching. NONE: nothing.
     assert_eq!(announcements(&ctx, &everything).await, vec![(true, true)]);

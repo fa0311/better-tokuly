@@ -56,7 +56,10 @@ what counts.
   (`carry_over_from_bus` in `backend/crates/core/src/jobs/drain.rs`), and a trigger turns the webhook retries its
   instances still schedule into jobs (`2407_dev_webhook_jobs.sql`). The release after it removes that module,
   `WAS_ON_THE_BUS`, the durable consumers `job-<kind>` of those kinds, the trigger and the column
-  `next_attempt_at` (a new migration), and this line.
+  `next_attempt_at` (a new migration), and this line. The same for deliveries to other servers
+  (`2609_federation_delivery_batches.sql`: its trigger and function, `next_attempt_at` with its index, the alias
+  `delivery_id` of `DeliverJob`; `batch` becomes `NOT NULL`), and for the pushes the release before had sent
+  (`devices_done` in `backend/crates/notify/src/delivery.rs` stops reading Valkey).
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
   job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 
