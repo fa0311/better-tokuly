@@ -2364,11 +2364,12 @@ async fn a_data_export_is_listed_until_its_archive_can_be_downloaded() {
 
     // A job done again after it was done (its worker died before saying so) makes no second archive or mail.
     let job = serde_json::json!({ "export_id": export.id, "user_id": alice.id });
-    let again: i64 = sqlx::query_scalar("SELECT id FROM graphile_worker.add_job('identity.export', payload => $1)")
-        .bind(sqlx::types::Json(job))
-        .fetch_one(&app.core.db)
-        .await
-        .unwrap();
+    let again: i64 =
+        sqlx::query_scalar("SELECT id FROM graphile_worker.add_job('identity.export', payload => $1::jsonb::json)")
+            .bind(job)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap();
     let mut waiting = true;
     for _ in 0..150 {
         waiting = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM graphile_worker._private_jobs WHERE id = $1)")

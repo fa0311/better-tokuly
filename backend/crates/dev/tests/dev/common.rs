@@ -534,3 +534,28 @@ pub async fn delivery_ids(ctx: &Ctx, webhook_id: &str) -> Vec<Uuid> {
         .await
         .expect("deliveries")
 }
+
+pub fn friend_request(to: &TestUser, from: &TestUser) -> tokuly_core::events::Event {
+    event(
+        "social.friend.requested",
+        serde_json::json!({ "request_id": Uuid::now_v7(), "from_user_id": from.id, "to_user_id": to.id, "source": 1 }),
+    )
+}
+
+pub async fn deliveries(ctx: &Ctx, caller: &TestUser, webhook_id: &str) -> Vec<Delivery> {
+    let request = ListDeliveriesRequest { webhook_id: webhook_id.into(), ..Default::default() };
+    let listed: ListDeliveriesResponse =
+        ctx.app.call(&format!("{WEBHOOK_SERVICE}/ListDeliveries"), Some(caller), &request).await.unwrap();
+    listed.deliveries
+}
+
+/// In how many seconds each job of a delivery runs.
+pub async fn jobs_of(ctx: &Ctx, delivery: Uuid) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT round(extract(epoch FROM run_at - now()))::bigint FROM graphile_worker._private_jobs WHERE key = $1",
+    )
+    .bind(format!("dev.webhook.deliver:{delivery}"))
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap()
+}

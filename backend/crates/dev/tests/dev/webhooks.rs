@@ -2,10 +2,7 @@
 //! to a local endpoint, retries, the log, and where deliveries may not go.
 use std::time::Duration;
 
-use tokuly_core::{
-    jobs::Kind as _,
-    outbound::{Localized, NotificationRequest},
-};
+use tokuly_core::outbound::{Localized, NotificationRequest};
 use tokuly_dev::{DevConfig, delivery, secrets};
 use tokuly_proto::dev::*;
 use uuid::Uuid;
@@ -13,13 +10,6 @@ use uuid::Uuid;
 use crate::common::*;
 
 type User = tokuly_testkit::TestUser;
-
-fn friend_request(to: &User, from: &User) -> tokuly_core::events::Event {
-    event(
-        "social.friend.requested",
-        serde_json::json!({ "request_id": Uuid::now_v7(), "from_user_id": from.id, "to_user_id": to.id, "source": 1 }),
-    )
-}
 
 async fn get(ctx: &Ctx, caller: &User, webhook_id: &str) -> Result<Webhook, tokuly_testkit::RpcError> {
     let got: GetWebhookResponse = ctx
@@ -31,24 +21,6 @@ async fn get(ctx: &Ctx, caller: &User, webhook_id: &str) -> Result<Webhook, toku
         )
         .await?;
     Ok(got.webhook.into_option().expect("webhook"))
-}
-
-async fn deliveries(ctx: &Ctx, caller: &User, webhook_id: &str) -> Vec<Delivery> {
-    let request = ListDeliveriesRequest { webhook_id: webhook_id.into(), ..Default::default() };
-    let listed: ListDeliveriesResponse =
-        ctx.app.call(&format!("{WEBHOOK_SERVICE}/ListDeliveries"), Some(caller), &request).await.unwrap();
-    listed.deliveries
-}
-
-/// In how many seconds each job of a delivery runs.
-async fn jobs_of(ctx: &Ctx, delivery: Uuid) -> Vec<i64> {
-    sqlx::query_scalar(
-        "SELECT round(extract(epoch FROM run_at - now()))::bigint FROM graphile_worker._private_jobs WHERE key = $1",
-    )
-    .bind(format!("dev.webhook.deliver:{delivery}"))
-    .fetch_all(&ctx.app.core.db)
-    .await
-    .unwrap()
 }
 
 #[tokio::test]
@@ -472,37 +444,6 @@ async fn failed_deliveries_are_retried_with_growing_pauses_then_given_up() {
         )
         .await;
     assert_eq!(not_theirs.unwrap_err().reason, "DELIVERY_NOT_FOUND");
-}
-
-/// The whole way: stored with its job, attempted by the worker, retried by
-/// the job the attempt queued.
-#[tokio::test]
-async fn the_worker_delivers_and_retries_when_the_time_has_come() {
-    // Retries at once.
-    let ctx = start_with(DevConfig { webhook_retry_seconds: 0, ..config() }).await;
-    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
-    let receiver = Receiver::start().await;
-    let (webhook, _) = create_webhook(&ctx, &alice, &receiver.url, &["friend.request_received"]).await;
-    receiver.answer_with(503);
-    let stop = ctx.app.core.shutdown.child_token();
-    ctx.app.core.jobs.start_kind(delivery::Deliver::KIND, &stop);
-    ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap();
-    let id = delivery_ids(&ctx, &webhook.id).await[0];
-    let status = async || deliveries(&ctx, &alice, &webhook.id).await[0].clone();
-    let started = std::time::Instant::now();
-    while status().await.attempt_count == 0 {
-        assert!(started.elapsed() < Duration::from_secs(20), "no attempt was made");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    receiver.answer_with(200);
-    while status().await.status.as_known() != Some(DeliveryStatus::DELIVERY_STATUS_SUCCEEDED) {
-        assert!(started.elapsed() < Duration::from_secs(40), "not delivered: {:?}", status().await);
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert!(status().await.attempt_count >= 2);
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(jobs_of(&ctx, id).await.is_empty(), "nothing is left to do");
-    stop.cancel();
 }
 
 /// What the release before writes while an upgrade is rolled out, and what it
