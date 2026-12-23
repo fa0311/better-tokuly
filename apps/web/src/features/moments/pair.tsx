@@ -2,8 +2,8 @@ import type { common, moments } from "@tokuly/api";
 import { momentPicture } from "@tokuly/core/moments";
 import { Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { imageUrl } from "#/features/notes";
 import { cn } from "#/lib/cn";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { blurUrl } from "./blur";
 
@@ -109,7 +109,7 @@ function Picture({
   }
   return (
     <img
-      src={imageUrl(shown.image, width)}
+      src={pictureUrl(shown.image, width)}
       alt={label}
       loading="lazy"
       className={cn("object-cover", className)}

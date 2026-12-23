@@ -11,12 +11,13 @@ import { ReactionChips, TextLinkCard, useOpenPath, useSubjectTopic } from "#/fea
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { linkPreviewImage } from "#/lib/link-preview-image";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useColumnNavigate } from "#/seams/deck";
 import { useMe } from "#/stores/session";
 import { readCardAgain, useIsDeleted } from "./api";
 import { ChannelChip } from "./channels-chip";
-import { attachmentImage, ImageGrid, imageUrl, isVideo, NoteVideo } from "./media";
+import { attachmentImage, ImageGrid, isVideo, NoteVideo } from "./media";
 import { NoteActions, NoteMenu, noteSubject } from "./note-actions";
 import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
@@ -346,7 +347,7 @@ function EmbeddedMedia({ attachments }: { attachments: media.Attachment[] }) {
           className="relative size-16 overflow-hidden rounded-xl border-2 border-ink bg-surface-3"
         >
           <img
-            src={imageUrl(attachmentImage(attachment), 64)}
+            src={pictureUrl(attachmentImage(attachment), 64)}
             alt=""
             loading="lazy"
             className="size-full object-cover"

@@ -7,8 +7,8 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { imageUrl } from "#/features/notes";
 import { cn } from "#/lib/cn";
+import { pictureUrl } from "#/lib/picture";
 import { hasShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -135,7 +135,7 @@ export function StoryArchiveScreen() {
               >
                 {day.cover?.url && (
                   <img
-                    src={imageUrl(day.cover, 56)}
+                    src={pictureUrl(day.cover, 56)}
                     alt=""
                     loading="lazy"
                     className="absolute inset-0 size-full object-cover"
@@ -206,7 +206,7 @@ export function StoryArchiveScreen() {
                   data-testid="archived-story"
                 >
                   <img
-                    src={imageUrl(storyCover(story), 240)}
+                    src={pictureUrl(storyCover(story), 240)}
                     alt=""
                     loading="lazy"
                     className="absolute inset-0 size-full object-cover"

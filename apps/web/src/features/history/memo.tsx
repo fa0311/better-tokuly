@@ -7,6 +7,7 @@ import { Button } from "#/components/ui/button";
 import { TextArea } from "#/components/ui/field";
 import { useAddMedia } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient, historyKeys } from "./api";
@@ -26,7 +27,7 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
   const savedText = memo?.text ?? "";
   const savedPhotos: Photo[] = (memo?.photos ?? []).map((photo) => ({
     assetId: photo.assetId,
-    url: photo.variants[0]?.url || photo.url,
+    url: pictureUrl(photo, 80),
   }));
   const [text, setText] = useState(savedText);
   const [photos, setPhotos] = useState(savedPhotos);

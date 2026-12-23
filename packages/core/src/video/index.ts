@@ -10,6 +10,7 @@
  * the player, its controls and the studio's screens stay in each app.
  */
 
+export { imageUrl } from "../media/image";
 export {
   ANALYTICS_RANGES,
   type AnalyticsRange,
@@ -141,7 +142,6 @@ export {
   chapterAt,
   type DescriptionPart,
   descriptionParts,
-  imageUrl,
   nextInQueue,
   playlistTitle,
   startPosition,

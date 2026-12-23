@@ -139,15 +139,6 @@ export function clock(seconds: number): string {
   return durationClock(Math.round(seconds));
 }
 
-/** The smallest stored rendition of a picture that still covers `pixels` on a 2x screen. */
-export function imageUrl(image: common.Image | undefined, pixels: number): string | undefined {
-  if (!image) return undefined;
-  const fitting = image.variants
-    .filter((variant) => variant.size >= pixels * 2)
-    .sort((a, b) => a.size - b.size)[0];
-  return fitting?.url ?? image.url ?? undefined;
-}
-
 /** A sound's name as shown next to the note: the track, or "original sound" with whose it is. */
 export function soundTitle(
   sound: Pick<shorts.Sound, "kind" | "title" | "artist" | "channel">,

@@ -9,7 +9,6 @@ import {
   draftSavable,
   emptyDraft,
   FIELD_OF_REASON,
-  imageUrl,
   keepTyped,
   offeredCommunityVisibilities,
   usesSchool,
@@ -37,8 +36,8 @@ import { type ArtDraft, ArtField } from "#/features/media/art-field";
 import { useHandleCheck } from "#/features/session/handle-check";
 import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME, BANNER_FRAME } from "#/features/settings/profile-image";
-import { mediaUrl } from "#/lib/config";
 import { reasonText } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { sticker, useTheme } from "#/lib/theme";
 import { communityClient, NS } from "./data";
 
@@ -51,8 +50,8 @@ const changeOf = ({ assetId, uri }: ArtDraft): ArtChange =>
   assetId === undefined ? undefined : assetId === "" ? null : { assetId, preview: uri ?? "" };
 
 const artOf = (current: community.Community | undefined): Record<"icon" | "banner", ArtDraft> => ({
-  icon: { uri: mediaUrl(imageUrl(current?.icon, 112)) },
-  banner: { uri: mediaUrl(imageUrl(current?.banner, 400)) },
+  icon: { uri: pictureUrl(current?.icon, 112) },
+  banner: { uri: pictureUrl(current?.banner, 400) },
 });
 
 /**

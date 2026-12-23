@@ -491,7 +491,7 @@
 
 # Largest photo in chats, notes, stories, places and day memos.
 # (TOKULY_MEDIA_MAX_IMAGE_MB; console; applies at once)
-# max_image_mb = 25
+# max_image_mb = 50
 
 # Largest picture in a comment.
 # (TOKULY_MEDIA_MAX_COMMENT_IMAGE_MB; console; applies at once)
@@ -502,9 +502,10 @@
 # (TOKULY_MEDIA_MAX_EMOJI_MB; console; applies at once)
 # max_emoji_mb = 2
 
-# Largest short clip: chat and note videos, stories, avatar videos.
+# Largest short clip: chat and note videos, stories, avatar videos. A minute of 4K from a phone is
+# about 400 MB.
 # (TOKULY_MEDIA_MAX_CLIP_MB; console; applies at once)
-# max_clip_mb = 200
+# max_clip_mb = 1024
 
 # Largest long-form video upload.
 # (TOKULY_MEDIA_MAX_VIDEO_MB; console; applies at once)
@@ -512,7 +513,7 @@
 
 # Largest short (vertical video) upload.
 # (TOKULY_MEDIA_MAX_SHORT_MB; console; applies at once)
-# max_short_mb = 1024
+# max_short_mb = 2048
 
 # Largest voice message.
 # (TOKULY_MEDIA_MAX_AUDIO_MB; console; applies at once)
@@ -549,20 +550,36 @@
 # finished but not attached anywhere). Bounds the storage one account can claim without publishing
 # anything.
 # (TOKULY_MEDIA_MAX_UNUSED_GB; console; applies at once)
-# max_unused_gb = 100
+# max_unused_gb = 200
 
 # Gigabytes one account may upload in any 24 hours, used or not. Leaves room for one long-form video
 # at its largest (`TOKULY_MEDIA_MAX_VIDEO_MB`).
 # (TOKULY_MEDIA_DAILY_UPLOAD_GB; console; applies at once)
-# daily_upload_gb = 50
+# daily_upload_gb = 100
+
+# Longest edge of the largest rendition of a photo (chats, notes, stories, moments, places, day
+# memos), in pixels, up to 4096. Avatars, banners and thumbnails stop at 2048.
+# (TOKULY_MEDIA_MAX_PHOTO_EDGE; console; restart: api, worker, media, models)
+# max_photo_edge = 3072
+
+# WebP quality (0 to 100) of pictures larger than thumbnails.
+# (TOKULY_MEDIA_PHOTO_QUALITY; console; restart: api, worker, media, models)
+# photo_quality = 88
 
 # Images, animations and voice messages processed in parallel per `tokuly media` process.
 # (TOKULY_MEDIA_IMAGE_CONCURRENCY; console; restart: api, worker, media, models)
 # image_concurrency = 4
 
-# Videos transcoded in parallel per `tokuly media` process.
+# Videos transcoded in parallel per `tokuly media` process. They share the GPU's encode sessions
+# evenly.
 # (TOKULY_MEDIA_VIDEO_CONCURRENCY; console; restart: api, worker, media, models)
-# video_concurrency = 1
+# video_concurrency = 2
+
+# How many of the videos transcoded at once, across all processes, may be long-form ones (uploads to
+# a channel, live archives), which can take hours. Below the concurrency, a story or a chat video
+# never waits behind one.
+# (TOKULY_MEDIA_LONG_TRANSCODES; console; applies at once)
+# long_transcodes = 1
 
 # Threads each ffmpeg process may use; 0 lets ffmpeg decide (all cores).
 # (TOKULY_MEDIA_FFMPEG_THREADS; console; restart: api, worker, media, models)
@@ -584,9 +601,33 @@
 # (TOKULY_MEDIA_VAAPI_DEVICE; restart: api, worker, media, models)
 # vaapi_device = "/dev/dri/renderD128"
 
+# Best quality of stories, shorts and the videos of notes, chats and moments: the short side of the
+# picture, in pixels. Nothing is enlarged.
+# (TOKULY_MEDIA_MAX_CLIP_RESOLUTION; console; restart: api, worker, media, models)
+# max_clip_resolution = 1080
+
+# Best quality of long-form videos and live archives, likewise: 2160 is 4K.
+# (TOKULY_MEDIA_MAX_VIDEO_RESOLUTION; console; restart: api, worker, media, models)
+# max_video_resolution = 2160
+
+# The same where the CPU encodes, which takes twice the time and memory of 1080p for 1440p, and four
+# times the time for 2160p.
+# (TOKULY_MEDIA_MAX_CPU_VIDEO_RESOLUTION; console; restart: api, worker, media, models)
+# max_cpu_video_resolution = 1080
+
+# Picture quality of videos, on x264's CRF scale (hardware encoders get the setting that matches):
+# lower is better and larger, by about an eighth in size a step.
+# (TOKULY_MEDIA_VIDEO_CRF; console; restart: api, worker, media, models)
+# video_crf = 22
+
+# Most kilobits a second a 1080p rendition takes, however much moves in it; the other sizes follow
+# from it (2.8 times as much at 2160p, half at 720p), and 60 frames a second get 40% more.
+# (TOKULY_MEDIA_VIDEO_MAX_KBPS; console; restart: api, worker, media, models)
+# video_max_kbps = 10000
+
 # x264 speed/quality preset for the HLS ladder, when the CPU encodes.
 # (TOKULY_MEDIA_X264_PRESET; console; restart: api, worker, media, models)
-# x264_preset = "veryfast"
+# x264_preset = "medium"
 
 # Adds an AV1 rendition of the top rung (smaller files, slower encode).
 # (TOKULY_MEDIA_AV1; console; restart: api, worker, media, models)

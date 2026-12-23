@@ -1,6 +1,6 @@
 import type Hls from "hls.js";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { loadHls } from "#/lib/hls";
+import { createHls, loadHls, playsHlsItself } from "#/lib/hls";
 import { scriptUrl } from "./media-url";
 
 /** One rung of the quality ladder, as the menu lists it. */
@@ -179,10 +179,7 @@ export function useMediaEngine(
     if (!hlsUrl) {
       element.addEventListener("error", onNativeError);
       playMp4();
-    } else if (
-      element.canPlayType("application/vnd.apple.mpegurl") &&
-      !("MediaSource" in window || "ManagedMediaSource" in window)
-    ) {
+    } else if (playsHlsItself(element)) {
       // Browsers without Media Source Extensions (iPhones) play HLS themselves.
       element.addEventListener("error", onNativeError);
       element.src = hlsUrl;
@@ -200,9 +197,8 @@ export function useMediaEngine(
       loadHls().then(({ default: HlsPlayer }) => {
         if (disposed) return;
         if (!HlsPlayer.isSupported()) return playMp4Instead();
-        const player = new HlsPlayer({
+        const player = createHls(HlsPlayer, {
           startPosition: startAt > 0 ? startAt : -1,
-          capLevelToPlayerSize: true,
           maxBufferLength: 30,
         });
         hls.current = player;

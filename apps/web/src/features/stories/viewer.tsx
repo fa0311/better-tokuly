@@ -25,11 +25,12 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiPicker, ReportDialog, useBurst } from "#/features/engagement";
-import { imageUrl, isVideo, useVideoSource } from "#/features/notes";
+import { isVideo, useVideoSource } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { type HotkeyOptions, useHotkeys } from "#/lib/hotkeys";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { patchStory, removeStory, storyClient, storyKeys } from "./api";
@@ -598,7 +599,7 @@ function SegmentMedia({
     return (
       <video
         ref={video}
-        poster={imageUrl(info?.poster, 720) || undefined}
+        poster={pictureUrl(info?.poster, 720) || undefined}
         muted={muted}
         playsInline
         preload="auto"
@@ -610,7 +611,7 @@ function SegmentMedia({
   }
   return (
     <img
-      src={imageUrl(attachment.image, 720)}
+      src={pictureUrl(attachment.image, 720)}
       alt={segment.item.caption}
       draggable={false}
       onLoad={onReady}

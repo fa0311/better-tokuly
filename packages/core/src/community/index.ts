@@ -6,6 +6,7 @@
  * and what a pushed `CommunityEvent` changes, and helpers for posts, polls,
  * events and forms. The realtime subscription and the screens stay in each app.
  */
+export { imageUrl } from "../media/image";
 export {
   applyCommunityEvent,
   dropClosedCommunity,
@@ -83,7 +84,6 @@ export {
   eventHref,
   eventPhase,
   handleOfPath,
-  imageUrl,
   inviteCodeOf,
   inviteHref,
   isMember,

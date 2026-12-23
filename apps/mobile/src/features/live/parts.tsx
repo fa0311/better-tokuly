@@ -2,7 +2,6 @@ import { live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { durationClock } from "@tokuly/core/format";
 import { countdownParts } from "@tokuly/core/live";
-import { imageUrl } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Eye, Radio } from "lucide-react-native";
@@ -10,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
 import { useNow } from "#/lib/clock";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 
 const { StreamStatus } = live;
 
@@ -32,7 +31,7 @@ export function formatMoment(ms: number, language: string): string {
 
 /** A stream's picture, or `undefined` when the streamer chose none. */
 export function thumbnailOf(summary: live.StreamSummary, pixels = 320): string | undefined {
-  return mediaUrl(imageUrl(summary.thumbnail, pixels));
+  return pictureUrl(summary.thumbnail, pixels);
 }
 
 /** "あと 3:20", counting down to `targetMs`. */

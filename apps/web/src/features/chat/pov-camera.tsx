@@ -15,6 +15,7 @@ import {
   useFilePicker,
 } from "#/features/media";
 import { cn } from "#/lib/cn";
+import { JPEG_QUALITY, RECORDING_BITRATE } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
 import { useConversationContext } from "./conversation-context";
@@ -150,7 +151,7 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
     canvas.toBlob(
       (blob) => blob && void add(blob, `pov-${Date.now()}.jpg`, "image"),
       "image/jpeg",
-      0.9,
+      JPEG_QUALITY,
     );
   };
 
@@ -158,7 +159,10 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
     if (!stream) return;
     const type = recordingType("video");
     const chunks: Blob[] = [];
-    const session = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const session = new MediaRecorder(stream, {
+      ...(type ? { mimeType: type } : {}),
+      videoBitsPerSecond: RECORDING_BITRATE,
+    });
     session.ondataavailable = (event) => event.data.size > 0 && chunks.push(event.data);
     session.onstop = () => {
       recorder.current = null;

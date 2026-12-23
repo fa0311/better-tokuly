@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { DarkStage } from "#/components/stage";
+import { JPEG_QUALITY } from "#/features/media/prepare";
 import { CutoutEditor } from "./cutout-editor";
 import type { LocalMedia } from "./posts";
 import { centerCrop } from "./rules";
@@ -28,7 +29,7 @@ export async function editPicture(
   const png = picture.contentType === "image/png";
   const saved = await edited.saveAsync({
     format: png ? SaveFormat.PNG : SaveFormat.JPEG,
-    compress: 0.9,
+    compress: JPEG_QUALITY,
   });
   const base = picture.name.replace(/\.[^.]*$/, "") || "photo";
   return {

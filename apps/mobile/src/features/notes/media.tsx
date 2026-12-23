@@ -1,4 +1,4 @@
-import { type common, media, type notes } from "@tokuly/api";
+import { media, type notes } from "@tokuly/api";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Play, X } from "lucide-react-native";
@@ -10,17 +10,10 @@ import { scheduleOnRN } from "react-native-worklets";
 import { fitContainer, Gallery } from "react-native-zoom-toolkit";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { SERVER_URL } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
+import { useRenditionLimit } from "#/lib/playback";
 
 const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
-
-/** The smallest stored variant that still covers `pixels` on a 3x screen. */
-export function imageSource(image: common.Image | undefined, pixels: number): string | undefined {
-  if (!image) return undefined;
-  const wanted = pixels * 3;
-  const fitting = image.variants.filter((v) => v.size >= wanted).sort((a, b) => a.size - b.size)[0];
-  const url = fitting?.url || image.url;
-  return url ? absolute(url) : undefined;
-}
 
 /**
  * A note's photos (a grid of up to four on the card; the rest behind the
@@ -72,7 +65,7 @@ export function NoteMedia({ note }: { note: notes.Note }) {
             }}
           >
             <Image
-              source={imageSource(attachment.image, 240) ?? absolute(attachment.url)}
+              source={pictureUrl(attachment.image, 240) ?? absolute(attachment.url)}
               contentFit="cover"
               style={{
                 width: "100%",
@@ -178,7 +171,7 @@ function ViewerPhoto({
   const box = ratio ? fitContainer(ratio, window) : window;
   return (
     <Image
-      source={imageSource(stored, 480) ?? absolute(attachment.url)}
+      source={pictureUrl(stored, 480) ?? absolute(attachment.url)}
       contentFit="contain"
       style={box}
       onLoad={({ source }) => {
@@ -190,7 +183,7 @@ function ViewerPhoto({
 
 function VideoTile({ attachment }: { attachment: media.Attachment }) {
   const [playing, setPlaying] = useState(false);
-  const poster = imageSource(attachment.video?.poster, 320);
+  const poster = pictureUrl(attachment.video?.poster, 320);
   return (
     <>
       <Pressable
@@ -212,14 +205,24 @@ function VideoTile({ attachment }: { attachment: media.Attachment }) {
 
 function VideoModal({ attachment, onClose }: { attachment: media.Attachment; onClose(): void }) {
   const source = attachment.video?.hlsUrl || attachment.video?.mp4Url || attachment.url;
-  return <PlayerModal source={absolute(source)} onClose={onClose} />;
+  return <PlayerModal source={absolute(source)} video={attachment.video} onClose={onClose} />;
 }
 
 /** A video (or a recording) playing full screen with the native controls. */
-export function PlayerModal({ source, onClose }: { source: string; onClose(): void }) {
+export function PlayerModal({
+  source,
+  video,
+  onClose,
+}: {
+  source: string;
+  /** What is known of it: its size picks the quality. */
+  video?: media.VideoInfo;
+  onClose(): void;
+}) {
   const { t } = useTranslation("notes");
   const insets = useSafeAreaInsets();
   const player = useVideoPlayer(source, (created) => created.play());
+  useRenditionLimit(player, video);
   return (
     <FullScreenModal visible animation="fade" onClose={onClose}>
       <View className="flex-1 bg-black">

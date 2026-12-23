@@ -8,6 +8,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
+import { JPEG_QUALITY } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { patchVideoEverywhere, videoClient, videoKeys } from "../api";
@@ -34,7 +35,7 @@ function captureFrame(element: HTMLVideoElement): Promise<Blob> {
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error("could not encode the frame"))),
       "image/jpeg",
-      0.9,
+      JPEG_QUALITY,
     ),
   );
 }

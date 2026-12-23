@@ -16,6 +16,7 @@ import { GazetteerCredit } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient } from "./api";
 
@@ -141,7 +142,7 @@ export function HistoryCalendar() {
                   style={
                     day.thumbnail?.url
                       ? {
-                          backgroundImage: `linear-gradient(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.25)), url(${day.thumbnail.variants[0]?.url || day.thumbnail.url})`,
+                          backgroundImage: `linear-gradient(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.25)), url(${pictureUrl(day.thumbnail, 64)})`,
                         }
                       : undefined
                   }
@@ -258,7 +259,7 @@ function DayRow({ day }: { day: geo.DaySummary }) {
       </span>
       {day.thumbnail?.url ? (
         <img
-          src={day.thumbnail.variants[0]?.url || day.thumbnail.url}
+          src={pictureUrl(day.thumbnail, 48)}
           alt=""
           className="size-12 shrink-0 rounded-xl object-cover"
         />

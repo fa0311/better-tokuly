@@ -62,6 +62,8 @@ jest.mock("expo-sharing", () => ({
 
 // The phone's network state: online, and nothing changes unless a test says so.
 jest.mock("expo-network", () => ({
+  NetworkStateType: { WIFI: "WIFI", CELLULAR: "CELLULAR" },
+  useNetworkState: () => ({ type: "WIFI" }),
   addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
   // Not answered: a test says itself whether there is a network (`onlineManager.setOnline`).
   getNetworkStateAsync: jest.fn(() => new Promise(() => {})),

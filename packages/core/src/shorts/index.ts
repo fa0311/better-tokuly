@@ -7,6 +7,7 @@
  * The player, gestures, studio and feeds' query wiring stay in each app.
  */
 
+export { imageUrl } from "../media/image";
 export { playbackSourceKey, SHORT_DAILY_METRICS, type ShortDailyMetric } from "./analytics";
 export { forgetShorts, patchShortEverywhere, patchViewer, removeShortEverywhere } from "./cache";
 export {
@@ -40,7 +41,6 @@ export {
   captionParts,
   clock,
   completeToken,
-  imageUrl,
   MAX_ASPECT,
   MAX_CAPTION,
   MAX_SECONDS,

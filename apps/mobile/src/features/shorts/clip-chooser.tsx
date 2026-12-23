@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import type { live } from "@tokuly/api";
-import { canMakeShort, clock, imageUrl } from "@tokuly/core/shorts";
+import { canMakeShort, clock } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
@@ -9,7 +9,7 @@ import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useClips } from "#/features/live/clips";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 
 /** How much of the window's height the sheet takes. */
 const SHEET_HEIGHT = 0.6;
@@ -69,7 +69,7 @@ export function ClipChooser({
               >
                 <View className="size-12 overflow-hidden rounded-xl border-2 border-ink bg-surface-3">
                   <Image
-                    source={mediaUrl(imageUrl(item.thumbnail ?? item.playback?.poster, 48))}
+                    source={pictureUrl(item.thumbnail ?? item.playback?.poster, 48)}
                     contentFit="cover"
                     style={{ flex: 1 }}
                   />

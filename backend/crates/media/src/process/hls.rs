@@ -151,13 +151,13 @@ pub fn master_playlist(variants: &[Variant], audio: Option<&Audio>) -> String {
 }
 
 /// Orders rungs for the master playlist: players begin with the first
-/// entry, so that is the best rung of at most `start_short_side` (a safe
-/// start on mobile data); the others follow from best to worst.
-pub fn start_order<T>(mut rungs: Vec<T>, short_side: impl Fn(&T) -> u32, start_short_side: u32) -> Vec<T> {
+/// entry, so that is the best rung `starts_well` accepts, or the smallest
+/// when it accepts none; the others follow from best to worst.
+pub fn start_order<T>(mut rungs: Vec<T>, short_side: impl Fn(&T) -> u32, starts_well: impl Fn(&T) -> bool) -> Vec<T> {
     rungs.sort_by_key(|rung| std::cmp::Reverse(short_side(rung)));
-    if let Some(index) = rungs.iter().position(|rung| short_side(rung) <= start_short_side) {
-        let start = rungs.remove(index);
-        rungs.insert(0, start);
+    if let Some(last) = rungs.len().checked_sub(1) {
+        let start = rungs.iter().position(starts_well).unwrap_or(last);
+        rungs[..=start].rotate_right(1);
     }
     rungs
 }
@@ -299,9 +299,10 @@ mod tests {
 
     #[test]
     fn playback_starts_on_a_moderate_rung() {
-        let order = |sides: Vec<u32>| start_order(sides, |side| *side, 720);
+        let order = |sides: Vec<u32>| start_order(sides, |side| *side, |side| *side <= 720);
         assert_eq!(order(vec![240, 1080, 480, 720, 360]), vec![720, 1080, 480, 360, 240]);
-        assert_eq!(order(vec![1080]), vec![1080]);
+        assert_eq!(order(vec![1440, 1080]), vec![1080, 1440], "the smallest when all are too much");
         assert_eq!(order(vec![360, 240]), vec![360, 240]);
+        assert_eq!(order(vec![]), Vec::<u32>::new());
     }
 }

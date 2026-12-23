@@ -4,7 +4,6 @@ import {
   audienceKey,
   blockKind,
   formatCount,
-  imageUrl,
   patchReplacedCards,
   playlistTitle,
   positionAfterReplacement,
@@ -41,6 +40,8 @@ import {
 } from "#/features/engagement/content-actions";
 import { webScreenHref } from "#/features/web/handoff";
 import { mediaUrl, webLink } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
+import { useRenditionLimit } from "#/lib/playback";
 import { CaptionLayer, CaptionsButton, useCaptions } from "./captions";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
 import { Chapters, Description, LinkedText } from "./description";
@@ -125,7 +126,7 @@ function Watch({
   }, [replacedAt, summary, queryClient]);
 
   const uri = mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
-  const poster = mediaUrl(imageUrl(item.playback?.poster ?? summary.thumbnail, width));
+  const poster = pictureUrl(item.playback?.poster ?? summary.thumbnail, width);
   const player = useVideoPlayer(
     uri
       ? {
@@ -146,6 +147,7 @@ function Watch({
       created.play();
     },
   );
+  useRenditionLimit(player, item.playback);
   const picture = usePlaybackReport({
     videoId: item.playback ? summary.id : undefined,
     player,
@@ -553,7 +555,7 @@ function Queue({
 }
 
 function QueueThumb({ summary }: { summary: video.VideoSummary }) {
-  const uri = mediaUrl(imageUrl(summary.thumbnail, 144));
+  const uri = pictureUrl(summary.thumbnail, 144);
   return uri ? <Image source={uri} style={{ flex: 1 }} contentFit="cover" /> : null;
 }
 

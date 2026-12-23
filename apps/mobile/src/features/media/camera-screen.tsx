@@ -17,6 +17,7 @@ import {
 import { Button } from "#/components/button";
 import { PermissionNote, usePermission } from "#/components/permission";
 import { DarkStage } from "#/components/stage";
+import { JPEG_QUALITY } from "#/features/media/prepare";
 import i18n from "#/lib/i18n";
 import { requestPermission } from "#/platform/permissions";
 import type { LocalMedia } from "./posts";
@@ -137,7 +138,7 @@ export function CameraScreen({
   const stopAsked = useRef(false);
   const holding = useRef(false);
   const device = useCameraDevice(position);
-  const photoOutput = usePhotoOutput({ containerFormat: "jpeg", quality: 0.9 });
+  const photoOutput = usePhotoOutput({ containerFormat: "jpeg", quality: JPEG_QUALITY });
   const videoOutput = useVideoOutput({
     enableAudio: microphone.state === "granted",
     fileType: "mp4",

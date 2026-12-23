@@ -4,19 +4,9 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { useAutoplay } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
-import { loadHls } from "#/lib/hls";
+import { attachVideo } from "#/lib/hls";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
-
-/** The smallest stored rendition that still covers `cssPixels` on this screen. */
-export function imageUrl(image: common.Image | undefined, cssPixels: number): string {
-  if (!image) return "";
-  const wanted =
-    cssPixels * Math.min(2, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
-  const fitting = image.variants
-    .filter((variant) => variant.size >= wanted)
-    .sort((a, b) => a.size - b.size)[0];
-  return fitting?.url ?? image.url;
-}
 
 /** The picture of an attachment: the image itself, or a video's poster. */
 export function attachmentImage(attachment: media.Attachment): common.Image | undefined {
@@ -127,7 +117,7 @@ export function ImageGrid({
               style={{ background: attachment.image?.dominantColor || undefined }}
             >
               <img
-                src={imageUrl(attachment.image, images.length === 1 ? 640 : 320)}
+                src={pictureUrl(attachment.image, images.length === 1 ? 640 : 320)}
                 alt={about?.altText ?? ""}
                 title={about?.altText || undefined}
                 loading="lazy"
@@ -285,9 +275,8 @@ function ViewerArrow({
 // ───────────────────────────── Video ─────────────────────────────
 
 /**
- * Attaches a video's stream to a `<video>` element: HLS through `hls.js`
- * where the browser needs it, natively where it does not (Safari), the MP4
- * as a last resort. The player library is only fetched once `active`.
+ * Attaches a video to a `<video>` element (`attachVideo`), once `active`:
+ * the player library is not fetched before.
  */
 export function useVideoSource(
   element: RefObject<HTMLVideoElement | null>,
@@ -299,35 +288,7 @@ export function useVideoSource(
   useEffect(() => {
     const target = element.current;
     if (!target || !active || (!hlsUrl && !mp4Url)) return;
-    if (!hlsUrl || target.canPlayType("application/vnd.apple.mpegurl")) {
-      target.src = hlsUrl || mp4Url;
-      return;
-    }
-    let cancelled = false;
-    let destroy: (() => void) | undefined;
-    // Without the player (or its code), the plain file.
-    const playMp4 = () => {
-      if (!cancelled) target.src = mp4Url;
-    };
-    loadHls().then(({ default: Hls }) => {
-      if (cancelled) return;
-      if (!Hls.isSupported()) return playMp4();
-      const hls = new Hls({ capLevelToPlayerSize: true, startLevel: -1 });
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        // A stream that cannot be played falls back to the plain file.
-        if (data.fatal && mp4Url) {
-          hls.destroy();
-          target.src = mp4Url;
-        }
-      });
-      hls.loadSource(hlsUrl);
-      hls.attachMedia(target);
-      destroy = () => hls.destroy();
-    }, playMp4);
-    return () => {
-      cancelled = true;
-      destroy?.();
-    };
+    return attachVideo(target, { hlsUrl, mp4Url });
   }, [element, hlsUrl, mp4Url, active]);
 }
 
@@ -368,7 +329,7 @@ export function NoteVideo({
     video?.width && video.height
       ? Math.min(16 / 9, Math.max(0.75, video.width / video.height))
       : 16 / 9;
-  const poster = imageUrl(video?.poster, 640);
+  const poster = pictureUrl(video?.poster, 640);
   return (
     <div
       ref={box}

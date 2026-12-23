@@ -10,6 +10,12 @@ export { imageUrl } from "./image";
 export { learnRecordingLimit, onRecordingLimits, recordingLimit } from "./limits";
 export { linkPreviewImage } from "./link-image";
 export {
+  type Connection,
+  largestRendition,
+  type PixelSize,
+  startBandwidth,
+} from "./playback";
+export {
   type Bytes,
   type PutBytes,
   processed,

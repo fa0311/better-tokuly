@@ -42,7 +42,9 @@ pictures and videos as media assets.
   the waiting video that is fairest to go next (each owner's oldest, owners
   with fewer running first), and an owner past the per-account concurrency
   gets no more until one ends, so one backlog never holds up anyone's first
-  video. On top, an account has a daily budget of transcoded minutes
+  video. Long-form uploads and live archives, which can take hours, use at most
+  `TOKULY_MEDIA_LONG_TRANSCODES` of the transcoders, so a story never waits behind
+  a film. On top, an account has a daily budget of transcoded minutes
   (`DAILY_TRANSCODE_LIMIT_EXCEEDED`); media the server makes itself (live
   archives, clips) is not booked.
 - **Video encoding** is decided in one module (`crates/media/src/process/encode.rs`) for every video the
@@ -57,8 +59,28 @@ pictures and videos as media assets.
   middle is tried again on the GPU as long as the trial encode still works. Only when the trial fails too has
   the encoder stopped working: the process then encodes with libx264 until it is restarted and says so once,
   as an error in the log and in `tokuly.media.video_encoder`. The CPU otherwise encodes only what the card
-  cannot: AV1 on a card without an AV1 encoder (libsvtav1), and frames wider than 4096 or smaller than
-  146 × 50. ([Hardware](../operate/hardware.md#video-encoding) has the setup and the metrics.)
+  cannot: AV1 on a card without an AV1 encoder (libsvtav1), and frames smaller than 146 × 50. One job holds
+  at most its share of the sessions (all of them divided by `TOKULY_MEDIA_VIDEO_CONCURRENCY`), so jobs side by
+  side never wait for each other; a ladder with more rungs is encoded in passes. ([Hardware](../operate/hardware.md#video-encoding) has the setup and the metrics.)
+- **The ladder** has the source's own size at the top, never more, and 1440p, 1080p, 720p, 480p, 360p and
+  240p below it. Stories, shorts and the videos of notes, chats and moments go up to 1080p, long-form videos and
+  live archives up to 2160p (1080p where the CPU encodes), avatar videos up to 480p; no rung is longer than 4096
+  pixels, which is what decoders take. 60 frames a second are kept from 720p up, 2160p included: a player that cannot
+  decode that rung skips it by its codec string. Quality is constant (`TOKULY_MEDIA_VIDEO_CRF`) under a ceiling
+  (`TOKULY_MEDIA_VIDEO_MAX_KBPS` at 1080p). Settings apply to what is uploaded after them: existing videos keep
+  their renditions.
+- **Where playback starts.** hls.js (the web) and the app's players choose the first segment by the screen and
+  the connection, by one rule (`packages/core/src/media/playback.ts`): the web gives hls.js the throughput it
+  measured last, or what the browser estimates; the app limits its player to what the screen shows, and to 1080p on
+  mobile data. A player that takes the first rung listed gets the best one up to 1080p whose measured average is at
+  most 5 Mbit/s.
+- **Photos** (chats, notes, stories, moments, places, day memos) get renditions of up to 3072 pixels, enough to
+  fill a 3x phone at twice the size; avatars, banners, thumbnails and posters up to 2048. `Image.url` is the largest:
+  clients take a variant that fits for everything smaller than the screen (`imageUrl` in `@tokuly/core/media`).
+- **Clients send what they have.** Pickers and uploaders do not compress or scale a photo or a video; only a
+  format the pipeline cannot decode, or a photo it would refuse for its size, is converted first
+  (`apps/mobile/src/features/media/prepare.ts`). Where a photo was taken is removed here: the renditions have no
+  metadata. The original, metadata included, stays in the private bucket; no reader of the content gets it.
 - Processing failures are retried a few times for infrastructure errors, then
   the asset fails with `PROCESSING_FAILED`; a rejected input fails at once.
 
@@ -322,8 +344,8 @@ purging twice is harmless).
 and unattached lifetimes (`TOKULY_MEDIA_UNATTACHED_TTL_HOURS=0` switches
 collection off), per-account quotas, job concurrency, per-account transcode
 concurrency and daily minutes, the video encoder (`TOKULY_MEDIA_VIDEO_ENCODER`: `auto` or `cpu`), the GPU's
-encode sessions and the VAAPI device, the x264 preset, AV1, the longest long-form
-video, ffmpeg paths and scratch space, and where the cut-out runs
+encode sessions and the VAAPI device, the best resolutions, quality and bitrate ceiling of videos, the x264
+preset, AV1, the size and quality of photos, the longest long-form video, ffmpeg paths and scratch space, and where the cut-out runs
 (`TOKULY_MEDIA_CUTOUT_DEVICE`: `gpu`, `cpu` or `off`), its ONNX Runtime library
 and the directory of its weights. Screening has the same three (`TOKULY_MEDIA_SCREENING_DEVICE`: `auto`, `gpu`, `cpu` or
 `off`, which switches all of it off) and its four thresholds, which the console can change. Defaults are in `tokuly.example.toml`.

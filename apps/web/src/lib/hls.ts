@@ -1,4 +1,7 @@
-import { loadNow } from "./load-module";
+import { type Connection, startBandwidth } from "@tokuly/core/media";
+import type Hls from "hls.js";
+import type { HlsConfig } from "hls.js";
+import { loadModule, loadNow } from "./load-module";
 
 /**
  * hls.js, loaded the first time a stream plays where the browser has no HLS
@@ -7,4 +10,117 @@ import { loadNow } from "./load-module";
  */
 export function loadHls(): Promise<typeof import("hls.js")> {
   return loadNow(() => import("hls.js"));
+}
+
+/**
+ * Whether the browser must play HLS itself: it can, and has no Media Source
+ * Extensions (older iPhones). With them hls.js plays, which starts in the
+ * quality that suits (`createHls`).
+ */
+export function playsHlsItself(element: HTMLVideoElement): boolean {
+  return (
+    Boolean(element.canPlayType("application/vnd.apple.mpegurl")) &&
+    !("MediaSource" in window || "ManagedMediaSource" in window)
+  );
+}
+
+const MEASURED_KEY = "tokuly.player.bandwidth";
+/** A measurement older than this is of another place or another day. */
+const MEASURED_FOR_MS = 24 * 3_600_000;
+
+function measuredBps(): number | undefined {
+  try {
+    const [bps, at] = (window.localStorage.getItem(MEASURED_KEY) ?? "").split("@").map(Number);
+    return bps && at && Date.now() - at < MEASURED_FOR_MS ? bps : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rememberBps(bps: number): void {
+  if (!(Number.isFinite(bps) && bps > 0)) return;
+  try {
+    window.localStorage.setItem(MEASURED_KEY, `${Math.round(bps)}@${Date.now()}`);
+  } catch {
+    // Private mode: the next video starts from what the browser says.
+  }
+}
+
+/** What this browser knows about its connection. */
+function connection(): Connection {
+  const info = (
+    navigator as { connection?: { type?: string; downlink?: number; saveData?: boolean } }
+  ).connection;
+  return {
+    cellular: info?.type === "cellular",
+    saving: info?.saveData,
+    downlinkMbps: info?.downlink,
+    measuredBps: measuredBps(),
+  };
+}
+
+/**
+ * An hls.js player for an upload. Its first segment is of the best rung that
+ * fits the element (in device pixels) and the connection, instead of the
+ * lowest as a test or whichever the playlist names first; what it measures is
+ * remembered for the next video.
+ */
+export function createHls(HlsPlayer: typeof Hls, config: Partial<HlsConfig> = {}): Hls {
+  const player = new HlsPlayer({
+    capLevelToPlayerSize: true,
+    startLevel: -1,
+    testBandwidth: false,
+    abrEwmaDefaultEstimate: startBandwidth(connection()),
+    ...config,
+  });
+  player.on(HlsPlayer.Events.FRAG_BUFFERED, () => rememberBps(player.bandwidthEstimate));
+  return player;
+}
+
+/**
+ * Attaches an upload to a plain `<video>`: HLS, so that the quality follows
+ * the connection, and the MP4 (which has only the best one) where that cannot
+ * be played. `onFail` hears when neither can; with no MP4 and nobody to tell,
+ * the player's code is asked for again once the device is back online. Returns
+ * what detaches it.
+ */
+export function attachVideo(
+  element: HTMLVideoElement,
+  { hlsUrl, mp4Url }: { hlsUrl: string; mp4Url: string },
+  { config, onFail }: { config?: Partial<HlsConfig>; onFail?(): void } = {},
+): () => void {
+  let player: Hls | undefined;
+  let stopped = false;
+  let stopLoading = () => {};
+  const fail = () => !stopped && onFail?.();
+  const playFile = (url: string) => {
+    if (stopped) return;
+    if (!url) return fail();
+    element.addEventListener("error", fail);
+    element.src = url;
+  };
+  const playStream = ({ default: HlsPlayer }: Awaited<ReturnType<typeof loadHls>>) => {
+    if (stopped) return;
+    if (!HlsPlayer.isSupported()) return playFile(mp4Url);
+    const created = createHls(HlsPlayer, config);
+    player = created;
+    created.on(HlsPlayer.Events.ERROR, (_event, data) => {
+      if (!data.fatal) return;
+      created.destroy();
+      player = undefined;
+      playFile(mp4Url);
+    });
+    created.loadSource(hlsUrl);
+    created.attachMedia(element);
+  };
+  if (!hlsUrl) playFile(mp4Url);
+  else if (playsHlsItself(element)) playFile(hlsUrl);
+  else if (mp4Url || onFail) loadHls().then(playStream, () => playFile(mp4Url));
+  else stopLoading = loadModule(loadHls, playStream);
+  return () => {
+    stopped = true;
+    stopLoading();
+    element.removeEventListener("error", fail);
+    player?.destroy();
+  };
 }

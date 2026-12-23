@@ -2,7 +2,6 @@ import { type common, community, errorReason, toMillis } from "@tokuly/api";
 import {
   categoryOf,
   durationParts,
-  imageUrl,
   pseudonymName,
   ROLE_KEYS,
   safeColor,
@@ -17,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
@@ -32,7 +31,7 @@ export function CommunityIcon({
   size?: keyof typeof ICON_PIXELS;
 }) {
   const pixels = ICON_PIXELS[size];
-  const url = mediaUrl(imageUrl(c.icon, pixels));
+  const url = pictureUrl(c.icon, pixels);
   return (
     <View
       className="items-center justify-center overflow-hidden bg-surface-3"

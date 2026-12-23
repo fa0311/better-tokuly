@@ -6,6 +6,7 @@ import { CircleAlert, Download, FileText, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { playTime } from "./text";
 
@@ -22,15 +23,6 @@ export function isVisual(attachment: media.Attachment): boolean {
 /** The still picture of an attachment: the image itself, or a video's poster. */
 export function pictureOf(attachment: media.Attachment): common.Image | undefined {
   return attachment.kind === media.AssetKind.VIDEO ? attachment.video?.poster : attachment.image;
-}
-
-/** Smallest stored rendition that still covers `pixels` on a 2x screen. */
-export function pictureUrl(image: common.Image | undefined, pixels: number): string {
-  if (!image) return "";
-  const fitting = image.variants
-    .filter((variant) => variant.size >= pixels * 2)
-    .sort((a, b) => a.size - b.size)[0];
-  return fitting?.url ?? image.url;
 }
 
 /**

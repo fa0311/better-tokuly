@@ -35,6 +35,7 @@ import { accountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactAge, compactDuration, distanceMeters } from "#/lib/format";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -190,7 +191,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
             <div className="flex items-start gap-4">
               {place.photo?.url ? (
                 <img
-                  src={place.photo.url}
+                  src={pictureUrl(place.photo, 64)}
                   alt=""
                   className="sticker-sm size-16 shrink-0 rounded-3xl object-cover"
                 />

@@ -198,9 +198,11 @@ impl Media {
     /// arrival queued the job. Returns the asset it worked on.
     pub(crate) async fn run_transcode_turn(&self, _job: ProcessJob) -> AppResult<Option<Uuid>> {
         let core = &self.core;
-        let Some(asset) = lifecycle::claim_next_transcode(core, self.live().transcodes_per_account).await? else {
-            // Nothing may start now. A video held back by its owner's limit
-            // gets the turn queued when one of their transcodes ends.
+        let live = self.live();
+        let next = lifecycle::claim_next_transcode(core, live.transcodes_per_account, live.long_transcodes).await?;
+        let Some(asset) = next else {
+            // Nothing may start now. A video held back by its owner's limit, or
+            // by the long ones', gets the turn queued when a transcode ends.
             return Ok(None);
         };
         let result = self.work_on(asset.clone()).await;

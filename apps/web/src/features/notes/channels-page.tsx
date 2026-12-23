@@ -12,6 +12,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -25,7 +26,6 @@ import {
 import { ChannelDot } from "./channels-chip";
 import { ChannelManageDialog } from "./channels-settings";
 import { openCompose, useCompose } from "./compose-store";
-import { imageUrl } from "./media";
 import { NoteCard } from "./note-card";
 
 /** A channel: its banner and description, follow, pinned notes, its notes and a way to post in. */
@@ -110,7 +110,7 @@ export function ChannelPage({ channelId }: { channelId: string }) {
             className="h-28 bg-surface-2 bg-cover bg-center"
             style={{
               backgroundColor: data.color || undefined,
-              backgroundImage: data.banner ? `url(${imageUrl(data.banner, 960)})` : undefined,
+              backgroundImage: data.banner ? `url(${pictureUrl(data.banner, 960)})` : undefined,
             }}
           />
           <div className="p-4">

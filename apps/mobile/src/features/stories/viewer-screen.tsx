@@ -29,6 +29,7 @@ import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { useRenditionLimit } from "#/lib/playback";
 import {
   storyClient,
   useArchivedStories,
@@ -258,6 +259,7 @@ function Player({
   const key = segment?.key;
   const video = segment ? isVideo(segment) : false;
   const source = segment && video ? videoSource(segment) : undefined;
+  useRenditionLimit(player, segment?.item.media?.video);
   live.current = { next, paused, video };
   useEffect(() => {
     if (source) void player.replaceAsync({ uri: source });

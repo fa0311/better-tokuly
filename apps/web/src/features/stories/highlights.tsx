@@ -10,10 +10,11 @@ import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
-import { charCount, imageUrl } from "#/features/notes";
+import { charCount } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useHold } from "#/lib/hold";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { storyClient, storyCover, storyKeys, useArchivedStories, useHighlights } from "./api";
@@ -61,7 +62,7 @@ function HighlightCircle({ highlight, onClick }: { highlight: notes.Highlight; o
       <span className="pressable sticker-sm block size-16 overflow-hidden rounded-full bg-surface-3">
         {highlight.cover?.url && (
           <img
-            src={imageUrl(highlight.cover, 64)}
+            src={pictureUrl(highlight.cover, 64)}
             alt=""
             loading="lazy"
             className="size-full object-cover"
@@ -274,7 +275,7 @@ export function HighlightEditor({
                     )}
                   >
                     <img
-                      src={imageUrl(storyCover(story), 160)}
+                      src={pictureUrl(storyCover(story), 160)}
                       alt=""
                       loading="lazy"
                       className={cn(
@@ -363,7 +364,7 @@ export function HighlightPicker({ storyId, onClose }: { storyId: string; onClose
               <span className="block size-12 shrink-0 overflow-hidden rounded-full border-2 border-ink bg-surface-3">
                 {highlight.cover?.url && (
                   <img
-                    src={imageUrl(highlight.cover, 48)}
+                    src={pictureUrl(highlight.cover, 48)}
                     alt=""
                     className="size-full object-cover"
                   />
@@ -435,7 +436,7 @@ function ManageHighlights({ userId, onClose }: { userId: string; onClose(): void
             <span className="block size-12 shrink-0 overflow-hidden rounded-full border-2 border-ink bg-surface-3">
               {highlight.cover?.url && (
                 <img
-                  src={imageUrl(highlight.cover, 48)}
+                  src={pictureUrl(highlight.cover, 48)}
                   alt=""
                   className="size-full object-cover"
                 />

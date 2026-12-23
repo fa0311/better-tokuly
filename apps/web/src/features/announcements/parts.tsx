@@ -4,6 +4,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { CalendarDays, Megaphone, PartyPopper, Pin, Sparkles, Wrench } from "lucide-react";
 import type { ComponentType } from "react";
 import { cn } from "#/lib/cn";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { categoryKey } from "./api";
 
@@ -75,15 +76,6 @@ export function PublishedDate({ at }: { at: Timestamp | undefined }) {
   );
 }
 
-/** Smallest stored rendition that still covers `pixels` on a 2x screen. */
-export function imageUrl(image: common.Image | undefined, pixels: number): string | undefined {
-  if (!image?.url) return undefined;
-  const fitting = image.variants
-    .filter((variant) => variant.size >= pixels * 2)
-    .sort((a, b) => a.size - b.size)[0];
-  return fitting?.url ?? image.url;
-}
-
 /** The parts of an announcement its card and article draw; both the published and the editor's form have them. */
 export interface AnnouncementContent {
   category: admin.AnnouncementCategory;
@@ -109,7 +101,7 @@ export function AnnouncementCard({
   linkTo?: string;
   className?: string;
 }) {
-  const image = imageUrl(announcement.image, 640);
+  const image = pictureUrl(announcement.image, 640);
   return (
     <article
       className={cn(

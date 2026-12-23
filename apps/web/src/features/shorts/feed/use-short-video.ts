@@ -1,9 +1,8 @@
 import type { media } from "@tokuly/api";
-import type Hls from "hls.js";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { useAutoplay } from "#/features/settings/preferences";
-import { loadHls } from "#/lib/hls";
+import { attachVideo } from "#/lib/hls";
 import { StayMeter } from "../stay";
 
 const MUTED_KEY = "tokuly.shorts.muted";
@@ -81,34 +80,16 @@ export function useShortVideo(
   useEffect(() => {
     const element = video.current;
     if (!element || (!mp4Url && !hlsUrl)) return;
-    let disposed = false;
-    let player: Hls | null = null;
-    const fail = () => !disposed && setState((current) => ({ ...current, failed: true }));
-    element.addEventListener("error", fail);
-    if (mp4Url) {
-      // Shorts are a few megabytes at most: the progressive file starts fastest and holds no extra buffers.
-      element.src = mp4Url;
-    } else if (element.canPlayType("application/vnd.apple.mpegurl")) {
-      element.src = hlsUrl;
-    } else {
-      loadHls().then(({ default: HlsPlayer }) => {
-        if (disposed) return;
-        if (!HlsPlayer.isSupported()) return fail();
-        player = new HlsPlayer({ capLevelToPlayerSize: true, maxBufferLength: 10 });
-        player.on(HlsPlayer.Events.ERROR, (_event, data) => {
-          if (!data.fatal) return;
-          player?.destroy();
-          player = null;
-          fail();
-        });
-        player.loadSource(hlsUrl);
-        player.attachMedia(element);
-      }, fail);
-    }
+    const detach = attachVideo(
+      element,
+      { hlsUrl, mp4Url },
+      {
+        config: { maxBufferLength: 10 },
+        onFail: () => setState((current) => ({ ...current, failed: true })),
+      },
+    );
     return () => {
-      disposed = true;
-      element.removeEventListener("error", fail);
-      player?.destroy();
+      detach();
       element.pause();
       element.removeAttribute("src");
       element.load();

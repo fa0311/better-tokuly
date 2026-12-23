@@ -10,7 +10,7 @@ import {
   video,
 } from "@tokuly/api";
 import { channelStreamOrder } from "@tokuly/core/live";
-import { formatCount, imageUrl } from "@tokuly/core/video";
+import { formatCount } from "@tokuly/core/video";
 import { router, Stack } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
@@ -27,6 +27,7 @@ import { useChannelStreams } from "#/features/live/data";
 import { StreamCard } from "#/features/live/parts";
 import { listQuery } from "#/features/shorts/data";
 import { ShortTile, watch } from "#/features/shorts/grid";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useChannelPage, useChannelPlaylists, useChannelVideos } from "./data";
 import { PlaylistRow } from "./playlist-row";
@@ -136,7 +137,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
           : tab === "playlists"
             ? playlists
             : null;
-  const banner = imageUrl(channel.banner, width);
+  const banner = pictureUrl(channel.banner, width);
   const isOwner = channel.viewer?.isOwner ?? false;
 
   return (

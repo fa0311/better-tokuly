@@ -1,7 +1,7 @@
-import { type AttachmentKind, classifyAttachment, needsConversion } from "@tokuly/core/chat";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { type AttachmentKind, classifyAttachment } from "@tokuly/core/chat";
 import type { ResolvedSharePayload } from "expo-sharing";
 import { create } from "zustand";
+import { preparePhoto } from "#/features/media/prepare";
 
 /** One picture, video, sound or file another app shared, as the composers take it. */
 export interface SharedFile {
@@ -22,18 +22,6 @@ export interface Shared {
 }
 
 const nameOf = (uri: string) => decodeURIComponent(uri.split(/[/\\]/).pop() || "file");
-
-/** A photo in a format the server cannot decode (HEIC) becomes a JPEG here, as one from the library does. */
-async function asJpeg(file: SharedFile): Promise<SharedFile> {
-  const image = await ImageManipulator.manipulate(file.uri).renderAsync();
-  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
-  return {
-    kind: "image",
-    uri: saved.uri,
-    name: `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`,
-    contentType: "image/jpeg",
-  };
-}
 
 /**
  * Reads the payloads the system handed over. Text and addresses are joined, one per line, in
@@ -59,9 +47,9 @@ export async function readShared(
       contentType,
       size: payload.contentSize ?? undefined,
     };
-    if (file.kind === "image" && needsConversion(contentType)) {
+    if (file.kind === "image") {
       try {
-        files.push(await asJpeg(file));
+        files.push(await preparePhoto(file));
       } catch {
         unreadable += 1;
       }

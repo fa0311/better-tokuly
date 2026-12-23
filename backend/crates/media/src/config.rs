@@ -17,7 +17,7 @@ pub struct MediaConfig {
     #[arg(long, env = "TOKULY_MEDIA_MAX_AVATAR_MB", default_value_t = 10)]
     pub max_avatar_mb: i64,
     /// Largest photo in chats, notes, stories, places and day memos.
-    #[arg(long, env = "TOKULY_MEDIA_MAX_IMAGE_MB", default_value_t = 25)]
+    #[arg(long, env = "TOKULY_MEDIA_MAX_IMAGE_MB", default_value_t = 50)]
     pub max_image_mb: i64,
     /// Largest picture in a comment.
     #[arg(long, env = "TOKULY_MEDIA_MAX_COMMENT_IMAGE_MB", default_value_t = 10)]
@@ -26,14 +26,15 @@ pub struct MediaConfig {
     /// accepts less (`TOKULY_EMOJI_MAX_IMAGE_KB`); keep this one above it.
     #[arg(long, env = "TOKULY_MEDIA_MAX_EMOJI_MB", default_value_t = 2)]
     pub max_emoji_mb: i64,
-    /// Largest short clip: chat and note videos, stories, avatar videos.
-    #[arg(long, env = "TOKULY_MEDIA_MAX_CLIP_MB", default_value_t = 200)]
+    /// Largest short clip: chat and note videos, stories, avatar videos. A minute
+    /// of 4K from a phone is about 400 MB.
+    #[arg(long, env = "TOKULY_MEDIA_MAX_CLIP_MB", default_value_t = 1024)]
     pub max_clip_mb: i64,
     /// Largest long-form video upload.
     #[arg(long, env = "TOKULY_MEDIA_MAX_VIDEO_MB", default_value_t = 20 * 1024)]
     pub max_video_mb: i64,
     /// Largest short (vertical video) upload.
-    #[arg(long, env = "TOKULY_MEDIA_MAX_SHORT_MB", default_value_t = 1024)]
+    #[arg(long, env = "TOKULY_MEDIA_MAX_SHORT_MB", default_value_t = 2048)]
     pub max_short_mb: i64,
     /// Largest voice message.
     #[arg(long, env = "TOKULY_MEDIA_MAX_AUDIO_MB", default_value_t = 25)]
@@ -64,20 +65,35 @@ pub struct MediaConfig {
     /// Gigabytes one account may have in uploads that nothing uses yet
     /// (unfinished, processing, or finished but not attached anywhere).
     /// Bounds the storage one account can claim without publishing anything.
-    #[arg(long, env = "TOKULY_MEDIA_MAX_UNUSED_GB", default_value_t = 100)]
+    #[arg(long, env = "TOKULY_MEDIA_MAX_UNUSED_GB", default_value_t = 200)]
     pub max_unused_gb: i64,
     /// Gigabytes one account may upload in any 24 hours, used or not. Leaves
     /// room for one long-form video at its largest (`TOKULY_MEDIA_MAX_VIDEO_MB`).
-    #[arg(long, env = "TOKULY_MEDIA_DAILY_UPLOAD_GB", default_value_t = 50)]
+    #[arg(long, env = "TOKULY_MEDIA_DAILY_UPLOAD_GB", default_value_t = 100)]
     pub daily_upload_gb: i64,
 
     // ── processing ──
+    /// Longest edge of the largest rendition of a photo (chats, notes,
+    /// stories, moments, places, day memos), in pixels, up to 4096. Avatars,
+    /// banners and thumbnails stop at 2048.
+    #[arg(long, env = "TOKULY_MEDIA_MAX_PHOTO_EDGE", default_value_t = 3072)]
+    pub max_photo_edge: u32,
+    /// WebP quality (0 to 100) of pictures larger than thumbnails.
+    #[arg(long, env = "TOKULY_MEDIA_PHOTO_QUALITY", default_value_t = 88)]
+    pub photo_quality: u8,
     /// Images, animations and voice messages processed in parallel per `tokuly media` process.
     #[arg(long, env = "TOKULY_MEDIA_IMAGE_CONCURRENCY", default_value_t = 4)]
     pub image_concurrency: usize,
-    /// Videos transcoded in parallel per `tokuly media` process.
-    #[arg(long, env = "TOKULY_MEDIA_VIDEO_CONCURRENCY", default_value_t = 1)]
+    /// Videos transcoded in parallel per `tokuly media` process. They share
+    /// the GPU's encode sessions evenly.
+    #[arg(long, env = "TOKULY_MEDIA_VIDEO_CONCURRENCY", default_value_t = 2)]
     pub video_concurrency: usize,
+    /// How many of the videos transcoded at once, across all processes, may be
+    /// long-form ones (uploads to a channel, live archives), which can take
+    /// hours. Below the concurrency, a story or a chat video never waits
+    /// behind one.
+    #[arg(long, env = "TOKULY_MEDIA_LONG_TRANSCODES", default_value_t = 1)]
+    pub long_transcodes: i64,
     /// Threads each ffmpeg process may use; 0 lets ffmpeg decide (all cores).
     #[arg(long, env = "TOKULY_MEDIA_FFMPEG_THREADS", default_value_t = 0)]
     pub ffmpeg_threads: u32,
@@ -96,8 +112,29 @@ pub struct MediaConfig {
     /// The render node VAAPI encodes on (Intel and AMD).
     #[arg(long, env = "TOKULY_MEDIA_VAAPI_DEVICE", default_value = "/dev/dri/renderD128")]
     pub vaapi_device: PathBuf,
+    /// Best quality of stories, shorts and the videos of notes, chats and
+    /// moments: the short side of the picture, in pixels. Nothing is enlarged.
+    #[arg(long, env = "TOKULY_MEDIA_MAX_CLIP_RESOLUTION", default_value_t = 1080)]
+    pub max_clip_resolution: u32,
+    /// Best quality of long-form videos and live archives, likewise: 2160 is 4K.
+    #[arg(long, env = "TOKULY_MEDIA_MAX_VIDEO_RESOLUTION", default_value_t = 2160)]
+    pub max_video_resolution: u32,
+    /// The same where the CPU encodes, which takes twice the time and memory
+    /// of 1080p for 1440p, and four times the time for 2160p.
+    #[arg(long, env = "TOKULY_MEDIA_MAX_CPU_VIDEO_RESOLUTION", default_value_t = 1080)]
+    pub max_cpu_video_resolution: u32,
+    /// Picture quality of videos, on x264's CRF scale (hardware encoders get
+    /// the setting that matches): lower is better and larger, by about an
+    /// eighth in size a step.
+    #[arg(long, env = "TOKULY_MEDIA_VIDEO_CRF", default_value_t = 22)]
+    pub video_crf: u32,
+    /// Most kilobits a second a 1080p rendition takes, however much moves in
+    /// it; the other sizes follow from it (2.8 times as much at 2160p, half at
+    /// 720p), and 60 frames a second get 40% more.
+    #[arg(long, env = "TOKULY_MEDIA_VIDEO_MAX_KBPS", default_value_t = 10_000)]
+    pub video_max_kbps: u32,
     /// x264 speed/quality preset for the HLS ladder, when the CPU encodes.
-    #[arg(long, env = "TOKULY_MEDIA_X264_PRESET", default_value = "veryfast")]
+    #[arg(long, env = "TOKULY_MEDIA_X264_PRESET", default_value = "medium")]
     pub x264_preset: String,
     /// Adds an AV1 rendition of the top rung (smaller files, slower encode).
     #[arg(long, env = "TOKULY_MEDIA_AV1", default_value_t = false, action = clap::ArgAction::Set)]
@@ -213,12 +250,12 @@ impl Default for MediaConfig {
     fn default() -> Self {
         Self {
             max_avatar_mb: 10,
-            max_image_mb: 25,
+            max_image_mb: 50,
             max_comment_image_mb: 10,
             max_emoji_mb: 2,
-            max_clip_mb: 200,
+            max_clip_mb: 1024,
             max_video_mb: 20 * 1024,
-            max_short_mb: 1024,
+            max_short_mb: 2048,
             max_audio_mb: 25,
             max_file_mb: 100,
             max_location_import_mb: 512,
@@ -226,16 +263,24 @@ impl Default for MediaConfig {
             part_size_mb: 16,
             upload_ttl_hours: 24,
             unattached_ttl_hours: 48,
-            max_unused_gb: 100,
-            daily_upload_gb: 50,
+            max_unused_gb: 200,
+            daily_upload_gb: 100,
             image_concurrency: 4,
-            video_concurrency: 1,
+            max_photo_edge: 3072,
+            photo_quality: 88,
+            video_concurrency: 2,
+            long_transcodes: 1,
             ffmpeg_threads: 0,
             // Not the command line's `auto`: tests and tools encode the same on every machine.
             video_encoder: VideoEncoder::Cpu,
             gpu_encode_sessions: 8,
             vaapi_device: PathBuf::from("/dev/dri/renderD128"),
-            x264_preset: "veryfast".to_owned(),
+            max_clip_resolution: 1080,
+            max_video_resolution: 2160,
+            max_cpu_video_resolution: 1080,
+            video_crf: 22,
+            video_max_kbps: 10_000,
+            x264_preset: "medium".to_owned(),
             av1: false,
             max_video_hours: 3,
             transcodes_per_account: 2,
@@ -270,6 +315,27 @@ impl MediaConfig {
         anyhow::ensure!(self.multipart_threshold_mb >= 1, "TOKULY_MEDIA_MULTIPART_THRESHOLD_MB must be at least 1");
         anyhow::ensure!(self.upload_ttl_hours >= 1, "TOKULY_MEDIA_UPLOAD_TTL_HOURS must be at least 1");
         anyhow::ensure!(self.gpu_encode_sessions >= 1, "TOKULY_MEDIA_GPU_ENCODE_SESSIONS must be at least 1");
+        for (name, side) in [
+            ("MAX_CLIP_RESOLUTION", self.max_clip_resolution),
+            ("MAX_VIDEO_RESOLUTION", self.max_video_resolution),
+            ("MAX_CPU_VIDEO_RESOLUTION", self.max_cpu_video_resolution),
+        ] {
+            anyhow::ensure!((240..=2160).contains(&side), "TOKULY_MEDIA_{name} must be between 240 and 2160");
+        }
+        anyhow::ensure!((10..=40).contains(&self.video_crf), "TOKULY_MEDIA_VIDEO_CRF must be between 10 and 40");
+        anyhow::ensure!(
+            (500..=100_000).contains(&self.video_max_kbps),
+            "TOKULY_MEDIA_VIDEO_MAX_KBPS must be between 500 and 100000"
+        );
+        anyhow::ensure!(
+            (512..=crate::process::image::LARGEST_EDGE).contains(&self.max_photo_edge),
+            "TOKULY_MEDIA_MAX_PHOTO_EDGE must be between 512 and 4096"
+        );
+        anyhow::ensure!(
+            (1..=100).contains(&self.photo_quality),
+            "TOKULY_MEDIA_PHOTO_QUALITY must be between 1 and 100"
+        );
+        anyhow::ensure!(self.long_transcodes >= 1, "TOKULY_MEDIA_LONG_TRANSCODES must be at least 1");
         anyhow::ensure!(self.max_video_hours >= 1, "TOKULY_MEDIA_MAX_VIDEO_HOURS must be at least 1");
         anyhow::ensure!(self.transcodes_per_account >= 1, "TOKULY_MEDIA_TRANSCODES_PER_ACCOUNT must be at least 1");
         anyhow::ensure!(
@@ -303,6 +369,7 @@ impl MediaConfig {
         crate::process::encode::EncodeSettings {
             encoder: self.video_encoder,
             gpu_sessions: self.gpu_encode_sessions,
+            jobs: self.video_concurrency,
             vaapi_device: self.vaapi_device.to_string_lossy().into_owned(),
             x264_preset: self.x264_preset.clone(),
         }
@@ -383,6 +450,14 @@ impl MediaConfig {
         "image_concurrency",
         "video_concurrency",
         "ffmpeg_threads",
+        "long_transcodes",
+        "max_photo_edge",
+        "photo_quality",
+        "max_clip_resolution",
+        "max_video_resolution",
+        "max_cpu_video_resolution",
+        "video_crf",
+        "video_max_kbps",
         "x264_preset",
         "av1",
         "max_video_hours",

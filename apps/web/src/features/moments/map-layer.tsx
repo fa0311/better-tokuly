@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { MapPin } from "#/features/map";
-import { imageUrl } from "#/features/notes";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMapMoments } from "./api";
 
@@ -38,7 +38,11 @@ export function MomentsOnMap() {
                 style={{ background: moment.back?.dominantColor || undefined }}
               >
                 {moment.back?.url && (
-                  <img src={imageUrl(moment.back, 48)} alt="" className="size-full object-cover" />
+                  <img
+                    src={pictureUrl(moment.back, 48)}
+                    alt=""
+                    className="size-full object-cover"
+                  />
                 )}
               </span>
               <span className="absolute -right-2 -bottom-2">

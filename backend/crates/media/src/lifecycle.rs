@@ -27,7 +27,7 @@ use tokuly_proto::{
 use crate::{
     assets::{ASSET_COLUMNS, AssetRow},
     events::{ASSET_DELETED, ASSET_FAILED, AssetEvent, push_update},
-    screening, store,
+    recipe, screening, store,
 };
 
 /// Images, animations, voice messages (ffmpeg) and file checks.
@@ -152,22 +152,33 @@ pub(crate) async fn begin_attempt(core: &Core, asset_id: Uuid) -> AppResult<Opti
 /// `per_account` transcodes running gets no more until one ends. So one
 /// account's backlog never holds up another account's first video.
 ///
+/// Videos that may run for hours ([`recipe::is_long_form`]) take at most
+/// `long_at_once` of the transcoders, all processes together: while that many
+/// run, the waiting ones are passed over and the next clip goes. A film in
+/// 2160p takes hours; a story behind it does not.
+///
 /// Claims are serialized on one advisory lock, so two workers cannot both
 /// start an owner's third video; every read happens on the lock's
 /// transaction.
-pub(crate) async fn claim_next_transcode(core: &Core, per_account: i64) -> AppResult<Option<AssetRow>> {
+pub(crate) async fn claim_next_transcode(
+    core: &Core,
+    per_account: i64,
+    long_at_once: i64,
+) -> AppResult<Option<AssetRow>> {
     let mut tx = core.db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('media:transcode-claim', 0))").execute(&mut *tx).await?;
     let next: Option<Uuid> = sqlx::query_scalar(
         "WITH processing AS (
-             SELECT id, owner_id, created_at, heartbeat_at IS NOT NULL AND heartbeat_at >= now() - make_interval(secs => $3) AS running
+             SELECT id, owner_id, created_at, purpose = ANY($5) AS long,
+                    heartbeat_at IS NOT NULL AND heartbeat_at >= now() - make_interval(secs => $3) AS running
              FROM media_assets
              WHERE status = $1 AND kind = $2 AND deleted_at IS NULL AND processed_at IS NULL
          ), running AS (
              SELECT owner_id, count(*) AS n FROM processing WHERE running GROUP BY owner_id
          ), waiting AS (
              SELECT id, owner_id, created_at, row_number() OVER (PARTITION BY owner_id ORDER BY created_at, id) AS turn
-             FROM processing WHERE NOT running
+             FROM processing
+             WHERE NOT running AND NOT (long AND (SELECT count(*) FROM processing WHERE running AND long) >= $6)
          )
          SELECT w.id FROM waiting w
          LEFT JOIN running r ON r.owner_id = w.owner_id
@@ -180,6 +191,8 @@ pub(crate) async fn claim_next_transcode(core: &Core, per_account: i64) -> AppRe
     .bind(AssetKind::ASSET_KIND_VIDEO as i32)
     .bind(CLAIM_SECONDS as f64)
     .bind(per_account.max(1))
+    .bind(recipe::LONG_FORM.map(|purpose| purpose as i32).to_vec())
+    .bind(long_at_once.max(1))
     .fetch_optional(&mut *tx)
     .await?;
     let Some(asset_id) = next else {

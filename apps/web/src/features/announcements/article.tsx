@@ -1,12 +1,7 @@
 import type { ReactNode } from "react";
+import { pictureUrl } from "#/lib/picture";
 import { Markdown } from "./markdown-view";
-import {
-  type AnnouncementContent,
-  CategoryBadge,
-  imageUrl,
-  PinnedBadge,
-  PublishedDate,
-} from "./parts";
+import { type AnnouncementContent, CategoryBadge, PinnedBadge, PublishedDate } from "./parts";
 
 /** An announcement in full: header image, labels, title and the Markdown body. */
 export function AnnouncementArticle({
@@ -16,7 +11,7 @@ export function AnnouncementArticle({
   announcement: AnnouncementContent;
   footer?: ReactNode;
 }) {
-  const image = imageUrl(announcement.image, 720);
+  const image = pictureUrl(announcement.image, 720);
   return (
     <article className="sticker overflow-hidden rounded-card bg-surface">
       {image && (

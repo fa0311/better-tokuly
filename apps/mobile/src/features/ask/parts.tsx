@@ -16,6 +16,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /** An API failure in this area's words. */
@@ -25,17 +26,9 @@ export const showAskError = (error: unknown): void => {
 
 const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
 
-/** The smallest stored variant of an image that still covers `pixels` on a 3x screen. */
-function imageSource(image: common.Image, pixels: number): string | undefined {
-  const wanted = pixels * 3;
-  const fitting = image.variants.filter((v) => v.size >= wanted).sort((a, b) => a.size - b.size)[0];
-  const url = fitting?.url || image.url;
-  return url ? absolute(url) : undefined;
-}
-
 /** A picture inside a question or an answer. */
 export function Picture({ image }: { image: common.Image | undefined }) {
-  const uri = image ? imageSource(image, 240) : undefined;
+  const uri = image ? pictureUrl(image, 240) : undefined;
   if (!image || !uri) return null;
   const ratio = image.width && image.height ? image.width / image.height : 1;
   return (

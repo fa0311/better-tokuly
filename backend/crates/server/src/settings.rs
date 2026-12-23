@@ -152,6 +152,7 @@ const MEDIA_LIVE: &[&str] = &[
     "daily_upload_gb",
     "max_video_hours",
     "transcodes_per_account",
+    "long_transcodes",
     "daily_transcode_minutes",
     "screening_sexual_review",
     "screening_sexual_hold",

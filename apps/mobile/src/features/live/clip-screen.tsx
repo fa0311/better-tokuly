@@ -30,6 +30,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { ClipStrip, useClip } from "./clips";
 import { clipClient } from "./data";
@@ -67,6 +68,7 @@ function ClipPlayer({ clip }: { clip: live.Clip }) {
     uri ? { uri, ...(clip.playback?.hlsUrl ? { contentType: "hls" as const } : {}) } : null,
     (created) => created.play(),
   );
+  useRenditionLimit(player, clip.playback);
   if (clip.status === ClipStatus.READY && uri)
     return (
       <View testID="clip-player" className="-mx-4 aspect-video bg-black">

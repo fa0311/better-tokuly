@@ -2,6 +2,7 @@ import { EMOJI_IMAGE_TYPES } from "@tokuly/core/emoji/rules";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { LocalMedia } from "#/features/media/posts";
+import { JPEG_QUALITY } from "#/features/media/prepare";
 import type { LocalFile } from "#/lib/upload";
 
 /** A photo is redrawn to fit in this many pixels: more than an emoji is ever shown at. */
@@ -33,7 +34,7 @@ export async function emojiPicture(
   const png = type === "image/png";
   const saved = await drawn.saveAsync({
     format: png ? SaveFormat.PNG : SaveFormat.JPEG,
-    compress: 0.9,
+    compress: JPEG_QUALITY,
   });
   return {
     uri: saved.uri,

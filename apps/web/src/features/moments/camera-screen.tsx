@@ -148,7 +148,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
     if (rig?.kind !== "single" || rig.facing === needFacing || done) return;
     let cancelled = false;
     stopRig(rig);
-    openCamera(needFacing).then(
+    openCamera(needFacing, { still: true }).then(
       (stream) => {
         const next: Rig = { kind: "single", stream, facing: needFacing };
         if (cancelled) return stopRig(next);

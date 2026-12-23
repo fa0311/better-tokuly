@@ -1,4 +1,4 @@
-import { type common, community } from "@tokuly/api";
+import { community } from "@tokuly/api";
 import type { CategoryKey } from "./categories";
 
 /**
@@ -274,14 +274,6 @@ export function placesLeft(
   event: Pick<community.CalendarEvent, "capacity" | "goingCount">,
 ): number | undefined {
   return event.capacity > 0 ? Math.max(0, event.capacity - event.goingCount) : undefined;
-}
-
-/** Smallest stored variant of an image that covers `pixels` on a 2x screen. */
-export function imageUrl(image: common.Image | undefined, pixels: number): string | undefined {
-  if (!image) return undefined;
-  const wanted = pixels * 2;
-  const fitting = image.variants.filter((v) => v.size >= wanted).sort((a, b) => a.size - b.size)[0];
-  return fitting?.url || image.url || undefined;
 }
 
 /** The community handle inside a path the domain published (`/c/<handle>/…`); empty when there is none. */

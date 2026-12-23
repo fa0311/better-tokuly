@@ -3,7 +3,6 @@ import { common, isNotFound, media, shorts } from "@tokuly/api";
 import { AssetFailedError } from "@tokuly/core/errors";
 import {
   carryShortEdits,
-  imageUrl,
   MAX_SECONDS,
   patchShortEverywhere,
   shortForm,
@@ -29,6 +28,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
 import { CaptionField } from "./caption-field";
@@ -95,7 +95,7 @@ function EditForm({ short }: { short: shorts.Short }) {
     short.coverKind === CoverKind.FRAME
       ? { kind: "frame", seconds: (short.studio?.coverOffsetMs ?? 0) / 1000 }
       : short.coverKind === CoverKind.IMAGE
-        ? { kind: "saved", uri: mediaUrl(imageUrl(short.cover, 200)) }
+        ? { kind: "saved", uri: pictureUrl(short.cover, 200) }
         : { kind: "poster" };
 
   useLeaveGuard(
