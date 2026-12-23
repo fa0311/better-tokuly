@@ -82,6 +82,8 @@ impl Shorts {
             "cover.png",
         )
         .await?;
+        // Cut from a video that is shown already, and not screened yet itself.
+        let shown = assets::admit(core, &[image.id], assets::Audience::with_visibility(short.visibility)).await?;
         let mut tx = core.db.begin().await?;
         let claimed: Option<Uuid> = sqlx::query_scalar(
             "UPDATE shorts SET cover_pending_asset_id = $2
@@ -100,7 +102,7 @@ impl Shorts {
             assets::delete(core, image.id, None).await?;
             return Ok(());
         }
-        assets::attach(&mut *tx, image.id, &holder(short.id), assets::Shown::with_visibility(short.visibility)).await?;
+        assets::attach(&mut *tx, image.id, &holder(short.id), shown).await?;
         tx.commit().await?;
         // Its `ready` event may have been consumed before the short pointed at it.
         self.sync_cover(image.id).await?;

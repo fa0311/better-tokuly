@@ -12,9 +12,10 @@ syntax = "proto3";
 // - Reasons other domains return when they attach an asset the caller
 //   uploaded: ASSET_NOT_FOUND (not the caller's, or unknown),
 //   ASSET_WRONG_PURPOSE, ASSET_NOT_READY (still uploading or processing),
-//   ASSET_BEING_CHECKED (`Asset.check` is set: it waits for its check or is
-//   withheld, and cannot be used until that is over; the same reason for
-//   both), ASSET_FAILED, ASSET_NOT_IMAGE (where a picture is required).
+//   ASSET_BEING_CHECKED (it waits for its check or is withheld, and cannot be
+//   used until that is over, or it was for chosen people only and is withheld
+//   from now on, `Asset.check`; the same reason for all), ASSET_FAILED,
+//   ASSET_NOT_IMAGE (where a picture is required).
 // - Reasons every RPC may return besides its own: INVALID_ID.
 package tokuly.media.v1;
 
@@ -200,6 +201,11 @@ enum AssetCheck {
   // not READY before stays PROCESSING until then. It cannot be attached to
   // anything new meanwhile (ASSET_BEING_CHECKED).
   ASSET_CHECK_WITHHELD = 2;
+  // READY (or PLAYABLE), and only for people the owner chooses: friends, a
+  // circle, a chat. Attaching it to anything others may come across is refused
+  // (ASSET_BEING_CHECKED), and it is WITHHELD from then on. Tell the owner
+  // before they try, where they choose the audience.
+  ASSET_CHECK_CHOSEN_PEOPLE_ONLY = 3;
 }
 
 message Asset {

@@ -91,6 +91,11 @@ export function noteAudience(note: {
   };
 }
 
+/** Whether people the author did not choose see it: anyone, or whoever follows. */
+export function isOpenAudience(option: AudienceOption): boolean {
+  return option.key === "public" || option.key === "followers";
+}
+
 export function visibilityOption(visibility: common.Visibility): AudienceOption {
   return audienceOption({ visibility });
 }

@@ -342,10 +342,10 @@ impl Media {
             return Ok(());
         }
         let rows: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {STORED_COLUMNS} FROM media_assets a
+            "SELECT {STORED_COLUMNS} FROM media_assets
              WHERE status = ANY($1) AND deleted_at IS NULL AND held_at IS NULL AND screening_since IS NULL
                AND kind = ANY($2) AND ($3::uuid IS NULL OR id < $3)
-               AND ($4 OR NOT EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = a.id))
+               AND ($4 OR NOT EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = media_assets.id))
              ORDER BY id DESC LIMIT $5"
         )))
         .bind([AssetStatus::ASSET_STATUS_READY, AssetStatus::ASSET_STATUS_PLAYABLE].map(|status| status as i32))
@@ -396,7 +396,7 @@ impl Media {
             .fetch_all(&core.db)
             .await?;
             for asset_id in waiting {
-                super::publish_now(core, asset_id).await?;
+                super::publish_now(core, asset_id, false).await?;
             }
         }
         for asset_id in placement::misplaced(core, 200).await? {
@@ -410,7 +410,7 @@ impl Media {
             }
         }
         for asset_id in super::unpublished(core, 200).await? {
-            super::publish_now(core, asset_id).await?;
+            super::publish_now(core, asset_id, false).await?;
         }
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM media_assets

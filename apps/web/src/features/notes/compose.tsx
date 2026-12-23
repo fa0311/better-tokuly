@@ -10,6 +10,7 @@ import {
   type Completion,
   charCount,
   completionAt,
+  isOpenAudience,
   NOTE_MAX_CHARS,
   newPoll,
   noteAudience,
@@ -217,6 +218,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const AudienceIcon = AUDIENCE_ICONS[audience.key];
   // Such a note is public whatever the account's audience is: none is offered, said or sent.
   const inChannel = postsIntoChannel(context.channelId, context.replyTo);
+  const everyone = inChannel ? "fixed" : isOpenAudience(audience) ? "chosen" : undefined;
   // Under 18 a note everyone sees carries no place: the place is kept here but not offered or sent.
   const placeAllowed = placeOffered(useMe(), inChannel || audience.key === "public");
   const sentPlace = placeAllowed ? place : undefined;
@@ -590,6 +592,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
                     <UploadTile
                       upload={upload}
                       onRemove={() => uploads.remove(upload.key)}
+                      everyone={everyone}
                       className={uploads.uploads.length === 1 ? "aspect-video" : "aspect-square"}
                     />
                     <input

@@ -1,4 +1,5 @@
 import { media } from "@tokuly/api";
+import { chosenPeopleOnly } from "@tokuly/core/media";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
@@ -16,6 +17,8 @@ export interface PendingPhoto {
   uri: string;
   /** Set once the upload is processed (or for a draft's photo, from the start). */
   assetId?: string;
+  /** It can be attached only to what chosen people see. */
+  chosenOnly?: boolean;
   /** How far the upload is, until `assetId` is set. */
   upload: UploadState;
   error?: unknown;
@@ -85,7 +88,7 @@ export function usePhotoUploads(
           signal: abort.signal,
         },
       );
-      patch(key, { assetId: asset.id });
+      patch(key, { assetId: asset.id, chosenOnly: chosenPeopleOnly(asset) });
     } catch (error) {
       if (!abort.signal.aborted) patch(key, { error });
     } finally {

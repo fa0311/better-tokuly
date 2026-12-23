@@ -149,6 +149,21 @@ pub fn holder(clip_id: Uuid) -> String {
     format!("live:clip:{clip_id}")
 }
 
+/// Who sees a clip whose source everyone may watch, or not.
+fn viewers_of(public: bool) -> assets::Audience {
+    if public { assets::Audience::OPEN } else { assets::Audience::CHOSEN }
+}
+
+/// Asks the media domain about a clip whose source has this audience now. It
+/// has it already, so nobody can be refused: a clip that may not be shown to
+/// everyone is withheld from then on, and the change is recorded all the same.
+async fn admit_clip(core: &Core, clip_id: Uuid, public: bool) -> AppResult<assets::Shown> {
+    match assets::admit_held_by(core, &holder(clip_id), &[], viewers_of(public)).await {
+        Err(error) if error.reason == "ASSET_BEING_CHECKED" => Ok(assets::Shown::as_admitted(viewers_of(public))),
+        admitted => admitted,
+    }
+}
+
 /// A clip title: 1 to 64 characters.
 pub fn validate_title(input: &str) -> AppResult<String> {
     let title = input.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -958,7 +973,7 @@ impl Live {
         .await?;
         // A clip is for whoever may watch its source.
         let source = source_of(core, &Viewer::default(), clip).await?;
-        let shown = if source.is_some_and(|s| s.public) { assets::Shown::OPEN } else { assets::Shown::CHOSEN };
+        let shown = assets::admit(core, &[asset.id], viewers_of(source.is_some_and(|s| s.public))).await?;
         let mut tx = core.db.begin().await?;
         let stored =
             sqlx::query("UPDATE live_clips SET asset_id = $2 WHERE id = $1 AND status = 1 AND asset_id IS NULL")
@@ -999,6 +1014,7 @@ impl Live {
         }
         // Read before the transaction, which then needs no second connection.
         let public = source_of(core, &Viewer::anonymous(), &clip).await?.is_some_and(|source| source.public);
+        let shown = admit_clip(core, clip.id, public).await?;
         let mut tx = core.db.begin().await?;
         // Only one caller makes a clip READY (and announces it).
         let ready: Option<ClipRow> = sqlx::query_as(concat!(
@@ -1010,6 +1026,7 @@ impl Live {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(ready) = ready else { return Ok(()) };
+        assets::set_shown(&mut tx, &holder(ready.id), shown).await?;
         core_events::emit(&mut *tx, CLIP_READY, Key::of("clip", ready.id), Some(ready.creator_id), &ready.event(false))
             .await?;
         search::sync_clip(&mut tx, &ready, public).await?;
@@ -1018,8 +1035,8 @@ impl Live {
         Ok(())
     }
 
-    /// Rewrites the search documents of the clips of a video after its
-    /// visibility changed (or its owner was locked or unlocked).
+    /// Rewrites who the clips of a video are shown to, and their search
+    /// documents, after its visibility changed (or its owner was locked or unlocked).
     pub async fn reindex_clips_of_video(&self, video_id: Uuid) -> AppResult<()> {
         let clips: Vec<ClipRow> = sqlx::query_as(concat!(
             "SELECT ",
@@ -1046,19 +1063,23 @@ impl Live {
         self.reindex_clips(clips).await
     }
 
-    async fn reindex_clips(&self, clips: Vec<ClipRow>) -> AppResult<()> {
+    async fn reindex_clips(&self, mut clips: Vec<ClipRow>) -> AppResult<()> {
         let core = &self.core;
         if clips.is_empty() {
             return Ok(());
         }
+        // The order in which assets are locked everywhere.
+        clips.sort_unstable_by_key(|clip| clip.asset_id);
         // The sources are read first; the transaction only writes.
         let mut sources = Sources::of_all(core, &Viewer::anonymous(), &clips).await?;
         let mut public = Vec::with_capacity(clips.len());
         for clip in &clips {
-            public.push(sources.of(core, &Viewer::anonymous(), clip).await?.is_some_and(|source| source.public));
+            let open = sources.of(core, &Viewer::anonymous(), clip).await?.is_some_and(|source| source.public);
+            public.push((open, admit_clip(core, clip.id, open).await?));
         }
         let mut tx = core.db.begin().await?;
-        for (clip, public) in clips.iter().zip(public) {
+        for (clip, (public, shown)) in clips.iter().zip(public) {
+            assets::set_shown(&mut tx, &holder(clip.id), shown).await?;
             search::sync_clip(&mut tx, clip, public).await?;
         }
         tx.commit().await?;

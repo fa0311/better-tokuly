@@ -114,8 +114,8 @@ describe("a picked photo", () => {
     upload: { stage: "uploading", progress: 0.42 },
     ...change,
   });
-  const strip = (change: Partial<PendingPhoto>) => (
-    <PhotoStrip photos={[photo(change)]} onRemove={() => {}} />
+  const strip = (change: Partial<PendingPhoto>, everyone?: "fixed" | "chosen") => (
+    <PhotoStrip photos={[photo(change)]} onRemove={() => {}} everyone={everyone} />
   );
   afterEach(() => jest.useRealTimers());
 
@@ -129,5 +129,19 @@ describe("a picked photo", () => {
     expect(screen.getByText("確認中")).toBeOnTheScreen();
     await act(async () => jest.advanceTimersByTime(LONG_CHECK_MS));
     expect(screen.getByText("いつもより時間がかかっているよ")).toBeOnTheScreen();
+  });
+
+  it("says that it needs a check for everyone, only while the post is for everyone", async () => {
+    const done = { assetId: "asset-1", chosenOnly: true };
+    const view = await render(strip(done, "chosen"));
+    expect(
+      screen.getByText("みんなに見せるには確認が必要だよ。ともだちへはこのまま投稿できるよ"),
+    ).toBeOnTheScreen();
+    await view.rerender(strip(done, "fixed"));
+    expect(screen.getByText("みんなに見せるには確認が必要だよ")).toBeOnTheScreen();
+    await view.rerender(strip(done));
+    expect(screen.queryByTestId("not-for-everyone")).toBeNull();
+    await view.rerender(strip({ assetId: "asset-1", chosenOnly: false }, "chosen"));
+    expect(screen.queryByTestId("not-for-everyone")).toBeNull();
   });
 });

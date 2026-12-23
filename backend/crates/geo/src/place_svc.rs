@@ -283,6 +283,9 @@ impl PlaceService for Geo {
                 && self.place_suggestions(owner).await?.iter().any(|s| s.label as i32 == label as i32 && math::distance(s.cluster.center, center) <= SUGGESTION_MATCH_M);
             let address = self.address_at(center, self.speaks_japanese(owner).await?);
 
+            let viewers = assets::Audience::with_visibility(visibility.get().into());
+            let photo_id = photo.as_ref().map(|(asset_id, _)| *asset_id);
+            let shown = assets::admit(&self.core, photo_id.as_slice(), viewers).await?;
             let mut tx = self.core.db.begin().await?;
             let inserted: Result<StoredPlace, sqlx::Error> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO geo_places (owner_id, name, emoji, label, lat, lng, radius_m, visibility, address, category, auto_detected, photo, photo_asset_id)
@@ -309,7 +312,7 @@ impl PlaceService for Geo {
                 Err(e) => return Err(e.into()),
             };
             if let Some((asset_id, _)) = &photo {
-                assets::attach(&mut *tx, *asset_id, &photo_holder(place.id), assets::Shown::with_visibility(place.visibility.into())).await?;
+                assets::attach(&mut *tx, *asset_id, &photo_holder(place.id), shown).await?;
             }
             // The import suggestion this place confirms goes with it, or the place is not made.
             if let Some(suggestion_id) = parse_opt_id(&req.suggestion_id)? {
@@ -360,9 +363,8 @@ impl PlaceService for Geo {
                 self.settled_place_visibility(owner, places::clean_visibility(asked, place.label)?).await?;
             place.visibility = visibility.get();
             // Some("") removes the photo; Some(id) replaces it.
-            let mut new_photo = None;
             if let Some(asset_id) = &req.photo_asset_id {
-                new_photo = self.place_photo(owner, asset_id).await?;
+                let new_photo = self.place_photo(owner, asset_id).await?;
                 place.photo = new_photo.as_ref().map(|(_, image)| image.clone());
                 place.photo_asset_id = new_photo.as_ref().map(|(asset_id, _)| *asset_id);
             }
@@ -371,6 +373,13 @@ impl PlaceService for Geo {
                 place.address = self.address_at(place.center(), self.speaks_japanese(owner).await?);
             }
 
+            let holder = photo_holder(place.id);
+            let viewers = assets::Audience::with_visibility(place.visibility.into());
+            let replaced = place.photo_asset_id != before.photo_asset_id;
+            let new_photo_id = place.photo_asset_id.filter(|_| replaced);
+            assets::admit(&self.core, new_photo_id.as_slice(), viewers).await?;
+            let leaving = before.photo_asset_id.filter(|_| replaced);
+            let shown = assets::admit_held_by(&self.core, &holder, leaving.as_slice(), viewers).await?;
             let mut tx = self.core.db.begin().await?;
             let updated = sqlx::query(
                 "UPDATE geo_places SET name = $2, emoji = $3, label = $4, lat = $5, lng = $6, radius_m = $7, visibility = $8, address = $9,
@@ -396,16 +405,15 @@ impl PlaceService for Geo {
                 Err(sqlx::Error::Database(e)) if e.is_unique_violation() => bail!(already_exists, "LABEL_TAKEN", "you already have a place with this label"),
                 Err(e) => return Err(e.into()),
             }
-            let shown = assets::Shown::with_visibility(place.visibility.into());
-            assets::set_shown(&mut tx, &photo_holder(place.id), shown).await?;
-            if req.photo_asset_id.is_some() && place.photo_asset_id != before.photo_asset_id {
+            if replaced {
                 if let Some(old) = before.photo_asset_id {
-                    assets::detach(&mut *tx, old, &photo_holder(place.id)).await?;
+                    assets::detach(&mut *tx, old, &holder).await?;
                 }
-                if let Some((asset_id, _)) = &new_photo {
-                    assets::attach(&mut *tx, *asset_id, &photo_holder(place.id), assets::Shown::with_visibility(place.visibility.into())).await?;
+                if let Some(new) = new_photo_id {
+                    assets::attach(&mut *tx, new, &holder, shown).await?;
                 }
             }
+            assets::set_shown(&mut tx, &holder, shown).await?;
             if place.name != before.name {
                 sqlx::query("UPDATE geo_visits SET place_name = $2 WHERE place_id = $1 AND user_id = $3").bind(place.id).bind(&place.name).bind(owner).execute(&mut *tx).await?;
             }

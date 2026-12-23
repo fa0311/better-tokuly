@@ -883,6 +883,10 @@ impl Identity {
             }
         }
 
+        let pictures: Vec<Uuid> =
+            oshi.iter().flatten().filter_map(|plan| plan.image.as_ref()?.as_ref()).map(|(id, _)| *id).collect();
+        let shown = assets::admit(core, &pictures, assets::Audience::OPEN).await?;
+
         let mut tx = core.db.begin().await?;
         lock_extras(&mut tx, user_id).await?;
         let theme_json = theme.map(|t| serde_json::to_value(&t).unwrap_or_else(|_| serde_json::json!({})));
@@ -907,7 +911,7 @@ impl Identity {
         .execute(&mut *tx)
         .await?;
         if let Some(oshi) = &oshi {
-            replace_oshi(&mut tx, user_id, oshi).await?;
+            replace_oshi(&mut tx, user_id, oshi, shown).await?;
         }
         if let Some(tags) = &tags {
             sqlx::query("DELETE FROM profile_tags WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
@@ -990,7 +994,7 @@ async fn emit_profile_updated(tx: &mut PgConnection, user_id: Uuid, changed: &[&
     Ok(())
 }
 
-async fn replace_oshi(tx: &mut PgConnection, user_id: Uuid, plans: &[OshiPlan]) -> AppResult<()> {
+async fn replace_oshi(tx: &mut PgConnection, user_id: Uuid, plans: &[OshiPlan], shown: assets::Shown) -> AppResult<()> {
     let existing: Vec<Uuid> =
         sqlx::query_scalar("SELECT id FROM profile_oshi WHERE user_id = $1").bind(user_id).fetch_all(&mut *tx).await?;
     let kept: HashSet<Uuid> = plans.iter().filter_map(|p| p.id).collect();
@@ -1029,7 +1033,7 @@ async fn replace_oshi(tx: &mut PgConnection, user_id: Uuid, plans: &[OshiPlan]) 
             let holder = oshi_asset_holder(id);
             assets::detach_holder(&mut *tx, &holder).await?;
             if let Some((asset_id, _)) = image {
-                assets::attach(&mut *tx, *asset_id, &holder, assets::Shown::OPEN).await?;
+                assets::attach(&mut *tx, *asset_id, &holder, shown).await?;
             }
             sqlx::query("UPDATE profile_oshi SET image = $2 WHERE id = $1")
                 .bind(id)

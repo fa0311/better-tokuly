@@ -106,6 +106,9 @@ export default {
     leave:
       "This is taking longer than usual. You can leave this screen: a notification tells you if anything comes up.",
     long: "Taking longer than usual",
+    /** On a picture that can only be shown to chosen people, while the post is for everyone. */
+    everyone: "Needs a check before everyone can see it",
+    everyoneOrFriends: "Needs a check before everyone can see it. You can post it to friends now",
   },
   errors: {
     CUTOUT_UNAVAILABLE: "Background removal is not available right now — use the brush",

@@ -1,8 +1,10 @@
 import { common } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  AUDIENCE_OPTIONS,
   audienceFields,
   audienceOption,
+  isOpenAudience,
   noteAudience,
   placeOffered,
   postsIntoChannel,
@@ -23,6 +25,15 @@ describe("audienceOption", () => {
 
   it("reads a value it does not know as the narrowest, never as public", () => {
     expect(audienceOption({ visibility: 99 as common.Visibility }).key).toBe("private");
+  });
+});
+
+describe("isOpenAudience", () => {
+  it("is what anyone may come to see, followers included", () => {
+    expect(AUDIENCE_OPTIONS.filter(isOpenAudience).map(({ key }) => key)).toEqual([
+      "public",
+      "followers",
+    ]);
   });
 });
 

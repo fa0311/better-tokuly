@@ -7,17 +7,19 @@
 //!                                                                        │
 //!               nothing ◀───────────────┬────────────────┬───────────────┤
 //!                                       ▼                ▼               │
-//!                              case, still shown   case and held  ◀── a new holder,
-//!                                       └──── a moderator ────┘       or a wider audience
+//!                              case, still shown   case and held  ◀── a new holder, a wider
+//!                                       └──── a moderator ────┘       audience, or one refused
 //! ```
 //!
 //! - [`job`] reads our own renditions, compares their perceptual hashes with
 //!   the operator's list ([`hashes`]) and, without a match, asks the
 //!   [`Classifier`].
 //! - [`settle`] is the only place that decides whether an asset is held and
-//!   whether it is a case. It runs when a screening is recorded and whenever
-//!   who sees the asset changes (`crate::holders`). Once there is a case,
-//!   only the case changes the hold ([`release`], or a takedown).
+//!   whether it is a case. It runs when a screening is recorded, whenever who
+//!   sees the asset changes (`crate::holders`), and when somebody tries to show
+//!   openly what its score forbids (`crate::gate`). An upload that nobody meant
+//!   for others has no case, whatever its score. Once there is a case, only the
+//!   case changes the hold ([`release`], or a takedown).
 //! - A held asset is withheld by moving its objects out of the public bucket
 //!   ([`placement`]), so that every URL any domain stored stops answering at
 //!   once and answers again after a release.
@@ -34,6 +36,7 @@ use crate::{
     events::{
         ASSET_FLAGGED, ASSET_HOLD_CHANGED, ASSET_PLAYABLE, ASSET_READY, AssetEvent, AssetFlagged, AssetRef, push_update,
     },
+    gate::Audience,
 };
 
 pub mod hashes;
@@ -153,7 +156,6 @@ pub(crate) fn waits(purpose: AssetPurpose) -> bool {
 #[derive(sqlx::FromRow)]
 struct State {
     held: bool,
-    purpose: i32,
     matched: bool,
     verdict: i16,
     owner_id: Uuid,
@@ -163,21 +165,22 @@ struct State {
     violence: Option<f32>,
 }
 
-/// Decides, from what screening found and who sees the asset now, whether it
-/// is a case and whether it is held, and announces what changed. Does nothing
-/// for assets that were not screened, that nothing was found in, and whose
-/// case is open or decided. Whatever is held has a case: nothing new may use
-/// it ([`crate::assets::attach`]), so nobody would ever decide otherwise.
+/// Decides, from what screening found and who sees the asset now (or was
+/// `meant` to, where that was refused), whether it is a case and whether it is
+/// held, and announces what changed. Does nothing for assets that were not
+/// screened, that nothing was found in, and whose case is open or decided.
+/// Whatever is held has a case: nothing new may use it
+/// ([`crate::assets::attach`]), so nobody would ever decide otherwise.
 ///
 /// | found | shown to | case | held |
 /// |---|---|---|---|
 /// | a known hash | anyone or no one | yes | yes |
-/// | hold | open; no one yet, uploaded for what others may see ([`waits`]) | yes | yes |
+/// | hold | open, or meant to be | yes | yes |
 /// | review | open | yes | no |
-/// | review, hold | chosen people only; no one yet, uploaded for them | no | no |
-pub(crate) async fn settle(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
+/// | review, hold | chosen people only, or no one yet | no | no |
+pub(crate) async fn settle(conn: &mut PgConnection, asset_id: Uuid, meant: Audience) -> AppResult<()> {
     let state: Option<State> = sqlx::query_as(
-        "SELECT a.held_at IS NOT NULL AS held, a.purpose, s.matched, s.verdict, a.owner_id, a.kind, s.model, s.sexual, s.violence
+        "SELECT a.held_at IS NOT NULL AS held, s.matched, s.verdict, a.owner_id, a.kind, s.model, s.sexual, s.violence
          FROM media_assets a JOIN media_screenings s ON s.asset_id = a.id
          WHERE a.id = $1 AND a.deleted_at IS NULL AND s.case_opened_at IS NULL AND s.decided_at IS NULL
            AND (s.matched OR s.verdict > 0 OR a.held_at IS NOT NULL)
@@ -188,16 +191,15 @@ pub(crate) async fn settle(conn: &mut PgConnection, asset_id: Uuid) -> AppResult
     .await?;
     let Some(state) = state else { return Ok(()) };
     // Holds from before screening do not say who they show it to: not open.
-    let (used, open, unnamed): (bool, bool, bool) = sqlx::query_as(
-        "SELECT count(*) > 0, COALESCE(bool_or(open), false), COALESCE(bool_or(unnamed), false)
-         FROM media_asset_holders WHERE asset_id = $1 AND holder NOT LIKE $2",
+    let (open, unnamed): (bool, bool) = sqlx::query_as(
+        "SELECT COALESCE(bool_or(open), false), COALESCE(bool_or(unnamed), false)
+         FROM media_asset_holders WHERE asset_id = $1",
     )
     .bind(asset_id)
-    .bind(CASE_HOLDERS)
     .fetch_one(&mut *conn)
     .await?;
-    let purpose = buffa::EnumValue::<AssetPurpose>::from(state.purpose).as_known().unwrap_or_default();
-    let hold = state.matched || (state.verdict == Verdict::Hold as i16 && (open || (!used && waits(purpose))));
+    let (open, unnamed) = (open || meant.open, unnamed || meant.unnamed);
+    let hold = state.matched || (state.verdict == Verdict::Hold as i16 && open);
     let case = hold || (state.verdict > 0 && open);
     if hold != state.held {
         set_held(&mut *conn, asset_id, hold).await?;
@@ -231,6 +233,29 @@ pub(crate) async fn settle(conn: &mut PgConnection, asset_id: Uuid) -> AppResult
         };
         // Nobody did this: the server noticed.
         events::emit(&mut *conn, ASSET_FLAGGED, Key::of("asset", asset_id), None, &flagged).await?;
+    }
+    Ok(())
+}
+
+/// Somebody meant to show openly what its score forbids: from now on it is
+/// withheld and a case. On a transaction of its own, since the caller's request
+/// is refused.
+pub(crate) async fn withhold(core: &Core, asset_id: Uuid, meant: Audience) -> AppResult<()> {
+    let mut tx = core.db.begin().await?;
+    sqlx::query("SELECT 1 FROM media_assets WHERE id = $1 FOR UPDATE").bind(asset_id).execute(&mut *tx).await?;
+    // Another try was faster, or it was decided.
+    if !crate::gate::score_forbids(&mut tx, &[asset_id]).await? {
+        return Ok(());
+    }
+    settle(&mut tx, asset_id, meant).await?;
+    tx.commit().await?;
+    // The event of the hold does the same, if this process does not get to it.
+    let told = async {
+        placement::place(core, asset_id).await?;
+        publish_now(core, asset_id, false).await
+    };
+    if let Err(error) = told.await {
+        tracing::warn!(%asset_id, %error, "the objects of a withheld upload are moved a little later");
     }
     Ok(())
 }
@@ -274,16 +299,17 @@ pub(crate) async fn publish(conn: &mut PgConnection, asset_id: Uuid) -> AppResul
 }
 
 /// [`publish`], and tells the clients; tells the owner alone that it is
-/// withheld where that is what came of it. Has the second step made of what
+/// withheld where that is what came of it, and everyone when one that was
+/// shown before is `back`. Has the second step made of what
 /// has one to come: also of an asset that was shown before and was held
 /// meanwhile.
-async fn publish_now(core: &Core, asset_id: Uuid) -> AppResult<()> {
+async fn publish_now(core: &Core, asset_id: Uuid, back: bool) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     let row = publish(&mut tx, asset_id).await?;
     tx.commit().await?;
     let row = match row {
         Some(row) => Some(row),
-        None => crate::assets::load(core, asset_id).await?.filter(|row| row.held),
+        None => crate::assets::load(core, asset_id).await?.filter(|row| row.held || back),
     };
     if let Some(row) = row {
         let row = placement::viewable(core, row).await?;
@@ -372,8 +398,8 @@ pub(crate) async fn record(core: &Core, cfg: &MediaConfig, asset_id: Uuid, findi
     .execute(&mut *tx)
     .await?;
     // The same picture of the same person, which a moderator let go: an upload
-    // that was withheld before it was used is picked again after that, and
-    // would otherwise be withheld every time.
+    // that was withheld when it was used is picked again after that, and would
+    // otherwise be withheld every time.
     sqlx::query(
         "UPDATE media_screenings s SET decided_at = now()
          WHERE s.asset_id = $1 AND NOT s.matched AND s.verdict > 0 AND s.decided_at IS NULL AND cardinality(s.hashes) > 0
@@ -385,11 +411,11 @@ pub(crate) async fn record(core: &Core, cfg: &MediaConfig, asset_id: Uuid, findi
     .bind(asset_id)
     .execute(&mut *tx)
     .await?;
-    settle(&mut tx, asset_id).await?;
+    settle(&mut tx, asset_id, Audience::CHOSEN).await?;
     tx.commit().await?;
     // Withheld before it is announced, not some time after.
     placement::place(core, asset_id).await?;
-    publish_now(core, asset_id).await
+    publish_now(core, asset_id, false).await
 }
 
 /// The case was decided without removing the upload: it is shown again
@@ -414,7 +440,7 @@ pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
     tx.commit().await?;
     // Back where its URLs point before anybody is told that it is ready.
     placement::place(core, asset_id).await?;
-    publish_now(core, asset_id).await
+    publish_now(core, asset_id, held).await
 }
 
 /// Drops the hold that waits for the decision about each upload of a deleted

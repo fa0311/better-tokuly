@@ -609,6 +609,9 @@ impl Shorts {
             CoverPlan::Frame(offset_ms) => (COVER_FRAME, None, None, Some(*offset_ms)),
             CoverPlan::Image { asset_id, image } => (COVER_IMAGE, Some(image), Some(*asset_id), None),
         };
+        let uploads: Vec<Uuid> = std::iter::once(media.asset.id).chain(cover_asset_id).collect();
+        let viewers = assets::Audience::with_visibility(new.visibility);
+        let shown = assets::admit(core, &uploads, viewers).await?;
         let mut tx = core.db.begin().await?;
         sqlx::query(
             "INSERT INTO shorts (id, short_id, channel_id, owner_id, asset_id, owns_asset, caption, hashtags, mentions,
@@ -654,7 +657,6 @@ impl Shorts {
             }
         })?;
         sounds::materialize_in(&mut tx, &sound, short_id).await?;
-        let shown = assets::Shown::with_visibility(new.visibility);
         assets::attach(&mut *tx, media.asset.id, &holder(short_id), shown).await?;
         if let Some(asset_id) = cover_asset_id {
             assets::attach(&mut *tx, asset_id, &holder(short_id), shown).await?;
@@ -1102,10 +1104,23 @@ impl Shorts {
             None => short.circle_id,
         };
         let context = listing::Context::shared_with(self, short, circle_id).await?;
+        let viewers = assets::Audience::with_visibility(edit.visibility.unwrap_or(short.visibility));
+        if edit.visibility.is_some() {
+            let covers: Vec<Uuid> =
+                [short.cover_asset_id, short.cover_pending_asset_id].into_iter().flatten().collect();
+            let leaving = if cover.is_some() { covers.as_slice() } else { &[] };
+            assets::admit_held_by(core, &holder(short.id), leaving, viewers).await?;
+        }
+        if let Some(CoverPlan::Image { asset_id, .. }) = &cover {
+            assets::admit(core, &[*asset_id], viewers).await?;
+        }
         let mut aftermath = Aftermath::default();
         let mut tx = core.db.begin().await?;
         let current =
             find_in(&mut tx, short.id).await?.filter(|current| !current.is_withdrawn()).ok_or_else(not_found)?;
+        // The visibility under the lock, which another edit may have changed since.
+        let viewers = assets::Audience::with_visibility(edit.visibility.unwrap_or(current.visibility));
+        let shown = assets::Shown::as_admitted(viewers);
         sqlx::query(
             "UPDATE shorts SET caption = COALESCE($2, caption), hashtags = COALESCE($3, hashtags),
                     mentions = COALESCE($4, mentions), visibility = COALESCE($5, visibility),
@@ -1125,9 +1140,6 @@ impl Shorts {
         .bind(circle_id)
         .execute(&mut *tx)
         .await?;
-        if let Some(visibility) = edit.visibility {
-            assets::set_shown(&mut tx, &holder(short.id), assets::Shown::with_visibility(visibility)).await?;
-        }
         if let Some(cover) = &cover {
             release_cover_in(&mut tx, &current, &mut aftermath).await?;
             let (kind, image, asset_id, offset_ms) = match cover {
@@ -1136,13 +1148,7 @@ impl Shorts {
                 CoverPlan::Image { asset_id, image } => (COVER_IMAGE, Some(image), Some(*asset_id), None),
             };
             if let Some(asset_id) = asset_id {
-                assets::attach(
-                    &mut *tx,
-                    asset_id,
-                    &holder(short.id),
-                    assets::Shown::with_visibility(edit.visibility.unwrap_or(current.visibility)),
-                )
-                .await?;
+                assets::attach(&mut *tx, asset_id, &holder(short.id), shown).await?;
             }
             // Without an image of its own the cover is the poster frame
             // (for a FRAME cover: until the frame has been cut).
@@ -1158,6 +1164,9 @@ impl Shorts {
             .bind(offset_ms)
             .execute(&mut *tx)
             .await?;
+        }
+        if edit.visibility.is_some() {
+            assets::set_shown(&mut tx, &holder(short.id), shown).await?;
         }
         let row = listing::after_change_in(&mut tx, short.id, false, &context).await?;
         listing::announce_audience_in(&mut tx, &current, &row, &context).await?;

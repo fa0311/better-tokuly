@@ -266,8 +266,9 @@ impl Engagement {
         Ok((row, subject))
     }
 
-    /// The transaction of [`Self::create_comment`].
+    /// The transaction of [`Self::create_comment`], once its picture may be shown.
     async fn store_comment(&self, draft: &Draft, subject: &Subject) -> AppResult<(CommentRow, Effects)> {
+        let shown = assets::admit(&self.core, draft.image_asset_id.as_slice(), assets::Audience::OPEN).await?;
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
         // Locking the thread keeps it from being hidden or deleted between
@@ -311,7 +312,7 @@ impl Engagement {
         .await?;
         save_mentions(&mut tx, row.id, &draft.mentioned).await?;
         if let Some(asset_id) = draft.image_asset_id {
-            assets::attach(&mut *tx, asset_id, &image_holder(row.id), assets::Shown::OPEN).await?;
+            assets::attach(&mut *tx, asset_id, &image_holder(row.id), shown).await?;
         }
         lifecycle::inserted(&mut tx, &mut effects, &row, thread.as_mut()).await?;
         if row.in_public_view(thread.as_ref()) {

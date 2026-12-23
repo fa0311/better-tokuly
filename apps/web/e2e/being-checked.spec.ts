@@ -107,6 +107,37 @@ test("a picture in the note composer says that it is being checked, and that it 
   expect(await page.getByTestId("upload").first().boundingBox()).toEqual(before);
 });
 
+test("a picture only for chosen people says so while the note is for everyone, and moves nothing", async ({
+  page,
+  me,
+  request,
+}) => {
+  await agree(request, me);
+  await answerChecks(
+    page,
+    () => undefined,
+    () => CHECK.chosenOnly,
+  );
+  await page.goto("/notes?tab=home");
+  await page.getByRole("button", { name: "ノートを書く" }).first().click();
+  await page
+    .getByTestId("note-files")
+    .setInputFiles([discPicture("one.png"), discPicture("two.png", [79, 195, 255])]);
+  await keepAsIs(page, { several: true });
+  const hint = page.getByTestId("not-for-everyone");
+  await expect(hint).toHaveCount(2);
+  await expect(hint.first()).toHaveText(
+    "みんなに見せるには確認が必要だよ。ともだちへはこのまま投稿できるよ",
+  );
+  await expect(page.getByRole("button", { name: "ノートする", exact: true })).toBeEnabled();
+  const before = await page.getByTestId("upload").first().boundingBox();
+  await page.getByRole("button", { name: "公開範囲" }).click();
+  await page.getByRole("radio", { name: /ともだちだけが見られる/ }).click();
+  await page.getByRole("button", { name: "これでOK" }).click();
+  await expect(hint).toHaveCount(0);
+  expect(await page.getByTestId("upload").first().boundingBox()).toEqual(before);
+});
+
 test("the author of a note sees that its picture is withheld until it is back; nobody else is told", async ({
   page,
   me,

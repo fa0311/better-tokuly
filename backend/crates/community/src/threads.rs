@@ -286,6 +286,8 @@ impl Community {
             let speaker = self.speaker(thread_id, author, channel.anonymous).await?;
             // Under 16 nothing a person posts is listed (the reach policy).
             let listed = tokuly_social::reach::may_post_publicly(core, author).await?;
+            let readers = assets::Audience::OPEN.unnamed_if(channel.anonymous);
+            let shown = assets::admit(core, &images.asset_ids, readers).await?;
             let mut tx = core.db.begin().await?;
             let thread: ThreadRow = sqlx::query_as(concat!(
                 "INSERT INTO community_threads AS t
@@ -315,13 +317,7 @@ impl Community {
             .fetch_one(&mut *tx)
             .await?;
             for asset_id in &images.asset_ids {
-                assets::attach(
-                    &mut *tx,
-                    *asset_id,
-                    &thread_holder(thread.id),
-                    assets::Shown::OPEN.unnamed_if(channel.anonymous),
-                )
-                .await?;
+                assets::attach(&mut *tx, *asset_id, &thread_holder(thread.id), shown).await?;
             }
             if let Some(poll) = &poll {
                 self.insert_poll(&mut tx, thread.id, poll).await?;

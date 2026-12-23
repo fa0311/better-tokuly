@@ -134,6 +134,13 @@ pub async fn source_from_upload(core: &Core, asset_id: &str, user_id: Uuid) -> A
     StampSource::from_asset(&asset)
 }
 
+/// Asks whether these pictures may be seen by everyone, as stamps are: last
+/// before the transaction that [`insert`]s them.
+pub async fn admit(core: &Core, sources: impl IntoIterator<Item = &StampSource>) -> AppResult<assets::Shown> {
+    let uploads: Vec<Uuid> = sources.into_iter().filter_map(|source| source.asset_id).collect();
+    assets::admit(core, &uploads, assets::Audience::OPEN).await
+}
+
 /// Where a new stamp goes.
 #[derive(Debug, Clone, Copy)]
 pub enum StampHome {
@@ -149,7 +156,7 @@ pub fn holder(stamp_id: Uuid) -> String {
 }
 
 /// Inserts a stamp at `position`, takes its hold on the upload, and returns
-/// its ID. Fails with `ASSET_NOT_FOUND` when the upload was deleted since it
+/// its ID. `shown` comes from [`admit`]. Fails with `ASSET_NOT_FOUND` when the upload was deleted since it
 /// was resolved.
 pub async fn insert(
     tx: &mut Transaction<'_, Postgres>,
@@ -157,6 +164,7 @@ pub async fn insert(
     source: &StampSource,
     text: &StampText,
     position: i32,
+    shown: assets::Shown,
 ) -> AppResult<Uuid> {
     let (pack_id, owner_id, approved) = match home {
         StampHome::Pack { pack_id, approved } => (Some(pack_id), None, approved),
@@ -185,7 +193,7 @@ pub async fn insert(
     .fetch_one(&mut **tx)
     .await?;
     if let Some(asset_id) = source.asset_id {
-        assets::attach(&mut **tx, asset_id, &holder(id), assets::Shown::OPEN).await?;
+        assets::attach(&mut **tx, asset_id, &holder(id), shown).await?;
     }
     Ok(id)
 }
