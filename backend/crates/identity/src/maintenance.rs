@@ -316,6 +316,15 @@ impl Identity {
     /// Builds the personal data archive and mails a download link.
     async fn run_export(&self, job: ExportJob) -> AppResult<()> {
         let core = &self.core;
+        // A job may run again after it was done: one archive, one mail.
+        let done: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM data_exports WHERE id = $1 AND status = 'ready')")
+                .bind(job.export_id)
+                .fetch_one(&core.db)
+                .await?;
+        if done {
+            return Ok(());
+        }
         let result: AppResult<(String, i64)> = async {
             let user = crate::users::get(core, job.user_id).await?;
             let me = self.me(&user).await?;
@@ -361,19 +370,22 @@ impl Identity {
         .await;
         match result {
             Ok((key, size)) => {
+                let mut tx = core.db.begin().await?;
                 sqlx::query("UPDATE data_exports SET status = 'ready', object_key = $2, size_bytes = $3, completed_at = now() WHERE id = $1")
                     .bind(job.export_id)
                     .bind(&key)
                     .bind(size)
-                    .execute(&core.db)
+                    .execute(&mut *tx)
                     .await?;
-                core.emit(
+                events::emit(
+                    &mut *tx,
                     "identity.export.ready",
                     Key::of("export", job.export_id),
                     Some(job.user_id),
                     &serde_json::json!({ "user_id": job.user_id, "export_id": job.export_id }),
                 )
                 .await?;
+                tx.commit().await?;
                 Ok(())
             }
             Err(e) => {

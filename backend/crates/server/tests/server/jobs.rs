@@ -289,6 +289,46 @@ async fn what_the_release_before_put_on_the_bus_is_done() {
     stop.cancel();
 }
 
+struct Renewed;
+impl Kind for Renewed {
+    type Payload = Item;
+    const KIND: JobKind = JobKind::worker("jobtest.renewed");
+    const RETRIES: Retries = SOON;
+    fn key(item: &Item) -> Option<String> {
+        Some(item.id.to_string())
+    }
+}
+
+#[tokio::test]
+async fn a_job_that_was_given_up_on_is_done_when_it_is_queued_again() {
+    let app = app().await;
+    let core = &app.core;
+    let done = Arc::new(AtomicUsize::new(0));
+    let count = done.clone();
+    core.jobs.serve(Renewed, ServeOptions::default(), move |item: Item| {
+        let result = if item.n == 1 {
+            Err(AppError::invalid("BAD_ITEM", "not this one"))
+        } else {
+            count.fetch_add(1, SeqCst);
+            Ok(())
+        };
+        async { result }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Renewed::KIND, &stop);
+    let id = Uuid::now_v7();
+    enqueue(core, Renewed, &Item { id, n: 1 }).await;
+    until("it is given up on", async || letters(core, "jobtest.renewed").await.len() == 1).await;
+    enqueue(core, Renewed, &Item { id, n: 2 }).await;
+    until("the new one is done", async || done.load(SeqCst) == 1).await;
+    until("only the old one is left", async || rows(core, "jobtest.renewed").await.len() == 1).await;
+    assert!(letters(core, "jobtest.renewed").await.is_empty(), "and it is nobody's trouble any more");
+    // What it says about somebody still goes with their account.
+    assert_eq!(core.erase_dead_letters_about(&[id]).await.unwrap(), 1);
+    assert!(rows(core, "jobtest.renewed").await.is_empty());
+    stop.cancel();
+}
+
 kind!(Orphaned, "jobtest.orphaned", Item);
 
 #[tokio::test]
@@ -296,12 +336,14 @@ async fn the_job_of_a_process_that_died_is_taken_over_and_has_failed_once() {
     let app = app().await;
     let core = &app.core;
     enqueue(core, Orphaned, &Item { id: Uuid::now_v7(), n: 1 }).await;
+    enqueue(core, Orphaned, &Item { id: Uuid::now_v7(), n: 2 }).await;
     sqlx::query("INSERT INTO graphile_worker._private_workers (id, started_at, last_heartbeat_at) VALUES ('died', now() - interval '1 hour', now() - interval '10 minutes')")
         .execute(&core.db)
         .await
         .unwrap();
     sqlx::query(
-        "UPDATE graphile_worker._private_jobs SET locked_by = 'died', locked_at = now() - interval '11 minutes', attempts = 1
+        "UPDATE graphile_worker._private_jobs SET locked_by = 'died', locked_at = now() - interval '11 minutes',
+             attempts = CASE WHEN payload->>'n' = '2' THEN max_attempts ELSE 1 END
          WHERE task_id = (SELECT id FROM graphile_worker._private_tasks WHERE identifier = 'jobtest.orphaned')",
     )
     .execute(&core.db)
@@ -314,7 +356,8 @@ async fn the_job_of_a_process_that_died_is_taken_over_and_has_failed_once() {
         async move {
             let attempt: i16 = sqlx::query_scalar(
                 "SELECT attempts FROM graphile_worker._private_jobs
-                 WHERE task_id = (SELECT id FROM graphile_worker._private_tasks WHERE identifier = 'jobtest.orphaned')",
+                 WHERE task_id = (SELECT id FROM graphile_worker._private_tasks WHERE identifier = 'jobtest.orphaned')
+                   AND payload->>'n' = '1'",
             )
             .fetch_one(&db)
             .await?;
@@ -325,6 +368,10 @@ async fn the_job_of_a_process_that_died_is_taken_over_and_has_failed_once() {
     let stop = CancellationToken::new();
     core.jobs.start_kind(Orphaned::KIND, &stop);
     until("somebody else does it", async || *attempts.lock().unwrap() == [2]).await;
+    // The process that died took the other one's last try with it.
+    let given_up = letters(core, "jobtest.orphaned").await;
+    assert_eq!(given_up.len(), 1);
+    assert_eq!(given_up[0].letter.payload["n"], 2);
     stop.cancel();
 }
 

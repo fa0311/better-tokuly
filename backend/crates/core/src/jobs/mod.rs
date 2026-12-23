@@ -129,6 +129,20 @@ impl Retries {
     /// About half an hour: as long as the bus tries an event.
     pub const DEFAULT: Self = Self { tries: 12, first: Duration::from_secs(2), longest: Duration::from_secs(300) };
 
+    /// As many of these tries as fit into half of `period`. A kind that runs
+    /// by the clock is given up on, and reported, before its next time comes
+    /// and replaces it: one that always fails would otherwise never be.
+    fn within(self, period: Duration) -> Self {
+        let mut left = period / 2;
+        let mut tries = 1;
+        while tries < self.tries {
+            let Some(rest) = left.checked_sub(self.delay(tries)) else { break };
+            left = rest;
+            tries += 1;
+        }
+        Self { tries, ..self }
+    }
+
     /// How long to wait after the `attempt`th try (from 1) failed.
     fn delay(self, attempt: i16) -> Duration {
         let doublings = u32::try_from(attempt.saturating_sub(1)).unwrap_or(0).min(20);
@@ -254,7 +268,8 @@ impl Jobs {
 
     /// Runs `handler` by the clock, once per time of `schedule` whatever the
     /// number of processes, and never twice at a time. A time that passed
-    /// while no process was running is made up for once.
+    /// while no process was running is made up for once. The kind's retries end
+    /// before its next time ([`Retries::within`]).
     pub fn every<K, F, Fut>(&self, _kind: K, schedule: Schedule, handler: F)
     where
         K: Kind<Payload = Tick>,
@@ -272,10 +287,11 @@ impl Jobs {
         Fut: Future<Output = AppResult<()>> + Send + 'static,
     {
         let handler: worker::Handler<K> = Arc::new(move |payload| handler(payload).boxed());
+        let retries = schedule.map_or(K::RETRIES, |schedule| K::RETRIES.within(schedule.period()));
         let run = move |jobs: Jobs, cancel: CancellationToken| {
-            worker::work::<K>(jobs, options, schedule, handler.clone(), cancel).boxed()
+            worker::work::<K>(jobs, options, retries, schedule, handler.clone(), cancel).boxed()
         };
-        self.declare(K::KIND, Some(K::RETRIES), Arc::new(run));
+        self.declare(K::KIND, Some(retries), Arc::new(run));
     }
 
     fn declare(&self, kind: JobKind, retries: Option<Retries>, run: Run) {
@@ -287,9 +303,10 @@ impl Jobs {
         self.declared.lock().iter().map(|d| d.kind).collect()
     }
 
-    /// The declared kinds on the PostgreSQL queue, by name.
-    pub(crate) fn queued_kinds(&self) -> Vec<(&'static str, Retries)> {
-        self.declared.lock().iter().filter_map(|d| Some((d.kind.name, d.retries?))).collect()
+    /// How often jobs of the kind `name` on the PostgreSQL queue are tried;
+    /// the default for a kind this binary does not know.
+    pub(crate) fn retries_of(&self, name: &str) -> Retries {
+        self.declared.lock().iter().find(|d| d.kind.name == name).and_then(|d| d.retries).unwrap_or(Retries::DEFAULT)
     }
 
     /// Does the declared jobs of `roles`, and only those, until cancelled.
@@ -389,5 +406,13 @@ mod tests {
         assert_eq!(waits, [2, 4, 8, 16, 32, 64, 128, 256, 300, 300, 300, 300]);
         assert_eq!(retries.delay(i16::MAX), retries.longest);
         assert_eq!(retries.delay(0), retries.first);
+    }
+
+    #[test]
+    fn the_tries_of_a_timer_end_before_its_next_time() {
+        let tries = |minutes: u64| Retries::DEFAULT.within(Duration::from_secs(minutes * 60)).tries;
+        assert_eq!((tries(1), tries(10), tries(60), tries(24 * 60)), (5, 8, 12, 12));
+        let slow = Retries { first: Duration::from_secs(60), ..Retries::DEFAULT };
+        assert_eq!(slow.within(Duration::from_secs(60)).tries, 1);
     }
 }

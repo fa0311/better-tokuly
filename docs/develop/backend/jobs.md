@@ -42,7 +42,8 @@ jobs::enqueue(&mut tx, Deliver, &DeliverJob { delivery_id }, EnqueueOptions { ru
 
 A job starts within milliseconds of the commit (the worker is notified), one with a `run_at`, and a retry, up to 5
 seconds after its time. A worker that is told to stop gives running jobs 5 seconds and then hands them back, which costs
-no try. The jobs of a process that died are taken over after two minutes, and that costs one.
+no try. The jobs of a process that died are taken over after two to three minutes, and that costs one: the job waits
+for its next try as if it had failed, and is given up on after its last.
 
 ## Timers
 
@@ -51,7 +52,9 @@ core.jobs.every(Housekeeping, Schedule::HourlyAt(37), move || { … });   // a K
 ```
 
 One run per time of the clock (UTC) whatever the number of processes, never two at once, retried like a job; a time
-that passed while no worker ran is made up for once. Kinds of the same period get different minutes. There are no
+that passed while no worker ran is made up for once. The next time replaces a run that still waits for a retry, so a
+timer gets only the tries that fit into half its period (a kind of every 10 minutes 8, not 12): one that always fails
+is given up on, and seen, each time. Kinds of the same period get different minutes. There are no
 interval loops for periodic domain work. What stays a loop is a process looking after itself (heartbeats, caches,
 metrics). The clock's resolution is a minute; work that is due sooner is a job with a `run_at`, not a faster timer.
 
@@ -75,8 +78,9 @@ and fork it or write the taking of jobs ourselves behind `core::jobs`.
   `_private_known_crontabs` when each timer last ran, `_private_job_retirements` the jobs a newer one replaced.
   `core.prune_failed_jobs` deletes what was given up on after `TOKULY_DEAD_LETTER_RETENTION_DAYS`. The tables have
   row-level security without policies: only the role that owns them (the one that migrated) sees rows.
-- **Who migrates it.** The crate, not our files: `tokuly migrate` (and `tokuly all`) runs its migrations before ours,
-  and a worker checks at its start that they ran. They are recorded in `graphile_worker.migrations`.
+- **Who migrates it.** The crate, not our files: `tokuly migrate` (and `tokuly all`) runs its migrations before ours.
+  A worker that starts on a database that lacks some applies them too, which happens only if `migrate` was left out.
+  They are recorded in `graphile_worker.migrations`.
 - **Upgrading the crate.** It is pinned to one version (`=`), and an upgrade is a pull request of its own that reads the
   new files of `graphile_worker_migrations`. A worker keeps working on a newer schema unless one of them is marked
   *breaking*: then those of the release before stop taking jobs the moment the database is migrated, and the release
@@ -85,6 +89,11 @@ and fork it or write the taking of jobs ourselves behind `core::jobs`.
 - **Connections.** Each kind has a worker of its own on the process's pool, and one connection per process listens for
   new jobs (`LISTEN`). That needs a session: Tokuly connects straight to PostgreSQL, and a pooler in transaction mode
   would cut the notifications, leaving the look every 5 seconds.
+- **Cost.** Commits that notify take turns in PostgreSQL, whatever the number of writers, and queuing one job takes 1 to 2
+  ms: a few hundred transactions a second can queue a job, on the whole server. Many jobs in one transaction share its
+  notification (well over 1,000 a second), so a fan-out queues its jobs together, or is one job that queues the next
+  batch. Every kind reads one index in the order of time: 200,000 jobs of one kind that are due cost the others about
+  0.2 s at every look, so a flood is split, not queued at once.
 - **Logs.** The crate logs the payload of a job that fails; that target is switched off whatever `RUST_LOG` says
   (`core/src/telemetry.rs`), and `core::jobs` logs the failure without it.
 

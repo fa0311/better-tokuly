@@ -2362,6 +2362,28 @@ async fn a_data_export_is_listed_until_its_archive_can_be_downloaded() {
     // Only one's own exports are listed.
     assert!(list(&bob).await.is_empty());
 
+    // A job done again after it was done (its worker died before saying so) makes no second archive or mail.
+    let job = serde_json::json!({ "export_id": export.id, "user_id": alice.id });
+    let again: i64 = sqlx::query_scalar("SELECT id FROM graphile_worker.add_job('identity.export', payload => $1)")
+        .bind(sqlx::types::Json(job))
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let mut waiting = true;
+    for _ in 0..150 {
+        waiting = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM graphile_worker._private_jobs WHERE id = $1)")
+            .bind(again)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap();
+        if !waiting {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(!waiting, "the second job was not done");
+    assert_eq!(list(&alice).await.remove(0).completed_at, export.completed_at);
+
     // Past the link's lifetime it is expired and hands out no link.
     sqlx::query("UPDATE data_exports SET completed_at = now() - interval '8 days' WHERE id = $1::uuid")
         .bind(&export.id)

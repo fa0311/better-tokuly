@@ -1,7 +1,9 @@
 //! Does the jobs of one kind in this process.
 //!
-//! Each kind has a worker of the library of its own, so the number done at a
-//! time and a flood of jobs are the kind's own matter. A worker takes jobs
+//! Each kind has a worker of the library of its own, so a kind with a flood of
+//! jobs takes no slot of another. It does cost the others: they all read one
+//! index, in the order of time, and step over what waits for somebody else
+//! (about 1 ms for every 1,000 to 1,500 jobs, at every look). A worker takes jobs
 //! when it is told of them ([`super::wake`]) and looks by itself every
 //! [`POLL_EVERY`], which is what finds jobs whose time has come.
 //!
@@ -48,13 +50,19 @@ pub(super) type Handler<K> = Arc<dyn Fn(<K as Kind>::Payload) -> BoxFuture<'stat
 struct Served<K: Kind> {
     handler: Handler<K>,
     time_limit: Duration,
+    retries: Retries,
     /// How the runs failed that the library is about to write down.
     failures: Arc<Mutex<HashMap<i64, Failure>>>,
 }
 
 impl<K: Kind> Clone for Served<K> {
     fn clone(&self) -> Self {
-        Self { handler: self.handler.clone(), time_limit: self.time_limit, failures: self.failures.clone() }
+        Self {
+            handler: self.handler.clone(),
+            time_limit: self.time_limit,
+            retries: self.retries,
+            failures: self.failures.clone(),
+        }
     }
 }
 
@@ -153,9 +161,9 @@ impl<K: Kind> Served<K> {
         // No entry: the handler panicked.
         let failure = self.failures.lock().remove(job.id()).unwrap_or_else(|| Failure::passing(error));
         let (name, attempt) = (K::KIND.name(), *job.attempts());
-        let tries = tries(K::RETRIES, attempt, failure.cure);
+        let tries = tries(self.retries, attempt, failure.cure);
         let error = failure.error;
-        let retry_in = (attempt < tries).then(|| K::RETRIES.delay(attempt));
+        let retry_in = (attempt < tries).then(|| self.retries.delay(attempt));
         match failed::settle(&db, *job.id(), &error, retry_in).await {
             Ok(failed::Settled::Replaced) => {
                 count_run(name, "retry");
@@ -185,10 +193,28 @@ impl<K: Kind> Served<K> {
     }
 }
 
+/// What becomes of a job of any kind that its worker did not finish. One that
+/// gave it back when it stopped has not tried; one that died has, and the job
+/// waits for its next try like one that failed. (The library's own schedule
+/// for that grows to hours.)
+fn interrupted(jobs: &Jobs, job: &Job, reason: FailureReason) -> JobRecoveryResult {
+    if matches!(reason, FailureReason::ShutdownAborted) {
+        return JobRecoveryResult::Default;
+    }
+    let (name, attempt, tries) = (job.task_identifier(), *job.attempts(), *job.max_attempts());
+    count_run(name, if attempt < tries { "retry" } else { "buried" });
+    tracing::error!(job = name, attempt, tries, "a process died, or was cut off, while it did a job");
+    JobRecoveryResult::Reschedule {
+        run_at: time::OffsetDateTime::now_utc() + jobs.retries_of(name).delay(attempt),
+        attempts: Some(attempt),
+    }
+}
+
 /// Does the jobs of kind `K` until cancelled.
 pub(super) async fn work<K: Kind>(
     jobs: Jobs,
     options: ServeOptions,
+    retries: Retries,
     schedule: Option<Schedule>,
     handler: Handler<K>,
     cancel: CancellationToken,
@@ -197,7 +223,7 @@ pub(super) async fn work<K: Kind>(
     if K::WAS_ON_THE_BUS {
         tokio::spawn(jobs.clone().carry_over_from_bus::<K>(cancel.clone()));
     }
-    let served = Served::<K> { handler, time_limit: options.time_limit, failures: Default::default() };
+    let served = Served::<K> { handler, time_limit: options.time_limit, retries, failures: Default::default() };
     while !cancel.is_cancelled() {
         if let Err(e) = work_once(&jobs, options, schedule, &served, &cancel).await {
             tracing::error!(job = name, error = %e, "job worker failed; starting it again");
@@ -219,6 +245,7 @@ async fn work_once<K: Kind>(
 ) -> anyhow::Result<()> {
     let name = K::KIND.name();
     let (on_fail, on_last_fail) = ((jobs.db.clone(), served.clone()), (jobs.db.clone(), served.clone()));
+    let of_interrupted = jobs.clone();
     let worker = WorkerOptions::default()
         .database(jobs.wakes.database(jobs.db.clone(), name))
         .concurrency(options.concurrency.max(1))
@@ -233,7 +260,7 @@ async fn work_once<K: Kind>(
         .shutdown_interrupted_job_retry_delay(GIVEN_BACK_FOR)
         .add_extension(served.clone())
         .define_job::<Task<K>>()
-        .with_crons(schedule.map(|schedule| schedule.entry(name, K::RETRIES.tries)))
+        .with_crons(schedule.map(|schedule| schedule.entry(name, served.retries.tries)))
         .on(JobFail, move |failed| {
             let (db, served) = on_fail.clone();
             served.failed(db, failed.job, failed.error)
@@ -242,9 +269,8 @@ async fn work_once<K: Kind>(
             let (db, served) = on_last_fail.clone();
             served.failed(db, failed.job, failed.error)
         })
-        .on(JobRecovery, async |recovery| match recovery.reason {
-            FailureReason::ShutdownAborted => JobRecoveryResult::Default,
-            _ => JobRecoveryResult::FailWithBackoff,
+        .on(JobRecovery, move |recovery| {
+            std::future::ready(interrupted(&of_interrupted, &recovery.job, recovery.reason))
         })
         .init()
         .await?;

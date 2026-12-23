@@ -123,15 +123,16 @@ pub(crate) async fn redrive(db: &PgPool, id: i64, tries: i16) -> AppResult<bool>
     Ok(redriven.is_some())
 }
 
-/// Removes the jobs that were given up on and mention one of `ids`
-/// (lowercase) anywhere.
+/// Removes the jobs that nobody will do any more and that mention one of
+/// `ids` (lowercase) anywhere: given up on, or replaced since by a newer one
+/// with the same key, which is no letter but still there until [`prune`].
 pub(crate) async fn erase_mentioning(db: &PgPool, ids: &[String]) -> AppResult<u64> {
-    let erased = sqlx::query(sqlx::AssertSqlSafe(format!(
+    let erased = sqlx::query(
         "DELETE FROM graphile_worker._private_jobs j
-         WHERE {GIVEN_UP} AND EXISTS (
+         WHERE j.locked_at IS NULL AND j.attempts >= j.max_attempts AND EXISTS (
              SELECT 1 FROM unnest($1::text[]) AS id
-             WHERE position(id IN lower(j.payload::text || ' ' || COALESCE(j.last_error, ''))) > 0)"
-    )))
+             WHERE position(id IN lower(j.payload::text || ' ' || COALESCE(j.last_error, ''))) > 0)",
+    )
     .bind(ids)
     .execute(db)
     .await?;
@@ -156,7 +157,8 @@ pub(crate) fn register_pruning(core: &Core) {
 }
 
 /// Removes the jobs that were given up on longer than `retention` ago, and
-/// those that were replaced and whose process died before it could.
+/// those that were replaced after that, or while a process that then died
+/// had them.
 pub(crate) async fn prune(db: &PgPool, retention: Duration) -> AppResult<u64> {
     let pruned = sqlx::query(
         "DELETE FROM graphile_worker._private_jobs

@@ -46,7 +46,7 @@ use crate::{
     bus::{Bus, STREAM_DEAD},
     error::{AppError, AppResult},
     events::{self, redrive_subject},
-    jobs::{Retries, failed},
+    jobs::failed,
 };
 
 /// The header naming the one consumer a redriven event is for.
@@ -138,12 +138,8 @@ impl Core {
     /// queue are tried again from the start. At most `limit` of either.
     pub async fn redrive_dead_letters(&self, consumer_prefix: Option<&str>, limit: usize) -> AppResult<Redriven> {
         let mut done = redrive(&self.bus, consumer_prefix, limit).await?;
-        let kinds = self.jobs.queued_kinds();
         for (id, letter) in failed::list(&self.db, consumer_prefix, i64::try_from(limit).unwrap_or(i64::MAX)).await? {
-            let retries = kinds
-                .iter()
-                .find(|(name, _)| letter.subject.strip_prefix("job.") == Some(*name))
-                .map_or(Retries::DEFAULT, |(_, retries)| *retries);
+            let retries = self.jobs.retries_of(letter.subject.strip_prefix("job.").unwrap_or_default());
             // Gone meanwhile (pruned, erased, redriven by another): nothing to send.
             if failed::redrive(&self.db, id, retries.tries).await? {
                 done.sent += 1;

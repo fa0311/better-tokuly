@@ -21,7 +21,7 @@ pub enum Schedule {
 }
 
 impl Schedule {
-    fn period(self) -> Duration {
+    pub(super) fn period(self) -> Duration {
         Duration::from_secs(match self {
             Self::HourlyAt(_) => 3600,
             Self::DailyAt(..) => 24 * 3600,
