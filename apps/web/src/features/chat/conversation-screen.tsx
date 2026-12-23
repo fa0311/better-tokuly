@@ -314,11 +314,12 @@ function OpenConversation({
   // it is asked for later (a hit in the list beside the open conversation).
   const answered = useRef<Opening>(finding ? undefined : opening);
   useEffect(() => {
+    if (!opening.settled) return;
     const before = answered.current;
     if (before?.messageId === opening.messageId && before?.askedAt === opening.askedAt) return;
     answered.current = opening;
     if (opening.messageId) void jumpTo(opening.messageId).finally(() => setFinding(false));
-  }, [opening.messageId, opening.askedAt]);
+  }, [opening.messageId, opening.askedAt, opening.settled]);
   useEffect(() => {
     if (opening.find) setPanel("search");
   }, [opening.find, opening.askedAt]);

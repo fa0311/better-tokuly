@@ -19,11 +19,15 @@ function Page() {
   const { conversationId } = Route.useParams();
   const { message, find } = Route.useSearch();
   const askedAt = useRouterState({ select: (state) => state.location.state.askedAt });
+  const settled = useRouterState({
+    select: ({ location, resolvedLocation }) =>
+      resolvedLocation?.state.__TSR_key === location.state.__TSR_key,
+  });
   return (
     <ConversationScreen
       key={conversationId}
       conversationId={conversationId}
-      opening={{ messageId: message, find, askedAt }}
+      opening={{ messageId: message, find, askedAt, settled }}
     />
   );
 }

@@ -725,7 +725,13 @@ test("the chat list's search finds messages everywhere, opens each at its place 
   await page.getByTestId("jump-to-latest").click();
   await expect(bubble(page, "つぶやき 60")).toBeInViewport();
   if (test.info().project.name === "desktop") {
-    // Beside the open conversation, pressing the hit it was opened with brings the message back.
+    // Beside the open conversation, pressing the hit it was opened with brings the message back:
+    // when it has to be read again, and when the list holds it above what is on screen.
+    await hit.click();
+    await expect(old).toBeInViewport();
+    await expect(old).not.toHaveClass(/bg-brand-soft/);
+    await page.getByTestId("message-list").evaluate((list) => list.scrollTo(0, list.scrollHeight));
+    await expect(old).not.toBeInViewport();
     await hit.click();
     await expect(old).toBeInViewport();
   }

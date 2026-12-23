@@ -15,6 +15,11 @@ export interface Opening {
   find?: string;
   /** When it was asked for (`askedNow`): asked again, it is shown again. */
   askedAt?: number;
+  /**
+   * The router is done with the address. Until then it may still put the list back where the page
+   * before had it, over a jump made too early.
+   */
+  settled?: boolean;
 }
 
 /** For a link that opens a conversation at something: the `state` that makes each press count. */
