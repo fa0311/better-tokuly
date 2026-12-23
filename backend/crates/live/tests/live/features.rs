@@ -557,15 +557,14 @@ async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video(
     // Whom one is told to: adults alone.
     let told = clips::reach_now(&ctx.app.core, id(&clip.id)).await.unwrap();
     assert!(told.only.is_none() && told.adults_only);
-    let media = Uuid::now_v7();
-    sqlx::query(
-        "UPDATE live_clips SET status = 2, asset_id = $2, playback = '{\"hlsUrl\": \"https://media.test/clip.m3u8\"}' WHERE id = $1",
-    )
-    .bind(id(&clip.id))
-    .bind(media)
-    .execute(db)
-    .await
-    .unwrap();
+    let purpose = tokuly_proto::media::AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE;
+    let media = tokuly_media::testing::ready_video(&ctx.app.core, fan.id, purpose).await.unwrap().id;
+    sqlx::query("UPDATE live_clips SET status = 2, asset_id = $2 WHERE id = $1")
+        .bind(id(&clip.id))
+        .bind(media)
+        .execute(db)
+        .await
+        .unwrap();
 
     let get = GetClipRequest { clip_id: clip.short_id.clone(), ..Default::default() };
     let list = ListClipsRequest { filter: Some(Filter::VideoId(source.short_id.clone())), ..Default::default() };

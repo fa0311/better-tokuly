@@ -3,6 +3,7 @@
 mod cutout;
 mod limits;
 mod link_preview;
+mod playable;
 mod remote_av;
 mod screening;
 mod support;

@@ -184,12 +184,13 @@ impl Media {
         let (open, unused_bytes): (i64, i64) = sqlx::query_as(
             "SELECT count(*) FILTER (WHERE status = $2), COALESCE(sum(size_bytes) FILTER (WHERE holder_count = 0), 0)::bigint
              FROM media_assets
-             WHERE owner_id = $1 AND deleted_at IS NULL AND status IN ($2, $3, $4) AND (holder_count = 0 OR status = $2)",
+             WHERE owner_id = $1 AND deleted_at IS NULL AND status IN ($2, $3, $4, $5) AND (holder_count = 0 OR status = $2)",
         )
         .bind(row.owner_id)
         .bind(AssetStatus::ASSET_STATUS_UPLOADING as i32)
         .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
         .bind(AssetStatus::ASSET_STATUS_READY as i32)
+        .bind(AssetStatus::ASSET_STATUS_PLAYABLE as i32)
         .fetch_one(&mut *tx)
         .await?;
         ensure!(

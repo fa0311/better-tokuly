@@ -31,7 +31,9 @@ use tokuly_proto::media::{AssetPurpose, AssetStatus};
 use crate::{
     assets::{ASSET_COLUMNS, AssetRow, STORED_COLUMNS},
     config::MediaConfig,
-    events::{ASSET_FLAGGED, ASSET_HOLD_CHANGED, ASSET_READY, AssetEvent, AssetFlagged, AssetRef, push_update},
+    events::{
+        ASSET_FLAGGED, ASSET_HOLD_CHANGED, ASSET_PLAYABLE, ASSET_READY, AssetEvent, AssetFlagged, AssetRef, push_update,
+    },
 };
 
 pub mod hashes;
@@ -244,11 +246,12 @@ async fn set_held(conn: &mut PgConnection, asset_id: Uuid, held: bool) -> AppRes
     events::emit(&mut *conn, ASSET_HOLD_CHANGED, Key::of("asset", asset_id), None, &AssetRef { asset_id }).await
 }
 
-/// PROCESSING → READY for an asset whose results are stored, once nothing
+/// PROCESSING → READY (PLAYABLE while its second step is to come,
+/// `crate::lifecycle`) for an asset whose results are stored, once nothing
 /// stands in its way: it was screened, and is not held.
 pub(crate) async fn publish(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Option<AssetRow>> {
     let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "UPDATE media_assets SET status = $2, ready_at = now(), progress = 100
+        "UPDATE media_assets SET status = CASE WHEN rest_pending THEN $4 ELSE $2 END, ready_at = now(), progress = 100
          WHERE id = $1 AND status = $3 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
            AND held_at IS NULL
          RETURNING {ASSET_COLUMNS}"
@@ -256,17 +259,24 @@ pub(crate) async fn publish(conn: &mut PgConnection, asset_id: Uuid) -> AppResul
     .bind(asset_id)
     .bind(AssetStatus::ASSET_STATUS_READY as i32)
     .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+    .bind(AssetStatus::ASSET_STATUS_PLAYABLE as i32)
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(row) = &row {
-        events::emit(&mut *conn, ASSET_READY, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(row))
-            .await?;
+        let (owner, about) = (Some(row.owner_id), AssetEvent::of(row));
+        if row.is_ready() {
+            events::emit(&mut *conn, ASSET_READY, Key::of("asset", row.id), owner, &about).await?;
+        } else {
+            events::emit(&mut *conn, ASSET_PLAYABLE, Key::of("asset", row.id), owner, &about).await?;
+        }
     }
     Ok(row)
 }
 
 /// [`publish`], and tells the clients; tells the owner alone that it is
-/// withheld where that is what came of it.
+/// withheld where that is what came of it. Has the second step made of what
+/// has one to come: also of an asset that was shown before and was held
+/// meanwhile.
 async fn publish_now(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     let row = publish(&mut tx, asset_id).await?;
@@ -279,6 +289,7 @@ async fn publish_now(core: &Core, asset_id: Uuid) -> AppResult<()> {
         let row = placement::viewable(core, row).await?;
         push_update(core, &row).await;
     }
+    crate::lifecycle::enqueue_rest(core, asset_id).await;
     Ok(())
 }
 

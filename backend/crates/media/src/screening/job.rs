@@ -343,12 +343,12 @@ impl Media {
         }
         let rows: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {STORED_COLUMNS} FROM media_assets a
-             WHERE status = $1 AND deleted_at IS NULL AND held_at IS NULL AND screening_since IS NULL
+             WHERE status = ANY($1) AND deleted_at IS NULL AND held_at IS NULL AND screening_since IS NULL
                AND kind = ANY($2) AND ($3::uuid IS NULL OR id < $3)
                AND ($4 OR NOT EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = a.id))
              ORDER BY id DESC LIMIT $5"
         )))
-        .bind(AssetStatus::ASSET_STATUS_READY as i32)
+        .bind([AssetStatus::ASSET_STATUS_READY, AssetStatus::ASSET_STATUS_PLAYABLE].map(|status| status as i32))
         .bind(
             [
                 AssetKind::ASSET_KIND_IMAGE,
@@ -402,6 +402,11 @@ impl Media {
         for asset_id in placement::misplaced(core, 200).await? {
             if let Err(error) = placement::place(core, asset_id).await {
                 tracing::error!(%asset_id, %error, "the objects of a held or released upload could not be moved; will retry");
+            }
+        }
+        for asset_id in placement::left_behind(core, 200).await? {
+            if let Err(error) = placement::place_again(core, asset_id).await {
+                tracing::error!(%asset_id, %error, "what a stopped job wrote for a held upload could not be moved; will retry");
             }
         }
         for asset_id in super::unpublished(core, 200).await? {

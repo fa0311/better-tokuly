@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** What was asked of the stand-in for hls.js. */
@@ -30,9 +32,10 @@ class FakeHls {
 }
 vi.mock("hls.js", () => ({ default: FakeHls }));
 
-const { attachVideo } = await import("./hls");
+const { attachVideo, useVideoSource } = await import("./hls");
 
-const urls = { hlsUrl: "https://media.test/master.m3u8", mp4Url: "https://media.test/clip.mp4" };
+const mp4Url = "https://media.test/clip.mp4";
+const urls = { hlsUrl: "https://media.test/master.m3u8", mp4Url: () => mp4Url };
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 let element: HTMLVideoElement;
 
@@ -78,7 +81,7 @@ describe("attachVideo", () => {
     expect(created[0]!.destroyed).toBe(false);
     created[0]!.emit("error", { fatal: true });
     expect(created[0]!.destroyed).toBe(true);
-    expect(element.src).toBe(urls.mp4Url);
+    expect(element.src).toBe(mp4Url);
     expect(onFail).not.toHaveBeenCalled();
     element.dispatchEvent(new Event("error"));
     expect(onFail).toHaveBeenCalledTimes(1);
@@ -88,7 +91,7 @@ describe("attachVideo", () => {
     FakeHls.supported = false;
     attachVideo(element, urls);
     await settled();
-    expect(element.src).toBe(urls.mp4Url);
+    expect(element.src).toBe(mp4Url);
 
     const other = document.createElement("video");
     attachVideo(other, urls)();
@@ -102,5 +105,37 @@ describe("attachVideo", () => {
     element.canPlayType = () => "maybe";
     attachVideo(element, urls);
     expect(element.src).toBe(urls.hlsUrl);
+  });
+});
+
+describe("useVideoSource", () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  type Video = Parameters<typeof useVideoSource>[0];
+
+  /** What the hook gives a component that is shown these videos one after the other. */
+  function sources(...videos: Video[]) {
+    const given: ReturnType<typeof useVideoSource>[] = [];
+    function Player({ video }: { video: Video }) {
+      given.push(useVideoSource(video));
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    for (const video of videos) act(() => root.render(createElement(Player, { video })));
+    act(() => root.unmount());
+    return given;
+  }
+
+  it("stays the same when the MP4 joins the stream, and has it from then on", () => {
+    const { hlsUrl } = urls;
+    const [before, after] = sources({ hlsUrl, mp4Url: "" }, { hlsUrl, mp4Url });
+    expect(before).toBeDefined();
+    expect(after).toBe(before);
+    expect(after?.mp4Url()).toBe(mp4Url);
+  });
+
+  it("is another one for another address, and none without any", () => {
+    const [none, file] = sources({ hlsUrl: "", mp4Url: "" }, { hlsUrl: "", mp4Url });
+    expect(none).toBeUndefined();
+    expect(file?.mp4Url()).toBe(mp4Url);
   });
 });

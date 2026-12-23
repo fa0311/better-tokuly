@@ -491,7 +491,7 @@ impl ReportEvidence for EvidenceOfReports {
             let screening = found.screening;
             uploads.push(CaseUpload {
                 asset_id: asset.id.to_string(),
-                viewable: asset.image.is_some() || asset.video.is_some() || is_picture_file(asset),
+                viewable: asset.image.is_some() || asset.video().is_some() || is_picture_file(asset),
                 held: found.held,
                 screened_at: opt_ts(screening.as_ref().map(|s| s.screened_at)),
                 known_match: screening.as_ref().is_some_and(|s| s.matched),

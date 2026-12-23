@@ -10,7 +10,7 @@ use std::{path::PathBuf, time::Instant};
 use clap::Parser as _;
 use support::*;
 use tokio::process::Command;
-use tokuly_media::{MediaConfig, config::ScreeningDevice};
+use tokuly_media::{MediaConfig, config::ScreeningDevice, testing::process_step};
 use tokuly_proto::media::*;
 
 /// A 3x phone held upright.
@@ -81,7 +81,7 @@ async fn measure() {
     let encoder = h.media.ffmpeg().video_encoders().await.h264.as_ref().map_or("libx264", |hardware| hardware.label());
     let work = tempfile::tempdir().unwrap();
 
-    println!("clip\tkind\tencoder\trung\tkbit/s\tVMAF\tVMAF p5\tMB/min\tjob s");
+    println!("clip\tkind\tencoder\trung\tkbit/s\tVMAF\tVMAF p5\tMB/min\tshown s\tjob s");
     for clip in files(dir.join("clips")) {
         // Signed in anew for every file: the whole takes longer than a session's token lasts.
         let user = h.app.user(&stem(&clip)).await;
@@ -92,6 +92,8 @@ async fn measure() {
         ] {
             let asset = h.upload(&user, purpose, "clip.mp4", "video/mp4", read(&clip).await).await;
             let started = Instant::now();
+            process_step(&h.media, asset_id(&asset)).await.unwrap();
+            let shown = started.elapsed().as_secs_f64();
             h.media.process_now(asset_id(&asset)).await.unwrap();
             let seconds = started.elapsed().as_secs_f64();
             let asset = h.get_asset(&user, &asset.id).await.unwrap();
@@ -127,7 +129,7 @@ async fn measure() {
                 .await;
                 let megabytes = f64::from(rung.bitrate_kbps) * 60.0 / 8.0 / 1000.0;
                 println!(
-                    "{}\t{kind}\t{encoder}\t{}\t{}\t{mean:.1}\t{low:.1}\t{megabytes:.0}\t{seconds:.1}",
+                    "{}\t{kind}\t{encoder}\t{}\t{}\t{mean:.1}\t{low:.1}\t{megabytes:.0}\t{shown:.1}\t{seconds:.1}",
                     stem(&clip),
                     rung.name,
                     rung.bitrate_kbps

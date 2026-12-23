@@ -5,7 +5,11 @@
 use tokuly_core::{events::Event, prelude::*};
 use tokuly_identity::maintenance::{BirthdateGiven, UserRef};
 use tokuly_media::assets;
-use tokuly_proto::{chat as pb, common::SubjectType, media::Attachment};
+use tokuly_proto::{
+    chat as pb,
+    common::SubjectType,
+    media::{AssetKind, Attachment},
+};
 use tokuly_social::{
     events::{BlockChanged, FriendAccepted},
     graph,
@@ -15,8 +19,8 @@ use crate::{
     Chat, access,
     conversations::delete_conversation,
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_READY, AssetRef, BIRTHDATE_GIVEN, CONTENT_REMOVED, ContentRemoved,
-        FRIEND_ACCEPTED, USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
+        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, AssetRef, BIRTHDATE_GIVEN, CONTENT_REMOVED,
+        ContentRemoved, FRIEND_ACCEPTED, USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
     },
     model::{MSG, MessageRow, kind, msg},
 };
@@ -42,7 +46,9 @@ impl Chat {
                 let friends: FriendAccepted = event.data()?;
                 self.on_friends(friends.user_id, friends.friend_id).await
             }
-            ASSET_READY | ASSET_FAILED => self.on_asset_processed(event.data::<AssetRef>()?.asset_id).await,
+            ASSET_PLAYABLE | ASSET_READY | ASSET_FAILED => {
+                self.on_asset_processed(event.data::<AssetRef>()?.asset_id).await
+            }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetRef>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             _ => Ok(()),
@@ -276,15 +282,16 @@ impl Chat {
         Ok(Some(updated))
     }
 
-    /// `media.asset.ready` / `media.asset.failed`: a video sent while it was
-    /// still transcoding gets its final shape in every message showing it.
+    /// `media.asset.playable` / `ready` / `failed`: every message showing a
+    /// video sent while it was still transcoding stores its poster, and is
+    /// shown again with the video as it is now.
     pub(crate) async fn on_asset_processed(&self, asset_id: Uuid) -> AppResult<()> {
         let message_ids = self.messages_of_asset(asset_id).await?;
         if message_ids.is_empty() {
             return Ok(());
         }
         let Some(asset) = assets::find(&self.core, asset_id).await? else { return Ok(()) };
-        let fresh = asset.to_attachment();
+        let fresh = asset.stored_attachment();
         sqlx::query("UPDATE chat_message_assets SET kind = $2 WHERE asset_id = $1")
             .bind(asset_id)
             .bind(asset.kind as i16)
@@ -296,7 +303,8 @@ impl Chat {
                     let mut changed = false;
                     for attachment in attachments.iter_mut().filter(|attachment| attachment.asset_id == fresh.asset_id)
                     {
-                        changed |= *attachment != fresh;
+                        // What a video plays is not stored: it changed all the same.
+                        changed |= fresh.kind == AssetKind::ASSET_KIND_VIDEO || *attachment != fresh;
                         *attachment = fresh.clone();
                     }
                     changed

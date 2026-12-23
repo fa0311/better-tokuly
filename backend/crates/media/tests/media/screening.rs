@@ -13,8 +13,9 @@ use tokuly_media::{
     MediaConfig,
     assets::{self, Shown},
     config::ScreeningDevice,
-    events::{ASSET_FLAGGED, ASSET_READY, AssetFlagged, CONTENT_RELEASED, CONTENT_REMOVED},
+    events::{ASSET_FLAGGED, ASSET_PLAYABLE, ASSET_READY, AssetFlagged, CONTENT_RELEASED, CONTENT_REMOVED},
     screening::{self, Classifier, Scores, hashes},
+    testing::{claim_next_transcode, process_step, release_claim},
 };
 use tokuly_proto::{common::SubjectType, media::*};
 use tokuly_testkit::TestUser;
@@ -423,6 +424,111 @@ async fn frames_of_videos_and_animations_are_looked_at() {
         .await
         .unwrap();
     assert!(!s.h.media_response(&hls).await.status().is_success());
+}
+
+#[tokio::test]
+async fn a_short_video_is_screened_before_it_plays_and_a_later_hold_takes_all_of_it() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let dir = fixture_dir();
+    let clip = video(dir.path(), "v.mp4", VideoSpec { size: "640x360", seconds: 2, rate: 10, audio: true }).await;
+    let bytes = read(&clip).await;
+    let asset = s.h.upload(&s.owner, AssetPurpose::ASSET_PURPOSE_NOTE_VIDEO, "v.mp4", "video/mp4", bytes).await;
+    let id = asset_id(&asset);
+    let status = async || s.h.get_asset(&s.owner, &asset.id).await.unwrap().status;
+    let objects =
+        async |bucket, prefix: &str| core.storage.list_prefix(bucket, &format!("{prefix}video/{id}/")).await.unwrap();
+
+    // The first rung is made, and shown to nobody; nor does the rest start.
+    process_step(&s.h.media, id).await.unwrap();
+    process_step(&s.h.media, id).await.unwrap();
+    let waiting = s.h.get_asset(&s.owner, &asset.id).await.unwrap();
+    assert_eq!(waiting.status, AssetStatus::ASSET_STATUS_PROCESSING);
+    assert!(waiting.url.is_empty() && waiting.video.is_unset(), "no URL before it was looked at");
+    assert!(s.h.get_asset(&s.other, &asset.id).await.is_err());
+    assert!(s.h.app.events(ASSET_PLAYABLE).await.is_empty());
+    assert!(!objects(Bucket::Media, "").await.iter().any(|key| key.contains("/240p/")));
+
+    let shown = s.screen(&asset).await;
+    assert_eq!(shown.status, AssetStatus::ASSET_STATUS_PLAYABLE);
+    assert_eq!(s.h.app.events(ASSET_PLAYABLE).await.len(), 1);
+    assert!(s.h.app.events(ASSET_READY).await.is_empty());
+    s.attach(&asset, "notes:note:1", Shown::OPEN).await;
+
+    // A later look finds something while the second step is running.
+    s.say(0.99, 0.0);
+    let hold = async {
+        while !crate::playable::claimed(&s.h, id).await {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        s.h.media.backfill_batch(screening::Backfill { before: None, remaining: None, again: true }).await.unwrap();
+    };
+    let (step, ()) = tokio::join!(process_step(&s.h.media, id), hold);
+    step.unwrap();
+    let held = s.h.get_asset(&s.owner, &asset.id).await.unwrap();
+    assert!(held.check == WITHHELD);
+    assert!(s.h.get_asset(&s.other, &asset.id).await.is_err());
+    assert_eq!(objects(Bucket::Media, "").await, Vec::<String>::new(), "every rung is withdrawn");
+    assert!(!objects(Bucket::Private, "held/").await.is_empty());
+    // Nobody works on it before it is given back.
+    let before = status().await;
+    process_step(&s.h.media, id).await.unwrap();
+    assert_eq!(status().await, before);
+
+    s.decide(CONTENT_RELEASED, &asset).await;
+    process_step(&s.h.media, id).await.unwrap();
+    let ready = s.h.get_asset(&s.other, &asset.id).await.unwrap();
+    assert_eq!(ready.status, AssetStatus::ASSET_STATUS_READY);
+    let ready = ready.video.as_option().unwrap();
+    assert_eq!(ready.renditions.len(), 3, "360p, 240p and the sound");
+    for url in [&ready.hls_url, &ready.mp4_url, &ready.renditions[0].url, &ready.renditions[1].url] {
+        assert!(s.h.media_object(url).await.is_some(), "{url}");
+    }
+}
+
+#[tokio::test]
+async fn what_a_failed_second_step_wrote_for_a_held_video_does_not_stay_public() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let dir = fixture_dir();
+    let clip = video(dir.path(), "v.mp4", VideoSpec { size: "320x240", seconds: 2, rate: 10, audio: false }).await;
+    let bytes = read(&clip).await;
+    let asset = s.h.upload(&s.owner, AssetPurpose::ASSET_PURPOSE_STORY, "v.mp4", "video/mp4", bytes).await;
+    let id = asset_id(&asset);
+    process_step(&s.h.media, id).await.unwrap();
+    s.screen(&asset).await;
+    s.attach(&asset, "notes:story:1", Shown::OPEN).await;
+    let public = async || core.storage.list_prefix(Bucket::Media, &format!("video/{id}/")).await.unwrap();
+    let write = async || {
+        let late = format!("video/{id}/hls/1080p/seg_00000.m4s");
+        core.storage.put(Bucket::Media, &late, "late", "video/iso.segment").await.unwrap();
+    };
+
+    // A worker is on the second step when the video is withheld, and writes on after that.
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(id));
+    s.say(0.99, 0.0);
+    s.h.media.backfill_batch(screening::Backfill { before: None, remaining: None, again: true }).await.unwrap();
+    assert!(s.h.get_asset(&s.owner, &asset.id).await.unwrap().check == WITHHELD);
+    assert!(public().await.is_empty());
+    write().await;
+
+    // Its try fails, and it cannot move what it wrote either: the sweep does.
+    release_claim(core, id).await.unwrap();
+    sqlx::query("UPDATE media_assets SET heartbeat_at = heartbeat_at - interval '1 hour' WHERE id = $1")
+        .bind(id)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    s.h.media.sweep_screening().await.unwrap();
+    assert!(public().await.is_empty(), "withheld with the rest");
+    let held = format!("held/video/{id}/hls/1080p/seg_00000.m4s");
+    assert!(core.storage.get(Bucket::Private, &held).await.is_ok());
+
+    // Given back, all of it is, and the second step is done after all.
+    s.decide(CONTENT_RELEASED, &asset).await;
+    process_step(&s.h.media, id).await.unwrap();
+    let ready = s.h.get_asset(&s.other, &asset.id).await.unwrap();
+    assert_eq!(ready.status, AssetStatus::ASSET_STATUS_READY);
 }
 
 #[tokio::test]

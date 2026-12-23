@@ -296,7 +296,7 @@ is an entity the transaction creates.
 | `live.gift.sent` | `gift` | the gift |
 | `live.stream.archived`, `live.stream.deleted`, `live.stream.ended`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
-| `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.ready` | `asset` | the asset |
+| `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
 | `moments.prompt.sent` | `moment_day` | the day |
 | `moments.vlog.deleted`, `moments.vlog.posted` | `vlog` | the vlog |

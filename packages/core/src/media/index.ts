@@ -18,6 +18,7 @@ export {
 } from "./playback";
 export {
   type Bytes,
+  isPlayable,
   type PutBytes,
   processed,
   shownUpload,

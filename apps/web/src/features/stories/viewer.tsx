@@ -25,7 +25,7 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiPicker, ReportDialog, useBurst } from "#/features/engagement";
-import { isVideo, useVideoSource } from "#/features/notes";
+import { isVideo, useAttachedVideo } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
@@ -594,7 +594,7 @@ function SegmentMedia({
 }) {
   const attachment = segment.item.media!;
   const info = attachment.video;
-  useVideoSource(video, info, isVideo(attachment));
+  useAttachedVideo(video, info, isVideo(attachment));
   if (isVideo(attachment)) {
     return (
       <video

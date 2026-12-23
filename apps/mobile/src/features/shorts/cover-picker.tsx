@@ -39,7 +39,7 @@ export function CoverPicker({
   value,
   onChange,
 }: {
-  /** The video to take frames from. */
+  /** The video to take frames from. A stream has no filmstrip: preview and slider choose. */
   src: string;
   /** Its length in seconds; without one it is read from the video. */
   duration?: number;

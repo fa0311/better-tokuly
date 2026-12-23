@@ -204,8 +204,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
 - `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose.
 - `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
-- `media.asset.ready` / `media.asset.failed` — messages showing the upload get the final attachment and are pushed
-  again.
+- `media.asset.playable` / `.ready` / `.failed` — messages showing the upload are pushed again with the video as it is
+  now (what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for), not stored).
 - `media.asset.deleted` — a takedown: the upload leaves every message; a media message left with nothing becomes a
   tombstone; a group using it as icon loses it.
 - `admin.content.removed` — `SUBJECT_TYPE_CHAT_MESSAGE`: the message is deleted for everyone (`moderated`); other

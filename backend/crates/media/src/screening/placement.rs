@@ -8,7 +8,7 @@ use tokuly_proto::common::Image;
 
 use crate::{
     assets::{AssetRow, PRIVATE_URL_TTL, STORED_COLUMNS},
-    store,
+    lifecycle, store,
 };
 
 const HELD: &str = "held/";
@@ -42,14 +42,66 @@ pub(crate) async fn lock(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<(
     Ok(())
 }
 
-/// [`place`] for a held asset whose objects were written once more after they
-/// had been moved (a recipe that ran twice).
+/// Moves what a job wrote for a held asset after its objects had been moved,
+/// and ends the job's claim: a video that is held while its second step is
+/// running, a recipe that ran twice. Does nothing for an asset that is not
+/// held (any more).
 pub(crate) async fn place_again(core: &Core, asset_id: Uuid) -> AppResult<()> {
-    sqlx::query("UPDATE media_assets SET objects_held = false WHERE id = $1 AND held_at IS NOT NULL")
+    let mut tx = core.db.begin().await?;
+    lock(&mut tx, asset_id).await?;
+    let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {STORED_COLUMNS} FROM media_assets
+         WHERE id = $1 AND purged_at IS NULL AND held_at IS NOT NULL AND objects_held"
+    )))
+    .bind(asset_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    // Without a row the asset was given back, or is still to be moved as a
+    // whole, which takes along what is new.
+    if let Some(row) = &row {
+        move_objects(core, row).await?;
+    }
+    sqlx::query("UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND held_at IS NOT NULL")
         .bind(asset_id)
-        .execute(&core.db)
+        .execute(&mut *tx)
         .await?;
-    place(core, asset_id).await
+    tx.commit().await?;
+    if row.is_none() { place(core, asset_id).await } else { Ok(()) }
+}
+
+/// Held assets a job was still writing for when it stopped without a word, or
+/// could not move what it wrote.
+pub(crate) async fn left_behind(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM media_assets
+         WHERE status IN (2, 5) AND deleted_at IS NULL AND held_at IS NOT NULL
+           AND heartbeat_at < now() - make_interval(secs => $1)
+         ORDER BY id LIMIT $2",
+    )
+    .bind(lifecycle::CLAIM_SECONDS as f64)
+    .bind(limit)
+    .fetch_all(&core.db)
+    .await?)
+}
+
+/// Moves the objects of `row` to where its hold says they belong. The caller
+/// has the [`lock`].
+async fn move_objects(core: &Core, row: &AssetRow) -> AppResult<()> {
+    for (bucket, prefix) in shown_prefixes(row) {
+        if row.held {
+            for key in core.storage.list_prefix(bucket, &prefix).await? {
+                core.storage.copy((bucket, &key), (Bucket::Private, &held_key(&key)), None).await?;
+                core.storage.delete(bucket, &key).await?;
+            }
+        } else {
+            for held in core.storage.list_prefix(Bucket::Private, &held_key(&prefix)).await? {
+                let Some(key) = held.strip_prefix(HELD) else { continue };
+                core.storage.copy((Bucket::Private, &held), (bucket, key), None).await?;
+                core.storage.delete(Bucket::Private, &held).await?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Moves the objects of an asset to where its hold says they belong. Does
@@ -75,20 +127,7 @@ pub(crate) async fn place(core: &Core, asset_id: Uuid) -> AppResult<()> {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(row) = row else { return Ok(()) };
-        for (bucket, prefix) in shown_prefixes(&row) {
-            if row.held {
-                for key in core.storage.list_prefix(bucket, &prefix).await? {
-                    core.storage.copy((bucket, &key), (Bucket::Private, &held_key(&key)), None).await?;
-                    core.storage.delete(bucket, &key).await?;
-                }
-            } else {
-                for held in core.storage.list_prefix(Bucket::Private, &held_key(&prefix)).await? {
-                    let Some(key) = held.strip_prefix(HELD) else { continue };
-                    core.storage.copy((Bucket::Private, &held), (bucket, key), None).await?;
-                    core.storage.delete(Bucket::Private, &held).await?;
-                }
-            }
-        }
+        move_objects(core, &row).await?;
         // Not purged meanwhile: that waits for the lock.
         sqlx::query("UPDATE media_assets SET objects_held = $2 WHERE id = $1 AND purged_at IS NULL")
             .bind(asset_id)

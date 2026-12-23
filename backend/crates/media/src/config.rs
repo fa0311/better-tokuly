@@ -495,7 +495,11 @@ mod tests {
             #[command(flatten)]
             media: MediaConfig,
         }
-        let parsed = <Cli as clap::Parser>::parse_from(["test"]).media;
+        // Whatever the shell sets (`tools/dev/infra.sh env`) is not a default.
+        let command =
+            <Cli as clap::CommandFactory>::command().mut_args(|arg| arg.env(clap::builder::Resettable::Reset));
+        let parsed =
+            <Cli as clap::FromArgMatches>::from_arg_matches(&command.get_matches_from(["test"])).unwrap().media;
         // The differences: a server cuts out, screens and encodes with what the machine has unless
         // told otherwise; tests never load a model and encode the same on every machine.
         let expected = MediaConfig {

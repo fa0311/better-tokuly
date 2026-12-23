@@ -31,7 +31,7 @@ async fn finish(ctx: &Ctx, owner: &TestUser, asset_id: &str, seconds: f64) {
     let fixture =
         tokuly_media::testing::ready_video(&ctx.app.core, owner.id, AssetPurpose::ASSET_PURPOSE_VIDEO).await.unwrap();
     // The fixture's streams and poster, under this asset's own name.
-    let mut video = fixture.video.clone().unwrap();
+    let mut video = serde_json::to_value(fixture.video()).unwrap();
     video["durationSeconds"] = serde_json::json!(seconds);
     let text = serde_json::to_string(&video).unwrap().replace(&fixture.id.to_string(), asset_id);
     let image = serde_json::to_string(&fixture.image).unwrap().replace(&fixture.id.to_string(), asset_id);

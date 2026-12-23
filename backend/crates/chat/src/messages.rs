@@ -90,7 +90,7 @@ impl Chat {
             let transcoding = asset.has_status(AssetStatus::ASSET_STATUS_PROCESSING)
                 && asset.asset_purpose() == AssetPurpose::ASSET_PURPOSE_CHAT_VIDEO;
             ensure!(
-                asset.is_ready() || transcoding,
+                asset.is_playable() || transcoding,
                 precondition,
                 "ASSET_NOT_READY",
                 "the upload is still being processed"
@@ -659,7 +659,7 @@ impl Chat {
         let mut rows: Vec<MediaRow> = query.build_query_as().fetch_all(&self.core.db).await?;
         let info = page.finish(&mut rows, |row| (row.seq, row.position));
 
-        let mut items = Vec::with_capacity(rows.len());
+        let mut items: Vec<pb::SharedMedia> = Vec::with_capacity(rows.len());
         for row in rows {
             let attachments: Vec<tokuly_proto::media::Attachment> =
                 serde_json::from_value(row.attachments).unwrap_or_default();
@@ -667,9 +667,6 @@ impl Chat {
             let Some(attachment) = attachments.into_iter().find(|attachment| attachment.asset_id == asset_id) else {
                 continue;
             };
-            let mut attachment = [attachment];
-            assets::refresh_attachments(&self.core, &mut attachment).await?;
-            let [attachment] = attachment;
             items.push(pb::SharedMedia {
                 message_id: row.message_id.to_string(),
                 seq: row.seq,
@@ -679,6 +676,8 @@ impl Chat {
                 ..Default::default()
             });
         }
+        assets::refresh_attachments(&self.core, items.iter_mut().filter_map(|item| item.attachment.as_option_mut()))
+            .await?;
         Ok((items, info))
     }
 

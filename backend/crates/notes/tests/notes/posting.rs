@@ -8,7 +8,7 @@ use tokuly_notes::rules::RULES_VERSION;
 use tokuly_proto::{
     common::{LatLng, Visibility},
     identity::{PrivacyChange, UpdateSettingsRequest, UpdateSettingsResponse},
-    media::{AssetKind, AssetPurpose},
+    media::{AssetKind, AssetPurpose, AssetStatus},
     notes::*,
     stamp::{CreatePersonalStampRequest, CreatePersonalStampResponse},
 };
@@ -254,11 +254,19 @@ async fn notes_carry_media_a_stamp_a_place_and_a_content_warning() {
     assert_eq!(activity.data["location"], serde_json::json!([35.6595, 139.7005]));
     assert!(activity.data["image_url"].is_null(), "sensitive pictures stay off feed cards");
 
-    // One video, alone.
+    // One video, alone, from its first rendition on.
     let video = ctx.note_video(&alice).await;
+    let step = async |status| {
+        tokuly_media::testing::set_video_step(&ctx.app.core, id(&video), status).await.unwrap();
+    };
+    step(AssetStatus::ASSET_STATUS_PLAYABLE).await;
     let clip = ctx.post_with(&alice, "見て！", |r| r.asset_ids = vec![video.clone()]).await;
     assert_eq!(clip.attachments.len(), 1);
     assert!(clip.attachments[0].video.as_option().is_some_and(|video| !video.hls_url.is_empty()));
+    assert!(clip.attachments[0].video.mp4_url.is_empty());
+    // The rest is there without anyone telling the note.
+    step(AssetStatus::ASSET_STATUS_READY).await;
+    assert!(!ctx.get_note(Some(&alice), &clip.id).await.unwrap().attachments[0].video.mp4_url.is_empty());
 
     // A stamp alone is a note; sending it is recorded with the stamp domain.
     let art = ctx.upload(&alice, AssetPurpose::ASSET_PURPOSE_STAMP, AssetKind::ASSET_KIND_IMAGE).await;

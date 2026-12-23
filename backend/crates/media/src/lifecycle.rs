@@ -1,12 +1,20 @@
 //! Every state change of an asset, in one place.
 //!
 //! ```text
-//! UPLOADING ──complete──▶ PROCESSING ──finish──▶ READY   (screening in between, `crate::screening`)
-//!     │                       │
+//! UPLOADING ──complete──▶ PROCESSING ──finish──▶ READY      (screening in between, `crate::screening`)
+//!     │                       │ │                  ▲
+//!     │                       │ └──finish──▶ PLAYABLE ──complete_rest / give_up_rest
 //!     │ abort / expire        └──fail──▶ FAILED
 //!     ▼
 //!  (deleted)            any state ──delete──▶ (deleted) ──purge──▶ objects gone
 //! ```
+//!
+//! A short video ([`recipe::plays_early`]) is made in two steps, each a turn of
+//! its own on the transcoder: the first makes what it can be shown with (one
+//! rung, the poster, the frames screening looks at), the second everything
+//! else. Between them it is PLAYABLE: used and shown like a READY asset. The
+//! second step only adds. It clears nothing, and when it cannot be done the
+//! asset stays as it is and becomes READY with what it has.
 //!
 //! Deleting is where usage tracking bites: an asset with holders (see
 //! `assets`) is not deleted on behalf of its owner, nor collected by the
@@ -26,7 +34,7 @@ use tokuly_proto::{
 
 use crate::{
     assets::{ASSET_COLUMNS, AssetRow},
-    events::{ASSET_DELETED, ASSET_FAILED, AssetEvent, push_update},
+    events::{ASSET_DELETED, ASSET_FAILED, ASSET_READY, AssetEvent, push_update},
     recipe, screening, store,
 };
 
@@ -52,12 +60,22 @@ pub const JOB_LEASE_SECONDS: u64 = 120;
 /// is queued again by the janitor (or by a repeated `CompleteUpload`).
 pub const STALLED_AFTER_SECONDS: i64 = 180;
 
+/// What a worker can do something for: an upload without results, or a
+/// PLAYABLE one without its second step, unless it is held (then the step
+/// comes after the release).
+const AWAITS_WORK: &str =
+    "deleted_at IS NULL AND ((status = 2 AND processed_at IS NULL) OR (status = 5 AND held_at IS NULL))";
+
+/// How long a second step lets the first steps of others go before it. Then it
+/// is their equal, so a busy server still finishes what it began.
+const REST_YIELDS_SECONDS: i64 = 300;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessJob {
     pub asset_id: Uuid,
 }
 
-/// What processing produced; written to the row when the asset becomes READY.
+/// What processing produced; written to the row when it ends.
 #[derive(Debug, Default)]
 pub struct Processed {
     /// Set when processing refined the kind (an image that turned out animated).
@@ -69,6 +87,8 @@ pub struct Processed {
     pub image: Option<Image>,
     pub video: Option<VideoInfo>,
     pub waveform: Option<Vec<u8>>,
+    /// This is the first step of two: the asset becomes PLAYABLE, not READY.
+    pub rest_pending: bool,
 }
 
 fn to_json<T: Serialize>(value: &Option<T>) -> AppResult<Option<serde_json::Value>> {
@@ -86,7 +106,24 @@ fn returning(update: &str) -> sqlx::AssertSqlSafe<String> {
 /// ID makes repeated calls for the same attempt harmless.
 pub(crate) async fn enqueue(core: &Core, row: &AssetRow) -> AppResult<()> {
     let queue = if row.has_kind(AssetKind::ASSET_KIND_VIDEO) { JOB_TRANSCODE } else { JOB_PROCESS };
-    core.jobs.enqueue_unique(queue, &format!("{}:{}", row.id, row.attempts), &ProcessJob { asset_id: row.id }).await
+    core.jobs
+        .enqueue_unique(queue, &format!("{}:{}:{}", row.id, row.status, row.attempts), &ProcessJob { asset_id: row.id })
+        .await
+}
+
+/// Queues the second step of an asset that has become PLAYABLE, or is one
+/// again after a hold. Losing the job costs time only: the janitor finds what
+/// nobody works on ([`stalled`]).
+pub(crate) async fn enqueue_rest(core: &Core, asset_id: Uuid) {
+    let queued = async {
+        match crate::assets::load(core, asset_id).await? {
+            Some(row) if row.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) && !row.held => enqueue(core, &row).await,
+            _ => Ok(()),
+        }
+    };
+    if let Err(error) = queued.await {
+        tracing::warn!(%asset_id, %error, "the rest of a video could not be queued; the janitor will");
+    }
 }
 
 /// UPLOADING → PROCESSING once the bytes are stored and identified.
@@ -124,13 +161,12 @@ pub(crate) async fn mark_uploaded(
 /// is nothing to do: the asset is finished, failed or deleted, or another
 /// worker is on it right now (a duplicate job).
 pub(crate) async fn begin_attempt(core: &Core, asset_id: Uuid) -> AppResult<Option<AssetRow>> {
-    let row: Option<AssetRow> = sqlx::query_as(returning(
+    let row: Option<AssetRow> = sqlx::query_as(returning(&format!(
         "UPDATE media_assets SET attempts = attempts + 1, heartbeat_at = now()
-         WHERE id = $1 AND status = $2 AND deleted_at IS NULL AND processed_at IS NULL
-           AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $3))",
-    ))
+         WHERE id = $1 AND {AWAITS_WORK}
+           AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $2))"
+    )))
     .bind(asset_id)
-    .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
     .bind(CLAIM_SECONDS as f64)
     .fetch_optional(&core.db)
     .await?;
@@ -152,6 +188,11 @@ pub(crate) async fn begin_attempt(core: &Core, asset_id: Uuid) -> AppResult<Opti
 /// `per_account` transcodes running gets no more until one ends. So one
 /// account's backlog never holds up another account's first video.
 ///
+/// The second step of a video ([`self`]) comes after the first step of
+/// everything its owner uploaded, and counts as having arrived
+/// [`REST_YIELDS_SECONDS`] later than it did: what nobody can watch yet goes
+/// first.
+///
 /// Videos that may run for hours ([`recipe::is_long_form`]) take at most
 /// `long_at_once` of the transcoders, all processes together: while that many
 /// run, the waiting ones are passed over and the next clip goes. A film in
@@ -167,16 +208,17 @@ pub(crate) async fn claim_next_transcode(
 ) -> AppResult<Option<AssetRow>> {
     let mut tx = core.db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('media:transcode-claim', 0))").execute(&mut *tx).await?;
-    let next: Option<Uuid> = sqlx::query_scalar(
+    let next: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH processing AS (
-             SELECT id, owner_id, created_at, purpose = ANY($5) AS long,
+             SELECT id, owner_id, created_at, purpose = ANY($5) AS long, status = 5 AS rest,
                     heartbeat_at IS NOT NULL AND heartbeat_at >= now() - make_interval(secs => $3) AS running
              FROM media_assets
-             WHERE status = $1 AND kind = $2 AND deleted_at IS NULL AND processed_at IS NULL
+             WHERE kind = $2 AND {AWAITS_WORK}
          ), running AS (
              SELECT owner_id, count(*) AS n FROM processing WHERE running GROUP BY owner_id
          ), waiting AS (
-             SELECT id, owner_id, created_at, row_number() OVER (PARTITION BY owner_id ORDER BY created_at, id) AS turn
+             SELECT id, owner_id, created_at, rest,
+                    row_number() OVER (PARTITION BY owner_id ORDER BY rest, created_at, id) AS turn
              FROM processing
              WHERE NOT running AND NOT (long AND (SELECT count(*) FROM processing WHERE running AND long) >= $6)
          )
@@ -184,10 +226,12 @@ pub(crate) async fn claim_next_transcode(
          LEFT JOIN running r ON r.owner_id = w.owner_id
          LEFT JOIN media_transcode_turns t ON t.owner_id = w.owner_id
          WHERE COALESCE(r.n, 0) < $4
-         ORDER BY COALESCE(r.n, 0) + w.turn, GREATEST(w.created_at, t.last_turn_at), w.created_at, w.id
-         LIMIT 1",
-    )
-    .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+         ORDER BY COALESCE(r.n, 0) + w.turn,
+                  GREATEST(w.created_at, t.last_turn_at) + make_interval(secs => CASE WHEN w.rest THEN $1 ELSE 0 END),
+                  w.created_at, w.id
+         LIMIT 1"
+    )))
+    .bind(REST_YIELDS_SECONDS as f64)
     .bind(AssetKind::ASSET_KIND_VIDEO as i32)
     .bind(CLAIM_SECONDS as f64)
     .bind(per_account.max(1))
@@ -199,13 +243,12 @@ pub(crate) async fn claim_next_transcode(
         tx.commit().await?;
         return Ok(None);
     };
-    let row: Option<AssetRow> = sqlx::query_as(returning(
+    let row: Option<AssetRow> = sqlx::query_as(returning(&format!(
         "UPDATE media_assets SET attempts = attempts + 1, heartbeat_at = now()
-         WHERE id = $1 AND status = $2 AND deleted_at IS NULL AND processed_at IS NULL
-           AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $3))",
-    ))
+         WHERE id = $1 AND {AWAITS_WORK}
+           AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $2))"
+    )))
     .bind(asset_id)
-    .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
     .bind(CLAIM_SECONDS as f64)
     .fetch_optional(&mut *tx)
     .await?;
@@ -224,12 +267,11 @@ pub(crate) async fn claim_next_transcode(
 
 /// Whether some video is waiting for a transcoder (nobody is on it).
 pub(crate) async fn transcodes_waiting(core: &Core) -> AppResult<bool> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT 1 FROM media_assets
-                        WHERE status = $1 AND kind = $2 AND deleted_at IS NULL AND processed_at IS NULL
-                          AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $3)))",
-    )
-    .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+                        WHERE kind = $1 AND {AWAITS_WORK}
+                          AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $2)))"
+    )))
     .bind(AssetKind::ASSET_KIND_VIDEO as i32)
     .bind(CLAIM_SECONDS as f64)
     .fetch_one(&core.db)
@@ -243,7 +285,7 @@ pub(crate) async fn enqueue_transcode_turn(core: &Core, after: &AssetRow) -> App
     core.jobs
         .enqueue_unique(
             JOB_TRANSCODE,
-            &format!("turn:{}:{}", after.id, after.attempts),
+            &format!("turn:{}:{}:{}", after.id, after.status, after.attempts),
             &ProcessJob { asset_id: after.id },
         )
         .await
@@ -294,11 +336,12 @@ pub(crate) async fn book_transcode(
 
 /// Renews the claim of a running job.
 pub(crate) async fn heartbeat(core: &Core, asset_id: Uuid) -> AppResult<()> {
-    sqlx::query("UPDATE media_assets SET heartbeat_at = now() WHERE id = $1 AND status = $2 AND deleted_at IS NULL")
-        .bind(asset_id)
-        .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
-        .execute(&core.db)
-        .await?;
+    sqlx::query(
+        "UPDATE media_assets SET heartbeat_at = now() WHERE id = $1 AND status IN (2, 5) AND deleted_at IS NULL",
+    )
+    .bind(asset_id)
+    .execute(&core.db)
+    .await?;
     Ok(())
 }
 
@@ -313,24 +356,24 @@ pub(crate) async fn worked_on_within(core: &Core, asset_id: Uuid, seconds: i64) 
     .await?)
 }
 
-/// Gives an asset back after a failed attempt so the retry can claim it.
+/// Gives an asset back after a failed attempt so the retry can claim it. A held
+/// one keeps the claim, which lapses: by it the janitor finds what the attempt
+/// may have left in the public bucket (`screening::placement::left_behind`).
 pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
-    sqlx::query("UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status = $2")
+    sqlx::query("UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status IN (2, 5) AND held_at IS NULL")
         .bind(asset_id)
-        .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
         .execute(&core.db)
         .await?;
     Ok(())
 }
 
-/// PROCESSING assets without a live worker, oldest first.
+/// Assets somebody should be working on and nobody is, oldest first.
 pub(crate) async fn stalled(core: &Core, limit: i64) -> AppResult<Vec<AssetRow>> {
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ASSET_COLUMNS} FROM media_assets
-         WHERE status = $1 AND deleted_at IS NULL AND processed_at IS NULL AND COALESCE(heartbeat_at, updated_at) < now() - make_interval(secs => $2)
-         ORDER BY updated_at LIMIT $3"
+         WHERE {AWAITS_WORK} AND COALESCE(heartbeat_at, updated_at) < now() - make_interval(secs => $1)
+         ORDER BY updated_at LIMIT $2"
     )))
-    .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
     .bind(STALLED_AFTER_SECONDS as f64)
     .bind(limit)
     .fetch_all(&core.db)
@@ -350,32 +393,35 @@ pub(crate) async fn is_stalled(core: &Core, asset_id: Uuid) -> AppResult<bool> {
     Ok(stalled.unwrap_or(false))
 }
 
-/// Records progress (0-99) and pushes it to clients. Returns `false` when
-/// the asset is no longer being processed (deleted, or finished by someone
-/// else): the job should stop.
-pub(crate) async fn report_progress(core: &Core, asset_id: Uuid, percent: i32) -> AppResult<bool> {
-    let row: Option<AssetRow> = sqlx::query_as(returning(
+/// Records progress (0-99) and pushes it to clients (of a second step, which
+/// nobody waits for, only that it goes on). Returns `false` when the asset is
+/// no longer in the step the job began in (`status`: deleted, held, or finished
+/// by someone else): the job should stop.
+pub(crate) async fn report_progress(core: &Core, asset_id: Uuid, status: i32, percent: i32) -> AppResult<bool> {
+    let row: Option<AssetRow> = sqlx::query_as(returning(&format!(
         "UPDATE media_assets SET progress = GREATEST(progress, $2), heartbeat_at = now()
-         WHERE id = $1 AND status = $3 AND deleted_at IS NULL AND processed_at IS NULL",
-    ))
+         WHERE id = $1 AND status = $3 AND {AWAITS_WORK}"
+    )))
     .bind(asset_id)
     .bind(percent.clamp(0, 99))
-    .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+    .bind(status)
     .fetch_optional(&core.db)
     .await?;
     match row {
         Some(row) => {
-            push_update(core, &row).await;
+            if row.has_status(AssetStatus::ASSET_STATUS_PROCESSING) {
+                push_update(core, &row).await;
+            }
             Ok(true)
         }
         None => Ok(false),
     }
 }
 
-/// Stores what processing produced: PROCESSING → READY, or, with `screen`,
-/// on to its screening. An upload that others may see before they chose to
-/// stays PROCESSING until then ([`screening::waits`]); one sent to chosen
-/// people is READY at once. `None` when the asset was deleted (or finished by
+/// Stores what processing produced: PROCESSING → READY (PLAYABLE after the
+/// first step of two), or, with `screen`, on to its screening. An upload that
+/// others may see before they chose to stays PROCESSING until then
+/// ([`screening::waits`]); one sent to chosen people is shown at once. `None` when the asset was deleted (or finished by
 /// a duplicate job) in the meantime.
 pub(crate) async fn finish(
     core: &Core,
@@ -386,7 +432,8 @@ pub(crate) async fn finish(
     let mut tx = core.db.begin().await?;
     let row: Option<AssetRow> = sqlx::query_as(returning(
         "UPDATE media_assets SET kind = COALESCE($2, kind), content_type = COALESCE($3, content_type),
-                url = $4, image = $5, video = $6, waveform = $7, progress = 99, error = '', processed_at = now()
+                url = $4, image = $5, video = $6, waveform = $7, progress = 99, error = '', processed_at = now(),
+                rest_pending = $9, attempts = CASE WHEN $9 THEN 0 ELSE attempts END, heartbeat_at = NULL
          WHERE id = $1 AND status = $8 AND deleted_at IS NULL AND processed_at IS NULL",
     ))
     .bind(asset_id)
@@ -397,6 +444,7 @@ pub(crate) async fn finish(
     .bind(to_json(&processed.video)?)
     .bind(&processed.waveform)
     .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+    .bind(processed.rest_pending)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(mut row) = row else { return Ok(None) };
@@ -416,6 +464,44 @@ pub(crate) async fn finish(
         tracing::warn!(%asset_id, %error, "the screening of an upload could not be queued; the janitor will");
     }
     row.sign_private_url(core).await?;
+    push_update(core, &row).await;
+    enqueue_rest(core, asset_id).await;
+    Ok(Some(row))
+}
+
+/// PLAYABLE → READY: the second step is done. `None` when the asset was
+/// deleted, held or finished by a duplicate job in the meantime; then what is
+/// stored still describes the first step.
+pub(crate) async fn complete_rest(core: &Core, asset_id: Uuid, processed: Processed) -> AppResult<Option<AssetRow>> {
+    end_rest(core, asset_id, Some(processed)).await
+}
+
+/// PLAYABLE → READY without the second step, which cannot be done: what plays
+/// goes on playing, and the row keeps saying that it is not all there.
+pub(crate) async fn give_up_rest(core: &Core, asset_id: Uuid) -> AppResult<Option<AssetRow>> {
+    end_rest(core, asset_id, None).await
+}
+
+async fn end_rest(core: &Core, asset_id: Uuid, processed: Option<Processed>) -> AppResult<Option<AssetRow>> {
+    let done = processed.is_some();
+    let processed = processed.unwrap_or_default();
+    let mut tx = core.db.begin().await?;
+    let row: Option<AssetRow> = sqlx::query_as(returning(
+        "UPDATE media_assets SET status = $2, url = CASE WHEN $3 THEN $4 ELSE url END, video = COALESCE($5, video),
+                rest_pending = NOT $3, heartbeat_at = NULL
+         WHERE id = $1 AND status = $6 AND deleted_at IS NULL AND held_at IS NULL",
+    ))
+    .bind(asset_id)
+    .bind(AssetStatus::ASSET_STATUS_READY as i32)
+    .bind(done)
+    .bind(&processed.url)
+    .bind(to_json(&processed.video)?)
+    .bind(AssetStatus::ASSET_STATUS_PLAYABLE as i32)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    events::emit(&mut *tx, ASSET_READY, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(&row)).await?;
+    tx.commit().await?;
     push_update(core, &row).await;
     Ok(Some(row))
 }
@@ -560,16 +646,15 @@ pub(crate) async fn delete_unheld_of(core: &Core, owner_id: Uuid) -> AppResult<u
     Ok(done.rows_affected())
 }
 
-/// READY assets that nothing has held for `ttl_seconds`: never attached
-/// since they became ready, or released by their last holder that long ago.
+/// Assets that can be used and that nothing has held for `ttl_seconds`: never
+/// attached since they became so, or released by their last holder that long ago.
 pub(crate) async fn unattached(core: &Core, ttl_seconds: f64, limit: i64) -> AppResult<Vec<AssetRow>> {
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ASSET_COLUMNS} FROM media_assets
-         WHERE status = $1 AND deleted_at IS NULL AND holder_count = 0
-           AND GREATEST(ready_at, detached_at) < now() - make_interval(secs => $2)
-         ORDER BY ready_at LIMIT $3"
+         WHERE status IN (3, 5) AND deleted_at IS NULL AND holder_count = 0
+           AND GREATEST(ready_at, detached_at) < now() - make_interval(secs => $1)
+         ORDER BY ready_at LIMIT $2"
     )))
-    .bind(AssetStatus::ASSET_STATUS_READY as i32)
     .bind(ttl_seconds)
     .bind(limit)
     .fetch_all(&core.db)
@@ -583,7 +668,9 @@ pub(crate) async fn unattached(core: &Core, ttl_seconds: f64, limit: i64) -> App
 /// A single-PUT upload URL stays valid for [`UPLOAD_URL_SECONDS`] after the
 /// asset was created, whatever happens to the asset. If the purge runs
 /// within that time, a late PUT could put the original back, so the asset
-/// is scheduled for one more purge once the URL has expired.
+/// is scheduled for one more purge once the URL has expired. So is one a
+/// worker is still on, which removes its own output when it notices, unless it
+/// dies before.
 pub(crate) async fn purge(core: &Core, row: &AssetRow) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     // Not while its objects are being moved: a copy could land behind us.
@@ -593,11 +680,14 @@ pub(crate) async fn purge(core: &Core, row: &AssetRow) -> AppResult<()> {
     sqlx::query("DELETE FROM media_screenings WHERE asset_id = $1").bind(row.id).execute(&mut *tx).await?;
     sqlx::query(
         "UPDATE media_assets SET purged_at = now(), multipart_id = NULL, url = '', image = NULL, video = NULL, waveform = NULL,
-                repurge_after = CASE WHEN now() < created_at + make_interval(secs => $2) THEN created_at + make_interval(secs => $2) END
+                repurge_after = GREATEST(
+                    CASE WHEN now() < created_at + make_interval(secs => $2) THEN created_at + make_interval(secs => $2) END,
+                    CASE WHEN heartbeat_at > now() - make_interval(secs => $3) THEN now() + make_interval(secs => 2 * $3) END)
          WHERE id = $1 AND deleted_at IS NOT NULL",
     )
     .bind(row.id)
     .bind(UPLOAD_URL_SECONDS as f64 + 60.0)
+    .bind(CLAIM_SECONDS as f64)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

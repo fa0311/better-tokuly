@@ -113,6 +113,7 @@ pub const USER_DELETED: &str = "identity.user.deleted";
 pub const USER_BLOCKED: &str = "social.user.blocked";
 pub const USER_UNBLOCKED: &str = "social.user.unblocked";
 pub const FRIEND_ACCEPTED: &str = "social.friend.accepted";
+pub const ASSET_PLAYABLE: &str = "media.asset.playable";
 pub const ASSET_READY: &str = "media.asset.ready";
 pub const ASSET_FAILED: &str = "media.asset.failed";
 pub const ASSET_DELETED: &str = "media.asset.deleted";

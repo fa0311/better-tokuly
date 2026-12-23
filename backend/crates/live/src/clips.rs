@@ -5,7 +5,7 @@
 //! otherwise. The cut copies the stream when it starts on a keyframe and
 //! re-encodes when it does not. The result is stored as a media asset of
 //! the owner of the channel it was cut from; when the media domain has processed it
-//! (`media.asset.ready`) the clip is READY.
+//! (`media.asset.playable`) the clip is READY.
 //!
 //! A clip has no visibility of its own: whoever may watch its source may
 //! watch the clip. A clip of a stream on air is linked to the stream; once
@@ -32,7 +32,7 @@ use tokuly_media::ffmpeg::{self, Args};
 use tokuly_proto::{
     common::{ChannelSummary, Image, SubjectType, UserSummary},
     live::{Clip, ClipStatus, live_event::Event},
-    media::{AssetPurpose, VideoInfo},
+    media::AssetPurpose,
     video::PlaybackBlock,
 };
 use tokuly_video::{
@@ -85,8 +85,7 @@ pub struct ClipRow {
     pub error: String,
     /// The clip's upload once it is cut.
     pub asset_id: Option<Uuid>,
-    /// `tokuly.media.v1.VideoInfo` / `tokuly.common.v1.Image` as proto JSON.
-    pub playback: Option<serde_json::Value>,
+    /// `tokuly.common.v1.Image` as proto JSON.
     pub thumbnail: Option<serde_json::Value>,
     pub like_count: i64,
     pub created_at: Time,
@@ -96,7 +95,7 @@ pub struct ClipRow {
 macro_rules! clip_columns {
     () => {
         "c.id, c.short_id, c.creator_id, c.channel_id, c.owner_id, c.stream_id, c.video_id, c.title, c.start_seconds, \
-         c.duration_seconds, c.status, c.error, c.asset_id, c.playback, c.thumbnail, c.like_count, c.created_at, c.updated_at"
+         c.duration_seconds, c.status, c.error, c.asset_id, c.thumbnail, c.like_count, c.created_at, c.updated_at"
     };
 }
 pub(crate) use clip_columns;
@@ -115,10 +114,6 @@ impl ClipRow {
     /// Path of the clip page in the web app.
     pub fn path(&self) -> String {
         format!("/clip/{}", self.short_id)
-    }
-
-    pub fn playback(&self) -> Option<VideoInfo> {
-        self.playback.clone().and_then(|value| serde_json::from_value(value).ok())
     }
 
     pub fn thumbnail(&self) -> Option<Image> {
@@ -455,6 +450,12 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
     channel_ids.sort_unstable();
     channel_ids.dedup();
     let channels: HashMap<Uuid, ChannelSummary> = channels::summaries(core, &channel_ids).await?;
+    let played: Vec<Uuid> = shown
+        .iter()
+        .filter(|(row, _, block)| row.is_ready() && block.is_none())
+        .filter_map(|(row, _, _)| row.asset_id)
+        .collect();
+    let videos = assets::videos(core, &played).await?;
     Ok(shown
         .into_iter()
         .map(|(row, source, block)| Clip {
@@ -471,7 +472,11 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
             start_seconds: row.start_seconds,
             duration_seconds: row.duration_seconds,
             status: row.status.into(),
-            playback: if row.is_ready() && block.is_none() { row.playback() } else { None }.into(),
+            playback: row
+                .asset_id
+                .filter(|_| row.is_ready() && block.is_none())
+                .and_then(|id| videos.get(&id).cloned())
+                .into(),
             playback_block: block.unwrap_or_default().into(),
             thumbnail: row.thumbnail().into(),
             visibility: source.visibility.into(),
@@ -945,8 +950,8 @@ impl Live {
         Ok(asset.id)
     }
 
-    /// Brings a clip in line with its upload: READY once the upload is
-    /// processed, FAILED when it could not be. Called for `media.asset.*`
+    /// Brings a clip in line with its upload: READY once the upload can
+    /// be played, FAILED when it could not be. Called for `media.asset.*`
     /// events and after a cut.
     pub async fn sync_clip_asset(&self, asset_id: Uuid) -> AppResult<()> {
         let core = &self.core;
@@ -960,7 +965,7 @@ impl Live {
         if asset.has_status(tokuly_proto::media::AssetStatus::ASSET_STATUS_FAILED) {
             return self.fail_clip(&clip, "the clip could not be processed").await;
         }
-        if !asset.is_ready() {
+        if !asset.is_playable() {
             return Ok(());
         }
         // Read before the transaction, which then needs no second connection.
@@ -968,11 +973,10 @@ impl Live {
         let mut tx = core.db.begin().await?;
         // Only one caller makes a clip READY (and announces it).
         let ready: Option<ClipRow> = sqlx::query_as(concat!(
-            "UPDATE live_clips c SET status = 2, error = '', playback = $2, thumbnail = $3 WHERE c.id = $1 AND c.status = 1 RETURNING ",
+            "UPDATE live_clips c SET status = 2, error = '', thumbnail = $2 WHERE c.id = $1 AND c.status = 1 RETURNING ",
             clip_columns!()
         ))
         .bind(clip.id)
-        .bind(&asset.video)
         .bind(&asset.image)
         .fetch_optional(&mut *tx)
         .await?;

@@ -308,16 +308,23 @@ async fn a_draft_goes_live_when_its_upload_is_processed() {
     let topics: Vec<String> = ctx.app.events_by("shorts.short.", alice.id).await.into_iter().map(|e| e.topic).collect();
     assert_eq!(topics, ["shorts.short.created"]);
 
-    // The media domain finishes: its event publishes the short.
-    ctx.set_asset_status(&asset_id, AssetStatus::ASSET_STATUS_READY, "").await;
+    // The first rendition is there: the event publishes the short.
+    let step = async |status| {
+        tokuly_media::testing::set_video_step(&ctx.app.core, id(&asset_id), status).await.unwrap();
+    };
+    step(AssetStatus::ASSET_STATUS_PLAYABLE).await;
     let ready = serde_json::json!({ "asset_id": asset_id, "owner_id": alice.id, "purpose": 13, "kind": 2 });
-    ctx.deliver_event("media.asset.ready", Some(alice.id), ready.clone()).await;
+    ctx.deliver_event("media.asset.playable", Some(alice.id), ready.clone()).await;
     let live = ctx.get(Some(&bob), &draft.id).await.expect("the short went live");
     assert_eq!(live.status, ShortStatus::SHORT_STATUS_PUBLISHED);
     assert!(live.playback.as_option().is_some() && live.cover.as_option().is_some());
     assert_eq!(hashtag_count(&ctx, &tag).await, 1);
-    // Delivered again, nothing happens twice.
+    assert!(!live.playback.hls_url.is_empty() && live.playback.mp4_url.is_empty());
+    // With the rest it has the MP4, and is not published again.
+    step(AssetStatus::ASSET_STATUS_READY).await;
     ctx.deliver_event("media.asset.ready", Some(alice.id), ready).await;
+    let complete = ctx.get(Some(&bob), &draft.id).await.unwrap();
+    assert!(!complete.playback.mp4_url.is_empty() && complete.playback.hls_url == live.playback.hls_url);
     let published = ctx.app.events_by("shorts.short.published", alice.id).await;
     assert_eq!(published.len(), 1);
     assert_eq!(ctx.app.events_by("activity.recorded", alice.id).await.len(), 1);

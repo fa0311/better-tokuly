@@ -1,6 +1,6 @@
 import type Hls from "hls.js";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { createHls, loadHls, playsHlsItself } from "#/lib/hls";
+import { createHls, loadHls, playsHlsItself, useVideoSource } from "#/lib/hls";
 import { scriptUrl } from "./media-url";
 
 /** One rung of the quality ladder, as the menu lists it. */
@@ -118,11 +118,13 @@ export function useMediaEngine(
   const initial = useRef(options);
   const startVolume = useRef({ volume: state.volume, muted: state.muted });
 
-  const { hlsUrl, mp4Url, durationSeconds } = source;
+  const { durationSeconds } = source;
+  const stream = useVideoSource(source);
   // `attempt` restarts loading after a failure.
   useEffect(() => {
     const element = video.current;
     if (!element) return;
+    const hlsUrl = stream?.hlsUrl;
     let disposed = false;
     const patch = (next: Partial<MediaState>) =>
       !disposed && setState((current) => ({ ...current, ...next }));
@@ -168,6 +170,7 @@ export function useMediaEngine(
     for (const [name, listener] of listeners) element.addEventListener(name, listener);
 
     const playMp4 = () => {
+      const mp4Url = stream?.mp4Url();
       if (!mp4Url) return patch({ failed: true });
       element.src = mp4Url;
       if (startAt > 0) element.currentTime = startAt;
@@ -249,7 +252,7 @@ export function useMediaEngine(
       element.removeAttribute("src");
       element.load();
     };
-  }, [video, hlsUrl, mp4Url, durationSeconds, attempt]);
+  }, [video, stream, durationSeconds, attempt]);
 
   const element = () => video.current;
   const controls: MediaControls = {

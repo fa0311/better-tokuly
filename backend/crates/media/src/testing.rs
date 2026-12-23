@@ -11,7 +11,9 @@ use tokuly_proto::{
 };
 
 use crate::{
+    Media,
     assets::{self, AssetRow},
+    lifecycle::ProcessJob,
     store,
 };
 
@@ -130,6 +132,32 @@ pub async fn ready_image(core: &Core, owner_id: Uuid, purpose: AssetPurpose) -> 
 /// Shorthand for a READY video.
 pub async fn ready_video(core: &Core, owner_id: Uuid, purpose: AssetPurpose) -> AppResult<AssetRow> {
     ready_asset(core, owner_id, purpose, AssetKind::ASSET_KIND_VIDEO).await
+}
+
+/// Makes a video of [`ready_video`] what a real one is after its first step
+/// (PLAYABLE), or after its second (READY).
+pub async fn set_video_step(core: &Core, asset_id: Uuid, status: AssetStatus) -> AppResult<()> {
+    let mut video = sample_video(core, asset_id, sample_image(core, asset_id));
+    let first = status == AssetStatus::ASSET_STATUS_PLAYABLE;
+    if first {
+        (video.mp4_url, video.preview_url, video.loudness_lufs) = Default::default();
+    }
+    let url = if first { &video.hls_url } else { &video.mp4_url }.clone();
+    sqlx::query("UPDATE media_assets SET status = $2, url = $3, video = $4, rest_pending = $5 WHERE id = $1")
+        .bind(asset_id)
+        .bind(status as i32)
+        .bind(url)
+        .bind(to_json(&Some(video))?)
+        .bind(first)
+        .execute(&core.db)
+        .await?;
+    Ok(())
+}
+
+/// Runs the next step of an asset's processing, as one job would: of a short
+/// video the first makes it PLAYABLE, the second READY.
+pub async fn process_step(media: &Media, asset_id: Uuid) -> AppResult<()> {
+    media.run_job(ProcessJob { asset_id }).await
 }
 
 /// Claims the next video the transcoder would take, the way a

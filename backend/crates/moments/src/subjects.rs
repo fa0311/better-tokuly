@@ -144,7 +144,7 @@ fn vlog_info(vlog: &VlogRow) -> SubjectInfo {
         owner_id: vlog.user_id,
         title: if vlog.caption.is_empty() { format!("2秒Vlog {}", vlog.date) } else { vlog.caption.clone() },
         path: vlog_path(vlog.id),
-        image_url: vlog.video().poster.as_option().map(|poster| poster.url.clone()).filter(|url| !url.is_empty()),
+        image_url: vlog.poster().map(|poster| poster.url).filter(|url| !url.is_empty()),
         interactions_enabled: vlog.deleted_at.is_none(),
         own_replies: false,
     }
@@ -208,7 +208,7 @@ impl DataExporter for MomentsExporter {
             "vlogs": section(
                 "SELECT jsonb_build_object('id', id, 'date', date, 'hour', hour, 'posted_at', posted_at,
                         'caption', caption, 'lat', lat, 'lng', lng, 'audience', audience, 'circle_id', circle_id,
-                        'video', video, 'deleted_at', deleted_at)
+                        'asset_id', asset_id, 'deleted_at', deleted_at)
                  FROM moment_vlogs WHERE user_id = $1 ORDER BY posted_at"
             ).await?,
             "settings": section(

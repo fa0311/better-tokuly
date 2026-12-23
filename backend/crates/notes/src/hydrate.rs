@@ -11,6 +11,7 @@ use tokuly_core::prelude::*;
 use tokuly_identity::users::pick;
 use tokuly_proto::{
     common::{Image, StampRef, UserSummary},
+    media::Attachment,
     notes::{
         ChannelRef, Note, NoteViewerState, PlaceTag, Poll, QuotedNote, RenoteInfo, ReplyTarget, RichText,
         TimelineEntry, text_inline::Inline,
@@ -64,6 +65,8 @@ struct Context<'a> {
     renoted: HashSet<Uuid>,
     /// Authors among the shown notes whose place tag everyone may see.
     place_taggers: HashSet<Uuid>,
+    /// What the shown notes carry, as it is now.
+    attachments: HashMap<Uuid, Vec<Attachment>>,
 }
 
 impl Context<'_> {
@@ -128,7 +131,7 @@ impl Context<'_> {
             id: row.id.to_string(),
             author: pick(&self.users, row.author_id).into(),
             text: row.text.clone(),
-            attachments: row.attachments(),
+            attachments: self.attachments.get(&row.id).cloned().unwrap_or_default(),
             stamp: row.stamp_id.and_then(|id| self.stamps.get(&id).cloned()).into(),
             place: self.place(row).into(),
             // Members of a custom circle are never told about it.
@@ -290,6 +293,9 @@ impl Notes {
             }
             None => (HashSet::new(), HashSet::new()),
         };
+        let mut attachments: HashMap<Uuid, Vec<Attachment>> =
+            shown.iter().map(|row| (row.id, row.attachments())).collect();
+        tokuly_media::assets::refresh_attachments(core, attachments.values_mut().flatten()).await?;
         Ok(Context {
             viewer,
             users,
@@ -302,6 +308,7 @@ impl Notes {
             liked,
             renoted,
             place_taggers,
+            attachments,
         })
     }
 

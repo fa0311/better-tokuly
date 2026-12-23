@@ -207,6 +207,14 @@ describe("processing", () => {
     expect(asked).toBe(1);
   });
 
+  it("is over for a video as soon as it can be played", async () => {
+    const { client } = service({}, [asset(media.AssetStatus.PLAYABLE)]);
+    const playable = await processed(client, asset(media.AssetStatus.PROCESSING));
+    expect(playable.status).toBe(media.AssetStatus.PLAYABLE);
+    // Nothing is watched for one that already is.
+    expect(await processed(service({}).client, playable)).toBe(playable);
+  });
+
   it("says why the server refused the asset", async () => {
     const { client } = service({}, [asset(media.AssetStatus.FAILED, "MEDIA_TOO_LONG")]);
     const refused = processed(client, asset(media.AssetStatus.PROCESSING));

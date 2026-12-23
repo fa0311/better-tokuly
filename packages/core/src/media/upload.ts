@@ -125,7 +125,14 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
 const RECONNECTS = 5;
 
 /**
- * Resolves once the asset finished processing (READY) and rejects if it
+ * Whether an upload can be used: attached, shown, played. A short video is
+ * before it is READY; the rest of it (sizes, the MP4) joins by itself.
+ */
+export const isPlayable = ({ status }: Pick<media.Asset, "status">): boolean =>
+  status === media.AssetStatus.PLAYABLE || status === media.AssetStatus.READY;
+
+/**
+ * Resolves once the asset can be used (`isPlayable`) and rejects if it
  * failed. `onUpdate` receives how it goes meanwhile. An upload can wait for
  * its check for hours, longer than a connection lasts: a stream that ends or
  * breaks before the asset is settled is opened again. A withheld one waits for
@@ -146,7 +153,7 @@ export async function waitForAsset(
         if (!asset) continue;
         lost = 0;
         onUpdate?.(asset);
-        if (asset.status === media.AssetStatus.READY) return asset;
+        if (isPlayable(asset)) return asset;
         if (asset.status === media.AssetStatus.FAILED)
           throw new AssetFailedError(asset.error || "PROCESSING_FAILED", asset.maxDurationSeconds);
         if (!onUpdate && asset.check === media.AssetCheck.WITHHELD)
@@ -192,7 +199,7 @@ export function shownUpload(show: (asset: media.Asset) => void) {
 }
 
 /**
- * The asset once it is usable: at once when it is READY already, after its processing otherwise.
+ * The asset once it is usable: at once when it is already, after its processing otherwise.
  * `onUpdate` receives how it goes meanwhile.
  */
 export function processed(
@@ -201,7 +208,7 @@ export function processed(
   signal?: AbortSignal,
   onUpdate?: (asset: media.Asset) => void,
 ): Promise<media.Asset> {
-  return asset.status === media.AssetStatus.READY
+  return isPlayable(asset)
     ? Promise.resolve(asset)
     : waitForAsset(client, asset.id, onUpdate, signal);
 }

@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use tokuly_core::prelude::*;
+use tokuly_media::assets;
 use tokuly_proto::{
     common::SubjectRef,
     shorts::{Mention, RemixSource, Short, ShortStudioInfo, ShortViewerState},
@@ -85,7 +86,7 @@ pub async fn shorts(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow]) -> AppR
 pub async fn for_review(domain: &Shorts, viewer: &Viewer, row: &ShortRow) -> AppResult<Short> {
     let mut short =
         hydrated(domain, viewer, std::slice::from_ref(row), true).await?.pop().ok_or_else(shorts::not_found)?;
-    short.playback = row.playback().into();
+    short.playback = assets::video(&domain.core, row.asset_id).await?.into();
     Ok(short)
 }
 
@@ -130,6 +131,13 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
     channel_ids.sort_unstable();
     channel_ids.dedup();
     let channel_cards = channels::summaries(core, &channel_ids).await?;
+
+    let played: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row.is_published() && !withheld.contains(&row.asset_id))
+        .map(|row| row.asset_id)
+        .collect();
+    let videos = assets::videos(core, &played).await?;
 
     let marks = match viewer.user_id {
         Some(user_id) => Some(viewer_marks(core, user_id, rows).await?),
@@ -195,7 +203,7 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
                     .collect(),
                 cover: row.cover().into(),
                 cover_kind: row.cover_kind.into(),
-                playback: if row.is_published() && !withheld { row.playback().into() } else { None.into() },
+                playback: videos.get(&row.asset_id).filter(|_| row.is_published() && !withheld).cloned().into(),
                 duration_seconds: row.duration_seconds,
                 width: row.width,
                 height: row.height,

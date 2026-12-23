@@ -193,7 +193,7 @@ busy with other work, so an idle server is faster):
 
 | | Storage | Time on an RTX-class GPU | Time on the CPU | Memory |
 |---|---|---|---|---|
-| Up to 1080p, 1080p source | 100 MB, 55 MB more for a clip's MP4 | 25 s | 90 s | 1.8 GB |
+| Up to 1080p, 1080p source (a clip plays after 9 s, 26 s on the CPU) | 100 MB, 55 MB more for a clip's MP4 | 25 s | 90 s | 1.8 GB |
 | Up to 1080p, 4K source | the same | 60 s | 100 to 120 s | 2.3 GB |
 | Up to 2160p (4K source) | 380 MB; 490 MB at the bitrate ceilings | 85 s | 400 s | 4.6 GB, 7.2 GB on the CPU |
 | The small values, up to 1080p, 4K source | 65 MB | 60 s | 70 s | 1.8 GB |

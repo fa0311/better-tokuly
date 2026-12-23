@@ -155,7 +155,7 @@ pub async fn request(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
         // Nothing plays yet (still processing, or failed): take the new
         // file at once and process it as the video's own.
         sqlx::query(
-            "UPDATE videos SET asset_id = $2, processing = 1, processing_error = '', playback = NULL,
+            "UPDATE videos SET asset_id = $2, processing = 1, processing_error = '', poster = NULL,
                     duration_seconds = 0, thumbnail = CASE WHEN thumbnail_asset_id IS NULL THEN NULL ELSE thumbnail END,
                     replacement_asset_id = NULL, replacement_processing = NULL, replacement_error = '',
                     replacement_requested_at = NULL
@@ -239,17 +239,16 @@ async fn switch(core: &Core, video_id: Uuid, asset: &AssetRow) -> AppResult<()> 
         return Ok(()); // cancelled, replaced again, or switched already
     }
     sqlx::query(
-        "UPDATE videos SET asset_id = replacement_asset_id, playback = $2, duration_seconds = $3,
-                thumbnail = CASE WHEN thumbnail_asset_id IS NULL THEN $4 ELSE thumbnail END,
+        "UPDATE videos SET asset_id = replacement_asset_id, poster = $2, duration_seconds = $3,
+                thumbnail = CASE WHEN thumbnail_asset_id IS NULL THEN $2 ELSE thumbnail END,
                 replacement_asset_id = NULL, replacement_processing = NULL, replacement_error = '',
                 replacement_requested_at = NULL, replaced_at = now(), updated_at = now(),
                 retired_asset_id = asset_id, retired_at = now()
          WHERE id = $1",
     )
     .bind(video_id)
-    .bind(&asset.video)
-    .bind(duration)
     .bind(&asset.image)
+    .bind(duration)
     .execute(&mut *tx)
     .await?;
     // The old file is kept a little longer under a holder of its own; the

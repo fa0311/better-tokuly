@@ -253,7 +253,7 @@ impl Chat {
             value.map_err(|e| AppError::internal(anyhow::anyhow!("message encode: {e}")))
         };
         let attachments =
-            json(serde_json::to_value(draft.attachments.iter().map(AssetRow::to_attachment).collect::<Vec<_>>()))?;
+            json(serde_json::to_value(draft.attachments.iter().map(AssetRow::stored_attachment).collect::<Vec<_>>()))?;
         let mentions = json(serde_json::to_value(&draft.mentions))?;
         let location = draft.location.as_ref().map(|location| json(serde_json::to_value(location))).transpose()?;
         let system = draft.system.as_ref().map(|system| json(serde_json::to_value(system))).transpose()?;

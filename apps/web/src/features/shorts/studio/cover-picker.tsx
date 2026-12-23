@@ -32,7 +32,8 @@ const FRAMES = 8;
 /**
  * Chooses the cover: left to the server, a frame picked on a filmstrip of
  * the video (with a slider for the moments in between), or an uploaded
- * picture. `src` is the video to take frames from; `from`/`to` bound the
+ * picture. `src` is the video to take frames from (empty while its file is
+ * still made: the slider alone chooses then); `from`/`to` bound the
  * part that will be posted.
  */
 export function CoverPicker({
@@ -130,7 +131,7 @@ export function CoverPicker({
         <div className="flex gap-3">
           <video
             ref={preview}
-            src={src}
+            src={src || undefined}
             muted
             playsInline
             preload="auto"

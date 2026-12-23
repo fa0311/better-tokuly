@@ -178,7 +178,7 @@ open to everyone.
 // Clips (shorts: "make a short from a clip").
 tokuly_live::clips::find(core, &Ref) -> AppResult<Option<ClipRow>>                  // UUID or short ID, any state
 tokuly_live::clips::source_of(core, &viewer, &clip) -> AppResult<Option<Source>>    // .watchable: may this viewer see the clip
-// A READY clip's `asset_id` is a READY video asset (ASSET_PURPOSE_SHORT) owned by the channel's owner and held by
+// A READY clip's `asset_id` is a video asset that plays (ASSET_PURPOSE_SHORT) owned by the channel's owner and held by
 // `live:clip:<clip_id>`; a domain that reuses it attaches its own holder.
 
 // Streams.
@@ -223,7 +223,7 @@ Consumed by durable consumer `live`; every handler gives the same result when an
 what it names is gone:
 
 - `live.stream.started` (own) — queues the announcement; `live.stream.ended` (own) — queues the archive when wanted.
-- `media.asset.ready` / `.failed` — the clip cut into that asset becomes READY (`live.clip.ready`, search document) or
+- `media.asset.playable` / `.ready` / `.failed` — the clip cut into that asset becomes READY (`live.clip.ready`, search document) or
   FAILED. `media.asset.deleted` — a stream thumbnail is cleared; a clip with that upload is deleted; an archive whose
   upload vanished before its video existed is FAILED.
 - `video.channel.subscribed` — counted in `new_subscribers` and announced by alert boxes once per person and stream;

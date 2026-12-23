@@ -23,7 +23,10 @@ async fn new_accounts_arriving_later_do_not_jump_a_returning_account() {
     // Ren had a turn a moment ago.
     let ren = h.app.user("ren").await;
     let first = upload(&h, &ren, &clip).await;
-    assert_eq!(h.media.transcode_next().await.unwrap(), Some(first));
+    // Both of its steps.
+    for _ in 0..2 {
+        assert_eq!(h.media.transcode_next().await.unwrap(), Some(first));
+    }
 
     // Ren's next video waits; then new accounts keep arriving.
     let waiting = upload(&h, &ren, &clip).await;
@@ -38,5 +41,7 @@ async fn new_accounts_arriving_later_do_not_jump_a_returning_account() {
     while let Some(id) = h.media.transcode_next().await.unwrap() {
         order.push(id);
     }
-    assert_eq!(order, [vec![waiting], newcomers].concat());
+    // Then the second steps, in the same order.
+    let round = [vec![waiting], newcomers].concat();
+    assert_eq!(order, [round.clone(), round].concat());
 }
