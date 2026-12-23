@@ -22,7 +22,7 @@ done
 # A commit hash, at least as long as `git log --oneline` prints it: a shorter prefix could match a
 # new head by chance.
 if [ -n "$reviewed" ]; then
-  reviewed=${reviewed,,}
+  reviewed=$(tr A-F a-f <<<"$reviewed")
   [[ $reviewed =~ ^[0-9a-f]{7,40}$ ]] || { echo "--sha: give the head you reviewed (7-40 hex characters)" >&2; exit 2; }
 fi
 repo=fa0311/better-tokuly

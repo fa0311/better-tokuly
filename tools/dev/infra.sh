@@ -209,7 +209,7 @@ install_onnxruntime() {
 running() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
 
 # The start time of a process, to tell it from a later one that got its PID.
-started_at() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
+started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
 
 # Where a service goes down at the OOM killer: below the builds and tests that share the memory
 # limit of the machine (a container's limit can be lower than what `free` shows), never above.

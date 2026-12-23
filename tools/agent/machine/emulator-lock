@@ -47,7 +47,7 @@ changes_device() {
           local list="$*" part first second parts
           list=${list//$'\n'/;} list=${list//&&/;} list=${list//||/;} list=${list//|/;} list=${list//&/;}
           IFS=';' read -ra parts <<<"$list"
-          for part in "${parts[@]}"; do
+          for part in ${parts[@]+"${parts[@]}"}; do
             read -r first second _ <<<"$part"
             case "${first:-} ${second:-}" in
               "pm "* | "cmd package" | "setprop ctl."* | "am force-stop" | "input "*) return 0 ;;
@@ -67,13 +67,18 @@ mkdir -p "${lock%/*}"
 # its locked descriptor of the lock file down (every version of android.sh does; an older one
 # nested inside sees the lock as its own). /proc/locks cannot tell: it names the file by another
 # inode than `stat` sees here. The real program gets no such descriptor: an adb server it starts
-# outlives the call and would keep the emulator locked.
+# outlives the call and would keep the emulator locked. Without /proc (macOS) it is descriptor 9,
+# the one android.sh and this script lock.
 inherited=()
-target=$(readlink -f "$lock")
-for fd in "/proc/$$/fd"/*; do
-  [ "$(readlink -f "$fd" 2>/dev/null)" = "$target" ] && inherited+=("${fd##*/}")
-done
-for fd in "${inherited[@]}"; do eval "exec $fd>&-"; done
+if [ -d "/proc/$$/fd" ]; then
+  target=$(readlink -f "$lock")
+  for fd in "/proc/$$/fd"/*; do
+    [ "$(readlink -f "$fd" 2>/dev/null)" = "$target" ] && inherited+=("${fd##*/}")
+  done
+elif [ "${TOKULY_EMULATOR_LOCK:-}" = held ]; then
+  inherited=(9)
+fi
+for fd in ${inherited[@]+"${inherited[@]}"}; do eval "exec $fd>&-"; done
 
 if [ "${TOKULY_EMULATOR_LOCK:-}" = held ] || [ ${#inherited[@]} -gt 0 ]; then
   # What it starts (Maestro's JVM, which closes inherited descriptors, starting adb) is inside too.

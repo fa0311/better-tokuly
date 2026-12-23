@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks that the machine-wide build and safety set-up is actually in effect, not just
 # configured somewhere. Prints one line per check; exits non-zero if any check fails.
-# Run by the lead's hourly watchdog and after every restart.
+# Run by the lead's hourly watchdog and after every restart. On macOS the checks of what exists only on
+# Linux (tsc-gate, the guards, keepalive, the OOM killer, Tauri's packages) are left out.
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -u
 # The shared web's port: 53000 unless $TOKULY_DEV_HOME/ports.env sets P_WEB (tools/dev/infra.sh reads it too).
@@ -11,6 +12,8 @@ fail=0
 ok()   { printf 'ok    %s\n' "$1"; }
 bad()  { printf 'FAIL  %s\n' "$1"; fail=1; }
 note() { printf 'note  %s\n' "$1"; }
+linux() { [ "$(uname -s)" = Linux ]; }
+mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; } # GNU, BSD
 
 # Every cargo build goes through the gate and sccache.
 wrapper=$(cd "$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)/backend" 2>/dev/null && cargo config get build.rustc-wrapper -Z unstable-options 2>/dev/null | tr -d '"' | sed 's/.*= *//')
@@ -23,14 +26,17 @@ max=$("$HOME/.cargo/bin/sccache" --show-stats 2>/dev/null | awk '/Max cache size
 case "$max" in "30 GiB") ok "sccache cache limit $max";; *) bad "sccache cache limit '${max:-unknown}', expected 30 GiB";; esac
 
 # Type checks: pnpm's script shell is the gate (tsc-gate), and the installed copy is the repository's.
+# (Linux only: setup-build.sh.)
 tsc_gate="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/tsc-gate"
-if grep -qx "scriptShell: $tsc_gate" "${XDG_CONFIG_HOME:-$HOME/.config}/pnpm/config.yaml" 2>/dev/null && cmp -s "$tsc_gate" "$(dirname "$(readlink -f "$0")")/tsc-gate"; then
+if ! linux; then note "type checks are not limited here (tsc-gate is for Linux)"
+elif grep -qx "scriptShell: $tsc_gate" "${XDG_CONFIG_HOME:-$HOME/.config}/pnpm/config.yaml" 2>/dev/null && cmp -s "$tsc_gate" "$(dirname "$(readlink -f "$0")")/tsc-gate"; then
   ok "type checks take a machine slot and wait for memory (pnpm scriptShell: tsc-gate)"
 else bad "pnpm's scriptShell is not the repository's tsc-gate: run setup-build.sh"; fi
 
 # Android builds: one at a time (a Gradle lock) and at most 6 native compilers each (ninja wrapped).
 # A CMake version Gradle or sdkmanager installs later comes with an unwrapped ninja.
-cmp -s "$HOME/.gradle/init.d/one-android-build.gradle" "$(dirname "$(readlink -f "$0")")/one-android-build.gradle" && ok "Gradle builds take the machine-wide lock" || bad "~/.gradle/init.d/one-android-build.gradle missing or not the repository's: run setup-android.sh"
+gradle_home="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/gradle"; [ -d "$gradle_home" ] || gradle_home=$HOME/.gradle
+cmp -s "$gradle_home/init.d/one-android-build.gradle" "$(dirname "$(readlink -f "$0")")/one-android-build.gradle" && ok "Gradle builds take the machine-wide lock" || bad "$gradle_home/init.d/one-android-build.gradle missing or not the repository's: run setup-android.sh"
 for n in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"/android/cmake/*/bin/ninja; do
   [ -f "$n" ] || continue
   grep -q NINJA_JOBS "$n" 2>/dev/null && [ -x "$n.real" ] && ok "ninja capped: $n" || bad "ninja not capped: $n (run setup-android.sh)"
@@ -41,11 +47,11 @@ done
 # autocfg) have no --crate-name of a workspace crate and are ignored.
 bypass=0
 for pid in $(pgrep -x rustc 2>/dev/null); do
-  args=$({ tr '\0' ' ' < "/proc/$pid/cmdline"; } 2>/dev/null) || continue   # the process may be gone
+  args=$(ps -ww -o args= -p "$pid" 2>/dev/null) || continue   # the process may be gone
   case "$args" in *"--crate-name "*) ;; *) continue ;; esac
   case "$args" in *"/out/"*|*"build_script_"*|*"--crate-name ____"*) continue ;; esac
   parent=$(ps -o comm= -p "$(ps -o ppid= -p "$pid" | tr -d ' ')" 2>/dev/null)
-  case "$parent" in sccache|flock) ;; *) bypass=$((bypass+1)); echo "      pid $pid parent '$parent': ${args:0:120}" ;; esac
+  case "${parent##*/}" in sccache|flock) ;; *) bypass=$((bypass+1)); echo "      pid $pid parent '$parent': ${args:0:120}" ;; esac
 done
 if [ "$bypass" -eq 0 ]; then ok "every running rustc compilation goes through sccache"
 else bad "$bypass rustc compilation(s) bypass sccache (see above)"; fi
@@ -54,13 +60,20 @@ else bad "$bypass rustc compilation(s) bypass sccache (see above)"; fi
 pinned=$(cd "$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)/backend" && rustc --version 2>/dev/null)
 [ -n "$pinned" ] && ok "pinned Rust installed ($pinned)" || bad "the Rust of backend/rust-toolchain.toml is missing (provision.sh)"
 
-# Tauri's Linux build deps (apps/studio).
-pkg-config --exists webkit2gtk-4.1 libsoup-3.0 dbus-1 && ok "Tauri build deps installed" || bad "Tauri build deps missing (provision.sh)"
+# The API converts videos with ffmpeg (a build without the WebP encoder fails every upload of a video).
+encoders=$(ffmpeg -hide_banner -encoders 2>/dev/null)
+[[ $encoders == *libwebp* && $encoders == *libx264* && $encoders == *libopus* ]] && ok "ffmpeg has the encoders the API uses" \
+  || bad "ffmpeg is missing or has no libwebp, libx264 or libopus encoder (provision.sh; on a Mac Homebrew's ffmpeg-full first on PATH)"
 
-# Guards.
-pgrep -f 'memguard.sh' >/dev/null && ok "memguard running" || bad "memguard not running (see docs/agents/environments/linux.md)"
-pgrep -f 'diskguard.sh' >/dev/null && ok "diskguard running" || bad "diskguard not running"
-pgrep -f 'machine/keepalive.sh' >/dev/null && ok "keepalive running (shared services, guards)" || bad "keepalive not running (see docs/agents/environments/linux.md)"
+if linux; then
+  # Tauri's Linux build deps (apps/studio).
+  pkg-config --exists webkit2gtk-4.1 libsoup-3.0 dbus-1 && ok "Tauri build deps installed" || bad "Tauri build deps missing (provision.sh)"
+
+  # Guards.
+  pgrep -f 'memguard.sh' >/dev/null && ok "memguard running" || bad "memguard not running (see docs/agents/environments/linux.md)"
+  pgrep -f 'diskguard.sh' >/dev/null && ok "diskguard running" || bad "diskguard not running"
+  pgrep -f 'machine/keepalive.sh' >/dev/null && ok "keepalive running (shared services, guards)" || bad "keepalive not running (see docs/agents/environments/linux.md)"
+else note "no guards and no keepalive here: the shared servers are started by hand (docs/agents/environments/mac.md)"; fi
 
 # Browser tests wait for a machine-wide slot and run with bounded workers (a worktree older than the
 # gate has none: rebase it).
@@ -80,39 +93,43 @@ if [ -f "$prom" ]; then
   note "memory: $(awk '/headroom_mb/ {h=$2} /oom_kill_total/ {k=$2} END {printf "%s MB headroom under the limit, oom_kill %s", h, k}' "$prom")"
   recent=$(awk -F'\t' -v since="$(( $(date +%s) - 3600 ))" '$1 >= since' "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/oom-counters.tsv" 2>/dev/null | wc -l)
   [ "$recent" -eq 0 ] && ok "the kernel's OOM killer did not run in the last hour" || bad "the kernel's OOM killer ran $recent time(s) in the last hour (logs/oom-counters.tsv, memguard.log)"
-else bad "memguard does not write run/memory.prom: restart it (docs/agents/environments/linux.md)"; fi
+elif linux; then bad "memguard does not write run/memory.prom: restart it (docs/agents/environments/linux.md)"; fi
 # One Metro for everybody (:58085), and at most one extra server of each kind besides the shared ones.
-metros=$(pgrep -fc 'expo/bin/cli start' 2>/dev/null || true)
+metros=$(pgrep -f 'expo/bin/cli start' 2>/dev/null | wc -l | tr -d ' ')
 [ "${metros:-0}" -le 2 ] && note "Metro servers running: ${metros:-0} (the shared one, and at most one extra)" || bad "${metros} Metro processes: more than one extra server (dev.sh metro-here)"
 
 # The map: the shared web's /tiles reaches the tile server infra.sh starts (TOKULY_DEV_TILES=1).
-curl -fsS -m 10 -o /dev/null http://127.0.0.1:$P_WEB/tiles/world.json 2>/dev/null && ok "the map's tiles answer through the shared web (/tiles/world.json on :$P_WEB)" \
-  || bad "no map tiles through the shared web: /tiles/world.json on :$P_WEB (tiles service of tools/dev/infra.sh, started by keepalive.sh)"
+if ! linux && ! curl -s -m 10 -o /dev/null http://127.0.0.1:$P_WEB/; then note "the shared web (:$P_WEB) is not running: dev.sh web"
+else curl -fsS -m 10 -o /dev/null http://127.0.0.1:$P_WEB/tiles/world.json 2>/dev/null && ok "the map's tiles answer through the shared web (/tiles/world.json on :$P_WEB)" \
+  || bad "no map tiles through the shared web: /tiles/world.json on :$P_WEB (tiles service of tools/dev/infra.sh, started by keepalive.sh)"; fi
 
 # The prepaid API key file: not used any more, but while it is on disk it stays
 # private and out of the repo.
 key="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/secrets/anthropic-api-key"
 if [ -f "$key" ]; then
-  [ "$(stat -c %a "$key")" = 600 ] && ok "API key file is private (600)" || bad "API key file mode is $(stat -c %a "$key"), expected 600"
+  [ "$(mode "$key")" = 600 ] && ok "API key file is private (600)" || bad "API key file mode is $(mode "$key"), expected 600"
   spent=$(awk -F'\t' '{s+=$3} END {printf "%.2f", s+0}' "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/secrets/api-ledger.tsv" 2>/dev/null)
   note "API credit used: \$${spent:-0} of the \$198 cap"
   if git -C "$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)" grep -qF "$(cut -c1-24 "$key")" 2>/dev/null; then bad "the API key appears in the repository"; else ok "API key not in the repository"; fi
 fi
 
 # Facts about the machine that briefs and replies rely on.
-free_gb=$(df -BG --output=avail /home | tail -1 | tr -dc 0-9)
+free_gb=$(df -Pk "$HOME" | awk 'END {printf "%d", $4 / 1048576}')
 [ "$free_gb" -ge 40 ] && ok "disk free ${free_gb} GB" || bad "disk free ${free_gb} GB (< 40)"
 # KVM: the Android emulator and the Docker VM depend on it.
-if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then ok "/dev/kvm usable (Android emulator, Docker VM)"
+if ! linux; then
+  [ "$(sysctl -n kern.hv_support 2>/dev/null)" = 1 ] && ok "Hypervisor framework usable (Android emulator)" || bad "no Hypervisor framework: the Android emulator cannot run"
+elif [ -r /dev/kvm ] && [ -w /dev/kvm ]; then ok "/dev/kvm usable (Android emulator, Docker VM)"
 else bad "/dev/kvm missing or not writable: run setup-android.sh; a container needs the device and its group passed in (devices: /dev/kvm, group_add: the host's kvm group)"; fi
-[ -x "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/emulator/emulator" ] && [ -x "$HOME/.maestro/bin/maestro" ] \
+maestro="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/maestro/bin/maestro"; [ -x "$maestro" ] || maestro=$HOME/.maestro/bin/maestro
+[ -x "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/emulator/emulator" ] && [ -x "$maestro" ] \
   && ok "Android SDK, emulator and Maestro installed (tools/agent/android.sh)" \
-  || bad "Android tooling missing ($TOKULY_DEV_HOME/android, ~/.maestro)"
+  || bad "Android tooling missing ($TOKULY_DEV_HOME/android, $maestro): run setup-android.sh"
 # One emulator for every agent: adb and maestro wait for its lock (machine/emulator-lock).
-for program in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/platform-tools/adb" "$HOME/.maestro/bin/maestro"; do
+for program in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/platform-tools/adb" "$maestro"; do
   cmp -s "$program" "$(dirname "$(readlink -f "$0")")/emulator-lock" && [ -x "$program.real" ] \
     && ok "${program##*/} takes the emulator's lock" || bad "${program##*/} is not wrapped by emulator-lock: run setup-android.sh"
 done
 note "emulator: $("$(dirname "$(readlink -f "$0")")/../android.sh" status 2>/dev/null | head -1)"
-note "virtualisation: $(systemd-detect-virt 2>/dev/null || echo unknown)"
+linux && note "virtualisation: $(systemd-detect-virt 2>/dev/null || echo unknown)"
 exit $fail

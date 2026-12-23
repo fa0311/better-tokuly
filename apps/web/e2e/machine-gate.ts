@@ -59,7 +59,7 @@ function setting(key: Key, fallback: number): number {
 function emulatorRuns(): boolean {
   try {
     const pid = Number(readFileSync(join(runDir, "emulator.pid"), "utf8").trim());
-    return pid > 0 && existsSync(`/proc/${pid}`);
+    return pid > 0 && process.kill(pid, 0); // throws when it is gone
   } catch {
     return false;
   }

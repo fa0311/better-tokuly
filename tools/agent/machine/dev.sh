@@ -8,6 +8,7 @@ DETACHED=$REPO/tools/dev/detached
 [ -f "$TOKULY_DEV_HOME/ports.env" ] && . "$TOKULY_DEV_HOME/ports.env"
 : "${P_WEB:=53000}"
 RUN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run; LOGS=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; } # GNU, BSD
 BIN=${TOKULY_BIN:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main/debug/tokuly}; [ -x "$BIN" ] || BIN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/tokuly-dev-api
 # Where the web servers fetch media from: the object store infra.sh runs, on whatever port it has here.
 MEDIA_URL=$("$REPO/tools/dev/infra.sh" env | sed -n 's/^export TOKULY_S3_ENDPOINT="\(.*\)"$/\1/p')/tokuly-media
@@ -88,16 +89,16 @@ first_config() { "$REPO/tools/init-env.sh" --config "$RUN/tokuly-$1.toml"; expor
 # A binary built before the checkout's last backend or proto commit tests an API the checkout no longer has.
 not_older_than_checkout() {
   local changed; changed=$(git log -1 --format=%ct -- "$(git rev-parse --show-toplevel)"/{backend,proto})
-  [ "$(stat -c %Y "$1")" -ge "$changed" ] || {
+  [ "$(mtime "$1")" -ge "$changed" ] || {
     echo "$1 is older than this checkout's last backend change ($(git log -1 --format='%h %s' -- "$(git rev-parse --show-toplevel)"/{backend,proto})); build it from this checkout"
     exit 1
   }
 }
 # The start time of a process, to tell it from a later one that got its PID.
-started_at() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
+started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
 # Remember what was just started in the background under <name> (its PID is $!): the pid file, and
 # the start time `stop_one` checks the PID against.
-record_pid() { echo $! >"$RUN/$1.pid"; started_at $! >"$RUN/$1.start"; echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$!/oom_score_adj" 2>/dev/null || true; }
+record_pid() { echo $! >"$RUN/$1.pid"; started_at $! >"$RUN/$1.start"; if [ -w "/proc/$!/oom_score_adj" ]; then echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$!/oom_score_adj" 2>/dev/null || true; fi; }
 # Stops what this script started under <name>, only if the PID in the file still is that process
 # (a PID is reused: a stale file must not take down a stranger). Every kill is logged with who asked.
 stop_one() {

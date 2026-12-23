@@ -10,7 +10,8 @@ What Tokuly is and how to run it: [`README.md`](README.md).
 
 Everyone reads [`docs/agents/`](docs/agents); then read your environment's file in
 [`docs/agents/environments/`](docs/agents/environments): [`linux.md`](docs/agents/environments/linux.md) (the
-development box) or [`mac.md`](docs/agents/environments/mac.md) (the Mac agent).
+development box) or [`mac.md`](docs/agents/environments/mac.md) (the Mac agent, and a Mac as
+a development machine).
 
 - **Product rules**, binding for every feature: [`docs/product.md`](docs/product.md).
 - **Operating rules** for every agent (language, public repository, where each rule lives):
