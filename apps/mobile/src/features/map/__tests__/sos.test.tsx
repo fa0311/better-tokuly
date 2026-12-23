@@ -202,6 +202,13 @@ describe("my own SOS", () => {
     await fireEvent.press(screen.getByTestId("sos-cancel"));
     await waitFor(() => expect(screen.queryByTestId("sos-countdown")).toBeNull());
     expect(mockTriggerSos).not.toHaveBeenCalled();
+    // What the countdown still heard as it was taken back does not start it again.
+    await act(async () => {
+      for (const [, listener] of jest.mocked(AppState.addEventListener).mock.calls)
+        listener("background");
+    });
+    expect(mockTriggerSos).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("sos-countdown")).toBeNull();
   });
 
   it("goes out at once when the app is left while it counts down", async () => {

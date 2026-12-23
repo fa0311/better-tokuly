@@ -26,7 +26,7 @@ import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { safetyClient, useActiveSos } from "./data";
-import { endCountdown, startCountdown, useCountdown } from "./sos-store";
+import { countTo, endCountdown, startCountdown, useCountdown } from "./sos-store";
 
 /**
  * The SOS button: held, it opens the countdown (`SosCountdown`), which can
@@ -65,7 +65,7 @@ function SosHold() {
         accessibilityLabel={t("sos.hold")}
         accessibilityActions={[{ name: "activate" }]}
         onAccessibilityAction={start}
-        className="h-16 flex-row items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-danger bg-danger/10"
+        className="flex-1 flex-row items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-danger bg-danger/10"
       >
         <Animated.View className="absolute inset-y-0 left-0 bg-danger/30" style={bar} />
         <Siren size={20} color={colors.danger} />
@@ -101,9 +101,9 @@ export function SosCountdown() {
       mutate();
       return;
     }
-    const timer = setTimeout(() => useCountdown.setState({ left: left - 1 }), 1_000);
+    const timer = setTimeout(() => countTo(left - 1), 1_000);
     const away = AppState.addEventListener("change", (state) => {
-      if (state === "background") useCountdown.setState({ left: 0 });
+      if (state === "background") countTo(0);
     });
     return () => {
       clearTimeout(timer);
@@ -185,7 +185,7 @@ export function SosCountdown() {
               block
               wrap
               loading={isPending}
-              onPress={() => (isError ? mutate() : useCountdown.setState({ left: 0 }))}
+              onPress={() => (isError ? mutate() : countTo(0))}
             >
               {isError ? t("sos.retry") : t("sos.sendNow")}
             </Button>
@@ -221,19 +221,22 @@ function MySos({ sos }: { sos: geo.Sos }) {
         <Text numberOfLines={1} className="text-sm font-black text-white">
           {t("sos.active")}
         </Text>
-        <Text numberOfLines={1} className="text-xs font-bold text-white">
+        <Text numberOfLines={2} className="text-xs font-bold text-white">
           {t("sos.activeBody", { count: sos.notifiedUserIds.length })}
         </Text>
       </View>
-      <Button
-        testID="sos-resolve"
-        size="sm"
-        variant="secondary"
-        loading={resolve.isPending}
-        onPress={() => resolve.mutate()}
-      >
-        {t("sos.resolve")}
-      </Button>
+      {/* A button stands at the top of its row by itself. */}
+      <View>
+        <Button
+          testID="sos-resolve"
+          size="sm"
+          variant="secondary"
+          loading={resolve.isPending}
+          onPress={() => resolve.mutate()}
+        >
+          {t("sos.resolve")}
+        </Button>
+      </View>
     </View>
   );
 }
@@ -272,8 +275,8 @@ function FriendSos({ sos, now, onPress }: { sos: geo.Sos; now: number; onPress()
 export function SosLine({ now, onFriend }: { now: number; onFriend(sos: geo.Sos): void }) {
   const { data } = useActiveSos();
   const { width, fontScale } = useWindowDimensions();
-  // Two lines of text and what is around them; beside the round buttons, with the next one peeking in.
-  const box = { width: Math.min(width - 104, 420), height: 24 + Math.ceil(36 * fontScale) };
+  // Three lines of text and what is around them; beside the round buttons, with the next one peeking in.
+  const box = { width: Math.min(width - 104, 420), height: 8 + Math.ceil(52 * fontScale) };
   return (
     <View testID="sos-line" pointerEvents="box-none" style={{ height: box.height + 4 }}>
       {(data?.mine || Boolean(data?.friends.length)) && (
@@ -303,9 +306,12 @@ export function SosLine({ now, onFriend }: { now: number; onFriend(sos: geo.Sos)
 export function SosPanel() {
   const { t } = useTranslation("map");
   const { data } = useActiveSos();
+  const { fontScale } = useWindowDimensions();
+  // The button and the running SOS (three lines of text) have the same room.
+  const height = 12 + Math.ceil(52 * fontScale);
   return (
     <View testID="sos-panel" className="gap-2">
-      <View className="h-16">{data?.mine ? <MySos sos={data.mine} /> : <SosHold />}</View>
+      <View style={{ height }}>{data?.mine ? <MySos sos={data.mine} /> : <SosHold />}</View>
       <Text className="text-xs leading-5 font-bold text-ink-soft">{t("sos.explain")}</Text>
     </View>
   );

@@ -65,15 +65,14 @@ env:
 - tapOn: { id: "map-more" }
 - tapOn: { id: "map-sos" }
 - waitForAnimationToEnd
+# Taken back at once: the countdown is five seconds, and a slow machine takes some of them to tap.
 - longPressOn: { id: "sos-hold" }
-- extendedWaitUntil:
-    visible: { id: "sos-countdown" }
-    timeout: 10000
-- takeScreenshot: sos-05-countdown
 - tapOn: { id: "sos-cancel" }
 - assertNotVisible: { id: "sos-countdown-sheet" }
+- assertVisible: { id: "sos-hold" }
+# Left alone, it goes out by itself.
 - longPressOn: { id: "sos-hold" }
-- tapOn: { id: "sos-send" }
+- takeScreenshot: sos-05-countdown
 - extendedWaitUntil:
     visible: { id: "sos-mine" }
     timeout: 20000
