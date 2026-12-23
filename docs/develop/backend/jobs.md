@@ -54,6 +54,8 @@ and other work gets its turn between pages.
   the cursor from what it read (`UPDATE … WHERE announce_cursor IS NOT DISTINCT FROM $read`), and in that transaction
   writes the notifications and queues the next page under the same key. Of two runs at once one gets the page; a run
   after the end, or an event that comes again, finds the end.
+- **Whom to tell is read for every page**, and so is what it is about: whoever left, was blocked or suspended, and
+  whatever was deleted or shown to fewer since the last page, is out of the next.
 - **Queuing the next page retires the run that queues it** (same key), so a process that dies after that commit does not
   have its page done again.
 - **Rows that fare differently** (deliveries, each with its own answer and pause) are stored with a `batch` instead: a
@@ -94,24 +96,29 @@ and fork it or write the taking of jobs ourselves behind `core::jobs`.
   row-level security without policies: only the role that owns them (the one that migrated) sees rows.
 - **Who migrates it.** The crate, not our files: `tokuly migrate` (and `tokuly all`) runs its migrations before ours.
   A worker that starts on a database that lacks some applies them too, which happens only if `migrate` was left out.
-  They are recorded in `graphile_worker.migrations`.
+  They are recorded in `graphile_worker.migrations`. The comment of `enqueue_jobs` names the one it was written for;
+  when the two differ, `migrate` fails and nothing starts (`core::db::check_enqueue_jobs`).
 - **Upgrading the crate.** It is pinned to one version (`=`), and an upgrade is a pull request of its own that reads the
   new files of `graphile_worker_migrations`. A worker keeps working on a newer schema unless one of them is marked
   *breaking*: then those of the release before stop taking jobs the moment the database is migrated, and the release
   notes say that all roles are updated together. Check what reads or writes its tables directly: `core/src/jobs/failed.rs`, `queued.rs`
-  and `wake.rs`, the function `enqueue_jobs` against its `add_jobs`, and the index `jobs_by_kind`. `wake.rs` also
+  and `wake.rs`, the function `enqueue_jobs` against its `add_jobs` (a migration replaces it and its comment, also when
+  only the number changed; `a_job_is_queued_as_the_library_would` compares the rows of both), and the index `jobs_by_kind`. `wake.rs` also
   rewrites one condition of its statement that takes a job; if the text changed, nothing breaks but floods cost the
   other kinds time again, and `a_worker_asks_for_the_jobs_of_its_kind_alone` fails.
 - **No `NOTIFY`.** A commit that notifies holds one lock of the whole server until its WAL is on disk, so such commits
   are flushed one at a time, whatever the number of writers (`PreCommit_Notify` in PostgreSQL's `async.c`). The crate's
-  `add_job` always notifies; `enqueue_jobs` does the same work without it. Instead each process asks every 50 ms which
-  of its kinds have a due job, one statement of a few index probes (0.1 to 0.2 ms), and wakes their workers. Nothing
+  `add_job` always notifies; `enqueue_jobs` does the same work without it. (The crate queues the timers itself, with
+  the notification: one per timer and time of the clock, a few a minute.) Instead each process asks every 50 ms which
+  of its kinds have a due job, one statement of an index probe per kind (about 0.5 ms, most of it planning), and wakes their workers. Nothing
   here needs a session of its own, so a pooler in transaction mode would do.
 - **Cost.** A commit that queues a job costs about what any insert does and shares its flush with others: eight writers
   queued 500 to 1,600 a second on a busy development machine where they had 170 to 520 with `NOTIFY`, and 12,000 to
   39,000 jobs a second in transactions of 100.
 - **Floods.** A worker takes its kind's jobs from the index `jobs_by_kind`, so 200,000 due jobs of one kind cost the
-  others nothing measurable (under 0.5 ms a look; 91 ms before). They still share the database and the process: an
+  others nothing measurable (under 0.5 ms a look; 91 ms before). The look and the taking of a job are planned each
+  time: a plan PostgreSQL kept from when nothing was due took 20 to 120 ms once the flood was there, until the next
+  `ANALYZE`. They still share the database and the process: an
   audience is pages, not a job each.
 - **Logs.** The crate logs the payload of a job that fails; that target is switched off whatever `RUST_LOG` says
   (`core/src/telemetry.rs`), and `core::jobs` logs the failure without it.

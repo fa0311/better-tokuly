@@ -130,6 +130,8 @@ hidden.
   own pause (`retry_at`): one server that is down holds up nothing else in its batch.
 - An attempt is claimed first (`claimed_at`). One whose process died is made again
   five minutes later; the activity has the same ID, by which the other server knows it.
+  Mastodon and Misskey do not look at the ID of a report (Flag): one sent twice is two
+  reports to their moderators. Everything else finds its first effect there and changes nothing.
 - Timer `federation.measure`, every minute — how many deliveries wait.
 - Timer `federation.housekeeping`, hourly — drops settled deliveries, turned-off accounts (their keys) a day
   after nothing is left to deliver, and remote actors that nobody here follows or
