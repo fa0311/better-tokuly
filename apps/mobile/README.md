@@ -117,6 +117,8 @@ there). Two features can be built side by side without touching the same file.
 - The page of the cut-out editor (`src/generated/cutout-page.ts`) is bundled by
   `scripts/cutout-page.js` out of `packages/cutout`, and not checked in either. After changing that
   package while Metro runs: `pnpm --filter @tokuly/mobile cutout-page`.
+- All of `src/generated` at once: `pnpm --filter @tokuly/mobile generated` (the type check, the tests,
+  `dev.sh metro` and `tools/agent/pull-main.sh` run it, so a new generator is added to that one script).
 
 ## Rules
 

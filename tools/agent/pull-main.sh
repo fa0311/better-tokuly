@@ -9,8 +9,11 @@
 # does not answer "Failed to compile" from old node_modules or an old generated API:
 #   - `pnpm install --frozen-lockfile` after a change of pnpm-lock.yaml or any package.json;
 #   - `pnpm --filter @tokuly/api run generate` (buf, into the ignored packages/api/src/gen) after a
-#     change of proto/, buf.yaml, buf.lock or packages/api/buf.gen.yaml.
-# Neither may leave the checkout dirty: when a tracked file changed, the script says which and
+#     change of proto/, buf.yaml, buf.lock or packages/api/buf.gen.yaml;
+#   - `pnpm --filter @tokuly/mobile run generated` (the app's ignored src/generated: seams, licences,
+#     the cut-out page) after a change of apps/mobile, packages or the lock file. Metro writes them
+#     only when it starts, and the shared one keeps running across pulls.
+# None may leave the checkout dirty: when a tracked file changed, the script says which and
 # exits with status 1 (nothing is reverted).
 #   pull-main.sh [--wait <seconds>] [<git pull arguments>]
 #     --wait  how long to wait for the lock (default 20); when a flow still runs then nothing is
@@ -49,9 +52,13 @@ refresh() {
     echo "pull-main: the API's proto changed: pnpm --filter @tokuly/api run generate" >&2
     pnpm --filter @tokuly/api run generate >&2 || { echo "pull-main: generate failed" >&2; return 1; }
   fi
+  if [ -n "$(git diff --name-only "$old" HEAD -- apps/mobile packages pnpm-lock.yaml)" ]; then
+    echo "pull-main: the app or a package changed: pnpm --filter @tokuly/mobile run generated" >&2
+    pnpm --filter @tokuly/mobile run generated >&2 || { echo "pull-main: the app's generated files failed" >&2; return 1; }
+  fi
   dirty_after=$(git status --porcelain --untracked-files=no)
   if [ "$dirty_before" != "$dirty_after" ]; then
-    echo "pull-main: install or generate changed tracked files (a generated file is not ignored?):" >&2
+    echo "pull-main: install or a generator changed tracked files (a generated file is not ignored?):" >&2
     git status --porcelain --untracked-files=no >&2
     return 1
   fi
