@@ -1014,7 +1014,7 @@
 
 # Users notified per transaction during an announcement broadcast.
 # (TOKULY_ANNOUNCEMENT_NOTIFY_CHUNK; console; restart: api, worker)
-# announcement_notify_chunk = 500
+# announcement_notify_chunk = 100
 
 # Suspensions, bans, warnings and takedowns one moderator may issue per hour. Admins are not
 # limited. Guards against a compromised or runaway moderator account.
