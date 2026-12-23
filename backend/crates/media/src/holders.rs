@@ -16,15 +16,17 @@
 //! gone. It also means concurrent attaches and detaches of one asset queue
 //! up instead of deadlocking.
 //!
-//! A holder also says who it shows the asset to ([`Shown`]): a picture the
-//! classifier flagged is a moderation case once it reaches people who did not
-//! choose to see it, and none while it only went to chosen ones
-//! (`crate::screening`).
+//! A holder also says who it shows the asset to ([`Shown`], which for open
+//! content comes from `crate::gate`): a picture the classifier flagged is a
+//! moderation case once somebody means it for people who did not choose to see
+//! it, and none while it only goes to chosen ones (`crate::screening`).
 use sqlx::{Acquire, PgConnection, PgExecutor, Postgres};
 use tokuly_core::prelude::*;
-use tokuly_proto::common::Visibility;
 
-use crate::screening;
+use crate::{
+    gate::{Shown, being_checked, forbidden},
+    screening,
+};
 
 /// Longest holder reference accepted.
 const MAX_HOLDER_LENGTH: usize = 200;
@@ -39,52 +41,12 @@ fn check_holder(holder: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Who a holder shows the asset to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Shown {
-    open: bool,
-    unnamed: bool,
-}
-
-impl Shown {
-    /// To people who did not choose to see this person's content: whatever
-    /// anyone may find, follow or join (a public note, a profile picture, a
-    /// community post, a followers' post).
-    pub const OPEN: Self = Self { open: true, unnamed: false };
-    /// To people the uploader chose (a chat, friends, a circle), or to nobody
-    /// yet (a draft).
-    pub const CHOSEN: Self = Self { open: false, unnamed: false };
-
-    /// The audience of content with this `tokuly.common.v1.Visibility`. One
-    /// this build does not know counts as open.
-    pub fn with_visibility(visibility: i32) -> Self {
-        let chosen = [
-            Visibility::VISIBILITY_FRIENDS,
-            Visibility::VISIBILITY_PRIVATE,
-            Visibility::VISIBILITY_CLOSE_FRIENDS,
-            Visibility::VISIBILITY_CIRCLE,
-        ];
-        if chosen.iter().any(|v| *v as i32 == visibility) { Self::CHOSEN } else { Self::OPEN }
-    }
-
-    /// Shown without its uploader's name, which a case then hides as well.
-    pub fn unnamed_if(self, unnamed: bool) -> Self {
-        Self { unnamed, ..self }
-    }
-}
-
-/// The refusal of an upload whose check is not over: the same whether it waits
-/// or is withheld, and whatever was found.
-pub(crate) fn being_checked() -> AppError {
-    AppError::precondition("ASSET_BEING_CHECKED", "the upload is being checked and cannot be used yet")
-}
-
 /// Records that `holder` uses the asset and who it shows it to. Attaching the
 /// same holder again changes nothing but that. Fails with `ASSET_NOT_FOUND`
 /// when the asset does not exist or was deleted, and with
 /// `ASSET_BEING_CHECKED` when it is withheld and `holder` did not use it
-/// before, or when an upload sent to chosen people is opened to others before
-/// it was screened.
+/// before, or when it may not be shown openly (yet) and the gate was not asked
+/// or something changed since (`crate::gate`).
 pub async fn attach<'a, A>(db: A, asset_id: Uuid, holder: &str, shown: Shown) -> AppResult<()>
 where
     A: Acquire<'a, Database = Postgres>,
@@ -116,7 +78,8 @@ where
     .fetch_optional(&mut *tx)
     .await?;
     let (unscreened, withheld) = asset.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
-    if unscreened && shown.open {
+    let shown = shown.audience();
+    if shown.open && (unscreened || forbidden(&mut tx, &[asset_id]).await?) {
         return Err(being_checked());
     }
     let added = sqlx::query(
@@ -148,16 +111,17 @@ where
             .execute(&mut *tx)
             .await?;
     }
-    screening::settle(&mut tx, asset_id).await?;
+    screening::settle(&mut tx, asset_id, None).await?;
     tx.commit().await?;
     Ok(())
 }
 
 /// Records that everything `holder` holds is now shown to `shown`: call it
 /// where the visibility of the holding thing changes, on that transaction.
-/// Fails with `ASSET_BEING_CHECKED` where an upload was not screened yet, like
-/// [`attach`]; what is withheld stays so whoever it is shown to.
+/// Fails with `ASSET_BEING_CHECKED` like [`attach`]
+/// ([`crate::assets::admit_held_by`] is asked before); what is withheld stays so whoever it is shown to.
 pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> AppResult<()> {
+    let shown = shown.audience();
     // The assets first and in ID order, like every other statement here.
     let changed: Vec<(Uuid, bool)> = sqlx::query_as(
         "SELECT id, status IN (3, 5) AND screening_since IS NOT NULL FROM media_assets
@@ -170,9 +134,11 @@ pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> A
     .bind(shown.unnamed)
     .fetch_all(&mut *conn)
     .await?;
-    let unscreened = changed.iter().any(|(_, unscreened)| *unscreened);
-    if unscreened && shown.open {
-        return Err(being_checked());
+    if shown.open {
+        let ids: Vec<Uuid> = changed.iter().map(|(id, _)| *id).collect();
+        if changed.iter().any(|(_, unscreened)| *unscreened) || forbidden(&mut *conn, &ids).await? {
+            return Err(being_checked());
+        }
     }
     sqlx::query("UPDATE media_asset_holders SET open = $2, unnamed = $3 WHERE holder = $1")
         .bind(holder)
@@ -181,7 +147,7 @@ pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> A
         .execute(&mut *conn)
         .await?;
     for (asset_id, _) in changed {
-        screening::settle(&mut *conn, asset_id).await?;
+        screening::settle(&mut *conn, asset_id, None).await?;
     }
     Ok(())
 }

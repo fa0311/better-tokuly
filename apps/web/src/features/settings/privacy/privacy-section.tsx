@@ -23,7 +23,8 @@ type AudienceField =
   | "friendListVisibleTo"
   | "footprintsVisibleTo"
   | "directMessagesFrom"
-  | "callsFrom";
+  | "callsFrom"
+  | "groupJoinsFrom";
 type SwitchField =
   | "nearbyDiscoverable"
   | "shareBattery"
@@ -39,6 +40,8 @@ const EVERY_AUDIENCE: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS", "FRIEN
 const REQUEST_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS", "NOBODY"];
 /** Being found has no "friends only": friends have found you already. */
 const DISCOVERY_AUDIENCES = REQUEST_AUDIENCES;
+/** A group whose link lets no friend in would have no use for one. */
+const GROUP_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS"];
 
 type VisibilityName = "PUBLIC" | "FOLLOWERS" | "FRIENDS" | "PRIVATE";
 const NOTE_VISIBILITIES: VisibilityName[] = ["PUBLIC", "FOLLOWERS", "FRIENDS", "PRIVATE"];
@@ -136,6 +139,7 @@ export function PrivacySection() {
       <Group title={t("privacy.groups.talk.title")} flush>
         {audience("directMessagesFrom")}
         {audience("callsFrom")}
+        {audience("groupJoinsFrom", GROUP_AUDIENCES)}
         <AiMessageConsentSwitch />
       </Group>
 

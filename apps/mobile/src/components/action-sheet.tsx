@@ -12,6 +12,8 @@ export interface SheetAction {
   /** An icon before the label, as in the web's `Menu`. */
   icon?: ReactNode;
   disabled?: boolean;
+  /** Why it is refused right now: it is dimmed and can still be pressed, to be told (`onPress`). */
+  refused?: string;
 }
 
 /**
@@ -72,6 +74,7 @@ export function ActionSheet({
           testID={`sheet-${action.key}`}
           accessibilityRole="button"
           accessibilityState={action.disabled ? { disabled: true } : undefined}
+          accessibilityHint={action.refused}
           disabled={action.disabled}
           onPress={() => {
             if (pendingAction.current !== null) return;
@@ -79,7 +82,7 @@ export function ActionSheet({
             pendingAction.current = action.onPress;
             sheet.current?.close();
           }}
-          className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:bg-surface-2 ${action.disabled ? "opacity-40" : ""}`}
+          className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:bg-surface-2 ${action.disabled ? "opacity-40" : action.refused ? "opacity-55" : ""}`}
         >
           {action.icon}
           <Text

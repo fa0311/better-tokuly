@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Megaphone,
   ScrollText,
+  ShieldBan,
   SlidersHorizontal,
   Users,
 } from "lucide-react";
@@ -37,6 +38,14 @@ export default [
     icon: Users,
     needs: "moderator",
     label: label("users"),
+  },
+  {
+    id: "accessBlocks",
+    order: 25,
+    to: "/admin/blocks",
+    icon: ShieldBan,
+    needs: "moderator",
+    label: label("accessBlocks"),
   },
   { id: "flags", order: 30, to: "/admin/flags", icon: Flag, needs: "admin", label: label("flags") },
   {

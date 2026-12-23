@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 // Administration and moderation: the reports queue, account sanctions,
-// content takedowns, feature flags, announcements (the product update log),
+// content takedowns, access blocks, feature flags, announcements (the product update log),
 // server stats, the audit log and the server settings.
 //
 // Roles. Every RPC names the role it needs: `moderator` or `admin` (admins
@@ -257,6 +257,9 @@ message CaseUpload {
   float violence_score = 8;
   // The content that shows it, as far as the caller may open it.
   repeated CaseSubject shown_in = 9;
+  // Showing it to everyone was refused, and is until the case is decided. It is
+  // not withheld: the chosen people who saw it before still do.
+  bool refused = 10;
 }
 
 // A case's subject as the moderation team may look at it. Names no owner.
@@ -733,6 +736,179 @@ message RevokeUserSessionsRequest {
 message RevokeUserSessionsResponse {
   // Sessions that were signed out.
   int32 revoked_count = 1;
+}
+
+// ───────────────────────────── Access blocks ─────────────────────────────
+
+// Who may not sign up here and, where chosen, not sign in: by the address
+// they come from or the domain of their mail address. Someone who is stopped
+// is told what they would be told anyway (sign-ups are closed, the password is
+// wrong), never that there is a block; an account that is signed in stays so.
+// Every RPC needs the `moderator` role.
+service AccessBlockService {
+  // The blocks in force or those that ended in the last 30 days (`ended`),
+  // newest first. A block made with a suspension does not say whose.
+  rpc ListAccessBlocks(ListAccessBlocksRequest) returns (ListAccessBlocksResponse);
+  // Blocks an address, a range or a mail domain. Where that would stop the
+  // caller or the server itself, nothing is made and the answer names what
+  // needs a second yes (`needs_confirmation`): send the request again with
+  // those in `confirmed`. Counts against a moderator's hourly limit of
+  // sanctions.
+  // Errors: BLOCK_TARGET_INVALID, BLOCK_TOO_WIDE (wider than /8 of IPv4 or
+  // /19 of IPv6), REASON_REQUIRED, REASON_TOO_LONG, BLOCK_DURATION_INVALID,
+  // ALREADY_BLOCKED (exactly this is blocked), RATE_LIMITED.
+  rpc CreateAccessBlock(CreateAccessBlockRequest) returns (CreateAccessBlockResponse);
+  // Ends a block now.
+  // Errors: BLOCK_NOT_FOUND (also when it has ended), NOTE_INVALID.
+  rpc LiftAccessBlock(LiftAccessBlockRequest) returns (LiftAccessBlockResponse);
+  // The addresses a suspended account signed in from in the last 30 days,
+  // latest first (at most 20), each with how many other accounts did in that
+  // time; never which. Every look is in the audit log and counts against the
+  // hourly limit of anonymous authors shown.
+  // Errors: USER_NOT_FOUND, USER_NOT_SUSPENDED, CANNOT_SANCTION_SELF,
+  // TARGET_IS_STAFF, RATE_LIMITED.
+  rpc ListSuspendedUserAddresses(ListSuspendedUserAddressesRequest) returns (ListSuspendedUserAddressesResponse);
+  // Blocks some of those addresses for a limited time: a school or a mobile
+  // carrier shares one among many. An address blocked already is left as it
+  // is. Lifting the suspension, by an appeal too, does not lift these.
+  // Errors: those of ListSuspendedUserAddresses, ADDRESS_NOT_OFFERED (not one
+  // of them), BLOCK_RISK_NOT_CONFIRMED (one has `risks` not in `confirmed`),
+  // BLOCK_DURATION_INVALID.
+  rpc BlockSuspendedUserAddresses(BlockSuspendedUserAddressesRequest) returns (BlockSuspendedUserAddressesResponse);
+}
+
+enum AccessBlockKind {
+  ACCESS_BLOCK_KIND_UNSPECIFIED = 0;
+  // An address or a range of them.
+  ACCESS_BLOCK_KIND_NETWORK = 1;
+  // A mail domain with its subdomains.
+  ACCESS_BLOCK_KIND_MAIL_DOMAIN = 2;
+}
+
+// What a block would lock out besides the person it is meant for.
+enum AccessBlockRisk {
+  ACCESS_BLOCK_RISK_UNSPECIFIED = 0;
+  // The address the caller is at.
+  ACCESS_BLOCK_RISK_OWN_ADDRESS = 1;
+  // The domain of the caller's own mail address.
+  ACCESS_BLOCK_RISK_OWN_MAIL_DOMAIN = 2;
+  // The domain this server sends its mail from or is reached at.
+  ACCESS_BLOCK_RISK_SERVER_DOMAIN = 3;
+  // An address of a private network or of one of the server's own proxies.
+  // Where a proxy does not name its clients, everybody comes from there.
+  ACCESS_BLOCK_RISK_INTERNAL_ADDRESS = 4;
+}
+
+message AccessBlock {
+  string id = 1;
+  AccessBlockKind kind = 2;
+  // `203.0.113.7`, `203.0.113.0/24`, `2001:db8:1:2::/64` or `example.com`.
+  string target = 3;
+  // It stops signing in too, not only signing up.
+  bool covers_sign_in = 4;
+  // Internal. Empty for one made with a suspension.
+  string reason = 5;
+  bool from_suspension = 6;
+  // Unset when the staff account is gone.
+  tokuly.common.v1.UserSummary created_by = 7;
+  google.protobuf.Timestamp created_at = 8;
+  // Unset: until it is lifted.
+  google.protobuf.Timestamp expires_at = 9;
+  // Set when somebody ended it before its time.
+  google.protobuf.Timestamp lifted_at = 10;
+  // Unset when it was lifted from the server's command line.
+  tokuly.common.v1.UserSummary lifted_by = 11;
+  // How many attempts it stopped; nothing else is kept about them.
+  int64 sign_ups_stopped = 12;
+  int64 sign_ins_stopped = 13;
+  // Changes of an address to one at this domain.
+  int64 mail_changes_stopped = 14;
+  google.protobuf.Timestamp last_stopped_at = 15;
+}
+
+message ListAccessBlocksRequest {
+  tokuly.common.v1.PageRequest page = 1;
+  // Those that ended instead of those in force.
+  bool ended = 2;
+}
+
+message ListAccessBlocksResponse {
+  repeated AccessBlock blocks = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message CreateAccessBlockRequest {
+  // An IP address, a CIDR range or a mail domain. A single IPv6 address
+  // means its /64; a domain means the one somebody registered
+  // (`mail.example.com` blocks `example.com`), with every subdomain.
+  string target = 1;
+  bool covers_sign_in = 2;
+  // Internal; 1-500 characters.
+  string reason = 3;
+  // From 1 hour to 365 days; 0: until it is lifted.
+  int64 duration_seconds = 4;
+  // The risks the caller was told of and accepts.
+  repeated AccessBlockRisk confirmed = 5;
+}
+
+message CreateAccessBlockResponse {
+  // Unset while `needs_confirmation` is not empty.
+  AccessBlock block = 1;
+  repeated AccessBlockRisk needs_confirmation = 2;
+  // What is blocked, or would be, in its stored spelling.
+  string target = 3;
+}
+
+message LiftAccessBlockRequest {
+  string id = 1;
+  // Internal note for the audit log; at most 2000 characters.
+  string note = 2;
+}
+
+message LiftAccessBlockResponse {
+  AccessBlock block = 1;
+}
+
+// An address an account signed in from.
+message SignInAddress {
+  // As in `AccessBlock.target`; an IPv6 one is the /64.
+  string address = 1;
+  google.protobuf.Timestamp last_signed_in_at = 2;
+  // Other accounts that signed in from it in the same time.
+  int32 other_accounts = 3;
+  // Why blocking it takes a second yes.
+  repeated AccessBlockRisk risks = 4;
+  bool blocked = 5;
+  // Unset although `blocked`: until it is lifted.
+  google.protobuf.Timestamp blocked_until = 6;
+}
+
+message ListSuspendedUserAddressesRequest {
+  string user_id = 1;
+}
+
+message ListSuspendedUserAddressesResponse {
+  repeated SignInAddress addresses = 1;
+  // How many days back they reach.
+  int32 days = 2;
+}
+
+message BlockSuspendedUserAddressesRequest {
+  string user_id = 1;
+  // `SignInAddress.address` of those to block.
+  repeated string addresses = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 20
+  }];
+  bool covers_sign_in = 3;
+  // From 1 hour to 365 days.
+  int64 duration_seconds = 4;
+  // The `risks` of these addresses the caller was told of and accepts.
+  repeated AccessBlockRisk confirmed = 5;
+}
+
+message BlockSuspendedUserAddressesResponse {
+  repeated AccessBlock blocks = 1;
 }
 
 // ───────────────────────────── Feature flags ─────────────────────────────

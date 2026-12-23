@@ -802,9 +802,10 @@ mod tests {
         assert!(!missing.exists(), "nothing was fetched");
     }
 
-    /// From an upload to the moderator's screen and back: media asks for the
-    /// case, the case shows the picture with its scores and where it is, and
-    /// the decision gives it back.
+    /// From an upload to the moderator's screen and back: while nobody showed
+    /// it to everyone no moderator comes near it, whatever its score; the
+    /// attempt to makes media ask for the case, the case shows the picture
+    /// with its scores and where it is, and the decision gives it back.
     #[tokio::test]
     async fn an_upload_that_screening_holds_is_worked_like_any_case() {
         use tokuly_media::{
@@ -825,7 +826,10 @@ mod tests {
         }
         let mut slot = None;
         let app = TestApp::start(MIGRATIONS, |core, _identity, _router| {
-            let domains = Domains::new(core.clone(), Settings::parse_from(["tokuly"]).domains).expect("domains");
+            let mut cfg = Settings::parse_from(["tokuly"]).domains;
+            // Also where the environment has no model to load: the test brings its own.
+            cfg.media.screening_device = tokuly_media::config::ScreeningDevice::Auto;
+            let domains = Domains::new(core.clone(), cfg).expect("domains");
             domains.media.set_classifier(std::sync::Arc::new(Sure));
             let router = domains.connect_router();
             slot = Some(domains);
@@ -839,10 +843,14 @@ mod tests {
         let file = std::env::temp_dir().join(format!("tokuly-shapes-{}.png", uuid::Uuid::now_v7()));
         image::RgbImage::from_fn(300, 200, |x, y| image::Rgb([x as u8, y as u8, 90])).save(&file).unwrap();
         let purpose = AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE;
-        let asset = tokuly_media::create_asset_from_file(core, author.id, purpose, &file, "a.png").await.unwrap();
+        let upload = async || {
+            let made = tokuly_media::create_asset_from_file(core, author.id, purpose, &file, "a.png").await.unwrap();
+            domains.media.process_now(made.id).await.unwrap();
+            domains.media.screen_waiting(made.id).await.unwrap();
+            made
+        };
+        let (asset, for_friends) = (upload().await, upload().await);
         std::fs::remove_file(&file).unwrap();
-        domains.media.process_now(asset.id).await.unwrap();
-        domains.media.screen_waiting(asset.id).await.unwrap();
         let rules: tokuly_proto::notes::GetNoteRulesResponse = app
             .call(
                 "tokuly.notes.v1.NoteService/GetNoteRules",
@@ -861,13 +869,72 @@ mod tests {
             ..Default::default()
         };
         let create = "tokuly.notes.v1.NoteService/CreateNote";
+        let of_uploads =
+            ListCasesRequest { subject_type: SubjectType::SUBJECT_TYPE_UPLOAD.into(), ..Default::default() };
+
+        // One is posted to friends, the other not at all: no case, and the
+        // moderators are told no more of them than anyone else.
+        let to_friends = tokuly_proto::notes::CreateNoteRequest {
+            asset_ids: vec![for_friends.id.to_string()],
+            visibility: tokuly_proto::common::Visibility::VISIBILITY_FRIENDS.into(),
+            ..request.clone()
+        };
+        let posted: tokuly_proto::notes::CreateNoteResponse =
+            app.call(create, Some(&author), &to_friends).await.expect("the score does nothing there");
+        assert!(app.events("media.asset.flagged").await.is_empty());
+        let queue: ListCasesResponse =
+            app.call("tokuly.admin.v1.ModerationService/ListCases", Some(&moderator), &of_uploads).await.unwrap();
+        assert!(queue.cases.is_empty());
+        let get = tokuly_proto::media::GetAssetRequest { asset_id: asset.id.to_string(), ..Default::default() };
+        let looked_up = app
+            .call::<_, tokuly_proto::media::GetAssetResponse>(
+                "tokuly.media.v1.MediaService/GetAsset",
+                Some(&moderator),
+                &get,
+            )
+            .await;
+        assert_eq!(looked_up.unwrap_err().reason, "ASSET_NOT_FOUND");
+        let takedown = TakedownContentRequest {
+            subject: tokuly_proto::common::SubjectRef {
+                r#type: SubjectType::SUBJECT_TYPE_UPLOAD.into(),
+                id: asset.id.to_string(),
+                ..Default::default()
+            }
+            .into(),
+            reason: "見ずに削除".into(),
+            ..Default::default()
+        };
+        // Whoever knows its ID can remove it unseen, as anything else; that opens no case to look at it by.
+        let taken: TakedownContentResponse =
+            app.call("tokuly.admin.v1.ModerationService/TakedownContent", Some(&moderator), &takedown).await.unwrap();
+        assert!(!taken.resolved_case.is_set());
+        let queue: ListCasesResponse =
+            app.call("tokuly.admin.v1.ModerationService/ListCases", Some(&moderator), &of_uploads).await.unwrap();
+        assert!(queue.cases.is_empty());
+
+        // Opened to everyone later, the note's picture meets the same gate as a new one.
+        let open_up = tokuly_proto::notes::SetNoteVisibilityRequest {
+            note_id: posted.note.id.clone(),
+            visibility: tokuly_proto::common::Visibility::VISIBILITY_PUBLIC.into(),
+            ..Default::default()
+        };
+        let opened = app
+            .call::<_, tokuly_proto::notes::SetNoteVisibilityResponse>(
+                "tokuly.notes.v1.NoteService/SetNoteVisibility",
+                Some(&author),
+                &open_up,
+            )
+            .await;
+        assert_eq!(opened.unwrap_err().reason, "ASSET_BEING_CHECKED");
+        // Its friends still see it: what was refused is the wider audience.
+        assert!(!assets::find(core, for_friends.id).await.unwrap().unwrap().held);
+        assert_eq!(app.events("media.asset.flagged").await.len(), 1);
+
         let refused = app.call::<_, tokuly_proto::notes::CreateNoteResponse>(create, Some(&author), &request).await;
-        assert_eq!(refused.unwrap_err().reason, "ASSET_BEING_CHECKED", "withheld, it cannot be posted");
+        assert_eq!(refused.unwrap_err().reason, "ASSET_BEING_CHECKED", "not to everyone");
         assert!(assets::find(core, asset.id).await.unwrap().unwrap().held);
         let flagged = app.events("media.asset.flagged").await.pop().expect("media asks for a case");
         domains.admin.handle_event(flagged).await.unwrap();
-        let of_uploads =
-            ListCasesRequest { subject_type: SubjectType::SUBJECT_TYPE_UPLOAD.into(), ..Default::default() };
         let queue: ListCasesResponse =
             app.call("tokuly.admin.v1.ModerationService/ListCases", Some(&moderator), &of_uploads).await.unwrap();
         assert!(!queue.screening_off);
@@ -877,7 +944,7 @@ mod tests {
             app.call("tokuly.admin.v1.ModerationService/GetCase", Some(&moderator), &get).await.unwrap();
         let upload = &opened.uploads[0];
         assert!(upload.held && upload.model == "sure@1" && upload.violence_score > 0.9 && upload.sexual_score < 0.2);
-        assert!(upload.shown_in.is_empty(), "a case before it is posted");
+        assert!(upload.shown_in.is_empty(), "the post was refused");
         assert!(upload.viewable);
         let view =
             |asset_id: String| ViewCaseUploadRequest { case_id: case_id.clone(), asset_id, ..Default::default() };

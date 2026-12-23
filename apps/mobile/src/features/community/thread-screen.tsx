@@ -459,7 +459,7 @@ function ReplyComposer({
           </Pressable>
         </View>
       )}
-      <PhotoStrip photos={photos.photos} onRemove={photos.remove} />
+      <PhotoStrip photos={photos.photos} onRemove={photos.remove} everyone="fixed" />
       <View className="flex-row items-end gap-1">
         <Pressable
           testID="reply-add-photo"

@@ -28,6 +28,8 @@ uuid.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 url.workspace = true
+ipnet.workspace = true
+psl.workspace = true
 cookie.workspace = true
 clap.workspace = true
 tracing.workspace = true
@@ -49,6 +51,9 @@ unicode-security.workspace = true
 askama.workspace = true
 
 [dev-dependencies]
+aws-lc-rs.workspace = true
+base64.workspace = true
+sha2.workspace = true
 insta.workspace = true
 tokuly-testkit.workspace = true
 tower.workspace = true

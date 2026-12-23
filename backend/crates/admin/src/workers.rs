@@ -5,7 +5,8 @@
 //!   personal data of deleted accounts and promoting the configured
 //!   first-deployment admin when that address is verified;
 //! - the `admin.announcement.broadcast` job;
-//! - a once-a-minute timer that lifts expired suspensions, lets go of the
+//! - a once-a-minute timer that lifts expired suspensions, forgets access
+//!   blocks that ended long ago, lets go of the
 //!   evidence of cases resolved long ago, queues the broadcast of
 //!   announcements whose publish time has come and, when it is due, measures
 //!   what the object store holds (`storage.rs`) and looks for a newer
@@ -55,6 +56,11 @@ impl Admin {
             Ok(0) => {}
             Ok(lifted) => tracing::info!(lifted, "expired suspensions lifted"),
             Err(e) => tracing::error!(error = %e, "lifting expired suspensions failed"),
+        }
+        match self.forget_ended_blocks().await {
+            Ok(0) => {}
+            Ok(forgotten) => tracing::info!(forgotten, "access blocks that ended long ago deleted"),
+            Err(e) => tracing::error!(error = %e, "deleting old access blocks failed"),
         }
         match self.release_due_evidence().await {
             Ok(0) => {}

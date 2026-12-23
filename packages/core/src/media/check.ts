@@ -9,5 +9,15 @@ export const LONG_CHECK_MS = 60_000;
  * and the screen says the same in both cases, never why.
  */
 export function beingChecked(asset: Pick<media.Asset, "check"> | undefined): boolean {
-  return asset !== undefined && asset.check !== media.AssetCheck.UNSPECIFIED;
+  const { WAITING, WITHHELD } = media.AssetCheck;
+  return asset?.check === WAITING || asset?.check === WITHHELD;
+}
+
+/**
+ * The upload can be used, but only for people its owner chooses (friends, a
+ * circle, a chat): shown to everyone it would be refused and withheld. A
+ * composer says so before that is tried.
+ */
+export function chosenPeopleOnly(asset: Pick<media.Asset, "check"> | undefined): boolean {
+  return asset?.check === media.AssetCheck.CHOSEN_PEOPLE_ONLY;
 }

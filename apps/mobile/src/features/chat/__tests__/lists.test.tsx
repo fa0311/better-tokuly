@@ -57,12 +57,11 @@ const removed = (conversationId: string): chat.ChatEvent["event"] => ({
     reason: chat.ConversationRemovalReason.LEFT,
   }),
 });
-const context = { myId: "me", readingIds: [] };
+const context = { myId: "me" };
 
 let queryClient: QueryClient;
 afterEach(() => {
   queryClient.clear();
-  chatSync.totals.dispose();
 });
 beforeEach(() => {
   answers.length = 0;

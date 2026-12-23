@@ -27,7 +27,7 @@ export const KEPT_MESSAGES = 60;
 export const KEPT_GC_MS = 24 * 60 * 60 * 1000;
 
 /** Changes to what is kept, or to how it is written, change this: older copies are dropped. */
-export const KEPT_VERSION = "1";
+export const KEPT_VERSION = "2";
 
 const startsWith = (key: QueryKey, ...prefix: unknown[]) =>
   prefix.every((part, index) => key[index] === part);

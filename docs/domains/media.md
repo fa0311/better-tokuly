@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0402_media_playable.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0403_media_screening_attached.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -130,8 +130,13 @@ to an asset records a holder in the same transaction and releases it when the
 reference goes away:
 
 ```rust
-tokuly_media::assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN) // idempotent
-tokuly_media::assets::set_shown(&mut tx, "notes:note:<id>", Shown::with_visibility(v)) // its audience changed
+// the gate, before the transaction: who will see it
+let shown = tokuly_media::assets::admit(core, &[asset_id], Audience::with_visibility(v)).await?;
+let shown = tokuly_media::assets::admit_held_by(core, "notes:note:<id>", &[], audience).await?; // its audience changes
+
+tokuly_media::assets::attach(&mut *tx, asset_id, "notes:note:<id>", shown)  // idempotent
+tokuly_media::assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN) // chosen people: no gate
+tokuly_media::assets::set_shown(&mut tx, "notes:note:<id>", shown)          // its new audience
 tokuly_media::assets::detach(&mut *tx, asset_id, "identity:avatar:<user_id>")
 tokuly_media::assets::detach_holder(&mut *tx, "notes:note:<id>")           // everything that holder held
 tokuly_media::assets::keep(&mut *tx, asset_id, "admin:case:<id>")           // kept for the record, shown to nobody
@@ -151,12 +156,18 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
 - **Every domain that keeps an asset's URLs must attach it**, or those URLs
   die when the janitor collects the asset.
 
-- `Shown` says who sees the asset through this holder: `OPEN` for people who did not choose to see this person's
+- `Audience` says who sees the asset through this holder: `OPEN` for people who did not choose to see this person's
   content (anyone may find, follow or join: public and unlisted posts, followers' posts, profile pictures,
   communities, comments), `CHOSEN` for people the uploader picked (chats, friends, circles) or nobody (drafts,
-  evidence). `unnamed_if(true)` where the uploader's name is not shown. [Screening](#screening) goes by it, so a
-  domain whose content changes its visibility calls `set_shown` in the same transaction. Like attaching, opening an
-  upload that was not screened yet is refused (`ASSET_BEING_CHECKED`).
+  evidence). `unnamed_if(true)` where the uploader's name is not shown.
+- **One gate for everything that opens an upload** (`crates/media/src/gate.rs`). `attach` and `set_shown` take a
+  `Shown`, and one for an open audience comes from `admit` (new uploads) or `admit_held_by` (what a holder has, for a
+  new audience; it also takes the uploads that leave with the same change). They refuse with `ASSET_BEING_CHECKED`
+  what was not screened yet and what the [classifier's score](#screening) stops. Called before the domain's
+  transaction, since a refusal opens a case, which must outlive the rollback. `attach` and `set_shown` look once more
+  under their lock. `Shown::as_admitted` is for an audience read again under the domain's own lock; it is refused like
+  any other. What follows the audience of something else (a clip its stream) asks `admit_opened` once that has
+  changed: it refuses nothing for a score, and withholds.
 - **A withheld upload gets no new holder**: `attach` refuses it with `ASSET_BEING_CHECKED`, whoever is to see it, so
   it cannot be posted, sent, forwarded or set anywhere until it is decided. Every use of an upload goes through
   `attach`, so no domain asks for itself. What held it before keeps it. `keep` is for what shows it to nobody
@@ -173,27 +184,44 @@ sent anywhere.
    compared with the operator's list (at most 31 of 256 bits apart, the distance PDQ's authors recommend; pictures
    too plain to hash are left out). A match is held at once, whoever it is shown to, and is an urgent case. The
    classifier is not asked.
-2. **The classifier** gives each picture a score from 0 to 1 for *sexual* and for *violence*; an asset has the
-   highest of its pictures (a video's or animation's score is the second highest where it has ten frames or more, so
-   one odd frame decides nothing). Two thresholds per category (`TOKULY_MEDIA_SCREENING_*`): from the first on it is a
-   case, from the second on it is also held. **It does not estimate anyone's age**: a picture of a minor is found by
-   the hash list or by a report, never by this score.
+2. **The classifier** gives each picture a score from 0 to 1 for *sexual* and for *violence*; an asset has the highest
+   of its pictures (a video's or animation's score is the second highest where it has ten frames or more, so one odd
+   frame decides nothing). Two thresholds per category (`TOKULY_MEDIA_SCREENING_*`): from the first on showing it
+   openly makes it a case, from the second on it cannot be shown openly, and trying to is a case. The score is
+   stored with the asset and nobody reads it before that. **It does not estimate anyone's age**: a picture of a minor
+   is found by the hash list or by a report, never by this score.
 
 | What is uploaded for | Before it is screened | Classifier hit |
 |---|---|---|
-| Profile, channel and community pictures, custom emoji, stamps, note pictures and videos, shorts, videos, thumbnails, comments, places' photos and everything else others may come across | waits like processing (`PROCESSING`) | case; above the second threshold held, also before it is used |
-| Chat, stories, moments, vlogs and what else only goes to chosen people | shown at once | nothing by itself |
+| Profile, channel and community pictures, custom emoji, stamps, note pictures and videos, shorts, videos, thumbnails, comments, places' photos and everything else others may come across | waits like processing (`PROCESSING`) | nothing until it is used for something open: then a case, and above the second threshold refused |
+| Chat, stories, moments, vlogs and what else only goes to chosen people | shown at once | nothing, unless the same upload is later used for something open |
 
-- **What waits is decided by the purpose of the upload; what a hit means, by who is shown it** (`Shown` of its
-  holders). A note's picture waits even when the note then goes to friends, since the upload does not know yet; an
-  upload that was shown at once cannot be attached to something open before it was screened (`ASSET_BEING_CHECKED`).
-- **Private content.** Compared with the hash list like everything else. It is scored too, but a score opens no case
-  and holds nothing: nobody reads a private conversation because a model was unsure. The score is kept with the
-  asset for the case that the same upload is later shown openly: from then on it counts, and only then can anyone read
-  it. A report of the private content shows moderators the picture without a score. What becomes public this way with a
-  score above the second threshold is withdrawn by the event that follows, so it can be fetched for about a second.
-  An upload for one of the purposes in the first row is not private content before it is used: above the second
-  threshold it is withheld and a case at once, also when it was meant for friends in the end.
+- **What waits is decided by the purpose of the upload; what a hit means, by who is shown it** (`Audience` of its
+  holders), and when: at the [gate](#holders), once somebody uses it.
+
+  | Used for | Above the first threshold | Above the second |
+  |---|---|---|
+  | nothing (never posted, a draft) | nothing | nothing |
+  | chosen people | nothing | nothing |
+  | something open, new | shown, and a case | refused (`ASSET_BEING_CHECKED`), held, and a case |
+  | chosen people (or a draft), then something open | shown, and a case | refused (`ASSET_BEING_CHECKED`), and a case; **not held**: who saw it still does |
+
+  The last row is the rule for private content: what is refused is the wider audience, and the case is about that
+  attempt. Until it is decided the upload can still be shown to chosen people, and to nobody else.
+
+  A note's picture waits for its screening even when the note then goes to friends, since the upload does not know
+  yet. Something stored while its upload is still processed (a short, a video) passes the gate before there is a
+  score: the score then settles it, before it is shown.
+- **An upload nobody showed openly is seen by no moderator**, unless it matched the hash list: there is no case and no
+  list of such uploads. Its score is deleted with it when the janitor collects it.
+- **The owner may know early.** `Asset.check` is `CHOSEN_PEOPLE_ONLY` for a ready upload of the first row above that
+  the gate would refuse, or refused without holding it. The note composers say so on the picture while the note is for
+  everyone; friends can be
+  chosen instead, and then it is posted. Nothing is recorded by reading it, and only the owner gets it.
+- **Private content.** Compared with the hash list like everything else. It is scored too, and the score does nothing:
+  nobody reads a private conversation because a model was unsure. A report of the private content shows moderators the
+  picture without a score. Opening it later passes the gate like new content; refused, it stays with the people who
+  saw it before.
 - **Not screened in time** (the `models` container is missing, the model does not load): what waits keeps waiting,
   is queued again every five minutes and never published unscreened; `ScreeningStalled` tells the operator. What was
   shown at once stays shown. The owner reads that it is being checked, and the console says since when.
@@ -206,13 +234,15 @@ sent anywhere.
   of their own. The owner gets presigned URLs, and so does a moderator who opens it from its case
   ([audited](admin.md#behaviour)). A decision that does not remove the upload moves the
   objects back, and everything shows it again; removing it is `assets::delete`, the ordinary takedown. Until then a
-  held picture appears as one that does not load. One withheld before it was let out stays `PROCESSING`.
-- **What the owner is told**: that it is being checked, then that it is shown again or was removed
-  ([admin](admin.md#notifications)); never a score, a category or that a hash matched. A minor reads the same.
+  held picture appears as one that does not load. One withheld before it was let out (a match, a
+  short or a video) stays `PROCESSING`; one the gate withheld stays `READY`.
+- **What the owner is told** of a withheld upload: that it is being checked, then that it is shown again or was
+  removed ([admin](admin.md#notifications)); of one that was only refused, that it cannot be shown to everyone until it
+  was reviewed, then that it can; never a score, a category or that a hash matched. A minor reads the same.
   `Asset.check` says it: `WAITING` once the files are made and only the screening is left, `WITHHELD` until it is
   decided. It is in the owner's view only, and beside `status`, not one of its values, since an upload may be withheld
-  before or after it was ready. For anyone else such an upload is absent (`ASSET_NOT_FOUND`). On the screen both are
-  one state, `beingChecked` of `@tokuly/core/media`; a screen that does not show it is refused a withheld upload
+  before or after it was ready. For anyone else such an upload is absent (`ASSET_NOT_FOUND`). On the screen these two
+  are one state, `beingChecked` of `@tokuly/core/media`; a screen that does not show it is refused a withheld upload
   (`waitForAsset`), so it does not wait for a moderator without a word.
 - **The same picture let go once.** Someone who uploads again exactly what a moderator gave back to them is not
   stopped again by the score.
@@ -282,11 +312,10 @@ bounded per client, per site and per process.
 
 ## For other domains
 
-- Attach and detach holders as above, in the transaction that stores or drops
-  the reference. Domains that hold an asset that cannot be shown yet (a short being
-  published, a message whose attachment is still transcoding) consume
-  `media.asset.playable`, `media.asset.ready` (an asset of one step has only this one) and `media.asset.failed` to move
-  their state forward.
+- Attach and detach holders as above, in the transaction that stores or drops the reference, after `admit` where the
+  content is or becomes open. Domains that hold an asset that cannot be shown yet (a short being published, a message
+  whose attachment is still transcoding) consume `media.asset.playable`, `media.asset.ready` (an asset of one step has
+  only this one) and `media.asset.failed` to move their state forward.
 - `tokuly_media::create_asset_from_file` creates an asset from a server-made
   file (the shorts cover frame); `Media::process_now(asset_id)` and
   `Media::transcode_next()` run one job in place (tests and tools).
@@ -314,8 +343,8 @@ Emitted:
   `NOT_A_VIDEO`, `NO_AUDIO`, `IMAGE_TOO_LARGE`, `ANIMATION_TOO_LARGE`,
   `VIDEO_TOO_LARGE`, `MEDIA_TOO_LONG`, `DAILY_TRANSCODE_LIMIT_EXCEEDED`,
   `SIZE_MISMATCH`, `CHECKSUM_MISMATCH` or `PROCESSING_FAILED`.
-- `media.asset.flagged` — screening asks for a case; payload `AssetFlagged` (the scores or the match, whether it is
-  held). For admin only: it says what the owner is never told.
+- `media.asset.flagged` — screening asks for a case: a match, or a score once the upload is used openly; payload
+  `AssetFlagged` (the scores or the match, whether it is held). For admin only: it says what the owner is never told.
 - `media.asset.deleted` — the owner, another domain or the janitor removed a
   completed asset. Not for uploads aborted before completion (unless something
   held them) nor for the bulk removal of a deleted account's unheld assets.

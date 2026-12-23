@@ -58,11 +58,11 @@ test("a stranger: ともだちになる first, フォロー beside it, the rest 
   await expect(actions(page).getByRole("link", { name: "プロフィールを編集" })).toHaveCount(0);
   await expect(actions(page).getByRole("button")).toHaveText(["ともだちになる", "フォロー", ""]);
   expect(await moreMenu(page)).toEqual([
-    "リストに追加",
     "チャットで送る",
     "ノートに書く",
     "コミュニティに投稿",
     "リンクをコピー",
+    "リストに追加",
     "ブロック",
     "通報する",
   ]);
@@ -83,7 +83,7 @@ test("a friend: メッセージ first; removing them is in the more menu and ask
   const friend = await createAccount(request, "Friendly");
   await befriend(request, me, friend);
   await page.goto(`/u/${friend.handle}`);
-  await expect(actions(page).getByRole("link", { name: "メッセージ" })).toBeVisible();
+  await expect(actions(page).getByRole("button", { name: "メッセージ" })).toBeVisible();
   await expect(actions(page).getByRole("button", { name: "ともだちから削除" })).toHaveCount(0);
   await expect(actions(page).getByRole("button", { name: "ブロック" })).toHaveCount(0);
   expect(await moreMenu(page)).toContain("ともだちから削除");

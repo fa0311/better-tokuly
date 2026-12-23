@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { chat } from "@tokuly/api";
+import { chat, groupInvites } from "@tokuly/api";
 import {
   type ChatSync,
   capabilitiesOf,
@@ -16,19 +16,27 @@ import {
   type ListPage,
   MessagePager,
   NO_UNREAD,
+  noting,
+  opened,
   putAnswer,
+  markRead as sharedMarkRead,
+  setMarkedUnread as sharedSetMarkedUnread,
   toggleReaction as sharedToggleReaction,
   storeAnswer,
-  storeOwnRead,
-  type Unread,
-  UnreadTotals,
+  type UnreadIn,
+  type UnreadTotals,
+  unreadOf,
+  unreadQuery,
+  unreadTotals,
 } from "@tokuly/core/chat";
 import { journal } from "@tokuly/core/query";
+import { useEffect, useRef } from "react";
 import { api } from "#/lib/api";
 import { notThere } from "#/lib/errors";
 import { useLive } from "./live";
 
 export const conversationClient = () => api().service(chat.ConversationService);
+export const inviteClient = () => api().service(groupInvites.GroupInviteService);
 export const messageClient = () => api().service(chat.MessageService);
 export const callClient = () => api().service(chat.CallService);
 export const povClient = () => api().service(chat.PovService);
@@ -43,9 +51,6 @@ const MESSAGE_PAGE = 40;
  * `@tokuly/core/chat`; this file is their wiring to the phone's API client
  * and live store.
  */
-
-/** The unread totals of the signed-in account (`UnreadTotals`: answers and events never undo each other). */
-export const unreadTotals = new UnreadTotals();
 
 /** The timelines are paged through this; every page also brings the read cursors. */
 export const pager = new MessagePager(async (conversationId, position, signal) => {
@@ -76,16 +81,50 @@ export async function fetchConversation(
   return response.conversation!;
 }
 
-export const chatSync: ChatSync = { totals: unreadTotals, pager, fetchConversation };
+export const chatSync: ChatSync = { pager, fetchConversation };
 
 export function useCapabilities() {
   return capabilitiesOf(useQuery(capabilitiesQuery(conversationClient)).data);
 }
 
-/** The unread totals: fetched once, then kept current by responses and realtime events. */
-export function useUnread(): Unread {
+/** The unread totals: worked out from the read states held, without the conversation being read on screen. */
+export function useUnread(): UnreadTotals {
+  // One screen at a time on a phone: at most one conversation is being read.
+  const readingId = useLive((state) => state.readingId);
+  const { data } = useQuery({
+    ...unreadQuery(useQueryClient(), conversationClient),
+    select: (unread) => unreadTotals(unread, readingId === null ? [] : [readingId]),
+  });
+  return data ?? NO_UNREAD;
+}
+
+/** What is unread in one conversation, from the same read states as the totals. */
+export function useUnreadOf(conversation: chat.Conversation | null | undefined): UnreadIn {
+  const reading = useLive((state) => state.readingId === conversation?.id);
+  const { data } = useQuery({
+    ...unreadQuery(useQueryClient(), conversationClient),
+    select: (unread) => unreadOf(unread, conversation, reading),
+  });
+  return data ?? unreadOf(undefined, conversation, reading);
+}
+
+/**
+ * The viewer's own unread mark goes when the conversation comes on screen: once
+ * each time, as soon as the read states are current. A mark put on it while it
+ * is there stays until it is opened again.
+ */
+export function useOpened(conversationId: string, visible: boolean): void {
   const queryClient = useQueryClient();
-  return useQuery(unreadTotals.query(queryClient, conversationClient)).data ?? NO_UNREAD;
+  const { isSuccess, isStale } = useQuery(unreadQuery(queryClient, conversationClient));
+  const current = isSuccess && !isStale;
+  const done = useRef(false);
+  useEffect(() => {
+    if (!visible) done.current = false;
+    else if (current && !done.current) {
+      done.current = true;
+      opened(queryClient, conversationClient, conversationId);
+    }
+  }, [visible, current, conversationId, queryClient]);
 }
 
 /** One of the conversation lists, paged; kept current by the realtime events. */
@@ -95,12 +134,15 @@ export function useConversationList(filter: ListFilter, { enabled = true } = {})
     enabled,
     queryKey: chatKeys.list(filter),
     queryFn: async ({ pageParam, signal }): Promise<ListPage> => {
-      const askedAt = unreadTotals.version();
-      const response = await conversationClient().listConversations(
-        { filter: LIST_FILTERS[filter], page: { cursor: pageParam, limit: LIST_PAGE } },
-        { signal },
+      const response = await noting(
+        queryClient,
+        () =>
+          conversationClient().listConversations(
+            { filter: LIST_FILTERS[filter], page: { cursor: pageParam, limit: LIST_PAGE } },
+            { signal },
+          ),
+        ({ conversations }) => ({ conversations }),
       );
-      unreadTotals.apply(queryClient, response.unread, askedAt);
       return { conversations: response.conversations, nextCursor: response.page?.nextCursor ?? "" };
     },
     initialPageParam: "",
@@ -142,18 +184,13 @@ export function useTimeline(conversationId: string, around?: string) {
   });
 }
 
-/** Marks the conversation read up to `messageId` (everything when empty); the badges follow the answer. */
-export async function markRead(
-  queryClient: QueryClient,
-  conversationId: string,
-  messageId = "",
-): Promise<void> {
-  const askedAt = unreadTotals.version();
-  const response = await conversationClient().markRead({ conversationId, messageId });
-  storeOwnRead(queryClient, conversationId, response.readSeq, response.unreadCount);
-  unreadTotals.markedRead(queryClient, conversationId, response.readSeq);
-  unreadTotals.apply(queryClient, response.unread, askedAt);
-}
+/** Marks the conversation read: everything, or up to `messageId`. */
+export const markRead = (queryClient: QueryClient, conversationId: string, messageId?: string) =>
+  sharedMarkRead(queryClient, conversationClient, conversationId, messageId);
+
+/** Puts the viewer's own unread mark on the conversation. */
+export const markUnread = (queryClient: QueryClient, conversationId: string) =>
+  sharedSetMarkedUnread(queryClient, conversationClient, conversationId, true);
 
 /** Adds or removes the viewer's reaction, showing it at once and settling on the server's answer. */
 export const toggleReaction = (queryClient: QueryClient, message: chat.Message, emoji: string) =>
@@ -187,7 +224,6 @@ export async function setPreferences(
   await putAnswer(queryClient, conversationId, () =>
     conversationClient().updatePreferences({ conversationId, ...change }),
   );
-  unreadTotals.refresh(queryClient);
 }
 
 /** Answers a message request (accept to reply, decline to drop it). */
@@ -199,7 +235,6 @@ export async function respondToRequest(
   await putAnswer(queryClient, conversationId, () =>
     conversationClient().respondToRequest({ conversationId, accept }),
   );
-  unreadTotals.refresh(queryClient);
 }
 
 /** Pins or unpins a message for everyone in the conversation; the list of pins is read again. */

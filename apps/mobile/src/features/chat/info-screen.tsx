@@ -1,6 +1,15 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, type common, errorReason, media } from "@tokuly/api";
-import { chatKeys, isGroup, isMuted, manages, peerOf, putAnswer } from "@tokuly/core/chat";
+import {
+  canInvite,
+  chatKeys,
+  groupInviteQueries,
+  isGroup,
+  isMuted,
+  manages,
+  peerOf,
+  putAnswer,
+} from "@tokuly/core/chat";
 import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
 import { router } from "expo-router";
 import {
@@ -9,6 +18,7 @@ import {
   Crown,
   EyeOff,
   Images,
+  Link2,
   LogOut,
   MoreHorizontal,
   Pencil,
@@ -19,6 +29,8 @@ import {
   UserMinus,
   UserPlus,
   UserRound,
+  UserRoundCheck,
+  UserRoundX,
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,7 +69,7 @@ import { useConversationActions } from "./actions";
 import { InviteBotButton } from "./bot";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { ConversationAvatar } from "./conversation-row";
-import { conversationClient, useCapabilities, useConversation } from "./data";
+import { conversationClient, inviteClient, useCapabilities, useConversation } from "./data";
 import { useMembers } from "./members";
 import { titleOf } from "./text";
 
@@ -145,6 +157,8 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
           />
         </Section>
       )}
+
+      {group && <GroupDoor conversation={conversation} />}
 
       {group && <Members conversation={conversation} me={me} />}
 
@@ -382,6 +396,50 @@ function GroupIdentity({
       )}
       {icon.node}
     </View>
+  );
+}
+
+/**
+ * How people come into a group without a friend in it: the invite links for whoever may make them;
+ * who waits to be let in and who was removed, for its managers.
+ */
+function GroupDoor({ conversation }: { conversation: chat.Conversation }) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const managing = manages(conversation.viewer?.role);
+  const requests = useQuery({
+    ...groupInviteQueries.requests(inviteClient, conversation.id),
+    enabled: managing,
+  });
+  if (!canInvite(conversation)) return null;
+  const open = (screen: "invites" | "requests" | "removed") =>
+    router.push({ pathname: `/chat/[id]/${screen}`, params: { id: conversation.id } });
+  return (
+    <Section>
+      <Row
+        testID="info-invites"
+        icon={<Link2 size={20} color={colors.ink} />}
+        label={t("invite.title")}
+        onPress={() => open("invites")}
+      />
+      {managing && (
+        <>
+          <Row
+            testID="info-requests"
+            icon={<UserRoundCheck size={20} color={colors.ink} />}
+            label={t("invite.requests")}
+            badge={requests.data?.length}
+            onPress={() => open("requests")}
+          />
+          <Row
+            testID="info-removed"
+            icon={<UserRoundX size={20} color={colors.ink} />}
+            label={t("invite.removed")}
+            onPress={() => open("removed")}
+          />
+        </>
+      )}
+    </Section>
   );
 }
 

@@ -155,6 +155,8 @@ impl Community {
             }
             let staff = if visible { Vec::new() } else { self.staff_ids(community.id).await? };
             let speaker = self.speaker(thread.id, author, thread.anonymous).await?;
+            let readers = assets::Audience::OPEN.unnamed_if(thread.anonymous);
+            let shown = assets::admit(core, &images.asset_ids, readers).await?;
 
             let mut tx = core.db.begin().await?;
             // Numbering the reply locks the thread row: replies to one
@@ -198,13 +200,7 @@ impl Community {
             .fetch_one(&mut *tx)
             .await?;
             for asset_id in &images.asset_ids {
-                assets::attach(
-                    &mut *tx,
-                    *asset_id,
-                    &reply_holder(reply_id),
-                    assets::Shown::OPEN.unnamed_if(thread.anonymous),
-                )
-                .await?;
+                assets::attach(&mut *tx, *asset_id, &reply_holder(reply_id), shown).await?;
             }
             // Whoever replies follows the thread, unless they chose not to before.
             sqlx::query(

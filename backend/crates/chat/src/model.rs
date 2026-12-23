@@ -82,7 +82,8 @@ pub(crate) mod removed {
 }
 
 pub(crate) const CONV: &str = "c.id, c.kind, c.user_lo, c.user_hi, c.name, c.icon, c.icon_asset_id, \
-     c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.created_at";
+     c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.join_approval, c.members_can_invite, \
+     c.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ConversationRow {
@@ -98,6 +99,10 @@ pub(crate) struct ConversationRow {
     pub last_message_id: Option<Uuid>,
     pub last_activity_at: Time,
     pub read_only: bool,
+    /// Groups: people who join by an invite wait for a manager's approval.
+    pub join_approval: bool,
+    /// Groups: every member may make invites, not only the managers.
+    pub members_can_invite: bool,
     pub created_at: Time,
 }
 
@@ -141,7 +146,7 @@ impl ConversationRow {
 
 pub(crate) const MEMBER: &str = "m.conversation_id, m.user_id, m.role, m.request_state, m.request_messages, m.read_seq, \
      m.read_at, m.unread_count, m.unread_mention_count, m.history_from_seq, m.pinned_at, m.muted, m.muted_until, \
-     m.archived_at, m.hidden_at, m.added_by, m.joined_at, m.ai_left_out_at, m.ai_question_put_off_at";
+     m.archived_at, m.hidden_at, m.marked_unread, m.state_version, m.added_by, m.joined_at, m.ai_left_out_at, m.ai_question_put_off_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct MemberRow {
@@ -160,6 +165,10 @@ pub(crate) struct MemberRow {
     pub muted_until: Option<Time>,
     pub archived_at: Option<Time>,
     pub hidden_at: Option<Time>,
+    /// The member marked the conversation as unread themselves.
+    pub marked_unread: bool,
+    /// Grows with every change the member is shown (a trigger keeps it).
+    pub state_version: i64,
     pub added_by: Option<Uuid>,
     pub joined_at: Time,
     /// An AI was asked here and messages of theirs were left out while they

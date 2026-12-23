@@ -1,11 +1,11 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1604_admin_answers_void_before.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
-`FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1607_admin_upload_refused.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
+`AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
 Moderation (the report queue from engagement, case resolution, takedowns, a moderation log), user administration
-(search, suspend, ban, roles, verified badge), feature flags, announcements, server statistics, the audit log and the
+(search, suspend, ban, roles, verified badge), access blocks, feature flags, announcements, server statistics, the audit log and the
 console for server settings. Every RPC needs the `moderator` or `admin` role (admins hold every role) except
 `AnnouncementService.ListAnnouncements` / `GetAnnouncement`, which are public. Each RPC's proto comment names its
 role.
@@ -21,18 +21,20 @@ Every reporter is told the outcome. Everything a resolution does commits in one 
 (identity's consumer of `identity.user.banned` does it too, should that fail). Suspended accounts cannot read
 notifications, so suspension and lift go by mail (best effort, after commit, in the account's locale).
 
-**Cases nobody reported.** [Screening](media.md#screening) asks for a case about an upload
-(`SUBJECT_TYPE_UPLOAD`, `media.asset.flagged`): it is `automatic`, has no report, and its category is what the
+**Cases nobody reported.** [Screening](media.md#screening) asks for a case about an upload (`SUBJECT_TYPE_UPLOAD`,
+`media.asset.flagged`) that matched the hash list, or that its owner shows, or tried to show, to people they did not
+choose; there is none about any other upload. It is `automatic`, has no report, and its category is what the
 classifier was surest of (`ILLEGAL` for a match with the operator's hash list). A match is also `urgent`: it comes
 before every other case in every order of the queue. `GetCase` lists the case's uploads with their scores, whether
-each is held, and the content that shows it (`shown_in`, as far as the moderator may open it); the same list comes with
-a report about content that has pictures, without the scores of what only chosen people were shown. That list has no
-URLs: `ViewCaseUpload` gives those of one upload, for the click with which a moderator opens it, and writes
+each is held or was only refused to everyone (`refused`), and the content that shows it (`shown_in`, as far as the
+moderator may open it); the same list comes with a report about content that has pictures, without the scores of what
+only chosen people were shown. That list has
+no URLs: `ViewCaseUpload` gives those of one upload, for the click with which a moderator opens it, and writes
 `case.upload_viewed` to the audit log first. Whatever else is decided about a match, it is removed with it
-(`REMOVAL_REQUIRED`); only a dismissal gives it back. Any decision but removing
-the content releases the upload (`admin.content.released`); removing it deletes the file for everything that used
-it, while the post around it stays (its own page, linked from the case, is where to take it down). `ListCases` says
-when screening is off, and since when it has not kept up (`screening_stalled_since`). An upload shown without its author's name is handled as below.
+(`REMOVAL_REQUIRED`); only a dismissal gives it back. Any decision but removing the content releases the upload
+(`admin.content.released`); removing it deletes the file for everything that used it, while the post around it stays
+(its own page, linked from the case, is where to take it down). `ListCases` says when screening is off, and since when
+it has not kept up (`screening_stalled_since`). An upload shown without its author's name is handled as below.
 
 **Content without an owner.** A post in an anonymous community channel resolves with nobody as its owner. The case
 asks the owner from the bridged `HiddenOwners` lookup and marks it (`moderation_cases.owner_hidden`); without a
@@ -66,6 +68,29 @@ same transaction and tells the domains (`Identity::correct_birthdate_on`, [ident
 which does not say the date. A bot has none: it goes by its owner's (`BOT_HAS_NO_BIRTHDATE`). A correction to a minor's age takes the account off other
 servers, and the followers it had there do not return with a later correction: the dialog says so before saving.
 
+**Access blocks (「登録のブロック」).** Moderators keep a banned person from signing up again by blocking an address, a
+range or a mail domain, for a time or until it is lifted; stopping sign-ins there too is a choice of its own, since it
+locks out everyone at that address and takes from a suspended person the way to sign in. What a block does and what
+the person sees is [identity](identity.md#behaviour)'s.
+
+- *After a suspension* the console offers the addresses the account signed in from, as a step of its own: suspending
+  never blocks anything by itself. They can be asked for only while the account is suspended, and come with how many
+  other accounts used each, never which. These blocks always end (30 days unless chosen otherwise), carry no reason
+  and name no account, in the list and in the audit log alike: an address must not lead to people. A case whose author
+  is hidden offers none.
+- **Lifting a suspension does not lift them, and neither does an appeal of a ban that succeeds**: nothing records
+  whose they were, and the address may be blocked for another person too. Whoever lifts the suspension looks under
+  「登録のブロック」; the dialog says so.
+- *Locking oneself out* takes a second yes that names the fact: the moderator's own address, the domain of their own
+  mail address, a domain this server uses, or a range with addresses of a private network or of the server's own
+  proxies, where everybody may seem to come from (`needs_confirmation`, `BLOCK_RISK_NOT_CONFIRMED`). The way back in
+  without the console is [the command line](../operate/configuration.md#who-may-sign-up).
+- *On record*: making and lifting (`access_block.*`) and every look at an account's addresses
+  (`user.addresses_viewed`). Making them counts against a moderator's hourly limit of sanctions, looking against the
+  one of revealed authors, for admins too.
+- A block is deleted 30 days after it ended, and its address or domain is taken out of its audit entries then; who,
+  when and why stays.
+
 **Evidence.** An unsend, edit or deletion by the owner does not take the evidence with it: a case holds its
 subject's uploads under the media holder `admin:case:<case id>` from the first report until the evidence retention
 has passed after resolution (a reopened case keeps them). The bridged `ReportEvidence` lookup supplies the uploads
@@ -90,7 +115,8 @@ account admin later: `docker compose exec api tokuly promote-admin <email or han
 when there is no such account or it already is an admin). To let the address bootstrap again, delete that audit row.
 
 **Audit log.** Every state change through this API writes one `admin_audit_log` row in the same transaction (identity
-changes right after identity committed). Nothing in the API edits or deletes a row; erasing an account nulls only its
+changes right after identity committed). Nothing in the API edits or deletes a row; the target of an [access block](#behaviour) is
+taken out 30 days after the block ended, and erasing an account nulls only its
 references as the affected account, never as the actor. `SystemService.ListAuditLog` filters by an exact action or a
 prefix ending in a dot (`user.`). Role changes need the caller to still be an admin at that moment, so two admins
 demoting each other leave one of them. Redriving dead letters is recorded too (`dead_letters.redriven`; see
@@ -197,8 +223,8 @@ Through `outbound::notify`, no actor, Japanese and English.
 |---|---|---|---|
 | `system.warning` | the warned account | inbox + push | WARN resolution, `UserAdminService.WarnUser` |
 | `system.content_removed` | the content owner | inbox + push | content taken down; path `/notifications` (the content is gone) |
-| `system.content_held` | the upload's owner | inbox + push | screening withheld it; says only that it is being checked |
-| `system.content_released` | the upload's owner | inbox + push | a held upload is shown again |
+| `system.content_held` | the upload's owner | inbox + push | screening withheld it, or it cannot be shown to everyone until it was reviewed; says only that it is being checked |
+| `system.content_released` | the upload's owner | inbox + push | a held upload is shown again, or one that was refused can be shown to everyone |
 | `system.report_resolved` | each distinct reporter | inbox only | a case was resolved; collapse `report-resolved:<case>` |
 | `system.security_release` | every active admin | inbox + push | a security release newer than the running version was found, once per release; path `/admin` |
 | `announcement.published` | every active account | inbox + push | an announcement published with `notify_users`; path `/news/<id>`; notify's user-switchable `feed` category |
@@ -216,7 +242,8 @@ active within `TOKULY_ANNOUNCEMENT_NOTIFY_ACTIVE_DAYS`.
 - Timer `admin.maintenance`, every minute: lifts suspensions past `expires_at`
   (`expire_due_suspensions`), releases the evidence of cases resolved longer ago than the retention
   (`release_due_evidence`), queues broadcasts of announcements that became visible (`queue_due_broadcasts`; this
-  fires scheduled announcements), looks for a newer release at most once a day (`check_releases_if_due`).
+  fires scheduled announcements), deletes access blocks that ended 30 days ago
+  (`forget_ended_blocks`), looks for a newer release at most once a day (`check_releases_if_due`).
 
 ## Registrations
 

@@ -1,21 +1,12 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { common, type geo, identity, type social, toMillis } from "@tokuly/api";
-import { offers } from "@tokuly/core/actions";
+import { type common, type geo, identity, type social, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { ghostRuleFor, isBlurred, pinState } from "@tokuly/core/map";
-import { useState } from "react";
+import { isBlurred, pinState } from "@tokuly/core/map";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { nameOf } from "#/components/identity";
-import { startCall } from "#/features/chat/calls/session";
-import { useOpenDirect } from "#/features/chat/open-direct";
 import { ActionTiles } from "#/features/engagement/action-tiles";
-import { ReportSheet } from "#/features/engagement/report-sheet";
-import { useShareSheet } from "#/features/engagement/share-sheet";
-import { messageFriend } from "#/features/friends/relation";
-import { friendName, useGhostSettings } from "./data";
-import { GhostPick, useSetGhost } from "./ghost";
-import { useLocations } from "./locations-store";
+import { GhostForFriend, useFriendActions } from "#/features/friends/actions";
+import { friendName } from "./data";
+import { NudgeRow, ReactionBar } from "./nudge-row";
 import { ACTIVITY_KEYS } from "./pin-label";
 
 /**
@@ -32,8 +23,6 @@ export function FriendCard({
   now: number;
 }) {
   const { t, i18n } = useTranslation("map");
-  const { data: ghost } = useGhostSettings();
-  const setGhost = useSetGhost();
   const user = friend?.user;
   if (!user) {
     return (
@@ -89,68 +78,34 @@ export function FriendCard({
           ))}
         </View>
       )}
-      <FriendActions user={user} location={location} ghost={ghost} now={now} />
+      <FriendActions key={user.id} friend={friend} user={user} />
       <View className="gap-1.5">
         <Text className="text-xs font-black text-ink-soft">
           {t("ghost.forThisFriend", { name: friendName(friend) })}
         </Text>
-        <GhostPick
-          label={t("ghost.forThisFriend", { name: friendName(friend) })}
-          current={ghostRuleFor(ghost, user.id, now)}
-          onPick={(mode) => setGhost.mutate({ userIds: [user.id], mode, durationSeconds: 0 })}
-        />
+        <GhostForFriend userId={user.id} name={friendName(friend)} />
       </View>
     </View>
   );
 }
 
-/** The friend's actions of `@tokuly/core/actions` that the app has a screen for. */
-function FriendActions({
-  user,
-  location,
-  ghost,
-  now,
-}: {
-  user: common.UserSummary;
-  location: geo.FriendLocation | undefined;
-  ghost: geo.GetGhostSettingsResponse | undefined;
-  now: number;
-}) {
-  const queryClient = useQueryClient();
-  const own = useLocations((state) => state.own);
-  const call = useOpenDirect((id) => void startCall(queryClient, id, false));
-  const subject = { type: common.SubjectType.USER, id: user.id };
-  const name = nameOf({ user });
-  const share = useShareSheet(subject, { title: name });
-  const [reporting, setReporting] = useState(false);
+/** The friend's actions of `@tokuly/core/actions`: the bar to throw things, the pokes, the tiles. */
+function FriendActions({ friend, user }: { friend: social.Friend; user: common.UserSummary }) {
+  const { t } = useTranslation("map");
+  const name = friendName(friend);
+  const { offers, runs, sheets } = useFriendActions(
+    { user, name, relationship: identity.Relationship.FRIENDS },
+    "mapCard",
+  );
   return (
     <>
-      <ActionTiles
-        about={name}
-        offers={offers(
-          "friend",
-          { id: user.id, handle: user.handle },
-          {
-            relationship: identity.Relationship.FRIENDS,
-            messages: "unknown",
-            calls: "unknown",
-            location,
-            own,
-            ghost,
-            reel: "unknown",
-            now,
-          },
-          { surface: "mapCard", client: "app" },
-        )}
-        runs={{
-          message: () => void messageFriend(user.id),
-          call: () => call.open(user.id),
-          share: share.open,
-          report: () => setReporting(true),
-        }}
-      />
-      {share.sheet}
-      <ReportSheet subject={reporting ? subject : null} onClose={() => setReporting(false)} />
+      <ActionTiles about={name} offers={offers} runs={runs} />
+      <View className="gap-1.5">
+        <Text className="text-xs font-black text-ink-soft">{t("reactions.title")}</Text>
+        <ReactionBar userId={user.id} />
+      </View>
+      <NudgeRow user={user} name={name} slots={offers.own} runs={runs} />
+      {sheets}
     </>
   );
 }

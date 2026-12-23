@@ -474,6 +474,7 @@ impl Notes {
             Some(asset_id) => Some(self.banner_image(owner, asset_id).await?),
             None => None,
         };
+        let shown = assets::admit(&self.core, input.banner_asset_id.as_slice(), assets::Audience::OPEN).await?;
         let mut tx = self.core.db.begin().await?;
         advisory_lock(&mut tx, &format!("notes:channels:{owner}")).await?;
         let owned: i64 = sqlx::query_scalar("SELECT count(*) FROM note_channels WHERE owner_id = $1")
@@ -500,7 +501,7 @@ impl Notes {
             .fetch_one(&mut *tx)
             .await?;
         if let Some(asset_id) = row.banner_asset_id {
-            assets::attach(&mut *tx, asset_id, &channel_holder(row.id), assets::Shown::OPEN).await?;
+            assets::attach(&mut *tx, asset_id, &channel_holder(row.id), shown).await?;
         }
         outbound::index(&mut *tx, row.search_doc()).await?;
         tx.commit().await?;
@@ -530,6 +531,7 @@ impl Notes {
             None => None,
         };
 
+        let shown = assets::admit(&self.core, input.banner_asset_id.as_slice(), assets::Audience::OPEN).await?;
         let mut tx = self.core.db.begin().await?;
         let channel = lock_channel(&mut tx, channel_id).await?;
         require_moderator(role_of(&mut *tx, &channel, user_id).await?)?;
@@ -552,7 +554,7 @@ impl Notes {
                 assets::detach(&mut *tx, old, &holder).await?;
             }
             if let Some(new) = banner_asset_id {
-                assets::attach(&mut *tx, new, &holder, assets::Shown::OPEN).await?;
+                assets::attach(&mut *tx, new, &holder, shown).await?;
             }
         }
         let sql = format!(

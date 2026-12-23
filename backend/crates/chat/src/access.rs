@@ -44,10 +44,13 @@ pub(crate) fn request_pending() -> AppError {
     AppError::precondition("REQUEST_PENDING", "the message request has not been accepted yet")
 }
 
-/// A conversation together with the caller's membership in it.
-#[derive(Debug, Clone)]
+/// A conversation together with the caller's membership in it, read in one
+/// statement: what `me` counts as unread is what `conv.last_seq` covers.
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct Access {
+    #[sqlx(flatten)]
     pub conv: ConversationRow,
+    #[sqlx(flatten)]
     pub me: MemberRow,
 }
 
@@ -184,9 +187,15 @@ pub(crate) async fn member_ids(core: &Core, conversation_id: Uuid, audience: Aud
 impl Chat {
     /// The conversation as a member sees it, or `CONVERSATION_NOT_FOUND`.
     pub(crate) async fn access(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<Access> {
-        let me = find_member(&self.core, conversation_id, user_id).await?.ok_or_else(conversation_not_found)?;
-        let conv = find_conversation(&self.core, conversation_id).await?.ok_or_else(conversation_not_found)?;
-        Ok(Access { conv, me })
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {CONV}, {MEMBER} FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
+             WHERE m.conversation_id = $1 AND m.user_id = $2"
+        )))
+        .bind(conversation_id)
+        .bind(user_id)
+        .fetch_optional(&self.core.db)
+        .await?
+        .ok_or_else(conversation_not_found)
     }
 
     /// A message the caller may see, with its conversation.

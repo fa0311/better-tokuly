@@ -42,6 +42,9 @@ pub struct AssetFlagged {
     pub matched: bool,
     /// It is withheld until the case is decided.
     pub held: bool,
+    /// Showing it openly was refused, and is until the case is decided; the
+    /// chosen people who saw it before still do.
+    pub refused: bool,
     /// The classifier and its scores, when it was asked.
     pub model: String,
     pub sexual: Option<f32>,

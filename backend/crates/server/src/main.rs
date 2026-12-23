@@ -101,6 +101,12 @@ enum Command {
         #[command(subcommand)]
         action: SessionsAction,
     },
+    /// Who may not sign up or in here, by address or mail domain: for the
+    /// operator whom one of these blocks locked out of the console.
+    AccessBlocks {
+        #[command(subcommand)]
+        action: AccessBlocksAction,
+    },
     /// The screening of uploads (docs/operate/moderation.md): the list of known-bad
     /// hashes, and screening what was stored before.
     Screening {
@@ -159,6 +165,49 @@ enum SessionsAction {
     /// Safe while the servers run; who signs in meanwhile stays signed in.
     /// Works while Valkey is down, and then says to run it again.
     RevokeAll,
+}
+
+#[derive(Subcommand, Clone)]
+enum AccessBlocksAction {
+    /// The blocks in force, newest first: ID, what it blocks, what it stops, until when, why.
+    List,
+    /// End a block now.
+    Lift { id: uuid::Uuid },
+}
+
+async fn access_blocks(core: &Core, admin: &tokuly_admin::Admin, action: AccessBlocksAction) -> anyhow::Result<()> {
+    use tokuly_identity::access_blocks;
+    let failed = |e: tokuly_core::AppError| anyhow::anyhow!("access-blocks: {}", e.message);
+    match action {
+        AccessBlocksAction::List => {
+            let mut page = tokuly_core::page::Page { limit: 100, cursor: None };
+            loop {
+                let mut blocks = access_blocks::list(&core.db, false, &page).await.map_err(failed)?;
+                let next = page.finish(&mut blocks, |block| block.id).next_cursor;
+                for block in &blocks {
+                    println!(
+                        "{}  {}  {}  {}  {}",
+                        block.id,
+                        block.target().map_err(failed)?,
+                        if block.covers_sign_in { "sign-up and sign-in" } else { "sign-up" },
+                        match block.expires_at {
+                            Some(until) => format!("until {}", until.format("%Y-%m-%dT%H:%M:%SZ")),
+                            None => "until lifted".to_owned(),
+                        },
+                        if block.from_suspension { "(made with a suspension)" } else { &block.reason },
+                    );
+                }
+                if next.is_empty() {
+                    break;
+                }
+                page.cursor = Some(next);
+            }
+        }
+        AccessBlocksAction::Lift { id } => {
+            println!("{} is not blocked any more", admin.lift_block_from_server(id).await.map_err(failed)?)
+        }
+    }
+    Ok(())
 }
 
 #[derive(Subcommand, Clone)]
@@ -378,6 +427,7 @@ async fn main() -> anyhow::Result<()> {
         | Command::DeadLetters { .. }
         | Command::Rekey { .. }
         | Command::Sessions { .. }
+        | Command::AccessBlocks { .. }
         | Command::Screening { .. }
         | Command::NewsTrainingExport { .. } => "tokuly-admin",
         Command::Healthcheck { .. } | Command::Config { .. } | Command::Demo(_) => unreachable!("handled above"),
@@ -465,6 +515,7 @@ async fn main() -> anyhow::Result<()> {
             rekey(&core).await?
         }
         Command::Sessions { action: SessionsAction::RevokeAll } => revoke_all(&core, &domains).await?,
+        Command::AccessBlocks { action } => access_blocks(&core, &domains.admin, action).await?,
         Command::Screening { action } => screening(&core, &domains.media, action).await?,
         Command::NewsTrainingExport { out, days } => {
             let set = domains.feed.export_news_training(&out, days).await?;

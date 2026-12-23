@@ -11,7 +11,13 @@ use tokuly_core::{auth::ClientMeta, keys::random_token, prelude::*};
 use tokuly_proto::identity::{ClientInfo, Session};
 
 pub use crate::device_accounts::SessionOrigin;
-use crate::{Identity, config::RequireVerifiedEmail, session_source::RevokedSessions, users::UserRow};
+use crate::{
+    Identity,
+    access_blocks::{Admitted, Attempt},
+    config::RequireVerifiedEmail,
+    session_source::RevokedSessions,
+    users::UserRow,
+};
 
 /// How long an access token lives: a session revoked longer ago than this
 /// has no token left that is to be refused.
@@ -119,24 +125,31 @@ impl Identity {
         !confirmed && self.requires_verified_email()
     }
 
-    /// Creates a session for `user` and issues its first token pair.
+    /// Creates a session for `user` and issues its first token pair, unless a
+    /// block stops them from signing in where they are.
     pub async fn create_session(
         &self,
         user: &UserRow,
         client: Option<&ClientInfo>,
         meta: &ClientMeta,
     ) -> AppResult<Issued> {
-        self.create_session_with(user, client, meta, SessionOrigin::default()).await
+        let admitted = self
+            .admit(Attempt::SignIn, &meta.ip, user.email.as_deref())
+            .await?
+            .ok_or_else(crate::auth_svc::wrong_credentials)?;
+        self.create_session_with(user, client, meta, SessionOrigin::default(), admitted).await
     }
 
     /// [`Self::create_session`], saying how the sign-in went (second
-    /// factor, added beside other accounts of the device).
+    /// factor, added beside other accounts of the device), with the proof
+    /// that no block stops it ([`Identity::admit`]).
     pub async fn create_session_with(
         &self,
         user: &UserRow,
         client: Option<&ClientInfo>,
         meta: &ClientMeta,
         origin: SessionOrigin,
+        _admitted: Admitted,
     ) -> AppResult<Issued> {
         let core = &self.core;
         let session_id = new_id();
@@ -517,13 +530,14 @@ impl Identity {
         let device =
             if device_name.is_empty() { device_name_from_user_agent(&meta.user_agent) } else { device_name.to_owned() };
         let result = sqlx::query(
-            "INSERT INTO security_events (user_id, type, ip, device_name, attrs) VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO security_events (user_id, type, ip, device_name, attrs, network) VALUES ($1, $2, $3, $4, $5, $6::text::cidr)",
         )
         .bind(user_id)
         .bind(kind)
         .bind(&meta.ip)
         .bind(device)
         .bind(attrs)
+        .bind(crate::access_blocks::network_of_client(&meta.ip))
         .execute(&self.core.db)
         .await;
         if let Err(e) = result {

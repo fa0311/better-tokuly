@@ -729,6 +729,9 @@ impl Notes {
             }
         }
 
+        let readers = assets::Audience::with_visibility(shared.visibility);
+        let shown = assets::admit(core, &asset_ids, readers).await?;
+
         let mut tx = core.db.begin().await?;
         // Listed or not is decided under the author's lock, from the copy no
         // re-listing pass is halfway through — and from the social domain's
@@ -790,8 +793,7 @@ impl Notes {
             channels::count_new_note(&mut tx, channel_id).await?;
         }
         for asset_id in &asset_ids {
-            assets::attach(&mut *tx, *asset_id, &note_holder(note.id), assets::Shown::with_visibility(note.visibility))
-                .await?;
+            assets::attach(&mut *tx, *asset_id, &note_holder(note.id), shown).await?;
         }
         save_mentions(&mut tx, note.id, &mentioned).await?;
         // Rows are always locked notes first, hashtags second (deleting a
@@ -1059,6 +1061,8 @@ impl Notes {
             self.ensure_place_fits(user_id, &applied).await?;
         }
         let members = self.audience_members(&author, &note, &applied).await?;
+        let readers = assets::Audience::with_visibility(applied.visibility);
+        let shown = assets::admit_held_by(&self.core, &note_holder(note.id), &[], readers).await?;
         let mut tx = self.core.db.begin().await?;
         authors::lock_author(&mut tx, user_id, false).await?;
         // Changes of one note apply one after the other, each starting from
@@ -1093,8 +1097,7 @@ impl Notes {
             .bind(&applied.direct)
             .fetch_one(&mut *tx)
             .await?;
-        assets::set_shown(&mut tx, &note_holder(updated.id), assets::Shown::with_visibility(updated.visibility))
-            .await?;
+        assets::set_shown(&mut tx, &note_holder(updated.id), shown).await?;
         // Hashtag counts and the search index only know listed notes. (Only
         // a public note may carry the mark, so the update dropped it from a
         // note that left PUBLIC; `relist` puts what followed from it right.)

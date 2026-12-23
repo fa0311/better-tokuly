@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, plans, toDate } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import {
   forgetPlan,
   formFromPlan,
@@ -40,6 +41,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { CommentThread } from "#/features/comments";
 import { ReportDialog, TextLinkCard } from "#/features/engagement";
+import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { answerPlan, planClient, usePlan } from "../api";
@@ -116,6 +118,10 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
   const iAmHost = plan.myRole === plans.PlanRole.HOST;
   const subject = { type: common.SubjectType.PLAN, id: plan.id };
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "plans" }));
+  const next = useNextStep(AFTER.planMade, { share: () => setSharing(true) });
+  useJustMade(plan.id, t("plan.created"), () =>
+    next({ plan: { id: plan.id, at: plan.place?.location } }),
+  );
 
   const cancel = useMutation({
     mutationFn: () =>

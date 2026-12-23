@@ -48,6 +48,7 @@ Every feature, in every app and every domain, follows these.
   |---|---|---|
   | Added by QR code, invite link, bump, nearby (in person) | always (strangers nearby or bumping: minors meet minors only) | same |
   | Found by search and friend suggestions; friend requests, direct messages, direct notes, calls | from any minor, within their own settings; from adults only as friends of friends | same |
+  | Joining a group chat by its link, and others joining one they are in | from any minor; an adult and a minor only as friends or friends of friends, whichever was there first: a link goes to people nobody in the group has met. To an adult it is a link that does not work, as an expired one, and as one of a group with an adult who chose the same for themselves (who can join their groups by a link) | same |
   | Address-book matching, follow suggestions | minors only | same |
   | Following, follow requests | from any minor, within their own settings; from adults only as friends or friends of friends, locked account or not (a follower reads what is posted for followers, the audience the band limits a minor to); follows made before the rule stay for the minor to remove. A locked account does not refuse: the request looks like one nobody answers yet and never reaches the minor | same |
   | Mentions in notes, shorts and comments | from any minor; from adults only as friends or friends of friends: another adult's `@handle` links like any other and does not reach the minor (they are not told and it is not among their mentions, a reply in their own thread included) | same |
@@ -89,10 +90,13 @@ Every feature, in every app and every domain, follows these.
   ([`docs/develop/backend/cross-domain.md`](develop/backend/cross-domain.md#reach-policy)); details:
   [`docs/domains/identity.md`](domains/identity.md).
 - **Uploads are screened on this server.** Every picture and video is compared with the operator's list of known
-  illegal pictures, private ones included, and scored by a model on the server itself; no picture goes to a third party.
-  What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. In private content a score alone opens no case and hides
-  nothing. Whoever uploaded something that is withheld is told so and hears the outcome, and only people decide
-  ([`docs/domains/media.md`](domains/media.md#screening)).
+  illegal pictures, private ones included, and scored by a model on the server itself; no picture goes to a third
+  party. What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. What
+  the model thinks counts only when its owner shows the picture to people they did not choose: in private content, and
+  for an upload that is not used, it opens no case, hides nothing and no moderator sees it. When something private is
+  opened to everyone and that is refused, the people who saw it before still do. The owner may learn before
+  posting that a picture can go to friends but not to everyone yet. Whoever uploaded something that is withheld is
+  told so and hears the outcome, and only people decide ([`docs/domains/media.md`](domains/media.md#screening)).
 - **Third parties never get internal IDs.** Mini apps and bots get a per-app pseudonymous ID with at most a display
   name and avatar, no handle, and no minors' data beyond that. Federation publishes only the `@handle@host` address
   the person opted in to publish, with a random actor ID.

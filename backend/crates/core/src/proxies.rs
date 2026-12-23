@@ -12,19 +12,30 @@ use ipnet::{IpNet, Ipv4Net, Ipv6Net};
 /// which covers an edge proxy on the same host or container network.
 pub const DEFAULT_TRUSTED_PROXIES: &str = "127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7";
 
+/// Addresses nobody on the internet has: this machine, private networks, the
+/// link, and what a carrier or an overlay network numbers its own side with.
+const INTERNAL: &str =
+    "127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7,169.254.0.0/16,fe80::/10,100.64.0.0/10";
+
 /// What counts as one client: an IPv4 address itself, the /64 of an IPv6
 /// address (one subscriber or device can use any address within its /64).
 pub fn subscriber_of(address: IpAddr) -> IpAddr {
+    network_of(address).network()
+}
+
+/// The range of addresses that is one client ([`subscriber_of`]): `/32` of
+/// an IPv4 address, `/64` of an IPv6 one.
+pub fn network_of(address: IpAddr) -> IpNet {
     match address.to_canonical() {
-        IpAddr::V6(v6) => Ipv6Net::new_assert(v6, 64).network().into(),
-        v4 => v4,
+        IpAddr::V6(v6) => Ipv6Net::new_assert(v6, 64).trunc().into(),
+        v4 => v4.into(),
     }
 }
 
 /// An address range in CIDR notation (`10.0.0.0/8`, `fc00::/7`) or a single
 /// address (`203.0.113.7`), host bits cleared. Addresses are compared in
 /// canonical form, so an IPv4-mapped range is read as the IPv4 range it maps.
-fn parse_network(text: &str) -> Result<IpNet, String> {
+pub fn parse_network(text: &str) -> Result<IpNet, String> {
     let network = match text.parse::<IpAddr>() {
         Ok(address) => IpNet::from(address.to_canonical()),
         Err(_) => {
@@ -49,6 +60,18 @@ fn parse_network(text: &str) -> Result<IpNet, String> {
     Ok(network)
 }
 
+/// Whether a range holds an address nobody on the internet has. A client seen
+/// there is on the operator's own network, or everybody is, behind a proxy
+/// that does not say who is calling.
+pub fn holds_internal(network: &IpNet) -> bool {
+    INTERNAL.split(',').filter_map(|range| parse_network(range).ok()).any(|range| overlap(&range, network))
+}
+
+/// Two ranges share an address exactly when one holds the other.
+fn overlap(a: &IpNet, b: &IpNet) -> bool {
+    a.contains(b) || b.contains(a)
+}
+
 /// The proxies whose `X-Forwarded-For` header is believed.
 #[derive(Debug)]
 pub struct TrustedProxies(Vec<IpNet>);
@@ -68,6 +91,11 @@ impl TrustedProxies {
     fn trusts(&self, address: IpAddr) -> bool {
         let address = address.to_canonical();
         self.0.iter().any(|network| network.contains(&address))
+    }
+
+    /// Whether one of our proxies is in this range.
+    pub fn any_in(&self, network: &IpNet) -> bool {
+        self.0.iter().any(|proxies| overlap(proxies, network))
     }
 
     /// The client behind a connection from `peer` carrying this
@@ -147,6 +175,30 @@ mod tests {
         }
         assert!(TrustedProxies::parse(&["10.0.0.0/8".into(), "nonsense".into()]).is_err());
         assert!(TrustedProxies::parse(&[String::new()]).unwrap().0.is_empty());
+    }
+
+    #[test]
+    fn a_range_that_touches_an_internal_one_is_told() {
+        for internal in [
+            "10.1.2.3",
+            "172.0.0.0/8",
+            "127.0.0.1",
+            "::1",
+            "::/64",
+            "fd00:1::/64",
+            "100.100.1.1",
+            "::ffff:192.168.0.0/112",
+        ] {
+            assert!(holds_internal(&parse_network(internal).unwrap()), "{internal}");
+        }
+        for public in ["203.0.113.7", "172.32.0.0/12", "11.0.0.0/8", "2001:db8::/32"] {
+            assert!(!holds_internal(&parse_network(public).unwrap()), "{public}");
+        }
+        let cdn = proxies(&["192.0.2.0/24"]);
+        assert!(
+            cdn.any_in(&parse_network("192.0.0.0/16").unwrap()) && cdn.any_in(&parse_network("192.0.2.9").unwrap())
+        );
+        assert!(!cdn.any_in(&parse_network("192.0.3.0/24").unwrap()));
     }
 
     #[test]

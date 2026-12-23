@@ -1,10 +1,15 @@
 import type { media } from "@tokuly/api";
 import { AssetFailedError } from "@tokuly/core/errors";
-import { beingChecked } from "@tokuly/core/media";
+import { beingChecked, chosenPeopleOnly } from "@tokuly/core/media";
 import { Film, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { type UploadStage, UploadVeil } from "#/components/being-checked";
+import {
+  type ForEveryone,
+  NotForEveryone,
+  type UploadStage,
+  UploadVeil,
+} from "#/components/being-checked";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -22,6 +27,8 @@ export interface Upload {
   status: UploadStage | "ready";
   /** Set once the asset can be attached. */
   assetId?: string;
+  /** It can be attached only to what chosen people see. */
+  chosenOnly?: boolean;
 }
 
 export interface UploadRules {
@@ -82,7 +89,11 @@ export function useUploads(rules: UploadRules) {
         (update) => patch(upload.key, { status: beingChecked(update) ? "checking" : "processing" }),
         controller.signal,
       );
-      patch(upload.key, { status: "ready", assetId: ready.id });
+      patch(upload.key, {
+        status: "ready",
+        assetId: ready.id,
+        chosenOnly: chosenPeopleOnly(ready),
+      });
     } catch (error) {
       if (controller.signal.aborted) return;
       remove(upload.key);
@@ -158,10 +169,13 @@ export function useUploads(rules: UploadRules) {
 export function UploadTile({
   upload,
   onRemove,
+  everyone,
   className,
 }: {
   upload: Upload;
   onRemove(): void;
+  /** Set while the post is for everyone: an upload that cannot be says so. */
+  everyone?: ForEveryone;
   className?: string;
 }) {
   const { t } = useTranslation("notes");
@@ -191,6 +205,10 @@ export function UploadTile({
         <img src={upload.previewUrl} alt="" className="size-full object-cover" />
       )}
       {upload.status !== "ready" && <UploadVeil stage={upload.status} progress={upload.progress} />}
+      {everyone && upload.chosenOnly && (
+        // Beside the mark of a video, which keeps its corner.
+        <NotForEveryone everyone={everyone} className={upload.kind === "video" ? "pl-9" : ""} />
+      )}
       <button
         type="button"
         aria-label={t("uploads.remove")}

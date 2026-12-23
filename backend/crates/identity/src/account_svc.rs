@@ -15,6 +15,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
     Identity,
+    access_blocks::Attempt,
     mailer::SecurityNotice,
     maintenance::{EXPORT_LINK_LIFETIME, Export, ExportJob, UserRef},
     moderation::BirthdateFrom,
@@ -190,6 +191,11 @@ impl AccountService for Identity {
             };
 
             let zone_changed = time_zone.is_some();
+            let mut uploads = Vec::new();
+            for id in [request.avatar_asset_id, request.banner_asset_id, request.avatar_video_asset_id] {
+                uploads.extend(parse_opt_id(id.unwrap_or_default())?);
+            }
+            let shown = assets::admit(core, &uploads, assets::Audience::OPEN).await?;
             let mut tx = core.db.begin().await?;
             let user: UserRow = sqlx::query_as(concat!(
                 "UPDATE users SET
@@ -240,7 +246,7 @@ impl AccountService for Identity {
                 let holder = profile_asset_holder(slot, user_id);
                 assets::detach_holder(&mut *tx, &holder).await?;
                 if !asset_id.is_empty() {
-                    assets::attach(&mut *tx, parse_id(asset_id)?, &holder, assets::Shown::OPEN).await?;
+                    assets::attach(&mut *tx, parse_id(asset_id)?, &holder, shown).await?;
                 }
             }
             events::emit(
@@ -414,8 +420,10 @@ impl AccountService for Identity {
             // Someone else's address gets the same answer as a free one, so
             // this cannot be used to find out who has an account; it just
             // never receives a link (and VerifyEmail checks again).
+            // One at a blocked domain neither.
             let taken = users::email_unavailable(&self.core, &email, Some(user.id)).await?;
-            if !taken {
+            let admitted = self.admit(Attempt::MailChange, &ctx.client().ip, Some(&email)).await?.is_some();
+            if !taken && admitted {
                 // The address only changes once the new one is verified.
                 self.spawn_verification_mail(user.id, email, user.locale.clone(), "change");
             }

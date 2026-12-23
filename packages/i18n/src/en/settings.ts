@@ -422,6 +422,16 @@ export default {
         NOBODY: "You receive no calls",
       },
     },
+    groupJoinsFrom: {
+      label: "Who can join your groups by a link",
+      hint: "People who come by a group's invite link or QR code. Someone who is refused is not told why",
+      options: {
+        EVERYONE: "Anyone who has the link",
+        FRIENDS_OF_FRIENDS: "Only friends and people you share a friend with",
+        FRIENDS: "Only your friends",
+        NOBODY: "Nobody joins by a link",
+      },
+    },
     discoverableTo: {
       label: "Who can find you",
       hint: "In “People you may know”, user search and contact search",
@@ -432,7 +442,7 @@ export default {
       },
     },
     minorLimit:
-      "Until you turn 18, adults find you, follow you and send requests only as friends of friends, even on Everyone. Classmates your age can always find you!",
+      "Until you turn 18, adults find you, follow you, send requests and share a group with you by its link only as friends of friends, even on Everyone. Classmates your age can always find you!",
     nearbyDiscoverable: {
       label: "Let people nearby find you",
       hint: "While the add-friend screen is open, people within 50 m see you",

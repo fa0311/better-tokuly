@@ -1,14 +1,15 @@
 //! Each member's private state of a conversation: preferences (pin, mute,
-//! archive), hiding, message requests, the read cursor and unread totals.
+//! archive), hiding, message requests, and the read state: the read cursor,
+//! what is unread, and the member's own unread mark.
 use tokuly_core::prelude::*;
 use tokuly_identity::users;
 use tokuly_proto::chat as pb;
 
 use crate::{
     Chat,
-    access::{Access, Audience, message_not_found},
-    conversations::MAX_PINNED_CONVERSATIONS,
-    model::{MEMBER, MemberRow, request},
+    access::{Access, conversation_not_found, message_not_found},
+    conversations::{LISTED, MAX_PINNED_CONVERSATIONS},
+    model::{MEMBER, MemberRow, muted_now, request},
 };
 
 /// What `UpdatePreferences` may change; `None` leaves a setting alone.
@@ -21,43 +22,104 @@ pub(crate) struct PreferenceChange {
     pub archived: Option<bool>,
 }
 
-#[derive(sqlx::FromRow)]
-struct UnreadRow {
-    badge: i64,
-    unread_conversations: i64,
-    pending_requests: i64,
-    archived_unread: i64,
-}
+/// The columns of [`ReadStateRow`], from `chat_members m` joined with
+/// `chat_conversations c` in one statement: what `unread_count` counts is
+/// what `last_seq` covers.
+const READ_STATE: &str = "m.conversation_id, m.state_version, c.last_seq, m.read_seq, m.read_at, m.unread_count, \
+     m.unread_mention_count, m.marked_unread, m.request_state, m.archived_at IS NOT NULL AS archived, m.muted, \
+     m.muted_until, m.hidden_at IS NOT NULL AS hidden";
 
-#[derive(sqlx::FromRow)]
-struct ReadRow {
+/// How far a member has read a conversation, what is unread in it for them,
+/// and what decides in which total that counts.
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct ReadStateRow {
+    conversation_id: Uuid,
+    state_version: i64,
+    last_seq: i64,
     read_seq: i64,
     read_at: Option<Time>,
     unread_count: i32,
-    previous_read_seq: i64,
+    unread_mention_count: i32,
+    marked_unread: bool,
+    request_state: i16,
+    archived: bool,
+    muted: bool,
+    muted_until: Option<Time>,
+    hidden: bool,
+}
+
+impl ReadStateRow {
+    fn to_proto(&self) -> pb::ReadState {
+        let muted = muted_now(self.muted, self.muted_until);
+        pb::ReadState {
+            conversation_id: self.conversation_id.to_string(),
+            version: self.state_version,
+            last_seq: self.last_seq,
+            read_seq: self.read_seq,
+            unread_count: self.unread_count,
+            unread_mention_count: self.unread_mention_count,
+            marked_unread: self.marked_unread,
+            request_state: i32::from(self.request_state).into(),
+            archived: self.archived,
+            muted,
+            muted_until: opt_ts(self.muted_until.filter(|_| muted)),
+            hidden: self.hidden,
+            ..Default::default()
+        }
+    }
+
+    /// What the conversation adds to a total: its unread messages, or one
+    /// for the member's own mark when there are none.
+    fn counts(&self) -> i32 {
+        self.unread_count.max(i32::from(self.marked_unread))
+    }
+}
+
+/// The totals of a user's unread conversations. `unreadTotals` in
+/// `@tokuly/core/chat` adds them up the same way.
+fn totals(rows: &[ReadStateRow]) -> pb::UnreadCounts {
+    let mut totals = pb::UnreadCounts::default();
+    for row in rows {
+        if row.request_state == request::PENDING {
+            totals.pending_requests += 1;
+        } else if row.archived {
+            totals.archived_unread = totals.archived_unread.saturating_add(row.counts());
+        } else {
+            totals.unread_conversations += 1;
+            if !muted_now(row.muted, row.muted_until) {
+                totals.badge = totals.badge.saturating_add(row.counts());
+            }
+        }
+    }
+    totals
+}
+
+/// A change of a member's read state; see [`Chat::change_read_state`].
+#[derive(Debug, Clone, Copy)]
+struct ReadChange {
+    /// Moves the read cursor here, unless it is further already.
+    read_up_to: Option<i64>,
+    /// Whether the member's own unread mark stands afterwards.
+    marked_unread: bool,
 }
 
 impl Chat {
-    /// Unread totals of one user (the app badge).
-    pub(crate) async fn unread_counts(&self, user_id: Uuid) -> AppResult<pb::UnreadCounts> {
-        let row: UnreadRow = sqlx::query_as(
-            "SELECT
-                 COALESCE(sum(unread_count) FILTER (
-                     WHERE request_state = 1 AND archived_at IS NULL AND NOT (muted AND (muted_until IS NULL OR muted_until > now()))), 0)::bigint AS badge,
-                 count(*) FILTER (WHERE request_state = 1 AND archived_at IS NULL AND unread_count > 0) AS unread_conversations,
-                 count(*) FILTER (WHERE request_state = 2 AND hidden_at IS NULL) AS pending_requests,
-                 COALESCE(sum(unread_count) FILTER (WHERE request_state = 1 AND archived_at IS NOT NULL), 0)::bigint AS archived_unread
-             FROM chat_members WHERE user_id = $1",
-        )
+    /// Everything unread of one user, conversation by conversation, and the
+    /// totals of it (the app badge).
+    pub(crate) async fn unread_counts(&self, user_id: Uuid) -> AppResult<pb::GetUnreadCountsResponse> {
+        let rows: Vec<ReadStateRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {READ_STATE} FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
+             WHERE m.user_id = $1 AND {LISTED}
+               AND (m.request_state = $3 OR (m.request_state = $2 AND (m.unread_count > 0 OR m.marked_unread)))"
+        )))
         .bind(user_id)
-        .fetch_one(&self.core.db)
+        .bind(request::ACCEPTED)
+        .bind(request::PENDING)
+        .fetch_all(&self.core.db)
         .await?;
-        let clamp = |value: i64| value.clamp(0, i64::from(i32::MAX)) as i32;
-        Ok(pb::UnreadCounts {
-            badge: clamp(row.badge),
-            unread_conversations: clamp(row.unread_conversations),
-            pending_requests: clamp(row.pending_requests),
-            archived_unread: clamp(row.archived_unread),
+        Ok(pb::GetUnreadCountsResponse {
+            unread: totals(&rows).into(),
+            states: rows.iter().map(ReadStateRow::to_proto).collect(),
             ..Default::default()
         })
     }
@@ -144,7 +206,7 @@ impl Chat {
         // The read cursor stays where it is: hiding must not tell the
         // others that the caller read anything.
         sqlx::query(
-            "UPDATE chat_members SET hidden_at = now(), unread_count = 0, unread_mention_count = 0, pinned_at = NULL,
+            "UPDATE chat_members SET hidden_at = now(), unread_count = 0, unread_mention_count = 0, marked_unread = false, pinned_at = NULL,
                     history_from_seq = CASE WHEN $3 THEN GREATEST(history_from_seq, $4) ELSE history_from_seq END
              WHERE conversation_id = $1 AND user_id = $2",
         )
@@ -191,7 +253,7 @@ impl Chat {
         }
         // Declining is silent: nothing reaches the sender, now or later.
         let declined = sqlx::query(
-            "UPDATE chat_members SET request_state = $3, hidden_at = now(), unread_count = 0, unread_mention_count = 0
+            "UPDATE chat_members SET request_state = $3, hidden_at = now(), unread_count = 0, unread_mention_count = 0, marked_unread = false
              WHERE conversation_id = $1 AND user_id = $2 AND request_state = $4",
         )
         .bind(conversation_id)
@@ -233,13 +295,13 @@ impl Chat {
     }
 
     /// Moves the caller's read cursor forward to `message_id` (or to the
-    /// latest message) and recounts what is still unread.
+    /// latest message) and takes back their own unread mark.
     pub(crate) async fn mark_read(
         &self,
         user_id: Uuid,
         conversation_id: Uuid,
         message_id: Option<Uuid>,
-    ) -> AppResult<pb::MarkReadResponse> {
+    ) -> AppResult<pb::ReadState> {
         let access = self.access(user_id, conversation_id).await?;
         let target = match message_id {
             Some(message_id) => {
@@ -253,54 +315,85 @@ impl Chat {
             }
             None => access.conv.last_seq,
         };
+        self.change_read_state(&access, ReadChange { read_up_to: Some(target), marked_unread: false }).await
+    }
+
+    /// Puts the caller's own unread mark on a conversation, or takes it back.
+    pub(crate) async fn set_marked_unread(
+        &self,
+        user_id: Uuid,
+        conversation_id: Uuid,
+        marked_unread: bool,
+    ) -> AppResult<pb::ReadState> {
+        let access = self.access(user_id, conversation_id).await?;
+        if marked_unread {
+            self.ensure_accepted(&access)?;
+        }
+        self.change_read_state(&access, ReadChange { read_up_to: None, marked_unread }).await
+    }
+
+    /// The one place a member's read state changes at their own request.
+    /// Tells their other devices when something did, and the other members
+    /// when the read cursor moved.
+    async fn change_read_state(&self, access: &Access, change: ReadChange) -> AppResult<pb::ReadState> {
+        let (conversation_id, user_id) = (access.conv.id, access.me.user_id);
+        let mut tx = self.core.db.begin().await?;
+        // A message on its way moves this row too: with it locked, the
+        // statements below see every message it counts, and no other.
+        let before: Option<(i64, i64)> = sqlx::query_as(
+            "SELECT read_seq, state_version FROM chat_members WHERE conversation_id = $1 AND user_id = $2 FOR UPDATE",
+        )
+        .bind(conversation_id)
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (read_before, version_before) = before.ok_or_else(conversation_not_found)?;
         // Counting from the messages themselves (rather than subtracting)
         // also repairs a counter that drifted.
-        let row: ReadRow = sqlx::query_as(
-            "WITH old AS (
-                 SELECT read_seq, GREATEST(read_seq, history_from_seq, $3) AS horizon
-                 FROM chat_members WHERE conversation_id = $1 AND user_id = $2 FOR UPDATE
-             ), unread AS (
+        sqlx::query(
+            "WITH unread AS (
                  SELECT count(*) AS total,
                         count(*) FILTER (WHERE x.mention_all OR x.mentions @> jsonb_build_array(jsonb_build_object('user_id', $2::text))) AS mentions
-                 FROM chat_messages x, old
-                 WHERE x.conversation_id = $1 AND x.seq > old.horizon AND x.sender_id IS NOT NULL AND x.sender_id <> $2
-                   AND x.kind <> 6 AND x.deleted_at IS NULL
+                 FROM chat_members me JOIN chat_messages x ON x.conversation_id = me.conversation_id
+                 WHERE me.conversation_id = $1 AND me.user_id = $2
+                   AND x.seq > GREATEST(me.read_seq, me.history_from_seq, $3)
+                   AND x.sender_id IS NOT NULL AND x.sender_id <> $2
+                   AND x.kind <> 6 AND x.deleted_at IS NULL AND NOT x.mls_control
              )
              UPDATE chat_members m SET
                  read_seq = GREATEST(m.read_seq, $3),
                  read_at = CASE WHEN $3 > m.read_seq THEN now() ELSE m.read_at END,
-                 unread_count = unread.total, unread_mention_count = unread.mentions
-             FROM old, unread
-             WHERE m.conversation_id = $1 AND m.user_id = $2
-             RETURNING m.read_seq, m.read_at, m.unread_count, old.read_seq AS previous_read_seq",
+                 unread_count = CASE WHEN m.hidden_at IS NULL THEN unread.total ELSE 0 END,
+                 unread_mention_count = CASE WHEN m.hidden_at IS NULL THEN unread.mentions ELSE 0 END,
+                 marked_unread = $4
+             FROM unread
+             WHERE m.conversation_id = $1 AND m.user_id = $2",
         )
         .bind(conversation_id)
         .bind(user_id)
-        .bind(target)
-        .fetch_one(&self.core.db)
+        .bind(change.read_up_to.unwrap_or(0))
+        .bind(change.marked_unread)
+        .execute(&mut *tx)
         .await?;
+        let row: ReadStateRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {READ_STATE} FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
+             WHERE m.conversation_id = $1 AND m.user_id = $2"
+        )))
+        .bind(conversation_id)
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
 
-        if row.read_seq > row.previous_read_seq {
-            let event = pb::ReadReceiptChanged {
-                conversation_id: conversation_id.to_string(),
-                user_id: user_id.to_string(),
-                read_seq: row.read_seq,
-                read_at: opt_ts(row.read_at),
-                ..Default::default()
-            };
-            if access.me.is_accepted() {
-                self.push_members(conversation_id, Audience::Accepted, event).await;
-            } else {
-                // Looking at a message request must not tell its sender.
-                self.push_to([user_id], event).await;
-            }
+        let state = row.to_proto();
+        if row.state_version > version_before {
+            self.push_to([user_id], pb::ReadStateChanged { state: state.clone().into(), ..Default::default() }).await;
         }
-        Ok(pb::MarkReadResponse {
-            read_seq: row.read_seq,
-            unread_count: row.unread_count,
-            unread: self.unread_counts(user_id).await?.into(),
-            ..Default::default()
-        })
+        // Looking at a message request must not tell its sender.
+        if row.read_seq > read_before && access.me.is_accepted() {
+            self.push_read_receipt(conversation_id, user_id, row.read_seq, row.read_at).await;
+        }
+        Ok(state)
     }
 
     /// Who has read a message: every accepted member other than its sender

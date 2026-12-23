@@ -87,6 +87,7 @@ const KINDS: &[Kind] = &[
     // A party's link opens one page for an account and one for a guest.
     kind(SubjectType::SUBJECT_TYPE_WATCH_PARTY, &["party"], &[]),
     kind(SubjectType::SUBJECT_TYPE_WATCH_PARTY, &["join", "party"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_GROUP_INVITE, &["join", "group"], &[]),
     kind(SubjectType::SUBJECT_TYPE_MOMENT, &["moments"], &["calendar", "camera", "year"]),
     kind(SubjectType::SUBJECT_TYPE_VLOG, &["vlog"], &["new", "days"]),
 ];
@@ -340,6 +341,7 @@ mod tests {
             ("/school/rooms/abc", SUBJECT_TYPE_STUDY_ROOM, "abc"),
             ("/party/abc123DEF4", SUBJECT_TYPE_WATCH_PARTY, "abc123DEF4"),
             ("/join/party/abc123DEF4", SUBJECT_TYPE_WATCH_PARTY, "abc123DEF4"),
+            ("/join/group/Ab12Cd34Ef56Gh78", SUBJECT_TYPE_GROUP_INVITE, "Ab12Cd34Ef56Gh78"),
             ("/moments/abc", SUBJECT_TYPE_MOMENT, "abc"),
             ("/vlog/abc", SUBJECT_TYPE_VLOG, "abc"),
             ("/g/neko", SUBJECT_TYPE_COMMUNITY, "neko"),

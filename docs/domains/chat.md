@@ -1,8 +1,8 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0611`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
-`PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`; realtime `ChatEvent`).
-Depends on `identity`, `social`, `stamp` and `media`.
+Crate `tokuly-chat`, migrations `0600`–`0613`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+`GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
+realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
 Conversations between people: direct and group chat, end-to-end encrypted secret talks, calls, POV requests, an AI
 writing assistant and Tokuly Bot.
@@ -14,9 +14,43 @@ writing assistant and Tokuly Bot.
   A declined request stays declined.
 - A group has a name, icon, an owner and admins, and a member cap. A group manager can remove only members below
   their role. When the owner's account goes, ownership passes to the longest-standing admin, else member.
+- Invites to a group (`invites.rs`): a link, `/join/group/<code>`, and its QR code let people in who are nobody's
+  friend there. The owner and admins make them, and every member where the group allows it (`members_can_invite`).
+  - An invite may run out (at most 30 days) and be for a number of people; it is its creator's word, so it ends for
+    good when they leave, lose the right to invite, or their account goes. Resetting one ends it and makes the next
+    in one step. Managers see who joined by which invite, also by one that ended.
+  - The page shows the group's name, picture and size to whoever holds the link, signed in or not: no members, no
+    messages, not who made it. So the picture counts as open content from the first link on
+    ([screening](media.md#screening)): one that may not be shown to everyone refuses the link, and a new picture is
+    refused while a link works.
+  - Every refusal is one answer, `INVITE_INVALID`, so that a link tells nothing about the group or its people: an
+    unknown, ended or used-up code, a full group, a block with a manager or with the invite's creator, a removal, or
+    the reach policy (`Action::JoinGroup`: an adult and a minor who are neither friends nor friends of friends do not
+    meet through an invite, whichever of them is in the group already), which also asks each member's own setting
+    `group_joins_from` (everyone, or friends of friends): without that choice for adults, a link that refuses one
+    more adult would tell that a minor is in the group. A block with an ordinary member refuses nothing, as when a
+    friend adds someone. A bot counts as its owner; Tokuly Bot does not count.
+  - With `join_approval` people wait until a manager lets them in; the wait holds one use, given back when it ends.
+    Declining is silent: the page says "waiting" to whoever asked, also once the link has ended, and withdrawing
+    works on a declined request as on a waiting one. The person may ask again after a week. The checks above run again
+    at the approval, and no manager can overrule them.
+  - Who a manager removed comes back by no invite, and no plain member can add them (`REMOVED_BY_MANAGER`), until a
+    manager adds them or takes the removal back.
+  - Who joins sees the history from that moment, as anyone added to a group.
+  - The tags of the page for other products (Open Graph, oEmbed) name nothing of the group, and search engines are told
+    not to list it.
+  - Codes are 16 random characters; reading and using them is limited per account and per address. A secret talk is
+    between two people and has no invites.
 - Messages: text (mentions, link previews), stamps, media and files, location shares, replies, forwards, system
   messages. Edit within a window, delete for everyone (a tombstone stays), pin, emoji reactions, read receipts,
   unread counts, mute, hide, per-conversation search. Members who cannot see an answered message get no quote of it.
+- A member can mark a conversation as unread. The mark (`chat_members.marked_unread`, beside `read_seq`) counts as
+  one message where the conversation counts, until the conversation is opened, read or answered. It is the member's
+  own: the read position does not move back, receipts already sent stay, and nobody else is told.
+- What is unread is held per conversation on the client (`packages/core/src/chat/unread.ts`), and every row, tab and
+  badge is worked out from it. The server says it as a `ReadState`: `version` (`chat_members.state_version`, kept by
+  a trigger) tells which of two states is newer, and `last_seq` which messages it has counted. "Being read on
+  screen" is known only to the client and never stored.
 - Unsending or editing never takes away a recipient's way to report: earlier versions are kept for reports
   (`chat_removed_texts`) and purged after a retention period; a takedown deletes them at once. The sender's data
   export lists theirs.
@@ -180,7 +214,8 @@ Payload structs live in `tokuly_chat::events` and are written in the transaction
 Emitted:
 
 - `chat.conversation.created` — a direct conversation was opened or a group created (no actor for `open_direct`).
-- `chat.member.joined` — a user was added to a group (once per initial member of a new group).
+- `chat.member.joined` — a user was added to a group (once per initial member of a new group) or joined by an invite
+  (no `added_by`).
 - `chat.member.left` — a user left, was removed, or lost the membership with their account.
 - `chat.message.deleted` — deleted for everyone: by its sender, a manager above them, moderation (`moderated`), or
   because its last upload was taken down (no `deleted_by`).
@@ -221,8 +256,9 @@ who declined a conversation receive nothing from it. Contract and ordering:
 - `message_updated` — edited, deleted (tombstone), link preview, attachment finished/failed/removed, pinned, call or
   POV state changed.
 - `reaction_changed` — a reaction was added or removed, with the new count of that emoji.
-- `read_receipt` — a read cursor moved forward, to accepted members; reading a message request tells only the
-  reader's own devices.
+- `read_receipt` — another member's read cursor moved forward, to the accepted members but the reader; reading a
+  message request tells nobody.
+- `read_state` — what is unread for the member changed by reading or by the unread mark, to their own devices.
 - `typing`, `presence` — to accepted members, without members in a block with the sender. `presence` carries the
   complete set of members shown as present.
 - `conversation_updated` — shared fields to all members, or one member's own state (role, request accepted,
@@ -247,6 +283,7 @@ Through `tokuly_core::outbound::notify`; path `/chat/<conversation>`; the notify
 | `chat.request` | recipient of a message request | inbox + push | Once per request; does not quote the message. |
 | `chat.reaction` | author | push | Collapsed per message; not when muted, present or blocked; deduplicated per reacting person. |
 | `chat.group` | users added to a group | inbox + push | Also for the initial members. |
+| `chat.join_request` | the owner and admins of a group | inbox + push | Someone waits to be let in; collapsed per conversation. |
 | `chat.call` | callees | push, urgent while ringing | Direct calls and groups up to `MAX_RINGING_GROUP_MEMBERS` ring; larger groups get a normal push. A missed call replaces the ring with an inbox + push notice. Answering or declining on one device, or leaving the conversation, sends a silent `Stop` so other devices stop ringing. |
 | `chat.pov` | other side of a POV request; in a group, every other member is asked | inbox + push | `data.event` is `requested`, `answered` or `saved`. Not for members who muted the conversation, have it open, have not accepted it, or (groups) are in a block with the actor. |
 | `chat.secret` | the friend invited to a secret talk | inbox + push | Secret messages notify as `chat.message` with a locked placeholder. |
@@ -271,7 +308,10 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 - Subject `SUBJECT_TYPE_CHAT_MESSAGE` (reports only): resolves for members who can see the message (not from before
   they joined or cleared history, not declined) and for reports also a deleted message while its kept text lives; an
   edited or deleted message reports as its version history. Owner is the sender; notices resolve nowhere.
-- Exporter `chat`: conversations (with role and preferences), sent messages, reactions, calls, POV requests, AI
+- Subject `SUBJECT_TYPE_GROUP_INVITE`, named by its code: the card of a link to it, with the group's name and picture, to
+  whoever the invite's page would let in. No comments, reactions or reports.
+- Exporter `chat`: conversations (with role and preferences), invites made, waiting join requests, groups joined by an
+  invite, sent messages, reactions, calls, POV requests, AI
   settings and which own API keys exist (provider and last four characters, never the key).
 - Asset holders `chat:message:<id>` (every upload a message shows, released when the message is deleted for everyone,
   a POV answer expires or the group goes) and `chat:icon:<id>`.

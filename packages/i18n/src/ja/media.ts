@@ -105,6 +105,9 @@ export default {
     hidden: "終わるまで、ほかの人には見えないよ。",
     leave: "いつもより時間がかかっているよ。この画面は離れても大丈夫！何かあれば通知で知らせるね。",
     long: "いつもより時間がかかっているよ",
+    /** On a picture that can only be shown to chosen people, while the post is for everyone. */
+    everyone: "みんなに見せるには確認が必要だよ",
+    everyoneOrFriends: "みんなに見せるには確認が必要だよ。ともだちへはこのまま投稿できるよ",
   },
   errors: {
     CUTOUT_UNAVAILABLE: "いまは背景を消せないみたい。ブラシで消してね",

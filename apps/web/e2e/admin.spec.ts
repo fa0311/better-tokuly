@@ -19,6 +19,7 @@ const USERS = "tokuly.admin.v1.UserAdminService";
 const MODERATION = "tokuly.admin.v1.ModerationService";
 const FLAGS = "tokuly.admin.v1.FeatureFlagService";
 const ANNOUNCEMENTS = "tokuly.admin.v1.AnnouncementService";
+const ACCESS_BLOCKS = "tokuly.admin.v1.AccessBlockService";
 
 /** A short random tag that makes the things a test creates findable among everyone else's. */
 const tag = () => `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 6)}`;
@@ -103,6 +104,7 @@ test.describe("who gets in", () => {
     await expect(page.getByText("おつかれさま！")).toBeVisible();
     await expect(consoleNav(page).getByRole("link", { name: "モデレーション" })).toBeVisible();
     await expect(consoleNav(page).getByRole("link", { name: "ユーザー" })).toBeVisible();
+    await expect(consoleNav(page).getByRole("link", { name: "登録のブロック" })).toBeVisible();
     await expect(consoleNav(page).getByRole("link", { name: "機能フラグ" })).toHaveCount(0);
     await expect(consoleNav(page).getByRole("link", { name: "監査ログ" })).toHaveCount(0);
 
@@ -178,6 +180,10 @@ test.describe("users", () => {
     await suspend.getByLabel("ユーザーに伝える理由").fill("e2e: スパム投稿のため");
     await suspend.getByRole("button", { name: "停止する", exact: true }).click();
     await expect(page.getByText("アカウントを停止したよ")).toBeVisible();
+    // The next step is offered, and can be left out.
+    const offer = page.getByRole("dialog", { name: /さんが使ったアドレスもブロックする？/ });
+    await offer.getByRole("button", { name: "しない" }).click();
+    await expect(offer).toHaveCount(0);
     await expect(identity.getByText("停止中", { exact: true })).toBeVisible();
     await expect(
       page.getByRole("region", { name: "アカウント停止中" }).getByText("e2e: スパム投稿のため"),
@@ -237,9 +243,7 @@ test.describe("users", () => {
     const revoke = page.getByRole("dialog");
     await expect(revoke.getByRole("switch", { name: /モデレーター/ })).toBeChecked();
     await revoke.getByRole("switch", { name: /モデレーター/ }).click();
-    await expect(
-      revoke.getByText("ロールを外すと、相手はいったんログアウトされるよ。"),
-    ).toBeVisible();
+    await expect(revoke.getByText("外したロールは、すぐに使えなくなるよ。")).toBeVisible();
     await revoke.getByRole("button", { name: "ロールを保存" }).click();
     // The dialog closes once the save went through; until then the page under it is out of reach.
     await expect(revoke).toHaveCount(0);
@@ -719,6 +723,17 @@ test.describe("moderation", () => {
     await page.getByRole("dialog").getByRole("button", { name: "再オープンする" }).click();
     await expect(page.getByText("ケースをキューにもどしたよ")).toBeVisible();
     await expect(page.getByRole("region", { name: "このケースを解決する" })).toBeVisible();
+
+    // A suspension from a case offers the owner's addresses, as one from the account's page does.
+    await resolve.getByRole("radio", { name: /^一時停止/ }).click();
+    await resolve.getByLabel("ユーザーに伝える理由").fill("e2e: くり返しのなりすまし");
+    await resolve.getByRole("button", { name: "この内容で解決する" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "解決する" }).click();
+    const offer = page.getByRole("dialog", {
+      name: `@${owner.handle} さんが使ったアドレスもブロックする？`,
+    });
+    await offer.getByRole("button", { name: "しない" }).click();
+    await expect(offer).toHaveCount(0);
   });
 
   test("a case about a comment its author edited and deleted shows the moderator every version", async ({
@@ -963,6 +978,124 @@ test.describe("moderation", () => {
     await expect(page.getByRole("region", { name: "担当", exact: true })).toHaveCount(0);
     await expect(page.getByRole("main")).not.toContainText(text);
     await expect(page.getByRole("main")).not.toContainText(`@${reporter.handle}`);
+  });
+});
+
+test.describe("sign-up blocks", () => {
+  test("a mail domain is blocked, a sign-up from it reads that sign-ups are closed, and lifting it lets people in", async ({
+    page,
+    request,
+    browser,
+    baseURL,
+  }) => {
+    const admin = await asAdmin(page, request);
+    const domain = `${tag()}-blocked.example`;
+    await page.goto("/admin");
+    const nav = consoleNav(page).getByRole("link", { name: "登録のブロック" });
+    await nav.click();
+    await expect(page).toHaveURL(/\/admin\/blocks$/);
+
+    await page.getByRole("button", { name: "ブロックを追加" }).click();
+    const create = page.getByRole("dialog");
+    await create.getByRole("button", { name: "ブロックする", exact: true }).click();
+    await expect(create.getByText("理由を入力してね")).toBeVisible();
+    // A subdomain is typed; what is blocked is the domain somebody registered.
+    await create.getByLabel("IPアドレス・範囲・メールのドメイン").fill(`Mail.${domain}`);
+    await create.getByLabel("ブロックする期間").selectOption({ label: "7日" });
+    await create.getByLabel("理由").fill("e2e: 何度も登録しなおすため");
+    await create.getByRole("button", { name: "ブロックする", exact: true }).click();
+    await expect(page.getByText(`${domain} をブロックしたよ`)).toBeVisible();
+    const block = page.locator("tr, li").filter({ has: page.getByText(domain, { exact: true }) });
+    await expect(block.getByText("e2e: 何度も登録しなおすため")).toBeVisible();
+
+    // The person who is stopped reads what a closed server says, and nothing about a block.
+    const visitorContext = await browser.newContext({ baseURL, locale: "ja-JP" });
+    const signUp = (email: string) =>
+      rpc(visitorContext.request, "tokuly.identity.v1.AuthService/SignUp", {
+        email,
+        password: PASSWORD,
+        handle: `blk_${tag()}`,
+        displayName: "blocked",
+        birthdate: "2000-04-02",
+        acceptTerms: true,
+      });
+    await expect(signUp(`someone@${domain}`)).rejects.toMatchObject({
+      reason: "REGISTRATION_CLOSED",
+    });
+    await expect(async () => {
+      await page.reload();
+      await expect(block.getByText("登録 1 回")).toBeVisible({ timeout: 2_000 });
+    }).toPass();
+
+    await block.getByRole("button", { name: `${domain} のブロックを解除` }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "解除する" }).click();
+    await expect(page.getByText("ブロックを解除したよ")).toBeVisible();
+    await expect(block).toHaveCount(0);
+    await signUp(`someone@${domain}`);
+    await visitorContext.close();
+    await page.getByRole("tab", { name: "終わったもの" }).click();
+    await expect(page).toHaveURL(/ended=true/);
+    await expect(block.getByText(`@${admin.handle}`).first()).toBeVisible();
+  });
+
+  test("blocking one's own mail domain takes a second press that names it", async ({
+    page,
+    request,
+  }) => {
+    await asAdmin(page, request);
+    await page.goto("/admin/blocks");
+    await page.getByRole("button", { name: "ブロックを追加" }).click();
+    const create = page.getByRole("dialog");
+    // The admin's own address is at a subdomain of it.
+    await create.getByLabel("IPアドレス・範囲・メールのドメイン").fill("tokuly.test");
+    await create.getByLabel("理由").fill("e2e");
+    await create.getByRole("button", { name: "ブロックする", exact: true }).click();
+    await expect(create.getByRole("alert")).toContainText("あなたのメールアドレスのドメイン");
+    await expect(create.getByRole("button", { name: "それでもブロックする" })).toBeVisible();
+    // Another target is another question. (Every test's accounts are at this domain: it stays open.)
+    await create.getByLabel("IPアドレス・範囲・メールのドメイン").fill("tokuly.tes");
+    await expect(create.getByRole("alert")).toHaveCount(0);
+    await create.getByRole("button", { name: "キャンセル" }).click();
+    await expect(create).toHaveCount(0);
+  });
+
+  test("a suspended account's addresses are shown after asking, with a warning at one's own", async ({
+    page,
+    request,
+  }) => {
+    const admin = await asAdmin(page, request);
+    const target = await createAccount(request, "addr");
+    await rpc(
+      request,
+      `${USERS}/SuspendUser`,
+      { userId: target.userId, reason: "e2e", permanent: true },
+      admin,
+    );
+    const { addresses } = await rpc<{ addresses: { address: string }[] }>(
+      request,
+      `${ACCESS_BLOCKS}/ListSuspendedUserAddresses`,
+      { userId: target.userId },
+      admin,
+    );
+    const address = addresses[0]?.address ?? "";
+
+    await page.goto(`/admin/users/${target.userId}`);
+    await page.getByRole("button", { name: "使ったアドレスをブロック" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "アドレスを見る" }).click();
+    const list = dialog.getByRole("list", { name: "ログインに使ったアドレス" });
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list.getByText(address)).toBeVisible();
+    // Other tests sign up from here too, and so does the admin: it is not chosen by itself.
+    const choice = list.getByRole("checkbox");
+    await expect(choice).not.toBeChecked();
+    await expect(dialog.getByRole("button", { name: "ブロックする", exact: true })).toBeDisabled();
+    await choice.check();
+    await dialog.getByRole("button", { name: "ブロックする", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toContainText("いまのあなたのアドレス");
+    // Not pressed again: it would close sign-ups for every other test.
+    await dialog.getByRole("button", { name: "キャンセル" }).click();
+    await expect(dialog).toHaveCount(0);
   });
 });
 

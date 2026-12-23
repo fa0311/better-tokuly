@@ -192,7 +192,13 @@ describe("which pages are asked about", () => {
     expect(namesAThing("/@mio")).toBe(true);
     expect(namesAThing("/settings")).toBe(false);
     expect(namesAThing("/notes")).toBe(false);
-    expect(isInvite("/join/abc")).toBe(true);
+    for (const path of ["/join/abc", "/join/group/abc", "/invite/abc"]) {
+      expect(isInvite(path)).toBe(true);
+      const card = pageCard(path, site, undefined, "招待");
+      // Nothing of the group in the tags, no oEmbed, and no way in through a search.
+      expect(card).toMatchObject({ title: "招待", own: false, noindex: true });
+      expect(oembedOf(card, "Tokuly")).toBeUndefined();
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted, peerOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isUnread, peerOf } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -12,6 +12,7 @@ import {
   EyeOff,
   Lock,
   LogOut,
+  MessageSquareDot,
   X,
 } from "lucide-react";
 import type { MenuAction } from "#/components/ui/menu";
@@ -20,18 +21,24 @@ import { useMe } from "#/stores/session";
 import { useConversationActions } from "./actions";
 import { useCapabilities } from "./api";
 import type { ConversationDialog } from "./conversation-dialogs";
+import { useUnreadOf } from "./conversations";
 import { useStartSecretTalk } from "./secret/start";
 
-/** The actions on a whole conversation, as menu entries (list rows and the conversation's own menu share them). */
+/**
+ * The actions on a whole conversation, as menu entries (list rows and the conversation's own menu share them).
+ * `inList`: the menu of a list's row, where a conversation can be marked as unread (one that is open is being read).
+ */
 export function useConversationMenu(
   conversation: chat.Conversation | undefined,
   onDialog: (dialog: ConversationDialog) => void,
+  { inList = false } = {},
 ): MenuAction[] {
   const { t } = useTranslation("chat");
   const actions = useConversationActions();
   const capabilities = useCapabilities();
   const startSecretTalk = useStartSecretTalk();
   const myId = useMe()?.user?.id ?? "";
+  const unread = useUnreadOf(conversation);
   const viewer = conversation?.viewer;
   if (!conversation || !viewer) return [];
   if (viewer.requestState === chat.RequestState.PENDING) {
@@ -51,11 +58,17 @@ export function useConversationMenu(
   }
   const muted = isMuted(viewer);
   const entries: MenuAction[] = [];
-  if (viewer.unreadCount > 0)
+  if (isUnread(unread))
     entries.push({
       label: t("menu.markRead"),
       icon: <CheckCheck />,
       onSelect: () => void actions.markRead(conversation),
+    });
+  else if (inList)
+    entries.push({
+      label: t("menu.markUnread"),
+      icon: <MessageSquareDot />,
+      onSelect: () => void actions.markUnread(conversation),
     });
   entries.push(
     viewer.pinned

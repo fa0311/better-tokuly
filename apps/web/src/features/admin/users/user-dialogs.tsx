@@ -17,7 +17,7 @@ import { DurationSelect } from "../ui/duration";
 
 /** The actions the account page offers; one dialog is open at a time. */
 export type UserAction =
-  "warn" | "suspend" | "unsuspend" | "verify" | "birthdate" | "roles" | "revoke";
+  "warn" | "suspend" | "addresses" | "unsuspend" | "verify" | "birthdate" | "roles" | "revoke";
 
 interface DialogProps {
   account: admin.AdminUser;

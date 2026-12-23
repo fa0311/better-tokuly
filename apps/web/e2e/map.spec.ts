@@ -527,6 +527,16 @@ test("a friend's card starts a plan with them, says why something waits, and hol
   await expect(page.getByRole("main").getByText("Aoi", { exact: true })).toBeVisible();
 });
 
+test("a friend's card calls them over the map", async ({ page, me, request }) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.01, 0.01);
+  await openMap(page, `/map?friend=${aoi.userId}`);
+  const tiles = page.getByTestId("friend-sheet").getByTestId("action-tiles");
+  await tiles.getByRole("button", { name: "音声通話" }).click();
+  // The call is there, and asks for the microphone this browser has not allowed (`chat.spec.ts` talks).
+  await expect(page.getByText("Aoiとの通話")).toBeAttached();
+  await expect(page.getByText("マイクがオフになってるよ")).toBeVisible();
+});
+
 test("a buzz works for a friend who is right here", async ({ page, me, request }) => {
   const aoi = await friendAt(request, me, "Aoi", 0.0003, 0.0003);
   await openMap(page, `/map?friend=${aoi.userId}`);

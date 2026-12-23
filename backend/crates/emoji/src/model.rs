@@ -1,6 +1,6 @@
 //! Database rows and their API representations.
 use tokuly_core::prelude::*;
-use tokuly_media::assets::AssetRow;
+use tokuly_media::assets::{self, AssetRow, Audience, Shown};
 use tokuly_proto::{
     common::Image,
     emoji::CustomEmoji,
@@ -137,6 +137,8 @@ pub struct Picture {
     /// `tokuly.common.v1.Image` as proto JSON.
     pub image: serde_json::Value,
     pub animated: bool,
+    /// The media domain's word that everyone may see it.
+    pub shown: Shown,
 }
 
 /// The purpose emoji pictures are uploaded with: small pictures, rendered
@@ -151,8 +153,12 @@ impl Picture {
     /// the stills the media domain rendered, with the animated rendition as
     /// the main URL when there is one.
     ///
-    /// Errors: `ASSET_NOT_IMAGE`, `IMAGE_TOO_LARGE`, `IMAGE_TOO_SMALL`.
-    pub fn of(asset: &AssetRow, max_bytes: i64) -> AppResult<Self> {
+    /// Asks last whether everyone may see it: call it before the transaction
+    /// that stores the emoji.
+    ///
+    /// Errors: `ASSET_NOT_IMAGE`, `IMAGE_TOO_LARGE`, `IMAGE_TOO_SMALL`,
+    /// `ASSET_BEING_CHECKED`.
+    pub async fn of(core: &Core, asset: &AssetRow, max_bytes: i64) -> AppResult<Self> {
         let animated = asset.has_kind(AssetKind::ASSET_KIND_ANIMATION);
         let image = asset.image().filter(|_| animated || asset.has_kind(AssetKind::ASSET_KIND_IMAGE));
         let Some(mut image) = image else {
@@ -176,7 +182,8 @@ impl Picture {
         }
         let image =
             serde_json::to_value(&image).map_err(|e| AppError::internal(anyhow::anyhow!("emoji image encode: {e}")))?;
-        Ok(Self { asset_id: asset.id, image, animated })
+        let shown = assets::admit(core, &[asset.id], Audience::OPEN).await?;
+        Ok(Self { asset_id: asset.id, image, animated, shown })
     }
 }
 

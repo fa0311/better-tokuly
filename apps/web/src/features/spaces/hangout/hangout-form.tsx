@@ -13,6 +13,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/emoji";
+import { noteMade } from "#/features/engagement/next-step";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { hangoutClient } from "../api";
@@ -24,11 +25,14 @@ export function HangoutForm({
   open,
   onOpenChange,
   hangout,
+  invited,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   /** The hangout being changed; without it the form creates one. */
   hangout?: spaces.Hangout;
+  /** Who a new one is started with: chosen already, and still to change. */
+  invited?: common.UserSummary[];
 }) {
   const { t } = useTranslation("spaces");
   return (
@@ -38,19 +42,27 @@ export function HangoutForm({
       title={t(hangout ? "hangoutForm.editTitle" : "hangoutForm.createTitle")}
       description={hangout ? undefined : t("hangoutForm.body")}
     >
-      {open && <Fields hangout={hangout} onDone={() => onOpenChange(false)} />}
+      {open && <Fields hangout={hangout} invited={invited} onDone={() => onOpenChange(false)} />}
     </Dialog>
   );
 }
 
-function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void }) {
+function Fields({
+  hangout,
+  invited = [],
+  onDone,
+}: {
+  hangout?: spaces.Hangout;
+  invited?: common.UserSummary[];
+  onDone(): void;
+}) {
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState(hangout?.name ?? "");
   const [emoji, setEmoji] = useState(hangout?.emoji || DEFAULT_EMOJI);
   const [membersCanInvite, setMembersCanInvite] = useState(hangout?.membersCanInvite ?? true);
-  const [invitees, setInvitees] = useState<common.UserSummary[]>([]);
+  const [invitees, setInvitees] = useState<common.UserSummary[]>(invited);
   const [picking, setPicking] = useState(false);
 
   const save = useMutation({
@@ -77,9 +89,10 @@ function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void 
       void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
       onDone();
       if (hangout) return void toast.success(t("toast.saved"));
-      toast.success(t("toast.hangoutCreated"));
-      if (saved)
-        void navigate({ to: "/spaces/hangouts/$hangoutId", params: { hangoutId: saved.id } });
+      // Its page says that it was made, with what can be done next.
+      if (!saved) return;
+      noteMade(saved.id);
+      void navigate({ to: "/spaces/hangouts/$hangoutId", params: { hangoutId: saved.id } });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "spaces" })),
   });

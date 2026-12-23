@@ -351,6 +351,7 @@ impl Community {
             None => None,
         };
 
+        let shown = assets::admit(core, cover_id.as_slice(), assets::Audience::OPEN).await?;
         let mut tx = core.db.begin().await?;
         let event: EventRow = sqlx::query_as(concat!(
             "INSERT INTO community_events AS e
@@ -384,7 +385,7 @@ impl Community {
             .execute(&mut *tx)
             .await?;
         if let Some(id) = cover_id {
-            assets::attach(&mut *tx, id, &cover_holder(event.id), assets::Shown::OPEN).await?;
+            assets::attach(&mut *tx, id, &cover_holder(event.id), shown).await?;
         }
         core_events::emit(
             &mut *tx,
@@ -450,6 +451,8 @@ impl Community {
             if online { edit.online_url.clone().unwrap_or_else(|| event.online_url.clone()) } else { String::new() };
         self.limit("event-edit", actor, 30, Duration::from_secs(3600)).await?;
 
+        let new_cover = cover.as_ref().and_then(|(id, _)| *id);
+        let shown = assets::admit(core, new_cover.as_slice(), assets::Audience::OPEN).await?;
         let mut tx = core.db.begin().await?;
         let before = lock_event(&mut tx, event.id).await?;
         let reworded = edit.title.as_ref().is_some_and(|title| *title != before.title)
@@ -504,7 +507,7 @@ impl Community {
                 assets::detach(&mut *tx, old, &cover_holder(event.id)).await?;
             }
             if let Some(new) = new_id {
-                assets::attach(&mut *tx, *new, &cover_holder(event.id), assets::Shown::OPEN).await?;
+                assets::attach(&mut *tx, *new, &cover_holder(event.id), shown).await?;
             }
         }
         // More room lets people off the waitlist.

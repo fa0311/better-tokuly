@@ -3,7 +3,7 @@ import { X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { UploadVeil } from "#/components/being-checked";
+import { type ForEveryone, NotForEveryone, UploadVeil } from "#/components/being-checked";
 import { errorMessage } from "#/lib/errors";
 import type { PendingPhoto } from "./photos";
 import { VideoStill } from "./video-still";
@@ -16,10 +16,13 @@ import { VideoStill } from "./video-still";
 export function PhotoStrip({
   photos,
   onRemove,
+  everyone,
   below,
 }: {
   photos: PendingPhoto[];
   onRemove(key: string): void;
+  /** Set while the post is for everyone: a photo that cannot be says so. */
+  everyone?: ForEveryone;
   below?(photo: PendingPhoto, index: number): ReactNode;
 }) {
   const { t } = useTranslation("notes");
@@ -41,6 +44,7 @@ export function PhotoStrip({
               />
             )}
             {!photo.assetId && !photo.error && <UploadVeil {...photo.upload} />}
+            {everyone && photo.chosenOnly && <NotForEveryone everyone={everyone} />}
             {photo.error !== undefined && (
               <View className="absolute inset-0 items-center justify-center bg-danger/70 px-1">
                 <Text className="text-center text-xs font-black text-white" numberOfLines={3}>

@@ -65,6 +65,7 @@ const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
   moment: IN_PASSING,
   vlog: IN_PASSING,
   watchParty: TO_PEOPLE,
+  groupInvite: TO_PEOPLE,
   other: ["copy", "system"],
 };
 

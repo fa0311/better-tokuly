@@ -486,7 +486,7 @@ impl Ask {
                 &mut *tx,
                 *asset_id,
                 &response_holder(response.id),
-                assets::Shown::CHOSEN.unnamed_if(!signed),
+                assets::Shown::chosen_unnamed_if(!signed),
             )
             .await?;
         }

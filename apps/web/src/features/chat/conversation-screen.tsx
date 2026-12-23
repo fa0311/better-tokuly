@@ -42,7 +42,7 @@ import {
   type MediaTarget,
 } from "./conversation-context";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
-import { fetchConversation, useConversation } from "./conversations";
+import { fetchConversation, useConversation, useOpened, useUnreadOf } from "./conversations";
 import { EmojiDialog } from "./emoji-picker";
 import { errorMessage } from "./errors";
 import { ForwardDialog } from "./forward-dialog";
@@ -230,28 +230,23 @@ function OpenConversation({
   }, [conversationId, visible]);
 
   // ── Reading ──
+  const unread = useUnreadOf(conversation);
+  useOpened(conversationId, visible);
   // "Unread from here" marks where the viewer had read to when the conversation opened. It is settled
   // before the first messages are drawn, so the list can open on it.
   if (unreadAfter === undefined && loaded && viewer)
-    setUnreadAfter(viewer.unreadCount > 0 ? viewer.readSeq : null);
+    setUnreadAfter(unread.count > 0 ? unread.readSeq : null);
 
   // "Read" means it was on screen: the read position follows the newest message the reader has actually
   // had in view while the page was visible, and moves on as they scroll.
   const [seen, setSeen] = useState<chat.Message>();
   const noteSeen = (message: chat.Message) =>
     setSeen((current) => (!current || message.seq > current.seq ? message : current));
-  const readSeq = viewer?.readSeq;
+  const readSeq = unread.readSeq;
   const seenId = seen?.id;
   const seenUpTo = seen?.seq;
   useEffect(() => {
-    if (
-      !visible ||
-      !seenId ||
-      seenUpTo === undefined ||
-      readSeq === undefined ||
-      seenUpTo <= readSeq
-    )
-      return;
+    if (!visible || !seenId || seenUpTo === undefined || seenUpTo <= readSeq) return;
     // A moment of scrolling is one request, not one per message passed.
     const timer = setTimeout(
       () => void markRead(queryClient, conversationId, seenId).catch(() => {}),

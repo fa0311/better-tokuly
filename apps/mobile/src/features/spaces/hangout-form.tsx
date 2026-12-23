@@ -1,16 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { spaces } from "@tokuly/api";
+import { type common, spaces } from "@tokuly/api";
 import { answerHangout, rememberHangout, spacesKeys } from "@tokuly/core/spaces";
 import { router } from "expo-router";
+import { UserPlus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
+import { noteMade } from "#/features/engagement/next-step";
+import { FriendPicker } from "#/features/friends/friend-picker";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -26,28 +30,40 @@ export function HangoutForm({
   visible,
   onClose,
   hangout,
+  invited,
 }: {
   visible: boolean;
   onClose(): void;
   /** The hangout being changed; without it the form makes one. */
   hangout?: spaces.Hangout;
+  /** Who a new one is started with: chosen already, and still to change. */
+  invited?: common.UserSummary[];
 }) {
   return (
     <Sheet visible={visible} onClose={onClose} testID="hangout-form">
       {/* Mounted on every opening, so it starts from the hangout as it is now. */}
-      {visible && <Fields hangout={hangout} onDone={onClose} />}
+      {visible && <Fields hangout={hangout} invited={invited} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void }) {
-  const { t } = useTranslation("spaces");
+function Fields({
+  hangout,
+  invited = [],
+  onDone,
+}: {
+  hangout?: spaces.Hangout;
+  invited?: common.UserSummary[];
+  onDone(): void;
+}) {
+  const { t } = useTranslation(["spaces", "plans"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [name, setName] = useState(hangout?.name ?? "");
   const [emoji, setEmoji] = useState(hangout?.emoji || DEFAULT_EMOJI);
   const [membersCanInvite, setMembersCanInvite] = useState(hangout?.membersCanInvite ?? true);
-  const [picking, setPicking] = useState(false);
+  const [invitees, setInvitees] = useState(invited);
+  const [picking, setPicking] = useState<"emoji" | "invitees">();
 
   const save = useMutation({
     mutationFn: () =>
@@ -62,7 +78,8 @@ function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void 
               client.updateHangout({ hangoutId: hangout.id, ...fields }),
             )
           ).hangout;
-        return (await client.createHangout({ ...fields, inviteeIds: [] })).hangout;
+        return (await client.createHangout({ ...fields, inviteeIds: invitees.map(({ id }) => id) }))
+          .hangout;
       }),
     onSuccess: (saved) => {
       if (!saved) return;
@@ -71,7 +88,8 @@ function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void 
       if (hangout) return void toast.success(t("toast.saved"));
       // A hangout just made: nothing reads it yet (an edit's answer was stored as it came).
       rememberHangout(queryClient, saved);
-      toast.success(t("toast.hangoutCreated"));
+      // Its screen says that it was made, with what can be done next.
+      noteMade(saved.id);
       router.push(`/spaces/hangouts/${saved.id}`);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "spaces" })),
@@ -90,7 +108,7 @@ function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void 
           testID="hangout-form-emoji"
           accessibilityRole="button"
           accessibilityLabel={t("hangoutForm.emoji")}
-          onPress={() => setPicking(true)}
+          onPress={() => setPicking("emoji")}
           className="size-12 items-center justify-center rounded-2xl bg-surface"
           style={sticker(colors, "sm")}
         >
@@ -115,6 +133,37 @@ function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void 
         value={membersCanInvite}
         onChange={setMembersCanInvite}
       />
+      {!hangout && (
+        <View className="gap-2">
+          <Text className="px-1 text-sm font-bold text-ink-soft">{t("hangoutForm.invitees")}</Text>
+          {invitees.map((user) => (
+            <View
+              key={user.id}
+              testID={`hangout-invitee-${user.handle}`}
+              className="flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-1.5"
+            >
+              <UserFace link={false} user={user} size="sm" />
+              <UserName link={false} user={user} size="md" className="font-black text-ink" />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("plans:picker.remove", { name: nameOf({ user }) })}
+                onPress={() => setInvitees(invitees.filter(({ id }) => id !== user.id))}
+                className="ml-auto size-9 items-center justify-center rounded-full active:bg-surface"
+              >
+                <X size={18} color={colors["ink-soft"]} />
+              </Pressable>
+            </View>
+          ))}
+          <Button
+            testID="hangout-form-invite"
+            variant="secondary"
+            icon={<UserPlus size={18} color={colors.ink} />}
+            onPress={() => setPicking("invitees")}
+          >
+            {t("plans:plan.form.addInvitees")}
+          </Button>
+        </View>
+      )}
       <Button
         testID="hangout-form-create"
         size="lg"
@@ -126,12 +175,24 @@ function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void 
         {t(hangout ? "form.save" : "hangoutForm.create")}
       </Button>
       <EmojiPicker
-        visible={picking}
-        onClose={() => setPicking(false)}
+        visible={picking === "emoji"}
+        onClose={() => setPicking(undefined)}
         onPick={(picked) => {
           setEmoji(picked);
-          setPicking(false);
+          setPicking(undefined);
         }}
+      />
+      <FriendPicker
+        testID="hangout-friend"
+        visible={picking === "invitees"}
+        title={t("hangoutForm.invitees")}
+        initial={invitees}
+        confirmLabel={t("plans:picker.confirm")}
+        onConfirm={(chosen) => {
+          setInvitees(chosen);
+          setPicking(undefined);
+        }}
+        onClose={() => setPicking(undefined)}
       />
     </View>
   );

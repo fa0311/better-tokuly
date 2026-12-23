@@ -18,8 +18,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | web route | app screen | status |
 |---|---|---|
 | `/signup` | `(auth)/sign-up`: the same rules, errors at their fields, the terms open in the in-app browser, the birthday on the platform's wheels | same |
-| `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no trips, arrival alerts, link sharing or own sheet (#2141). What friends do (`@tokuly/core/happenings`) is the web's layer: rings, bubbles, stacks, the line of a call, what pops, the calm switch; a check-in plays the friend's reel; no tray of reels, no SOS, the list of everything only with a screen reader | partial |
-| a friend's card on the map | the friend card with message, call, plan, profile, share and report; no way there and arrival alert (#2141), reactions or pokes (#2140), no friends' stories | partial |
+| `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no list of trips, arrival alerts, link sharing or own sheet (#2141). What friends do (`@tokuly/core/happenings`) is the web's layer: rings, bubbles, stacks, the line of a call, what pops, the calm switch; a check-in plays the friend's reel; no tray of reels, no SOS, the list of everything only with a screen reader | partial |
+| a friend's card on the map | the friend card with every action but the arrival alert (#2141) and friends' stories (#2212): message, call, the way there, plan, hangout, profile, share and report, the reactions, bump, buzz and knock; no travel times | partial |
 | ghost mode | the ghost sheet; no row per friend (#2141) | partial |
 
 ## Settings, me, activity, history
@@ -67,6 +67,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ with photos and videos, up to ten, ファイル, 位置情報) and ミニアプリ; pasting or dropping a picture is the web's alone (the phone's text field hands none over) | same |
 | a message's sheet (reply, react, copy, pin, edit, delete, 転送, 通報する, 既読メンバー, リアクションした人, 翻訳する) | the message sheet, with the translation under the bubble | same |
 | the composer (voice messages, @mention picker in groups, emoji suggestions after `:`, what is left of the text and of a message request, drafts kept per conversation, POV request, AI reply suggestions and rewriting) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); POVをリクエスト in the add sheet and the header's menu, with the request card, the banner, the camera answer and saving; a voice message by a tap or by holding the microphone in the send button's place; AI reply suggestions while the field is empty and rewriting once something is typed, in the add sheet | same |
+| the group's invite links, requests to join and removed people (dialogs of the info panel) | `chat/[id]/invites`, `chat/[id]/invites/[invite]`, `chat/[id]/requests`, `chat/[id]/removed` | same |
+| `/join/group/$code` | `chat/join/[code]`, also from the QR scanner; signed out, the link waits for the sign-in | same |
 | new chat, new group | `new-chat` (a tap on a person opens the chat), `new-group` (picture, name, members) | same |
 | `/chat/calls` | `chat/calls` (すべて, 不在着信, the empty state) | partial |
 | `/friends` (friends, requests, さがす, 招待) | `friends`, and `add-friend` for the two tabs that add someone (by name or handle, QR code, invite link, suggestions), with the phone's contacts beside them; no nearby discovery | partial |

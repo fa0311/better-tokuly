@@ -26,6 +26,30 @@ impl Chat {
         }
     }
 
+    /// Tells the other members how far one member has read. The reader's own
+    /// devices follow their read state instead (`ReadStateChanged`).
+    pub(crate) async fn push_read_receipt(
+        &self,
+        conversation_id: Uuid,
+        reader: Uuid,
+        read_seq: i64,
+        read_at: Option<Time>,
+    ) {
+        match access::member_ids(&self.core, conversation_id, Audience::Accepted).await {
+            Ok(user_ids) => {
+                let event = pb::ReadReceiptChanged {
+                    conversation_id: conversation_id.to_string(),
+                    user_id: reader.to_string(),
+                    read_seq,
+                    read_at: opt_ts(read_at),
+                    ..Default::default()
+                };
+                self.push_to(user_ids.into_iter().filter(|user_id| *user_id != reader), event).await;
+            }
+            Err(e) => tracing::warn!(%conversation_id, error = %e, "chat push skipped: members could not be loaded"),
+        }
+    }
+
     /// Sends a message (new or changed) to the members who may see it.
     ///
     /// The payload is the same for everyone with two exceptions: the quote

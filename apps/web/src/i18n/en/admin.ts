@@ -4,6 +4,7 @@ export default {
     dashboard: "Dashboard",
     moderation: "Moderation",
     users: "Users",
+    accessBlocks: "Sign-up blocks",
     flags: "Feature flags",
     announcements: "Announcements",
     audit: "Audit log",
@@ -254,6 +255,7 @@ export default {
       urgent: "Urgent",
       automatic: "Found by screening",
       held: "Withheld for review",
+      refused: "Not for everyone until reviewed",
       known: "On the known list",
       sexual: "Sexual",
       violence: "Violent",
@@ -266,6 +268,8 @@ export default {
       notScreened: "Not screened",
       heldHint:
         "Only its owner and moderators can see it now. Resolving the case without removing the content shows it again; removing deletes the file.",
+      refusedHint:
+        "It was about to be shown to everyone, and that was stopped. The people who could see it before, such as friends, still can. Resolving the case without removing the content allows it; removing deletes the file.",
       noAge:
         "The check does not estimate anyone's age. Whether someone in it is a minor is for you to judge.",
       off: "The screening of pictures and videos is switched off. Only reports open cases.",
@@ -468,7 +472,8 @@ export default {
     unsuspend: {
       open: "Lift suspension",
       title: "Lift the suspension of @{{handle}}?",
-      description: "They can sign in again right away and are told by email.",
+      description:
+        "They can sign in again right away and are told by email. Blocks of the addresses they used stay: lift those under Sign-up blocks.",
       confirm: "Lift it",
     },
     verify: {
@@ -530,6 +535,89 @@ export default {
       revoked: "Devices signed out: {{count}}",
       rolesChanged: "Roles changed",
       birthdateChanged: "Date of birth corrected",
+    },
+  },
+  accessBlocks: {
+    title: "Sign-up blocks",
+    intro:
+      "Nobody can sign up from these addresses or with these mail domains. Whoever is stopped only reads that sign-ups are closed, never that there is a block.",
+    empty: "Nothing is blocked",
+    emptyBody: "For when the same person keeps signing up again.",
+    emptyEnded: "No block ended in the last 30 days",
+    fromSuspension: "With an account's suspension",
+    untilLifted: "Until it is lifted",
+    liftedAt: "Lifted {{time}}",
+    liftedFromServer: "Server command line",
+    tabs: { active: "In force", ended: "Ended" },
+    kinds: { network: "IP address", domain: "Mail domain, with subdomains" },
+    covers: { signUp: "Stops sign-up", both: "Stops sign-up and sign-in" },
+    columns: {
+      target: "Target",
+      stopped: "Stopped so far",
+      created: "Blocked by",
+      ends: "Ends",
+      ended: "Ended",
+    },
+    stopped: {
+      none: "Nothing yet",
+      signUps: "Sign-ups: {{shown}}",
+      signIns: "Sign-ins: {{shown}}",
+      mailChanges: "Email changes: {{shown}}",
+      last: "Last: {{age}}",
+    },
+    fields: {
+      target: "IP address, range or mail domain",
+      targetHint: "An IPv6 address means its whole /64; a domain includes its subdomains.",
+      coversSignIn: "Stop signing in too",
+      coversSignInHint:
+        "Nobody there can sign in, even with the right password. Devices that are signed in stay so.",
+      duration: "Block for",
+      reasonHint: "Only staff see this. Up to 500 characters.",
+    },
+    create: {
+      open: "Add a block",
+      title: "Block sign-ups",
+      description: "Others who use the same address or domain cannot sign up either.",
+      confirm: "Block",
+      confirmAnyway: "Block anyway",
+    },
+    risks: {
+      ownAddress: "The address you are at right now is in {{target}}.",
+      ownMailDomain: "This is the domain of your own email address ({{target}}).",
+      serverDomain: "This server uses this domain itself ({{target}}).",
+      internalAddress:
+        "{{target}} includes addresses of a private network or of this server's own proxies. If the server does not see who is behind them, this stops everyone.",
+      other: "Blocking {{target}} would affect you or this server too.",
+    },
+    lift: {
+      open: "Lift the block of {{target}}",
+      title: "Lift the block of {{target}}?",
+      description: "Signing up works again right away.",
+      confirm: "Lift",
+    },
+    offer: {
+      open: "Block their addresses",
+      title: "Block the addresses @{{handle}} used too?",
+      description:
+        "This keeps a suspended person from making a new account. You choose among the addresses they signed in from, and for how long.",
+      recorded: "Looking at the addresses is written to the audit log.",
+      skip: "Not now",
+      look: "Show addresses",
+      found: "Where they signed in from in the last {{count}} days.",
+      list: "Addresses they signed in from",
+      empty: "There is no sign-in on record for this time.",
+      last: "Last sign-in: {{time}}",
+      others: "Other accounts: {{count}}",
+      noOthers: "No other accounts",
+      own: "You, right now",
+      blocked: "Blocked",
+      sharedHint:
+        "A school or a mobile network shares one address among many people. Avoid addresses with many other accounts.",
+    },
+    toast: {
+      created: "{{target}} is blocked",
+      lifted: "Block lifted",
+      addresses: "Addresses blocked: {{count}}",
     },
   },
   flags: {
@@ -754,6 +842,7 @@ export default {
       user: "User",
       case: "Case",
       subject: "Content",
+      access_block: "Sign-up block",
       flag: "Flag",
       announcement: "Announcement",
       dead_letters: "Dead letters",
@@ -762,6 +851,7 @@ export default {
       case: "Cases",
       content: "Content",
       user: "Users",
+      access_block: "Sign-up block",
       flag: "Flags",
       announcement: "Announcements",
       dead_letters: "Dead letters",
@@ -784,7 +874,9 @@ export default {
         birthdate_changed: "Date of birth corrected",
         roles_changed: "Roles changed",
         sessions_revoked: "Signed out everywhere",
+        addresses_viewed: "Sign-in addresses viewed",
       },
+      access_block: { created: "Sign-ups blocked", lifted: "Block lifted" },
       flag: { created: "Flag created", updated: "Flag updated", deleted: "Flag deleted" },
       announcement: {
         created: "Announcement created",

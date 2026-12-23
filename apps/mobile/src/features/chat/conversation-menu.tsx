@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted } from "@tokuly/core/chat";
+import { isGroup, isMuted, isUnread } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -11,6 +11,7 @@ import {
   CheckCheck,
   EyeOff,
   LogOut,
+  MessageSquareDot,
   X,
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -18,18 +19,22 @@ import type { SheetAction } from "#/components/action-sheet";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import type { ConversationDialog } from "./conversation-dialogs";
+import { useUnreadOf } from "./data";
 
 /**
  * The actions on a whole conversation as `ActionSheet` entries, as the web's
  * `useConversationMenu`: a row's long press and the conversation's own menu share them.
+ * `inList`: the menu of a list's row, where a conversation can be marked as unread (one that is open is being read).
  */
 export function useConversationMenu(
   conversation: chat.Conversation | undefined | null,
   onDialog: (dialog: ConversationDialog) => void,
+  { inList = false } = {},
 ): SheetAction[] {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const actions = useConversationActions();
+  const unread = useUnreadOf(conversation);
   const viewer = conversation?.viewer;
   if (!conversation || !viewer) return [];
   const icon = (Icon: typeof Archive, danger = false) => (
@@ -53,12 +58,19 @@ export function useConversationMenu(
     ];
   const muted = isMuted(viewer);
   const entries: SheetAction[] = [];
-  if (viewer.unreadCount > 0)
+  if (isUnread(unread))
     entries.push({
       key: "read",
       label: t("menu.markRead"),
       icon: icon(CheckCheck),
       onPress: () => void actions.markRead(conversation),
+    });
+  else if (inList)
+    entries.push({
+      key: "unread",
+      label: t("menu.markUnread"),
+      icon: icon(MessageSquareDot),
+      onPress: () => void actions.markUnread(conversation),
     });
   entries.push(
     viewer.pinned

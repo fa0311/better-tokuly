@@ -125,6 +125,13 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetUserRoles", Session, SignedIn),
         ("RevokeUserSessions", Session, SignedIn),
     ]),
+    ("tokuly.admin.v1.AccessBlockService", &[
+        ("ListAccessBlocks", Session, SignedIn),
+        ("CreateAccessBlock", Session, SignedIn),
+        ("LiftAccessBlock", Session, SignedIn),
+        ("ListSuspendedUserAddresses", Session, SignedIn),
+        ("BlockSuspendedUserAddresses", Session, SignedIn),
+    ]),
     ("tokuly.admin.v1.FeatureFlagService", &[
         ("ListFlags", Session, SignedIn),
         ("CreateFlag", Session, SignedIn),
@@ -230,6 +237,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("HideConversation", Write, SignedIn),
         ("RespondToRequest", Write, SignedIn),
         ("MarkRead", Write, SignedIn),
+        ("SetMarkedUnread", Write, SignedIn),
         ("GetUnreadCounts", Read, SignedIn),
     ]),
     ("tokuly.chat.v1.MessageService", &[
@@ -283,6 +291,20 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     // A device and its keys belong to a session: a token has none, and one
     // that could register devices would read every later secret message.
+    ("tokuly.chat.v1.GroupInviteService", &[
+        ("CreateGroupInvite", Write, SignedIn),
+        ("ListGroupInvites", Read, SignedIn),
+        ("RevokeGroupInvite", Write, SignedIn),
+        ("ResetGroupInvite", Write, SignedIn),
+        ("ListGroupInviteUses", Read, SignedIn),
+        ("PreviewGroupInvite", Read, Anyone),
+        ("JoinGroupByInvite", Write, SignedIn),
+        ("CancelGroupJoinRequest", Write, SignedIn),
+        ("ListGroupJoinRequests", Read, SignedIn),
+        ("RespondToGroupJoinRequest", Write, SignedIn),
+        ("ListRemovedMembers", Read, SignedIn),
+        ("AllowRemovedMember", Write, SignedIn),
+    ]),
     ("tokuly.chat.v1.SecretTalkService", &[
         ("StartSecretTalk", Session, SignedIn),
         ("RegisterDevice", Session, SignedIn),

@@ -804,6 +804,33 @@ async fn an_answer_carries_an_image_or_a_stamp_but_not_both() {
     );
 }
 
+/// The picture of a question is open while a public answer shows it, and
+/// private again once that answer is gone: what screening may do depends on it.
+#[tokio::test]
+async fn the_picture_of_a_question_is_private_again_without_its_public_answer() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let (owner, asker) = (ctx.user("Owner").await, ctx.user("Asker").await);
+    ctx.befriend(&owner, &asker).await;
+    ctx.open_box(&owner, true).await;
+    let image = ready_image(core, asker.id, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await.unwrap();
+    let question = ctx.ask(&asker, &owner, "この写真どう？").await;
+    let holder = format!("ask:question:{}", question.id);
+    assets::attach(&core.db, image.id, &holder, assets::Shown::CHOSEN).await.unwrap();
+    let open = async || {
+        sqlx::query_scalar::<_, bool>("SELECT open FROM media_asset_holders WHERE holder = $1")
+            .bind(&holder)
+            .fetch_one(&core.db)
+            .await
+            .unwrap()
+    };
+    ctx.answer(&owner, &question.id, "いいね", AnswerAudience::ANSWER_AUDIENCE_PUBLIC).await;
+    assert!(open().await);
+    let delete = DeleteAnswerRequest { question_id: question.id.clone(), ..Default::default() };
+    ctx.call::<_, DeleteAnswerResponse>(BOX, "DeleteAnswer", &owner, &delete).await.unwrap();
+    assert!(!open().await);
+}
+
 #[tokio::test]
 async fn the_audience_of_an_answer_decides_who_reads_it() {
     let ctx = start().await;

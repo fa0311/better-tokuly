@@ -69,6 +69,8 @@ export interface Said {
      */
     messages: Told;
     calls: Told;
+    /** The viewer is in another call, on this device. */
+    inCall?: boolean;
     /** `LocationService/ListFriendLocations`, kept current by `geo` frames. */
     location: geo.FriendLocation | undefined;
     /** This device's position, which the server must know too. */
@@ -157,18 +159,19 @@ const latLng = (at: Point | undefined) => at && `${at.lat},${at.lng}`;
 
 type FriendSaid = Said["friend"];
 
-const { Relationship } = identity;
+// The API's enums are read as `identity.X.Y` here, never taken apart at the top of the module: that
+// keeps every message of the package in the web's first load.
 
-const friendsOnly = (said: FriendSaid) => when(said.relationship === Relationship.FRIENDS);
+const friendsOnly = (said: FriendSaid) => when(said.relationship === identity.Relationship.FRIENDS);
 
 const reachable = (said: FriendSaid, told: Told) =>
   when(
     told !== false &&
-      said.relationship !== Relationship.SELF &&
-      said.relationship !== Relationship.BLOCKED,
+      said.relationship !== identity.Relationship.SELF &&
+      said.relationship !== identity.Relationship.BLOCKED,
   );
 
-const notSelf = (said: FriendSaid) => when(said.relationship !== Relationship.SELF);
+const notSelf = (said: FriendSaid) => when(said.relationship !== identity.Relationship.SELF);
 
 /** Why what needs the two to see each other cannot be done now, if so; `rule` says what it needs. */
 function unseen(said: FriendSaid, userId: string, rule: string): Reason | undefined {
@@ -198,7 +201,13 @@ const FRIEND: readonly Action<"friend">[] = [
   // `ConversationService/OpenDirect`
   { id: "message", allowed: (said) => reachable(said, said.messages) },
   // `CallService/StartCall`; a call that already runs is joined.
-  { id: "call", allowed: (said) => reachable(said, said.calls) },
+  {
+    id: "call",
+    allowed: (said) => {
+      const answer = reachable(said, said.calls);
+      return answer === true && said.inCall ? { key: "chat:call.toast.busy" } : answer;
+    },
+  },
   {
     // `TripService/StartTrip`
     id: "wayThere",
@@ -207,13 +216,12 @@ const FRIEND: readonly Action<"friend">[] = [
         ? "never"
         : (unseen(said, id, hiding(said, id) ? "map:rules.hiddenFromThem" : "map:rules.trip") ??
           true),
-    waits: { app: 2141 },
   },
   // `social.InteractionService/SendMapReaction`, `Bump`, `Buzz`, `Knock`
-  { id: "react", allowed: friendsOnly, waits: { app: 2140 } },
-  { id: "bump", allowed: near(BUMP_RADIUS_M), waits: { app: 2140 } },
-  { id: "buzz", allowed: near(BUZZ_RADIUS_M), waits: { app: 2140 } },
-  { id: "knock", allowed: friendsOnly, waits: { app: 2140 } },
+  { id: "react", allowed: friendsOnly },
+  { id: "bump", allowed: near(BUMP_RADIUS_M) },
+  { id: "buzz", allowed: near(BUZZ_RADIUS_M) },
+  { id: "knock", allowed: friendsOnly },
   {
     // `PlanService/CreatePlan`. The handle finds them among more friends than one page holds.
     id: "plan",
@@ -221,7 +229,7 @@ const FRIEND: readonly Action<"friend">[] = [
     allowed: friendsOnly,
   },
   // `HangoutService/CreateHangout`
-  { id: "hangout", allowed: friendsOnly, waits: both(2223) },
+  { id: "hangout", allowed: friendsOnly },
   {
     // `MapStoryService/ListMapStories`
     id: "reel",
@@ -401,14 +409,12 @@ const PLAN: readonly Action<"plan">[] = [
   },
 ];
 
-const { MembershipStatus, Permission } = community;
-
 const isMember = (viewer: CommunityViewer | undefined) =>
-  viewer?.status === MembershipStatus.MEMBER;
+  viewer?.status === community.MembershipStatus.MEMBER;
 
 /** Joining: for whoever is not in, unless they were put out. A request on its way is its state. */
 const mayJoin = (viewer: CommunityViewer | undefined) =>
-  when(!isMember(viewer) && viewer?.status !== MembershipStatus.BANNED);
+  when(!isMember(viewer) && viewer?.status !== community.MembershipStatus.BANNED);
 
 /** A member's action: not theirs without the permission, and not while they are timed out. */
 function asMember(
@@ -448,10 +454,10 @@ const EVENT: readonly Action<"event">[] = [
 const COMMUNITY: readonly Action<"community">[] = [
   { id: "joinCommunity", allowed: ({ viewer }) => mayJoin(viewer) },
   // `CommunityBoardService/CreateThread`; asking the community is a thread too. Boards say `can_post`.
-  { id: "thread", allowed: (said) => asMember(said, Permission.POST) },
+  { id: "thread", allowed: (said) => asMember(said, community.Permission.POST) },
   // `CommunityEventService/CreateEvent`
-  { id: "event", allowed: (said) => asMember(said, Permission.CREATE_EVENT) },
-  { id: "invite", allowed: (said) => asMember(said, Permission.CREATE_INVITE) },
+  { id: "event", allowed: (said) => asMember(said, community.Permission.CREATE_EVENT) },
+  { id: "invite", allowed: (said) => asMember(said, community.Permission.CREATE_INVITE) },
   { id: "share" },
   { id: "report" },
 ];

@@ -23,7 +23,7 @@ export interface World {
   announcement: string;
   moderationCase: string;
   questBadge: string;
-  chat: { direct: string; group: string };
+  chat: { direct: string; group: string; groupInvite: { id: string; code: string } };
   notes: {
     withPictures: string;
     list: string;

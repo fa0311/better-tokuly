@@ -798,9 +798,11 @@ impl Emoji {
             Some(upload) if upload.has_status(AssetStatus::ASSET_STATUS_FAILED) => Err(Some(upload.error)
                 .filter(|reason| !reason.is_empty())
                 .unwrap_or_else(|| "PROCESSING_FAILED".to_owned())),
-            Some(upload) if !upload.is_ready() => return Ok(()),
-            Some(upload) => match Picture::of(&upload, self.cfg.max_image_bytes()) {
+            // Also while it is withheld: the entry waits for the decision.
+            Some(upload) if !upload.is_ready() || upload.held => return Ok(()),
+            Some(upload) => match Picture::of(&self.core, &upload, self.cfg.max_image_bytes()).await {
                 Ok(picture) => Ok(picture),
+                Err(error) if error.reason == "ASSET_BEING_CHECKED" => return Ok(()),
                 // A ZIP inside the pack, or anything else that is no image.
                 Err(error) if error.reason == "ASSET_NOT_IMAGE" => Err("UNSUPPORTED_CONTENT".to_owned()),
                 Err(error) => Err(error.reason.into_owned()),

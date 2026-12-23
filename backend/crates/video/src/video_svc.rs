@@ -159,6 +159,14 @@ impl VideoService for Video {
                 }
             };
 
+            let viewers = assets::Audience::with_visibility(visibility.unwrap_or(video.visibility));
+            if visibility.is_some() {
+                let leaving = thumbnail.as_ref().and(video.thumbnail_asset_id);
+                assets::admit_held_by(core, &videos::holder(video.id), leaving.as_slice(), viewers).await?;
+            }
+            let new_thumbnail = thumbnail.as_ref().and_then(Option::as_ref).map(|(asset_id, _)| *asset_id);
+            assets::admit(core, new_thumbnail.as_slice(), viewers).await?;
+
             let mut tx = core.db.begin().await?;
             // What the change starts from is the row as it is under the lock,
             // not as it was read above: the scheduler may have published it
@@ -190,10 +198,8 @@ impl VideoService for Video {
             .bind(circle_id.flatten())
             .execute(&mut *tx)
             .await?;
-            if let Some(visibility) = visibility {
-                let shown = assets::Shown::with_visibility(visibility);
-                assets::set_shown(&mut tx, &videos::holder(video.id), shown).await?;
-            }
+            let viewers = assets::Audience::with_visibility(visibility.unwrap_or(video.visibility));
+            let shown = assets::Shown::as_admitted(viewers);
             if let Some(change) = thumbnail {
                 let holder = videos::holder(video.id);
                 if let Some(previous) = video.thumbnail_asset_id {
@@ -201,7 +207,7 @@ impl VideoService for Video {
                 }
                 match change {
                     Some((asset_id, image)) => {
-                        assets::attach(&mut *tx, asset_id, &holder, assets::Shown::with_visibility(visibility.unwrap_or(video.visibility))).await?;
+                        assets::attach(&mut *tx, asset_id, &holder, shown).await?;
                         sqlx::query("UPDATE videos SET thumbnail = $2, thumbnail_asset_id = $3 WHERE id = $1")
                             .bind(video.id)
                             .bind(image)
@@ -216,6 +222,9 @@ impl VideoService for Video {
                             .await?;
                     }
                 }
+            }
+            if visibility.is_some() {
+                assets::set_shown(&mut tx, &videos::holder(video.id), shown).await?;
             }
             let row = videos::find_in(&mut tx, video.id).await?.ok_or_else(video_not_found)?;
             let row = videos::after_visible_change_in(&mut tx, video.is_public(), row, false).await?;
@@ -246,6 +255,13 @@ impl VideoService for Video {
             let audience = requested_audience(core, &video, visibility, &req.circle_id, None).await?;
             let publish_at = req.publish_at.as_option().map(from_ts);
             let proof = access::publishing_proof(core, video.owner_id).await?;
+            let shown = match &audience {
+                Some((visibility, _, _)) => {
+                    let viewers = assets::Audience::with_visibility(*visibility);
+                    Some(assets::admit_held_by(core, &videos::holder(video.id), &[], viewers).await?)
+                }
+                None => None,
+            };
 
             let mut tx = core.db.begin().await?;
             // Locked before anything is decided from it (see `update_video`).
@@ -259,7 +275,8 @@ impl VideoService for Video {
                 .bind(circle_id)
                 .execute(&mut *tx)
                 .await?;
-                let shown = assets::Shown::with_visibility(*visibility);
+            }
+            if let Some(shown) = shown {
                 assets::set_shown(&mut tx, &videos::holder(video.id), shown).await?;
             }
             let row = videos::find_in(&mut tx, video.id).await?.ok_or_else(video_not_found)?;

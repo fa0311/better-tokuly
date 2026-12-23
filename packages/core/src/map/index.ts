@@ -6,6 +6,12 @@
  * the camera and reading the device's position stay in each app.
  */
 
+export {
+  askForBump,
+  type ClaimProblem,
+  claimProblem,
+  PRECISE_ENOUGH_METERS,
+} from "./bump";
 export { type GhostClient, liftSharingDefault } from "./consent";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";
 export { mapKeys } from "./keys";

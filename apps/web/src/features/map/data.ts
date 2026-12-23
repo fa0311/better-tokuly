@@ -67,8 +67,9 @@ export function friendName(
   return friend?.nickname || nameOf({ user });
 }
 
-export const useGhostSettings = () =>
+export const useGhostSettings = (enabled = true) =>
   useQuery({
+    enabled,
     queryKey: mapKeys.ghost,
     queryFn: () => locationClient().getGhostSettings({}),
     staleTime: 60_000,
@@ -144,14 +145,10 @@ export function pushTrip(queryClient: QueryClient, trip: geo.Trip): void {
 /** Brings the map's cached queries and pins in line with a pushed `GeoEvent`. */
 export function applyGeoEvent(
   queryClient: QueryClient,
-  { event, removalSequence }: geo.GeoEvent,
+  { event }: geo.GeoEvent,
   myId: string | undefined,
 ): void {
-  const locations = useLocations.getState();
   switch (event.case) {
-    case "location":
-      locations.upsert(event.value, removalSequence);
-      break;
     case "gatheringUpdated": {
       const gathering = event.value;
       pushTo<geo.Gathering[]>(queryClient, mapKeys.gatherings, (list) =>
@@ -299,6 +296,29 @@ function applySocialEvent(
   }
 }
 
+/** Reads where every friend is into the store, unless whoever asked is gone by then. */
+async function readPositions(cancelled: () => boolean): Promise<true> {
+  const ticket = useLocations.getState().askSnapshot();
+  const response = await locationClient().listFriendLocations({});
+  if (!cancelled()) {
+    setServerTime(toMillis(response.serverTime));
+    useLocations.getState().setSnapshot(response, ticket);
+  }
+  return true;
+}
+
+/**
+ * Where friends are, for a screen without the map that offers the way to one: read once for all who
+ * ask, then kept current by the pushes every page takes (`useFriendPositionsHousekeeping`).
+ */
+export const useFriendPositions = (enabled: boolean) =>
+  useQuery({
+    enabled,
+    queryKey: mapKeys.positions,
+    queryFn: ({ signal }) => readPositions(() => signal.aborted),
+    staleTime: 60_000,
+  });
+
 /**
  * Keeps everything the map shows in step with the server: one snapshot when
  * the connection (re)establishes, then the events pushed over the realtime
@@ -312,17 +332,8 @@ export function useMapSync(): void {
     const client = realtime();
     let cancelled = false;
 
-    const loadSnapshot = async () => {
-      const ticket = useLocations.getState().askSnapshot();
-      try {
-        const response = await locationClient().listFriendLocations({});
-        if (cancelled) return;
-        setServerTime(toMillis(response.serverTime));
-        useLocations.getState().setSnapshot(response, ticket);
-      } catch {
-        // The live stream still delivers updates; the next reconnect retries.
-      }
-    };
+    // The live stream still delivers updates where this fails; the next reconnect retries.
+    const loadSnapshot = () => readPositions(() => cancelled).catch(() => {});
 
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return; // Topic-scoped frames (a public share) belong to whoever subscribed.
@@ -363,7 +374,7 @@ export function useMapSync(): void {
  *   `./forget-user.ts`);
  * - the store is emptied when the account signs out or another one signs in,
  *   so the next account never sees the previous one's friends.
- * It also keeps the server clock in step from the connection's welcome frame.
+ * It also takes the pushes of where friends are, and keeps the server clock in step from the connection's welcome frame.
  */
 export function useFriendPositionsHousekeeping(): void {
   const queryClient = useQueryClient();
@@ -377,12 +388,17 @@ export function useFriendPositionsHousekeeping(): void {
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return;
       if (frame.body.case === "welcome") setServerTime(toMillis(frame.body.value.serverTime));
-      else if (frame.body.case === "geo" && frame.body.value.event.case === "locationRemovedUserId")
-        forget(frame.body.value.event.value, frame.body.value.removalSequence);
+      else if (frame.body.case === "geo") {
+        const { event, removalSequence } = frame.body.value;
+        if (event.case === "location") useLocations.getState().upsert(event.value, removalSequence);
+        else if (event.case === "locationRemovedUserId") forget(event.value, removalSequence);
+      }
     });
+    const offWelcome = rereadOnWelcome(queryClient, client, [mapKeys.positions]);
     client.start();
     return () => {
       offFrame();
+      offWelcome();
       useLocations.getState().clear();
     };
   }, [queryClient, myId]);

@@ -51,6 +51,11 @@ export function Uploads({
           {t("moderation.uploads.heldHint")}
         </p>
       )}
+      {isOpen && uploads.some((upload) => upload.refused) && (
+        <p className="border-t-2 border-line p-4 text-sm text-ink-soft">
+          {t("moderation.uploads.refusedHint")}
+        </p>
+      )}
     </Section>
   );
 }
@@ -67,6 +72,7 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
     <li className="flex flex-col gap-3 p-4" data-testid="case-upload">
       <div className="flex flex-wrap items-center gap-1.5">
         {upload.held && <ToneChip tone="warn">{t("moderation.uploads.held")}</ToneChip>}
+        {upload.refused && <ToneChip tone="warn">{t("moderation.uploads.refused")}</ToneChip>}
         {upload.knownMatch && <ToneChip tone="danger">{t("moderation.uploads.known")}</ToneChip>}
         {upload.model && (
           <>

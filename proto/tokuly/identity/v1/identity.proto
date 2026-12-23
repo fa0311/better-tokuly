@@ -884,6 +884,11 @@ message PrivacySettings {
   // Followers from before a change stay. An account elsewhere (federation) follows only with
   // AUDIENCE_EVERYONE.
   Audience follows_from = 20;
+  // Who may join, by an invite link or its QR code, a group chat I am in:
+  // AUDIENCE_EVERYONE or AUDIENCE_FRIENDS_OF_FRIENDS (friends included). To
+  // anyone else the link looks like one that ended. Whoever a member adds is
+  // not asked about.
+  Audience group_joins_from = 21;
 }
 
 message AppearanceSettings {
@@ -1106,6 +1111,15 @@ message PrivacyChange {
     (buf.validate.field).enum = {
       defined_only: true
       not_in: [0]
+    },
+    (tokuly.common.v1.reason) = "SETTINGS_INVALID"
+  ];
+  optional Audience group_joins_from = 21 [
+    (buf.validate.field).enum = {
+      in: [
+        1,
+        2
+      ]
     },
     (tokuly.common.v1.reason) = "SETTINGS_INVALID"
   ];

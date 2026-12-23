@@ -1,13 +1,12 @@
 import { QueryClient } from "@tanstack/query-core";
 import { chat, create, fromDate } from "@tokuly/api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { journal } from "../query";
 import { applyChatEvent, type ChatSync } from "./events";
 import { chatKeys } from "./keys";
 import { readTimeline, storeAnswer, toggleReaction } from "./message-cache";
 import { MessagePager, type Position } from "./pager";
 import { type Timeline, timelineOf } from "./timeline";
-import { UnreadTotals } from "./totals";
 
 /**
  * Pages of a conversation's messages read before a message was edited,
@@ -48,14 +47,11 @@ function server() {
   return { asked, pager };
 }
 
-const totals = new UnreadTotals();
-afterEach(() => totals.dispose());
 const sync = (pager: MessagePager): ChatSync => ({
-  totals,
   pager,
   fetchConversation: () => Promise.resolve(),
 });
-const context = { myId: "me", readingIds: ["c1"] };
+const context = { myId: "me" };
 const updated = (item: chat.Message, reason: chat.MessageUpdateReason) =>
   ({
     case: "messageUpdated",

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, plans, toDate } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import {
   answerPlan,
   forgetPlan,
@@ -34,6 +35,7 @@ import { nameOf } from "#/components/identity";
 import { LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
+import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
@@ -110,6 +112,17 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
       danger: true,
       onConfirm: run,
     });
+  const share = () =>
+    router.push(
+      `/share-chat?url=${encodeURIComponent(planUrl(plan))}&title=${encodeURIComponent(plan.title)}` as never,
+    );
+  const next = useNextStep(AFTER.planMade, {
+    wayThere: () => plan.place && openInMaps(plan.place),
+    share,
+  });
+  useJustMade(plan.id, t("plans:plan.created"), () =>
+    next({ plan: { id: plan.id, at: plan.place?.location } }),
+  );
   const actions: SheetAction[] = [
     ...(isHostLike(plan) && !cancelled
       ? [
@@ -132,10 +145,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
     {
       key: "share",
       label: t("plans:plan.menu.share"),
-      onPress: () =>
-        router.push(
-          `/share-chat?url=${encodeURIComponent(planUrl(plan))}&title=${encodeURIComponent(plan.title)}` as never,
-        ),
+      onPress: share,
     },
     ...(iAmHost
       ? []

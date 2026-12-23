@@ -124,7 +124,7 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
   // A long press: the web's row menu, and its questions.
   const [menuFor, setMenuFor] = useState<chat.Conversation | null>(null);
   const [dialog, setDialog] = useState<ConversationDialog>(null);
-  const menu = useConversationMenu(menuFor, setDialog);
+  const menu = useConversationMenu(menuFor, setDialog, { inList: true });
 
   // The swipes: pin to the right, archive to the left, as the menu's own entries.
   const pinAction = (conversation: chat.Conversation): SwipeAction => {

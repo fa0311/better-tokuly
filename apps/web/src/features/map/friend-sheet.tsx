@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, geo, identity, toMillis } from "@tokuly/api";
-import { offers, type Slot } from "@tokuly/core/actions";
+import { type common, geo, identity, toMillis } from "@tokuly/api";
+import type { Slot } from "@tokuly/core/actions";
 import {
   distanceTo,
   ghostRuleFor,
@@ -14,13 +14,12 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { handleOf, UserLink } from "#/components/identity";
-import { NavIcon } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
-import { openDirectChat, useCallPerson } from "#/features/chat";
-import { ActionTiles, ReportDialog, useReason, useShareEntries } from "#/features/engagement";
+import { ActionIcon, ActionTiles, useReason } from "#/features/engagement";
+import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -28,7 +27,6 @@ import { compactAge, compactDuration, kmh } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { tryBump } from "./bump";
 import {
   friendName,
   interactionClient,
@@ -40,12 +38,11 @@ import {
   useGhostSettings,
   useNow,
 } from "./data";
+import { buzz, knock, tryBump } from "./nudges";
 import { ACTIVITY_EMOJI, ACTIVITY_KEYS, BatteryBadge } from "./pins";
 import { ReactionBar } from "./reaction-bar";
-import { CreateAlertDialog } from "./safety";
 import { Fact, MapSheet, SheetSection } from "./sheet";
-import { useStoryTray } from "./stories-api";
-import { StartTripDialog, TRAVEL_MODES } from "./trips";
+import { TRAVEL_MODES } from "./trips";
 import { useMapUi } from "./ui-store";
 
 /** "8分" / "1時間20分" for a travel time. */
@@ -86,17 +83,8 @@ export function FriendSheet({ userId }: { userId: string }) {
   const now = useNow(10_000);
   const placeText = usePlaceText();
   const { stack, back, close, push } = useMapUi();
-  const { data: tray } = useStoryTray();
-  const callPerson = useCallPerson();
   const [mode, setMode] = useState(geo.TravelMode.WALK);
-  const [tripOpen, setTripOpen] = useState(false);
-  const [alertOpen, setAlertOpen] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
   const user = friend?.user;
-  const share = useShareEntries(
-    { type: common.SubjectType.USER, id: userId },
-    { title: friendName(friend, user) },
-  );
 
   // Opening someone's pin is a "map view": they see that somebody looked.
   useEffect(() => {
@@ -134,21 +122,6 @@ export function FriendSheet({ userId }: { userId: string }) {
   const place = placeText(location);
   const stay = location ? stayMillis(location, now) : null;
   const status = location?.status ?? friend.status;
-  const offered = offers(
-    "friend",
-    { id: userId, handle: user.handle },
-    {
-      relationship: identity.Relationship.FRIENDS,
-      messages: "unknown",
-      calls: "unknown",
-      location,
-      own,
-      ghost,
-      reel: tray ? tray.entries.some((entry) => entry.user?.id === userId) : "unknown",
-      now,
-    },
-    { surface: "mapCard", client: "web" },
-  );
 
   return (
     <MapSheet
@@ -318,29 +291,12 @@ export function FriendSheet({ userId }: { userId: string }) {
         </ul>
       )}
 
-      <SheetSection>
-        <ActionTiles
-          offers={offered}
-          about={name}
-          runs={{
-            message: () => void openDirectChat(userId),
-            call: () => void callPerson(userId),
-            wayThere: () => setTripOpen(true),
-            reel: () => push({ kind: "story", userId }),
-            alert: () => setAlertOpen(true),
-            share: share.actions,
-            report: () => setReportOpen(true),
-          }}
-        />
-      </SheetSection>
-
-      <SheetSection title={t("reactions.title")}>
-        <ReactionBar userIds={[userId]} />
-      </SheetSection>
-
-      <SheetSection title={t("nudge.title")}>
-        <NudgeRow userId={userId} name={name} slots={offered.own} />
-      </SheetSection>
+      <FriendActions
+        user={user}
+        name={name}
+        mode={mode}
+        onReel={() => push({ kind: "story", userId })}
+      />
 
       <BumpHistory userId={userId} />
 
@@ -352,22 +308,42 @@ export function FriendSheet({ userId }: { userId: string }) {
       >
         <GhostQuickPick userIds={[userId]} current={myRule} />
       </SheetSection>
-
-      <StartTripDialog
-        open={tripOpen}
-        onOpenChange={setTripOpen}
-        destination={{ kind: "friend", userId, name }}
-        initialMode={mode}
-      />
-      <CreateAlertDialog open={alertOpen} onOpenChange={setAlertOpen} subjectId={userId} />
-      {share.sheets}
-      <ReportDialog
-        subject={{ type: common.SubjectType.USER, id: user.id }}
-        open={reportOpen}
-        onOpenChange={setReportOpen}
-        label={handleOf({ user })}
-      />
     </MapSheet>
+  );
+}
+
+/** What I can do with them: the tiles, then what the card has controls of its own for. */
+function FriendActions({
+  user,
+  name,
+  mode,
+  onReel,
+}: {
+  user: common.UserSummary;
+  name: string;
+  /** How I would get to them, as chosen beside the travel time. */
+  mode: geo.TravelMode;
+  onReel(): void;
+}) {
+  const { t } = useTranslation("map");
+  const { offers, runs, dialogs } = useFriendActions(
+    { user, name, relationship: identity.Relationship.FRIENDS },
+    "mapCard",
+    { mode, runs: { reel: onReel } },
+  );
+  return (
+    <>
+      <SheetSection>
+        <ActionTiles offers={offers} about={name} runs={runs} />
+      </SheetSection>
+      <SheetSection title={t("reactions.title")}>
+        <ReactionBar userIds={[user.id]} />
+      </SheetSection>
+      <SheetSection title={t("nudge.title")}>
+        <NudgeRow user={user} name={name} slots={offers.own} />
+      </SheetSection>
+      {dialogs}
+    </>
   );
 }
 
@@ -398,47 +374,44 @@ const NUDGES = [
 
 /** Bump, buzz and knock, each saying when it works. */
 function NudgeRow({
-  userId,
+  user,
   name,
   slots,
 }: {
-  userId: string;
+  user: common.UserSummary;
   name: string;
   slots: readonly Slot[];
 }) {
   const { t } = useTranslation("map");
   const reasonOf = useReason(slots);
   const myId = useMe()?.user?.id;
+  const [buzzing, setBuzzing] = useState(false);
   const [knocks, setKnocks] = useState(0);
   const knockTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pendingKnocks = useRef(0);
   useEffect(() => () => clearTimeout(knockTimer.current), []);
 
-  const buzz = useMutation({
-    mutationFn: () => interactionClient().buzz({ userId }),
-    onSuccess: () => toast.success(t("nudge.buzzSent", { name })),
-    onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
-  });
-
   // Quick taps stack into one knock burst, like knocking on a door.
-  const knock = () => {
+  const stackKnock = () => {
     pendingKnocks.current = Math.min(20, pendingKnocks.current + 1);
     setKnocks(pendingKnocks.current);
     clearTimeout(knockTimer.current);
-    knockTimer.current = setTimeout(async () => {
+    knockTimer.current = setTimeout(() => {
       const count = pendingKnocks.current;
       pendingKnocks.current = 0;
       setKnocks(0);
-      try {
-        await interactionClient().knock({ userId, count });
-        toast.success(t("nudge.knockSent", { name, count }));
-      } catch (error) {
-        toast.error(errorMessage(error, { namespace: "map" }));
-      }
+      void knock({ user, name }, count);
     }, KNOCK_BURST_PAUSE_MS);
   };
 
-  const press = { bump: () => void tryBump(myId), buzz: () => buzz.mutate(), knock };
+  const press = {
+    bump: () => void tryBump(myId),
+    buzz: () => {
+      setBuzzing(true);
+      void buzz({ user, name }).finally(() => setBuzzing(false));
+    },
+    knock: stackKnock,
+  };
   return (
     <div className="grid grid-cols-3 gap-2">
       {NUDGES.map(({ id, tone, hint, rule }) => {
@@ -450,11 +423,11 @@ function NudgeRow({
           <NudgeTile
             key={id}
             testId={`nudge-${id}`}
-            icon={<NavIcon name={slot.icon} className={cn("size-5", tone)} />}
+            icon={<ActionIcon name={slot.icon} className={cn("size-5", tone)} />}
             label={id === "knock" && knocks > 0 ? `${t(slot.label)} ×${knocks}` : t(slot.label)}
             hint={refusal ?? t(hint)}
             unavailable={refusal !== undefined}
-            busy={id === "buzz" && buzz.isPending}
+            busy={id === "buzz" && buzzing}
             onClick={() => (refusal ? toast(refusal) : press[id]())}
           />
         );

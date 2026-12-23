@@ -106,11 +106,14 @@ export function StartTripDialog({
   onOpenChange,
   destination: fixed,
   initialMode = geo.TravelMode.WALK,
+  onStarted = () => useMapUi.getState().open({ kind: "trips" }),
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   destination?: TripDestination;
   initialMode?: geo.TravelMode;
+  /** What follows a start: on the map, the list of trips. */
+  onStarted?(): void;
 }) {
   const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
@@ -162,7 +165,7 @@ export function StartTripDialog({
       toast.success(t("trips.started"));
       onOpenChange(false);
       setPicked(null);
-      useMapUi.getState().open({ kind: "trips" });
+      onStarted();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });

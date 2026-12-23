@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, identity, social } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import {
   findPeople,
   friendKeys,
@@ -8,6 +9,7 @@ import {
   peopleQuery,
   requestNote,
 } from "@tokuly/core/friends";
+import { type ClaimProblem, claimProblem, PRECISE_ENOUGH_METERS } from "@tokuly/core/map";
 import { Check, Radar, ScanQrCode, Search, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -17,17 +19,14 @@ import { Card } from "#/components/ui/card";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import {
-  type ClaimProblem,
-  claimProblem,
-  PRECISE_ENOUGH_METERS,
-  reportFreshFix,
-} from "#/features/map/own-location";
+import { useNextStep } from "#/features/engagement/next-step";
+import { reportFreshFix } from "#/features/map/own-location";
 import { requestAnswered } from "#/lib/announced";
 import { api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
+import { FriendRowActions } from "./actions/row-actions";
 import { useFollowRequestCount } from "./follow-data";
 import { FollowRequests } from "./follow-requests";
 import { FollowSuggestions } from "./follow-suggestions";
@@ -156,6 +155,7 @@ function FriendList({ onFind, onInvite }: { onFind(name: string): void; onInvite
                       <span className="size-2.5 rounded-full bg-success" />
                     )}
                   </span>
+                  <FriendRowActions friend={friend} user={friend.user} />
                 </UserRow>
               ),
           )}
@@ -172,12 +172,14 @@ function Requests() {
   const outgoing = useQuery(friendQueries.outgoing(friendClient));
   const refresh = () => queryClient.invalidateQueries({ queryKey: friendKeys.all });
 
+  const next = useNextStep(AFTER.friendAccepted);
   const respond = useMutation({
     mutationFn: ({ request, accept }: { request: social.FriendRequest; accept: boolean }) =>
       friendClient().respondFriendRequest({ requestId: request.id, accept }),
     onSuccess: (_, input) => {
       requestAnswered("friend", input.request.from?.id);
-      if (input.accept) toast.success(t("toast.accepted"));
+      const user = input.request.from;
+      if (input.accept) toast.success(t("toast.accepted"), user && next({ friend: user }));
       return refresh();
     },
     onError: (error) => toast.error(errorMessage(error)),

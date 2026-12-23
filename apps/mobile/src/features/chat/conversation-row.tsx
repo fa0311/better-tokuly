@@ -1,5 +1,5 @@
 import { chat, toMillis } from "@tokuly/api";
-import { isGroup, isMuted, isSecret, peerOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isSecret, isUnread, peerOf } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { ArrowUpToLine, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { Button } from "#/components/button";
 import { type FaceSize, UserFace, UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
+import { useUnreadOf } from "./data";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { listTime, previewText, titleOf } from "./text";
@@ -48,7 +49,7 @@ export function ConversationRow({
   const { colors } = useTheme();
   const actions = useConversationActions();
   const viewer = conversation.viewer;
-  const unread = viewer?.unreadCount ?? 0;
+  const unread = useUnreadOf(conversation);
   const muted = isMuted(viewer);
   const title = titleOf(conversation, myId);
   const link = useNamedLink(isSecret(conversation) ? undefined : conversation.lastMessage?.text);
@@ -57,7 +58,9 @@ export function ConversationRow({
     <Pressable
       testID={`conversation-${title}`}
       accessibilityRole="button"
-      accessibilityHint={unread > 0 ? String(unread) : undefined}
+      accessibilityHint={
+        unread.count > 0 ? String(unread.count) : unread.marked ? t("list.markedUnread") : undefined
+      }
       onPress={() => router.push({ pathname: "/chat/[id]", params: { id: conversation.id } })}
       onLongPress={onLongPress}
       className="flex-row items-center gap-3 bg-surface px-4 py-3"
@@ -100,7 +103,7 @@ export function ConversationRow({
                 ? "font-bold text-success"
                 : typing
                   ? "font-bold text-brand"
-                  : unread > 0
+                  : isUnread(unread)
                     ? "font-black text-ink"
                     : "font-bold text-ink-soft"
             }`}
@@ -113,15 +116,24 @@ export function ConversationRow({
                   ? t("secret.preview")
                   : previewText(conversation.lastMessage, myId, isGroup(conversation), link)}
           </Text>
-          {unread > 0 && (
+          {unread.count > 0 && (
             <View
               testID={`unread-${title}`}
               className={`min-w-6 items-center rounded-full px-2 py-0.5 ${muted ? "bg-ink-faint" : "bg-brand"}`}
             >
               <Text className="text-xs font-black text-on-brand">
-                {(viewer?.unreadMentionCount ?? 0) > 0 ? "@" : ""}
-                {unread > 99 ? "99+" : unread}
+                {unread.mentions > 0 ? "@" : ""}
+                {unread.count > 99 ? "99+" : unread.count}
               </Text>
+            </View>
+          )}
+          {/* Marked by the viewer with nothing new in it: a dot, in the place of the count. */}
+          {unread.marked && unread.count === 0 && (
+            <View
+              testID={`unread-mark-${title}`}
+              className="h-5 min-w-6 items-center justify-center"
+            >
+              <View className={`size-2.5 rounded-full ${muted ? "bg-ink-faint" : "bg-brand"}`} />
             </View>
           )}
         </View>

@@ -67,10 +67,16 @@ pub enum Action {
     /// request notifies them). Where denied, a locked account's request looks
     /// like one that waits.
     Follow,
+    /// Joining a group conversation the target is a member of, by an invite
+    /// (a link, its QR code): from then on each reads what the other writes
+    /// there. Being added by a friend is not this action. The members' setting
+    /// is there for everyone: without it a link that refuses one more adult
+    /// could only mean a minor among the members.
+    JoinGroup,
 }
 
 impl Action {
-    pub const ALL: [Action; 12] = [
+    pub const ALL: [Action; 13] = [
         Self::Find,
         Self::Suggest,
         Self::MatchContacts,
@@ -83,6 +89,7 @@ impl Action {
         Self::AskQuestion,
         Self::Mention,
         Self::Follow,
+        Self::JoinGroup,
     ];
 
     pub fn name(self) -> &'static str {
@@ -99,6 +106,7 @@ impl Action {
             Self::AskQuestion => "Question box",
             Self::Mention => "Mention",
             Self::Follow => "Follow, follow request",
+            Self::JoinGroup => "Join a group by invite (the target is a member)",
         }
     }
 }
@@ -144,6 +152,7 @@ pub enum Setting {
     Footprints,
     NearbyDiscovery,
     Follows,
+    GroupJoins,
 }
 
 impl Setting {
@@ -156,6 +165,7 @@ impl Setting {
             Self::Footprints => "footprints_visible_to",
             Self::NearbyDiscovery => "nearby_discoverable",
             Self::Follows => "follows_from",
+            Self::GroupJoins => "group_joins_from",
         }
     }
 }
@@ -299,6 +309,21 @@ pub const fn verdict(action: Action, rel: Relationship, actor: AgeBand, target: 
             }
         }
 
+        // An invite to a group is passed on by whoever holds it, so holding
+        // one says nothing about who someone is to the members: an adult
+        // and a minor who are strangers do not end up in one conversation
+        // through it, whichever of the two joins. Minors meet minors (a
+        // class makes its group), adults meet adults, where the member's own
+        // setting lets strangers in.
+        (JoinGroup, Friend | FriendOfFriend) => Allow,
+        (JoinGroup, MetInPerson | Follower | Stranger) => {
+            if same_group {
+                S(GroupJoins)
+            } else {
+                Deny
+            }
+        }
+
         // Where a minor has been reaches their friends only.
         (SeeFootprints, Friend) => S(Footprints),
         (SeeFootprints, MetInPerson | FriendOfFriend | Follower | Stranger) => match target {
@@ -326,6 +351,7 @@ fn audience_of(privacy: &PrivacySettings, setting: Setting) -> Audience {
         Setting::Calls => privacy.calls_from,
         Setting::Footprints => privacy.footprints_visible_to,
         Setting::Follows => privacy.follows_from,
+        Setting::GroupJoins => privacy.group_joins_from,
         Setting::NearbyDiscovery => {
             return if privacy.nearby_discoverable { Audience::AUDIENCE_EVERYONE } else { Audience::AUDIENCE_NOBODY };
         }
@@ -447,6 +473,29 @@ pub async fn allowed_among(
             })
         })
         .collect())
+}
+
+/// Whether the policy keeps `actor` from one of `members` of a group they
+/// would join by an invite ([`Action::JoinGroup`]). Not [`may_many`]: a
+/// suspended member is still a member, and a group is not touched by a block
+/// between two of its members, so account state and blocks are the caller's.
+pub async fn kept_from_group(core: &Core, actor: Uuid, members: &[Uuid]) -> AppResult<bool> {
+    let targets: Vec<Uuid> = members.iter().copied().filter(|id| *id != actor).collect();
+    if targets.is_empty() {
+        return Ok(false);
+    }
+    let ties = ties_of(core, &vec![actor; targets.len()], &targets).await?;
+    let mut everyone = targets.clone();
+    everyone.push(actor);
+    let bands = age::bands_among(core, &everyone).await?;
+    let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
+    let actor_band = band_of(&actor);
+    let privacy = settings::privacy_of_many(core, &targets).await?;
+    Ok(targets.iter().any(|id| {
+        let rel = tie(&ties, actor, *id).relationship(false);
+        let cell = verdict(Action::JoinGroup, rel, actor_band, band_of(id));
+        !privacy.get(id).is_some_and(|privacy| admits(cell, rel, privacy))
+    }))
 }
 
 /// Whether at least `n` other accounts could do `action` to `target` as
@@ -736,6 +785,51 @@ mod tests {
             assert!(allowed(Action::Mention, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(allowed(Action::Follow, Relationship::FriendOfFriend, AgeBand::Adult, target));
             assert!(!allowed(Action::MatchContacts, Relationship::FriendOfFriend, AgeBand::Adult, target));
+        }
+    }
+
+    #[test]
+    fn an_invite_to_a_group_brings_no_adult_and_minor_strangers_together_either_way() {
+        for rel in Relationship::ALL {
+            for actor in AgeBand::ALL {
+                for target in AgeBand::ALL {
+                    // Who joins and who is a member already makes no difference.
+                    assert_eq!(
+                        verdict(Action::JoinGroup, rel, actor, target),
+                        verdict(Action::JoinGroup, rel, target, actor),
+                        "{rel:?} {actor:?} {target:?}"
+                    );
+                }
+            }
+        }
+        for rel in [Relationship::MetInPerson, Relationship::Follower, Relationship::Stranger] {
+            for minor in PROTECTED {
+                for other in NOT_KNOWN_MINORS {
+                    assert_eq!(
+                        verdict(Action::JoinGroup, rel, minor, other),
+                        Verdict::Deny,
+                        "{minor:?} joins {other:?}"
+                    );
+                    assert_eq!(
+                        verdict(Action::JoinGroup, rel, other, minor),
+                        Verdict::Deny,
+                        "{other:?} joins {minor:?}"
+                    );
+                }
+            }
+            for a in MINORS {
+                for b in MINORS {
+                    let cell = verdict(Action::JoinGroup, rel, a, b);
+                    assert_eq!(cell, Verdict::Setting(Setting::GroupJoins), "a class forms its group");
+                }
+            }
+            // An adult can choose what holds for a minor, so a link that
+            // refuses an adult does not mean there is one.
+            let mut closed = settings::default_privacy();
+            let adults = verdict(Action::JoinGroup, rel, AgeBand::Adult, AgeBand::Adult);
+            assert!(admits(adults, rel, &closed));
+            closed.group_joins_from = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into();
+            assert!(!admits(adults, rel, &closed));
         }
     }
 

@@ -312,7 +312,6 @@ export default {
     itemMenu: "What you can do with this item",
     openInMaps: "Open in Maps",
     choose: "Choose",
-    inviteToPlan: "Invite to a plan",
     noDeadline: "No deadline",
     clearDay: "Clear the day",
     sharePoll: "Send the link",

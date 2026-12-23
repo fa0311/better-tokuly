@@ -3,19 +3,19 @@ import type { ActionId, Offers, Slot } from "@tokuly/core/actions";
 import { Ellipsis } from "lucide-react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { toast } from "sonner";
-import { NavIcon } from "#/components/nav-icon";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { namespacesOf } from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
+import { ActionIcon } from "./action-icon";
 import { useOpenPath } from "./open-path";
 
 /** What an action without an address does here; a list is a choice first (the ways to share). */
 export type ActionRuns = Partial<Record<ActionId, (() => void) | MenuAction[]>>;
 
 /** The strings of the slots' names and reasons, which are other features' words. */
-const namespacesOfSlots = (slots: readonly Slot[]) => [
+export const namespacesOfSlots = (slots: readonly Slot[]) => [
   "common",
   ...namespacesOf(slots.flatMap(({ label, dimmed }) => (dimmed ? [label, dimmed.key] : [label]))),
 ];
@@ -26,6 +26,31 @@ export function useReason(slots: readonly Slot[]): (slot: Slot) => string | unde
   const formatDistance = useFormatDistance();
   return ({ dimmed }) =>
     dimmed && t(dimmed.key, { distance: formatDistance(dimmed.distanceMeters ?? 0) });
+}
+
+/** What is behind a "more", as the entries of a `Menu`; a list of ways (to share) stands in it open. */
+export function useSlotMenu(slots: readonly Slot[], runs: ActionRuns): MenuAction[] {
+  const { t } = useTranslation(namespacesOfSlots(slots));
+  const reasonOf = useReason(slots);
+  const openPath = useOpenPath();
+  return slots.flatMap((slot): MenuAction[] => {
+    const run = runs[slot.id];
+    const reason = reasonOf(slot);
+    if (!reason && Array.isArray(run)) return run;
+    return [
+      {
+        id: slot.id,
+        label: t(slot.label),
+        icon: <ActionIcon name={slot.icon} />,
+        refused: reason,
+        onSelect: () => {
+          if (reason) toast(reason);
+          else if (slot.path) openPath(slot.path);
+          else if (typeof run === "function") run();
+        },
+      },
+    ];
+  });
 }
 
 const TILE =
@@ -52,7 +77,7 @@ export function ActionTiles({
     const run = runs[slot.id];
     const reason = reasonOf(slot);
     const look = {
-      icon: <NavIcon name={slot.icon} className="size-5" />,
+      icon: <ActionIcon name={slot.icon} className="size-5" />,
       label: t(slot.label),
       className: index === 0 ? "bg-brand text-on-brand" : "bg-surface",
     };
@@ -100,30 +125,10 @@ function MoreTile({
   runs: ActionRuns;
   label: string;
 }) {
-  const { t } = useTranslation(namespacesOfSlots(slots));
-  const reasonOf = useReason(slots);
-  const openPath = useOpenPath();
-  const actions = slots.flatMap((slot): MenuAction[] => {
-    const run = runs[slot.id];
-    const reason = reasonOf(slot);
-    if (!reason && Array.isArray(run)) return run;
-    return [
-      {
-        id: slot.id,
-        label: t(slot.label),
-        icon: <NavIcon name={slot.icon} />,
-        onSelect: () => {
-          if (reason) toast(reason);
-          else if (slot.path) openPath(slot.path);
-          else if (typeof run === "function") run();
-        },
-      },
-    ];
-  });
   return (
     <Menu
       title={about}
-      actions={actions}
+      actions={useSlotMenu(slots, runs)}
       trigger={<Tile icon={<Ellipsis className="size-5" />} label={label} className="bg-surface" />}
     />
   );
