@@ -434,6 +434,13 @@ export class HappeningsCanvas {
         if (!theirs || theirs === mine) continue;
         const bend = Math.min(70, Math.hypot(theirs.x - mine.x, theirs.y - mine.y) * 0.22);
         const middle = { x: (mine.x + theirs.x) / 2, y: (mine.y + theirs.y) / 2 - bend };
+        // From the edge of one face to the edge of the other, never across them.
+        context.save();
+        context.beginPath();
+        context.rect(0, 0, this.width, this.height);
+        for (const { x, y, size } of [mine, theirs])
+          context.roundRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, 20);
+        context.clip("evenodd");
         context.lineCap = "round";
         for (const [color, width] of [
           [look.ink, 8],
@@ -446,8 +453,7 @@ export class HappeningsCanvas {
           context.lineWidth = width;
           context.stroke();
         }
-        if (!motion) continue;
-        for (let index = 0; index < 4; index++) {
+        for (let index = 0; motion && index < 4; index++) {
           const way = (now / 2200 + index / 4) % 1;
           const t = index % 2 ? way : 1 - way;
           const x = (1 - t) ** 2 * mine.x + 2 * (1 - t) * t * middle.x + t * t * theirs.x;
@@ -460,6 +466,7 @@ export class HappeningsCanvas {
           context.fill();
           context.stroke();
         }
+        context.restore();
       }
   }
 

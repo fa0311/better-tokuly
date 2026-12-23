@@ -768,7 +768,7 @@ function RoundButton({
   );
 }
 
-/** The column of round buttons: friends, locate me, everyone, ghost mode, calm, more; compass and zoom where they help. */
+/** The column of round buttons: friends, locate me, everyone, ghost mode, more, calm; compass and zoom where they help. */
 function MapButtons() {
   const { t } = useTranslation("map");
   const map = useMap();
@@ -823,9 +823,6 @@ function MapButtons() {
       >
         <Ghost className="size-5" />
       </RoundButton>
-      <RoundButton label={t("happenings.calm")} active={calm} onClick={() => setCalm(!calm)}>
-        <Sparkles className="size-5" />
-      </RoundButton>
       <Menu
         title={t("controls.more")}
         trigger={
@@ -853,6 +850,9 @@ function MapButtons() {
           { label: t("shares.title"), icon: <Link2 />, onSelect: () => open({ kind: "shares" }) },
         ]}
       />
+      <RoundButton label={t("happenings.calm")} active={calm} onClick={() => setCalm(!calm)}>
+        <Sparkles className="size-5" />
+      </RoundButton>
       {rotated && (
         <RoundButton
           label={t("controls.north")}
