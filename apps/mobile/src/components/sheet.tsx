@@ -19,6 +19,7 @@ import { WindowToaster } from "#/components/toast";
 import i18n from "#/lib/i18n";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { AccountThemes, StageTheme, useTheme } from "#/lib/theme";
+import { useAttention } from "#/lib/use-attention";
 
 /** Where every `Sheet` is drawn: once, in the root layout, inside the app's providers. */
 export const SheetHost = PortalHost;
@@ -147,6 +148,7 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed
     /** Closed over words not sent: the question is on screen instead. */
     const [asking, setAsking] = useState(false);
     const shown = visible && inFront && !asking;
+    useAttention(visible && inFront);
     const now = useRef({ visible, shown, onClose, onDismiss, onClosed });
     now.current = { visible, shown, onClose, onDismiss, onClosed };
     /** The platform's sheet is away but this one is not closed: it comes back. */

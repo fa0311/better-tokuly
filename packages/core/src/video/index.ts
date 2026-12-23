@@ -133,6 +133,7 @@ export {
   SUBTITLE_SAMPLE,
   subtitleLanguageName,
 } from "./subtitles";
+export { UP_NEXT_SECONDS, UpNextCountdown, type UpNextState } from "./up-next";
 export {
   audienceKey,
   type BlockKind,

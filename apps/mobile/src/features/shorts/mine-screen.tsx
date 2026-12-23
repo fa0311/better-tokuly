@@ -23,7 +23,7 @@ import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
-import { PostsBanner } from "#/features/media/posts-banner";
+import { PostsPill } from "#/features/media/posts-pill";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
@@ -112,7 +112,6 @@ export function MyShortsScreen() {
               </View>
               <Analytics />
             </View>
-            <PostsBanner kind="short" />
             <ChannelPicker
               channels={channels}
               selectedId={channelId}
@@ -162,6 +161,7 @@ export function MyShortsScreen() {
         }
         ListFooterComponent={<LoadMore query={list} />}
       />
+      <PostsPill kind="short" />
       <ActionSheet
         visible={menuFor !== null}
         title={menuFor?.caption || t("studio.noCaption")}

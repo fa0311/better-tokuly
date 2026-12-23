@@ -250,7 +250,6 @@ export default {
     doneVideoFile: "アップしたよ！処理がおわったら自動で差し替わるよ 🔁",
     retry: "もう一度",
     discard: "やめる",
-    ok: "OK",
   },
   stories: {
     limits: "写真と動画を{{count}}こまで。動画は{{limit}}までだよ",

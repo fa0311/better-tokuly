@@ -11,7 +11,6 @@ import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { submitPost, usePosts } from "#/features/media/posts";
-import { PostsBanner } from "#/features/media/posts-banner";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -24,7 +23,7 @@ const { ProcessingState } = video;
  * The studio's "replace the file", as on the web: a new file from the
  * library or the camera takes the place of the one the video plays, keeping
  * its link, text, comments and counts. The upload runs in the background
- * like any post (`PostsBanner`, here for this video only); the current file
+ * like any post (`PostsPill`, in the editor for this video only); the current file
  * plays until the new one is processed, then the server switches and the
  * owner hears of it (`video_updated`), which reads this video again.
  */
@@ -90,6 +89,7 @@ export function ReplaceFile({
     <View className="flex-row flex-wrap gap-3">
       <Button
         testID="replace-pick"
+        disabled={uploading}
         size="sm"
         variant="secondary"
         icon={<Film color={colors.ink} size={18} />}
@@ -99,6 +99,7 @@ export function ReplaceFile({
       </Button>
       <Button
         testID="replace-record"
+        disabled={uploading}
         size="sm"
         variant="secondary"
         icon={<Camera color={colors.ink} size={18} />}
@@ -125,10 +126,6 @@ export function ReplaceFile({
           </View>
         </View>
       ) : null}
-
-      <View className="-mx-3">
-        <PostsBanner kind="videoFile" match={(post) => post.videoFile?.videoId === summary.id} />
-      </View>
 
       {replacement ? (
         failed ? (
@@ -164,7 +161,7 @@ export function ReplaceFile({
             onCancel={() => drop.mutate()}
           />
         )
-      ) : uploading ? null : (
+      ) : (
         pick
       )}
     </View>

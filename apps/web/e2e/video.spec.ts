@@ -582,6 +582,25 @@ test("videos are saved to a new playlist, reordered and played through it", asyn
   await expect(page.getByTestId("playlist-queue")).toContainText("1 / 2");
   await expect(page.getByTestId("playlist-queue")).toContainText(creator.video.title);
 
+  // A comment being written is not taken away: the next video waits for it, then starts by itself.
+  await expect.poll(() => currentTime(page), { timeout: 30_000 }).toBeGreaterThan(0);
+  const comment = page.getByRole("textbox", { name: "コメントを書く…" });
+  await comment.fill("あとちょっとで書きおわる");
+  await page.locator("video").evaluate((element: HTMLVideoElement) => {
+    element.currentTime = element.duration;
+  });
+  const upNext = page.getByTestId("up-next");
+  await expect(upNext).toContainText("次の動画");
+  await page.waitForTimeout(2500);
+  await expect(upNext).not.toContainText("秒後");
+  await expect(comment).toHaveValue("あとちょっとで書きおわる");
+  await comment.fill("");
+  await comment.blur();
+  await expect(upNext).toContainText("秒後");
+  await expect(page.getByTestId("video-title")).toHaveText(creator.video.title, {
+    timeout: 15_000,
+  });
+
   // Renaming and deleting the playlist.
   await page.goto("/watch/playlists");
   await page.getByTestId("playlist-card").filter({ hasText: listName }).click();

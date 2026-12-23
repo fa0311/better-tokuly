@@ -7,10 +7,11 @@ import {
   positionAfterReplacement,
   rateVideo,
   startPosition,
+  UpNextCountdown,
   type WatchSearch,
 } from "@tokuly/core/video";
 import { BarChart3, Clock3, ListPlus, PartyPopper, Pencil, ThumbsDown } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { UserFace, UserName } from "#/components/identity";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -577,9 +578,10 @@ function Actions({
   );
 }
 
-const UP_NEXT_SECONDS = 8;
-
-/** Over the picture once a video has ended: the next one, starting by itself after a moment unless cancelled. */
+/**
+ * Over the picture once a video has ended: the next one, starting by itself unless cancelled, and
+ * not while the person is busy with something else (`UpNextCountdown`).
+ */
 function UpNext({
   next,
   onGo,
@@ -590,66 +592,62 @@ function UpNext({
   onReplay(): void;
 }) {
   const { t } = useTranslation("video");
-  const [remaining, setRemaining] = useState<number | null>(UP_NEXT_SECONDS);
   const go = useRef(onGo);
   useEffect(() => {
     go.current = onGo;
   });
-  useEffect(() => {
-    if (remaining === null) return;
-    if (remaining <= 0) {
-      go.current();
-      return;
-    }
-    const timer = setTimeout(
-      () => setRemaining((value) => (value === null ? null : value - 1)),
-      1000,
-    );
-    return () => clearTimeout(timer);
-  }, [remaining]);
+  const [countdown] = useState(() => new UpNextCountdown(() => go.current()));
+  const state = useSyncExternalStore(countdown.subscribe, countdown.current, countdown.current);
 
   const thumbnail = imageUrl(next.thumbnail, 240);
   return (
     <div
-      className="flex w-full max-w-sm flex-col items-center gap-3 text-center"
+      // On a phone the picture has room for the words and the buttons only.
+      className="flex w-full max-w-sm flex-col items-center gap-3 text-center @max-lg:gap-2"
       data-testid="up-next"
     >
       <p className="text-sm font-bold text-white/80">
-        {remaining === null ? t("watch.upNext") : t("watch.upNextIn", { seconds: remaining })}
+        {state.kind === "counting"
+          ? t("watch.upNextIn", { seconds: state.seconds })
+          : t("watch.upNext")}
       </p>
       <button
         type="button"
-        className="flex w-full items-center gap-3 rounded-2xl bg-white/10 p-2 text-left hover:bg-white/20"
+        className="flex w-full items-center gap-3 rounded-2xl bg-white/10 p-2 text-left hover:bg-white/20 @max-lg:bg-transparent @max-lg:p-0 @max-lg:text-center"
         onClick={onGo}
       >
         {thumbnail && (
           <img
             src={thumbnail}
             alt=""
-            className="aspect-video w-28 shrink-0 rounded-xl object-cover"
+            className="aspect-video w-28 shrink-0 rounded-xl object-cover @max-lg:hidden"
           />
         )}
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-sm leading-snug font-black">{next.title}</span>
+          <span className="line-clamp-2 text-sm @max-lg:line-clamp-1 leading-snug font-black">
+            {next.title}
+          </span>
           {next.channel && (
             <UserName
               channel={next.channel}
               link={false}
-              className="block truncate text-xs text-white/70"
+              className="block truncate text-xs text-white/70 @max-lg:hidden"
             />
           )}
         </span>
       </button>
       <div className="flex gap-2">
-        {remaining !== null && (
-          <button
-            type="button"
-            className="h-10 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25"
-            onClick={() => setRemaining(null)}
-          >
-            {t("actions.cancel")}
-          </button>
-        )}
+        {/* Its place stays once it has been used: the other two are not under the pointer then. */}
+        <button
+          type="button"
+          className={cn(
+            "h-10 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25",
+            state.kind === "off" && "invisible",
+          )}
+          onClick={countdown.cancel}
+        >
+          {t("actions.cancel")}
+        </button>
         <button
           type="button"
           className="h-10 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25"

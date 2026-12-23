@@ -156,6 +156,11 @@ polish.
   comes needs neither.
 - **A button that changes its words names all of them** in `labels` (both apps' `Button`): it is as wide as the
   widest from the start. An icon that comes with one of them is its `trailing`.
+- **Nothing starts by itself under the person's hands.** While someone writes a comment or has a sheet, a menu or
+  a dialog open, the next video waits (`@tokuly/core/attention`: overlays say so by themselves, a composer with
+  `useAttention`).
+- **Work in the background takes no room from the page**: an upload is a pill over the foot of its screen in the
+  app (`PostsPill`), and says that it is done in a toast.
 - **Checked by looking, on both clients**: a changed screen is photographed with the screenshot gallery
   ([`testing.md`](testing.md#screenshot-gallery), `--only` its area) before and after, in its loading, empty,
   loaded and failed states, and the shots are compared; on the web `screens --still` for the area says whether

@@ -23,7 +23,7 @@ jest.mock("expo-router", () => ({
 }));
 // The posts on their way and the device's picker are the edges.
 jest.mock("#/features/media/posts", () => ({ submitPost: jest.fn(async () => "post-1") }));
-jest.mock("#/features/media/posts-banner", () => ({ PostsBanner: () => null }));
+jest.mock("#/features/media/posts-pill", () => ({ PostsPill: () => null }));
 jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn(), fromPicker: jest.fn() }));
 jest.mock("#/features/media/camera-screen", () => ({ CameraScreen: () => null }));
 

@@ -1,5 +1,5 @@
 import { VideoView } from "@livekit/react-native";
-import { chat } from "@tokuly/api";
+import { callLine, playTime } from "@tokuly/core/chat";
 import type { RemoteParticipant, VideoTrack } from "livekit-client";
 import { Track } from "livekit-client";
 import {
@@ -12,7 +12,7 @@ import {
   Video,
   VideoOff,
 } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -37,6 +37,18 @@ function cameraOf(participant: RemoteParticipant): VideoTrack | undefined {
   return publication && !publication.isMuted ? (publication.videoTrack ?? undefined) : undefined;
 }
 
+/** Seconds since `since` (ms since the epoch), ticking; 0 while unset. */
+function useElapsed(since: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!since) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [since]);
+  return since ? Math.max(0, (now - since) / 1000) : 0;
+}
+
 /**
  * The call the person is in, over every screen: the others (their camera,
  * or who they are), the person's own camera in a corner, and the buttons.
@@ -54,14 +66,9 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
   const others = (call?.participants ?? [])
     .flatMap((participant) => (participant.user ? [participant.user] : []))
     .filter((user) => user.id !== myId);
-  const status =
-    active.phase === "reconnecting"
-      ? t("call.status.reconnecting")
-      : active.phase !== "connected"
-        ? t("call.status.connecting")
-        : call?.state === chat.CallState.RINGING && remotes.length === 0
-          ? t("call.status.calling")
-          : "";
+  const line = callLine(active, call);
+  const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
+  const status = line.kind === "talking" ? playTime(elapsed) : t(`call.status.${line.kind}`);
 
   if (active.minimized)
     return (
@@ -81,7 +88,12 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
           <Text numberOfLines={1} className="shrink text-sm font-black text-bg">
             {t("call.title", { name: title })}
           </Text>
-          {status ? <Text className="text-xs font-bold text-bg opacity-70">{status}</Text> : null}
+          <Text
+            className="text-xs font-bold text-bg opacity-70"
+            style={{ fontVariant: ["tabular-nums"] }}
+          >
+            {status}
+          </Text>
         </Pressable>
         <HangUp small />
       </View>
@@ -115,15 +127,13 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
           )}
         </View>
       )}
-      {status ? (
-        <Text
-          testID="call-status"
-          className="absolute inset-x-0 text-center text-base font-bold text-white"
-          style={{ top: insets.top + 56 }}
-        >
-          {status}
-        </Text>
-      ) : null}
+      <Text
+        testID="call-status"
+        className="absolute inset-x-0 text-center text-base font-bold text-white"
+        style={{ top: insets.top + 56, fontVariant: ["tabular-nums"] }}
+      >
+        {status}
+      </Text>
       {localCamera ? (
         <View
           // Which camera is in use, for the end-to-end flows: the picture itself says nothing to them.
@@ -182,11 +192,15 @@ function Controls({ active, bottom }: { active: ActiveCall; bottom: number }) {
           <VideoOff size={24} color="#17122b" />
         )}
       </Control>
-      {active.cameraOn && (
-        <Control testID="call-flip" label={tm("chat.call.flip")} onPress={() => void flipCamera()}>
-          <SwitchCamera size={24} color="#ffffff" />
-        </Control>
-      )}
+      {/* There in every call, off until the camera is on: the others never change places. */}
+      <Control
+        testID="call-flip"
+        label={tm("chat.call.flip")}
+        disabled={!active.cameraOn}
+        onPress={() => void flipCamera()}
+      >
+        <SwitchCamera size={24} color="#ffffff" />
+      </Control>
       <HangUp />
     </View>
   );
@@ -196,12 +210,14 @@ function Control({
   testID,
   label,
   selected,
+  disabled,
   onPress,
   children,
 }: {
   testID: string;
   label: string;
   selected?: boolean;
+  disabled?: boolean;
   onPress(): void;
   children: ReactNode;
 }) {
@@ -210,8 +226,10 @@ function Control({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={disabled ? { disabled } : undefined}
+      disabled={disabled}
       onPress={onPress}
-      className={`size-14 items-center justify-center rounded-full ${selected ? "bg-white" : "bg-white/20"}`}
+      className={`size-14 items-center justify-center rounded-full ${selected ? "bg-white" : "bg-white/20"} ${disabled ? "opacity-40" : ""}`}
     >
       {children}
     </Pressable>

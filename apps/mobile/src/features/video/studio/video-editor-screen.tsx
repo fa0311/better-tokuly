@@ -31,6 +31,7 @@ import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { PostsPill } from "#/features/media/posts-pill";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -176,69 +177,72 @@ function Editor({
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <KeyboardAvoidingView className="flex-1">
-        <KeyboardAwareScrollView
-          testID="video-editor"
-          contentContainerClassName="gap-4 px-4 pt-4 pb-12"
-        >
-          <StatusCard
-            item={item}
-            videoKey={videoKey}
-            draft={draft}
-            dirty={dirty}
-            problem={problem}
-            saveDraft={() => save(draft)}
-            onStored={storePublished}
-          />
-          {item.playback ? (
-            <View className="aspect-video w-full overflow-hidden rounded-card bg-black">
-              <VideoView
-                testID="editor-player"
-                player={player}
-                style={{ width: "100%", height: "100%" }}
-                nativeControls
-                contentFit="contain"
-              />
-            </View>
-          ) : (
-            <ProcessingCard item={item} videoKey={videoKey} />
-          )}
-          <Tabs<EditorTab>
-            testID="editor-tab"
-            value={tab}
-            onChange={setTab}
-            items={[
-              { value: "details", label: t("studio.editor.tabs.details") },
-              { value: "subtitles", label: t("studio.editor.tabs.subtitles") },
-              { value: "analytics", label: t("studio.editor.tabs.analytics") },
-            ]}
-          />
-          {tab === "details" ? (
-            <>
-              <Section title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
-                <View className="p-4">
-                  <ThumbnailField video={item} videoKey={videoKey} />
-                </View>
-              </Section>
-              {item.studio?.replaceable ? (
-                <Section title={t("studio.replace.title")} lead={t("studio.replace.lead")}>
+        <View className="flex-1">
+          <KeyboardAwareScrollView
+            testID="video-editor"
+            contentContainerClassName="gap-4 px-4 pt-4 pb-12"
+          >
+            <StatusCard
+              item={item}
+              videoKey={videoKey}
+              draft={draft}
+              dirty={dirty}
+              problem={problem}
+              saveDraft={() => save(draft)}
+              onStored={storePublished}
+            />
+            {item.playback ? (
+              <View className="aspect-video w-full overflow-hidden rounded-card bg-black">
+                <VideoView
+                  testID="editor-player"
+                  player={player}
+                  style={{ width: "100%", height: "100%" }}
+                  nativeControls
+                  contentFit="contain"
+                />
+              </View>
+            ) : (
+              <ProcessingCard item={item} videoKey={videoKey} />
+            )}
+            <Tabs<EditorTab>
+              testID="editor-tab"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { value: "details", label: t("studio.editor.tabs.details") },
+                { value: "subtitles", label: t("studio.editor.tabs.subtitles") },
+                { value: "analytics", label: t("studio.editor.tabs.analytics") },
+              ]}
+            />
+            {tab === "details" ? (
+              <>
+                <Section title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
                   <View className="p-4">
-                    <ReplaceFile item={item} onStored={store} />
+                    <ThumbnailField video={item} videoKey={videoKey} />
                   </View>
                 </Section>
-              ) : null}
-              <DetailsForm
-                draft={draft}
-                onChange={setDraft}
-                durationSeconds={summary.durationSeconds}
-                playerTime={item.playback ? () => player.currentTime : undefined}
-              />
-            </>
-          ) : tab === "subtitles" ? (
-            <SubtitlesTab videoId={summary.id} />
-          ) : (
-            <VideoAnalytics videoId={summary.id} durationSeconds={summary.durationSeconds} />
-          )}
-        </KeyboardAwareScrollView>
+                {item.studio?.replaceable ? (
+                  <Section title={t("studio.replace.title")} lead={t("studio.replace.lead")}>
+                    <View className="p-4">
+                      <ReplaceFile item={item} onStored={store} />
+                    </View>
+                  </Section>
+                ) : null}
+                <DetailsForm
+                  draft={draft}
+                  onChange={setDraft}
+                  durationSeconds={summary.durationSeconds}
+                  playerTime={item.playback ? () => player.currentTime : undefined}
+                />
+              </>
+            ) : tab === "subtitles" ? (
+              <SubtitlesTab videoId={summary.id} />
+            ) : (
+              <VideoAnalytics videoId={summary.id} durationSeconds={summary.durationSeconds} />
+            )}
+          </KeyboardAwareScrollView>
+          <PostsPill kind="videoFile" match={(post) => post.videoFile?.videoId === summary.id} />
+        </View>
         {tab === "details" && dirty && (
           <View
             testID="editor-save-bar"

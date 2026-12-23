@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { buttonsIn } from "#/testing/places";
 import { testQueryClient } from "#/testing/query";
 import { CallHistoryScreen } from "../calls/call-history-screen";
 import { CallHost } from "../calls/call-host";
@@ -254,7 +255,46 @@ describe("calls", () => {
     const queryClient = await host();
     await act(() => startCall(queryClient, "c1", false));
     expect(firstRoom().camera).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("call-flip")).toBeNull();
+    // Nothing to switch while the camera is off, but its place is kept.
+    expect(screen.getByTestId("call-flip")).toBeDisabled();
+    await act(() => callEnded("call-1"));
+  });
+
+  it("keeps every control in its place when the camera comes and goes", async () => {
+    signIn(account());
+    const queryClient = await host();
+    await act(() => startCall(queryClient, "c1", false));
+    const controls = buttonsIn("call-screen");
+    expect(controls).toEqual([
+      "call-minimize",
+      "call-mic",
+      "call-camera",
+      "call-flip",
+      "call-hangup",
+    ]);
+    await act(() => toggleCamera());
+    expect(screen.getByTestId("call-flip")).toBeEnabled();
+    expect(buttonsIn("call-screen")).toEqual(controls);
+    await act(() => toggleCamera());
+    expect(buttonsIn("call-screen")).toEqual(controls);
+    await act(() => callEnded("call-1"));
+  });
+
+  it("says that it rings until someone answers, then how long they have talked", async () => {
+    signIn(account());
+    const queryClient = await host();
+    await act(() => startCall(queryClient, "c1", false));
+    expect(screen.getByTestId("call-status")).toHaveTextContent("呼び出し中…");
+    await act(() =>
+      useLive.getState().setCall(
+        create(chat.CallSchema, {
+          ...ringing("call-1"),
+          state: chat.CallState.ACTIVE,
+          answeredAt: fromDate(new Date(Date.now() - 65_000)),
+        }),
+      ),
+    );
+    expect(screen.getByTestId("call-status")).toHaveTextContent(/^1:0\d$/);
     await act(() => callEnded("call-1"));
   });
 

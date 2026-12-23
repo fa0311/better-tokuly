@@ -18,7 +18,7 @@ import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { PostsBanner } from "#/features/media/posts-banner";
+import { PostsPill } from "#/features/media/posts-pill";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
@@ -47,7 +47,6 @@ export function StudioScreen() {
         key={summary.id}
         header={
           <View className="gap-4 pb-2">
-            <PostsBanner kind="video" />
             <ChannelPicker channels={channels} selectedId={summary.id} onSelect={select} />
             <ChannelCard channel={channel} />
             <View className="flex-row gap-3 px-4">
@@ -69,6 +68,7 @@ export function StudioScreen() {
         }
         channelId={summary.id}
       />
+      <PostsPill kind="video" />
     </View>
   );
 }

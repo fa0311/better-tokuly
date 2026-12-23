@@ -9,13 +9,14 @@ import {
   playlistTitle,
   positionAfterReplacement,
   startPosition,
+  UpNextCountdown,
   videoKeys,
 } from "@tokuly/core/video";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Pressable,
@@ -59,9 +60,6 @@ export interface WatchParams {
   /** Where the viewer came from (`video.TrafficSource`), set by the app's own links. */
   via?: string;
 }
-
-/** Seconds the "up next" card waits before it plays the next video by itself. */
-const UP_NEXT_SECONDS = 8;
 
 /** Opens a creator tool the app does not have yet (the video's analytics) on the web screen. */
 function openOnWeb(path: string): void {
@@ -559,7 +557,10 @@ function QueueThumb({ summary }: { summary: video.VideoSummary }) {
   return uri ? <Image source={uri} style={{ flex: 1 }} contentFit="cover" /> : null;
 }
 
-/** Over the picture once a video has ended: the next one, starting by itself unless cancelled. */
+/**
+ * Over the picture once a video has ended: the next one, starting by itself unless cancelled, and
+ * not while the person is busy with something else (`UpNextCountdown`).
+ */
 function UpNext({
   next,
   onGo,
@@ -570,38 +571,32 @@ function UpNext({
   onReplay(): void;
 }) {
   const { t } = useTranslation("video");
-  const [remaining, setRemaining] = useState<number | null>(UP_NEXT_SECONDS);
   const go = useRef(onGo);
   useEffect(() => {
     go.current = onGo;
   });
-  useEffect(() => {
-    if (remaining === null) return;
-    if (remaining <= 0) {
-      go.current();
-      return;
-    }
-    const timer = setTimeout(
-      () => setRemaining((value) => (value === null ? null : value - 1)),
-      1000,
-    );
-    return () => clearTimeout(timer);
-  }, [remaining]);
+  const [countdown] = useState(() => new UpNextCountdown(() => go.current()));
+  const state = useSyncExternalStore(countdown.subscribe, countdown.current);
   return (
     <View
       testID="up-next"
       className="absolute inset-0 items-center justify-center gap-2 bg-black/80 px-6"
     >
       <Text className="text-xs font-bold text-white/80">
-        {remaining === null ? t("watch.upNext") : t("watch.upNextIn", { seconds: remaining })}
+        {state.kind === "counting"
+          ? t("watch.upNextIn", { seconds: state.seconds })
+          : t("watch.upNext")}
       </Text>
       <Text numberOfLines={2} className="text-center text-base font-black text-white">
         {next.title}
       </Text>
       <View className="flex-row gap-2">
-        {remaining !== null ? (
-          <UpNextButton label={t("actions.cancel")} onPress={() => setRemaining(null)} />
-        ) : null}
+        {/* Its place stays once it has been used: the other two are not under the finger then. */}
+        <UpNextButton
+          label={t("actions.cancel")}
+          onPress={countdown.cancel}
+          hidden={state.kind === "off"}
+        />
         <UpNextButton label={t("player.replay")} onPress={onReplay} />
         <UpNextButton testID="up-next-play" label={t("watch.playNext")} onPress={onGo} strong />
       </View>
@@ -613,11 +608,13 @@ function UpNextButton({
   label,
   onPress,
   strong,
+  hidden,
   testID,
 }: {
   label: string;
   onPress(): void;
   strong?: boolean;
+  hidden?: boolean;
   testID?: string;
 }) {
   return (
@@ -625,7 +622,10 @@ function UpNextButton({
       testID={testID}
       accessibilityRole="button"
       onPress={onPress}
-      className={`h-9 justify-center rounded-full px-4 ${strong ? "bg-white" : "bg-white/20"}`}
+      disabled={hidden}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+      className={`h-9 justify-center rounded-full px-4 ${strong ? "bg-white" : "bg-white/20"} ${hidden ? "opacity-0" : ""}`}
     >
       <Text className={`text-sm font-black ${strong ? "text-[#17122b]" : "text-white"}`}>
         {label}
