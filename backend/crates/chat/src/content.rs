@@ -160,7 +160,7 @@ impl SearchQuery {
 
     /// Whether the search index can look the query up: two characters, or
     /// one that is a word by itself (an ideograph, an emoji). The same rule
-    /// as `chat_search_keys` (migration `0614`) has for single characters.
+    /// as `chat_search_pairs` (migration `0614`) has for single characters.
     pub fn has_keys(&self) -> bool {
         let mut chars = self.0.chars();
         match (chars.next(), chars.next()) {

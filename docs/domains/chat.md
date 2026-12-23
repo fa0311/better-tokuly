@@ -55,11 +55,10 @@ writing assistant and Tokuly Bot.
     text; the names of files are not searched.
   - It is a query on `chat_messages`, not an index outside the domain: messages never enter the shared search. The
     newest messages of each conversation are read as they are, and the rest is looked up in
-    `chat_messages_search`, whose keys are pairs of neighbouring characters together with the conversation
-    (`chat_search_keys`), one of 4096 per conversation: with a key for every pair the index is two thirds larger and
-    no faster. So two characters are enough, and what a search costs follows from the caller's own
-    messages, not from everybody's.
-    A query that takes longer than three seconds is ended (`SEARCH_TIMED_OUT`).
+    `chat_messages_search`, which holds the pairs of neighbouring characters of a text (`chat_search_pairs`) beside
+    its conversation, only where a hit could still be on the page. So two characters are enough, and what a
+    search costs follows from the caller's own messages, not from everybody's. A query that takes longer than three
+    seconds is ended (`SEARCH_TIMED_OUT`).
   - Searching every conversation takes two characters, or one that is a word by itself (an ideograph, an emoji);
     a single letter or kana is refused (`QUERY_TOO_SHORT`). In one conversation it is read through instead.
 - A member can mark a conversation as unread. The mark (`chat_members.marked_unread`, beside `read_seq`) counts as

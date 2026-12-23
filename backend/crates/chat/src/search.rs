@@ -1,13 +1,14 @@
 //! Finding messages by their text: in one conversation, and in all of the
 //! caller's conversations at once.
 //!
-//! Both match the same way (a substring, whatever its case) and ask the same
-//! query ([`Chat::newest_matches`]): in each conversation first the newest
-//! messages are read as they are, which finds a common word at once; only
-//! where that was not enough the rest is looked up in the index
-//! `chat_messages_search`, whose keys hold the conversation (migration
-//! `0614`). So a search costs what the caller's own messages cost, however
-//! common the word is in everybody else's.
+//! Both match the same way (a substring, whatever its case): in each
+//! conversation first the newest messages are read as they are, which finds a
+//! common word at once; only where that was not enough the rest is looked up
+//! in the index `chat_messages_search`, which holds the pairs of characters
+//! of a text beside its conversation (migration `0614`). Over all
+//! conversations, the rest of one is looked up only while a hit there could
+//! still be on the page. So a search costs what the caller's own messages
+//! cost, however common the word is in everybody else's.
 //!
 //! What may be found is what `ListMessages` shows: the caller's [`Access`]
 //! decides it here as it does there.
@@ -17,6 +18,7 @@ use std::{
     time::Duration,
 };
 
+use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_proto::{chat as pb, common::PageInfo};
 
@@ -40,8 +42,13 @@ const NEAR_COUNTED: i64 = 320;
 /// The same for a page of one conversation's hits.
 const NEAR_LISTED: i64 = 1000;
 
-/// How long one of the queries may take. The slowest seen is a tenth of a second for a member of 300
-/// conversations and a third for one of 5,000; what needs longer holds a connection others wait for.
+/// `created_at` is when a message's transaction began, `seq` the order in which they took their
+/// turn: how far the one may run against the other.
+const SENT_OUT_OF_ORDER: Duration = Duration::from_secs(60);
+
+/// How long one of the queries may take. A search takes tens of milliseconds for a member of 300
+/// conversations, and about a second at worst: a phrase of very common characters among a million
+/// messages of their own. What needs longer holds a connection others wait for.
 const TIME_LIMIT: &str = "SET LOCAL statement_timeout = '3s'";
 
 /// `SEARCH_TIMED_OUT` for a query [`TIME_LIMIT`] ended.
@@ -63,6 +70,12 @@ struct Span {
 }
 
 impl Span {
+    /// What is left when the `near` newest messages were read; `None` when that was everything.
+    fn rest(&self, near: i64) -> Option<Self> {
+        let before = self.before - near;
+        (before - 1 > self.after).then_some(Self { before, ..*self })
+    }
+
     /// Everything of the conversation its member may see.
     fn of(access: &Access) -> Self {
         Self { conversation_id: access.conv.id, after: access.floor(), before: access.conv.last_seq.saturating_add(1) }
@@ -75,6 +88,24 @@ struct Hit {
     id: Uuid,
     seq: i64,
     created_at: Time,
+}
+
+/// What the newest messages of a conversation held.
+#[derive(Debug, sqlx::FromRow)]
+struct Near {
+    conversation_id: Uuid,
+    /// The newest match among them.
+    id: Option<Uuid>,
+    seq: Option<i64>,
+    created_at: Option<Time>,
+    /// When the newest message before them was sent.
+    rest_at: Option<Time>,
+}
+
+impl Near {
+    fn hit(&self) -> Option<Hit> {
+        Some(Hit { conversation_id: self.conversation_id, id: self.id?, seq: self.seq?, created_at: self.created_at? })
+    }
 }
 
 /// Where a page of conversations ended.
@@ -90,6 +121,49 @@ struct Place {
 }
 
 impl Chat {
+    /// A transaction for one query of a search ([`TIME_LIMIT`]).
+    async fn search_tx(&self) -> AppResult<Transaction<'static, Postgres>> {
+        let mut tx = self.core.db.begin().await?;
+        sqlx::query(TIME_LIMIT).execute(&mut *tx).await?;
+        Ok(tx)
+    }
+
+    /// The newest match among the `near` newest messages of each of `spans`.
+    async fn near_matches(
+        &self,
+        spans: &[Span],
+        query: &SearchQuery,
+        until: Option<Time>,
+        near: i64,
+    ) -> AppResult<Vec<Near>> {
+        let mut tx = self.search_tx().await?;
+        let read = sqlx::query_as(
+            "SELECT s.conversation_id, hit.id, hit.seq, hit.created_at, rest.created_at AS rest_at
+             FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS s (conversation_id, after, before)
+             LEFT JOIN LATERAL (
+                 SELECT x.id, x.seq, x.created_at FROM chat_messages x
+                 WHERE x.conversation_id = s.conversation_id
+                   AND x.seq > s.after AND x.seq >= s.before - $6 AND x.seq < s.before
+                   AND x.deleted_at IS NULL AND x.text <> '' AND x.text ILIKE $4
+                   AND ($5::timestamptz IS NULL OR x.created_at <= $5)
+                 ORDER BY x.seq DESC LIMIT 1
+             ) hit ON true
+             LEFT JOIN chat_messages rest
+                 ON rest.conversation_id = s.conversation_id AND rest.seq = s.before - $6 - 1 AND rest.seq > s.after",
+        )
+        .bind(spans.iter().map(|span| span.conversation_id).collect::<Vec<_>>())
+        .bind(spans.iter().map(|span| span.after).collect::<Vec<_>>())
+        .bind(spans.iter().map(|span| span.before).collect::<Vec<_>>())
+        .bind(query.pattern())
+        .bind(until)
+        .bind(near)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(timed_out)?;
+        tx.commit().await?;
+        Ok(read)
+    }
+
     /// The newest messages matching `query` in each of `spans`, at most
     /// `want` of each, newest first within a conversation. `near` is how many
     /// of the newest messages are read before the index is asked.
@@ -104,12 +178,11 @@ impl Chat {
         if spans.is_empty() {
             return Ok(Vec::new());
         }
+        let mut tx = self.search_tx().await?;
         // The index is asked from a subquery of its own (`OFFSET 0` keeps the
-        // planner from merging it) that names nothing but the key: with the
-        // conversation or `seq` beside it, the planner also reads the whole
-        // conversation from the other index.
-        let mut tx = self.core.db.begin().await?;
-        sqlx::query(TIME_LIMIT).execute(&mut *tx).await?;
+        // planner from merging it) that names nothing but its columns: with
+        // `seq` beside them, the planner also reads the whole conversation
+        // from the other index.
         let hits = sqlx::query_as(
             "SELECT s.conversation_id, hit.id, hit.seq, hit.created_at
              FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS s (conversation_id, after, before)
@@ -117,20 +190,19 @@ impl Chat {
                  WITH near AS MATERIALIZED (
                      SELECT x.id, x.seq, x.created_at FROM chat_messages x
                      WHERE x.conversation_id = s.conversation_id
-                       AND x.seq > GREATEST(s.after, s.before - $7) AND x.seq < s.before
+                       AND x.seq > s.after AND x.seq >= s.before - $7 AND x.seq < s.before
                        AND x.deleted_at IS NULL AND x.text <> '' AND x.text ILIKE $4
                        AND ($5::timestamptz IS NULL OR x.created_at <= $5)
                      ORDER BY x.seq DESC LIMIT $6
                  ), far AS (
                      SELECT k.id, k.seq, k.created_at FROM (
-                         SELECT x.id, x.conversation_id, x.seq, x.text, x.created_at FROM chat_messages x
-                         WHERE x.deleted_at IS NULL AND x.text <> ''
-                           AND chat_search_keys(x.conversation_id, x.text, true)
-                               @> chat_search_keys(s.conversation_id, $8, char_length($8) = 1)
-                           AND s.before - $7 > s.after AND (SELECT count(*) FROM near) < $6
+                         SELECT x.id, x.seq, x.text, x.created_at FROM chat_messages x
+                         WHERE x.deleted_at IS NULL AND x.text <> '' AND x.conversation_id = s.conversation_id
+                           AND chat_search_pairs(x.text, true) @> chat_search_pairs($8, char_length($8) = 1)
+                           AND s.before - $7 - 1 > s.after AND (SELECT count(*) FROM near) < $6
                          OFFSET 0
                      ) k
-                     WHERE k.conversation_id = s.conversation_id AND k.seq > s.after AND k.seq <= s.before - $7
+                     WHERE k.seq > s.after AND k.seq < s.before - $7
                        AND k.text ILIKE $4 AND ($5::timestamptz IS NULL OR k.created_at <= $5)
                      ORDER BY k.seq DESC LIMIT $6
                  )
@@ -151,6 +223,40 @@ impl Chat {
         .map_err(timed_out)?;
         tx.commit().await?;
         Ok(hits)
+    }
+
+    /// The newest match of each conversation that has one, newest first, up to
+    /// the page that starts at `place`: a conversation is left out when its
+    /// newest match can only be on a later page.
+    async fn conversations_with_matches(
+        &self,
+        accesses: &HashMap<Uuid, Access>,
+        query: &SearchQuery,
+        place: Option<&Place>,
+        page: &Page,
+    ) -> AppResult<Vec<Hit>> {
+        let until = place.map(|place| place.newest);
+        let ahead = |hit: &Hit| place.is_none_or(|place| (hit.created_at, hit.id) < (place.at, place.id));
+        let spans: Vec<Span> = accesses.values().map(Span::of).collect();
+        let near = self.near_matches(&spans, query, until, NEAR_FIRST).await?;
+        let mut found: Vec<Hit> = near.iter().filter_map(Near::hit).collect();
+
+        // The page is full with what was sent since then.
+        let mut sent: Vec<Time> = found.iter().filter(|hit| ahead(hit)).map(|hit| hit.created_at).collect();
+        sent.sort_unstable_by_key(|at| Reverse(*at));
+        let full_since = sent.get(page.fetch() as usize - 1).copied();
+        let rest: Vec<Span> = near
+            .iter()
+            .filter(|near| near.id.is_none())
+            .filter(|near| match (near.rest_at, full_since) {
+                (Some(rest_at), Some(full_since)) => rest_at + SENT_OUT_OF_ORDER >= full_since,
+                _ => true,
+            })
+            .filter_map(|near| Span::of(accesses.get(&near.conversation_id)?).rest(NEAR_FIRST))
+            .collect();
+        found.extend(self.newest_matches(&rest, query, until, 1, 0).await?);
+        found.sort_unstable_by_key(|hit| Reverse((hit.created_at, hit.id)));
+        Ok(found)
     }
 
     /// The messages of `hits`, in their order; one deleted meanwhile is left out.
@@ -212,11 +318,8 @@ impl Chat {
             .filter(|access| !access.conv.is_secret())
             .map(|access| (access.conv.id, access))
             .collect();
-        let spans: Vec<Span> = conversations.values().map(Span::of).collect();
-        let until = place.as_ref().map(|place| place.newest);
-        let mut first = self.newest_matches(&spans, &query, until, 1, NEAR_FIRST).await?;
-        first.sort_unstable_by_key(|hit| Reverse((hit.created_at, hit.id)));
-        let newest = until.or_else(|| first.first().map(|hit| hit.created_at));
+        let mut first = self.conversations_with_matches(&conversations, &query, place.as_ref(), page).await?;
+        let newest = place.as_ref().map(|place| place.newest).or_else(|| first.first().map(|hit| hit.created_at));
         if let Some(place) = &place {
             first.retain(|hit| (hit.created_at, hit.id) < (place.at, place.id));
         }

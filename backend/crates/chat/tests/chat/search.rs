@@ -519,6 +519,49 @@ async fn pages_continue_from_a_place_and_hits_are_counted_up_to_a_limit() {
 }
 
 #[tokio::test]
+async fn a_hit_under_many_newer_messages_takes_its_place_among_the_others() {
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    // How many days ago everything in it was said, and what came after the word.
+    let mut ids = Vec::new();
+    for (name, days, after) in [("四", 4, 50), ("三", 3, 0), ("二", 2, 50), ("一", 1, 0)] {
+        let id = ctx.group(&taro, name, &[&hanako]).await.id;
+        let hit = ctx.text(&taro, &id, "流星群を見よう").await;
+        sqlx::query(
+            "INSERT INTO chat_messages (id, conversation_id, seq, sender_id, kind, text, client_id)
+             SELECT gen_random_uuid(), x.conversation_id, x.seq + n, x.sender_id, x.kind, 'うん' || n, gen_random_uuid()
+             FROM chat_messages x, generate_series(1, $2) n WHERE x.id = $1::uuid",
+        )
+        .bind(&hit.id)
+        .bind(after)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+        for statement in [
+            "UPDATE chat_messages SET created_at = created_at - make_interval(days => $2) WHERE conversation_id = $1::uuid",
+            "UPDATE chat_conversations SET last_seq = last_seq + $2 WHERE id = $1::uuid",
+        ] {
+            let by = if statement.contains("last_seq") { after } else { days };
+            sqlx::query(statement).bind(&id).bind(by).execute(&ctx.app.core.db).await.unwrap();
+        }
+        ids.push(id);
+    }
+    ids.reverse();
+    for limit in [1, 2, 3] {
+        let (mut seen, mut cursor) = (Vec::new(), String::new());
+        loop {
+            let response = ctx.search_all(&hanako, &page("流星群", limit, &cursor)).await;
+            seen.extend(response.conversations.iter().map(|hits| hits.conversation.id.clone()));
+            if !response.page.has_more {
+                break;
+            }
+            cursor = response.page.next_cursor.clone();
+        }
+        assert_eq!(seen, ids, "{limit} at a time");
+    }
+}
+
+#[tokio::test]
 async fn what_cannot_be_searched_for_is_refused() {
     let ctx = start().await;
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
