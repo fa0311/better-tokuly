@@ -5,16 +5,20 @@
 //! whoever asks (the operator's provider, or a key of their own), and nobody
 //! can list the providers of everyone they talk to. So the question says that,
 //! and the answer is kept with its time and the wording it was given to. Only
-//! an answer counts: there is no default, at any age.
+//! an answer counts: there is no default, at any age. What somebody answered
+//! while they were too young for an account is no answer, and nobody's yes is
+//! used, and nobody is asked, while they cannot change it or are leaving
+//! (`tokuly_identity::answers`).
 //!
 //! Every prompt that can hold another person's words asks
 //! [`Chat::ai_message_use_allowed`] and sends what [`MessageUse::may_send`]
 //! or [`MessageUse::sort`] lets through. Who was left out without ever having
 //! been asked is asked in that conversation ([`Chat::note_ai_left_out`],
 //! `ViewerState.ask_ai_message_use`).
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tokuly_core::prelude::*;
+use tokuly_identity::Identity;
 use tokuly_social::graph;
 
 use crate::{Chat, access, model::request};
@@ -29,12 +33,59 @@ pub(crate) const MESSAGE_USE_WORDING: i16 = 2;
 /// themselves (wording 1) keeps that choice.
 pub(crate) const MESSAGE_USE_COUNTS_FROM: i16 = 1;
 
+/// Somebody's answer to the question ([`message_use_answers`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MessageUseAnswer {
+    /// What they said; `None`: nothing that counts.
+    pub said: Option<bool>,
+    /// It holds today, and they may be asked (`tokuly_identity::answers::Answers::in_force`).
+    in_force: bool,
+}
+
+impl MessageUseAnswer {
+    /// Never answered, and may be asked.
+    fn open(self) -> bool {
+        self.in_force && self.said.is_none()
+    }
+}
+
+/// The answers of `people`, each as far as it counts: the one reader of what
+/// [`Chat::save_ai_consent`] stores. Whoever is missing has no account, or is a bot.
+pub(crate) async fn message_use_answers(
+    core: &Core,
+    identity: &Identity,
+    people: &[Uuid],
+) -> AppResult<HashMap<Uuid, MessageUseAnswer>> {
+    let stored: Vec<(Uuid, Option<bool>, i16, Option<Time>)> = sqlx::query_as(
+        "SELECT user_id, allow_message_use, message_use_wording, message_use_answered_at FROM chat_ai_user_settings
+         WHERE user_id = ANY($1) AND message_use_chosen",
+    )
+    .bind(people)
+    .fetch_all(&core.db)
+    .await?;
+    let stored: HashMap<Uuid, _> =
+        stored.into_iter().map(|(id, allow, wording, at)| (id, (allow, wording, at))).collect();
+    let answers = identity.answers_of(people).await?;
+    Ok(answers
+        .into_iter()
+        .map(|(id, answers)| {
+            let said = stored
+                .get(&id)
+                .filter(|(_, wording, at)| *wording >= MESSAGE_USE_COUNTS_FROM && answers.counts(*at))
+                .map(|(allow, ..)| allow.unwrap_or(false));
+            (id, MessageUseAnswer { said, in_force: answers.in_force() })
+        })
+        .collect())
+}
+
 /// Whose words may go into one person's AI request.
 pub(crate) struct MessageUse {
     /// Whose request it is: their own words are theirs to send.
     asker: Uuid,
-    /// Said yes.
+    /// Said yes, and it holds today.
     allowed: HashSet<Uuid>,
+    /// Never answered, and may be asked.
+    unasked: HashSet<Uuid>,
     /// In a block with the asker, one way or the other.
     blocked: HashSet<Uuid>,
 }
@@ -59,13 +110,13 @@ impl MessageUse {
             .all(|author| *author == self.asker || (self.allowed.contains(author) && !self.blocked.contains(author)))
     }
 
-    /// Those of `authors` who did not say yes, for [`Chat::note_ai_left_out`].
+    /// Those of `authors` who never answered and may be asked, for [`Chat::note_ai_left_out`].
     /// Not those in a block with the asker: nothing the asker does reaches them.
     pub(crate) fn to_ask(&self, authors: &[Uuid]) -> Vec<Uuid> {
         authors
             .iter()
             .copied()
-            .filter(|author| *author != self.asker && !self.allowed.contains(author) && !self.blocked.contains(author))
+            .filter(|author| *author != self.asker && self.unasked.contains(author) && !self.blocked.contains(author))
             .collect()
     }
 
@@ -98,18 +149,20 @@ impl Chat {
     ) -> AppResult<MessageUse> {
         let others: HashSet<Uuid> = authors.into_iter().filter(|author| *author != asker).collect();
         if others.is_empty() {
-            return Ok(MessageUse { asker, allowed: HashSet::new(), blocked: HashSet::new() });
+            return Ok(MessageUse { asker, allowed: HashSet::new(), unasked: HashSet::new(), blocked: HashSet::new() });
         }
-        let allowed: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT user_id FROM chat_ai_user_settings
-             WHERE user_id = ANY($1) AND message_use_chosen AND allow_message_use AND message_use_wording >= $2",
-        )
-        .bind(others.into_iter().collect::<Vec<_>>())
-        .bind(MESSAGE_USE_COUNTS_FROM)
-        .fetch_all(&self.core.db)
-        .await?;
+        let others: Vec<Uuid> = others.into_iter().collect();
+        let answers = message_use_answers(&self.core, &self.identity, &others).await?;
+        let who = |is: fn(&MessageUseAnswer) -> bool| {
+            answers.iter().filter(|(_, answer)| is(answer)).map(|(id, _)| *id).collect()
+        };
         let blocked = graph::blocked_ids_either(&self.core, asker).await?.into_iter().collect();
-        Ok(MessageUse { asker, allowed: allowed.into_iter().collect(), blocked })
+        Ok(MessageUse {
+            asker,
+            allowed: who(|a| a.in_force && a.said == Some(true)),
+            unasked: who(|a| a.open()),
+            blocked,
+        })
     }
 
     /// Stores `user_id`'s answer with the `wording` they were shown (an app
@@ -138,13 +191,20 @@ impl Chat {
         Ok(())
     }
 
-    /// Whether `user_id` answered, in a wording that still counts.
-    pub(crate) async fn ai_message_use_answered(&self, user_id: Uuid) -> AppResult<bool> {
-        Ok(self.ai_user_settings(user_id).await?.message_use.is_some())
+    /// What `user_id` answered, as they see it themselves; `None`: no answer that counts.
+    pub(crate) async fn ai_message_use_answer(&self, user_id: Uuid) -> AppResult<Option<bool>> {
+        let answers = message_use_answers(&self.core, &self.identity, &[user_id]).await?;
+        Ok(answers.get(&user_id).and_then(|answer| answer.said))
+    }
+
+    /// Whether `user_id` is asked where [`question_open`]: they never answered and may be asked today.
+    pub(crate) async fn ai_question_due(&self, user_id: Uuid) -> AppResult<bool> {
+        let answers = message_use_answers(&self.core, &self.identity, &[user_id]).await?;
+        Ok(answers.get(&user_id).is_some_and(|answer| answer.open()))
     }
 
     /// An AI was asked in a conversation and words of `people` were left out
-    /// for want of their consent: the members among them who never answered
+    /// for want of their answer ([`MessageUse::to_ask`]): the members among them
     /// are asked there, once. Best effort: what the asker gets never waits
     /// or fails for it.
     pub(crate) async fn note_ai_left_out(&self, conversation_id: Uuid, people: &[Uuid]) {
@@ -153,17 +213,12 @@ impl Chat {
         }
         let noted: Result<Vec<Uuid>, sqlx::Error> = sqlx::query_scalar(
             "UPDATE chat_members m SET ai_left_out_at = now()
-             FROM users u
              WHERE m.conversation_id = $1 AND m.user_id = ANY($2) AND m.request_state = $3 AND m.ai_left_out_at IS NULL
-               AND u.id = m.user_id AND NOT u.bot
-               AND NOT EXISTS (SELECT 1 FROM chat_ai_user_settings s
-                               WHERE s.user_id = m.user_id AND s.message_use_chosen AND s.message_use_wording >= $4)
              RETURNING m.user_id",
         )
         .bind(conversation_id)
         .bind(people)
         .bind(request::ACCEPTED)
-        .bind(MESSAGE_USE_COUNTS_FROM)
         .fetch_all(&self.core.db)
         .await;
         match noted {
@@ -193,11 +248,6 @@ impl Chat {
     }
 }
 
-/// `UserSettings::message_use` from its columns: the answer, if one counts.
-pub(crate) fn counted_answer(allow: Option<bool>, wording: Option<i16>) -> Option<bool> {
-    wording.filter(|wording| *wording >= MESSAGE_USE_COUNTS_FROM).map(|_| allow.unwrap_or(false))
-}
-
 /// Whether the member behind `me` is asked about it here, unless they answered.
 pub(crate) fn question_open(me: &crate::model::MemberRow) -> bool {
     me.ai_left_out_at.is_some() && me.ai_question_put_off_at.is_none()
@@ -209,10 +259,11 @@ mod tests {
 
     #[test]
     fn words_go_only_with_the_yes_of_everyone_who_wrote_them() {
-        let [asker, yes, silent, blocked, blocked_silent] = [(); 5].map(|()| Uuid::now_v7());
+        let [asker, yes, no, silent, blocked, blocked_silent] = [(); 6].map(|()| Uuid::now_v7());
         let allowed = MessageUse {
             asker,
             allowed: HashSet::from([yes, blocked]),
+            unasked: HashSet::from([silent, blocked_silent]),
             blocked: HashSet::from([blocked, blocked_silent]),
         };
         let sorted = allowed.sort(
@@ -220,6 +271,7 @@ mod tests {
                 ("own", Some(vec![asker])),
                 ("yes", Some(vec![yes])),
                 ("both", Some(vec![asker, yes])),
+                ("no", Some(vec![no])),
                 ("silent", Some(vec![silent])),
                 ("forward", Some(vec![yes, silent])),
                 ("blocked", Some(vec![blocked])),
@@ -230,16 +282,8 @@ mod tests {
         );
         assert_eq!(sorted.kept.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["own", "yes", "both"]);
         assert!(sorted.left_out);
-        assert_eq!(sorted.to_ask, [silent], "nobody in a block with the asker is asked");
+        assert_eq!(sorted.to_ask, [silent], "nobody who answered, or in a block with the asker, is asked");
         let only = |author| allowed.sort(vec![()], |()| Some(vec![author])).left_out;
         assert!(only(silent) && only(blocked) && !only(yes), "a block reads like a missing yes");
-    }
-
-    #[test]
-    fn an_answer_counts_from_the_oldest_wording_that_does() {
-        assert_eq!(counted_answer(Some(true), None), None, "a stored default is no answer");
-        assert_eq!(counted_answer(Some(true), Some(MESSAGE_USE_COUNTS_FROM - 1)), None);
-        assert_eq!(counted_answer(Some(true), Some(MESSAGE_USE_COUNTS_FROM)), Some(true));
-        assert_eq!(counted_answer(Some(false), Some(MESSAGE_USE_WORDING)), Some(false));
     }
 }

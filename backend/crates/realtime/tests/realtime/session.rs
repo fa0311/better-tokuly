@@ -242,7 +242,7 @@ async fn revoking_a_session_ends_its_connections() {
 /// Corrects a birthdate as staff do.
 async fn correct_birthdate(harness: &Harness, user: Uuid, birthdate: chrono::NaiveDate) {
     let mut tx = harness.app.core.db.begin().await.unwrap();
-    let stored = tokuly_identity::moderation::correct_birthdate_on(&mut tx, user, birthdate).await.unwrap();
+    let stored = harness.app.identity.correct_birthdate_on(&mut tx, user, birthdate).await.unwrap();
     tx.commit().await.unwrap();
     harness.app.identity.account_changed(stored.changed).await;
 }

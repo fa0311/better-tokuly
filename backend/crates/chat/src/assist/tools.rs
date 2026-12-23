@@ -173,14 +173,20 @@ impl Chat {
         self.personal_plans.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
-    /// What `user_id` lets the bot use, in the order of `BotTool`.
+    /// What `user_id` lets the bot use, in the order of `BotTool`. What they
+    /// allowed while too young is void (`tokuly_identity::answers`).
     pub(crate) async fn bot_tools_allowed(&self, user_id: Uuid) -> AppResult<Vec<BotTool>> {
-        let tools: Vec<i16> =
-            sqlx::query_scalar("SELECT tool FROM chat_bot_tool_consents WHERE user_id = $1 ORDER BY tool")
+        let tools: Vec<(i16, Time)> =
+            sqlx::query_as("SELECT tool, created_at FROM chat_bot_tool_consents WHERE user_id = $1 ORDER BY tool")
                 .bind(user_id)
                 .fetch_all(&self.core.db)
                 .await?;
-        Ok(tools.into_iter().filter_map(|tool| BotTool::from_i32(i32::from(tool))).collect())
+        let answers = self.identity.answers_by(user_id).await?;
+        Ok(tools
+            .into_iter()
+            .filter(|(_, allowed_at)| answers.counts(Some(*allowed_at)))
+            .filter_map(|(tool, _)| BotTool::from_i32(i32::from(tool)))
+            .collect())
     }
 
     /// Turns one of `user_id`'s tools on or off.
@@ -188,7 +194,8 @@ impl Chat {
         let tool =
             i16::try_from(tool.to_i32()).map_err(|_| AppError::internal(anyhow::anyhow!("a BotTool past i16")))?;
         let query = if allowed {
-            "INSERT INTO chat_bot_tool_consents (user_id, tool) VALUES ($1, $2) ON CONFLICT DO NOTHING"
+            "INSERT INTO chat_bot_tool_consents (user_id, tool) VALUES ($1, $2)
+             ON CONFLICT (user_id, tool) DO UPDATE SET created_at = EXCLUDED.created_at"
         } else {
             "DELETE FROM chat_bot_tool_consents WHERE user_id = $1 AND tool = $2"
         };

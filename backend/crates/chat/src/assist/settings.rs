@@ -18,7 +18,6 @@ use tokuly_identity::age;
 use tokuly_proto::chat::{self as pb, AiProvider};
 use url::Url;
 
-use super::consent::counted_answer;
 use crate::{Chat, ChatConfig};
 
 /// Seal labels of operator keys and users' keys.
@@ -222,9 +221,6 @@ pub(crate) struct UserSettings {
     /// `None`: the instance default.
     pub provider: Option<AiProvider>,
     pub off: bool,
-    /// Whether others' AI requests may use their messages; `None`: no answer
-    /// that counts ([`super::consent`]).
-    pub message_use: Option<bool>,
     /// 「Tokuly Bot と話す」; `None`: not stored yet (see [`Chat::bot_enabled_for`]).
     pub bot_enabled: Option<bool>,
     /// The owner chose `bot_enabled` themselves.
@@ -528,24 +524,18 @@ impl Chat {
     }
 
     pub(crate) async fn ai_user_settings(&self, user_id: Uuid) -> AppResult<UserSettings> {
-        let row: Option<(i16, bool, Option<bool>, Option<i16>, Option<bool>, bool)> = sqlx::query_as(
-            "SELECT provider, off, allow_message_use, message_use_wording, bot_enabled, bot_chosen
+        let row: Option<(i16, bool, Option<bool>, bool)> = sqlx::query_as(
+            "SELECT provider, off, bot_enabled, bot_chosen
              FROM chat_ai_user_settings WHERE user_id = $1",
         )
         .bind(user_id)
         .fetch_optional(&self.core.db)
         .await?;
         Ok(match row {
-            Some((provider, off, allow_message_use, wording, bot_enabled, bot_chosen)) => UserSettings {
-                provider: provider_from(provider),
-                off,
-                message_use: counted_answer(allow_message_use, wording),
-                bot_enabled,
-                bot_chosen,
-            },
-            None => {
-                UserSettings { provider: None, off: false, message_use: None, bot_enabled: None, bot_chosen: false }
+            Some((provider, off, bot_enabled, bot_chosen)) => {
+                UserSettings { provider: provider_from(provider), off, bot_enabled, bot_chosen }
             }
+            None => UserSettings { provider: None, off: false, bot_enabled: None, bot_chosen: false },
         })
     }
 
@@ -615,7 +605,7 @@ impl Chat {
                 "INSERT INTO chat_bot_agreements AS a (user_id, provider, name, own_key, wording)
                  VALUES ($1, $2, $3, $4, $5)
                  ON CONFLICT (user_id, provider, name, own_key) DO UPDATE
-                    SET wording = EXCLUDED.wording, agreed_at = now() WHERE a.wording <> EXCLUDED.wording",
+                    SET wording = EXCLUDED.wording, agreed_at = EXCLUDED.agreed_at",
             )
             .bind(user_id)
             .bind(agreed.provider.to_i32() as i16)
@@ -630,17 +620,20 @@ impl Chat {
     }
 
     /// The recipients `user_id` agreed to for what they ask Tokuly Bot, in the wording of today.
+    /// What they agreed to while too young is void (`tokuly_identity::answers`).
     pub(crate) async fn bot_agreements(&self, user_id: Uuid) -> AppResult<Vec<pb::AssistRecipient>> {
-        let rows: Vec<(i16, String, bool)> = sqlx::query_as(
-            "SELECT provider, name, own_key FROM chat_bot_agreements WHERE user_id = $1 AND wording = $2",
+        let rows: Vec<(i16, String, bool, Time)> = sqlx::query_as(
+            "SELECT provider, name, own_key, agreed_at FROM chat_bot_agreements WHERE user_id = $1 AND wording = $2",
         )
         .bind(user_id)
         .bind(BOT_AGREEMENT_WORDING)
         .fetch_all(&self.core.db)
         .await?;
+        let answers = self.identity.answers_by(user_id).await?;
         Ok(rows
             .into_iter()
-            .filter_map(|(provider, name, own_key)| {
+            .filter(|(.., agreed_at)| answers.counts(Some(*agreed_at)))
+            .filter_map(|(provider, name, own_key, _)| {
                 let provider = provider_from(provider)?.into();
                 Some(pb::AssistRecipient { provider, name, own_key, ..Default::default() })
             })
@@ -731,6 +724,7 @@ impl Chat {
     pub(crate) async fn ai_settings_view(&self, user_id: Uuid) -> AppResult<pb::AssistSettings> {
         let instance = self.ai_instance().await?;
         let user = self.ai_user_settings(user_id).await?;
+        let message_use = self.ai_message_use_answer(user_id).await?;
         let own_keys = self.ai_own_keys(user_id).await?;
         let default = instance.effective_default();
         let providers = instance
@@ -777,8 +771,8 @@ impl Chat {
                     ..Default::default()
                 })
                 .collect(),
-            allow_message_use: user.message_use.unwrap_or(false),
-            message_use_answered: user.message_use.is_some(),
+            allow_message_use: message_use.unwrap_or(false),
+            message_use_answered: message_use.is_some(),
             bot: bot.into(),
             bot_enabled,
             bot_enabled_is_default: !user.bot_chosen,
@@ -808,7 +802,7 @@ mod tests {
     }
 
     fn user(provider: Option<AiProvider>) -> UserSettings {
-        UserSettings { provider, off: false, message_use: None, bot_enabled: None, bot_chosen: false }
+        UserSettings { provider, off: false, bot_enabled: None, bot_chosen: false }
     }
 
     const ANTHROPIC: AiProvider = AiProvider::AI_PROVIDER_ANTHROPIC;

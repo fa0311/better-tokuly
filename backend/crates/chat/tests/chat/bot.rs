@@ -1050,3 +1050,124 @@ async fn in_its_direct_conversation_the_bot_reads_a_forward_only_with_the_author
     assert!(stub.last_prompt().contains("はなのおすすめ"));
     assert!(!answers(&ctx, &taro, &direct.id, bot).await.last().unwrap().ai_messages_left_out);
 }
+
+/// #2174: Tokuly Bot reads nothing of somebody found to be too young, whatever they had answered:
+/// messages, forwards, plans, nor its own answers made from them.
+#[tokio::test]
+async fn the_bot_leaves_out_who_was_found_too_young() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (group, owner, members) = ctx.group_of("放課後", 2).await;
+    let (child, friend) = (&members[0], &members[1]);
+    let bot = bot_id(&ctx, &owner).await;
+    let direct = open_bot(&ctx, &owner).await;
+    add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
+    ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![plan("カラオケ", "渋谷駅", &[child], false)])));
+    set_tool(&ctx, &owner, BotTool::BOT_TOOL_PLANS, true).await;
+    consent(&ctx, child, true).await;
+    consent(&ctx, friend, true).await;
+    let original = ctx.text(child, &group.id, "こどもの秘密").await;
+    let forward = async |to: &str| {
+        let request = ForwardMessagesRequest {
+            message_ids: vec![original.id.clone()],
+            conversation_ids: vec![to.to_owned()],
+            client_id: client_id(),
+            ..Default::default()
+        };
+        let copies: ForwardMessagesResponse = ctx.call("Message", "ForwardMessages", &owner, &request).await.unwrap();
+        ctx.chat.answer_as_bot(copies.messages[0].id.parse().unwrap()).await.unwrap();
+    };
+
+    // While the yes counts, all of it goes, and the bot's answers carry who they were made from.
+    ask(&ctx, &owner, &group.id, "@tokuly_bot なんの話？").await;
+    assert!(stub.last_prompt().contains("こどもの秘密"));
+    forward(&direct.id).await;
+    assert!(stub.last_prompt().contains("こどもの秘密"));
+    ask(&ctx, &owner, &direct.id, "PLANS 集合どこ？").await;
+    assert!(stub.last_body().to_string().contains("カラオケ"));
+
+    ctx.correct_age(child, 10).await;
+    ctx.text(friend, &group.id, "ともだちの話").await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot もう一回").await;
+    let prompt = stub.last_prompt();
+    assert!(prompt.contains("ともだちの話") && !prompt.contains("こどもの秘密"), "{prompt}");
+    assert!(!prompt.contains(ANSWER), "its answer drew on the child's words: {prompt}");
+    assert!(answers(&ctx, &owner, &group.id, bot).await.last().unwrap().ai_messages_left_out);
+
+    let before = stub.count();
+    forward(&direct.id).await;
+    assert_eq!(stub.count(), before, "the forward is not sent");
+    ask(&ctx, &owner, &direct.id, "PLANS 集合どこだっけ？").await;
+    let sent = stub.last_body().to_string();
+    assert!(sent.contains("title_withheld") && sent.contains("place_withheld"), "{sent}");
+    for words in ["カラオケ", "渋谷駅", "こどもの秘密"] {
+        assert!(!sent.contains(words), "{words}: {sent}");
+    }
+    assert!(!ctx.noted_to_ask(child, &group.id).await);
+
+    // Let in again: asked like anybody who never answered, and still left out until then.
+    ctx.correct_age(child, 15).await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot さいご").await;
+    assert!(!stub.last_prompt().contains("こどもの秘密"));
+    assert!(is_asked(&ctx, child, &group.id).await);
+}
+
+/// A question waits for its job: nothing is sent for somebody who was shut out meanwhile.
+#[tokio::test]
+async fn the_bot_does_not_answer_who_was_shut_out_since_they_asked() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let taro = ctx.app.user("taro").await;
+    let bot = bot_id(&ctx, &taro).await;
+    let direct = open_bot(&ctx, &taro).await;
+    let set = async |change: &str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE users SET {change} WHERE id = $1")))
+            .bind(taro.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    let born = |years: u32| (chrono::Utc::now().date_naive() - chrono::Months::new(12 * years)).to_string();
+    for (held, let_go) in [
+        (format!("birthdate = '{}'", born(10)), format!("birthdate = '{}'", born(20))),
+        ("banned_at = now()".to_owned(), "banned_at = NULL".to_owned()),
+        ("deleted_at = now()".to_owned(), "deleted_at = NULL".to_owned()),
+    ] {
+        let queued = ctx.text(&taro, &direct.id, "ひみつの話").await;
+        set(&held).await;
+        ctx.chat.answer_as_bot(queued.id.parse().unwrap()).await.unwrap();
+        set(&let_go).await;
+        assert_eq!(stub.count(), 0, "{held}");
+        assert!(answers(&ctx, &taro, &direct.id, bot).await.is_empty(), "{held}: silent, no fixed text either");
+    }
+    // Who is leaving still uses the app: what they ask is answered.
+    set("deletion_scheduled_at = now() + interval '30 days'").await;
+    ask(&ctx, &taro, &direct.id, "さいごにひとつ").await;
+    assert_eq!(stub.count(), 1);
+}
+
+/// What somebody agreed to for Tokuly Bot while too young is as void as their answer about others' AI.
+#[tokio::test]
+async fn an_agreement_to_the_bot_given_under_a_wrong_age_does_not_count_again() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let taro = ctx.app.user("taro").await;
+    ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![plan("カラオケ", "渋谷駅", &[&taro], true)])));
+    let direct = open_bot(&ctx, &taro).await;
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_PLANS, true).await;
+    ask(&ctx, &taro, &direct.id, "PLANS 集合どこ？").await;
+    let before = stub.count();
+    assert!(stub.last_body().to_string().contains("カラオケ"));
+
+    ctx.correct_age(&taro, 10).await;
+    ctx.correct_age(&taro, 20).await;
+    let settings = settings_of(&ctx, &taro).await;
+    assert!(!settings.bot_recipient_agreed && settings.bot_tools_allowed.is_empty());
+    ask(&ctx, &taro, &direct.id, "PLANS もう一回").await;
+    assert_eq!(stub.count(), before);
+
+    // Agreed anew, to the same recipient and tool as before: each counts, and each by itself.
+    assert!(agree(&ctx, &taro).await.bot_tools_allowed.is_empty());
+    ask(&ctx, &taro, &direct.id, "PLANS もう一回").await;
+    assert!(!offered_tools(&stub));
+    assert_eq!(set_tool(&ctx, &taro, BotTool::BOT_TOOL_PLANS, true).await.bot_tools_allowed.len(), 1);
+    ask(&ctx, &taro, &direct.id, "PLANS もう一回").await;
+    assert!(offered_tools(&stub));
+}

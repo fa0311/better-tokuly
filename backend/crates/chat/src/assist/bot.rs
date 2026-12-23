@@ -22,7 +22,8 @@
 //! asker's 「Tokuly Bot と話す」 is off (the default for minors) or, in a
 //! group, their AI assistant is — what a group sees never tells anything
 //! about one member's settings; their own client shows them a hint — when
-//! the asker is a bot, when the bot is no longer a member, is suspended or
+//! the asker is a bot or can no longer use the app (too young, suspended,
+//! erased since they asked), when the bot is no longer a member, is suspended or
 //! in a block with the asker, or when the conversation is read-only. It
 //! answers with a fixed text when an hourly limit is reached (once an
 //! hour), in its direct conversation when the asker switched the AI
@@ -272,8 +273,9 @@ impl Chat {
         let core = &self.core;
         let conversation_id = question.conversation_id;
         let instance = self.ai_instance().await?;
-        // Bots are never answered: two of them would talk forever.
-        if !self.bot_available(&instance) || bots::is_bot(core, asker).await? {
+        // Bots are never answered: two of them would talk forever. Nor is somebody shut out since
+        // they asked (too young, suspended, erased): none of their words are sent any more.
+        if !self.bot_available(&instance) || !self.identity.answers_by(asker).await?.may_act() {
             return Ok(None);
         }
         let (Ok(bot_access), Ok(asker_access)) =

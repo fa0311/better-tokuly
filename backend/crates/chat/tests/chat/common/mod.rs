@@ -151,6 +151,27 @@ impl Ctx {
             self.app.call("tokuly.social.v1.FriendService/BlockUser", Some(blocker), &request).await.expect("block");
     }
 
+    /// A moderator finds `user` to be `years` old today (console `SetUserBirthdate`).
+    pub async fn correct_age(&self, user: &TestUser, years: u32) {
+        let birthdate = chrono::Utc::now().date_naive() - chrono::Months::new(12 * years);
+        let mut tx = self.app.core.db.begin().await.unwrap();
+        let stored = self.app.identity.correct_birthdate_on(&mut tx, user.id, birthdate).await.unwrap();
+        tx.commit().await.unwrap();
+        self.app.identity.account_changed(stored.changed).await;
+    }
+
+    /// Whether `member` was noted as somebody to ask about AI in a conversation.
+    pub async fn noted_to_ask(&self, member: &TestUser, conversation_id: &str) -> bool {
+        sqlx::query_scalar(
+            "SELECT ai_left_out_at IS NOT NULL FROM chat_members WHERE user_id = $1 AND conversation_id = $2::uuid",
+        )
+        .bind(member.id)
+        .bind(conversation_id)
+        .fetch_one(&self.app.core.db)
+        .await
+        .unwrap()
+    }
+
     pub async fn unblock(&self, blocker: &TestUser, blocked: &TestUser) {
         let request = UnblockUserRequest { user_id: blocked.id.to_string(), ..Default::default() };
         let _: serde_json::Value = self

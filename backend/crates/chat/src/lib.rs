@@ -119,7 +119,7 @@ impl Chat {
             !(core.cfg.is_production() && cfg.ai_allow_loopback),
             "TOKULY_AI_ALLOW_LOOPBACK must not be set in production"
         );
-        subjects::register(&core);
+        subjects::register(&core, &identity);
         let chat = Self(Arc::new(ChatInner {
             core,
             identity,

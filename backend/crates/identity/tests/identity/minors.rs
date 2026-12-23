@@ -4,7 +4,6 @@ use chrono::{Months, NaiveDate, Utc};
 use tokuly_identity::{
     age::{date_in, start_of_day},
     maintenance::BirthdateGiven,
-    moderation::correct_birthdate_on,
 };
 use tokuly_proto::{common::Visibility, identity::*};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
@@ -407,7 +406,7 @@ async fn a_corrected_birthdate_holds_the_account_and_lets_it_go_again() {
     let user = sign_up(&app, born(15)).await;
     let correct = async |birthdate: NaiveDate| {
         let mut tx = app.core.db.begin().await.unwrap();
-        let stored = correct_birthdate_on(&mut tx, user.id, birthdate).await.unwrap();
+        let stored = app.identity.correct_birthdate_on(&mut tx, user.id, birthdate).await.unwrap();
         tx.commit().await.unwrap();
         app.identity.account_changed(stored.changed).await;
     };
@@ -429,6 +428,38 @@ async fn a_corrected_birthdate_holds_the_account_and_lets_it_go_again() {
     correct(born(20)).await;
     settings().await.unwrap();
     assert!(!me(&elsewhere, &user).await.too_young);
+}
+
+/// What was answered while too young is void for good, from the correction's own transaction on.
+#[tokio::test]
+async fn an_answer_given_while_too_young_stays_void_after_a_correction() {
+    let app = app().await;
+    let user = sign_up(&app, born(15)).await;
+    let answers = async || app.identity.answers_of(&[user.id]).await.unwrap()[&user.id];
+    let correct = async |birthdate: NaiveDate, commit: bool| {
+        let mut tx = app.core.db.begin().await.unwrap();
+        let stored = app.identity.correct_birthdate_on(&mut tx, user.id, birthdate).await.unwrap();
+        if commit {
+            tx.commit().await.unwrap();
+            app.identity.account_changed(stored.changed).await;
+        }
+    };
+    let first = Utc::now();
+    assert!(answers().await.in_force() && answers().await.counts(Some(first)) && answers().await.counts(None));
+    correct(born(20), true).await;
+    assert!(answers().await.counts(Some(first)) && answers().await.counts(None), "never too young");
+
+    correct(born(10), true).await;
+    assert!(!answers().await.in_force() && !answers().await.may_act() && !answers().await.counts(Some(Utc::now())));
+    correct(born(20), false).await;
+    assert!(!answers().await.in_force(), "nothing of a correction that did not commit");
+    correct(born(20), true).await;
+    let after = answers().await;
+    assert!(after.in_force() && !after.counts(Some(first)) && !after.counts(None));
+    let second = Utc::now();
+    assert!(after.counts(Some(second)));
+    correct(born(40), true).await;
+    assert!(answers().await.counts(Some(second)) && !answers().await.counts(Some(first)));
 }
 
 /// The birthday begins at midnight where the account is, not in UTC.

@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1603_admin_screening.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1604_admin_answers_void_before.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
 `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -62,7 +62,7 @@ birthdate (their own included): admins do (`TARGET_IS_STAFF`).
 that is how an account found to be too young is held until its 13th birthday). It needs the grounds as its note, kept
 in the audit entry `user.birthdate_changed` with both dates so that a wrong correction can be put back (both go when
 the account is erased), and counts against a moderator's hourly limit of sanctions. Identity stores the date on the
-same transaction and tells the domains (`moderation::correct_birthdate_on`, [identity](identity.md)); the person gets the notice `system.birthdate_corrected`,
+same transaction and tells the domains (`Identity::correct_birthdate_on`, [identity](identity.md)); the person gets the notice `system.birthdate_corrected`,
 which does not say the date. A bot has none: it goes by its owner's (`BOT_HAS_NO_BIRTHDATE`). A correction to a minor's age takes the account off other
 servers, and the followers it had there do not return with a later correction: the dialog says so before saving.
 

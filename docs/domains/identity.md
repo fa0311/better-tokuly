@@ -1,7 +1,7 @@
 # identity — アカウント・プロフィール
 
 Crate `tokuly-identity`, migrations `0100_identity.sql`,
-`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`,
+`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0106_identity_answers_void_before.sql`,
 API `tokuly.identity.v1` (`AuthService`, `AccountService`, `ProfileService`).
 Depends on `core`, `proto` and `media`. Every other domain depends on it.
 
@@ -58,7 +58,7 @@ beside rotating refresh tokens.
   defaults keep the friends-of-friends audiences they have stored until they
   change them. *Limits* follow the age today. An account without a birthdate is asked on its
   next sign-in and counts as a minor until it answers. The answer is given once; a moderator corrects it
-  (`UserAdminService.SetUserBirthdate`, `moderation::correct_birthdate_on`): the limits of the new age at once, a
+  (`UserAdminService.SetUserBirthdate`, `Identity::correct_birthdate_on`): the limits of the new age at once, a
   minor's defaults as if it had answered so that day, too young under the minimum age. A correction to an adult's
   age changes no setting, in no domain: unlike the person's own answer it opens nothing (sharing the position, the
   place on a moment). From too young to old enough the account is let in with
@@ -181,6 +181,13 @@ beside rotating refresh tokens.
   session; its sessions reach `tokuly_core::auth::reachable_while_unverified` only.
   Both holds are looked up with every request
   ([what a session may do](#what-a-session-may-do)).
+- **Answers a person gave** (`answers`): a domain that keeps a consent asks `Identity::answers_of(ids)` before it acts
+  on one. `counts(answered_at)`: not given while under the minimum age, by the birthdate stored now or by one a
+  correction replaced (`users.answers_void_before`, written with the correction; for corrections from before the column,
+  migration `1604` took it from the audit log). `in_force()`: it may be used, and
+  they may be asked: not while they cannot change it (too young, suspended, held for an unconfirmed address), nor once
+  they asked for their account to be deleted, though they can still sign in and cancel that. `may_act()`: they can use
+  the app; a job that does later what somebody asked for looks at it, since no session is refused there.
 - **Bots** (`bots`): `create_bot_account(tx, owner, handle, display_name, bio)`,
   `set_bot_owner`, `forget_deleted_bot_owners(tx, bots)` (only bots whose
   account is deleted or due for deletion), `service_bot(core, handle, display_name, bio)` (an ownerless
@@ -269,7 +276,7 @@ Emitted:
   as 13–15). Carries `handle` and `invite_code`.
 - `identity.user.birthdate_given` — an account without a birthdate gave one
   (`SetBirthdate`), a moderator corrected the one stored
-  (`moderation::correct_birthdate_on`, any age to any age; `replaces` is the band until then), or, once, an account under 18 gave it before the minors'
+  (`Identity::correct_birthdate_on`, any age to any age; `replaces` is the band until then), or, once, an account under 18 gave it before the minors'
   defaults existed. Apply what you would have at sign-up, by `minor` and `band`, unless the
   person chose otherwise; with `replaces`, open nothing for an adult. Emitted with `identity.user.privacy_changed`.
 - `identity.user.updated` — the account's public face changed (profile fields,

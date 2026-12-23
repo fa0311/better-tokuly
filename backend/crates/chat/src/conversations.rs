@@ -485,7 +485,7 @@ impl Chat {
         // Left out of an AI's view here without ever having been asked: asked here, until they answer.
         let ask_ai_message_use = match viewer {
             Some((viewer_id, members)) if members.values().any(question_open) => {
-                !self.ai_message_use_answered(viewer_id).await?
+                self.ai_question_due(viewer_id).await?
             }
             _ => false,
         };

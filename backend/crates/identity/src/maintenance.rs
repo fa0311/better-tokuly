@@ -58,7 +58,7 @@ pub struct BirthdateGiven {
     #[serde(default)]
     pub band: Option<crate::age::AgeBand>,
     /// Set when a moderator corrected the birthdate
-    /// ([`crate::moderation::correct_birthdate_on`]): the band the account
+    /// ([`crate::Identity::correct_birthdate_on`]): the band the account
     /// was in until then ([`crate::age::AgeBand::Unknown`] without one).
     /// Absent for the account's own answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -245,7 +245,7 @@ impl Identity {
                     avatar_video_url = NULL, banner = NULL, birthdate = NULL, roles = '{}', verified = false, school_name = '',
                     status_emoji = '', status_text = '', status_set_at = NULL, status_expires_at = NULL,
                     totp_secret = NULL, totp_enabled_at = NULL, recovery_codes = NULL, recovery_code_hashes = '{}',
-                    privacy = '{}', appearance = '{}', invited_by = NULL, attrs = '{}'
+                    privacy = '{}', appearance = '{}', invited_by = NULL, attrs = '{}', answers_void_before = NULL
                  WHERE id = $1 AND deleted_at IS NULL AND deletion_scheduled_at <= now()",
             )
             .bind(user_id)

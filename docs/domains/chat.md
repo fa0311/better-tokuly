@@ -72,6 +72,12 @@ writing assistant and Tokuly Bot.
     (`Message.ai_messages_left_out`). Neither says whose or how many (in a group a number tells whose), and a block
     reads like a missing yes. An answer of the bot keeps everyone whose words it may repeat, the authors of the plans
     it looked at included (`chat_bot_replies.source_user_ids`), and is read again only while all of them say yes.
+  - Whose answer counts today is identity's to say (`Identity::answers_of`, read by `message_use_answers`, the one
+    reader of the stored answer): one given while the person was too young is void for good, and the person is asked
+    anew once let in; while an account is too young, suspended, scheduled for deletion or unconfirmed its yes rests
+    and it is not noted as somebody to ask. Nothing stored is rewritten: the data export shows the stored answer and,
+    in `ai_message_use`, what it is worth. An erased account's answer is deleted; its messages stay for the others and
+    go to no AI.
   - Asking those left out: a member whose messages were left out and who never answered is asked in that
     conversation (`ViewerState.ask_ai_message_use`), until they answer or say "not now"
     (`PutOffAiMessageQuestion`), which is for good there. That tells them that somebody there used an AI, not who (in
@@ -84,13 +90,14 @@ writing assistant and Tokuly Bot.
   groups, mentions of it or replies to it. It reads only messages of people who said yes to it (above). In
   its direct conversation, with the person's leave tool by tool, it reads their own plans through the plans domain's
   read API for assistants (never in a group), titles and places others wrote by the same consent. It stays silent for bots, an asker who switched it
-  off, blocks, suspended bots and read-only conversations, and answers each message once.
+  off or was shut out since they asked (too young, suspended, erased), blocks, suspended bots and read-only conversations, and answers each message once.
   A job answers a chat message, so no request can name the agreed recipient: the agreement for the bot is given once
   per recipient (`SetBotEnabled` with `agreed_recipient`), kept with the account, its time and the version of the
   question's wording (`chat_bot_agreements`), and compared with the route right before anything is sent. When the
   question comes to name something more, `BOT_AGREEMENT_WORDING` is raised in the server and in `packages/core`, and
   everyone is asked again. Without one the bot sends nothing: it says so in its direct
-  conversation and stays silent in a group. Switching the bot off takes the agreements back. The bot's agreement is not
+  conversation and stays silent in a group. Switching the bot off takes the agreements back. Like the answer about others' AI, an agreement and the leave for a
+  tool given while the person was too young are void for good (`Identity::answers_by`): they are asked anew. The bot's agreement is not
   the assistant's: the bot sends the conversation and what it may look at, not one text the person pressed a button for.
 
 ## Secret talk
