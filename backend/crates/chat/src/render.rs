@@ -30,6 +30,9 @@ pub(crate) struct View {
     /// Per conversation, the `seq` at or below which messages are invisible
     /// to the viewer (they joined later, or cleared the history).
     floors: HashMap<Uuid, i64>,
+    /// Who alone gets the message, in an RPC or an event: told what only they
+    /// may know about it (`Message.ai_messages_left_out`).
+    only_for: Option<Uuid>,
     /// Fill in `Message.read_count`.
     pub read_counts: bool,
 }
@@ -40,10 +43,16 @@ impl View {
         Self::default()
     }
 
+    /// For a realtime event that goes to one member.
+    pub fn event_for(user_id: Uuid) -> Self {
+        Self { only_for: Some(user_id), ..Self::default() }
+    }
+
     /// For an RPC answered to `me`, about `me`'s conversation.
     pub fn member(me: &MemberRow) -> Self {
         Self {
             user_id: Some(me.user_id),
+            only_for: Some(me.user_id),
             floors: HashMap::from([(me.conversation_id, me.history_from_seq)]),
             read_counts: true,
         }
@@ -51,7 +60,12 @@ impl View {
 
     /// For an RPC answered to `user_id` spanning several conversations.
     pub fn user(user_id: Uuid, members: impl IntoIterator<Item = (Uuid, i64)>) -> Self {
-        Self { user_id: Some(user_id), floors: members.into_iter().collect(), read_counts: true }
+        Self {
+            user_id: Some(user_id),
+            only_for: Some(user_id),
+            floors: members.into_iter().collect(),
+            read_counts: true,
+        }
     }
 
     /// Hides everything at or below `seq` in one conversation.
@@ -204,6 +218,16 @@ impl Chat {
             .into_iter()
             .collect();
 
+        let left_out: HashSet<Uuid> = match view.only_for {
+            Some(viewer) => self
+                .answers_with_messages_left_out(rows)
+                .await?
+                .into_iter()
+                .filter_map(|(id, asker)| (asker == viewer).then_some(id))
+                .collect(),
+            None => HashSet::new(),
+        };
+
         // Read cursors of the members who accepted, per conversation.
         let mut cursors: HashMap<Uuid, Vec<(Uuid, i64)>> = HashMap::new();
         if view.read_counts {
@@ -310,9 +334,38 @@ impl Chat {
                 })
                 .unwrap_or(0);
             message.edited_at = opt_ts(row.edited_at);
+            message.ai_messages_left_out = left_out.contains(&row.id);
             messages.push(message);
         }
         Ok(messages)
+    }
+
+    /// The answers of Tokuly Bot among `rows` that were made with messages
+    /// left out ([`crate::assist::consent`]), each with who had asked:
+    /// the only one who is told.
+    pub(crate) async fn answers_with_messages_left_out(&self, rows: &[MessageRow]) -> AppResult<HashMap<Uuid, Uuid>> {
+        // Known without the bot's account in the common case: no row answers anything.
+        if !self.cfg.bot_enabled || rows.iter().all(|row| row.reply_to_id.is_none()) {
+            return Ok(HashMap::new());
+        }
+        let bot = self.bot_id().await?;
+        let answered: HashMap<Uuid, Uuid> = rows
+            .iter()
+            .filter(|row| row.sender_id == Some(bot) && !row.is_deleted())
+            .filter_map(|row| Some((row.reply_to_id?, row.id)))
+            .collect();
+        if answered.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // By the question, not `reply_message_id`: that is only stored once the answer is out.
+        let askers: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT r.message_id, x.sender_id FROM chat_bot_replies r JOIN chat_messages x ON x.id = r.message_id
+             WHERE r.message_id = ANY($1) AND r.left_out AND x.sender_id IS NOT NULL",
+        )
+        .bind(answered.keys().copied().collect::<Vec<_>>())
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(askers.into_iter().filter_map(|(question, asker)| Some((*answered.get(&question)?, asker))).collect())
     }
 }
 

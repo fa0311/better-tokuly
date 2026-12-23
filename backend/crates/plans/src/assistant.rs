@@ -8,10 +8,12 @@
 //! answers "what, when, where": the title, the time, the place, their own
 //! answer and whether they organize it, and, per field, everyone who ever
 //! wrote the title or the place (`title_authors`, `place_authors`; former
-//! organizers too), for the caller to apply their consent. Not the other
-//! people in a plan (their names are theirs), nor descriptions, comments or
-//! checklists. Never a plan with an organizer or an author in a block with
-//! the person, either way, even one they said "going" to.
+//! organizers too), for the caller to apply their consent and any block. Not
+//! the other people in a plan (their names are theirs), nor descriptions,
+//! comments or checklists. A plan of someone in a block with the person is
+//! among them, as it is on their screen: a plan missing here would tell them
+//! about the block, where one whose words are held back reads like any author
+//! who did not say yes.
 use chrono::{DateTime, NaiveDate, Utc};
 use tokuly_core::prelude::*;
 
@@ -106,10 +108,8 @@ struct Row {
 impl Plans {
     /// `user_id`'s plans that are not over (and those that ended since
     /// yesterday), soonest first, the undecided ones last: the ones they are
-    /// in and did not decline, not cancelled or removed, not organized or
-    /// written by anyone in a block with them. At most [`ASSISTANT_PLANS`].
+    /// in and did not decline, not cancelled or removed. At most [`ASSISTANT_PLANS`].
     pub async fn plans_for_assistant(&self, user_id: Uuid) -> AppResult<Vec<AssistantPlan>> {
-        let blocked = tokuly_social::graph::blocked_ids_either(&self.core, user_id).await?;
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT p.title, p.emoji, p.start_kind, p.start_at, p.end_at, p.start_date, p.end_date, p.time_zone,
                     p.place_name, p.place_address, me.rsvp, o.organizer_ids, p.title_authors, p.place_authors
@@ -123,13 +123,11 @@ impl Plans {
              ) o
              WHERE p.removed_at IS NULL AND p.status = 1 AND me.rsvp <> 4
                AND (p.over_at IS NULL OR p.over_at > now() - interval '1 day')
-               AND NOT (o.organizer_ids && $3::uuid[] OR p.title_authors && $3::uuid[] OR p.place_authors && $3::uuid[])
              ORDER BY p.sort_at NULLS LAST, p.id
              LIMIT $2",
         )
         .bind(user_id)
         .bind(ASSISTANT_PLANS)
-        .bind(&blocked)
         .fetch_all(&self.core.db)
         .await?;
         Ok(rows.into_iter().map(|row| row.into_plan(user_id)).collect())

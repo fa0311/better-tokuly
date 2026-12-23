@@ -27,7 +27,7 @@ let sent: string[];
 let reads: number;
 let recipient: string;
 let provider: chat.AiProvider;
-let suggestions: { replies: string[]; skippedMessages: number };
+let suggestions: { replies: string[]; messagesLeftOut: boolean };
 let rewritten: () => Promise<{ text: string }>;
 
 beforeEach(() => {
@@ -36,7 +36,7 @@ beforeEach(() => {
   reads = 0;
   recipient = "Anthropic";
   provider = chat.AiProvider.ANTHROPIC;
-  suggestions = { replies: ["いいね", "あとでね"], skippedMessages: 0 };
+  suggestions = { replies: ["いいね", "あとでね"], messagesLeftOut: false };
   rewritten = async () => ({ text: "ほな5時に駅でな" });
   signIn("main");
   mockActive = true;
@@ -238,11 +238,11 @@ describe("the composer's assistant", () => {
   });
 
   it("says when messages were left out because their author does not allow it", async () => {
-    suggestions = { replies: [], skippedMessages: 3 };
+    suggestions = { replies: [], messagesLeftOut: true };
     await show();
     await press("assist");
     await answerNextConfirm(true);
-    expect(await screen.findByText(/3/)).toBeTruthy();
+    expect(await screen.findByText(/OKしてない人のメッセージ/)).toBeTruthy();
   });
 });
 

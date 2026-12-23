@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0609`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0611`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`; realtime `ChatEvent`).
 Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -56,18 +56,34 @@ writing assistant and Tokuly Bot.
   - Every request goes through `tokuly_core::egress` (public addresses, default ports). The one exception is the
     compatible provider's host when the operator grants `allow_private_host`, recorded in
     `chat.assist.provider_updated`.
-  - Consent of the people quoted: 「AI に自分のメッセージを使ってもいい」 is off for minors and on for adults,
-    fixed by age at account creation (unknown age counts as a minor); turning 18 changes nothing, so the setting
-    never gives a birthday away. `RewriteDraft` sends only the caller's draft; `SuggestReplies` leaves out
-    messages whose authors do not allow it and makes no request when nothing else remains; `TranslateMessage`
-    refuses another person's message with `SENDER_DISALLOWS_AI`.
+  - Consent of the people quoted: only a yes the author gave counts (「AI に自分のメッセージを使ってもいい」,
+    `SetAiMessageConsent`); there is no default at any age. It is one answer per person, not per recipient, since
+    whoever asks chooses the recipient: the question says so. It is kept with its time and the version of the
+    question's wording. When the question comes to name something more, `MESSAGE_USE_WORDING` and
+    `MESSAGE_USE_COUNTS_FROM` are raised in the server and `AI_MESSAGE_USE_WORDING` in `packages/core`, and
+    everyone is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never.
+    Who set the switch themselves before answers were recorded (wording 1) keeps that choice; the values once
+    stored by age (`message_use_chosen` false) count for nothing.
+  - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
+    another person's words: a text goes only when everyone who wrote it (for a forward, its original author too)
+    said yes and is in no block with the asker. `RewriteDraft` sends only the caller's draft; `SuggestReplies`
+    leaves such messages out, says so and makes no request when nothing else remains; `TranslateMessage`
+    refuses another person's message with `SENDER_DISALLOWS_AI`; the bot leaves them out and tells the asker alone
+    (`Message.ai_messages_left_out`). Neither says whose or how many (in a group a number tells whose), and a block
+    reads like a missing yes. An answer of the bot keeps everyone whose words it may repeat, the authors of the plans
+    it looked at included (`chat_bot_replies.source_user_ids`), and is read again only while all of them say yes.
+  - Asking those left out: a member whose messages were left out and who never answered is asked in that
+    conversation (`ViewerState.ask_ai_message_use`), until they answer or say "not now"
+    (`PutOffAiMessageQuestion`), which is for good there. That tells them that somebody there used an AI, not who (in
+    a direct conversation it can only be the other one). Nobody is asked because of someone they are in a block with,
+    and whoever used the AI gets no event about any of it.
   - Never sent: names, handles, IDs, attachments, deleted messages, POV answers.
   - A refusal by the provider is `AI_REFUSED`. Anthropic requests may use the API's server-side fallback after a
     refusal; it is a setting.
 - Tokuly Bot: an AI account (`@tokuly_bot`, bot badge) that answers any text in its direct conversation and, in
-  groups, mentions of it or replies to it. It reads only messages of people who allow AI use (off by default for
-  minors). In its direct conversation, with the person's leave tool by tool, it reads their own plans through the
-  plans domain's read API for assistants (never in a group). It stays silent for bots, an asker who switched it
+  groups, mentions of it or replies to it. It reads only messages of people who said yes to it (above). In
+  its direct conversation, with the person's leave tool by tool, it reads their own plans through the plans domain's
+  read API for assistants (never in a group), titles and places others wrote by the same consent. It stays silent for bots, an asker who switched it
   off, blocks, suspended bots and read-only conversations, and answers each message once.
   A job answers a chat message, so no request can name the agreed recipient: the agreement for the bot is given once
   per recipient (`SetBotEnabled` with `agreed_recipient`), kept with the account, its time and the version of the
@@ -177,8 +193,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
   (the sender renders as a deleted user). Direct conversations turn read-only for the other side (a live call fails,
   a POV request is cancelled) and are deleted once both accounts are erased. Groups lose the member with the usual
   system message; a group nobody is left in is deleted and its uploads released.
-- `identity.user.created` — stores the AI-consent and Tokuly Bot defaults by age (off for minors; see Behaviour).
-- `identity.user.birthdate_given` — for a minor, turns consent and Tokuly Bot off unless the owner chose.
+- `identity.user.created` — stores the Tokuly Bot default by age (off for minors; see Behaviour).
+- `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose.
 - `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
 - `media.asset.ready` / `media.asset.failed` — messages showing the upload get the final attachment and are pushed

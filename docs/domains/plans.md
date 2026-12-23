@@ -60,7 +60,8 @@ and a calendar view of the month.
 - `Plans::plans_for_assistant(user_id) -> AppResult<Vec<AssistantPlan>>` — the user's plans that are not over, as
   title, time, place and their own answer only (no other people, descriptions or comments), for their own assistant
   (Tokuly Bot, with their leave). A plan keeps, per field, everyone who ever wrote its title or place, former
-  organizers too, so their words leave only with all their consent.
+  organizers too, so their words leave only with all their consent and past no block (chat withholds them). A block
+  does not take the plan itself out: what is missing would tell about it.
 - Attendance is announced by `plans.plan.attended`; consumers grant by it, not by polling plans (see
   [quest](quest.md#events)).
 

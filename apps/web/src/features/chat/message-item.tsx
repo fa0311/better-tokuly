@@ -356,6 +356,11 @@ function BubbleRow({
         {message.reactions.length > 0 && (
           <Reactions message={message} canReact={canReact} onReact={react} />
         )}
+        {message.aiMessagesLeftOut && (
+          <p className="mt-1 px-1 text-xs text-ink-soft" data-testid="bot-left-out">
+            {t("bot.leftOut")}
+          </p>
+        )}
         <TranslationBlock message={message} tone={tone} />
         {pending?.status === "failed" && <FailedLine message={message} error={pending.error} />}
       </div>

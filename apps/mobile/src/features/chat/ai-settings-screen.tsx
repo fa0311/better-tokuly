@@ -6,9 +6,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
-import { EmptyState, LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Section, Skeleton } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { AiMessageConsentSwitch } from "./ai-consent-switch";
 import { assistClient, useAssistSettings, useAssistSettingsChange } from "./ai-settings";
 import { useEnableBot, useOpenBot } from "./bot";
 
@@ -120,11 +121,7 @@ export function AiSettingsScreen() {
         </Section>
       )}
       <Section>
-        <Row
-          testID="ai-privacy"
-          label={t("aiSettings.consentLink")}
-          onPress={() => router.push("/settings/privacy")}
-        />
+        <AiMessageConsentSwitch />
       </Section>
     </Page>
   );

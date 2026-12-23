@@ -149,6 +149,11 @@ impl BotTools {
     pub(crate) fn is_empty(&self) -> bool {
         self.plans.is_none()
     }
+
+    /// Everyone whose words the tools showed the model in this run.
+    pub(crate) fn sources(&self) -> Vec<Uuid> {
+        self.plans.as_ref().map(PlansTool::sources).unwrap_or_default()
+    }
 }
 
 /// Why a run gave no answer.

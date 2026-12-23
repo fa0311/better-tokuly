@@ -487,7 +487,7 @@ export default {
     rewrite: "Rewrite with AI",
     suggest: "Suggest replies",
     noSuggestions: "No ideas right now",
-    skipped: "Left out messages from people who didn’t allow AI use ({{count}})",
+    skipped: "Left out messages from people who didn’t allow AI use",
     rewritten: "Rewritten!",
     undo: "Undo",
     translate: "Translate",
@@ -541,12 +541,19 @@ export default {
     keySaved: "API key saved!",
     keyRemoved: "API key removed",
     saved: "Saved!",
-    consentLink: "Whether others may use your messages with AI is under Privacy",
   },
   aiConsent: {
     label: "AI may use my messages",
-    hint: "When on, your messages may be sent to an AI service for the people you chat with (reply ideas, translations, asking Tokuly Bot in a group). Off at first under 18, on at first for adults.",
-    defaultNote: "This is the default for your age",
+    // What is asked. Naming something more that is sent: a new wording (`AI_MESSAGE_USE_WORDING`).
+    question:
+      "When people you talk with use an AI (reply ideas, translations, Tokuly Bot), may it read your messages in those conversations, and what you wrote into plans you share? They may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added.",
+    hint: "When on, and people you talk with use an AI (reply ideas, translations, Tokuly Bot), your messages in those conversations, and what you wrote into plans you share, are sent to it. They may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added.",
+    unanswered: "Nothing of yours is sent until you answer",
+    leftOutShort: "An AI wasn't shown your messages",
+    leftOut: "An AI was used in this chat. It was not shown your messages",
+    yes: "OK",
+    no: "No",
+    notNow: "Not now",
   },
   bot: {
     talk: "Talk to Tokuly Bot",
@@ -559,6 +566,8 @@ export default {
     plansTool: "Let it see my plans",
     plansToolHint:
       'When on, ask in your DM with Tokuly Bot things like "where are we meeting tomorrow?" and it looks at your plans (title, time, place, your answer) to reply. It never sees who else is going or the notes, and never uses them in groups.',
+    leftOut:
+      "It answered without the messages of people who didn't allow AI use (only you see this)",
     invite: "Invite Tokuly Bot",
     invited: "Tokuly Bot joined the group! Mention @tokuly_bot to talk to it",
     offTitle: "Tokuly Bot is off",

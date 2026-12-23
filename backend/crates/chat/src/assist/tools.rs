@@ -8,7 +8,10 @@
 //! depend on: each is a small trait here (`PersonalPlans`) that
 //! `crates/server/src/bridges.rs` implements over the owner's documented
 //! read API (`tokuly_plans::Plans::plans_for_assistant`).
-use std::sync::Arc;
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use async_trait::async_trait;
 use buffa::Enumeration as _;
@@ -66,14 +69,24 @@ pub trait PersonalPlans: Send + Sync + 'static {
 /// The bot's look at the asker's plans (`BOT_TOOL_PLANS`). A plan's title
 /// and its place are the words of whoever wrote them (the plans domain keeps
 /// each field's authors, former organizers too): each goes to the AI service
-/// only when everyone who wrote it, the asker aside, allows AI use of their
-/// words, the same consent as for their messages
-/// (`Chat::ai_message_use_allowed`); otherwise it is left out.
+/// only when everyone who wrote it, the asker aside, said yes to it, the same
+/// consent as for their messages (`Chat::ai_message_use_allowed`); otherwise
+/// it is left out.
 #[derive(Clone)]
 pub(crate) struct PlansTool {
     plans: Arc<dyn PersonalPlans>,
     chat: Chat,
     asker: Uuid,
+    /// Who wrote what the model was shown: the answer may repeat it, so it
+    /// goes along with a later question only while they still say yes
+    /// (`chat_bot_replies.source_user_ids`).
+    shown: Arc<Mutex<HashSet<Uuid>>>,
+}
+
+impl PlansTool {
+    pub(crate) fn sources(&self) -> Vec<Uuid> {
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner).iter().copied().collect()
+    }
 }
 
 /// Why a tool gave nothing: what the model is told, without details.
@@ -112,30 +125,29 @@ impl Tool for PlansTool {
             ToolUnavailable
         };
         let mut plans = self.plans.plans_for_assistant(self.asker).await.map_err(unavailable)?;
-        let mut others: Vec<Uuid> = plans
-            .iter()
-            .flat_map(|plan| plan.title_authors.iter().chain(&plan.place_authors).copied())
-            .filter(|id| *id != self.asker)
-            .collect();
-        others.sort_unstable();
-        others.dedup();
-        let allowed = self.chat.ai_message_use_allowed(&others).await.map_err(unavailable)?;
-        // Words go only with the consent of everyone who wrote them, the asker aside.
-        let consented = |authors: &[Uuid]| {
-            authors.iter().filter(|id| **id != self.asker).all(|id| allowed.get(id).copied().unwrap_or(false))
-        };
+        let mut authors: Vec<Uuid> = Vec::new();
+        for plan in &plans {
+            authors.extend(plan.title_authors.iter().chain(&plan.place_authors));
+        }
+        let allowed = self.chat.ai_message_use_allowed(self.asker, authors).await.map_err(unavailable)?;
+        let mut shown: HashSet<Uuid> = HashSet::new();
         for plan in &mut plans {
-            if !consented(&plan.title_authors) {
+            if allowed.may_send(&plan.title_authors) {
+                shown.extend(&plan.title_authors);
+            } else {
                 plan.title.clear();
                 plan.emoji.clear();
                 plan.title_withheld = true;
             }
-            if !consented(&plan.place_authors) {
+            if allowed.may_send(&plan.place_authors) {
+                shown.extend(&plan.place_authors);
+            } else {
                 plan.place.clear();
                 plan.address.clear();
                 plan.place_withheld = true;
             }
         }
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner).extend(shown);
         let answer = serde_json::json!({
             "now": chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string(),
             "plans": plans,
@@ -192,7 +204,7 @@ impl Chat {
         if allowed.contains(&BotTool::BOT_TOOL_PLANS)
             && let Some(plans) = self.personal_plans()
         {
-            tools.plans = Some(PlansTool { plans, chat: self.clone(), asker });
+            tools.plans = Some(PlansTool { plans, chat: self.clone(), asker, shown: Arc::default() });
         }
         Ok(tools)
     }

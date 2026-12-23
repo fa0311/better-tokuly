@@ -165,56 +165,59 @@ function Ideas({
       {text}
     </Text>
   );
+  const leftOut = asked.data?.messagesLeftOut === true;
   return (
-    <View testID="assist-ideas" className="flex-row items-center gap-2">
-      <Sparkles size={18} color={colors.brand} />
-      {!asked.data ? (
-        asked.status === "error" ? (
-          said(errorMessage(asked.error, { namespace: "chat" }), true)
+    <View testID="assist-ideas" className="gap-1">
+      <View className="flex-row items-center gap-2">
+        <Sparkles size={18} color={colors.brand} />
+        {!asked.data ? (
+          asked.status === "error" ? (
+            said(errorMessage(asked.error, { namespace: "chat" }), true)
+          ) : (
+            <View className="flex-1 items-start">
+              <ActivityIndicator color={colors.brand} />
+            </View>
+          )
+        ) : asked.data.replies.length === 0 ? (
+          said(t(leftOut ? "assist.skipped" : "assist.noSuggestions"))
         ) : (
-          <View className="flex-1 items-start">
-            <ActivityIndicator color={colors.brand} />
-          </View>
-        )
-      ) : asked.data.replies.length === 0 ? (
-        said(
-          asked.data.skippedMessages > 0
-            ? t("assist.skipped", { count: asked.data.skippedMessages })
-            : t("assist.noSuggestions"),
-        )
-      ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          className="flex-1"
-          contentContainerClassName="gap-2"
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            className="flex-1"
+            contentContainerClassName="gap-2"
+          >
+            {asked.data.replies.map((reply, index) => (
+              <Pressable
+                key={reply}
+                testID={`assist-idea-${index}`}
+                accessibilityRole="button"
+                onPress={() => onPick(reply)}
+                className="max-w-64 justify-center rounded-2xl border-2 border-line bg-surface px-3 py-2 active:bg-surface-2"
+              >
+                <Text numberOfLines={2} className="text-sm font-bold text-ink">
+                  {reply}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+        <Pressable
+          testID="assist-ideas-close"
+          accessibilityRole="button"
+          accessibilityLabel={t("actions.close")}
+          onPress={onClose}
+          hitSlop={8}
+          className="size-9 items-center justify-center"
         >
-          {asked.data.replies.map((reply, index) => (
-            <Pressable
-              key={reply}
-              testID={`assist-idea-${index}`}
-              accessibilityRole="button"
-              onPress={() => onPick(reply)}
-              className="max-w-64 justify-center rounded-2xl border-2 border-line bg-surface px-3 py-2 active:bg-surface-2"
-            >
-              <Text numberOfLines={2} className="text-sm font-bold text-ink">
-                {reply}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      )}
-      <Pressable
-        testID="assist-ideas-close"
-        accessibilityRole="button"
-        accessibilityLabel={t("actions.close")}
-        onPress={onClose}
-        hitSlop={8}
-        className="size-9 items-center justify-center"
-      >
-        <X size={18} color={colors["ink-soft"]} />
-      </Pressable>
+          <X size={18} color={colors["ink-soft"]} />
+        </Pressable>
+      </View>
+      {/* Its line is there from the start, so that the answer moves nothing. */}
+      <Text className="min-h-4 text-xs text-ink-soft">
+        {leftOut && asked.data?.replies.length !== 0 ? t("assist.skipped") : ""}
+      </Text>
     </View>
   );
 }

@@ -12,6 +12,7 @@ use tokuly_social::graph;
 use crate::{
     Chat,
     access::{self, Access, conversation_not_found},
+    assist::consent::question_open,
     content,
     events::{CONVERSATION_CREATED, ConversationCreated, MEMBER_JOINED, MemberJoined},
     model::{CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, request, role},
@@ -481,6 +482,14 @@ impl Chat {
             }
         }
 
+        // Left out of an AI's view here without ever having been asked: asked here, until they answer.
+        let ask_ai_message_use = match viewer {
+            Some((viewer_id, members)) if members.values().any(question_open) => {
+                !self.ai_message_use_answered(viewer_id).await?
+            }
+            _ => false,
+        };
+
         let mut rendered = Vec::with_capacity(convs.len());
         for conv in convs {
             let members = preview
@@ -511,6 +520,7 @@ impl Chat {
                     } else {
                         -1
                     },
+                    ask_ai_message_use: ask_ai_message_use && question_open(me),
                     ..Default::default()
                 }
             });

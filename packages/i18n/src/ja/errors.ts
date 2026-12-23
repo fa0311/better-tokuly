@@ -200,6 +200,7 @@ export default {
   // chat
   AI_DISABLED: "このサーバーではAIアシストを使えないよ",
   AI_PROVIDER_UNAVAILABLE: "えらんだAIがいま使えないよ。設定で別のAIをえらんでね",
+  AI_QUESTION_OUTDATED: "質問の内容が新しくなったよ。アプリやページを新しくして、もう一度答えてね",
   AI_RECIPIENT_NOT_AGREED: "AIの送り先が変わったから、なにも送ってないよ。もう一度ためしてね",
   AI_REFUSED: "この内容はAIが手伝えなかったよ",
   AI_TURNED_OFF: "AIアシストはオフになってるよ。設定でオンにしてね",
@@ -264,7 +265,8 @@ export default {
   QUERY_INVALID: "キーワードは1〜100文字で入力してね",
   REPLY_NOT_FOUND: "返信先が見つからないよ",
   REQUEST_PENDING: "相手に承認されるまで、これはできないよ",
-  SENDER_DISALLOWS_AI: "この人はAIに自分のメッセージを使うのをOKしていないよ",
+  SENDER_DISALLOWS_AI:
+    "書いた人がAIに見せるのをOKしてないから、送らなかったよ。OKしてくれたら使えるよ",
   STAMP_NOT_USABLE: "このスタンプは使えないよ",
   TEXT_EMPTY: "テキストを入力してね",
   TEXT_TOO_LONG: "文字が長すぎるよ",

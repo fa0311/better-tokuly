@@ -16,9 +16,8 @@
 //! request that could name one: its agreement is stored, per account and
 //! recipient, and compared the same way ([`agent::BotRun::new`]).
 //!
-//! Other people's messages are only sent when their author allows it
-//! ([`Chat::ai_message_use_allowed`]): suggestions leave the others out,
-//! translation refuses.
+//! Other people's messages are only sent when their author said yes
+//! ([`consent`]): suggestions leave the others out, translation refuses.
 //!
 //! Tokuly Bot, the AI account that answers in chat, is built on the same
 //! providers, consent and limits ([`bot`]).
@@ -41,11 +40,13 @@ use crate::{
 
 pub(crate) mod agent;
 pub(crate) mod bot;
+pub(crate) mod consent;
 pub(crate) mod settings;
 mod svc;
 pub(crate) mod tools;
 
 use agent::{BotTools, Connected, Failure};
+use consent::Sorted;
 use settings::{NoRoute, Route};
 
 /// Longest draft that can be rewritten, in characters.
@@ -89,6 +90,11 @@ fn ai_unavailable() -> AppError {
 
 fn ai_refused() -> AppError {
     AppError::precondition("AI_REFUSED", "the AI assistant declined this text")
+}
+
+/// The same whoever is missing: the author, or a block with them.
+fn sender_disallows_ai() -> AppError {
+    AppError::precondition("SENDER_DISALLOWS_AI", "the author of this message did not allow AI use of their messages")
 }
 
 impl From<NoRoute> for AppError {
@@ -388,19 +394,18 @@ impl Chat {
     }
 
     /// Suggests replies to the latest messages of a conversation: the
-    /// replies and how many messages were left out because their authors do
-    /// not allow AI use. Sends the text of the other messages to the AI
+    /// replies and whether messages were left out ([`consent`]). Sends the text of the other messages to the AI
     /// service.
     pub(crate) async fn suggest_replies(
         &self,
         user_id: Uuid,
         conversation_id: Uuid,
         agreed: &pb::AssistRecipient,
-    ) -> AppResult<(Vec<String>, i32)> {
+    ) -> AppResult<(Vec<String>, bool)> {
         let access = self.access(user_id, conversation_id).await?;
         crate::access::ensure_not_secret(&access.conv)?;
         let assistant = self.assistant_for(user_id, agreed).await?;
-        let mut recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {MSG} FROM chat_messages x
              WHERE x.conversation_id = $1 AND x.seq > $2 AND x.deleted_at IS NULL AND x.sender_id IS NOT NULL
                AND x.kind = ANY($3) AND x.text <> '' AND x.pov_request_id IS NULL
@@ -414,22 +419,13 @@ impl Chat {
         .await?;
         // The others' messages go only with their authors' consent. A forward
         // needs both its sender's and its original author's consent.
-        let mut others: Vec<Uuid> =
-            recent.iter().filter_map(|row| row.ai_consent_authors()).flatten().filter(|id| *id != user_id).collect();
-        others.sort_unstable();
-        others.dedup();
-        let allowed = self.ai_message_use_allowed(&others).await?;
-        let before = recent.len();
-        recent.retain(|row| match row.ai_consent_authors() {
-            Some(authors) => {
-                authors.iter().all(|author| *author == user_id || allowed.get(author).copied().unwrap_or(false))
-            }
-            None => false,
-        });
-        let skipped = i32::try_from(before - recent.len()).unwrap_or(i32::MAX);
+        let authors = recent.iter().filter_map(MessageRow::ai_consent_authors).flatten();
+        let allowed = self.ai_message_use_allowed(user_id, authors).await?;
+        let Sorted { kept: mut recent, left_out, to_ask } = allowed.sort(recent, MessageRow::ai_consent_authors);
+        self.note_ai_left_out(conversation_id, &to_ask).await;
         // Without anything somebody else said there is nothing to reply to.
         if !recent.iter().any(|row| row.sender_id != Some(user_id)) {
-            return Ok((Vec::new(), skipped));
+            return Ok((Vec::new(), left_out));
         }
         recent.reverse();
         self.limit_assist(user_id).await?;
@@ -445,7 +441,7 @@ impl Chat {
             "replies": { "type": "array", "items": { "type": "string" }, "description": "Up to three short replies the user could send next." }
         }));
         let suggested: Suggested = assistant.complete(SUGGEST_SYSTEM, &prompt, schema).await?;
-        Ok((tidy_suggestions(suggested.replies), skipped))
+        Ok((tidy_suggestions(suggested.replies), left_out))
     }
 
     /// Translates the text of a message: `(translation, source language,
@@ -470,19 +466,13 @@ impl Chat {
         let Some(authors) = row.ai_consent_authors() else {
             // System text cannot be translated anyway, and a forward whose author
             // was not recorded may not be sent either.
-            return Err(AppError::precondition(
-                "SENDER_DISALLOWS_AI",
-                "the author of this message does not allow AI use of their messages",
-            ));
+            return Err(sender_disallows_ai());
         };
-        let others: Vec<Uuid> = authors.into_iter().filter(|author| *author != user_id).collect();
-        let allowed = self.ai_message_use_allowed(&others).await?;
-        ensure!(
-            others.iter().all(|author| allowed.get(author).copied().unwrap_or(false)),
-            precondition,
-            "SENDER_DISALLOWS_AI",
-            "the author of this message does not allow AI use of their messages"
-        );
+        let allowed = self.ai_message_use_allowed(user_id, authors.iter().copied()).await?;
+        if !allowed.may_send(&authors) {
+            self.note_ai_left_out(access.conv.id, &allowed.to_ask(&authors)).await;
+            return Err(sender_disallows_ai());
+        }
         let target = if target_language.trim().is_empty() {
             // The language of the caller's account.
             let locale: Option<String> = sqlx::query_scalar("SELECT locale FROM users WHERE id = $1")

@@ -24,6 +24,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useOnScreenInDeck } from "#/seams/deck";
 import { useMe } from "#/stores/session";
 import { useHideTabBar } from "#/stores/shell";
+import { AiLeftOutBanner } from "./ai-consent-switch";
 import { messageClient, useCapabilities } from "./api";
 import { AssistConsent } from "./assist";
 import { BotOffBanner } from "./bot";
@@ -495,6 +496,7 @@ function OpenConversation({
                 onOpenLocation={setPlace}
               />
             )}
+            {!pendingRequest && <AiLeftOutBanner conversation={conversation} />}
             <TypingPill />
             {!atEnd && !empty && <JumpToLatest count={arrived} onClick={() => void toLatest()} />}
           </div>

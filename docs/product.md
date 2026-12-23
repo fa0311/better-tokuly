@@ -69,7 +69,7 @@ Every feature, in every app and every domain, follows these.
   | A place tag on a note everyone sees | a public note is posted for followers, so it keeps its place | refused (`PLACE_NOT_PUBLIC`), on posting and when a note is made public, rather than dropped unseen; notes for followers and friends keep it; a place already on a public note (tagged before the rule, or before the birthdate changed) is kept and shown to the author alone until they are 18: a place told to everyone would reach further than footprints do |
   | Money | a monthly payment limit; no paid gifts received on a live stream | same |
   | Other servers and apps | no federation and no posts from other servers; a friend cannot hand them to a mini app | same |
-  | Other | by default, push previews name the sender only and AI does not use their messages; the birth year is never shown to everyone | same |
+  | Other | by default, push previews name the sender only and AI does not use their messages (nobody's, until they say yes: "Bot consent" below); the birth year is never shown to everyone | same |
 
   The bands decide nothing else: comments, and joining audio rooms, study rooms and communities, follow their own
   audiences, the locked account and blocks, the same for every age.
@@ -91,7 +91,12 @@ Every feature, in every app and every domain, follows these.
   name and avatar, no handle, and no minors' data beyond that. Federation publishes only the `@handle@host` address
   the person opted in to publish, with a random actor ID.
 - **Bot consent.** Other people's words reach an AI provider only with their consent, and a member's settings are
-  never visible to the group (silence, with a hint shown only to that member).
+  never visible to the group (silence, with a hint shown only to that member). Consent is a yes the person gave to
+  the question, at any age; a default, an age or silence is none. Translating a message someone else wrote sends
+  their words too. The question says plainly what the yes covers: whoever they talk with can have an AI read their
+  messages in those conversations, through a provider that person chose. It is asked where it first matters (a
+  conversation in which an AI was used and their messages were left out), once there, and in the AI settings;
+  whoever used the AI learns that messages were left out, never whose or how many, and a block reads the same.
 - **Coins in store builds.** Whether store builds sell coins (store billing, or no purchase entry) is decided before
   the first store release; no store build sells them without that decision.
 - **The app is the web made native.** Every user-facing feature the web has, the app has too, at the same level of

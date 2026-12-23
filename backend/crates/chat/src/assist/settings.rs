@@ -1,7 +1,7 @@
 //! Who may use which AI provider: the operator's settings (the environment
-//! as initial values, then what the staff console saved), each user's
-//! choice and own API keys, and each user's consent to having their
-//! messages sent by other people's requests.
+//! as initial values, then what the staff console saved), and each user's
+//! choice and own API keys. Whose messages other people's requests may send:
+//! [`super::consent`].
 //!
 //! API keys are sealed at rest ([`tokuly_core::keys::Keys::seal`]) and only
 //! ever leave this module towards the provider they belong to: what clients
@@ -18,6 +18,7 @@ use tokuly_identity::age;
 use tokuly_proto::chat::{self as pb, AiProvider};
 use url::Url;
 
+use super::consent::counted_answer;
 use crate::{Chat, ChatConfig};
 
 /// Seal labels of operator keys and users' keys.
@@ -221,10 +222,9 @@ pub(crate) struct UserSettings {
     /// `None`: the instance default.
     pub provider: Option<AiProvider>,
     pub off: bool,
-    /// `None`: not stored yet (see [`Chat::ai_message_use_allowed`]).
-    pub allow_message_use: Option<bool>,
-    /// The owner chose the consent setting themselves.
-    pub message_use_chosen: bool,
+    /// Whether others' AI requests may use their messages; `None`: no answer
+    /// that counts ([`super::consent`]).
+    pub message_use: Option<bool>,
     /// 「Tokuly Bot と話す」; `None`: not stored yet (see [`Chat::bot_enabled_for`]).
     pub bot_enabled: Option<bool>,
     /// The owner chose `bot_enabled` themselves.
@@ -528,30 +528,24 @@ impl Chat {
     }
 
     pub(crate) async fn ai_user_settings(&self, user_id: Uuid) -> AppResult<UserSettings> {
-        let row: Option<(i16, bool, Option<bool>, bool, Option<bool>, bool)> = sqlx::query_as(
-            "SELECT provider, off, allow_message_use, message_use_chosen, bot_enabled, bot_chosen
+        let row: Option<(i16, bool, Option<bool>, Option<i16>, Option<bool>, bool)> = sqlx::query_as(
+            "SELECT provider, off, allow_message_use, message_use_wording, bot_enabled, bot_chosen
              FROM chat_ai_user_settings WHERE user_id = $1",
         )
         .bind(user_id)
         .fetch_optional(&self.core.db)
         .await?;
         Ok(match row {
-            Some((provider, off, allow_message_use, message_use_chosen, bot_enabled, bot_chosen)) => UserSettings {
+            Some((provider, off, allow_message_use, wording, bot_enabled, bot_chosen)) => UserSettings {
                 provider: provider_from(provider),
                 off,
-                allow_message_use,
-                message_use_chosen,
+                message_use: counted_answer(allow_message_use, wording),
                 bot_enabled,
                 bot_chosen,
             },
-            None => UserSettings {
-                provider: None,
-                off: false,
-                allow_message_use: None,
-                message_use_chosen: false,
-                bot_enabled: None,
-                bot_chosen: false,
-            },
+            None => {
+                UserSettings { provider: None, off: false, message_use: None, bot_enabled: None, bot_chosen: false }
+            }
         })
     }
 
@@ -579,19 +573,6 @@ impl Chat {
         .bind(user_id)
         .bind(provider.map(provider_number).unwrap_or(0))
         .bind(off)
-        .execute(&self.core.db)
-        .await?;
-        Ok(())
-    }
-
-    pub(crate) async fn save_ai_consent(&self, user_id: Uuid, allow: bool) -> AppResult<()> {
-        sqlx::query(
-            "INSERT INTO chat_ai_user_settings (user_id, allow_message_use, message_use_chosen) VALUES ($1, $2, true)
-             ON CONFLICT (user_id) DO UPDATE SET allow_message_use = EXCLUDED.allow_message_use,
-                message_use_chosen = true, updated_at = now()",
-        )
-        .bind(user_id)
-        .bind(allow)
         .execute(&self.core.db)
         .await?;
         Ok(())
@@ -689,56 +670,46 @@ impl Chat {
         Ok(())
     }
 
-    /// Stores the age defaults of new accounts — the consent and
-    /// 「Tokuly Bot と話す」: on for an adult, off for a minor
-    /// (`tokuly_identity::age::minor_on`: no birthdate counts as one), judged
-    /// by the age **when the account was created** — never by today's date,
-    /// so a minor turning 18 does not start sharing (and nothing visible
-    /// moves with a hidden birthday). A stored value, chosen or default,
-    /// always wins. Idempotent: used for `identity.user.created` and for
-    /// values a lost event left unstored. Today's birthdate stands for the
-    /// creation day's: sign-up asks for it, and the accounts from before the
-    /// question have the minors' values stored (migrations 0601, 0602).
-    /// Returns what is stored: `(allow_message_use, bot_enabled)`.
-    pub(crate) async fn store_age_defaults(&self, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, (bool, bool)>> {
-        let accounts: Vec<(Uuid, Option<chrono::NaiveDate>, DateTime<Utc>)> =
-            sqlx::query_as("SELECT id, birthdate, created_at FROM users WHERE id = ANY($1)")
-                .bind(user_ids)
-                .fetch_all(&self.core.db)
+    /// Stores 「Tokuly Bot と話す」 of a new account: on for an adult, off for a
+    /// minor (`tokuly_identity::age::minor_on`: no birthdate counts as one),
+    /// judged by the age **when the account was created** — never by today's
+    /// date, so nothing visible moves with a hidden birthday. A stored value,
+    /// chosen or default, always wins. Idempotent: used for
+    /// `identity.user.created` and for a value a lost event left unstored.
+    /// Today's birthdate stands for the creation day's: sign-up asks for it,
+    /// and the accounts from before the question have the minors' value stored
+    /// (migration 0602). Returns what is stored; an unknown account: off.
+    ///
+    /// Whether others may use their messages has no default
+    /// ([`super::consent`]).
+    pub(crate) async fn store_bot_default(&self, user_id: Uuid) -> AppResult<bool> {
+        let account: Option<(Option<chrono::NaiveDate>, DateTime<Utc>)> =
+            sqlx::query_as("SELECT birthdate, created_at FROM users WHERE id = $1")
+                .bind(user_id)
+                .fetch_optional(&self.core.db)
                 .await?;
-        let (ids, allow): (Vec<Uuid>, Vec<bool>) = accounts
-            .into_iter()
-            .map(|(id, birthdate, created_at)| (id, !age::minor_on(birthdate, created_at.date_naive())))
-            .unzip();
-        let rows: Vec<(Uuid, Option<bool>, Option<bool>)> = sqlx::query_as(
-            "INSERT INTO chat_ai_user_settings (user_id, allow_message_use, bot_enabled)
-             SELECT id, adult, adult FROM UNNEST($1::uuid[], $2::boolean[]) AS t (id, adult)
+        let Some((birthdate, created_at)) = account else { return Ok(false) };
+        Ok(sqlx::query_scalar(
+            "INSERT INTO chat_ai_user_settings (user_id, bot_enabled) VALUES ($1, $2)
              ON CONFLICT (user_id) DO UPDATE
-                SET allow_message_use = COALESCE(chat_ai_user_settings.allow_message_use, EXCLUDED.allow_message_use),
-                    bot_enabled = COALESCE(chat_ai_user_settings.bot_enabled, EXCLUDED.bot_enabled)
-             RETURNING user_id, allow_message_use, bot_enabled",
+                SET bot_enabled = COALESCE(chat_ai_user_settings.bot_enabled, EXCLUDED.bot_enabled)
+             RETURNING bot_enabled",
         )
-        .bind(&ids)
-        .bind(&allow)
-        .fetch_all(&self.core.db)
-        .await?;
-        Ok(rows.into_iter().map(|(id, allow, bot)| (id, (allow.unwrap_or(false), bot.unwrap_or(false)))).collect())
+        .bind(user_id)
+        .bind(!age::minor_on(birthdate, created_at.date_naive()))
+        .fetch_one(&self.core.db)
+        .await?)
     }
 
     /// A minor gave the birthdate after the account was made
-    /// (`identity.user.birthdate_given`): other people's AI requests leave
-    /// their messages out and Tokuly Bot stops answering them from now, as
-    /// from sign-up, unless the owner chose themselves. Idempotent.
-    pub(crate) async fn apply_minor_defaults(&self, user_id: Uuid) -> AppResult<()> {
+    /// (`identity.user.birthdate_given`): Tokuly Bot stops answering them from
+    /// now, as from sign-up, unless they chose themselves. Idempotent.
+    pub(crate) async fn apply_minor_bot_default(&self, user_id: Uuid) -> AppResult<()> {
         sqlx::query(
-            "INSERT INTO chat_ai_user_settings AS s (user_id, allow_message_use, bot_enabled)
-             SELECT id, false, false FROM users WHERE id = $1 AND deleted_at IS NULL
-             ON CONFLICT (user_id) DO UPDATE SET
-                allow_message_use = CASE WHEN s.message_use_chosen THEN s.allow_message_use ELSE false END,
-                bot_enabled = CASE WHEN s.bot_chosen THEN s.bot_enabled ELSE false END,
-                updated_at = now()
-             WHERE (NOT s.message_use_chosen AND s.allow_message_use IS DISTINCT FROM false)
-                OR (NOT s.bot_chosen AND s.bot_enabled IS DISTINCT FROM false)",
+            "INSERT INTO chat_ai_user_settings AS s (user_id, bot_enabled)
+             SELECT id, false FROM users WHERE id = $1 AND deleted_at IS NULL
+             ON CONFLICT (user_id) DO UPDATE SET bot_enabled = false, updated_at = now()
+             WHERE NOT s.bot_chosen AND s.bot_enabled IS DISTINCT FROM false",
         )
         .bind(user_id)
         .execute(&self.core.db)
@@ -746,33 +717,14 @@ impl Chat {
         Ok(())
     }
 
-    /// Whether each of `user_ids` lets other people's AI requests use their
-    /// messages, as stored (see [`Self::store_age_defaults`]; what is
-    /// not stored yet is stored now). Unknown users are left out.
-    pub(crate) async fn ai_message_use_allowed(&self, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, bool>> {
-        let rows: Vec<(Uuid, bool)> = sqlx::query_as(
-            "SELECT user_id, allow_message_use FROM chat_ai_user_settings
-             WHERE user_id = ANY($1) AND allow_message_use IS NOT NULL",
-        )
-        .bind(user_ids)
-        .fetch_all(&self.core.db)
-        .await?;
-        let mut allowed: HashMap<Uuid, bool> = rows.into_iter().collect();
-        let missing: Vec<Uuid> = user_ids.iter().copied().filter(|id| !allowed.contains_key(id)).collect();
-        if !missing.is_empty() {
-            allowed.extend(self.store_age_defaults(&missing).await?.into_iter().map(|(id, (allow, _))| (id, allow)));
-        }
-        Ok(allowed)
-    }
-
     /// Whether Tokuly Bot answers `user_id`, as stored (see
-    /// [`Self::store_age_defaults`]; not stored yet: stored now). An
+    /// [`Self::store_bot_default`]; not stored yet: stored now). An
     /// unknown account: no.
     pub(crate) async fn bot_enabled_for(&self, user_id: Uuid) -> AppResult<bool> {
         if let Some(enabled) = self.ai_user_settings(user_id).await?.bot_enabled {
             return Ok(enabled);
         }
-        Ok(self.store_age_defaults(&[user_id]).await?.get(&user_id).is_some_and(|(_, bot)| *bot))
+        self.store_bot_default(user_id).await
     }
 
     /// The caller's settings as the API shows them.
@@ -781,11 +733,6 @@ impl Chat {
         let user = self.ai_user_settings(user_id).await?;
         let own_keys = self.ai_own_keys(user_id).await?;
         let default = instance.effective_default();
-        let consent_default = !user.message_use_chosen;
-        let allow_message_use = match user.allow_message_use {
-            Some(allow) => allow,
-            None => self.ai_message_use_allowed(&[user_id]).await?.get(&user_id).copied().unwrap_or(false),
-        };
         let providers = instance
             .providers
             .iter()
@@ -830,8 +777,8 @@ impl Chat {
                     ..Default::default()
                 })
                 .collect(),
-            allow_message_use,
-            allow_message_use_is_default: consent_default,
+            allow_message_use: user.message_use.unwrap_or(false),
+            message_use_answered: user.message_use.is_some(),
             bot: bot.into(),
             bot_enabled,
             bot_enabled_is_default: !user.bot_chosen,
@@ -861,14 +808,7 @@ mod tests {
     }
 
     fn user(provider: Option<AiProvider>) -> UserSettings {
-        UserSettings {
-            provider,
-            off: false,
-            allow_message_use: None,
-            message_use_chosen: false,
-            bot_enabled: None,
-            bot_chosen: false,
-        }
+        UserSettings { provider, off: false, message_use: None, bot_enabled: None, bot_chosen: false }
     }
 
     const ANTHROPIC: AiProvider = AiProvider::AI_PROVIDER_ANTHROPIC;
