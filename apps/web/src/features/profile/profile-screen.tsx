@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { common, identity, isNotFound, toDate } from "@tokuly/api";
+import { type common, identity, isNotFound, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
-import { MessageCircle, Music, Pencil } from "lucide-react";
+import { Music, Pencil } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { BeingChecked } from "#/components/being-checked";
-import { BotMark, handleOf, nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
+import { BotMark, nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
 import {
   ProfileActionLink,
   ProfileCount,
@@ -20,8 +20,10 @@ import {
 } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
-import { TextLinkCard, useSubjectMenu } from "#/features/engagement";
+import { TextLinkCard, useSlotMenu } from "#/features/engagement";
+import { ActionButtons, ActionMain } from "#/features/engagement/action-buttons";
 import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends";
+import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { StoryRing } from "#/features/stories";
 import { profileClient } from "#/lib/api";
@@ -98,14 +100,25 @@ function PersonProfile({
         .catch(() => {});
   }, [userId, isSelf, guest]);
 
-  const subject = { type: common.SubjectType.USER, id: user.id };
-  const share = useSubjectMenu(subject, { title: nameOf({ user }), report: false });
-  const report = useSubjectMenu(subject, { label: handleOf({ user }), share: false });
+  const { offers, runs, dialogs } = useFriendActions(
+    { user, relationship: profile.relationship },
+    "profile",
+  );
+  const [first, ...rest] = offers.front;
+  const entries = useSlotMenu(
+    offers.more.filter((slot) => slot.id !== "report"),
+    runs,
+  );
+  const report = useSlotMenu(
+    offers.more.filter((slot) => slot.id === "report"),
+    runs,
+  );
   const friend = useFriendMenu(user, profile.relationship);
   const features = useProfileMenu(section);
+  // What the menu of a profile has of its own stands before the report, which is always the last.
   const more = isSelf
-    ? share.actions
-    : [...features.actions, ...share.actions, ...friend.remove, ...friend.block, ...report.actions];
+    ? entries
+    : [...entries, ...features.actions, ...friend.remove, ...friend.block, ...report];
 
   // Nothing of a blocked person is shown, and the server would not hand it out.
   const tabs = hub || blocked ? [] : profileTabs(section);
@@ -124,18 +137,14 @@ function PersonProfile({
       {t("actions.editProfile")}
     </ProfileActionLink>
   ) : blocked ? null : isFriend ? (
-    <ProfileActionLink
-      link={{ to: "/chat", search: { user: user.id } }}
-      icon={<MessageCircle className="size-4" />}
-      testId="profile-message"
-    >
-      {t("actions.message")}
-    </ProfileActionLink>
+    first && <ActionMain slot={first} runs={runs} />
   ) : (
     <FriendButton user={user} relationship={profile.relationship} />
   );
   const secondary =
     isSelf || blocked ? null : <ProfileFollowButton profile={profile} user={user} />;
+  // A friend's first action is the main one; becoming friends is, for anyone else.
+  const beside = isSelf || blocked ? [] : isFriend ? rest : offers.front;
   // While the person has stories to show, their face is ringed and plays them.
   const avatar = (
     <span className="relative block w-fit">
@@ -223,9 +232,9 @@ function PersonProfile({
       secondary={secondary}
       more={
         <>
+          <ActionButtons raised slots={beside} runs={runs} />
           <ProfileMoreButton about={nameOf({ user })} actions={more} />
-          {share.dialogs}
-          {report.dialogs}
+          {dialogs}
           {friend.dialogs}
           {features.dialogs}
         </>

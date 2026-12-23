@@ -68,7 +68,8 @@ web's i18next instance or client as an argument (`#/lib/format`, `#/lib/errors`)
 bell (`NOTIFICATIONS`), the hub's sections and entries (`HUB_SECTIONS`, `HUB_ENTRIES`), the sub-pages of each
 section (`SUB_PAGES`), the header menus (`HEADER_MENUS`), and the settings: their groups (`SETTINGS_GROUPS`)
 and what every page of them is called (`SETTINGS_PAGES`). What a person can do with a
-thing is data beside it (`@tokuly/core/actions`, drawn by `ActionTiles` of `features/engagement`). On the web:
+thing is data beside it (`@tokuly/core/actions`, drawn by `ActionTiles`, `ActionButtons` and `ActionMain` of
+`features/engagement`; for a person, through `useFriendActions` of `features/friends/actions`). On the web:
 
 - `AppShell` draws the tab bar and the rail; the bell (`NotificationsBell`) sits in the rail and, on phones,
   in the map's chrome and on じぶん.

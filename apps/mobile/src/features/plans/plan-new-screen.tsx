@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
 import { Page } from "#/components/page";
+import { noteMade } from "#/features/engagement/next-step";
 import { useFriends } from "#/features/friends/data";
 import { asViewer, showPlanError } from "./actions";
 import { usePlanZone } from "./data";
@@ -70,6 +71,8 @@ export function PlanNewScreen({
       const plan = response?.plan;
       if (!plan) return;
       rememberPlan(queryClient, plan);
+      // Its screen says that it was made, with what can be done next.
+      noteMade(plan.id);
       router.replace(`/plans/${plan.id}`);
     },
     onError: showPlanError,

@@ -4,7 +4,8 @@ import { Ellipsis, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { ActionSheet } from "#/components/action-sheet";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Button } from "#/components/button";
 import { toast } from "#/components/toast";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -13,6 +14,114 @@ import { ACTION_ICONS } from "./action-icons";
 
 /** What an action without an address does here. */
 export type ActionRuns = Partial<Record<ActionId, () => void>>;
+
+/** Why a slot is refused right now, in words. */
+export function useReason(): (slot: Slot) => string | undefined {
+  const { t } = useTranslation();
+  const formatDistance = useFormatDistance();
+  return ({ dimmed }) =>
+    dimmed && t(dimmed.key, { distance: formatDistance(dimmed.distanceMeters ?? 0) });
+}
+
+/** What a press on a slot does: why not, the screen it leads to, or the app's own function. */
+export function useSlotPress(runs: ActionRuns): (slot: Slot) => void {
+  const reasonOf = useReason();
+  return (slot) => {
+    const reason = reasonOf(slot);
+    if (reason) toast(reason);
+    else if (slot.path) router.push(hrefOf(slot.path) as Href);
+    else runs[slot.id]?.();
+  };
+}
+
+/** What is behind a "more", as the choices of an `ActionSheet`. */
+export function useSlotActions(slots: readonly Slot[], runs: ActionRuns): SheetAction[] {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const reasonOf = useReason();
+  const press = useSlotPress(runs);
+  return slots.map((slot) => {
+    const Icon = ACTION_ICONS[slot.icon];
+    const destructive = slot.id === "report";
+    return {
+      key: slot.id,
+      label: t(slot.label),
+      icon: <Icon size={20} color={destructive ? colors.danger : colors.ink} />,
+      destructive,
+      refused: reasonOf(slot),
+      onPress: () => press(slot),
+    };
+  });
+}
+
+/**
+ * What stands in front on a surface with room for icons only (the bar of a conversation, a row of
+ * a list, beside a profile's main action): a round button each, named for a screen reader.
+ * Refused for now, a button stays where it is, dimmed, and says why.
+ */
+export function ActionButtons({
+  slots,
+  runs,
+  look = "bar",
+  hidden,
+  joins,
+}: {
+  slots: readonly Slot[];
+  runs: ActionRuns;
+  /** `raised`: on the page beside other buttons, not in a bar. */
+  look?: "bar" | "raised";
+  /** Whether they are offered is not known yet: their room is kept. */
+  hidden?: boolean;
+  /** What is under way already, so that its button joins it: lit, under this name. */
+  joins?: Partial<Record<ActionId, string | undefined>>;
+}) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const reasonOf = useReason();
+  const press = useSlotPress(runs);
+  return slots.map((slot) => {
+    const Icon = ACTION_ICONS[slot.icon];
+    const reason = reasonOf(slot);
+    const joining = joins?.[slot.id];
+    return (
+      <Pressable
+        key={slot.id}
+        testID={`action-${slot.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={joining ?? t(slot.label)}
+        accessibilityHint={reason}
+        accessibilityElementsHidden={hidden}
+        importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+        disabled={hidden}
+        onPress={() => press(slot)}
+        className={`size-11 items-center justify-center rounded-full active:opacity-70 ${look === "raised" ? "bg-surface" : ""} ${hidden ? "opacity-0" : reason ? "opacity-55" : ""}`}
+        style={look === "raised" ? sticker(colors, "sm") : undefined}
+      >
+        <Icon size={look === "raised" ? 20 : 22} color={joining ? colors.success : colors.ink} />
+      </Pressable>
+    );
+  });
+}
+
+/** The first action of a page about something, as its one main button. */
+export function ActionMain({ slot, runs }: { slot: Slot; runs: ActionRuns }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const press = useSlotPress(runs);
+  const Icon = ACTION_ICONS[slot.icon];
+  return (
+    <View className={slot.dimmed ? "opacity-55" : undefined}>
+      <Button
+        testID={`main-${slot.id}`}
+        block
+        icon={<Icon size={16} color={colors["on-brand"]} />}
+        onPress={() => press(slot)}
+      >
+        {t(slot.label)}
+      </Button>
+    </View>
+  );
+}
 
 /**
  * What `offers` of `@tokuly/core/actions` gives a card, as the web's `ActionTiles`: four tiles a
@@ -30,18 +139,9 @@ export function ActionTiles({
   runs: ActionRuns;
 }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
-  const formatDistance = useFormatDistance();
   const [open, setOpen] = useState(false);
-
-  const reasonOf = ({ dimmed }: Slot) =>
-    dimmed && t(dimmed.key, { distance: formatDistance(dimmed.distanceMeters ?? 0) });
-  const press = (slot: Slot) => {
-    const reason = reasonOf(slot);
-    if (reason) toast(reason);
-    else if (slot.path) router.push(hrefOf(slot.path) as Href);
-    else runs[slot.id]?.();
-  };
+  const reasonOf = useReason();
+  const press = useSlotPress(runs);
 
   const tiles = [
     ...front.map((slot) => ({
@@ -83,15 +183,7 @@ export function ActionTiles({
         visible={open}
         title={about}
         onClose={() => setOpen(false)}
-        actions={more.map((slot) => {
-          const Icon = ACTION_ICONS[slot.icon];
-          return {
-            key: slot.id,
-            label: t(slot.label),
-            icon: <Icon size={20} color={colors.ink} />,
-            onPress: () => press(slot),
-          };
-        })}
+        actions={useSlotActions(more, runs)}
       />
     </View>
   );

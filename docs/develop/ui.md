@@ -61,7 +61,9 @@ two versions drift apart and the difference is what people notice.
   channel; 参加 for a community; プロフィールを編集 (チャンネルを編集) for the owner. At most two quieter
   actions beside it (フォロー for a person; the staff's ways in for a community), and **everything else in
   the more menu**: the features' entries (リストに追加), sharing, ともだちから削除, ブロック and 通報する,
-  each danger asked with `ConfirmDialog`.
+  each danger asked with `ConfirmDialog`. A friend's actions are the model's (`offers` on the surface
+  `profile`, under "Navigation"): its first is the main one, the next two are round icon buttons after フォロー,
+  the rest leads the more menu.
 - **What is the owner's business stays theirs**: views of a profile, invites, bumps and how much of the map
   they explored are shown only on their own profile, in the one block that says so (`ProfileOwnerOnly`).
 - **Pages of other areas about the person** (質問箱, クエスト, クリップ, あしあと, a creator's stamps) are
@@ -131,12 +133,21 @@ profile and their conversation alike, and never asks again who is meant.
   dimmed, and says why when it is pressed. A slot never comes or goes while the thing is on screen.
 - **Whether somebody takes messages or calls is the server's answer**, and a no has no reason beside it: a
   setting and an age must look the same.
+- **A person is the same everywhere.** Their card on the map, their profile, the head of a conversation with
+  them and their row in a list ask one hook, `useFriendActions` of `features/friends/actions` in either app: it gives
+  the slots, what each does with this person filled in, and the dialogs or sheets they open. A surface with a
+  menu of its own keeps sharing, ghost mode and reporting in it. The bar of a conversation starts a
+  voice call at once; a video call is the first entry of its menu.
+- **Buttons that wait for an answer keep their room**, unseen, until it is there: nothing beside them moves.
 - **From the map, everything is within two taps**: the pin, then the action.
 - **What a person has just been told leads on.** A finished action and a notification each have one next step,
   an action of the thing they are about (`AFTER` and `ABOUT` there), which is part of the message from the start.
+  The step after an action is the button of its toast (`useNextStep` of `features/engagement/next-step`); a form that
+  leads to the new thing's page leaves the toast to that page (`noteMade`, `useJustMade`).
 
 The web draws a card's slots with `ActionTiles` of `features/engagement`, the app with its own `ActionTiles`
-in the same place. An action whose screen is still to be built names its issue in the model (`waits`), so
+in the same place; a bar, a row and a profile draw them with `ActionButtons` and `ActionMain` beside it. An
+action whose screen is still to be built names its issue in the model (`waits`), so
 building it is removing that mark; tests hold every address against the routes of both apps.
 
 On the web the bar is `PageHeader` of `components/ui/page.tsx`, which every frame draws: `Page` (a scrolling

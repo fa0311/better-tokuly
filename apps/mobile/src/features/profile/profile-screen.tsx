@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Code, common, errorReason, identity, isApiError, toDate } from "@tokuly/api";
+import { Code, type common, errorReason, identity, isApiError, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { router } from "expo-router";
-import { MessageCircle, Pencil } from "lucide-react-native";
+import { Pencil } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -22,15 +22,10 @@ import {
   ProfileOwnerOnly,
   ProfileTabs,
 } from "#/components/profile";
+import { ActionButtons, ActionMain, useSlotActions } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
-import { ReportSheet } from "#/features/engagement/report-sheet";
-import { useShareSheet } from "#/features/engagement/share-sheet";
-import {
-  FriendButton,
-  messageFriend,
-  ProfileFollowButton,
-  useFriendMenu,
-} from "#/features/friends/relation";
+import { useFriendActions } from "#/features/friends/actions";
+import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends/relation";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
@@ -76,7 +71,6 @@ function PersonProfile({
   hub?: ReactNode;
 }) {
   const { t, i18n } = useTranslation("profile");
-  const { t: te } = useTranslation("engagement");
   const { colors } = useTheme();
   const { isSelf, isFriend } = relationshipOf(profile);
   const banner = useOwnPicture(profile.banner, isSelf);
@@ -85,25 +79,26 @@ function PersonProfile({
   const section: ProfileSectionProps = { profile, user, isSelf, isFriend };
   const features = useProfileMenu(section);
   const friend = useFriendMenu(user, profile.relationship);
-  const share = useShareProfile(user);
-  const [reporting, setReporting] = useState(false);
+  const person = useFriendActions({ user, relationship: profile.relationship }, "profile");
+  // A friend's first action is the main button; for anyone else that is ともだちになる, and what
+  // they take from me stands beside it.
+  const [first, ...rest] = person.offers.front;
+  const main = isFriend ? first : undefined;
+  const beside = main ? rest : person.offers.front;
+  const entries = useSlotActions(person.offers.more, person.runs);
+  const report = entries.filter(({ key }) => key === "report");
   const tabs = hub || blocked ? [] : profileTabs(section);
   const [tab, setTab] = useState<string>();
   const open = tabs.find((each) => each.id === tab) ?? tabs[0];
 
   const more: SheetAction[] = isSelf
-    ? share.actions
+    ? entries
     : [
+        ...entries.filter(({ key }) => key !== "report"),
         ...features.actions,
-        ...share.actions,
         ...friend.remove,
         ...friend.block,
-        {
-          key: "report",
-          label: te("report.action"),
-          destructive: true,
-          onPress: () => setReporting(true),
-        },
+        ...report,
       ];
 
   const primary = isSelf ? (
@@ -115,15 +110,8 @@ function PersonProfile({
     >
       {t("actions.editProfile")}
     </Button>
-  ) : blocked ? null : isFriend ? (
-    <Button
-      testID="profile-message"
-      block
-      icon={<MessageCircle size={16} color={colors["on-brand"]} />}
-      onPress={() => void messageFriend(user.id)}
-    >
-      {t("actions.message")}
-    </Button>
+  ) : blocked ? null : main ? (
+    <ActionMain slot={main} runs={person.runs} />
   ) : (
     <FriendButton user={user} relationship={profile.relationship} block />
   );
@@ -172,16 +160,20 @@ function PersonProfile({
         </ProfileCounts>
       }
       primary={primary}
-      secondary={!isSelf && !blocked && <ProfileFollowButton profile={profile} />}
+      secondary={
+        !isSelf &&
+        !blocked && (
+          <>
+            <ProfileFollowButton profile={profile} />
+            <ActionButtons look="raised" slots={beside} runs={person.runs} />
+          </>
+        )
+      }
       more={
         <>
           <ProfileMoreButton actions={more} title={nameOf({ user })} />
           {features.dialogs}
-          {share.sheet}
-          <ReportSheet
-            subject={reporting ? { type: common.SubjectType.USER, id: user.id } : null}
-            onClose={() => setReporting(false)}
-          />
+          {person.sheets}
         </>
       }
       about={
@@ -257,18 +249,4 @@ function PersonProfile({
       {hub ?? (open && <open.Component {...section} />)}
     </ProfileLayout>
   );
-}
-
-/** シェアする for a profile: the share sheet every thing has (`useShareSheet`). */
-function useShareProfile(user: common.UserSummary): { actions: SheetAction[]; sheet: ReactNode } {
-  const { t } = useTranslation("engagement");
-  const share = useShareSheet(
-    { type: common.SubjectType.USER, id: user.id },
-    { title: nameOf({ user }) },
-  );
-  if (user.deleted) return { actions: [], sheet: null };
-  return {
-    actions: [{ key: "share", label: t("share.label"), onPress: share.open }],
-    sheet: share.sheet,
-  };
 }

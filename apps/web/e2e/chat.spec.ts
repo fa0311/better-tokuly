@@ -1332,7 +1332,8 @@ test("an answered call connects both sides and ends for both when one hangs up",
   await theirs.goto("/chat");
   await openConversation(page, conversationId);
 
-  await page.getByRole("button", { name: "ビデオ通話" }).click();
+  await page.getByRole("button", { name: "トークのメニュー" }).click();
+  await page.getByRole("menuitem", { name: "ビデオ通話" }).click();
   await theirs.getByTestId("incoming-call").getByRole("button", { name: "応答する" }).click();
 
   // Both are in the call: the timer runs and each has a tile for the other.
@@ -1499,7 +1500,8 @@ test("a video call starts on the front camera, mirrored, and the camera can be s
   const { conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);
 
-  await page.getByRole("button", { name: "ビデオ通話" }).click();
+  await page.getByRole("button", { name: "トークのメニュー" }).click();
+  await page.getByRole("menuitem", { name: "ビデオ通話" }).click();
   await expect(page.getByTestId("call-screen")).toBeVisible();
   // My own picture, from the camera facing me: drawn as in a mirror.
   const myPicture = page.getByTestId("call-tile").filter({ hasText: "あなた" }).locator("video");
@@ -1536,7 +1538,7 @@ test("the message button on a friend's profile leads to their chat", async ({
 }) => {
   const { friend, conversationId } = await withFriend(request, me);
   await page.goto(`/u/${friend.handle}`);
-  await page.getByRole("link", { name: "メッセージ" }).click();
+  await page.getByRole("button", { name: "メッセージ" }).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await expect(page.getByTestId("conversation-title")).toHaveText("aoi");
 });

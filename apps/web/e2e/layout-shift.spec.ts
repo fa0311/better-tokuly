@@ -129,7 +129,7 @@ test("a tie's button keeps its size and moves nothing beside it", async ({ page,
   const friend = await createAccount(request, "friend");
   await befriend(request, me, friend);
   await page.goto(`/u/${friend.handle}`);
-  const row = ["follow-button", "profile-message", "profile-more"] as const;
+  const row = ["follow-button", "main-message", "profile-more"] as const;
   const follow = page.getByTestId("follow-button");
   await expect(follow).toHaveAttribute("data-relation", "none");
   await page.waitForLoadState("networkidle");

@@ -32,7 +32,12 @@ interface SurfaceRule {
   own?: readonly ActionId[];
   /** What would lead to where the person already is. */
   here?: readonly ActionId[];
+  /** The surface has a "more" in any case, for things of its own: what is only ever in it. */
+  menu?: readonly ActionId[];
 }
+
+/** Sharing, hiding from them and reporting them are for the menu, where there is one anyway. */
+const IN_MENU: readonly ActionId[] = ["profile", "share", "ghost", "report"];
 
 export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
   // Two rows of four with "more"; a bar to throw things and the ghost switch stand below.
@@ -41,11 +46,11 @@ export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
     own: ["react", "bump", "buzz", "knock", "ghost", "happened"],
     here: ["showOnMap"],
   },
-  profile: { front: 3, here: ["profile"] },
-  chatHeader: { front: 2, here: ["message"] },
+  profile: { front: 3, here: ["profile"], menu: IN_MENU },
+  chatHeader: { front: 2, here: ["message"], menu: IN_MENU },
   page: { front: 4, here: ["open"] },
   postRow: { front: 4 },
-  row: { front: 1 },
+  row: { front: 1, menu: IN_MENU },
   createSheet: { front: Number.POSITIVE_INFINITY },
 };
 
@@ -88,8 +93,8 @@ export function slotOf<K extends SubjectKind>(
  * this viewer never has here. Which slots there are depends only on what lasts, so none comes or
  * goes while the thing is on screen; what passes only dims its slot.
  *
- * Whatever is asked, a surface with room for one more than its front shows the last instead of a
- * "more" that would hold it alone.
+ * A surface with room for one more than its front shows the last instead of a "more" that would
+ * hold it alone, unless its "more" is there anyway (`menu`).
  */
 export function offers<K extends SubjectKind>(
   kind: K,
@@ -97,7 +102,7 @@ export function offers<K extends SubjectKind>(
   said: Said[K],
   { surface, client }: { surface: Surface; client: Client },
 ): Offers {
-  const { front, own = [], here = [] } = SURFACES[surface];
+  const { front, own = [], here = [], menu } = SURFACES[surface];
   const slots = SUBJECT_ACTIONS[kind].flatMap((action): Slot[] => {
     if (here.includes(action.id)) return [];
     const slot = slotOf(action, subject, client);
@@ -106,7 +111,13 @@ export function offers<K extends SubjectKind>(
     return [answer === true ? slot : { ...slot, dimmed: answer }];
   });
   const buttons = slots.filter((slot) => !own.includes(slot.id));
-  const shown = buttons.length <= front + 1 ? buttons.length : front;
+  const inMenu = menu && buttons.findIndex((slot) => menu.includes(slot.id));
+  const shown =
+    inMenu === undefined
+      ? buttons.length <= front + 1
+        ? buttons.length
+        : front
+      : Math.min(front, inMenu < 0 ? buttons.length : inMenu);
   return {
     front: buttons.slice(0, shown),
     more: buttons.slice(shown),

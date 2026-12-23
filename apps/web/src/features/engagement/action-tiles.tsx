@@ -15,7 +15,7 @@ import { useOpenPath } from "./open-path";
 export type ActionRuns = Partial<Record<ActionId, (() => void) | MenuAction[]>>;
 
 /** The strings of the slots' names and reasons, which are other features' words. */
-const namespacesOfSlots = (slots: readonly Slot[]) => [
+export const namespacesOfSlots = (slots: readonly Slot[]) => [
   "common",
   ...namespacesOf(slots.flatMap(({ label, dimmed }) => (dimmed ? [label, dimmed.key] : [label]))),
 ];
@@ -26,6 +26,31 @@ export function useReason(slots: readonly Slot[]): (slot: Slot) => string | unde
   const formatDistance = useFormatDistance();
   return ({ dimmed }) =>
     dimmed && t(dimmed.key, { distance: formatDistance(dimmed.distanceMeters ?? 0) });
+}
+
+/** What is behind a "more", as the entries of a `Menu`; a list of ways (to share) stands in it open. */
+export function useSlotMenu(slots: readonly Slot[], runs: ActionRuns): MenuAction[] {
+  const { t } = useTranslation(namespacesOfSlots(slots));
+  const reasonOf = useReason(slots);
+  const openPath = useOpenPath();
+  return slots.flatMap((slot): MenuAction[] => {
+    const run = runs[slot.id];
+    const reason = reasonOf(slot);
+    if (!reason && Array.isArray(run)) return run;
+    return [
+      {
+        id: slot.id,
+        label: t(slot.label),
+        icon: <ActionIcon name={slot.icon} />,
+        refused: reason,
+        onSelect: () => {
+          if (reason) toast(reason);
+          else if (slot.path) openPath(slot.path);
+          else if (typeof run === "function") run();
+        },
+      },
+    ];
+  });
 }
 
 const TILE =
@@ -100,30 +125,10 @@ function MoreTile({
   runs: ActionRuns;
   label: string;
 }) {
-  const { t } = useTranslation(namespacesOfSlots(slots));
-  const reasonOf = useReason(slots);
-  const openPath = useOpenPath();
-  const actions = slots.flatMap((slot): MenuAction[] => {
-    const run = runs[slot.id];
-    const reason = reasonOf(slot);
-    if (!reason && Array.isArray(run)) return run;
-    return [
-      {
-        id: slot.id,
-        label: t(slot.label),
-        icon: <ActionIcon name={slot.icon} />,
-        onSelect: () => {
-          if (reason) toast(reason);
-          else if (slot.path) openPath(slot.path);
-          else if (typeof run === "function") run();
-        },
-      },
-    ];
-  });
   return (
     <Menu
       title={about}
-      actions={actions}
+      actions={useSlotMenu(slots, runs)}
       trigger={<Tile icon={<Ellipsis className="size-5" />} label={label} className="bg-surface" />}
     />
   );

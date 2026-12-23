@@ -213,7 +213,7 @@ describe("the one profile layout", () => {
     expect(screen.queryByText(/閲覧/)).toBeNull();
 
     await fireEvent.press(screen.getByTestId("profile-more"));
-    expect(sheetLabels()).toEqual(["リストに追加", "シェアする", "ブロック", "通報する"]);
+    expect(sheetLabels()).toEqual(["シェアする", "リストに追加", "ブロック", "通報する"]);
 
     await fireEvent.press(friend);
     await waitFor(() => expect(sent.map((each) => each.name)).toEqual(["sendFriendRequest"]));
@@ -224,12 +224,19 @@ describe("the one profile layout", () => {
   it("makes メッセージ a friend's main action, and asks before removing them", async () => {
     const sent = serve(profileOf(identity.Relationship.FRIENDS));
     await show(<ProfileScreen handle="hana" />);
-    expect(await screen.findByTestId("profile-message")).toHaveTextContent("メッセージ");
+    expect(await screen.findByTestId("main-message")).toHaveTextContent("メッセージ");
     expect(screen.queryByTestId("friend-button")).toBeNull();
     await fireEvent.press(screen.getByTestId("profile-more"));
     expect(sheetLabels()).toEqual([
-      "リストに追加",
+      "リアクションする",
+      "バンプ",
+      "ブザー",
+      "ノック",
+      "予定をつくる",
+      "たまり場をつくる",
       "シェアする",
+      "ゴーストモード",
+      "リストに追加",
       "ともだちから削除",
       "ブロック",
       "通報する",

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
+import { noteMade } from "#/features/engagement/next-step";
 import { useTranslation } from "#/lib/use-translation";
 import { planClient, rememberPlan, useFriends } from "../api";
 import { planTimeZone } from "../dates";
@@ -33,9 +34,10 @@ export function PlanNewScreen({ inviteId }: { inviteId?: string }) {
       try {
         const { plan } = await planClient().createPlan(toCreateRequest(value, planTimeZone()));
         rememberPlan(queryClient, plan);
-        toast.success(t("plan.created"));
-        if (plan)
-          void navigate({ to: "/plans/$planId", params: { planId: plan.id }, replace: true });
+        if (!plan) return;
+        // Its page says that it was made, with what can be done next.
+        noteMade(plan.id);
+        void navigate({ to: "/plans/$planId", params: { planId: plan.id }, replace: true });
       } catch (error) {
         const text = refuseFields(formApi, error, PLAN_FIELD_OF_REASON, "plans");
         if (text) toast.error(text);
