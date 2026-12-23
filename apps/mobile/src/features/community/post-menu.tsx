@@ -1,0 +1,538 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { common, community } from "@tokuly/api";
+import {
+  dropReply,
+  dropThread,
+  patchThread,
+  REPLY_BODY_LENGTH,
+  type ReplyAction,
+  replyActions,
+  storeThread,
+  THREAD_BODY_LENGTH,
+  THREAD_TITLE_LENGTH,
+  type ThreadAction,
+  threadActions,
+  threadChanges,
+  threadEditOf,
+  upsertReply,
+} from "@tokuly/core/community";
+import { router } from "expo-router";
+import {
+  Eye,
+  Flag,
+  History,
+  Lock,
+  Megaphone,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  PinOff,
+  Share2,
+  SquareCheckBig,
+  Trash2,
+  Unlock,
+} from "lucide-react-native";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ScrollView, Text } from "react-native";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Button } from "#/components/button";
+import { IconButton } from "#/components/icon-button";
+import { Sheet } from "#/components/sheet";
+import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
+import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useShareSheet } from "#/features/engagement/share-sheet";
+import type { Account } from "#/features/session/account";
+import { errorMessage } from "#/lib/errors";
+import { useTheme } from "#/lib/theme";
+import { NS } from "./data";
+import { HistorySheet, ReasonDialog, RevealSheet, SheetError } from "./manage/sheets";
+import { useStaffWrite } from "./manage/write";
+
+const boards = (account: Account) => account.api.service(community.CommunityBoardService);
+
+/** What of a post's menu is open: the menu itself, or what one of its entries opened. */
+type Open = "menu" | "edit" | "delete" | "history" | "reveal" | "report";
+
+/** The round button that opens a post's menu. */
+export function MoreButton({
+  label,
+  onPress,
+  testID,
+}: {
+  label: string;
+  onPress(): void;
+  testID: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <IconButton
+      testID={testID}
+      look="bar"
+      icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
+      label={label}
+      onPress={onPress}
+    />
+  );
+}
+
+/** A thread's menu, as on the web: the author's and the staff's actions, sharing and reporting. */
+export function ThreadMenu({
+  community: c,
+  thread,
+}: {
+  community: community.Community;
+  thread: community.Thread;
+}) {
+  const { t } = useTranslation(NS);
+  const { t: shared } = useTranslation("engagement");
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState<Open>();
+  const close = () => setOpen(undefined);
+  const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
+  const share = useShareSheet(subject, { title: thread.title });
+  const scope = `thread-${thread.id}`;
+
+  type Mark = "pin" | "unpin" | "lock" | "unlock" | "announce" | "unannounce";
+  const mark = useStaffWrite(
+    scope,
+    (account, kind: Mark): Promise<{ thread?: community.Thread }> => {
+      const threadId = thread.id;
+      if (kind === "pin" || kind === "unpin")
+        return boards(account).pinThread({ threadId, pinned: kind === "pin" });
+      if (kind === "lock" || kind === "unlock")
+        return boards(account).lockThread({ threadId, locked: kind === "lock" });
+      return boards(account).setAnnouncement({ threadId, announcement: kind === "announce" });
+    },
+    ({ thread: next }, kind) => {
+      if (next) storeThread(queryClient, next);
+      toast.success(t(`thread.${kind}Done`));
+    },
+    { once: true },
+  );
+  const closePoll = useStaffWrite(
+    scope,
+    (account, threadId: string) => boards(account).closePoll({ threadId }),
+    ({ poll }) => {
+      if (poll) patchThread(queryClient, thread.id, (each) => ({ ...each, poll }));
+    },
+    { once: true },
+  );
+  const mine = thread.viewer?.mine ?? false;
+  const remove = useStaffWrite(
+    scope,
+    (account, reason: string) => boards(account).deleteThread({ threadId: thread.id, reason }),
+    () => {
+      close();
+      dropThread(queryClient, thread);
+      toast(t("thread.deleted"));
+      router.dismissTo(`/g/${c.handle}`);
+    },
+    {
+      once: true,
+      // That of someone else's thread is said in its dialog.
+      failed: mine ? undefined : () => {},
+    },
+  );
+
+  const icon = (Icon: typeof Pin, danger = false) => (
+    <Icon size={20} color={danger ? colors.danger : colors.ink} />
+  );
+  const marks = (kind: Mark, Icon: typeof Pin): SheetAction => ({
+    key: kind,
+    label: t(`thread.${kind}`),
+    icon: icon(Icon),
+    onPress: () => mark.write(kind),
+  });
+  const entries: Record<ThreadAction, SheetAction> = {
+    edit: { key: "edit", label: t("edit"), icon: icon(Pencil), onPress: () => setOpen("edit") },
+    pin: marks("pin", Pin),
+    unpin: marks("unpin", PinOff),
+    lock: marks("lock", Lock),
+    unlock: marks("unlock", Unlock),
+    announce: marks("announce", Megaphone),
+    unannounce: marks("unannounce", Megaphone),
+    closePoll: {
+      key: "close-poll",
+      label: t("poll.close"),
+      icon: icon(SquareCheckBig),
+      onPress: () =>
+        closePoll.ask(
+          {
+            title: t("poll.closeTitle"),
+            description: t("poll.closeBody"),
+            confirmLabel: t("poll.close"),
+          },
+          thread.id,
+        ),
+    },
+    history: {
+      key: "history",
+      label: t("history.action"),
+      icon: icon(History),
+      onPress: () => setOpen("history"),
+    },
+    reveal: {
+      key: "reveal",
+      label: t("reveal.action"),
+      icon: icon(Eye),
+      onPress: () => setOpen("reveal"),
+    },
+    delete: {
+      key: "delete",
+      label: t("delete"),
+      icon: icon(Trash2, true),
+      destructive: true,
+      onPress: () => {
+        remove.reset();
+        if (mine)
+          remove.ask(
+            {
+              title: t("thread.deleteTitle"),
+              description: t("thread.deleteBody"),
+              confirmLabel: t("delete"),
+              danger: true,
+            },
+            "",
+          );
+        else setOpen("delete");
+      },
+    },
+  };
+  const offered = threadActions(c, thread);
+  const actions = [
+    ...offered.filter((action) => action !== "delete").map((action) => entries[action]),
+    // A hidden community's address is no use to anyone outside it.
+    ...(c.visibility === community.CommunityVisibility.HIDDEN
+      ? []
+      : [
+          {
+            key: "share",
+            label: shared("share.label"),
+            icon: icon(Share2),
+            onPress: share.open,
+          },
+        ]),
+    ...(mine
+      ? []
+      : [
+          {
+            key: "report",
+            label: shared("report.action"),
+            icon: icon(Flag),
+            onPress: () => setOpen("report"),
+          },
+        ]),
+    ...offered.filter((action) => action === "delete").map((action) => entries[action]),
+  ];
+  return (
+    <>
+      {actions.length > 0 && (
+        <MoreButton testID="thread-more" label={t("thread.more")} onPress={() => setOpen("menu")} />
+      )}
+      <ActionSheet
+        visible={open === "menu"}
+        title={thread.title}
+        actions={actions}
+        onClose={close}
+      />
+      {share.sheet}
+      <ReportSheet subject={open === "report" ? subject : null} onClose={close} />
+      {open === "edit" && <EditThreadSheet thread={thread} onClose={close} />}
+      {open === "delete" && offered.includes("delete") && (
+        <ReasonDialog
+          testID="thread-delete"
+          title={t("thread.deleteTitle")}
+          description={t("thread.deleteOtherBody")}
+          confirmLabel={t("delete")}
+          required
+          loading={remove.isPending}
+          error={remove.error ? errorMessage(remove.error, { namespace: NS }) : undefined}
+          onConfirm={remove.write}
+          onClose={close}
+        />
+      )}
+      <PostReads
+        open={open}
+        offered={offered}
+        post={{ case: "threadId", value: thread.id }}
+        onClose={close}
+      />
+    </>
+  );
+}
+
+/** What only the staff reads of a post, while they may. */
+function PostReads({
+  open,
+  offered,
+  post,
+  onClose,
+}: {
+  open: Open | undefined;
+  offered: readonly ThreadAction[];
+  post: community.PostRef["post"];
+  onClose(): void;
+}) {
+  if (open === "reveal" && offered.includes("reveal"))
+    return <RevealSheet post={post} onClose={onClose} />;
+  if (open === "history" && offered.includes("history"))
+    return <HistorySheet content={post} onClose={onClose} />;
+  return null;
+}
+
+/** A reply's menu. Mounted open, once for each time it is asked for. */
+export function ReplyMenu({
+  community: c,
+  reply,
+}: {
+  community: community.Community;
+  reply: community.Reply;
+}) {
+  const { t } = useTranslation(NS);
+  const { t: shared } = useTranslation("engagement");
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState<Open | undefined>("menu");
+  const close = () => setOpen(undefined);
+  const mine = reply.viewer?.mine ?? false;
+  const remove = useStaffWrite(
+    `reply-${reply.id}`,
+    (account, reason: string) => boards(account).deleteReply({ replyId: reply.id, reason }),
+    () => {
+      close();
+      dropReply(queryClient, reply);
+      toast(t("reply.deleted"));
+    },
+    { once: true, failed: mine ? undefined : () => {} },
+  );
+  const icon = (Icon: typeof Pin, danger = false) => (
+    <Icon size={20} color={danger ? colors.danger : colors.ink} />
+  );
+  const entries: Record<ReplyAction, SheetAction> = {
+    edit: { key: "edit", label: t("edit"), icon: icon(Pencil), onPress: () => setOpen("edit") },
+    history: {
+      key: "history",
+      label: t("history.action"),
+      icon: icon(History),
+      onPress: () => setOpen("history"),
+    },
+    reveal: {
+      key: "reveal",
+      label: t("reveal.action"),
+      icon: icon(Eye),
+      onPress: () => setOpen("reveal"),
+    },
+    delete: {
+      key: "delete",
+      label: t("delete"),
+      icon: icon(Trash2, true),
+      destructive: true,
+      onPress: () => {
+        remove.reset();
+        if (mine)
+          remove.ask(
+            { title: t("reply.deleteTitle"), confirmLabel: t("delete"), danger: true },
+            "",
+          );
+        else setOpen("delete");
+      },
+    },
+  };
+  const offered = replyActions(c, reply);
+  return (
+    <>
+      <ActionSheet
+        visible={open === "menu"}
+        title={`#${reply.number}`}
+        onClose={close}
+        actions={[
+          ...offered.filter((action) => action !== "delete").map((action) => entries[action]),
+          ...(mine
+            ? []
+            : [
+                {
+                  key: "report",
+                  label: shared("report.action"),
+                  icon: icon(Flag),
+                  onPress: () => setOpen("report"),
+                },
+              ]),
+          ...offered.filter((action) => action === "delete").map((action) => entries[action]),
+        ]}
+      />
+      <ReportSheet
+        subject={
+          open === "report" ? { type: common.SubjectType.COMMUNITY_REPLY, id: reply.id } : null
+        }
+        onClose={close}
+      />
+      {open === "edit" && <EditReplySheet reply={reply} onClose={close} />}
+      {open === "delete" && offered.includes("delete") && (
+        <ReasonDialog
+          testID="reply-delete"
+          title={t("reply.deleteTitle")}
+          description={t("thread.deleteOtherBody")}
+          confirmLabel={t("delete")}
+          required
+          loading={remove.isPending}
+          error={remove.error ? errorMessage(remove.error, { namespace: NS }) : undefined}
+          onConfirm={remove.write}
+          onClose={close}
+        />
+      )}
+      <PostReads
+        open={open}
+        offered={offered}
+        post={{ case: "replyId", value: reply.id }}
+        onClose={close}
+      />
+    </>
+  );
+}
+
+/** The frame of an edit: its fields, a refusal over the button, and saving. */
+function EditSheet({
+  title,
+  hint,
+  saving,
+  disabled,
+  error,
+  onSave,
+  onClose,
+  children,
+  testID,
+}: {
+  title: string;
+  hint?: string;
+  saving: boolean;
+  disabled?: boolean;
+  error: unknown;
+  onSave(): void;
+  onClose(): void;
+  children: ReactNode;
+  testID: string;
+}) {
+  const { t } = useTranslation(NS);
+  return (
+    <Sheet visible onClose={onClose} dismissible={!saving} testID={testID}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+      >
+        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+          {title}
+        </Text>
+        {hint && <Text className="text-center text-sm leading-5 text-ink-soft">{hint}</Text>}
+        {children}
+        <SheetError testID={`${testID}-error`}>
+          {error ? errorMessage(error, { namespace: NS }) : undefined}
+        </SheetError>
+        <Button
+          testID={`${testID}-save`}
+          block
+          loading={saving}
+          disabled={disabled}
+          onPress={onSave}
+        >
+          {t("save")}
+        </Button>
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClose(): void }) {
+  const { t } = useTranslation(NS);
+  const queryClient = useQueryClient();
+  const [before] = useState(() => threadEditOf(thread));
+  const [typed, setTyped] = useState(before);
+  const save = useStaffWrite(
+    `thread-${thread.id}`,
+    (account, changes: NonNullable<ReturnType<typeof threadChanges>>) =>
+      boards(account).updateThread({ threadId: thread.id, ...changes }),
+    ({ thread: next }) => {
+      if (next) storeThread(queryClient, next);
+      toast.success(t("saved"));
+      onClose();
+    },
+    { once: true, failed: () => {} },
+  );
+  const field = (name: keyof typeof typed) => ({
+    testID: `thread-edit-${name}`,
+    value: typed[name],
+    editable: !save.isPending,
+    onChangeText: (text: string) => setTyped((now) => ({ ...now, [name]: text })),
+  });
+  return (
+    <EditSheet
+      testID="thread-edit"
+      title={t("thread.editTitle")}
+      hint={t("thread.editHint")}
+      saving={save.isPending}
+      disabled={!typed.title.trim()}
+      error={save.error}
+      onSave={() => {
+        const changes = threadChanges(before, typed);
+        if (changes) save.write(changes);
+        else onClose();
+      }}
+      onClose={onClose}
+    >
+      <TextField {...field("title")} label={t("compose.title")} maxLength={THREAD_TITLE_LENGTH} />
+      <TextField
+        {...field("body")}
+        label={t("compose.body")}
+        maxLength={THREAD_BODY_LENGTH}
+        multiline
+      />
+      <TextField
+        {...field("tags")}
+        label={t("compose.tags")}
+        hint={t("compose.tagsHint")}
+        autoCapitalize="none"
+      />
+    </EditSheet>
+  );
+}
+
+function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose(): void }) {
+  const { t } = useTranslation(NS);
+  const queryClient = useQueryClient();
+  const [body, setBody] = useState(reply.body);
+  const save = useStaffWrite(
+    `reply-${reply.id}`,
+    (account, text: string) => boards(account).updateReply({ replyId: reply.id, body: text }),
+    ({ reply: next }) => {
+      if (next) upsertReply(queryClient, next);
+      toast.success(t("saved"));
+      onClose();
+    },
+    { once: true, failed: () => {} },
+  );
+  return (
+    <EditSheet
+      testID="reply-edit"
+      title={t("reply.editLabel")}
+      saving={save.isPending}
+      error={save.error}
+      onSave={() => {
+        if (body.trim() === reply.body.trim()) onClose();
+        else save.write(body.trim());
+      }}
+      onClose={onClose}
+    >
+      <TextField
+        testID="reply-edit-body"
+        label={t("reply.editLabel")}
+        value={body}
+        maxLength={REPLY_BODY_LENGTH}
+        editable={!save.isPending}
+        multiline
+        onChangeText={setBody}
+      />
+    </EditSheet>
+  );
+}

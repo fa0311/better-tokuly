@@ -127,12 +127,14 @@ export function Byline({
   pseudonym,
   mine,
   at,
+  edited,
   extra,
 }: {
   author?: common.UserSummary;
   pseudonym?: community.Pseudonym;
   mine?: boolean;
   at?: community.Thread["createdAt"];
+  edited?: boolean;
   extra?: ReactNode;
 }) {
   const { t, i18n } = useTranslation(NS);
@@ -161,7 +163,33 @@ export function Byline({
         {mine && <Text className="text-xs font-bold text-brand">{t("post.mine")}</Text>}
         {extra}
         {at && <Text className="text-xs text-ink-faint">{compactAge(i18n, toMillis(at))}</Text>}
+        {edited && <Text className="text-xs text-ink-faint">{t("post.edited")}</Text>}
       </View>
+    </View>
+  );
+}
+
+/** What state a thread is in: pinned, an announcement, locked, waiting for review. */
+export function ThreadFlags({ thread }: { thread: community.Thread }) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  const hidden = thread.state === community.PostState.HIDDEN;
+  if (!thread.pinned && !thread.announcement && !thread.locked && !hidden) return null;
+  return (
+    <View testID="thread-flags" className="flex-row flex-wrap gap-1.5">
+      {thread.pinned && (
+        <Flag icon={<Pin size={11} color={colors["ink-soft"]} />} label={t("thread.pinned")} />
+      )}
+      {thread.announcement && (
+        <Flag
+          icon={<Megaphone size={11} color={colors["ink-soft"]} />}
+          label={t("thread.announcement")}
+        />
+      )}
+      {thread.locked && (
+        <Flag icon={<Lock size={11} color={colors["ink-soft"]} />} label={t("thread.locked")} />
+      )}
+      {hidden && <Flag label={t("thread.hidden")} />}
     </View>
   );
 }
@@ -178,26 +206,7 @@ export function ThreadCard({ thread, handle }: { thread: community.Thread; handl
       onPress={() => router.push(`/g/${handle}/t/${thread.shortId}`)}
       className="mx-4 mb-3 gap-2 rounded-card bg-surface p-4 active:bg-surface-2"
     >
-      {(thread.pinned ||
-        thread.announcement ||
-        thread.locked ||
-        thread.state === community.PostState.HIDDEN) && (
-        <View className="flex-row flex-wrap gap-1.5">
-          {thread.pinned && (
-            <Flag icon={<Pin size={11} color={colors["ink-soft"]} />} label={t("thread.pinned")} />
-          )}
-          {thread.announcement && (
-            <Flag
-              icon={<Megaphone size={11} color={colors["ink-soft"]} />}
-              label={t("thread.announcement")}
-            />
-          )}
-          {thread.locked && (
-            <Flag icon={<Lock size={11} color={colors["ink-soft"]} />} label={t("thread.locked")} />
-          )}
-          {thread.state === community.PostState.HIDDEN && <Flag label={t("thread.hidden")} />}
-        </View>
-      )}
+      <ThreadFlags thread={thread} />
       <Byline
         author={thread.author}
         pseudonym={thread.pseudonym}

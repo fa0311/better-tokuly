@@ -2,12 +2,19 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { community, fromDate } from "@tokuly/api";
 import {
-  assignableRoles,
-  can,
+  BAN_DEFAULT,
+  BAN_LENGTHS,
   communityKeys,
+  dropMember,
+  type MemberAction,
+  memberActions,
+  memberTimeoutMs,
   ROLE_KEYS,
   refreshMembership,
   storeCommunity,
+  storeMember,
+  TIMEOUT_DEFAULT,
+  TIMEOUTS,
 } from "@tokuly/core/community";
 import {
   Ban,
@@ -42,13 +49,8 @@ import { ReasonDialog } from "./mod-dialogs";
 import { RoleChip, useDurationLabel, useWhen } from "./parts";
 
 const R = community.MemberRole;
-const P = community.Permission;
 
 const ROLE_FILTERS = [R.UNSPECIFIED, R.OWNER, R.ADMIN, R.MODERATOR, R.MEMBER] as const;
-
-/** Durations offered for timeouts and bans, in seconds (0 = for good). */
-export const TIMEOUTS = [600, 3600, 86_400, 7 * 86_400, 28 * 86_400] as const;
-export const BAN_LENGTHS = [0, 86_400, 7 * 86_400, 30 * 86_400] as const;
 
 /** The member directory: staff first, searchable; the staff's actions on each member. */
 export function MembersTab({ community: c }: { community: community.Community }) {
@@ -121,24 +123,25 @@ function MemberRow({
   const user = member.user;
   const userId = user?.id ?? "";
   const isSelf = me?.user?.id === userId;
-  const viewerRole = c.viewer?.role ?? R.UNSPECIFIED;
-  const below = viewerRole > member.role && !isSelf;
   const [dialog, setDialog] = useState<"remove" | "ban" | "timeout" | "transfer" | null>(null);
-  const [seconds, setSeconds] = useState<number>(3600);
-  const timeoutMs = member.timeoutUntil ? Number(member.timeoutUntil.seconds) * 1000 : 0;
-  const timedOut = timeoutMs > Date.now();
+  const [seconds, setSeconds] = useState<number>(TIMEOUT_DEFAULT);
+  const timeoutMs = memberTimeoutMs(member, Date.now());
+  const timedOut = timeoutMs > 0;
 
-  const refresh = () => {
+  const store = (next: community.Member | undefined) => {
     setDialog(null);
-    void queryClient.invalidateQueries({ queryKey: communityKeys.memberLists(c.id) });
-    void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
+    if (next) storeMember(queryClient, c.id, next);
+  };
+  const drop = () => {
+    setDialog(null);
+    dropMember(queryClient, c.id, userId);
   };
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
   const setRole = useMutation({
     mutationFn: (role: community.MemberRole) =>
       communityClient().setMemberRole({ communityId: c.id, userId, role }),
     onSuccess: ({ member: next }) => {
-      refresh();
+      store(next);
       toast.success(
         t("members.roleDone", {
           name: nameOf({ user }),
@@ -152,7 +155,7 @@ function MemberRow({
     mutationFn: (reason: string) =>
       moderationClient().removeMember({ communityId: c.id, userId, reason }),
     onSuccess: () => {
-      refresh();
+      drop();
       toast(t("members.removeDone", { name: nameOf({ user }) }));
     },
     onError,
@@ -166,7 +169,7 @@ function MemberRow({
         expiresAt: seconds > 0 ? fromDate(new Date(Date.now() + seconds * 1000)) : undefined,
       }),
     onSuccess: () => {
-      refresh();
+      drop();
       void queryClient.invalidateQueries({ queryKey: communityKeys.bans(c.id) });
       toast(t("members.banDone", { name: nameOf({ user }) }));
     },
@@ -180,16 +183,16 @@ function MemberRow({
         durationSeconds: seconds,
         reason,
       }),
-    onSuccess: () => {
-      refresh();
+    onSuccess: ({ member: next }) => {
+      store(next);
       toast(t("members.timeoutDone", { name: nameOf({ user }) }));
     },
     onError,
   });
   const clearTimeout = useMutation({
     mutationFn: () => moderationClient().clearTimeout({ communityId: c.id, userId }),
-    onSuccess: () => {
-      refresh();
+    onSuccess: ({ member: next }) => {
+      store(next);
       toast(t("members.timeoutCleared", { name: nameOf({ user }) }));
     },
     onError,
@@ -198,7 +201,7 @@ function MemberRow({
     mutationFn: () => communityClient().transferOwnership({ communityId: c.id, userId }),
     onSuccess: ({ community: next }) => {
       if (next) storeCommunity(queryClient, next);
-      refresh();
+      setDialog(null);
       refreshMembership(queryClient, c.id);
       toast.success(t("members.transferDone", { name: nameOf({ user }) }));
     },
@@ -218,52 +221,55 @@ function MemberRow({
       icon: <MessageCircle />,
       onSelect: () => void openDirectChat(userId),
     });
-  if (can(c, P.MANAGE_ROLES))
-    for (const role of assignableRoles(viewerRole, member.role))
-      actions.push({
-        label: t("members.makeRole", { role: t(`role.${ROLE_KEYS[role]}`) }),
-        icon: <Shield />,
-        onSelect: () => setRole.mutate(role),
-      });
-  if (can(c, P.TRANSFER_OWNERSHIP) && !isSelf)
-    actions.push({
-      label: t("members.transfer"),
-      icon: <Crown />,
-      onSelect: () => setDialog("transfer"),
-    });
-  if (can(c, P.MANAGE_MEMBERS) && below) {
-    actions.push(
-      timedOut
-        ? {
-            label: t("members.clearTimeout"),
-            icon: <TimerOff />,
-            onSelect: () => clearTimeout.mutate(),
-          }
-        : {
-            label: t("members.timeout"),
-            icon: <Clock />,
-            onSelect: () => {
-              setSeconds(3600);
-              setDialog("timeout");
-            },
+  const entry = (action: MemberAction): MenuAction => {
+    switch (action.kind) {
+      case "role":
+        return {
+          label: t("members.makeRole", { role: t(`role.${ROLE_KEYS[action.role]}`) }),
+          icon: <Shield />,
+          onSelect: () => setRole.mutate(action.role),
+        };
+      case "transfer":
+        return {
+          label: t("members.transfer"),
+          icon: <Crown />,
+          onSelect: () => setDialog("transfer"),
+        };
+      case "clearTimeout":
+        return {
+          label: t("members.clearTimeout"),
+          icon: <TimerOff />,
+          onSelect: () => clearTimeout.mutate(),
+        };
+      case "timeout":
+        return {
+          label: t("members.timeout"),
+          icon: <Clock />,
+          onSelect: () => {
+            setSeconds(TIMEOUT_DEFAULT);
+            setDialog("timeout");
           },
-      {
-        label: t("members.remove"),
-        icon: <UserMinus />,
-        danger: true,
-        onSelect: () => setDialog("remove"),
-      },
-      {
-        label: t("members.ban"),
-        icon: <Ban />,
-        danger: true,
-        onSelect: () => {
-          setSeconds(0);
-          setDialog("ban");
-        },
-      },
-    );
-  }
+        };
+      case "remove":
+        return {
+          label: t("members.remove"),
+          icon: <UserMinus />,
+          danger: true,
+          onSelect: () => setDialog("remove"),
+        };
+      case "ban":
+        return {
+          label: t("members.ban"),
+          icon: <Ban />,
+          danger: true,
+          onSelect: () => {
+            setSeconds(BAN_DEFAULT);
+            setDialog("ban");
+          },
+        };
+    }
+  };
+  actions.push(...memberActions(c, member, me?.user?.id, Date.now()).map(entry));
 
   const name = nameOf({ user });
   return (

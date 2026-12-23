@@ -179,6 +179,91 @@ export function dropFromList<T>(
   void queryClient.invalidateQueries({ queryKey: key });
 }
 
+/** Changes the loaded member lists of a community (each search and role has its own). */
+function patchMembers(
+  queryClient: QueryClient,
+  communityId: string,
+  patch: (members: community.Member[]) => community.Member[],
+): void {
+  queryClient.setQueriesData<InfiniteData<Paged<community.Member>>>(
+    { queryKey: keys.memberLists(communityId) },
+    (loaded) =>
+      loaded && {
+        ...loaded,
+        pages: loaded.pages.map((page) => ({ ...page, items: patch(page.items) })),
+      },
+  );
+  void queryClient.invalidateQueries({ queryKey: keys.memberLists(communityId) });
+}
+
+/** Shows a member as the server just returned them (another role, a timeout), in every list. */
+export function storeMember(
+  queryClient: QueryClient,
+  communityId: string,
+  member: community.Member,
+): void {
+  patchMembers(queryClient, communityId, (members) =>
+    members.map((each) => (each.user?.id === member.user?.id ? member : each)),
+  );
+}
+
+/** Takes someone who was removed or banned out of the member lists at once; the counts are read again. */
+export function dropMember(queryClient: QueryClient, communityId: string, userId: string): void {
+  patchMembers(queryClient, communityId, (members) =>
+    members.filter((each) => each.user?.id !== userId),
+  );
+  void queryClient.invalidateQueries({ queryKey: keys.communities });
+}
+
+/** Shows a thread as the server just returned it, and reads again the lists it may have moved in. */
+export function storeThread(queryClient: QueryClient, thread: community.Thread): void {
+  patchThread(queryClient, thread.id, () => thread);
+  void reread(queryClient, [
+    keys.threadLists(thread.communityId),
+    keys.announcements(thread.communityId),
+  ]);
+}
+
+/** Takes a thread the caller deleted out of every list at once, and forgets its page. */
+export function dropThread(queryClient: QueryClient, thread: community.Thread): void {
+  const others = (threads: community.Thread[]) => threads.filter((each) => each.id !== thread.id);
+  for (const key of threadLists(queryClient))
+    pushTo<InfiniteData<ThreadPage>>(queryClient, key, (data) => ({
+      ...data,
+      pages: data.pages.map((page) => ({
+        ...page,
+        items: others(page.items),
+        ...(page.pinned ? { pinned: others(page.pinned) } : {}),
+      })),
+    }));
+  void reread(queryClient, [
+    keys.threadLists(thread.communityId),
+    keys.announcements(thread.communityId),
+  ]);
+  queryClient.removeQueries({ queryKey: keys.thread(thread.shortId) });
+  queryClient.removeQueries({ queryKey: keys.thread(thread.id) });
+}
+
+/**
+ * Takes a reply the caller deleted out of its thread. The push that says the same may have come
+ * first, with the count as it is now: then nothing is left to take away.
+ */
+export function dropReply(queryClient: QueryClient, reply: community.Reply): void {
+  const shown = replyLists(queryClient, reply.threadId).some(({ key }) =>
+    queryClient
+      .getQueryData<ReplyPages>(key)
+      ?.pages.some((page) => page.items.some((each) => each.id === reply.id)),
+  );
+  if (!shown) return;
+  patchReplies(queryClient, reply.threadId, (replies) =>
+    replies.filter((each) => each.id !== reply.id),
+  );
+  patchThread(queryClient, reply.threadId, (thread) => ({
+    ...thread,
+    replyCount: Math.max(0, thread.replyCount - 1),
+  }));
+}
+
 /** Writes a community the server just returned over every copy loaded under an address. */
 export function storeCommunity(queryClient: QueryClient, next: community.Community): void {
   for (const [key, data] of queryClient.getQueriesData<community.Community | null>({

@@ -2,14 +2,23 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, community, isNotFound } from "@tokuly/api";
 import {
-  can,
   communityHref,
   communityKeys,
+  dropReply,
+  dropThread,
   isMember,
-  parseTags,
-  patchReplies,
   patchThread,
   pseudonymName,
+  REPLY_BODY_LENGTH,
+  type ReplyAction,
+  replyActions,
+  storeThread,
+  THREAD_BODY_LENGTH,
+  THREAD_TITLE_LENGTH,
+  type ThreadAction,
+  threadActions,
+  threadChanges,
+  threadEditOf,
   threadHref,
   timeoutUntilMs,
   upsertReply,
@@ -58,8 +67,6 @@ import { PollCard } from "./poll";
 import { useShareMenu } from "./share";
 import { ThreadFlags } from "./thread-card";
 
-const P = community.Permission;
-
 /** A thread with its poll, its replies and the box to answer. */
 export function ThreadScreen({
   threadId,
@@ -103,10 +110,12 @@ export function ThreadScreen({
         <Skeleton className="h-64" />
       </Page>
     );
-  if (!thread || thread.communityId !== c.id) {
+  // Taken down while it was open: what was read of it does not stay.
+  const gone = isNotFound(query.error);
+  if (!thread || gone || thread.communityId !== c.id) {
     return (
       <Page title={c.name} back={back}>
-        {query.error && !isNotFound(query.error) ? (
+        {query.error && !gone ? (
           <LoadFailed error={query.error} retry={() => void query.refetch()} namespace={NS} />
         ) : (
           <EmptyState emoji="🫥" title={t("thread.gone")} body={t("thread.goneBody")} />
@@ -328,9 +337,7 @@ function ThreadActions({
   });
 
   const store = (next: community.Thread | undefined) => {
-    if (next) patchThread(queryClient, thread.id, () => next);
-    void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
-    void queryClient.invalidateQueries({ queryKey: communityKeys.announcements(c.id) });
+    if (next) storeThread(queryClient, next);
   };
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
   const pin = useMutation({
@@ -370,61 +377,44 @@ function ThreadActions({
     mutationFn: (reason: string) => boardClient().deleteThread({ threadId: thread.id, reason }),
     onSuccess: () => {
       setDeleting(false);
-      void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.announcements(c.id) });
-      queryClient.removeQueries({ queryKey: communityKeys.thread(thread.shortId) });
-      queryClient.removeQueries({ queryKey: communityKeys.thread(thread.id) });
+      dropThread(queryClient, thread);
       toast(t("thread.deleted"));
       void navigate({ to: "/g/$handle", params: { handle: c.handle } });
     },
     onError,
   });
 
-  const actions: MenuAction[] = [];
-  if (viewer?.canEdit)
-    actions.push({ label: t("edit"), icon: <Pencil />, onSelect: () => setEditing(true) });
-  if (viewer?.canModerate) {
-    actions.push(
-      {
-        label: thread.pinned ? t("thread.unpin") : t("thread.pin"),
-        icon: <Pin />,
-        onSelect: () => pin.mutate(!thread.pinned),
-      },
-      {
-        label: thread.locked ? t("thread.unlock") : t("thread.lock"),
-        icon: thread.locked ? <Unlock /> : <Lock />,
-        onSelect: () => lock.mutate(!thread.locked),
-      },
-    );
-  }
-  if (can(c, P.ANNOUNCE))
-    actions.push({
-      label: thread.announcement ? t("thread.unannounce") : t("thread.announce"),
-      icon: <Megaphone />,
-      onSelect: () => announce.mutate(!thread.announcement),
-    });
-  if (thread.poll && !thread.poll.closed && (viewer?.mine || viewer?.canModerate))
-    actions.push({
+  const entries: Record<ThreadAction, Omit<MenuAction, "label"> & { label?: string }> = {
+    edit: { label: t("edit"), icon: <Pencil />, onSelect: () => setEditing(true) },
+    pin: { icon: <Pin />, onSelect: () => pin.mutate(true) },
+    unpin: { icon: <Pin />, onSelect: () => pin.mutate(false) },
+    lock: { icon: <Lock />, onSelect: () => lock.mutate(true) },
+    unlock: { icon: <Unlock />, onSelect: () => lock.mutate(false) },
+    announce: { icon: <Megaphone />, onSelect: () => announce.mutate(true) },
+    unannounce: { icon: <Megaphone />, onSelect: () => announce.mutate(false) },
+    closePoll: {
       label: t("poll.close"),
       icon: <SquareCheckBig />,
       onSelect: () => setClosing(true),
-    });
-  if (can(c, P.MODERATE_CONTENT))
-    actions.push({
-      label: t("history.action"),
-      icon: <History />,
-      onSelect: () => setHistory(true),
-    });
-  if (thread.pseudonym && can(c, P.REVEAL_AUTHOR))
-    actions.push({ label: t("reveal.action"), icon: <Eye />, onSelect: () => setRevealing(true) });
-  actions.push(...share.actions);
-  if (viewer?.canDelete)
-    actions.push({
+    },
+    history: { label: t("history.action"), icon: <History />, onSelect: () => setHistory(true) },
+    reveal: { label: t("reveal.action"), icon: <Eye />, onSelect: () => setRevealing(true) },
+    delete: {
       label: t("delete"),
       icon: <Trash2 />,
       danger: true,
       onSelect: () => setDeleting(true),
-    });
+    },
+  };
+  const own = threadActions(c, thread).map((action) => ({
+    action,
+    entry: { label: t(`thread.${action}`), ...entries[action] },
+  }));
+  const actions: MenuAction[] = [
+    ...own.filter(({ action }) => action !== "delete").map(({ entry }) => entry),
+    ...share.actions,
+    ...own.filter(({ action }) => action === "delete").map(({ entry }) => entry),
+  ];
 
   return (
     <>
@@ -485,24 +475,24 @@ function ThreadActions({
 function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClose(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState(thread.title);
-  const [body, setBody] = useState(thread.body);
-  const [tags, setTags] = useState(thread.tags.map((tag) => `#${tag}`).join(" "));
+  const [before] = useState(() => threadEditOf(thread));
+  const [{ title, body, tags }, setTyped] = useState(before);
+  const type = (typed: Partial<typeof before>) => setTyped((now) => ({ ...now, ...typed }));
   const save = useMutation({
-    mutationFn: () =>
-      boardClient().updateThread({
-        threadId: thread.id,
-        title: title.trim(),
-        body: body.trim(),
-        tags: { values: parseTags(tags, 5) },
-      }),
+    mutationFn: (changes: NonNullable<ReturnType<typeof threadChanges>>) =>
+      boardClient().updateThread({ threadId: thread.id, ...changes }),
     onSuccess: ({ thread: next }) => {
-      if (next) patchThread(queryClient, thread.id, () => next);
+      if (next) storeThread(queryClient, next);
       toast.success(t("saved"));
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
+  const submit = () => {
+    const changes = threadChanges(before, { title, body, tags });
+    if (changes) save.mutate(changes);
+    else onClose();
+  };
   return (
     <Dialog
       open
@@ -510,7 +500,7 @@ function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClo
       title={t("thread.editTitle")}
       description={t("thread.editHint")}
       footer={
-        <Button loading={save.isPending} disabled={!title.trim()} onClick={() => save.mutate()}>
+        <Button loading={save.isPending} disabled={!title.trim()} onClick={submit}>
           {t("save")}
         </Button>
       }
@@ -519,21 +509,21 @@ function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClo
         <TextField
           label={t("compose.title")}
           value={title}
-          maxLength={100}
-          onChange={(event) => setTitle(event.target.value)}
+          maxLength={THREAD_TITLE_LENGTH}
+          onChange={(event) => type({ title: event.target.value })}
         />
         <PostTextArea
           label={t("compose.body")}
           value={body}
-          onChange={setBody}
-          maxLength={5000}
+          onChange={(next) => type({ body: next })}
+          maxLength={THREAD_BODY_LENGTH}
           rows={6}
         />
         <TextField
           label={t("compose.tags")}
           hint={t("compose.tagsHint")}
           value={tags}
-          onChange={(event) => setTags(event.target.value)}
+          onChange={(event) => type({ tags: event.target.value })}
         />
       </div>
     </Dialog>
@@ -588,37 +578,29 @@ function ReplyItem({
     mutationFn: (reason: string) => boardClient().deleteReply({ replyId: reply.id, reason }),
     onSuccess: () => {
       setDeleting(false);
-      patchReplies(queryClient, thread.id, (replies) =>
-        replies.filter((each) => each.id !== reply.id),
-      );
-      patchThread(queryClient, thread.id, (each) => ({
-        ...each,
-        replyCount: Math.max(0, each.replyCount - 1),
-      }));
+      dropReply(queryClient, reply);
       toast(t("reply.deleted"));
     },
     onError,
   });
 
-  const actions: MenuAction[] = [];
-  if (viewer?.canEdit)
-    actions.push({ label: t("edit"), icon: <Pencil />, onSelect: () => setEditing(reply.body) });
-  if (can(c, P.MODERATE_CONTENT))
-    actions.push({
-      label: t("history.action"),
-      icon: <History />,
-      onSelect: () => setHistory(true),
-    });
-  if (reply.pseudonym && can(c, P.REVEAL_AUTHOR))
-    actions.push({ label: t("reveal.action"), icon: <Eye />, onSelect: () => setRevealing(true) });
-  actions.push(...share.actions);
-  if (viewer?.canDelete)
-    actions.push({
+  const entries: Record<ReplyAction, MenuAction> = {
+    edit: { label: t("edit"), icon: <Pencil />, onSelect: () => setEditing(reply.body) },
+    history: { label: t("history.action"), icon: <History />, onSelect: () => setHistory(true) },
+    reveal: { label: t("reveal.action"), icon: <Eye />, onSelect: () => setRevealing(true) },
+    delete: {
       label: t("delete"),
       icon: <Trash2 />,
       danger: true,
       onSelect: () => setDeleting(true),
-    });
+    },
+  };
+  const own = replyActions(c, reply);
+  const actions: MenuAction[] = [
+    ...own.filter((action) => action !== "delete").map((action) => entries[action]),
+    ...share.actions,
+    ...own.filter((action) => action === "delete").map((action) => entries[action]),
+  ];
 
   const quoted = reply.replyTo;
   return (
@@ -696,7 +678,7 @@ function ReplyItem({
             label={t("reply.editLabel")}
             value={editing}
             onChange={setEditing}
-            maxLength={2000}
+            maxLength={REPLY_BODY_LENGTH}
             rows={3}
           />
           <div className="flex justify-end gap-2">
