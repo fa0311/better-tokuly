@@ -1,5 +1,5 @@
 import type { stamp } from "@tokuly/api";
-import type { ClientSource } from "../query";
+import { type ClientSource, nextCursor } from "../query";
 import { stampKeys } from "./keys";
 
 type Store = ClientSource<typeof stamp.StampStoreService>;
@@ -92,7 +92,45 @@ export const stampQueries = {
     queryFn: ({ pageParam }: { pageParam: string }) =>
       client().listInstalledPacks({ page: { limit: 100, cursor: pageParam } }),
     initialPageParam: "",
-    getNextPageParam: (last: stamp.ListInstalledPacksResponse) =>
-      last.page?.nextCursor || undefined,
+    getNextPageParam: nextCursor,
+  }),
+
+  /** The stamps the person has or may send that match a word or an emoji. */
+  librarySearch: (client: Library, query: string) => ({
+    queryKey: stampKeys.librarySearch(query),
+    queryFn: () => client().searchLibraryStamps({ query, limit: 60 }),
+  }),
+
+  /** The stamps marked as favourites, newest first. */
+  favorites: (client: Library) => ({
+    queryKey: stampKeys.favorites,
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      client().listFavoriteStamps({ page: { limit: 60, cursor: pageParam } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+  }),
+
+  /** The stamps sent before: the last ones first, or the ones sent most. */
+  recents: (client: Library, order: stamp.RecentOrder) => ({
+    queryKey: stampKeys.recents(order),
+    queryFn: () => client().listRecentStamps({ order, limit: 64 }),
+  }),
+
+  /** The packs bought with coins, installed or not. */
+  purchased: (client: Library) => ({
+    queryKey: stampKeys.purchased,
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      client().listPurchasedPacks({ page: { limit: 50, cursor: pageParam } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+  }),
+
+  /** What was sent, when and where, newest first. */
+  usageLog: (client: Library) => ({
+    queryKey: stampKeys.usageLog,
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      client().listUsageLog({ page: { limit: 50, cursor: pageParam } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
   }),
 };

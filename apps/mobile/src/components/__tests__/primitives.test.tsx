@@ -45,7 +45,8 @@ describe("Button", () => {
     );
     await fireEvent.press(screen.getByTestId("go"));
     expect(onPress).not.toHaveBeenCalled();
-    expect(screen.queryByText(START)).toBeNull();
+    // The words are out of sight but keep their room: the button does not shrink.
+    expect(screen.getByText(START)).not.toBeVisible();
   });
 
   // Android keeps "busy" as the whole description of a button that loaded, unless it has a label.

@@ -54,6 +54,7 @@
     "./live": "./src/live/index.ts",
     "./spaces": "./src/spaces/index.ts",
     "./stamps": "./src/stamps/index.ts",
+    "./stamps/tabs": "./src/stamps/tabs.ts",
     "./stories": "./src/stories/index.ts",
     "./video": "./src/video/index.ts",
     "./video/search": "./src/video/search.ts",

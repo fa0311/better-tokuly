@@ -12,21 +12,21 @@ import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { errorMessage } from "#/lib/errors";
 import { NS, setInstalled, useCreatorPreview, usePack } from "./data";
-import { askFavorite } from "./favorite";
 import { openCreator, PackCover, PriceTag, Shelf } from "./parts";
 import { StampGrid } from "./picker";
 import { PurchaseSheet } from "./purchase";
+import { StampSheet } from "./stamp-sheet";
 
 /**
- * A pack, its stamps and, once published, its comments. A stamp tapped goes into the
- * favourites, or out of them, after a question. A free pack (or one already bought) is added to the
+ * A pack, its stamps and, once published, its comments. A stamp tapped opens large, with
+ * its favourite mark. A free pack (or one already bought) is added to the
  * picker or taken out here; a paid one is bought with the coins already held
  * (`PurchaseSheet`).
  */
 export function PackScreen({ packId }: { packId: string }) {
   const { t } = useTranslation(NS);
-  const queryClient = useQueryClient();
   const pack = usePack(packId);
+  const [opened, setOpened] = useState<stamp.Stamp>();
   if (pack.isPending) return <Spinner />;
   if (!pack.data)
     return (
@@ -46,7 +46,7 @@ export function PackScreen({ packId }: { packId: string }) {
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="stamp-pack">
       <StampGrid
         stamps={stamps.filter((item) => item.stampRef)}
-        onPress={(_ref, item) => void askFavorite(t, queryClient, item)}
+        onPress={(_ref, item) => setOpened(item)}
         header={
           summary && <Header pack={summary} description={description} empty={stamps.length === 0} />
         }
@@ -61,6 +61,7 @@ export function PackScreen({ packId }: { packId: string }) {
           )
         }
       />
+      {opened && <StampSheet item={opened} inPack onClose={() => setOpened(undefined)} />}
     </SafeAreaView>
   );
 }

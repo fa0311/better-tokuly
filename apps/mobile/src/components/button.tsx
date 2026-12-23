@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { type ColorName, INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
 /** The web's button variants: what fills the pill, what is written on it, and whether it is a sticker. */
@@ -108,7 +108,6 @@ export function Button({
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: 8,
           borderRadius: 999,
           backgroundColor: fill,
           alignSelf: block ? "stretch" : "flex-start",
@@ -118,21 +117,39 @@ export function Button({
         look.outlined && pressed && { transform: [{ translateY: 2 }] },
       ]}
     >
-      {loading ? <ActivityIndicator color={ink} /> : icon}
-      {loading ? null : typeof children === "string" || Array.isArray(children) ? (
-        <Text
-          numberOfLines={wrap ? undefined : 1}
-          style={[
-            { color: ink, fontSize, fontWeight: "900" },
-            wrap && { flexShrink: 1, textAlign: "center" },
-          ]}
-        >
-          {children}
-        </Text>
-      ) : (
-        children
+      {/* What is on it stays laid out, out of sight, under the spinner: the button keeps its size. */}
+      <View
+        style={{
+          flexShrink: 1,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+          opacity: loading ? 0 : 1,
+        }}
+      >
+        {icon}
+        {typeof children === "string" || Array.isArray(children) ? (
+          <Text
+            numberOfLines={wrap ? undefined : 1}
+            style={[
+              { color: ink, fontSize, fontWeight: "900" },
+              wrap && { flexShrink: 1, textAlign: "center" },
+            ]}
+          >
+            {children}
+          </Text>
+        ) : (
+          children
+        )}
+        {trailing}
+      </View>
+      {loading && (
+        <ActivityIndicator
+          color={ink}
+          style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
+        />
       )}
-      {loading ? null : trailing}
     </Pressable>
   );
 }

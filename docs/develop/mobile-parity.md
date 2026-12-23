@@ -152,7 +152,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/wallet/payouts/$payoutId` | `wallet/payouts/[payoutId]` | same |
 | `/stamps`, `stamps/browse` | `stamps/index` | partial |
 | `/stamps/$packId` | `stamps/[packId]` (with a published pack's comments) | partial |
-| `/stamps/library` | `stamps/library`: packs, the person's own stamps (made out of a picture, named, ordered, deleted) and favourites; not the search, recently used, purchased and history | partial |
+| `/stamps/library` | `stamps/library`: the search, packs, the person's own stamps (made out of a picture, named, ordered, deleted), favourites, recently used, purchased and the log of what was sent; a stamp opens large with its favourite mark and pack | same |
 | `/stamps/creator/$userId` | `stamps/creator/[id]` | same |
 | `/stamps/studio`, `stamps/studio/$packId` | `stamps/studio/index`, `stamps/studio/[packId]`: the creator's figures, packs by state, a pack's listing and price, its way through review, its stamps (cut out of a picture, added from photos and files, edited, ordered, cover) and its numbers | same |
 | `/emoji`, `emoji/$name` | `emoji/index`, `emoji/[name]` | partial |
@@ -208,7 +208,6 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/plans/free` | `plans/free` | same |
 | `/places` (reactions and comments on a place) | `places`; neither is there (#1760) | partial |
 | `/spaces`, `/spaces/hangouts/$hangoutId` | see Live, rooms, hangouts; the gaps are in #1759 | partial |
-| `/stamps/$packId` (buying a paid pack), `/stamps/library` (favourites, ordering) | `stamps/[packId]`, `stamps/library`; none of the three (#1761) | partial |
 | `/quest/settings` | `quest/settings` | same |
 | `/quest/showcase` | `quest/showcase` | same |
 | `/quest/xp` | `quest/xp` | same |

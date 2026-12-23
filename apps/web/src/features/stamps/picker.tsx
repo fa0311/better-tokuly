@@ -2,7 +2,7 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { common, stamp } from "@tokuly/api";
-import { stampKeys } from "@tokuly/core/stamps";
+import { stampKeys, stampQueries } from "@tokuly/core/stamps";
 import { Clock, Heart, Plus, Scissors, Store } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -480,10 +480,7 @@ function SearchShelf({
   onDetail(stampId: string): void;
 }) {
   const { t } = useTranslation("stamps");
-  const { data, isPending } = useQuery({
-    queryKey: stampKeys.librarySearch(query),
-    queryFn: () => libraryClient().searchLibraryStamps({ query, limit: 60 }),
-  });
+  const { data, isPending } = useQuery(stampQueries.librarySearch(libraryClient, query));
   if (isPending) return null;
   return (
     <Tiles

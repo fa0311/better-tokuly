@@ -1,0 +1,331 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isNotFound, stamp } from "@tokuly/api";
+import {
+  patchStamp,
+  refreshHoldings,
+  stampKeys,
+  stampQueries,
+  stampTextChanges,
+} from "@tokuly/core/stamps";
+import { ChevronRight, Download, Heart, Trash2 } from "lucide-react-native";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { Button } from "#/components/button";
+import { EmptyState, ErrorNote, LoadFailed, Skeleton } from "#/components/page";
+import { Sheet } from "#/components/sheet";
+import { toast } from "#/components/toast";
+import { useWrite } from "#/features/session/use-write";
+import { errorMessage } from "#/lib/errors";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { NS, setFavorite, storeClient } from "./data";
+import { useStampMeta } from "./meta-form";
+import { creatorName, openPack, PackCover, PriceTag } from "./parts";
+import { StampImage } from "./stamp-image";
+
+/**
+ * A stamp opened from a grid, as the web's `StampSheet`: large, with the favourite mark, "save"
+ * when the person does not have it yet, and the pack it is from. One of their own has its name and
+ * search words here, and its end. Rendered while a stamp is open.
+ */
+export function StampSheet({
+  item,
+  inPack = false,
+  onLeave,
+  onClose,
+}: {
+  item: stamp.Stamp;
+  /** Opened on its pack's page: the pack is not offered again. */
+  inPack?: boolean;
+  /** The person went on to the pack: what the sheet was opened over closes too. */
+  onLeave?(): void;
+  onClose(): void;
+}) {
+  return item.personal && item.usable ? (
+    <PersonalStamp item={item} onClose={onClose} />
+  ) : (
+    <OthersStamp item={item} inPack={inPack} onLeave={onLeave} onClose={onClose} />
+  );
+}
+
+/** Marks the stamp as a favourite or takes the mark off, at once. */
+function FavoriteButton({
+  item,
+  disabled,
+  onProblem,
+}: {
+  item: stamp.Stamp;
+  disabled: boolean;
+  /** What went wrong, or `undefined` when it is tried anew: over an open sheet it stands in the sheet. */
+  onProblem(problem: string | undefined): void;
+}) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const [favorited, setFavorited] = useState(item.favorited);
+  const mark = async () => {
+    onProblem(undefined);
+    setFavorited(!favorited);
+    try {
+      await setFavorite(queryClient, item.stampRef?.id ?? "", !favorited);
+    } catch (error) {
+      setFavorited(favorited);
+      onProblem(errorMessage(error, { namespace: NS }));
+    }
+  };
+  return (
+    <Button
+      testID="stamp-favorite"
+      size="sm"
+      variant="secondary"
+      icon={
+        <Heart
+          size={16}
+          color={favorited ? colors.pink : colors.ink}
+          fill={favorited ? colors.pink : "none"}
+        />
+      }
+      disabled={disabled}
+      onPress={() => void mark()}
+    >
+      {t(favorited ? "stamp.unfavorite" : "stamp.favorite")}
+    </Button>
+  );
+}
+
+/** A stamp of a pack, or one somebody else made. */
+function OthersStamp({
+  item,
+  inPack,
+  onLeave,
+  onClose,
+}: {
+  item: stamp.Stamp;
+  inPack: boolean;
+  onLeave?(): void;
+  onClose(): void;
+}) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const ref = item.stampRef;
+  const stampId = ref?.id ?? "";
+  // The row says what the stamp looks like; whether it can be saved, and its pack, are read here.
+  const read = useQuery({ ...stampQueries.stamp(storeClient, stampId), staleTime: 0 });
+  const pack = read.data?.pack;
+  const [problem, setProblem] = useState<string>();
+  const save = useWrite({
+    scope: "stamp-save",
+    namespace: NS,
+    once: true,
+    send: (account, _asked: undefined) =>
+      account.api.service(stamp.StampLibraryService).saveStamp({ stampId }),
+    done: ({ outcome, pack: from }) => {
+      void refreshHoldings(queryClient);
+      void queryClient.invalidateQueries({ queryKey: stampKeys.stamp(stampId) });
+      // Paid since it was opened: its page asks for the coins.
+      if (outcome === stamp.SaveOutcome.PURCHASE_REQUIRED) {
+        if (from) leaveTo(from);
+        return;
+      }
+      onClose();
+      if (outcome === stamp.SaveOutcome.PACK_INSTALLED)
+        toast.success(t("toast.savedPack", { name: from?.name ?? "" }));
+      else if (outcome === stamp.SaveOutcome.SAVED_AS_PERSONAL)
+        toast.success(t("toast.savedPersonal"));
+      else toast(t("toast.alreadySaved"));
+    },
+    failed: (error) => setProblem(errorMessage(error, { namespace: NS })),
+  });
+  const leaveTo = (to: stamp.PackSummary) => {
+    onClose();
+    onLeave?.();
+    openPack(to);
+  };
+  const gone = read.isLoadingError && isNotFound(read.error);
+  return (
+    <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="stamp-sheet">
+      {gone || !ref ? (
+        <EmptyState emoji="🫥" title={t("stamp.gone")} body={t("stamp.goneBody")} />
+      ) : (
+        <ScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+          <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">
+            {ref.name || t("stamp.unnamed")}
+          </Text>
+          <View className="items-center rounded-card bg-surface-2 py-6">
+            <StampImage stamp={ref} size={192} />
+          </View>
+          {(item.emoji !== "" || item.keywords.length > 0) && (
+            <View className="flex-row flex-wrap justify-center gap-1.5">
+              {[item.emoji, ...item.keywords].filter(Boolean).map((word) => (
+                <Text
+                  key={word}
+                  className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft"
+                >
+                  {word}
+                </Text>
+              ))}
+            </View>
+          )}
+          {item.usable && (
+            <View className="flex-row justify-center">
+              <FavoriteButton item={item} disabled={save.isPending} onProblem={setProblem} />
+            </View>
+          )}
+          {item.personal && (
+            <Text className="text-center text-sm text-ink-soft">{t("stamp.personalOfOther")}</Text>
+          )}
+          {problem && <ErrorNote>{problem}</ErrorNote>}
+          {read.isPending && !inPack && <Skeleton className="h-20 w-full rounded-card" />}
+          {read.isLoadingError && (
+            <LoadFailed
+              compact
+              error={read.error}
+              retry={() => void read.refetch()}
+              namespace={NS}
+            />
+          )}
+          {read.data?.canSave && (
+            <Button
+              testID="stamp-save"
+              variant="lime"
+              block
+              icon={<Download size={18} color={INK_ON_BRIGHT} />}
+              loading={save.isPending}
+              onPress={() => {
+                setProblem(undefined);
+                save.write(undefined);
+              }}
+            >
+              {t("stamp.save")}
+            </Button>
+          )}
+          {pack && !inPack && (
+            <Pressable
+              testID="stamp-pack-open"
+              accessibilityRole="link"
+              accessibilityLabel={pack.name}
+              disabled={save.isPending}
+              onPress={() => leaveTo(pack)}
+              className="flex-row items-center gap-3 rounded-card border-2 border-line p-3 active:bg-surface-2"
+            >
+              <PackCover pack={pack} size={56} />
+              <View className="min-w-0 flex-1 gap-0.5">
+                <Text numberOfLines={1} className="font-black text-ink">
+                  {pack.name}
+                </Text>
+                <Text numberOfLines={1} className="text-xs text-ink-soft">
+                  {creatorName(t, pack)}
+                </Text>
+                <PriceTag pack={pack} />
+              </View>
+              <ChevronRight size={20} color={colors["ink-faint"]} />
+            </Pressable>
+          )}
+        </ScrollView>
+      )}
+    </Sheet>
+  );
+}
+
+/** One of the person's own stamps: its name and search words, the favourite mark, or its end. */
+function PersonalStamp({ item, onClose }: { item: stamp.Stamp; onClose(): void }) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const ref = item.stampRef;
+  const stampId = ref?.id ?? "";
+  // The stamp as it was when the sheet opened: a save sends only what differs from it.
+  const [before] = useState({
+    name: ref?.name ?? "",
+    emoji: item.emoji,
+    keywords: item.keywords.join(" "),
+  });
+  // Over an open sheet a toast is not seen: what went wrong stands above the button.
+  const [problem, setProblem] = useState<string>();
+  const failed = (error: unknown) => setProblem(errorMessage(error, { namespace: NS }));
+  const save = useWrite({
+    scope: "stamp-personal",
+    namespace: NS,
+    once: true,
+    send: (account, changes: ReturnType<typeof stampTextChanges>) =>
+      account.api.service(stamp.StampLibraryService).updatePersonalStamp({ stampId, ...changes }),
+    done: ({ stamp: saved }) => {
+      if (saved) patchStamp(queryClient, stampId, saved);
+      void refreshHoldings(queryClient);
+      onClose();
+      toast.success(t("toast.renamed"));
+    },
+    failed: (error) => setProblem(form.refuse(error)),
+  });
+  const remove = useWrite({
+    scope: "stamp-personal",
+    namespace: NS,
+    once: true,
+    send: (account, _asked: undefined) =>
+      account.api.service(stamp.StampLibraryService).deletePersonalStamp({ stampId }),
+    done: () => {
+      void refreshHoldings(queryClient);
+      onClose();
+      toast.success(t("toast.deleted"));
+    },
+    failed,
+  });
+  const busy = save.isPending || remove.isPending;
+  const form = useStampMeta(before);
+  const changes = stampTextChanges(before, form.meta);
+  return (
+    <Sheet visible onClose={onClose} dismissible={!busy} testID="personal-stamp">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+      >
+        {ref && (
+          <View className="items-center rounded-card bg-surface-2 py-4">
+            <StampImage stamp={ref} size={136} />
+          </View>
+        )}
+        {form.fields(!busy)}
+        <View className="flex-row flex-wrap justify-center gap-2">
+          <FavoriteButton item={item} disabled={busy} onProblem={setProblem} />
+          <Button
+            testID="personal-delete"
+            size="sm"
+            variant="ghost"
+            tint="danger"
+            icon={<Trash2 size={16} color={colors.danger} />}
+            disabled={busy}
+            loading={remove.isPending}
+            onPress={() => {
+              setProblem(undefined);
+              remove.ask(
+                {
+                  title: t("stamp.deleteTitle"),
+                  description: t("stamp.deleteBody"),
+                  confirmLabel: t("common:actions.delete"),
+                  danger: true,
+                },
+                undefined,
+              );
+            }}
+          >
+            {t("common:actions.delete")}
+          </Button>
+        </View>
+        {problem && <ErrorNote>{problem}</ErrorNote>}
+        <Button
+          testID="personal-save"
+          block
+          disabled={form.wrong || busy || Object.keys(changes).length === 0}
+          loading={save.isPending}
+          onPress={() => {
+            setProblem(undefined);
+            save.write(changes);
+          }}
+        >
+          {t("common:actions.save")}
+        </Button>
+      </ScrollView>
+    </Sheet>
+  );
+}
