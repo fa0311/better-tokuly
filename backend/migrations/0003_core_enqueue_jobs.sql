@@ -30,7 +30,7 @@ BEGIN
 
     IF cardinality(wanted) > 0 THEN
         -- One at a time under a key, in the library's own way: it queues the timers.
-        PERFORM pg_advisory_xact_lock(hashtext(k)) FROM (SELECT unnest(wanted) AS k ORDER BY 1) AS sorted;
+        PERFORM pg_advisory_xact_lock(lock) FROM (SELECT DISTINCT hashtext(k) AS lock FROM unnest(wanted) AS k ORDER BY 1) AS sorted;
         -- A worker may be taking the job right now: the next statement has to see it.
         PERFORM 1 FROM graphile_worker._private_jobs j WHERE j.key = ANY (wanted) ORDER BY j.id FOR UPDATE;
         WITH retired AS (

@@ -117,7 +117,6 @@ async fn an_error_no_retry_cures_ends_the_job_where_an_operator_sees_it_and_can_
     });
     let stop = CancellationToken::new();
     core.jobs.start_kind(Refused::KIND, &stop);
-    let before = core.dead_letter_count().await.unwrap();
     let user = Uuid::now_v7();
     enqueue(core, Refused, &Item { id: user, n: 1 }).await;
     // One that this release cannot read.
@@ -127,7 +126,8 @@ async fn an_error_no_retry_cures_ends_the_job_where_an_operator_sees_it_and_can_
         .unwrap();
 
     until("both are given up on", async || letters(core, "jobtest.refused").await.len() == 2).await;
-    assert!(core.dead_letter_count().await.unwrap() >= before + 2);
+    // Those of other tests come and go.
+    assert!(core.dead_letter_count().await.unwrap() >= 2);
     let found = letters(core, "jobtest.refused").await;
     let refused = found.iter().find(|f| f.letter.payload["n"] == 1).expect("the refused one");
     assert!(refused.id.starts_with("job-"), "{}", refused.id);
@@ -174,10 +174,14 @@ async fn a_job_that_fails_or_panics_is_tried_again_and_kept_after_its_last_try()
 
     let user = Uuid::now_v7();
     enqueue(core, Flaky, &Item { id: user, n: 2 }).await;
-    until("the job is given up on", async || letters(core, "jobtest.flaky").await.len() == 1).await;
+    // The library writes down that it failed, and right after that we write why.
+    until("the job is given up on", async || {
+        letters(core, "jobtest.flaky").await.iter().any(|found| found.letter.error.contains("the other side is down"))
+    })
+    .await;
     let found = letters(core, "jobtest.flaky").await;
+    assert_eq!(found.len(), 1);
     assert_eq!(found[0].letter.deliveries, 2);
-    assert!(found[0].letter.error.contains("the other side is down"));
 
     // It goes with the account it mentions.
     assert_eq!(core.erase_dead_letters_about(&[Uuid::now_v7()]).await.unwrap(), 0);
@@ -337,8 +341,9 @@ async fn the_job_of_a_process_that_died_is_taken_over_and_has_failed_once() {
     let core = &app.core;
     enqueue(core, Orphaned, &Item { id: Uuid::now_v7(), n: 1 }).await;
     enqueue(core, Orphaned, &Item { id: Uuid::now_v7(), n: 2 }).await;
+    let mut tx = core.db.begin().await.unwrap();
     sqlx::query("INSERT INTO graphile_worker._private_workers (id, started_at, last_heartbeat_at) VALUES ('died', now() - interval '1 hour', now() - interval '10 minutes')")
-        .execute(&core.db)
+        .execute(&mut *tx)
         .await
         .unwrap();
     sqlx::query(
@@ -346,9 +351,10 @@ async fn the_job_of_a_process_that_died_is_taken_over_and_has_failed_once() {
              attempts = CASE WHEN payload->>'n' = '2' THEN max_attempts ELSE 1 END
          WHERE task_id = (SELECT id FROM graphile_worker._private_tasks WHERE identifier = 'jobtest.orphaned')",
     )
-    .execute(&core.db)
+    .execute(&mut *tx)
     .await
     .unwrap();
+    tx.commit().await.unwrap();
     let attempts = Arc::new(Mutex::new(Vec::new()));
     let (sink, db) = (attempts.clone(), core.db.clone());
     core.jobs.serve(Orphaned, ServeOptions::default(), move |_: Item| {
@@ -473,7 +479,7 @@ async fn a_job_is_queued_as_the_library_would() {
         .fetch_all(&core.db)
     };
     let library = async |item: &Item| {
-        sqlx::query("SELECT graphile_worker.add_job('jobtest.same', $1, max_attempts := 12, job_key := $2)")
+        sqlx::query("SELECT graphile_worker.add_job('jobtest.same', $1::json, max_attempts := 12, job_key := $2)")
             .bind(sqlx::types::Json(item))
             .bind(Same::key(item).map(|key| format!("jobtest.same:{key}")))
             .execute(&core.db)
@@ -545,8 +551,10 @@ async fn a_run_that_queued_the_next_one_is_not_done_again_when_its_process_dies(
     let core = &app.core;
     let id = Uuid::now_v7();
     enqueue(core, Paged, &Item { id, n: 1 }).await;
+    // In one transaction: a look for dead processes forgets one that holds nothing.
+    let mut tx = core.db.begin().await.unwrap();
     sqlx::query("INSERT INTO graphile_worker._private_workers (id, started_at, last_heartbeat_at) VALUES ('died-paged', now() - interval '1 hour', now() - interval '10 minutes')")
-        .execute(&core.db)
+        .execute(&mut *tx)
         .await
         .unwrap();
     sqlx::query(
@@ -554,9 +562,10 @@ async fn a_run_that_queued_the_next_one_is_not_done_again_when_its_process_dies(
          WHERE payload ->> 'id' = $1",
     )
     .bind(id.to_string())
-    .execute(&core.db)
+    .execute(&mut *tx)
     .await
     .unwrap();
+    tx.commit().await.unwrap();
     // The last thing it did.
     enqueue(core, Paged, &Item { id, n: 2 }).await;
 
@@ -568,7 +577,11 @@ async fn a_run_that_queued_the_next_one_is_not_done_again_when_its_process_dies(
     });
     let stop = CancellationToken::new();
     core.jobs.start_kind(Paged::KIND, &stop);
-    until("the dead one's job is let go of", async || rows(core, "jobtest.paged").await == [(12, 12, false)]).await;
+    until("the dead one's job is let go of", async || {
+        // Its row stays until failures are pruned, which another test does.
+        *seen.lock().unwrap() == [2] && rows(core, "jobtest.paged").await.iter().all(|(.., taken)| !taken)
+    })
+    .await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(*seen.lock().unwrap(), [2]);
     assert!(letters(core, "jobtest.paged").await.is_empty(), "and it is nobody's trouble");
