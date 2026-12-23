@@ -1,11 +1,17 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, video } from "@tokuly/api";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
-import { submitPost } from "#/features/media/posts";
+import {
+  editVideoPost,
+  type Post,
+  publishVideoPost,
+  submitPost,
+  usePosts,
+} from "#/features/media/posts";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
@@ -16,13 +22,20 @@ import { UploadScreen } from "../upload-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ user: { id: "me" } }),
+}));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: jest.fn(() => ({})),
 }));
 // The posts on their way and the device's picker are the edges.
-jest.mock("#/features/media/posts", () => ({ submitPost: jest.fn(async () => "post-1") }));
+jest.mock("#/features/media/posts", () => ({
+  ...jest.requireActual("#/features/media/posts"),
+  submitPost: jest.fn(),
+  publishVideoPost: jest.fn(),
+}));
 jest.mock("#/features/media/posts-pill", () => ({ PostsPill: () => null }));
 jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn(), fromPicker: jest.fn() }));
 jest.mock("#/features/media/camera-screen", () => ({ CameraScreen: () => null }));
@@ -60,7 +73,7 @@ const published = create(video.VideoSummarySchema, {
  * The account's channels and videos. `switchOnWrite` answers every write
  * only after the person switched to another account; what was written is listed.
  */
-function signIn({ channels = [main], switchOnWrite = false } = {}) {
+function signIn({ channels = [main], drafts = [draft], switchOnWrite = false } = {}) {
   let switched = false;
   const written: { name: string; request: Record<string, unknown> }[] = [];
   const asked: Record<string, unknown>[] = [];
@@ -74,7 +87,7 @@ function signIn({ channels = [main], switchOnWrite = false } = {}) {
     listStudioVideos: async (request: Record<string, unknown>) => {
       asked.push(request);
       const status = request.status as video.VideoStatus;
-      const all = [draft, published];
+      const all = [...drafts, published];
       return {
         videos: status === VideoStatus.UNSPECIFIED ? all : all.filter((v) => v.status === status),
         page: { nextCursor: "" },
@@ -83,6 +96,7 @@ function signIn({ channels = [main], switchOnWrite = false } = {}) {
     publishVideo: write("publish", { video: { summary: { ...published, id: "v1" } } }),
     unpublishVideo: write("unpublish", { video: { summary: draft } }),
     deleteVideo: write("delete", {}),
+    listCircles: async () => ({ circles: [] }),
   };
   const client = { service: () => service };
   jest.mocked(api).mockReturnValue(client as never);
@@ -179,6 +193,18 @@ describe("the studio", () => {
     });
   });
 
+  it("asks for the title of a draft that has none, in the editor", async () => {
+    signIn({ drafts: [create(video.VideoSummarySchema, { ...draft, title: "" })] });
+    await show(<StudioScreen />);
+    expect(await screen.findByText("タイトルなし")).toBeTruthy();
+    await fireEvent.press(await screen.findByTestId("studio-menu-s1"));
+    await fireEvent.press(await screen.findByTestId("sheet-publish"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/studio/videos/[videoId]",
+      params: { videoId: "s1" },
+    });
+  });
+
   it("deletes a video after asking", async () => {
     const { written } = signIn();
     await show(<StudioScreen />);
@@ -210,35 +236,108 @@ describe("the upload screen", () => {
     duration: 95,
   };
 
-  it("starts a video's upload with its title and description, as the channel chosen", async () => {
+  /** The queue takes what is picked, and it is on its way. */
+  function takePosts(change: Partial<Post> = {}) {
+    jest.mocked(submitPost).mockImplementation(async (post, files) => {
+      const { name, contentType, uri } = files[0]!;
+      usePosts.setState({
+        posts: [
+          {
+            id: "post-1",
+            sessionId: "s",
+            ...post,
+            media: [{ kind: "video", upload: { uri, name, contentType, size: 2_000_000 } }],
+            status: "uploading",
+            progress: 0.37,
+            createdAt: 0,
+            ...change,
+          },
+        ],
+      });
+      return "post-1";
+    });
+  }
+  const pick = async (name = picked.name) => {
+    jest.mocked(pickFromLibrary).mockResolvedValue({ media: [{ ...picked, name }] });
+    await show(<UploadScreen />);
+    await fireEvent.press(await screen.findByTestId("upload-pick"));
+    await screen.findByTestId("upload-title");
+  };
+  beforeEach(() => usePosts.setState({ posts: [] }));
+
+  it("sends what is picked at once, to the channel chosen, and asks its details meanwhile", async () => {
     signIn({ channels: [main, second] });
+    takePosts();
     jest.mocked(pickFromLibrary).mockResolvedValue({ media: [picked] });
     await show(<UploadScreen />);
     await fireEvent.press(await screen.findByTestId("studio-channel-sub"));
-    await fireEvent.press(await screen.findByTestId("upload-pick"));
-    // The file's name does not read like a title: the person gives it one.
-    expect((await screen.findByTestId("upload-title")).props.value).toBe("");
-    await fireEvent.changeText(screen.getByTestId("upload-title"), "文化祭 1日目");
-    await fireEvent.changeText(screen.getByTestId("upload-description"), "みんなで準備したよ");
-    await fireEvent.press(screen.getByTestId("upload-start"));
-    await waitFor(() => expect(submitPost).toHaveBeenCalledTimes(1));
+    await screen.findByText("「サブ」にアップロードするよ");
+    await fireEvent.press(screen.getByTestId("upload-pick"));
+    expect(await screen.findByText("アップロード中… 37%（2 MB）")).toBeTruthy();
     expect(submitPost).toHaveBeenCalledWith(
       {
         kind: "video",
-        videoDraft: { channelId: "sub", title: "文化祭 1日目", description: "みんなで準備したよ" },
+        videoDraft: expect.objectContaining({ channelId: "sub", title: "", publish: false }),
       },
       [picked],
     );
-    expect(router.replace).toHaveBeenCalledWith("/studio");
+    // The file's name does not read like a title: it is neither taken nor offered.
+    expect(screen.getByTestId("upload-title").props.value).toBe("");
+    expect(screen.queryByTestId("title-suggestion")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("upload-title"), "文化祭 1日目");
+    await fireEvent.press(screen.getByTestId("upload-publish"));
+    expect(usePosts.getState().posts[0]?.videoDraft?.title).toBe("文化祭 1日目");
+    expect(publishVideoPost).toHaveBeenCalledWith("post-1", true);
   });
 
-  it("does not start without a title", async () => {
+  it("says what is missing where it keeps the room for it, and publishes nothing", async () => {
     signIn();
-    jest.mocked(pickFromLibrary).mockResolvedValue({ media: [picked] });
+    takePosts();
+    await pick();
+    await fireEvent.press(screen.getByTestId("upload-publish"));
+    expect(screen.getByTestId("upload-note")).toHaveTextContent("タイトルを入力してね");
+    expect(publishVideoPost).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByTestId("upload-title"), "文化祭");
+    expect(screen.getByTestId("upload-note")).toHaveTextContent(/準備ができしだい公開するよ/);
+    await act(() => editVideoPost("post-1", { visibility: common.Visibility.CIRCLE }));
+    await fireEvent.press(screen.getByTestId("upload-publish"));
+    expect(screen.getByTestId("upload-note")).toHaveTextContent(
+      "どのサークルに公開するかえらんでね",
+    );
+    expect(publishVideoPost).not.toHaveBeenCalled();
+  });
+
+  it("offers a name a person wrote, for them to take", async () => {
+    signIn();
+    takePosts();
+    await pick("文化祭のダンス.mp4");
+    expect(screen.getByTestId("upload-title").props.value).toBe("");
+    await fireEvent.press(screen.getByTestId("title-suggestion"));
+    expect(screen.getByTestId("upload-title").props.value).toBe("文化祭のダンス");
+  });
+
+  it("says where the upload goes on once it is left", async () => {
+    signIn();
+    takePosts();
+    await pick();
+    await screen.unmount();
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith(expect.stringContaining("スタジオに下書きで入るよ")),
+    );
+  });
+
+  it("opens the page of one on its way", async () => {
+    signIn();
+    takePosts();
+    await jest.mocked(submitPost)({ kind: "video", videoDraft: {} as never }, [picked]);
+    await act(() => editVideoPost("post-1", { title: "文化祭", publish: true }));
+    jest.mocked(useLocalSearchParams).mockReturnValue({ post: "post-1" });
     await show(<UploadScreen />);
-    await fireEvent.press(await screen.findByTestId("upload-pick"));
-    await fireEvent.changeText(await screen.findByTestId("upload-title"), "  ");
-    expect(screen.getByTestId("upload-start").props.accessibilityState.disabled).toBe(true);
+    expect((await screen.findByTestId("upload-title")).props.value).toBe("文化祭");
+    // Asked to be published already: that can be taken back.
+    await fireEvent.press(screen.getByText("公開をやめる"));
+    expect(publishVideoPost).toHaveBeenCalledWith("post-1", false);
+    jest.mocked(useLocalSearchParams).mockReturnValue({});
   });
 
   it("refuses a video longer than the server takes", async () => {

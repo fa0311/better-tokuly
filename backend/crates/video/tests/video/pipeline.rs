@@ -89,12 +89,12 @@ async fn an_upload_becomes_a_published_video_once_it_is_processed() {
     let request = CreateVideoRequest {
         channel_id: channel.summary.id.clone(),
         asset_id: asset.id.clone(),
+        title: "はじめての動画".into(),
         visibility: Visibility::VISIBILITY_PUBLIC.into(),
         ..Default::default()
     };
     let draft = ctx.create_video(&alice, &request).await.unwrap();
     let video_id = card(&draft).id.clone();
-    assert_eq!(card(&draft).title, "はじめての動画", "the title defaults to the file name");
     assert_eq!(card(&draft).processing, ProcessingState::PROCESSING_STATE_PROCESSING);
     assert_eq!(draft.playback_block, PlaybackBlock::PLAYBACK_BLOCK_NOT_READY);
     assert!(draft.playback.as_option().is_none() && card(&draft).thumbnail.as_option().is_none());

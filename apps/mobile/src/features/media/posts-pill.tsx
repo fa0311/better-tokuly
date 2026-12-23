@@ -1,8 +1,11 @@
+import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Sheet } from "#/components/sheet";
+import { toast } from "#/components/toast";
 import { useSessionStore } from "#/features/session/store";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useTakesLong } from "#/lib/withheld";
 import { discardPost, type Post, retryPost, usePostsOf } from "./posts";
@@ -43,8 +46,8 @@ function Progress({ post }: { post: Post }) {
 }
 
 /** One post in the sheet: all of its line, and what can be done about it. */
-function Row({ post }: { post: Post }) {
-  const { t } = useTranslation("mobile");
+function Row({ post, onLeave }: { post: Post; onLeave(): void }) {
+  const { t } = useTranslation(["mobile", "video"]);
   const long = useTakesLong(post.checking === true);
   const line = useLine()(post, long ? "leave" : undefined);
   const stuck = isStuck(post);
@@ -72,11 +75,26 @@ function Row({ post }: { post: Post }) {
         <Pressable
           accessibilityRole="button"
           testID="post-discard"
-          onPress={() => discardPost(post.id)}
+          onPress={() =>
+            void discardPost(post.id).catch((error: unknown) => toast.error(errorMessage(error)))
+          }
           className="min-h-[44px] justify-center px-2"
         >
           <Text className="font-black text-ink-soft">{t("posts.discard")}</Text>
         </Pressable>
+        {post.kind === "video" && (
+          <Pressable
+            accessibilityRole="button"
+            testID="post-open"
+            onPress={() => {
+              onLeave();
+              router.push({ pathname: "/studio/upload", params: { post: post.id } });
+            }}
+            className="min-h-[44px] justify-center px-2"
+          >
+            <Text className="font-black text-brand">{t("video:studio.upload.see")}</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -144,7 +162,7 @@ export function PostsPill({
       )}
       <Sheet visible={open && posts.length > 0} onClose={() => setOpen(false)} testID="posts-sheet">
         {posts.map((post) => (
-          <Row key={post.id} post={post} />
+          <Row key={post.id} post={post} onLeave={() => setOpen(false)} />
         ))}
       </Sheet>
     </>

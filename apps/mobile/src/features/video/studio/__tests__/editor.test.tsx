@@ -239,7 +239,7 @@ describe("the video editor", () => {
     expect(await screen.findByTestId("processing-card")).toBeOnTheScreen();
     // A video that failed cannot be published.
     expect(screen.getByTestId("editor-publish")).toBeDisabled();
-    expect(screen.queryByTestId("thumbnail-pick")).toBeNull();
+    expect(screen.getByTestId("thumbnail-pick")).toBeDisabled();
   });
 
   it("goes back to the automatic thumbnail", async () => {
@@ -253,7 +253,7 @@ describe("the video editor", () => {
     await waitFor(() =>
       expect(calls).toContainEqual(["updateVideo", { videoId: "v1", thumbnailAssetId: "" }]),
     );
-    await waitFor(() => expect(screen.queryByTestId("thumbnail-auto")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("thumbnail-auto")).toBeDisabled());
   });
 
   it("lists the subtitle tracks, adds one, makes it the default and deletes it", async () => {

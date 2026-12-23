@@ -3,19 +3,69 @@ import { shortKeys } from "@tokuly/core/shorts";
 import { storyKeys } from "@tokuly/core/stories";
 import { videoKeys } from "@tokuly/core/video";
 import { addNetworkStateListener } from "expo-network";
+import { router } from "expo-router";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { toast } from "#/components/toast";
 import { accountsOnDevice, currentAccount } from "#/features/session/account";
 import i18n from "#/lib/i18n";
-import { dismissPost, type Post, resumeInterrupted, resumePosts, usePosts } from "./posts";
+import {
+  dismissPost,
+  isWatched,
+  type Post,
+  resumeInterrupted,
+  resumePosts,
+  usePosts,
+} from "./posts";
 
 const DONE = {
   story: "posts.doneStory",
   short: "posts.doneShort",
-  video: "posts.doneVideo",
   videoFile: "posts.doneVideoFile",
 } as const;
+
+/** What is said about a video: the newest word on it takes the place of the last. */
+export const videoToastId = (post: Pick<Post, "id">) => `video-${post.id}`;
+
+/** A video is published, or will be by itself, or is a draft: the studio goes on from here. */
+function announceVideo(post: Post): void {
+  const studio = {
+    pathname: "/studio/videos/[videoId]",
+    params: { videoId: post.resultId ?? "" },
+  } as const;
+  const text = i18n.t(
+    post.published === "now"
+      ? "studio.toast.published"
+      : post.published
+        ? "studio.toast.publishWhenReady"
+        : "studio.upload.left.draft",
+    { ns: "video" },
+  );
+  if (isWatched(post.id)) {
+    toast.success(text);
+    router.replace(studio);
+    return;
+  }
+  toast.success(text, {
+    id: videoToastId(post),
+    action: {
+      label: i18n.t("studio.upload.see", { ns: "video" }),
+      onClick: () => router.push(studio),
+    },
+  });
+}
+
+/** A video that was refused with nobody looking at its page: why, and the way there. */
+function announceRefused(post: Post): void {
+  if (post.sessionId !== currentAccount()?.sessionId || isWatched(post.id)) return;
+  toast.error(i18n.t("studio.upload.left.failed", { ns: "video", reason: post.error }), {
+    id: videoToastId(post),
+    action: {
+      label: i18n.t("studio.upload.see", { ns: "video" }),
+      onClick: () => router.push({ pathname: "/studio/upload", params: { post: post.id } }),
+    },
+  });
+}
 
 /** Says which posts of the account in use are up, and lets them go: once someone is looking. */
 function announceDone(): void {
@@ -23,7 +73,8 @@ function announceDone(): void {
   const sessionId = currentAccount()?.sessionId;
   for (const post of usePosts.getState().posts) {
     if (post.status !== "done" || post.sessionId !== sessionId) continue;
-    toast.success(i18n.t(DONE[post.kind], { ns: "mobile" }));
+    if (post.kind === "video") announceVideo(post);
+    else toast.success(i18n.t(DONE[post.kind], { ns: "mobile" }));
     dismissPost(post.id);
   }
 }
@@ -38,7 +89,8 @@ function refreshLists(queryClient: QueryClient, kind: Post["kind"]): void {
     void queryClient.invalidateQueries({ queryKey: videoKeys.videos });
     void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
   } else if (kind === "video") {
-    // The new draft shows in the studio's list, and the channel's count of videos moves.
+    // The new video shows in the studio's list and as it is now, and the channel's count moves.
+    void queryClient.invalidateQueries({ queryKey: videoKeys.videos });
     void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
     void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
   } else void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
@@ -84,8 +136,9 @@ export default function PostsBackground() {
       usePosts.subscribe((state, previous) => {
         let finished = false;
         for (const post of state.posts) {
+          if (previous.posts.find((held) => held.id === post.id)?.status === post.status) continue;
+          if (post.status === "failed" && post.kind === "video") announceRefused(post);
           if (post.status !== "done") continue;
-          if (previous.posts.find((held) => held.id === post.id)?.status === "done") continue;
           refreshLists(queryClient, post.kind);
           finished = true;
         }

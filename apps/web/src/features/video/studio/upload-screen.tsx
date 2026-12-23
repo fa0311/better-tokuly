@@ -1,9 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
-import { common, media, video } from "@tokuly/api";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { media } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
-import { titleFromFile } from "@tokuly/core/video";
-import { CircleCheck, FileVideo, Plus, UploadCloud, X } from "lucide-react";
+import { beingChecked } from "@tokuly/core/media";
+import {
+  newUploadDetails,
+  TITLE_MAX,
+  titleFromFile,
+  type UploadDetails,
+  uploadProblem,
+  uploadStage,
+} from "@tokuly/core/video";
+import { CircleCheck, FileVideo, Plus, RotateCw, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -13,163 +21,74 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
+import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { uploadFile } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
-import { videoClient, videoKeys } from "../api";
+import { useMe } from "#/stores/session";
+import { useVideo } from "../api";
 import { useAccountLocked } from "../audience";
-import { type Audience, AudienceFields, useFirstAudience } from "./audience-fields";
+import { AudienceFields } from "./audience-fields";
 import { FormSection } from "./shared";
+import { ThumbnailField } from "./thumbnail-field";
+import {
+  discardUpload,
+  editUpload,
+  publishUpload,
+  retryUpload,
+  startUpload,
+  type UploadJob,
+  useUploadJob,
+  watchUpload,
+} from "./upload-job";
+import { useProcessing } from "./use-processing";
 
 const VIDEO: MediaRules = {
   kinds: ["video"],
   types: ["video/*", ".mkv", ".avi"],
   max: 1,
   maxVideoSeconds: videoLimitOf(media.AssetPurpose.VIDEO),
+  // It goes up as it was picked, at once.
+  tools: [],
 };
 
-interface Upload {
-  file: File;
-  /** 0…1 of the file's bytes that reached storage. */
-  progress: number;
-  /** Set once the file is up: the upload the video will play. */
-  assetId?: string;
-  failed?: string;
-}
-
 /**
- * `/studio/upload`: a video is chosen and goes up, and what publishing it takes is asked meanwhile:
- * its title and who sees it. 公開する publishes it as soon as the server has it ready; everything
- * else about it (tags, chapters, a date) is in the editor, which opens next either way.
+ * `/studio/upload`: a video is chosen and goes up at once, and what publishing it takes is asked on
+ * the same page meanwhile: its title, who sees it, its thumbnail. "Publish" can be pressed at any
+ * time: the video goes out as soon as it is ready. The upload is not this page's (`upload-job.ts`):
+ * left, it goes on and becomes a draft in the studio.
  */
 export function UploadScreen() {
   const { t } = useTranslation("video");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { query, channels, channel } = useStudioChannel();
+  const job = useUploadJob((state) => state.job);
+  const limited = useMe()?.publicPostingLimited ?? false;
   const input = useAddMedia({
     rules: VIDEO,
-    onAdd: ([file]) => void start(file),
+    onAdd: ([file]) => start(file),
     testId: "video-file",
     label: t("studio.upload.choose"),
   });
-  const abort = useRef<AbortController | null>(null);
-  const [upload, setUpload] = useState<Upload | null>(null);
-  const [title, setTitle] = useState("");
-  /** The title the last file's name gave: another file's takes its place, what was typed stays. */
-  const suggested = useRef("");
-  const [description, setDescription] = useState("");
-  /** A press without a title: the field says so until there is one. */
-  const [titleMissed, setTitleMissed] = useState(false);
-  const titleField = useRef<HTMLInputElement>(null);
-  const first = useFirstAudience();
   // Asked before there is a file, so that the note under the audience is there with it (`LockedNote`).
   useAccountLocked();
-  const [chosen, setAudience] = useState<Audience | null>(null);
-  const audience = chosen ?? { visibility: first, circleId: "" };
   const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    watchUpload(true);
+    return () => watchUpload(false);
+  }, []);
 
-  // Leaving the page gives the upload up — so while one is under way (or up but not yet a draft),
-  // leaving asks first: inside the app with a dialog, for a reload or a closed tab with the browser's own.
-  useEffect(() => () => abort.current?.abort(), []);
-  // Set the moment the upload became a draft: going on to the editor is not "leaving".
-  const handedOver = useRef(false);
-  const atRisk = () => upload !== null && !upload.failed && !handedOver.current;
-  const blocker = useBlocker({
-    shouldBlockFn: atRisk,
-    enableBeforeUnload: atRisk,
-    withResolver: true,
-  });
-
-  const start = async (file: File) => {
+  const start = (file: File) => {
     if (!file.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(file.name)) {
       toast.error(t("studio.upload.notVideo"));
       return;
     }
-    abort.current?.abort();
-    const controller = new AbortController();
-    abort.current = controller;
-    setUpload({ file, progress: 0 });
-    const before = suggested.current;
-    const suggestion = titleFromFile(file.name);
-    suggested.current = suggestion;
-    setTitle((current) => (current === "" || current === before ? suggestion : current));
-    try {
-      const asset = await uploadFile(file, {
-        purpose: media.AssetPurpose.VIDEO,
-        signal: controller.signal,
-        onProgress: (progress) =>
-          setUpload((current) => (current?.file === file ? { ...current, progress } : current)),
-      });
-      setUpload((current) =>
-        current?.file === file ? { ...current, progress: 1, assetId: asset.id } : current,
-      );
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setUpload((current) =>
-        current?.file === file
-          ? { ...current, failed: errorMessage(error, { namespace: "video" }) }
-          : current,
-      );
-    }
-  };
-  const cancel = () => {
-    abort.current?.abort();
-    setUpload(null);
-  };
-
-  const refused = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
-  const create = useMutation({
-    mutationFn: async (then: "publish" | "draft") => {
-      const { video: created } = await videoClient().createVideo({
-        channelId: channel?.summary?.id ?? "",
-        assetId: upload?.assetId ?? "",
-        title: title.trim(),
-        description: description.trim(),
-      });
-      const videoId = created?.summary?.id;
-      if (then === "draft" || !videoId) return created;
-      try {
-        const { visibility, circleId } = audience;
-        const { video: published } = await videoClient().publishVideo({
-          videoId,
-          visibility,
-          circleId: visibility === common.Visibility.CIRCLE ? circleId : "",
-        });
-        toast.success(
-          published?.summary?.status === video.VideoStatus.PUBLISHED
-            ? t("studio.toast.published")
-            : t("studio.toast.publishWhenReady"),
-        );
-        return published;
-      } catch (error) {
-        // The video is there as a draft: the editor opens with it, and offers to publish again.
-        refused(error);
-        return created;
-      }
-    },
-    onSuccess: (created) => {
-      const summary = created?.summary;
-      if (!summary) return;
-      // The editor opens with what was just created; the lists pick the new video up.
-      handedOver.current = true;
-      queryClient.setQueryData(videoKeys.video(summary.shortId), created);
-      void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
-      void navigate({ to: "/studio/videos/$videoId", params: { videoId: summary.shortId } });
-    },
-    onError: refused,
-  });
-  // Until the editor is there: the upload is used, and a second press would be refused.
-  const leaving = create.isPending || create.isSuccess;
-  const finish = (then: "publish" | "draft") => {
-    if (leaving) return;
-    if (!title.trim()) {
-      setTitleMissed(true);
-      titleField.current?.focus();
-      return;
-    }
-    create.mutate(then);
+    startUpload(file, channel?.summary?.id ?? "", newUploadDetails(limited), {
+      queryClient,
+      openUpload: () => void navigate({ to: "/studio/upload" }),
+      openVideo: (videoId) => void navigate({ to: "/studio/videos/$videoId", params: { videoId } }),
+    });
   };
 
   const onDrop = (event: DragEvent) => {
@@ -207,22 +126,23 @@ export function UploadScreen() {
     );
   }
 
-  const percent = Math.round((upload?.progress ?? 0) * 100);
-  const uploaded = Boolean(upload?.assetId);
-
+  // The channel an upload goes to is settled with the file.
+  const target = job ? channels.find(({ summary }) => summary?.id === job.channelId) : channel;
   return (
     <Page title={t("studio.upload.title")} back="/studio">
       <div className="flex flex-col gap-4">
-        <ChannelPicker channels={channels} selectedId={channel.summary?.id} />
+        {!job && <ChannelPicker channels={channels} selectedId={channel.summary?.id} />}
         {channels.length > 1 && (
           <p className="px-1 text-sm text-ink-soft">
-            {t("studio.upload.toChannel", { name: channel.summary?.name ?? "" })}
+            {t("studio.upload.toChannel", { name: target?.summary?.name ?? "" })}
           </p>
         )}
 
         {input.node}
 
-        {!upload ? (
+        {job ? (
+          <Upload job={job} />
+        ) : (
           <button
             type="button"
             className={cn(
@@ -247,124 +167,224 @@ export function UploadScreen() {
               {t("studio.upload.hint")}
             </span>
           </button>
-        ) : (
-          <>
-            <section
-              className="sticker rounded-card bg-surface p-4"
-              aria-label={t("studio.upload.progress")}
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink",
-                    uploaded ? "bg-lime text-[#17122b]" : "bg-surface-2",
-                  )}
-                >
-                  {uploaded ? <CircleCheck className="size-6" /> : <FileVideo className="size-6" />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">{upload.file.name}</p>
-                  <p className="text-sm text-ink-soft" role="status" data-testid="upload-status">
-                    {upload.failed
-                      ? upload.failed
-                      : uploaded
-                        ? t("studio.upload.done", { size: byteSize(upload.file.size) })
-                        : t("studio.upload.uploading", {
-                            percent,
-                            size: byteSize(upload.file.size),
-                          })}
-                  </p>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("studio.upload.cancel")}
-                  disabled={leaving}
-                  onClick={cancel}
-                >
-                  <X className="size-5" />
-                </Button>
-              </div>
-              <div
-                className="mt-3 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-                role="progressbar"
-                aria-label={t("studio.upload.progress")}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={percent}
-              >
-                <div
-                  className={cn(
-                    "h-full transition-[width] duration-200",
-                    upload.failed ? "bg-danger" : "bg-lime",
-                  )}
-                  style={{ width: `${percent}%` }}
-                />
-              </div>
-              {upload.failed && (
-                <Button
-                  variant="secondary"
-                  className="mt-3"
-                  onClick={() => void start(upload.file)}
-                >
-                  {t("actions.retry")}
-                </Button>
-              )}
-            </section>
-
-            <FormSection
-              title={t("studio.upload.detailsTitle")}
-              lead={t("studio.upload.detailsLead")}
-            >
-              <TextField
-                ref={titleField}
-                label={t("studio.editor.title")}
-                value={title}
-                error={titleMissed && !title.trim() ? t("studio.editor.titleRequired") : undefined}
-                maxLength={100}
-                placeholder={t("studio.editor.titlePlaceholder")}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-              <AudienceFields value={audience} onChange={setAudience} />
-              <TextArea
-                label={t("studio.editor.description")}
-                value={description}
-                maxLength={5000}
-                placeholder={t("studio.editor.descriptionPlaceholder")}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </FormSection>
-
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button
-                size="lg"
-                variant="ghost"
-                disabled={!uploaded || leaving}
-                onClick={() => finish("draft")}
-              >
-                {t("studio.upload.asDraft")}
-              </Button>
-              <Button
-                size="lg"
-                disabled={!uploaded}
-                loading={leaving}
-                onClick={() => finish("publish")}
-              >
-                {t("studio.publish.action")}
-              </Button>
-            </div>
-          </>
         )}
       </div>
-      <ConfirmDialog
-        open={blocker.status === "blocked"}
-        onOpenChange={(open) => !open && blocker.reset?.()}
-        title={t("studio.upload.leaveTitle")}
-        description={t("studio.upload.leaveBody")}
-        confirmLabel={t("studio.upload.leave")}
-        danger
-        onConfirm={() => blocker.proceed?.()}
-      />
     </Page>
+  );
+}
+
+/** One upload: how far it is, its details, and the button that publishes it. */
+function Upload({ job }: { job: UploadJob }) {
+  const { t } = useTranslation(["video", "media"]);
+  const { details } = job;
+  const titleField = useRef<HTMLInputElement>(null);
+  // Toasts rise above the button on a phone.
+  const foot = useStandsOnBottom<HTMLDivElement>();
+  /** Pressed with something missing: the line at the button says what, until it is there. */
+  const [missed, setMissed] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const shortId = job.draft?.shortId ?? "";
+  // Read again while it is processed: its thumbnail arrives, and it becomes ready.
+  const item = useVideo(shortId).data ?? undefined;
+  const asset = useProcessing(item, shortId);
+  const stage = uploadStage({
+    failed: job.failed !== undefined,
+    uploaded: job.assetId !== undefined,
+    item,
+  });
+  const suggestion = titleFromFile(job.file.name);
+  const publishing = details.publish && job.settling && job.draft !== undefined;
+  const edit = (patch: Partial<UploadDetails>) => editUpload(patch);
+  const discard = useMutation({
+    mutationFn: discardUpload,
+    onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
+  });
+
+  const percent = Math.round(
+    stage === "processing" ? (asset?.progress ?? 0) : stage === "ready" ? 100 : job.progress * 100,
+  );
+  const line = {
+    failed: job.failed ?? "",
+    uploading: t("studio.upload.uploading", { percent, size: byteSize(job.file.size) }),
+    saving: t("studio.upload.saving"),
+    processing: beingChecked(asset)
+      ? t("media:check.short")
+      : t("studio.upload.processing", { percent }),
+    ready: t("studio.upload.ready"),
+    unusable: t(
+      `studio.processing.reasons.${item?.studio?.processingError || "PROCESSING_FAILED"}`,
+      { defaultValue: t("studio.processing.reasons.PROCESSING_FAILED") },
+    ),
+  }[stage];
+  const wrong = stage === "failed" || stage === "unusable";
+  const note =
+    stage === "unusable"
+      ? "unusable"
+      : details.publish
+        ? "whenReady"
+        : stage === "ready"
+          ? "ready"
+          : "before";
+
+  const problem = uploadProblem(details);
+  const missing = missed && stage !== "unusable" ? problem : null;
+  const publish = () => {
+    if (!problem) return publishUpload(true);
+    setMissed(true);
+    if (problem === "title") titleField.current?.focus();
+  };
+
+  return (
+    <>
+      <section
+        className="sticker rounded-card bg-surface p-4"
+        aria-label={t("studio.upload.progress")}
+      >
+        <div className="flex items-center gap-3">
+          <span
+            className={cn(
+              "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink",
+              stage === "ready" ? "bg-lime text-[#17122b]" : "bg-surface-2",
+            )}
+          >
+            {stage === "ready" ? (
+              <CircleCheck className="size-6" />
+            ) : (
+              <FileVideo className="size-6" />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-bold">{job.file.name}</p>
+            {/* Two lines of room: what it says never moves what is under it. */}
+            <p
+              className={cn(
+                "line-clamp-2 h-10 text-sm leading-5",
+                wrong ? "font-bold text-danger" : "text-ink-soft",
+              )}
+              role="status"
+              data-testid="upload-status"
+            >
+              {line}
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            className={cn(stage !== "failed" && "invisible")}
+            aria-label={t("actions.retry")}
+            onClick={retryUpload}
+          >
+            <RotateCw className="size-5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("studio.upload.cancel")}
+            disabled={publishing}
+            onClick={() => setDiscarding(true)}
+          >
+            <X className="size-5" />
+          </Button>
+        </div>
+        <div
+          className="mt-3 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
+          role="progressbar"
+          aria-label={t("studio.upload.progress")}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <div
+            className={cn(
+              "h-full transition-[width] duration-200",
+              wrong ? "bg-danger" : "bg-lime",
+            )}
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      </section>
+
+      <FormSection title={t("studio.upload.detailsTitle")} lead={t("studio.upload.detailsLead")}>
+        <div className="flex flex-col gap-2">
+          <TextField
+            ref={titleField}
+            label={t("studio.editor.title")}
+            value={details.title}
+            aria-invalid={missing === "title" || undefined}
+            maxLength={TITLE_MAX}
+            placeholder={t("studio.editor.titlePlaceholder")}
+            onChange={(event) => edit({ title: event.target.value })}
+          />
+          {suggestion && (
+            <button
+              type="button"
+              data-testid="title-suggestion"
+              className={cn(
+                "pressable h-9 max-w-full self-start truncate rounded-full bg-brand-soft px-4 text-sm font-bold text-brand-strong",
+                details.title && "invisible",
+              )}
+              onClick={() => edit({ title: suggestion })}
+            >
+              {t("studio.upload.suggestion", { title: suggestion })}
+            </button>
+          )}
+        </div>
+        <AudienceFields
+          value={details}
+          onChange={({ visibility, circleId }) =>
+            edit({ visibility, circleId, audienceChosen: true })
+          }
+        />
+        <TextArea
+          label={t("studio.editor.description")}
+          value={details.description}
+          maxLength={5000}
+          placeholder={t("studio.editor.descriptionPlaceholder")}
+          onChange={(event) => edit({ description: event.target.value })}
+        />
+      </FormSection>
+
+      <FormSection title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
+        <ThumbnailField video={item} videoKey={shortId} />
+      </FormSection>
+
+      <div
+        ref={foot}
+        className="sticker sticky bottom-24 z-10 flex items-center gap-3 rounded-card bg-surface p-3 md:bottom-4"
+      >
+        <p
+          className={cn(
+            "line-clamp-3 h-15 min-w-0 flex-1 content-center text-sm leading-5 font-bold",
+            missing && "text-danger",
+          )}
+          data-testid="upload-note"
+          role="status"
+        >
+          {t(missing ? `studio.editor.problem.${missing}` : `studio.upload.note.${note}`)}
+        </p>
+        <Button
+          size="lg"
+          className="shrink-0"
+          variant={details.publish ? "secondary" : "primary"}
+          disabled={stage === "unusable"}
+          loading={publishing}
+          labels={[t("studio.publish.action"), t("studio.upload.undo")]}
+          onClick={details.publish ? () => publishUpload(false) : publish}
+        >
+          {t(details.publish ? "studio.upload.undo" : "studio.publish.action")}
+        </Button>
+      </div>
+
+      <ConfirmDialog
+        open={discarding}
+        onOpenChange={setDiscarding}
+        title={t("studio.upload.discardTitle")}
+        description={t("studio.upload.discardBody")}
+        confirmLabel={t("studio.upload.cancel")}
+        danger
+        loading={discard.isPending}
+        onConfirm={() => discard.mutate()}
+      />
+    </>
   );
 }
