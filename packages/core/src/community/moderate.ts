@@ -1,5 +1,5 @@
 import { community, toMillis } from "@tokuly/api";
-import { assignableRoles, can, parseTags } from "./model";
+import { assignableRoles, can, isMember, parseTags } from "./model";
 
 /**
  * What the staff can do to a member, a thread or a reply, for the menus of every app: only what
@@ -74,8 +74,10 @@ export function threadActions(c: Viewed, thread: community.Thread): ThreadAction
   if (viewer?.canEdit) actions.push("edit");
   if (viewer?.canModerate)
     actions.push(thread.pinned ? "unpin" : "pin", thread.locked ? "unlock" : "lock");
-  if (can(c, P.ANNOUNCE)) actions.push(thread.announcement ? "unannounce" : "announce");
-  if (thread.poll && !thread.poll.closed && (viewer?.mine || viewer?.canModerate))
+  // A thread waiting for review is not announced, nor its mark taken back, until it is restored.
+  if (can(c, P.ANNOUNCE) && thread.state !== community.PostState.HIDDEN)
+    actions.push(thread.announcement ? "unannounce" : "announce");
+  if (thread.poll && !thread.poll.closed && ((viewer?.mine && isMember(c)) || viewer?.canModerate))
     actions.push("closePoll");
   actions.push(...readActions(c, thread));
   if (viewer?.canDelete) actions.push("delete");

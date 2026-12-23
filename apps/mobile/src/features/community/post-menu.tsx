@@ -17,6 +17,7 @@ import {
   upsertReply,
 } from "@tokuly/core/community";
 import { router } from "expo-router";
+import { NavigationContext } from "expo-router/react-navigation";
 import {
   Eye,
   Flag,
@@ -32,7 +33,7 @@ import {
   Trash2,
   Unlock,
 } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
@@ -89,6 +90,7 @@ export function ThreadMenu({
   const { t: shared } = useTranslation("engagement");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const navigation = useContext(NavigationContext);
   const [open, setOpen] = useState<Open>();
   const close = () => setOpen(undefined);
   const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
@@ -128,7 +130,8 @@ export function ThreadMenu({
       close();
       dropThread(queryClient, thread);
       toast(t("thread.deleted"));
-      router.dismissTo(`/g/${c.handle}`);
+      // Their own goes while they may already be on another page: that one stays.
+      if (navigation?.isFocused() ?? true) router.dismissTo(`/g/${c.handle}`);
     },
     {
       once: true,
@@ -144,6 +147,8 @@ export function ThreadMenu({
     key: kind,
     label: t(`thread.${kind}`),
     icon: icon(Icon),
+    // One at a time: a second one would be dropped unsaid.
+    disabled: mark.isPending,
     onPress: () => mark.write(kind),
   });
   const entries: Record<ThreadAction, SheetAction> = {

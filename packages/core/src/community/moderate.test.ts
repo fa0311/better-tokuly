@@ -97,6 +97,22 @@ describe("the menu on a post", () => {
     ).toEqual([]);
   });
 
+  it("does not offer to announce a thread that waits for review", () => {
+    const thread = create(community.ThreadSchema, {
+      state: community.PostState.HIDDEN,
+      viewer: { canModerate: true },
+    });
+    expect(threadActions(as(R.MODERATOR, MODERATOR), thread)).toEqual(["pin", "lock", "history"]);
+  });
+
+  it("offers an author to close their poll only while they are a member", () => {
+    const thread = create(community.ThreadSchema, { poll: {}, viewer: { mine: true } });
+    const seen = (status: community.MembershipStatus) =>
+      threadActions(create(community.CommunitySchema, { viewer: { status } }), thread);
+    expect(seen(community.MembershipStatus.MEMBER)).toEqual(["closePoll"]);
+    expect(seen(community.MembershipStatus.NONE)).toEqual([]);
+  });
+
   it("looks up the author of an anonymous reply only", () => {
     const c = as(R.MODERATOR, MODERATOR);
     const viewer = { canDelete: true };

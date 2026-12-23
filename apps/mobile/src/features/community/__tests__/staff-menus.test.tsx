@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { Code, ConnectError, community, create, toMillis } from "@tokuly/api";
 import type { Ownership } from "@tokuly/core/query";
 import { router } from "expo-router";
+import { NavigationContext } from "expo-router/react-navigation";
+import type { ComponentProps } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -79,6 +81,13 @@ const reply = create(community.ReplySchema, {
   viewer: { canDelete: true },
 });
 
+/** Whether the screen shown is the one in front. */
+let inFront = true;
+const navigation = {
+  isFocused: () => inFront,
+  addListener: () => () => {},
+} as unknown as ComponentProps<typeof NavigationContext.Provider>["value"];
+
 const show = (page: "members" | "thread", owner?: () => Ownership) =>
   render(
     <SafeAreaProvider
@@ -90,11 +99,13 @@ const show = (page: "members" | "thread", owner?: () => Ownership) =>
       <QueryClientProvider
         client={testQueryClient({ defaultOptions: { queries: { retry: false } } }, owner)}
       >
-        {page === "members" ? (
-          <MembersScreen handle="neko" />
-        ) : (
-          <ThreadScreen handle="neko" threadId="abc" />
-        )}
+        <NavigationContext.Provider value={navigation}>
+          {page === "members" ? (
+            <MembersScreen handle="neko" />
+          ) : (
+            <ThreadScreen handle="neko" threadId="abc" />
+          )}
+        </NavigationContext.Provider>
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -105,7 +116,10 @@ const choose = async (menu: string, entry: string) => {
 };
 const refused = new ConnectError("", Code.PermissionDenied);
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  inFront = true;
+});
 
 describe("a member's menu", () => {
   it("offers the staff's actions only on those below them", async () => {
@@ -188,6 +202,34 @@ describe("the menu of a thread and its replies", () => {
     await screen.findByTestId("thread-flags");
     expect(screen.getByTestId("reply-blocked")).toBeOnTheScreen();
     expect(lockThread).toHaveBeenCalledWith({ threadId: "t1", locked: true });
+  });
+
+  it("takes one mark at a time, and shows that the others wait", async () => {
+    server({ pinThread: () => new Promise(() => {}) });
+    await show("thread");
+    await choose("thread-more", "pin");
+    await fireEvent.press(screen.getByTestId("thread-more"));
+    expect(await screen.findByTestId("sheet-lock")).toBeDisabled();
+  });
+
+  it("stays on the page opened while one's own thread was being deleted", async () => {
+    let answer = () => {};
+    const deleteThread = jest.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({});
+        }),
+    );
+    const mine = { ...thread, viewer: { mine: true, canDelete: true } };
+    server({ getThread: async () => ({ thread: mine }), deleteThread });
+    await show("thread");
+    await choose("thread-more", "delete");
+    await answerNextConfirm(true);
+    await waitFor(() => expect(deleteThread).toHaveBeenCalled());
+    inFront = false;
+    await act(async () => answer());
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(router.dismissTo).not.toHaveBeenCalled();
   });
 
   it("deletes someone's reply only with a reason, and their thread by leaving it", async () => {

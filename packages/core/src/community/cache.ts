@@ -1,5 +1,5 @@
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
-import type { community } from "@tokuly/api";
+import { community } from "@tokuly/api";
 import { type ClientSource, pushAfter, pushTo, pushToAll, reread } from "../query";
 import { communityKeys as keys } from "./keys";
 import type { MyCommunitiesPage, Paged, ThreadPage } from "./queries";
@@ -246,18 +246,19 @@ export function dropThread(queryClient: QueryClient, thread: community.Thread): 
 
 /**
  * Takes a reply the caller deleted out of its thread. The push that says the same may have come
- * first, with the count as it is now: then nothing is left to take away.
+ * first, with the count as it is now: then nothing is left to take away. A reply waiting for review
+ * was never counted.
  */
 export function dropReply(queryClient: QueryClient, reply: community.Reply): void {
-  const shown = replyLists(queryClient, reply.threadId).some(({ key }) =>
-    queryClient
-      .getQueryData<ReplyPages>(key)
-      ?.pages.some((page) => page.items.some((each) => each.id === reply.id)),
-  );
+  const shown = replyLists(queryClient, reply.threadId)
+    .flatMap(({ key }) => queryClient.getQueryData<ReplyPages>(key)?.pages ?? [])
+    .flatMap((page) => page.items)
+    .find((each) => each.id === reply.id);
   if (!shown) return;
   patchReplies(queryClient, reply.threadId, (replies) =>
     replies.filter((each) => each.id !== reply.id),
   );
+  if (shown.state === community.PostState.HIDDEN) return;
   patchThread(queryClient, reply.threadId, (thread) => ({
     ...thread,
     replyCount: Math.max(0, thread.replyCount - 1),
@@ -363,7 +364,8 @@ export function applyCommunityEvent(
     case "membershipChanged": {
       const { communityId } = event.value;
       // What the staff read goes at once: under another role it may not be the caller's any more
-      // (a member who may invite sees only their own invites, under the same key).
+      // (a member who may invite sees only their own invites, and nobody else's timeout or its
+      // reason, under the same key).
       for (const key of [
         keys.invites(communityId),
         keys.requests(communityId),
@@ -371,6 +373,7 @@ export function applyCommunityEvent(
         keys.safety(communityId),
         keys.queue(communityId),
         keys.logs(communityId),
+        keys.memberLists(communityId),
       ])
         void queryClient.resetQueries({ queryKey: key });
       refreshMembership(queryClient, communityId);

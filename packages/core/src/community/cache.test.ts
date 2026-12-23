@@ -231,7 +231,8 @@ it("forgets what the staff read once the caller's own standing changed", () => {
   const queryClient = new QueryClient();
   const { invites, log, channels } = communityKeys;
   const all = community.ModerationAction.UNSPECIFIED;
-  for (const key of [invites("c1"), log("c1", all), channels("c1"), invites("c2")])
+  const members = communityKeys.members("c1", "", community.MemberRole.UNSPECIFIED);
+  for (const key of [invites("c1"), log("c1", all), members, channels("c1"), invites("c2")])
     queryClient.setQueryData(key, ["read"]);
   applyCommunityEvent(
     queryClient,
@@ -243,6 +244,8 @@ it("forgets what the staff read once the caller's own standing changed", () => {
   );
   expect(queryClient.getQueryData(invites("c1"))).toBeUndefined();
   expect(queryClient.getQueryData(log("c1", all))).toBeUndefined();
+  // Others' timeouts and their reasons are the staff's.
+  expect(queryClient.getQueryData(members)).toBeUndefined();
   expect(queryClient.getQueryData(channels("c1"))).toEqual(["read"]);
   expect(queryClient.getQueryData(invites("c2"))).toEqual(["read"]);
 });
@@ -305,6 +308,20 @@ describe("what the staff did", () => {
     expect(count()).toBe(1);
     dropReply(queryClient, reply("r2"));
     expect(count()).toBe(0);
+  });
+
+  it("does not count away a deleted reply that waited for review", () => {
+    const queryClient = new QueryClient();
+    const held = { ...reply("r1"), state: community.PostState.HIDDEN };
+    queryClient.setQueryData(communityKeys.thread("t1"), { ...thread, replyCount: 2 });
+    queryClient.setQueryData(communityKeys.replies("t1", false), {
+      pages: [{ items: [held], nextCursor: "" }],
+      pageParams: [""],
+    });
+    dropReply(queryClient, held);
+    expect(queryClient.getQueryData<community.Thread>(communityKeys.thread("t1"))?.replyCount).toBe(
+      2,
+    );
   });
 
   it("takes a deleted thread out of the board, its pins and the followed ones", () => {
