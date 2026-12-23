@@ -286,3 +286,37 @@ async fn followers_who_asked_hear_of_every_post_they_may_see() {
     assert_eq!(ctx.notifications_for(fan.id, "notes.post").await.len(), 2);
     assert!(ctx.notifications_for(quiet.id, "notes.post").await.is_empty());
 }
+
+#[tokio::test]
+async fn followers_who_left_and_notes_that_went_are_not_told_of_while_telling() {
+    let ctx = start().await;
+    let author = ctx.member("author").await;
+    let mut fans = [ctx.member("one").await, ctx.member("two").await, ctx.member("three").await];
+    fans.sort_by_key(|fan| fan.id);
+    for fan in &fans {
+        ctx.follow(fan, &author).await;
+        let prefs = UpdateFollowPrefsRequest {
+            user_id: author.id.to_string(),
+            notify_level: Some(FollowNotifyLevel::FOLLOW_NOTIFY_LEVEL_ALL.into()),
+            ..Default::default()
+        };
+        let _: UpdateFollowPrefsResponse =
+            ctx.app.call("tokuly.social.v1.FollowService/UpdateFollowPrefs", Some(fan), &prefs).await.unwrap();
+    }
+    let note = ctx.post(&author, "とちゅうで").await;
+    let deleted = ctx.post(&author, "すぐ消す").await;
+    // One is told, then the second blocks the author: the third is next.
+    let (told, after) = ctx.notes.notify_post_page(id(&note.id), None, 1).await.unwrap();
+    assert_eq!((told, after), (1, Some(fans[0].id)));
+    ctx.block(&fans[1], &author).await;
+    assert_eq!(ctx.notes.notify_post_page(id(&note.id), after, 1).await.unwrap(), (1, Some(fans[2].id)));
+    assert_eq!(ctx.notes.notify_post_page(id(&note.id), Some(fans[2].id), 1).await.unwrap(), (0, None));
+    // A note deleted between two pages.
+    let (told, after) = ctx.notes.notify_post_page(id(&deleted.id), None, 1).await.unwrap();
+    assert_eq!(told, 1);
+    ctx.delete_note(&author, &deleted).await;
+    assert_eq!(ctx.notes.notify_post_page(id(&deleted.id), after, 1).await.unwrap(), (0, None));
+    for (fan, times) in fans.iter().zip([2, 0, 1]) {
+        assert_eq!(ctx.notifications_for(fan.id, "notes.post").await.len(), times);
+    }
+}

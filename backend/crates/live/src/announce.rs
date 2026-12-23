@@ -63,6 +63,15 @@ fn next_phase(phase: AnnouncePhase, visibility: i32) -> Option<AnnouncePhase> {
     }
 }
 
+/// Whether a stream of this visibility is told in this phase at all.
+fn has_phase(phase: AnnouncePhase, visibility: i32) -> bool {
+    match phase {
+        AnnouncePhase::Reminders => true,
+        AnnouncePhase::Subscribers => next_phase(AnnouncePhase::Reminders, visibility).is_some(),
+        AnnouncePhase::Friends => next_phase(AnnouncePhase::Subscribers, visibility).is_some(),
+    }
+}
+
 impl Live {
     /// Queues the announcement of a stream that went on air (once per stream).
     pub async fn start_announcing(&self, stream_id: Uuid) -> AppResult<()> {
@@ -142,6 +151,10 @@ impl Live {
                 None => return Ok(0), // finished
             },
         };
+        if !has_phase(phase, stream.visibility) {
+            // Its owner took it off the lists while it was announced: the rest is not told.
+            return Ok(0);
+        }
         let batch_size = self.cfg.announce_batch_size as usize;
         let hidden: HashSet<Uuid> = graph::blocked_ids_either(core, stream.owner_id).await?.into_iter().collect();
         let friends: HashSet<Uuid> = if stream.visibility == FRIENDS {
@@ -283,9 +296,12 @@ mod tests {
         assert_eq!(next_phase(Reminders, FRIENDS), Some(Subscribers));
         assert_eq!(next_phase(Subscribers, FRIENDS), Some(Friends));
         assert_eq!(next_phase(Friends, FRIENDS), None);
+        assert!(has_phase(Friends, FRIENDS) && !has_phase(Friends, PUBLIC));
         // Unlisted streams only reach people who asked.
         for visibility in [NO_FEED, UNLISTED, PRIVATE] {
             assert_eq!(next_phase(Reminders, visibility), None);
+            assert!(has_phase(Reminders, visibility));
+            assert!(!has_phase(Subscribers, visibility) && !has_phase(Friends, visibility));
         }
     }
 }

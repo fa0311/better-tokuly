@@ -401,6 +401,35 @@ async fn going_on_air_is_announced_to_those_who_asked_subscribers_and_friends() 
 }
 
 #[tokio::test]
+async fn a_stream_taken_off_the_lists_is_not_announced_any_further() {
+    let ctx = start_with(LiveConfig { announce_batch_size: 1, ..test_config() }).await;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "とちゅうでやめるch").await;
+    let fans = [ctx.app.user("one").await, ctx.app.user("two").await, ctx.app.user("three").await];
+    for fan in &fans {
+        ctx.subscribe(fan, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+    }
+    let stream = ctx.on_air(&alice, &channel, "やっぱり内緒").await;
+    let job = AnnounceJob { stream_id: sid(&stream), phase: AnnouncePhase::Reminders, after: None };
+    assert_eq!(ctx.live.announce(job.clone()).await.unwrap(), 0, "nobody asked to be reminded");
+    assert_eq!(ctx.live.announce(job.clone()).await.unwrap(), 1);
+    let request = UpdateStreamRequest {
+        stream_id: card(&stream).id.clone(),
+        visibility: Some(Visibility::VISIBILITY_UNLISTED.into()),
+        ..Default::default()
+    };
+    let _: UpdateStreamResponse = ctx.call(STREAMS, "UpdateStream", Some(&alice), &request).await.unwrap();
+    for _ in 0..3 {
+        assert_eq!(ctx.live.announce(job.clone()).await.unwrap(), 0);
+    }
+    let mut told = 0;
+    for fan in &fans {
+        told += ctx.notifications(fan, "live.started").await.len();
+    }
+    assert_eq!(told, 1);
+}
+
+#[tokio::test]
 async fn other_domains_events_are_followed() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;
