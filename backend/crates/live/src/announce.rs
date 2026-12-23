@@ -162,8 +162,9 @@ impl Live {
         };
         let later = |user_id: &Uuid| after.is_none_or(|after| *user_id > after);
 
-        // The batch: (recipient, push as well as inbox).
-        let (batch, full): (Vec<(Uuid, bool)>, bool) = match phase {
+        // The batch, as (recipient, push as well as inbox), and where the next
+        // of this phase begins: a batch may be full of people told before.
+        let (batch, more_after): (Vec<(Uuid, bool)>, Option<Uuid>) = match phase {
             AnnouncePhase::Reminders => {
                 let ids: Vec<Uuid> = sqlx::query_scalar(
                     "SELECT user_id FROM live_reminders WHERE stream_id = $1 AND ($2::uuid IS NULL OR user_id > $2)
@@ -174,8 +175,8 @@ impl Live {
                 .bind(batch_size as i64)
                 .fetch_all(&core.db)
                 .await?;
-                let full = ids.len() == batch_size;
-                (ids.into_iter().map(|id| (id, true)).collect(), full)
+                let more_after = ids.last().copied().filter(|_| ids.len() == batch_size);
+                (ids.into_iter().map(|id| (id, true)).collect(), more_after)
             }
             AnnouncePhase::Subscribers => {
                 let everything: HashSet<Uuid> =
@@ -186,21 +187,20 @@ impl Live {
                     .filter(later)
                     .take(batch_size)
                     .collect();
-                let full = ids.len() == batch_size;
-                (ids.into_iter().map(|id| (id, everything.contains(&id))).collect(), full)
+                let more_after = ids.last().copied().filter(|_| ids.len() == batch_size);
+                (ids.into_iter().map(|id| (id, everything.contains(&id))).collect(), more_after)
             }
             AnnouncePhase::Friends => {
                 let mut ids: Vec<Uuid> = friends.iter().copied().filter(later).collect();
                 ids.sort_unstable();
                 ids.truncate(batch_size);
-                let full = ids.len() == batch_size;
+                let more_after = ids.last().copied().filter(|_| ids.len() == batch_size);
                 // Subscribers among the friends heard in the previous phase.
                 let told: HashSet<Uuid> =
                     channels::subscriber_ids(core, channel.id, NotifyLevel::Personalized).await?.into_iter().collect();
-                (ids.into_iter().filter(|id| !told.contains(id)).map(|id| (id, true)).collect(), full)
+                (ids.into_iter().filter(|id| !told.contains(id)).map(|id| (id, true)).collect(), more_after)
             }
         };
-        let last = batch.last().map(|(user_id, _)| *user_id);
 
         // People with a reminder were told in the first phase.
         let reminded: HashSet<Uuid> = if phase == AnnouncePhase::Reminders || batch.is_empty() {
@@ -216,9 +216,9 @@ impl Live {
                 .collect()
         };
 
-        let next = match (full, last) {
-            (true, Some(last)) => Some(AnnounceJob { stream_id: stream.id, phase, after: Some(last) }),
-            _ => next_phase(phase, stream.visibility).map(|phase| AnnounceJob {
+        let next = match more_after {
+            Some(last) => Some(AnnounceJob { stream_id: stream.id, phase, after: Some(last) }),
+            None => next_phase(phase, stream.visibility).map(|phase| AnnounceJob {
                 stream_id: stream.id,
                 phase,
                 after: None,

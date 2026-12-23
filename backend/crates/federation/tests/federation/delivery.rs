@@ -469,3 +469,34 @@ async fn deliveries_of_the_release_before_become_jobs() {
     let job: tokuly_federation::delivery::DeliverJob = serde_json::from_value(json!({ "delivery_id": id })).unwrap();
     assert_eq!(job.batch, id);
 }
+
+#[tokio::test]
+async fn an_audience_of_more_than_a_hundred_servers_is_several_jobs() {
+    let ctx = start().await;
+    let yui = ctx.federating("yui").await;
+    let host = format!("{}.example", yui.id.simple());
+    sqlx::query(
+        "WITH actors AS (
+             INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem)
+             SELECT format('https://s%s.%s/u', n, $2), format('s%s.%s', n, $2), format('https://s%s.%s/inbox', n, $2),
+                    format('https://s%s.%s/u#key', n, $2), ''
+             FROM generate_series(1, 230) n RETURNING uri)
+         INSERT INTO federation_followers (user_id, actor_uri, follow_id) SELECT $1, uri, uri || '#follow' FROM actors",
+    )
+    .bind(yui.id)
+    .bind(&host)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    let note = ctx.post(&yui, "たくさんのサーバーへ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    let mut batches: Vec<i64> =
+        sqlx::query_scalar("SELECT count(*) FROM federation_deliveries WHERE user_id = $1 GROUP BY batch ORDER BY 1")
+            .bind(yui.id)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+    batches.sort_unstable();
+    assert_eq!(batches, [30, 100, 100]);
+    assert_eq!(jobs_of(&ctx, &yui).await.len(), 3);
+}

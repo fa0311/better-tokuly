@@ -319,25 +319,16 @@ async fn a_test_push_reaches_the_device_even_during_quiet_hours() {
         .unwrap();
 
     // No worker runs in tests: take the job off the queue by hand, as the worker would.
-    let stream =
-        ctx.app.core.bus.js.get_stream(ctx.app.core.bus.stream_name(tokuly_core::bus::STREAM_JOBS)).await.unwrap();
-    let subject = ctx.app.core.bus.subject("job.notify.push");
-    let mut found = None;
-    let last = stream.get_info().await.unwrap().state.last_sequence;
-    for sequence in (1..=last).rev() {
-        let Ok(raw) = stream.get_raw_message(sequence).await else {
-            continue;
-        };
-        if raw.subject.as_str() != subject {
-            continue;
-        }
-        let job: tokuly_notify::delivery::PushJob = serde_json::from_slice(&raw.payload).unwrap();
-        if job.user_id == alice.id && job.kind == tokuly_notify::TEST_KIND {
-            found = Some(job);
-            break;
-        }
-    }
-    let job = found.expect("the test push was queued as a notify.push job");
+    let job: sqlx::types::Json<tokuly_notify::delivery::PushJob> = sqlx::query_scalar(
+        "SELECT payload FROM graphile_worker._private_jobs
+         WHERE key LIKE 'notify.push:%' AND payload ->> 'user_id' = $1 AND payload ->> 'kind' = $2",
+    )
+    .bind(alice.id.to_string())
+    .bind(tokuly_notify::TEST_KIND)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .expect("the test push was queued as a notify.push job");
+    let job = job.0;
     ctx.notify.run_push_job(job).await.unwrap();
 
     let message = subscription.decrypt(&stub.requests_to("/push/laptop")[0].body);

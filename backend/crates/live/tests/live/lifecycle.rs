@@ -388,9 +388,13 @@ async fn going_on_air_is_announced_to_those_who_asked_subscribers_and_friends() 
             r.visibility = Visibility::VISIBILITY_FRIENDS.into()
         })
         .await;
-    let job = |phase| AnnounceJob { stream_id: sid(&private_party), phase, after: None };
-    assert_eq!(ctx.live.announce(job(AnnouncePhase::Subscribers)).await.unwrap(), 0);
-    assert_eq!(ctx.live.announce(job(AnnouncePhase::Friends)).await.unwrap(), 1);
+    // The jobs one after another: where each goes on is on the stream, not in the job.
+    let job = AnnounceJob { stream_id: sid(&private_party), phase: AnnouncePhase::Subscribers, after: None };
+    let mut told = 0;
+    for _ in 0..6 {
+        told += ctx.live.announce(job.clone()).await.unwrap();
+    }
+    assert_eq!(told, 1);
     let told = ctx.notifications(&friend, "live.started").await;
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].actor_id, Some(alice.id));

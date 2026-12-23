@@ -10,13 +10,13 @@ use common::*;
 use tokuly_proto::admin::*;
 use uuid::Uuid;
 
-/// Polls `condition` until it holds; panics after 20 seconds.
+/// Polls `condition` until it holds; panics after 90 seconds (a timer of every minute).
 async fn wait_until<F, Fut>(what: &str, condition: F)
 where
     F: Fn() -> Fut,
     Fut: Future<Output = bool>,
 {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(90);
     while !condition().await {
         assert!(tokio::time::Instant::now() < deadline, "timed out waiting until {what}");
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -53,7 +53,7 @@ async fn workers_consume_events_run_jobs_and_lift_expired_suspensions() {
     admin.spawn_workers();
     app.core.start_jobs(tokuly_core::jobs::JOB_ROLES);
 
-    // Timer: its first pass lifts the expired suspension without anyone asking.
+    // Timer: its pass at the full minute lifts the expired suspension without anyone asking.
     wait_until("the expired suspension is lifted", || async { !is_banned(&app, sleeper.id).await }).await;
 
     // Events: a report published on the event stream (as the outbox relay does) becomes a case.
