@@ -22,9 +22,13 @@ Three relationships, none of which implies another:
   waiting that the reach policy lets through; locking again stops it). Accounts of 13–15-year-olds are created locked, by
   their age on the day the birthdate was given; 16–17 start unlocked, and a
   birthday changes nothing. Who may follow, or ask to, is the reach policy's
-  (`reach::Action::Follow`): an adult who is no friend or friend of a friend of a minor gets `FOLLOW_NOT_ALLOWED`,
-  and no request and no notification is sent. `FollowRelation.may_follow` (also in the profile's `social.follow`
-  card) says so beforehand; clients do not show it, since a missing button would tell who is a minor. Follows
+  (`reach::Action::Follow`): the person's own setting `follows_from` (everyone by default), and never an adult who is
+  no friend or friend of a friend of a minor. Both answer `FOLLOW_NOT_ALLOWED` with the same words, send no request
+  and tell nobody, and nothing says beforehand that a follow would be refused: either would tell who is a minor. The
+  setting exists for everyone for that reason too: without it only a minor could refuse. A friend request works the
+  same (`friend_requests_from`, `FRIEND_REQUESTS_RESTRICTED`). Refused attempts count toward the limits: follows 200
+  an hour, 1,000 a day and 10 a day to one person; friend requests 60, 200 and 5. A follow from another server needs
+  `follows_from` everyone, else its server gets a `Reject` without a reason. Follows
   and requests made before the rule are kept: the minor sees each follower and can remove them, and a waiting
   request is approved only by the minor, not by unlocking. Further: removable followers, a per-followee mute
   (optionally timed) and post notifications.

@@ -141,6 +141,7 @@ pub enum Setting {
     Calls,
     Footprints,
     NearbyDiscovery,
+    Follows,
 }
 
 impl Setting {
@@ -152,6 +153,7 @@ impl Setting {
             Self::Calls => "calls_from",
             Self::Footprints => "footprints_visible_to",
             Self::NearbyDiscovery => "nearby_discoverable",
+            Self::Follows => "follows_from",
         }
     }
 }
@@ -284,13 +286,14 @@ pub const fn verdict(action: Action, rel: Relationship, actor: AgeBand, target: 
 
         // Following a minor reads what they post for followers, the audience
         // their band limits them to: an unknown adult neither follows nor
-        // asks to, locked account or not.
-        (Follow, Friend | FriendOfFriend) => Allow,
+        // asks to, locked account or not. The setting is there for everyone:
+        // without it a refused follow could only mean a minor.
+        (Follow, Friend | FriendOfFriend) => S(Follows),
         (Follow, MetInPerson | Follower | Stranger) => {
             if adult_toward_minor {
                 Deny
             } else {
-                Allow
+                S(Follows)
             }
         }
 
@@ -320,6 +323,7 @@ fn audience_of(privacy: &PrivacySettings, setting: Setting) -> Audience {
         Setting::DirectMessages => privacy.direct_messages_from,
         Setting::Calls => privacy.calls_from,
         Setting::Footprints => privacy.footprints_visible_to,
+        Setting::Follows => privacy.follows_from,
         Setting::NearbyDiscovery => {
             return if privacy.nearby_discoverable { Audience::AUDIENCE_EVERYONE } else { Audience::AUDIENCE_NOBODY };
         }

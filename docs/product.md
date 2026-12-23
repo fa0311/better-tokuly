@@ -49,7 +49,7 @@ Every feature, in every app and every domain, follows these.
   | Added by QR code, invite link, bump, nearby (in person) | always (strangers nearby or bumping: minors meet minors only) | same |
   | Found by search and friend suggestions; friend requests, direct messages, direct notes, calls | from any minor, within their own settings; from adults only as friends of friends | same |
   | Address-book matching, follow suggestions | minors only | same |
-  | Following, follow requests | from any minor; from adults only as friends or friends of friends, locked account or not (a follower reads what is posted for followers, the audience the band limits a minor to); follows made before the rule stay for the minor to remove | same |
+  | Following, follow requests | from any minor, within their own settings; from adults only as friends or friends of friends, locked account or not (a follower reads what is posted for followers, the audience the band limits a minor to); follows made before the rule stay for the minor to remove | same |
   | Mentions in notes, shorts and comments | from any minor; from adults only as friends or friends of friends (otherwise the `@handle` stays plain text and nobody is told, a reply in the minor's own thread included) | same |
   | Question box open to everyone | any minor; adults only as friends or friends of friends (to other adults it reads as closed): an anonymous question is a message all the same | same |
   | Locked account | by default (can turn off) | not by default |
@@ -73,6 +73,10 @@ Every feature, in every app and every domain, follows these.
 
   The bands decide nothing else: comments, and joining audio rooms, study rooms and communities, follow their own
   audiences, the locked account and blocks, the same for every age.
+
+  **Nobody is told who is a minor.** A refusal because of someone's age reads exactly as one by their own setting, on
+  every screen and in the API, and nothing announces it beforehand. A new limit for minors therefore needs a setting
+  anyone may use to the same effect.
 
   Defaults are decided from the age on the day the birthdate is given and stored, never recomputed: turning 16 or 18
   unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. A

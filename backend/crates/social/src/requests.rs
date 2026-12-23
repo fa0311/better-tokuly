@@ -283,6 +283,15 @@ impl Social {
     /// privacy, both sides' room for another friend, and the sender's limits.
     async fn ensure_may_send_request(&self, from: Uuid, to: Uuid, via: RequestVia) -> AppResult<()> {
         let core = &self.core;
+        // Every attempt counts, a refused one too: who takes no request is not
+        // to be found out by trying many profiles.
+        if via != RequestVia::Encounter {
+            let hour = Duration::from_secs(3600);
+            core.cache.rate_limit(&format!("friend-request:{from}"), 60, hour).await?;
+            core.cache.rate_limit(&format!("friend-request-day:{from}"), 200, 24 * hour).await?;
+            // Cancelling and re-sending must not become a way to ping someone.
+            core.cache.rate_limit(&format!("friend-request-pair:{from}:{to}"), 5, 24 * hour).await?;
+        }
         let allowed = match via {
             RequestVia::User => reach::may(core, Some(from), to, Action::FriendRequest).await?,
             RequestVia::InPerson => reach::may_in_person(core, from, to, Action::FriendRequest).await?,
@@ -305,13 +314,6 @@ impl Social {
             "TOO_MANY_PENDING_REQUESTS",
             "too many friend requests are waiting for an answer"
         );
-        if via != RequestVia::Encounter {
-            let hour = Duration::from_secs(3600);
-            core.cache.rate_limit(&format!("friend-request:{from}"), 60, hour).await?;
-            core.cache.rate_limit(&format!("friend-request-day:{from}"), 200, 24 * hour).await?;
-            // Cancelling and re-sending must not become a way to ping someone.
-            core.cache.rate_limit(&format!("friend-request-pair:{from}:{to}"), 5, 24 * hour).await?;
-        }
         Ok(())
     }
 

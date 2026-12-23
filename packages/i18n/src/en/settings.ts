@@ -348,6 +348,16 @@ export default {
         NOBODY: "You receive no requests",
       },
     },
+    followsFrom: {
+      label: "Who can follow you",
+      hint: "Your followers stay. Someone who is refused is not told why",
+      options: {
+        EVERYONE: "Anyone can follow you",
+        FRIENDS_OF_FRIENDS: "Only friends and people you share a friend with",
+        FRIENDS: "Only your friends",
+        NOBODY: "You get no new followers",
+      },
+    },
     friendListVisibleTo: {
       label: "Who can see your friend list",
       hint: "Who gets to see who your friends are",
@@ -398,7 +408,7 @@ export default {
       },
     },
     minorLimit:
-      "Until you turn 18, adults find you and send requests only as friends of friends, even on Everyone. Classmates your age can always find you!",
+      "Until you turn 18, adults find you, follow you and send requests only as friends of friends, even on Everyone. Classmates your age can always find you!",
     nearbyDiscoverable: {
       label: "Let people nearby find you",
       hint: "While the add-friend screen is open, people within 50 m see you",

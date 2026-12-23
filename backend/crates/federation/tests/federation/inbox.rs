@@ -168,6 +168,32 @@ async fn a_removed_and_blocked_follower_cannot_come_back() {
 }
 
 #[tokio::test]
+async fn who_takes_no_follow_from_everyone_takes_none_from_elsewhere() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let inbox = format!("{}/inbox", ctx.actor_path(&yui).await);
+    let actor_url = ctx.actor_url(&yui).await;
+    assert_eq!(ctx.send(remote.signed("early", &inbox, &remote.follow("early", &actor_url))).await.status, 202);
+    assert_eq!(ctx.deliver_all(&yui).await, ["accept"]);
+    sqlx::query("UPDATE users SET privacy = '{\"followsFrom\":\"AUDIENCE_FRIENDS_OF_FRIENDS\"}' WHERE id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.send(remote.signed("alice", &inbox, &remote.follow("alice", &actor_url))).await.status, 202);
+    assert_eq!(ctx.deliver_all(&yui).await, ["reject"]);
+    // The answer gives no reason, and who followed before stays, asking again too.
+    let sent = remote.received();
+    let reject: Value = serde_json::from_slice(&sent.last().unwrap().body).unwrap();
+    assert_eq!(reject["type"], "Reject");
+    assert!(reject.get("summary").is_none() && reject.get("content").is_none(), "{reject}");
+    assert_eq!(ctx.send(remote.signed("early", &inbox, &remote.follow("early", &actor_url))).await.status, 202);
+    assert_eq!(ctx.deliver_all(&yui).await, ["accept"]);
+    assert_eq!(ctx.follower_count(&yui).await, 1);
+}
+
+#[tokio::test]
 async fn concurrent_follows_respect_the_limit() {
     let ctx = start_with(tokuly_federation::FederationConfig { max_followers: 2, ..config() }).await;
     let remote = Remote::start().await;

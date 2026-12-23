@@ -866,7 +866,7 @@ test("a minor is told adults reach them only through friends of friends", async 
   await page.goto("/settings/privacy");
   await expect(
     page.getByText(
-      "18歳になるまでは「だれでも」にしても、大人から見つかったりリクエストが来たりするのは「ともだちのともだち」だけだよ。同年代のクラスメイトとはすぐつながれる！",
+      "18歳になるまでは「だれでも」にしても、大人から見つかったり、リクエストやフォローが来たりするのは「ともだちのともだち」までだよ。同年代のクラスメイトとはすぐつながれる！",
     ),
   ).toBeVisible();
   for (const name of ["あなたを見つけられる人", "ともだちリクエストを送れる人"]) {

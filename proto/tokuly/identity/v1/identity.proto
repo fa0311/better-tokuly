@@ -879,6 +879,10 @@ message PrivacySettings {
   // (only as a friend of a friend among "people you may know"; never
   // through search or an address book) or AUDIENCE_NOBODY.
   Audience discoverable_to = 19;
+  // Who may follow me, or ask to when the account is locked. Followers from
+  // before a change stay. An account elsewhere (federation) follows only with
+  // AUDIENCE_EVERYONE.
+  Audience follows_from = 20;
 }
 
 message AppearanceSettings {
@@ -1094,6 +1098,13 @@ message PrivacyChange {
         2,
         4
       ]
+    },
+    (tokuly.common.v1.reason) = "SETTINGS_INVALID"
+  ];
+  optional Audience follows_from = 20 [
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
     },
     (tokuly.common.v1.reason) = "SETTINGS_INVALID"
   ];

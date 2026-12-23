@@ -329,6 +329,22 @@ impl TestApp {
         self.unary(self.request(procedure, user, "application/proto", Bytes::copy_from_slice(request))).await
     }
 
+    /// [`Self::call`] with the whole answer as it goes out, error or not:
+    /// status, headers and body. For tests that two answers are the same.
+    pub async fn raw<Req: Serialize>(
+        &self,
+        procedure: &str,
+        user: Option<&TestUser>,
+        request: &Req,
+    ) -> (u16, http::HeaderMap, String) {
+        let body = serde_json::to_vec(request).expect("testkit: encode request");
+        let request = self.request(procedure, user, "application/json", Bytes::from(body));
+        let response = self.router.clone().oneshot(request).await.expect("router is infallible");
+        let (parts, body) = response.into_parts();
+        let bytes = body.collect().await.expect("testkit: read body").to_bytes();
+        (parts.status.as_u16(), parts.headers, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
     async fn unary(&self, request: http::Request<Body>) -> Result<Bytes, RpcError> {
         let response = self.router.clone().oneshot(request).await.expect("router is infallible");
         let status = response.status().as_u16();

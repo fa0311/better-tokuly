@@ -293,19 +293,22 @@ impl Social {
         if let Some(request_id) = state.request_id {
             return Ok(FollowOutcome::Requested(self.follow_request(follower, request_id).await?));
         }
-        // Whether a follow or a request may reach them is the reach policy's
-        // (an unknown adult does not follow a minor). Asked before the
-        // transaction: it reads through the pool.
+        // Every attempt counts, a refused one too: who takes no follow is not
+        // to be found out by trying many profiles.
+        core.cache.rate_limit(&format!("follow:{follower}"), 200, HOUR).await?;
+        core.cache.rate_limit(&format!("follow-day:{follower}"), 1000, 24 * HOUR).await?;
+        // Following and unfollowing again must not become a way to ping someone.
+        core.cache.rate_limit(&format!("follow-pair:{follower}:{followee}"), 10, 24 * HOUR).await?;
+        // Whether a follow or a request may reach them is the reach policy's:
+        // their own setting, or an unknown adult and a minor. One answer for
+        // both, and nothing else happens. Asked before the transaction: it
+        // reads through the pool.
         ensure!(
             reach::may(core, Some(follower), followee, reach::Action::Follow).await?,
             denied,
             "FOLLOW_NOT_ALLOWED",
             "this account does not take follows from you"
         );
-        core.cache.rate_limit(&format!("follow:{follower}"), 200, HOUR).await?;
-        core.cache.rate_limit(&format!("follow-day:{follower}"), 1000, 24 * HOUR).await?;
-        // Following and unfollowing again must not become a way to ping someone.
-        core.cache.rate_limit(&format!("follow-pair:{follower}:{followee}"), 10, 24 * HOUR).await?;
         let sender = users::summary(core, follower).await?;
 
         let mut tx = core.db.begin().await?;
@@ -713,7 +716,6 @@ impl Social {
         .bind(others)
         .fetch_all(&self.core.db)
         .await?;
-        let may_follow = reach::may_many(&self.core, Some(viewer), others, reach::Action::Follow).await?;
         let mut relations: HashMap<Uuid, FollowRelation> = others
             .iter()
             .map(|id| {
@@ -722,7 +724,6 @@ impl Social {
                     FollowRelation {
                         following: FollowState::FOLLOW_STATE_NONE.into(),
                         self_: *id == viewer,
-                        may_follow: *id != viewer && may_follow.contains(id),
                         ..Default::default()
                     },
                 )

@@ -18,7 +18,8 @@
 //!
 //! Suggested are only accounts the user has no tie with yet (no follow or
 //! request, not a friend, no block either way, not dismissed), that are
-//! active and discoverable, and in the user's own age group.
+//! active and discoverable, take a follow from the user, and are in the user's
+//! own age group.
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -311,8 +312,10 @@ impl Social {
         .bind(candidates)
         .fetch_all(&core.db)
         .await?;
+        // Nobody is suggested who would then refuse the follow.
         let allowed = reach::may_many(core, Some(user_id), &unrelated, Action::SuggestToFollow).await?;
-        Ok(unrelated.into_iter().filter(|id| allowed.contains(id)).collect())
+        let allowed: Vec<Uuid> = unrelated.into_iter().filter(|id| allowed.contains(id)).collect();
+        reach::may_many(core, Some(user_id), &allowed, Action::Follow).await
     }
 
     /// Stops suggesting `dismissed` to `user_id` as someone to follow.
