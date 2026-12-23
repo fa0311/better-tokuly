@@ -1,5 +1,6 @@
 import type { geo } from "@tokuly/api";
 import { type Drawn, gatheredRooms, type Happening, type PinHost } from "@tokuly/core/happenings";
+import { nameOf } from "#/components/identity";
 import type { Crowd } from "../crowds";
 
 /** What the camera shows, as the map reports it. */
@@ -141,6 +142,30 @@ export function placed(
       },
     ];
   });
+}
+
+/** Whether both look the same, open the same and stand at the same spot. */
+export function samePlaced(one: Placed, other: Placed): boolean {
+  const [a, b] = [one.entry, other.entry];
+  const near = (x: number, y: number) => Math.abs(x - y) < 0.5;
+  return (
+    a.key === b.key &&
+    a.form === b.form &&
+    a.top.kind === b.top.kind &&
+    a.top.emoji === b.top.emoji &&
+    a.top.picture === b.top.picture &&
+    a.top.path === b.top.path &&
+    a.top.startedAt === b.top.startedAt &&
+    a.top.user?.avatar?.url === b.top.user?.avatar?.url &&
+    nameOf(a.top) === nameOf(b.top) &&
+    a.things.length === b.things.length &&
+    a.things.every(({ id }, index) => id === b.things[index]?.id) &&
+    a.top.id === b.top.id &&
+    one.spot.lng === other.spot.lng &&
+    one.spot.lat === other.spot.lat &&
+    near(one.offset[0], other.offset[0]) &&
+    near(one.offset[1], other.offset[1])
+  );
 }
 
 /** A line of the layer: whom it goes to, and its way. */

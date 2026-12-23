@@ -1,7 +1,15 @@
 import { GeoJSONSource, Layer, Marker } from "@maplibre/maplibre-react-native";
 import { arrivals, type Drawn, layOut, nextLayer } from "@tokuly/core/happenings";
 import type { FeatureCollection } from "geojson";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Pressable, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -33,6 +41,7 @@ import {
   placed,
   projector,
   type Spot,
+  samePlaced,
 } from "./geometry";
 import { openHappening } from "./open";
 import { Pop, popLasts } from "./pop";
@@ -145,6 +154,11 @@ export function HappeningsLayer({
   onOpen(entry: Drawn): void;
 }) {
   const { things, lines } = useDrawn(ground);
+  const latest = useRef(onOpen);
+  useLayoutEffect(() => {
+    latest.current = onOpen;
+  });
+  const open = useCallback((entry: Drawn) => latest.current(entry), []);
   useLayoutEffect(() => {
     useDrawnNow.setState({ things });
   }, [things]);
@@ -177,29 +191,49 @@ export function HappeningsLayer({
             </Marker>
           ),
       )}
-      {things.map(({ entry, spot, offset }) => (
-        <Marker
-          key={entry.key}
-          id={`happening-${entry.key}`}
-          lngLat={[spot.lng, spot.lat]}
-          offset={offset}
-          style={{ zIndex: LAYERS.sticker }}
-        >
-          <Swinging swing={swing}>
-            <Sticker entry={entry} />
-            <Pressable
-              testID="happening"
-              // The screen reader has all of it as a list (`HappeningsPanel`), in one place.
-              accessible={false}
-              onPress={() => onOpen(entry)}
-              style={{ position: "absolute", top: EDGE, right: EDGE, bottom: EDGE, left: EDGE }}
-            />
-          </Swinging>
-        </Marker>
+      {things.map((thing) => (
+        <Thing key={thing.entry.key} thing={thing} swing={swing} onOpen={open} />
       ))}
     </>
   );
 }
+
+/** A bubble or badge on the map. Each push lays all of them out again: those that stay as they are are not drawn anew. */
+const Thing = memo(
+  function Thing({
+    thing: { entry, spot, offset },
+    swing,
+    onOpen,
+  }: {
+    thing: Placed;
+    swing: SharedValue<number>;
+    onOpen(entry: Drawn): void;
+  }) {
+    return (
+      <Marker
+        id={`happening-${entry.key}`}
+        lngLat={[spot.lng, spot.lat]}
+        offset={offset}
+        style={{ zIndex: LAYERS.sticker }}
+      >
+        <Swinging swing={swing}>
+          <Sticker entry={entry} />
+          <Pressable
+            testID="happening"
+            // The screen reader has all of it as a list (`HappeningsPanel`), in one place.
+            accessible={false}
+            onPress={() => onOpen(entry)}
+            style={{ position: "absolute", top: EDGE, right: EDGE, bottom: EDGE, left: EDGE }}
+          />
+        </Swinging>
+      </Marker>
+    );
+  },
+  (before, after) =>
+    before.swing === after.swing &&
+    before.onOpen === after.onOpen &&
+    samePlaced(before.thing, after.thing),
+);
 
 const BEAT_POINTS = 104;
 const RING_BOX = {

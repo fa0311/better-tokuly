@@ -7,6 +7,7 @@ import {
   middleOf,
   placed,
   projector,
+  samePlaced,
 } from "../happenings/geometry";
 
 const HERE = { lng: 139.7, lat: 35.66 };
@@ -81,4 +82,22 @@ it("joins the viewer with those in their room only, from pin to pin", () => {
   expect(along(line, 1).lng).toBeCloseTo(140);
   expect(along(line, 0.5).lat).toBeGreaterThan(35);
   expect(gatheredLines([together], [host("aoi", 140)], "me")).toEqual([]);
+});
+
+it("leaves a thing alone that only got laid out again, and draws one that changed", () => {
+  const of = (change: object = {}, top: object = {}) => {
+    const thing = { id: "a", kind: "post", emoji: "📝", path: "/notes/1", startedAt: 1, ...top };
+    const entry = { key: "pin:aoi", form: "bubble", top: thing, things: [thing], ...change };
+    return {
+      entry: entry as unknown as Drawn,
+      spot: { ...HERE },
+      offset: [0, -62] as [number, number],
+    };
+  };
+  expect(samePlaced(of(), of())).toBe(true);
+  expect(samePlaced(of(), { ...of(), spot: { ...HERE, lng: 139.8 } })).toBe(false);
+  expect(samePlaced(of(), of({ form: "badge" }))).toBe(false);
+  expect(samePlaced(of(), of({}, { id: "b" }))).toBe(false);
+  expect(samePlaced(of(), of({}, { picture: "/new" }))).toBe(false);
+  expect(samePlaced(of(), of({ things: [{ id: "a" }, { id: "b" }] }))).toBe(false);
 });
