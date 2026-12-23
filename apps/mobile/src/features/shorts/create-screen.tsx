@@ -14,11 +14,12 @@ import { router } from "expo-router";
 import { Camera, Film, Scissors, Shuffle } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
+import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -211,10 +212,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const video = source && videoOf(source);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="short-composer">
-      <ScrollView
-        contentContainerClassName="gap-4 px-4 pt-4 pb-12"
-        keyboardShouldPersistTaps="handled"
-      >
+      <KeyboardAwareScrollView contentContainerClassName="gap-4 px-4 pt-4 pb-12">
         {search.remix && remixOf.data && (
           <View
             testID="short-remix-banner"
@@ -333,7 +331,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
         >
           {t("create.post")}
         </Button>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       {adder.node}
       {choosingClip && me?.user && (
         <ClipChooser

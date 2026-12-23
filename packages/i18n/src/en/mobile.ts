@@ -164,7 +164,6 @@ export default {
     newLead: "Pick who you want to talk to! Pick two or more for a group",
     startDirect: "Talk to {{name}}",
     startGroup: "Start a group of {{count}}",
-    groupName: "Group name (e.g. After-school crew)",
     camera: "Take a photo",
     sending: "Sending…",
     waiting: "Sends once you're connected",

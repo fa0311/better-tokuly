@@ -1,9 +1,10 @@
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { Text, type TextInputProps, View } from "react-native";
 import { type SheetTextProps, TextInput } from "#/components/sheet-text";
 import { useTheme } from "#/lib/theme";
 
 export interface TextFieldProps extends TextInputProps, SheetTextProps {
+  ref?: ComponentProps<typeof TextInput>["ref"];
   label: string;
   labelTestID?: string;
   hint?: string;

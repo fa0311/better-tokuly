@@ -8,10 +8,11 @@ import { router } from "expo-router";
 import { Camera, Check, Images, Trash2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
+import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { friendClient } from "#/features/friends/data";
@@ -113,10 +114,7 @@ export function StoryComposerScreen() {
   const canPost = items.length > 0 && (!closeOnly || picked.length > 0) && !busy;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="story-composer">
-      <ScrollView
-        contentContainerClassName="gap-4 px-4 pt-4 pb-12"
-        keyboardShouldPersistTaps="handled"
-      >
+      <KeyboardAwareScrollView contentContainerClassName="gap-4 px-4 pt-4 pb-12">
         <Text className="text-sm text-ink-soft">{t("create.lead")}</Text>
         <View className="flex-row gap-3">
           <Button
@@ -284,7 +282,7 @@ export function StoryComposerScreen() {
         >
           {t("create.post")}
         </Button>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       {adder.node}
     </SafeAreaView>
   );

@@ -164,7 +164,6 @@ export default {
     newLead: "話したいともだちをえらんでね！ふたり以上えらぶとグループになるよ",
     startDirect: "{{name}}と話す",
     startGroup: "{{count}}人でグループをつくる",
-    groupName: "グループ名（例: 放課後メンバー）",
     camera: "カメラで撮る",
     sending: "送信中…",
     waiting: "つながったら送るよ",
