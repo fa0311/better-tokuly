@@ -69,11 +69,12 @@ pub(crate) async fn place_again(core: &Core, asset_id: Uuid) -> AppResult<()> {
     if row.is_none() { place(core, asset_id).await } else { Ok(()) }
 }
 
-/// Held assets a job was still writing for when it stopped without a word.
+/// Held assets a job was still writing for when it stopped without a word, or
+/// could not move what it wrote.
 pub(crate) async fn left_behind(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar(
         "SELECT id FROM media_assets
-         WHERE status = 5 AND deleted_at IS NULL AND held_at IS NOT NULL
+         WHERE status IN (2, 5) AND deleted_at IS NULL AND held_at IS NOT NULL
            AND heartbeat_at < now() - make_interval(secs => $1)
          ORDER BY id LIMIT $2",
     )

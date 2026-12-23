@@ -85,7 +85,7 @@ pub struct ClipRow {
     pub error: String,
     /// The clip's upload once it is cut.
     pub asset_id: Option<Uuid>,
-    /// `tokuly.media.v1.VideoInfo` / `tokuly.common.v1.Image` as proto JSON.
+    /// `tokuly.common.v1.Image` as proto JSON.
     pub thumbnail: Option<serde_json::Value>,
     pub like_count: i64,
     pub created_at: Time,

@@ -141,10 +141,16 @@ impl Progress {
         {
             let mut last = self.last.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let (last_percent, last_at) = *last;
-            if percent <= last_percent || (last_percent >= 0 && last_at.elapsed() < PROGRESS_MIN_INTERVAL) {
+            if last_percent >= 0 && last_at.elapsed() < PROGRESS_MIN_INTERVAL {
                 return Ok(());
             }
-            *last = (percent, Instant::now());
+            // A video that is shown already can be withheld at any moment, and what is
+            // written after that lies in the public bucket until the job stops: a second
+            // step asks every time, also when it got no further.
+            if percent <= last_percent && self.status != AssetStatus::ASSET_STATUS_PLAYABLE as i32 {
+                return Ok(());
+            }
+            *last = (percent.max(last_percent), Instant::now());
         }
         self.report(percent).await
     }
@@ -268,6 +274,7 @@ impl Media {
                 Ok(())
             }
             Err(ProcessError::Transient(error)) => {
+                self.discard_output(&asset).await;
                 // Free the claim so the redelivered job can take the asset.
                 lifecycle::release(core, asset.id).await?;
                 Err(error)
@@ -306,6 +313,8 @@ impl Media {
             Err(ProcessError::Rejected { reason, detail }) => give_up(format!("{reason}: {detail}")).await,
             Err(ProcessError::Transient(error)) if asset.attempts >= MAX_ATTEMPTS => give_up(error.to_string()).await,
             Err(ProcessError::Transient(error)) => {
+                // Held or deleted meanwhile, nobody comes back for what this try wrote.
+                self.discard_output(&asset).await;
                 lifecycle::release(core, asset.id).await?;
                 Err(error)
             }

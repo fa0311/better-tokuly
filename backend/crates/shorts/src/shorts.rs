@@ -110,7 +110,6 @@ pub struct ShortRow {
     pub reported_at: Option<Time>,
     pub withdrawn_at: Option<Time>,
     pub processing_error: String,
-    /// `tokuly.media.v1.VideoInfo` as proto JSON, once processed.
     pub duration_seconds: f64,
     pub width: i32,
     pub height: i32,

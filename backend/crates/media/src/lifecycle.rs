@@ -356,9 +356,11 @@ pub(crate) async fn worked_on_within(core: &Core, asset_id: Uuid, seconds: i64) 
     .await?)
 }
 
-/// Gives an asset back after a failed attempt so the retry can claim it.
+/// Gives an asset back after a failed attempt so the retry can claim it. A held
+/// one keeps the claim, which lapses: by it the janitor finds what the attempt
+/// may have left in the public bucket (`screening::placement::left_behind`).
 pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
-    sqlx::query("UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status IN (2, 5)")
+    sqlx::query("UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status IN (2, 5) AND held_at IS NULL")
         .bind(asset_id)
         .execute(&core.db)
         .await?;

@@ -1,4 +1,4 @@
-//! Migrations 0809, 0903, 1003 and 2504 take the copies of a video's
+//! Migrations 0810, 0904, 1003 and 2505 take the copies of a video's
 //! description out of the domains and keep its poster. They run here on
 //! temporary tables of the same names, which come first in the search path.
 use serde_json::{Value, json};
@@ -32,10 +32,10 @@ async fn the_posters_of_videos_from_before_are_carried_over() {
     }
 
     for migration in [
-        include_str!("../../../../migrations/0809_video_poster.sql"),
-        include_str!("../../../../migrations/0903_live_clip_media.sql"),
+        include_str!("../../../../migrations/0810_video_poster.sql"),
+        include_str!("../../../../migrations/0904_live_clip_media.sql"),
         include_str!("../../../../migrations/1003_shorts_poster.sql"),
-        include_str!("../../../../migrations/2504_moments_vlog_poster.sql"),
+        include_str!("../../../../migrations/2505_moments_vlog_poster.sql"),
     ] {
         sqlx::raw_sql(migration).execute(&mut conn).await.unwrap();
     }

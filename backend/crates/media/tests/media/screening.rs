@@ -15,7 +15,7 @@ use tokuly_media::{
     config::ScreeningDevice,
     events::{ASSET_FLAGGED, ASSET_PLAYABLE, ASSET_READY, AssetFlagged, CONTENT_RELEASED, CONTENT_REMOVED},
     screening::{self, Classifier, Scores, hashes},
-    testing::process_step,
+    testing::{claim_next_transcode, process_step, release_claim},
 };
 use tokuly_proto::{common::SubjectType, media::*};
 use tokuly_testkit::TestUser;
@@ -484,6 +484,51 @@ async fn a_short_video_is_screened_before_it_plays_and_a_later_hold_takes_all_of
     for url in [&ready.hls_url, &ready.mp4_url, &ready.renditions[0].url, &ready.renditions[1].url] {
         assert!(s.h.media_object(url).await.is_some(), "{url}");
     }
+}
+
+#[tokio::test]
+async fn what_a_failed_second_step_wrote_for_a_held_video_does_not_stay_public() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let dir = fixture_dir();
+    let clip = video(dir.path(), "v.mp4", VideoSpec { size: "320x240", seconds: 2, rate: 10, audio: false }).await;
+    let bytes = read(&clip).await;
+    let asset = s.h.upload(&s.owner, AssetPurpose::ASSET_PURPOSE_STORY, "v.mp4", "video/mp4", bytes).await;
+    let id = asset_id(&asset);
+    process_step(&s.h.media, id).await.unwrap();
+    s.screen(&asset).await;
+    s.attach(&asset, "notes:story:1", Shown::OPEN).await;
+    let public = async || core.storage.list_prefix(Bucket::Media, &format!("video/{id}/")).await.unwrap();
+    let write = async || {
+        let late = format!("video/{id}/hls/1080p/seg_00000.m4s");
+        core.storage.put(Bucket::Media, &late, "late", "video/iso.segment").await.unwrap();
+    };
+
+    // A worker is on the second step when the video is withheld, and writes on after that.
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(id));
+    s.say(0.99, 0.0);
+    s.h.media.backfill_batch(screening::Backfill { before: None, remaining: None, again: true }).await.unwrap();
+    assert!(s.h.get_asset(&s.owner, &asset.id).await.unwrap().check == WITHHELD);
+    assert!(public().await.is_empty());
+    write().await;
+
+    // Its try fails, and it cannot move what it wrote either: the sweep does.
+    release_claim(core, id).await.unwrap();
+    sqlx::query("UPDATE media_assets SET heartbeat_at = heartbeat_at - interval '1 hour' WHERE id = $1")
+        .bind(id)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    s.h.media.sweep_screening().await.unwrap();
+    assert!(public().await.is_empty(), "withheld with the rest");
+    let held = format!("held/video/{id}/hls/1080p/seg_00000.m4s");
+    assert!(core.storage.get(Bucket::Private, &held).await.is_ok());
+
+    // Given back, all of it is, and the second step is done after all.
+    s.decide(CONTENT_RELEASED, &asset).await;
+    process_step(&s.h.media, id).await.unwrap();
+    let ready = s.h.get_asset(&s.other, &asset.id).await.unwrap();
+    assert_eq!(ready.status, AssetStatus::ASSET_STATUS_READY);
 }
 
 #[tokio::test]

@@ -637,7 +637,10 @@ impl Media {
                 uploads.push((work.join(CLIP), format!("{prefix}{CLIP}")));
             }
         }
+        // Withheld, deleted or finished by another worker meanwhile: nothing more is written.
+        progress.still_wanted().await?;
         self.upload_files(uploads, progress, stage::EXTRAS, 99).await?;
+        progress.still_wanted().await?;
         let master = work.join("hls").join(store::MASTER_PLAYLIST);
         tokio::fs::write(&master, stream.master_playlist()).await?;
         let key = format!("{prefix}hls/{}", store::MASTER_PLAYLIST);

@@ -194,6 +194,31 @@ test("a creator posts a vertical video with a caption; a subscribed friend finds
   await friendPage.context().close();
 });
 
+test("a short whose first play() was ended by its source being set plays all the same", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { owner } = await makeCreator(request, me);
+  const short = await makeShort(request, owner, `はじまる ${suffix()}`);
+  // What the browser does when the source is set in the moment play() was called: the call ends
+  // with an AbortError and the video stays paused. By itself that happens only now and then.
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    const ended = new WeakSet<HTMLMediaElement>();
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      const playing = play.call(this);
+      if (this.readyState < HTMLMediaElement.HAVE_FUTURE_DATA && !ended.has(this)) {
+        ended.add(this);
+        this.pause();
+      }
+      return playing;
+    };
+  });
+  await page.goto("/shorts?tab=following");
+  await expectPlaying(page, short);
+});
+
 test("swiping goes to the next short; only the one on screen plays and at most two videos are alive", async ({
   page,
   me,

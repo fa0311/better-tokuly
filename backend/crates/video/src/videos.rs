@@ -91,7 +91,6 @@ pub struct VideoRow {
     pub scheduled_at: Option<Time>,
     pub published_at: Option<Time>,
     pub announced_at: Option<Time>,
-    /// `tokuly.media.v1.VideoInfo` as proto JSON, once processed.
     pub duration_seconds: f64,
     pub view_count: i64,
     pub like_count: i64,

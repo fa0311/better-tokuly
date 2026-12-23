@@ -121,7 +121,7 @@ export function useShortVideo(
         void element.play().catch(() => {});
       });
     };
-    const listeners: [keyof HTMLMediaElementEventMap, () => void][] = [
+    const listeners: [keyof HTMLMediaElementEventMap, () => unknown][] = [
       [
         "playing",
         () => {
@@ -137,6 +137,9 @@ export function useShortVideo(
         },
       ],
       ["pause", () => stay.pause(now())],
+      // A source set in the moment `play()` was called ends that call and leaves the video
+      // paused, so it is asked again once there is something to play.
+      ["canplay", () => element.paused && !document.hidden && start()],
       [
         "ended",
         () => {

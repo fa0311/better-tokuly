@@ -50,7 +50,9 @@ pictures and videos as media assets.
   no object of the first again but the master playlist. A failure clears nothing and is tried again; after the last try
   (three, counted anew) the asset becomes `READY` with what it has, `rest_pending` stays set on its row and the log has
   an error. Only a failure in the first step fails the upload. When the asset is deleted or held meanwhile, the step
-  stops and what it wrote goes where the rest went: away, or to `held/`, and it is made after a release. Long-form
+  stops within about a second and what it wrote goes where the rest went: away, or to `held/`, and it is made after a
+  release. A step that fails while its asset is held keeps its claim until it lapses, so that the janitor comes back for
+  what it wrote. Long-form
   videos and live archives, whose wait is expected, avatar videos (15 seconds, played from their MP4) and everything that
   is not a video go from `PROCESSING` to `READY`.
 - **Fair transcoding.** Owners take turns: a `media.transcode` job transcodes
