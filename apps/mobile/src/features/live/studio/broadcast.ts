@@ -21,24 +21,21 @@ export type Phase = "idle" | "opening" | "ready" | "connecting" | "publishing";
 
 interface BroadcastState {
   phase: Phase;
-  /** The stream being sent to; empty while nothing is open. */
-  streamId: string;
   media: MediaStream | null;
   front: boolean;
   muted: boolean;
   problem: CaptureProblem | "";
-  /** The connection broke while publishing, or the server refused it (`HTTP status`; 0: unreachable). */
-  lost: "" | "unreachable" | "refused" | "lost";
+  /** The connection broke while it sent. */
+  lost: boolean;
 }
 
 const IDLE: BroadcastState = {
   phase: "idle",
-  streamId: "",
   media: null,
   front: true,
   muted: false,
   problem: "",
-  lost: "",
+  lost: false,
 };
 
 export const useBroadcast = create<BroadcastState>(() => IDLE);
@@ -71,13 +68,16 @@ function problemOf(error: unknown): CaptureProblem {
   return "captureFailed";
 }
 
-/** Opens the camera and microphone for `streamId`, as `account`: the preview the broadcast starts from. */
-export async function openBroadcast(account: Account, streamId: string): Promise<void> {
+/**
+ * Opens the camera and microphone, as `account`: the picture stays on the phone until
+ * `startPublishing` sends it to a stream.
+ */
+export async function openBroadcast(account: Account): Promise<void> {
   await closeBroadcast();
   owner = account;
-  set({ ...IDLE, phase: "opening", streamId });
+  set({ ...IDLE, phase: "opening" });
   try {
-    // The panel asked first (`PermissionNote`); a permission taken back since is a refusal.
+    // The screen asked first (`PermissionNote`); a permission taken back since is a refusal.
     const [camera, microphone] = await Promise.all([
       permissionState("camera"),
       permissionState("microphone"),
@@ -94,17 +94,20 @@ export async function openBroadcast(account: Account, streamId: string): Promise
   } catch (error) {
     if (!owns(account)) return;
     giveBackVoice(voice);
-    set({ ...IDLE, streamId, problem: problemOf(error) });
+    set({ ...IDLE, problem: problemOf(error) });
   }
 }
 
-/** Sends the open capture to the stream's media server. The key is asked for now and kept nowhere. */
-export async function startPublishing(account: Account): Promise<void> {
-  const { media, streamId, phase } = useBroadcast.getState();
-  if (!media || phase !== "ready" || !owns(account)) return;
+/**
+ * Sends the open capture to a stream of `account`; settles once the connection stands. The key is
+ * asked for now and kept nowhere.
+ */
+export async function startPublishing(account: Account, streamId: string): Promise<void> {
+  const { media, phase } = useBroadcast.getState();
+  if (!media || phase !== "ready" || !owns(account)) throw new MediaSessionError(0);
   const controller = new AbortController();
   abort = controller;
-  set({ phase: "connecting", lost: "" });
+  set({ phase: "connecting", lost: false });
   try {
     const { ingest } = await account.api
       .service(live.LiveStreamService)
@@ -118,7 +121,10 @@ export async function startPublishing(account: Account): Promise<void> {
       media as unknown as globalThis.MediaStream,
       controller.signal,
     );
-    if (controller.signal.aborted || !isActive(account)) return opened.close();
+    if (controller.signal.aborted || !isActive(account)) {
+      opened.close();
+      throw new MediaSessionError(0);
+    }
     session = opened;
     set({ phase: "publishing" });
     opened.connection.addEventListener("connectionstatechange", () => {
@@ -126,14 +132,11 @@ export async function startPublishing(account: Account): Promise<void> {
       if (session !== opened || (state !== "failed" && state !== "closed")) return;
       // The capture stays: the person can send again without opening the camera anew.
       stopSession();
-      set({ phase: "ready", lost: "lost" });
+      set({ phase: "ready", lost: true });
     });
   } catch (error) {
-    if (controller.signal.aborted || !owns(account)) return;
-    set({
-      phase: "ready",
-      lost: error instanceof MediaSessionError && error.status !== 0 ? "refused" : "unreachable",
-    });
+    if (!controller.signal.aborted && owns(account)) set({ phase: "ready" });
+    throw error;
   }
 }
 

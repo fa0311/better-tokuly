@@ -353,15 +353,13 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w) => ({ videoId: w.video.video }),
     }),
     "(app)/studio/live/index.tsx": owner("_app/studio.live.index.tsx"),
-    "(app)/studio/live/new.tsx": owner("_app/studio.live.new.tsx"),
+    // The web's control room, before its stream exists.
+    "(app)/studio/live/new.tsx": owner("_app/studio.live.$streamId.index.tsx", { moving: true }),
     "(app)/studio/live/moderation.tsx": owner("_app/studio.live.moderation.tsx"),
     "(app)/studio/live/overlays.tsx": owner("_app/studio.live.overlays.tsx"),
     "(app)/studio/live/[id]/index.tsx": owner("_app/studio.live.$streamId.index.tsx", {
       params: (w) => ({ id: w.live.stream }),
       moving: true,
-    }),
-    "(app)/studio/live/[id]/edit.tsx": owner("_app/studio.live.$streamId.edit.tsx", {
-      params: (w) => ({ id: w.live.stream }),
     }),
     "(app)/studio/live/[id]/analytics.tsx": owner("_app/studio.live.$streamId.analytics.tsx", {
       params: (w) => ({ id: w.live.stream }),

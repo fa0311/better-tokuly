@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: Make a stream from the phone, open its control room and cancel it before it starts
+name: Make a stream from the phone for streaming software and call it off before it starts
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -21,37 +21,38 @@ env:
     timeout: 15000
 - tapOn: { id: "live-go-live" }
 
-# The form: a title is all it needs.
+# The stage: the title it has can stay or be written over.
 - extendedWaitUntil:
     visible: { id: "form-title" }
     timeout: 15000
 - tapOn: { id: "form-title" }
+- eraseText
 - inputText: ${output.title}
 - hideKeyboard
-- takeScreenshot: 01-go-live-form
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: "form-create" }
+- assertVisible: { id: "stage-audience" }
+- assertVisible: { id: "stage-action" }
+- takeScreenshot: 01-stage
 
-# Its control room: the stream waits for an encoder, and the camera panel is open.
+# For software that streams: the stream is made for its server and key, and is not on air.
+- tapOn: { id: "stage-source-encoder" }
+- tapOn: { id: "ingest-open" }
 - extendedWaitUntil:
-    visible: { id: "control-room" }
+    visible: { id: "ingest-panel" }
     timeout: 20000
-- assertVisible: { id: "encoder-state" }
-- assertVisible: { id: "broadcast-panel" }
+- scrollUntilVisible:
+    element: { id: "ingest-close" }
+- tapOn: { id: "ingest-close" }
+- assertVisible: { id: "stage-action" }
 - takeScreenshot: 02-control-room
 
-# Taking it back before it started: asked first, then it is over.
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: "control-cancel" }
+# Calling it off before it started: asked first, then it is over.
+- tapOn: { id: "stage-menu" }
+- tapOn: { id: "sheet-control-end" }
 - extendedWaitUntil:
-    visible: "(この配信をとりやめる？|Cancel this stream\\?)"
+    visible: "(この配信をとりやめる？|Call off this stream\\?)"
     timeout: 10000
 # The dialog covers the screen, so this is its button, not the one under it.
-- tapOn: "(配信をとりやめる|Cancel stream)"
-# Then it is over.
+- tapOn: "(配信をとりやめる|Call off the stream)"
 - extendedWaitUntil:
-    visible: { id: "control-delete" }
+    visible: "(新しい配信|New stream)"
     timeout: 15000
-- assertVisible: "(配信終了|Stream ended)"

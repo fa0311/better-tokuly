@@ -7,7 +7,8 @@ describe("the next screen after channel creation", () => {
       to: "/studio/upload",
     });
     expect(afterChannelCreation(validateNewChannelSearch({ resume: "live" }))).toEqual({
-      to: "/studio/live/new",
+      to: "/studio/live/$streamId",
+      params: { streamId: "new" },
     });
   });
 

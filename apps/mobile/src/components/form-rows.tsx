@@ -36,7 +36,7 @@ export function SwitchRow({
         disabled={disabled}
         onValueChange={onChange}
         trackColor={{ true: colors.brand, false: colors["surface-3"] }}
-        thumbColor={colors.surface}
+        thumbColor="#ffffff"
       />
     </View>
   );

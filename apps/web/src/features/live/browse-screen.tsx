@@ -177,7 +177,8 @@ function LiveNow() {
             body={t("browse.emptyNowBody")}
             action={
               <Link
-                to="/studio/live/new"
+                to="/studio/live/$streamId"
+                params={{ streamId: "new" }}
                 className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
               >
                 <Video className="size-4" />

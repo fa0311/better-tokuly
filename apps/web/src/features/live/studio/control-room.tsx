@@ -1,105 +1,132 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { live, toMillis } from "@tokuly/api";
-import { liveQueries, raidTargetGone } from "@tokuly/core/live";
-import {
-  BarChart3,
-  ExternalLink,
-  Pencil,
-  Play,
-  Plus,
-  Square,
-  Swords,
-  Trash2,
-  Wifi,
-  WifiOff,
-} from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { live } from "@tokuly/api";
+import { lastStreamQuery, liveQueries } from "@tokuly/core/live";
+import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { toast } from "sonner";
-import { UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, FillPage, PageHeader } from "#/components/ui/page";
+import { EmptyState, FillPage } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
+import { ChannelPicker } from "#/features/creator-studio/channel-picker";
+import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
-import {
-  analyticsClient,
-  liveKeys,
-  pollClient,
-  refreshStream,
-  storeStream,
-  streamClient,
-  useStream,
-} from "../api";
+import { analyticsClient, liveKeys, pollClient, streamClient, useStream } from "../api";
 import { LiveChat } from "../chat/chat-panel";
 import { ViewerList } from "../chat/viewers";
 import { ReceivedGifts } from "../gifts/history-screen";
-import { END_REASON_KEYS } from "../labels";
-import { formatCount, imageUrl, StreamPicture, useNow } from "../parts";
-import { clock, LivePlayer } from "../player/live-player";
+import { formatCount, useNow } from "../parts";
+import { clock } from "../player/live-player";
 import { CreatePollDialog, PollCard } from "../polls";
 import { useLiveRoom } from "../room";
 import { ViewerChart } from "./analytics";
-import { BrowserPublisher } from "./browser-publisher";
-import { IngestPanel } from "./ingest-panel";
-import { Section, Stat, StatusChip } from "./shared";
+import { NoChannel, Section, Stat } from "./shared";
+import { type NewStream, Stage } from "./stage";
 
 const { StreamStatus } = live;
 
-type Pane = "stream" | "chat" | "viewers" | "polls" | "gifts";
-type Method = "browser" | "encoder";
+/** The stream ID in the address of a stream that is not made yet. */
+const NEW_STREAM = "new";
 
-/** `/studio/live/<id>`: the control room of one stream of the caller. */
+type Pane = "stream" | "chat" | "viewers" | "polls" | "gifts";
+
+/**
+ * `/studio/live/new` and `/studio/live/<id>`: going live, and the control room of one stream of
+ * the caller. One screen from before the stream exists to after it is over: it opens on the
+ * camera's picture, and the stream is made when the person goes on air.
+ */
 export function ControlRoomScreen({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
-  const query = useStream(streamId);
+  const isNew = streamId === NEW_STREAM;
+  const query = useStream(isNew ? "" : streamId);
+  const studio = useStudioChannel();
+  const channel = studio.channel?.summary;
+  const last = useQuery({
+    ...lastStreamQuery(streamClient, channel?.id ?? ""),
+    enabled: isNew && channel !== undefined,
+    // Another channel: the settings on the screen stay until its own are there.
+    placeholderData: keepPreviousData,
+  });
   useHideTabBar();
+  // Another stream opens a room of its own; the one just made here goes on in this one, camera
+  // and all.
+  const [room, setRoom] = useState({ of: streamId, key: 0, made: "" });
+  if (room.of !== streamId)
+    setRoom({ of: streamId, key: room.made === streamId ? room.key : room.key + 1, made: "" });
+
   // The header keeps its place while the stream is read, and when it is not the viewer's.
-  if (query.isPending)
-    return (
-      <FillPage width="full" back="/studio/live">
-        <PaneSpinner />
-      </FillPage>
-    );
-  const stream = query.data;
-  if (!stream?.viewer?.isOwner)
-    return (
-      <FillPage width="full" back="/studio/live">
-        <div className="grid min-h-0 flex-1 place-items-center">
-          <EmptyState
-            emoji="🎛️"
-            title={t("studio.notYours")}
-            action={
-              <Link
-                to="/studio/live"
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                {t("studio.backToStudio")}
-              </Link>
-            }
-          />
-        </div>
-      </FillPage>
-    );
-  return <ControlRoom key={stream.summary?.id} stream={stream} />;
+  const instead = (children: ReactNode) => (
+    <FillPage width="full" back="/studio/live" title={t("studio.title")}>
+      <div className="grid min-h-0 flex-1 place-items-center">{children}</div>
+    </FillPage>
+  );
+  if (isNew) {
+    if (studio.query.isPending) return instead(<PaneSpinner />);
+    if (studio.query.isLoadingError)
+      return instead(
+        <LoadFailed error={studio.query.error} retry={() => void studio.query.refetch()} />,
+      );
+    if (!channel) return instead(<NoChannel resumeCreation />);
+    if (last.isPending) return instead(<PaneSpinner />);
+    if (last.isLoadingError)
+      return instead(
+        <LoadFailed error={last.error} retry={() => void last.refetch()} namespace="live" />,
+      );
+  } else {
+    if (query.isPending) return instead(<PaneSpinner />);
+    if (query.isLoadingError)
+      return instead(
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />,
+      );
+    if (!query.data?.viewer?.isOwner)
+      return instead(
+        <EmptyState
+          emoji="🎛️"
+          title={t("studio.notYours")}
+          action={
+            <Link
+              to="/studio/live"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+            >
+              {t("studio.backToStudio")}
+            </Link>
+          }
+        />,
+      );
+  }
+  return (
+    <ControlRoom
+      key={room.key}
+      stream={isNew ? undefined : (query.data ?? undefined)}
+      fresh={{
+        channel,
+        last: last.data ?? null,
+        ready: !last.isPlaceholderData,
+        channels: (
+          <ChannelPicker className="mb-4" channels={studio.channels} selectedId={channel?.id} />
+        ),
+      }}
+      onMade={(shortId) => setRoom((current) => ({ ...current, made: shortId }))}
+    />
+  );
 }
 
-function ControlRoom({ stream }: { stream: live.Stream }) {
+function ControlRoom({
+  stream,
+  fresh,
+  onMade,
+}: {
+  stream: live.Stream | undefined;
+  fresh: NewStream;
+  onMade(shortId: string): void;
+}) {
   const { t } = useTranslation("live");
-  const summary = stream.summary;
-  useLiveRoom(stream);
+  const status = stream?.summary?.status;
   const [pane, setPane] = useState<Pane>("stream");
-  if (!summary) return null;
-  const status = summary.status;
-  const ended = status === StreamStatus.ENDED;
   const panes: { value: Pane; label: string }[] = [
     { value: "stream", label: t("control.panes.stream") },
     { value: "chat", label: t("control.panes.chat") },
@@ -109,304 +136,84 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
   ];
   // Wide screens keep the broadcast and the chat side by side; the other panes share the right column.
   const side: Pane = pane === "stream" ? "chat" : pane;
-  const sideBody = (which: Pane): ReactNode =>
-    which === "chat" ? (
-      <LiveChat stream={stream} header={false} className="h-full" />
-    ) : (
-      <Scroller name="pane" view={which} className="p-4">
-        {which === "viewers" ? (
-          ended ? (
-            <EmptyState emoji="👀" title={t("viewersList.endedTitle")} />
-          ) : (
-            <ViewerList stream={stream} />
-          )
-        ) : which === "polls" ? (
-          <PollsPane stream={stream} />
-        ) : (
-          <>
-            {stream.studio?.giftsAgeRestricted && (
-              <p className="pb-3 text-sm font-bold text-ink-soft">🎁 {t("gift.ageRestricted")}</p>
-            )}
-            <ReceivedGifts channelId={summary.channel?.id ?? ""} streamId={summary.id} />
-          </>
-        )}
-      </Scroller>
-    );
-
   return (
     <div className="flex h-full flex-col" data-testid="control-room" data-status={status}>
-      <PageHeader
-        sticky={false}
-        width="full"
-        back="/studio/live"
-        title={<EmojiText text={summary.title} />}
-        actions={<StatusChip status={status} encoderConnected={stream.studio?.encoderConnected} />}
+      {stream && <Room stream={stream} />}
+      <Stage
+        stream={stream}
+        fresh={fresh}
+        onMade={onMade}
+        tabs={
+          <div className="shrink-0 border-b-2 border-line px-3 py-2 md:hidden">
+            <Tabs<Pane> items={panes} value={pane} onChange={setPane} />
+          </div>
+        }
+        stageShown={pane === "stream"}
+        below={
+          stream && status === StreamStatus.LIVE ? (
+            <Health streamId={stream.summary?.id ?? ""} />
+          ) : null
+        }
+        side={
+          <div
+            className={cn(
+              "min-h-0 min-w-0 flex-1 flex-col md:flex md:w-[24rem] md:flex-none md:border-l-2 md:border-line",
+              pane === "stream" ? "hidden" : "flex",
+            )}
+          >
+            <div className="hidden shrink-0 border-b-2 border-line px-3 py-2 md:block">
+              <Tabs<Pane>
+                items={panes.filter((item) => item.value !== "stream")}
+                value={side}
+                onChange={setPane}
+              />
+            </div>
+            <div className="min-h-0 flex-1">
+              {stream ? (
+                <SidePane pane={side} stream={stream} />
+              ) : (
+                <EmptyState emoji="📡" title={t("stage.notYet")} />
+              )}
+            </div>
+          </div>
+        }
       />
-      <div className="shrink-0 border-b-2 border-line px-3 py-2 md:hidden">
-        <Tabs<Pane> items={panes} value={pane} onChange={setPane} />
-      </div>
-      <div className="flex min-h-0 flex-1">
-        {/* The broadcast column stays mounted while other panes show: leaving it must not stop the camera. */}
-        <Scroller
-          className={cn("min-w-0 flex-1 px-4 pt-4 pb-10 md:block", pane !== "stream" && "hidden")}
-        >
-          <div className="mx-auto flex max-w-3xl flex-col gap-4">
-            <BroadcastColumn stream={stream} />
-          </div>
-        </Scroller>
-        <div
-          className={cn(
-            "min-h-0 min-w-0 flex-1 flex-col md:flex md:w-[24rem] md:flex-none md:border-l-2 md:border-line",
-            pane === "stream" ? "hidden" : "flex",
-          )}
-        >
-          <div className="hidden shrink-0 border-b-2 border-line px-3 py-2 md:block">
-            <Tabs<Pane>
-              items={panes.filter((item) => item.value !== "stream")}
-              value={side}
-              onChange={setPane}
-            />
-          </div>
-          <div className="min-h-0 flex-1">{sideBody(side)}</div>
-        </div>
-      </div>
     </div>
   );
 }
 
-function BroadcastColumn({ stream }: { stream: live.Stream }) {
-  const { t, i18n } = useTranslation("live");
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const summary = stream.summary;
-  const streamId = summary?.id ?? "";
-  const status = summary?.status ?? StreamStatus.UNSPECIFIED;
-  const ended = status === StreamStatus.ENDED;
-  const onAir = status === StreamStatus.LIVE;
-  const connected = Boolean(stream.studio?.encoderConnected);
-  const [method, setMethod] = useState<Method>("browser");
-  const [publishing, setPublishing] = useState(false);
-  const [ending, setEnding] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [raiding, setRaiding] = useState(false);
+/** Keeps the open stream current. */
+function Room({ stream }: { stream: live.Stream }) {
+  useLiveRoom(stream);
+  return null;
+}
 
-  const start = useMutation({
-    mutationFn: () => streamClient().startStream({ streamId }),
-    onSuccess: (response) => {
-      storeStream(queryClient, response.stream);
-      toast.success(t("control.started"));
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
-  });
-  const end = useMutation({
-    mutationFn: () => streamClient().endStream({ streamId }),
-    onSuccess: (response) => {
-      storeStream(queryClient, response.stream);
-      setEnding(false);
-      toast.success(t(onAir ? "control.ended" : "control.cancelled"));
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
-  });
-  const remove = useMutation({
-    mutationFn: () => streamClient().deleteStream({ streamId }),
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: liveKeys.streams });
-      void queryClient.invalidateQueries({ queryKey: liveKeys.lists });
-      toast.success(t("control.deleted"));
-      void navigate({ to: "/studio/live" });
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
-  });
-
-  if (!summary) return null;
-  const endReason = stream.studio ? END_REASON_KEYS[stream.studio.endReason] : undefined;
+/** The chat, the viewers, the polls or the gifts of the stream. */
+function SidePane({ pane, stream }: { pane: Pane; stream: live.Stream }) {
+  const { t } = useTranslation("live");
+  if (pane === "chat") return <LiveChat stream={stream} header={false} className="h-full" />;
   return (
-    <>
-      <Section
-        title={t(ended ? "control.overTitle" : onAir ? "control.onAirTitle" : "control.readyTitle")}
-        lead={
-          ended
-            ? endReason && t(`endReason.${endReason}`)
-            : onAir
-              ? t("control.onAirLead")
-              : connected
-                ? t(stream.studio?.autoStart ? "control.startingLead" : "control.previewLead")
-                : t("control.readyLead")
-        }
-        actions={
-          <Link
-            to="/live/$streamId"
-            params={{ streamId: summary.shortId }}
-            aria-label={t("control.openPage")}
-            title={t("control.openPage")}
-            className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-          >
-            <ExternalLink className="size-5" />
-          </Link>
-        }
-      >
-        {/* The streamer's own monitor: what viewers get, silent so it does not echo. */}
-        {!ended && stream.playback && connected && !publishing && (
-          <LivePlayer
-            playback={stream.playback}
-            startedAtMs={summary.startedAt ? toMillis(summary.startedAt) : Date.now()}
-            lowLatency
-            muted
-            title={summary.title}
-            poster={imageUrl(summary.thumbnail, 640)}
-            onSessionLost={() => refreshStream(queryClient, streamId)}
+    <Scroller name="pane" view={pane} className="p-4">
+      {pane === "viewers" ? (
+        stream.summary?.status === StreamStatus.ENDED ? (
+          <EmptyState emoji="👀" title={t("viewersList.endedTitle")} />
+        ) : (
+          <ViewerList stream={stream} />
+        )
+      ) : pane === "polls" ? (
+        <PollsPane stream={stream} />
+      ) : (
+        <>
+          {stream.studio?.giftsAgeRestricted && (
+            <p className="pb-3 text-sm font-bold text-ink-soft">🎁 {t("gift.ageRestricted")}</p>
+          )}
+          <ReceivedGifts
+            channelId={stream.summary?.channel?.id ?? ""}
+            streamId={stream.summary?.id ?? ""}
           />
-        )}
-        {!ended && (
-          <p
-            className={cn(
-              "flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-bold",
-              connected ? "bg-lime text-[#17122b]" : "bg-surface-2 text-ink-soft",
-            )}
-            data-testid="encoder-state"
-            data-connected={connected}
-          >
-            {connected ? <Wifi className="size-4" /> : <WifiOff className="size-4" />}
-            {connected
-              ? t("control.encoderConnected", {
-                  protocol: (stream.studio?.encoderProtocol || "").toUpperCase(),
-                })
-              : t("control.encoderWaiting")}
-          </p>
-        )}
-        {summary.scheduledAt && status === StreamStatus.UPCOMING && (
-          <p className="text-sm font-bold text-ink-soft">
-            {t("upcoming.startsAt", {
-              time: new Date(toMillis(summary.scheduledAt)).toLocaleString(i18n.language, {
-                dateStyle: "medium",
-                timeStyle: "short",
-              }),
-            })}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {status === StreamStatus.UPCOMING && connected && !stream.studio?.autoStart && (
-            <Button
-              loading={start.isPending}
-              icon={<Play className="size-4 fill-current" />}
-              onClick={() => start.mutate()}
-            >
-              {t("control.goLive")}
-            </Button>
-          )}
-          {onAir && (
-            <>
-              <Button
-                variant="danger"
-                icon={<Square className="size-4 fill-current" />}
-                onClick={() => setEnding(true)}
-              >
-                {t("control.end")}
-              </Button>
-              <Button
-                variant="secondary"
-                icon={<Swords className="size-4" />}
-                onClick={() => setRaiding(true)}
-              >
-                {t("raid.action")}
-              </Button>
-            </>
-          )}
-          {status === StreamStatus.UPCOMING && (
-            <Button variant="secondary" onClick={() => setEnding(true)}>
-              {t("control.cancel")}
-            </Button>
-          )}
-          <Link
-            to="/studio/live/$streamId/edit"
-            params={{ streamId: summary.shortId }}
-            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-bold"
-          >
-            <Pencil className="size-4" />
-            {t("control.edit")}
-          </Link>
-          {ended && (
-            <>
-              <Link
-                to="/studio/live/$streamId/analytics"
-                params={{ streamId: summary.shortId }}
-                className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-bold"
-              >
-                <BarChart3 className="size-4" />
-                {t("analytics.open")}
-              </Link>
-              <Button
-                variant="ghost"
-                icon={<Trash2 className="size-4" />}
-                className="text-danger"
-                onClick={() => setDeleting(true)}
-              >
-                {t("control.delete")}
-              </Button>
-            </>
-          )}
-        </div>
-        {ended && stream.studio?.archiveError && (
-          <p
-            className="rounded-2xl bg-surface-2 px-3 py-2 text-sm font-bold text-danger"
-            role="alert"
-          >
-            {t("archive.failed")}
-          </p>
-        )}
-      </Section>
-
-      {(onAir || (connected && !ended)) && <Health streamId={streamId} />}
-
-      {!ended && (
-        <Section title={t("control.methodTitle")} lead={t("control.methodLead")}>
-          <Tabs
-            items={[
-              { value: "browser", label: t("control.method.browser") },
-              { value: "encoder", label: t("control.method.encoder") },
-            ]}
-            value={method}
-            onChange={(next) => {
-              if (publishing) return toast.message(t("publish.stopFirst"));
-              setMethod(next);
-            }}
-          />
-          {method === "browser" ? (
-            <BrowserPublisher streamId={streamId} onPublishingChange={setPublishing} />
-          ) : (
-            <IngestPanel streamId={streamId} />
-          )}
-        </Section>
+        </>
       )}
-
-      <ConfirmDialog
-        open={ending}
-        onOpenChange={setEnding}
-        title={t(onAir ? "control.endTitle" : "control.cancelTitle")}
-        description={t(
-          onAir
-            ? stream.autoArchive
-              ? "control.endBodyArchive"
-              : "control.endBody"
-            : "control.cancelBody",
-        )}
-        confirmLabel={t(onAir ? "control.end" : "control.cancel")}
-        danger
-        loading={end.isPending}
-        onConfirm={() => end.mutate()}
-      />
-      <ConfirmDialog
-        open={deleting}
-        onOpenChange={setDeleting}
-        title={t("control.deleteTitle")}
-        description={t("control.deleteBody")}
-        confirmLabel={t("control.delete")}
-        danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
-      />
-      {onAir && <RaidDialog stream={stream} open={raiding} onOpenChange={setRaiding} />}
-    </>
+    </Scroller>
   );
 }
 
@@ -477,116 +284,5 @@ function PollsPane({ stream }: { stream: live.Stream }) {
       )}
       <CreatePollDialog streamId={streamId} open={creating} onOpenChange={setCreating} />
     </div>
-  );
-}
-
-/** Ends the stream by sending its viewers to another one that is on air. */
-function RaidDialog({
-  stream,
-  open,
-  onOpenChange,
-}: {
-  stream: live.Stream;
-  open: boolean;
-  onOpenChange(open: boolean): void;
-}) {
-  const { t, i18n } = useTranslation("live");
-  const queryClient = useQueryClient();
-  const streamId = stream.summary?.id ?? "";
-  const [target, setTarget] = useState<live.StreamSummary | null>(null);
-  const candidates = useQuery({
-    ...liveQueries.raidTargets(streamClient, streamId),
-    enabled: open,
-  });
-  const raid = useMutation({
-    mutationFn: () => streamClient().raidStream({ streamId, targetStreamId: target?.id ?? "" }),
-    onSuccess: (response) => {
-      storeStream(queryClient, response.stream);
-      toast.success(
-        t("raid.done", {
-          count: Number(response.viewerCount),
-          name: response.target?.channel?.name ?? "",
-          formatted: formatCount(response.viewerCount, i18n.language),
-        }),
-      );
-      onOpenChange(false);
-    },
-    onError: (error) => {
-      toast.error(errorMessage(error, { namespace: "live" }));
-      // It went off air since the list was read: not offered again.
-      if (raidTargetGone(error)) {
-        setTarget(null);
-        void queryClient.invalidateQueries({ queryKey: liveKeys.raidTargets(streamId) });
-      }
-    },
-  });
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) setTarget(null);
-        onOpenChange(next);
-      }}
-      title={t("raid.title")}
-      description={t("raid.lead")}
-      footer={
-        <Button
-          variant="danger"
-          disabled={!target}
-          loading={raid.isPending}
-          icon={<Swords className="size-4" />}
-          onClick={() => raid.mutate()}
-        >
-          {t("raid.confirm")}
-        </Button>
-      }
-    >
-      {candidates.isPending ? (
-        <PaneSpinner />
-      ) : candidates.isLoadingError ? (
-        <LoadFailed
-          error={candidates.error}
-          retry={() => void candidates.refetch()}
-          namespace="live"
-        />
-      ) : candidates.data?.length ? (
-        <ul className="flex flex-col gap-2">
-          {candidates.data.map((candidate) => (
-            <li key={candidate.id}>
-              <button
-                type="button"
-                aria-pressed={target?.id === candidate.id}
-                onClick={() => setTarget(candidate)}
-                className={cn(
-                  "block w-full rounded-2xl border-2 p-2 text-left",
-                  target?.id === candidate.id ? "border-ink bg-brand-soft" : "border-line",
-                )}
-              >
-                <span className="flex items-center gap-3">
-                  <StreamPicture stream={candidate} className="w-28 shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 text-sm leading-snug font-black">
-                      <EmojiText text={candidate.title} />
-                    </span>
-                    <UserName
-                      channel={candidate.channel}
-                      link={false}
-                      className="flex text-xs font-bold text-ink-soft"
-                    />
-                    <span className="block text-xs font-bold text-ink-faint">
-                      {t("viewers", {
-                        formatted: formatCount(candidate.viewerCount, i18n.language),
-                      })}
-                    </span>
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyState emoji="🛰️" title={t("raid.emptyTitle")} body={t("raid.emptyBody")} />
-      )}
-    </Dialog>
   );
 }

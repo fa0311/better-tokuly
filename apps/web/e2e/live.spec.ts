@@ -20,6 +20,7 @@ test.describe.configure({ timeout: 180_000 });
 // them (a test pattern, a beep) and no permission prompt appears. Launch options replace the ones of
 // the configuration as a whole, so its flags are repeated here.
 test.use({
+  permissions: ["geolocation", "notifications", "camera", "microphone"],
   launchOptions: {
     args: [
       "--use-angle=swiftshader",
@@ -127,8 +128,8 @@ async function browserOf(browser: Browser, testInfo: TestInfo, account: Account)
 }
 
 /**
- * Goes live from the control room with Chrome's fake camera: the page sends
- * the test pattern over WebRTC (WHIP) and the stream goes on air by itself.
+ * Goes live from the control room with Chrome's fake camera: one press sends the test pattern over
+ * WebRTC (WHIP) and puts the stream on air.
  */
 async function goLiveFromBrowser(
   page: Page,
@@ -137,12 +138,11 @@ async function goLiveFromBrowser(
   stream: Stream,
 ): Promise<void> {
   await page.goto(`/studio/live/${stream.shortId}`);
-  const publisher = page.getByTestId("browser-publisher");
-  await expect(publisher.getByTestId("publish-preview")).toBeVisible();
-  const send = publisher.getByRole("button", { name: "映像を送る" });
-  await expect(send).toBeEnabled();
-  await send.click();
-  await expect(publisher).toHaveAttribute("data-phase", "publishing", { timeout: 30_000 });
+  await expect(page.getByTestId("publish-preview")).toBeVisible();
+  await page.getByRole("button", { name: "配信をはじめる" }).click();
+  await expect(page.getByTestId("stage")).toHaveAttribute("data-action", "end", {
+    timeout: 45_000,
+  });
   await expect(async () => {
     baseExpect((await getStream(request, stream.id, owner)).summary.status).toBe(
       "STREAM_STATUS_LIVE",
@@ -153,7 +153,7 @@ async function goLiveFromBrowser(
 
 /** Ends the stream from its control room, after the confirmation. */
 async function endStream(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "配信を終了する" }).first().click();
+  await page.getByTestId("stage-action").click();
   await page.getByRole("dialog").getByRole("button", { name: "配信を終了する" }).click();
   await expect(page.getByTestId("stream-status")).toHaveAttribute("data-status", "ended");
 }
@@ -182,8 +182,10 @@ test("a stream scheduled in the studio shows under scheduled with a countdown fo
 
   await page.goto("/studio/live/new");
   await page.getByLabel("タイトル", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "設定", exact: true }).click();
   await page.getByText("日時を決めて予約する").click();
   await expect(page.getByLabel("日付")).not.toHaveValue("");
+  await page.getByRole("button", { name: "これにする" }).click();
   await page.getByRole("button", { name: "配信を予約する" }).click();
   await expect(page).toHaveURL(/\/studio\/live\/[A-Za-z0-9_-]{11}$/);
   await expect(page.getByTestId("stream-status")).toHaveAttribute("data-status", "upcoming");
@@ -213,9 +215,10 @@ test("editing only the title leaves a planned start as it was, seconds included"
   const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 2 * 3_600_000 + 30_000);
   const stream = await createStream(request, me, { scheduledAt: at.toISOString() });
 
-  await page.goto(`/studio/live/${stream.shortId}/edit`);
-  await page.getByLabel("タイトル", { exact: true }).fill("ちょっと遅れます！");
-  await page.getByRole("button", { name: "保存する" }).click();
+  await page.goto(`/studio/live/${stream.shortId}`);
+  const title = page.getByLabel("タイトル", { exact: true });
+  await title.fill("ちょっと遅れます！");
+  await title.press("Enter");
   await expect(page.getByText("配信を保存したよ")).toBeVisible();
 
   const read = await getStream(request, stream.id, me);
@@ -252,6 +255,74 @@ test("going live from the browser: a viewer watches and is counted, and sees the
   await expect(viewer.getByTestId("live-room")).toHaveAttribute("data-status", "3");
   await expect(viewer.getByText("この配信は終了したよ")).toBeVisible();
   await viewer.context().close();
+});
+
+test("a new stream opens on the camera's picture and is made when it goes on air", async ({
+  page,
+  request,
+  me,
+}) => {
+  const channelId = await createChannel(request, me);
+  const streams = async () =>
+    (await rpc<{ streams?: Stream[] }>(request, `${STREAMS}/ListChannelStreams`, { channelId }, me))
+      .streams ?? [];
+  await page.goto("/studio/live/new");
+  await expect(page.getByTestId("publish-preview")).toBeVisible();
+  await expect(page.getByTestId("stage-note")).toContainText("まだだれにも見えていないよ");
+  // A name it can keep, and nothing made before the press.
+  await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue(/の配信$/);
+  baseExpect(await streams()).toHaveLength(0);
+
+  // Who may watch, then a setting of the sheet: both are what the stream is made with.
+  await page.getByTestId("stage-audience").click();
+  await page.getByRole("radio", { name: /^ともだち限定/ }).click();
+  await page.getByRole("button", { name: "これにする" }).click();
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await page.getByText("アーカイブを残す").click();
+  await page.getByRole("button", { name: "これにする" }).click();
+  const action = page.getByTestId("stage-action");
+  await expect(action).toHaveText(/配信をはじめる.*見られる人：ともだち限定/);
+  // The button itself rises a pixel under the pointer: the one beside it tells whether they moved.
+  const beside = page.getByRole("button", { name: "マイクをミュート" });
+  const place = await beside.boundingBox();
+  await action.click();
+  const stage = page.getByTestId("stage");
+  await expect(stage).toHaveAttribute("data-action", "end", { timeout: 45_000 });
+  await expect(page).toHaveURL(/\/studio\/live\/[A-Za-z0-9_-]{11}$/);
+  baseExpect(await beside.boundingBox()).toEqual(place);
+
+  const made = await streams();
+  baseExpect(made).toHaveLength(1);
+  const read = await rpc<{ stream: { autoArchive?: boolean; summary: { visibility: string } } }>(
+    request,
+    `${STREAMS}/GetStream`,
+    { streamId: made[0]?.id },
+    me,
+  );
+  baseExpect(read.stream.summary.visibility).toBe("VISIBILITY_FRIENDS");
+  baseExpect(read.stream.autoArchive ?? false).toBe(false);
+
+  await endStream(page);
+  // The next one starts with these settings, and with the usual audience.
+  await page.goto("/studio/live/new");
+  await expect(page.getByTestId("stage-audience")).toHaveText("公開");
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await expect(page.getByRole("switch", { name: /アーカイブを残す/ })).not.toBeChecked();
+});
+
+test("a planned stream that is called off says so, and is no ended one", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  await page.goto(`/studio/live/${stream.shortId}`);
+  await page.getByRole("button", { name: "この配信のメニュー" }).click();
+  await page.getByText("配信をとりやめる").click();
+  await page.getByRole("dialog").getByRole("button", { name: "配信をとりやめる" }).click();
+  await expect(page.getByTestId("stage-note")).toHaveText("この配信はとりやめたよ。");
+  await expect(page.getByTestId("stage-action")).toHaveText("新しい配信");
 });
 
 test("the archive link appears once the recording of an ended stream is a video", async ({
@@ -725,7 +796,8 @@ test("the encoder details come even when the first try to read them fails", asyn
     tries++ === 0 ? route.abort("connectionreset") : route.fallback(),
   );
   await page.goto(`/studio/live/${stream.shortId}`);
-  await page.getByRole("tab", { name: "OBS・配信ソフト" }).click();
+  await page.getByRole("radio", { name: "配信ソフト" }).click();
+  await page.getByRole("button", { name: "サーバーとキーを表示" }).click();
   await expect(page.getByTestId("ingest-panel")).toBeVisible({ timeout: 20_000 });
   baseExpect(tries).toBeGreaterThan(1);
 });
@@ -741,6 +813,7 @@ test("a streamer under 18 is told that gifts come from 18 on", async ({ page, re
     "投げ銭・ギフトは18歳から受け取れるよ！",
   );
   await page.goto("/studio/live/new");
+  await page.getByRole("button", { name: "設定", exact: true }).click();
   await expect(page.getByText("投げ銭・ギフトは18歳から受け取れるよ！")).toBeVisible();
 });
 

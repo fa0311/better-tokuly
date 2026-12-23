@@ -217,7 +217,8 @@ export function LiveStudioHome() {
       actions={
         channelId && (
           <Link
-            to="/studio/live/new"
+            to="/studio/live/$streamId"
+            params={{ streamId: "new" }}
             className="pressable sticker-sm inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand px-3.5 text-sm font-black text-on-brand"
           >
             <Plus className="size-4" />

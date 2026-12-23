@@ -141,36 +141,3 @@ export function streamChanges(
     ...(upcoming && before.scheduled && !after.scheduled ? { clearSchedule: true } : {}),
   };
 }
-
-/**
- * The form over a newer state of the stream: what was changed in it since `before` stays, the
- * rest follows the server. Used when the stream was read again under an open form (it was
- * narrowed on another device, it went on air), and after a save, during which the person may have
- * gone on editing. An audience stays with its circle, a planned start is one choice.
- */
-export function carryStreamEdits(
-  before: StreamForm,
-  form: StreamForm,
-  now: StreamForm,
-): StreamForm {
-  const kept = <K extends keyof StreamForm>(...keys: K[]) =>
-    keys.some((key) => form[key] !== before[key])
-      ? (Object.fromEntries(keys.map((key) => [key, form[key]])) as Pick<StreamForm, K>)
-      : {};
-  return {
-    ...now,
-    ...kept("title"),
-    ...kept("description"),
-    ...kept("tags"),
-    ...kept("category"),
-    ...kept("game"),
-    ...(sameAudience(before, form) ? {} : { visibility: form.visibility, circleId: form.circleId }),
-    ...kept("scheduled", "date", "time"),
-    ...kept("lowLatency"),
-    ...kept("dvrEnabled"),
-    ...kept("autoArchive"),
-    ...kept("autoStart"),
-    ...kept("giftsEnabled"),
-    ...kept("thumbnailAssetId"),
-  };
-}

@@ -26,9 +26,19 @@ import { StudioPage } from "./studio-page";
 import { StudioWelcome } from "./studio-welcome";
 
 const CREATE_ACTIONS = [
-  { to: "/studio/upload", label: "video:studio.upload.action", icon: Clapperboard },
-  { to: "/shorts/new", label: "shorts:bar.post", icon: Zap },
-  { to: "/studio/live/new", label: "live:studio.new", icon: Radio },
+  {
+    to: "/studio/upload",
+    params: undefined,
+    label: "video:studio.upload.action",
+    icon: Clapperboard,
+  },
+  { to: "/shorts/new", params: undefined, label: "shorts:bar.post", icon: Zap },
+  {
+    to: "/studio/live/$streamId",
+    params: { streamId: "new" },
+    label: "live:studio.new",
+    icon: Radio,
+  },
 ] as const;
 
 const FORMAT = {
@@ -87,10 +97,11 @@ function CreateActions() {
   const { t } = useTranslation(["video", "shorts", "live"]);
   return (
     <nav className="grid grid-cols-3 gap-2" aria-label={t("video:studio.overview.create")}>
-      {CREATE_ACTIONS.map(({ to, label, icon: Icon }) => (
+      {CREATE_ACTIONS.map(({ to, params, label, icon: Icon }) => (
         <Link
           key={to}
           to={to}
+          params={params as never}
           className="pressable sticker-sm flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl bg-surface px-1.5 py-1 text-center text-xs leading-tight font-black hover:bg-surface-2 sm:min-h-11 sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3.5 sm:text-left sm:text-sm"
         >
           <Icon className="size-4 shrink-0 text-brand-strong sm:size-5" aria-hidden />

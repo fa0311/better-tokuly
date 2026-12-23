@@ -316,7 +316,7 @@ function CategoriesSection({ preferences }: { preferences: notify.Preferences })
               value={category.inbox}
               disabled={category.inboxLocked}
               trackColor={track}
-              thumbColor={colors.surface}
+              thumbColor="#ffffff"
               onValueChange={(inbox) => void actions.setCategory(category.category, { inbox })}
             />
           </View>
@@ -326,7 +326,7 @@ function CategoriesSection({ preferences }: { preferences: notify.Preferences })
               accessibilityLabel={t("categories.pushOf", { category: category.label })}
               value={category.push}
               trackColor={track}
-              thumbColor={colors.surface}
+              thumbColor="#ffffff"
               onValueChange={(push) => void actions.setCategory(category.category, { push })}
             />
           </View>

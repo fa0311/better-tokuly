@@ -138,9 +138,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording; the details with its clips) | partial |
 | `/live/gifts` | `live/gifts` | same |
 | `/live/clips/new` (the clip editor) | `live/clips/new` | same |
-| `/studio/live/new` | `studio/live/new` | same |
-| `/studio/live/$streamId` | `studio/live/[id]` (going live from the phone or with the server and key for OBS, the monitor of what viewers get, the numbers, chat, viewers with timing out and banning, polls, the gifts of the stream, the raid) | same |
-| `/studio/live/$streamId/edit` | `studio/live/[id]/edit` | same |
+| `/studio/live/$streamId`, with `new` before there is a stream | `studio/live/[id]`, `studio/live/new` (one screen from the camera's picture to the end of the stream, its title, audience and settings on it; going live from the phone or with the server and key for OBS, the monitor of what viewers get, the numbers, chat, viewers with timing out and banning, polls, the gifts of the stream, the raid) | same |
 | `/studio/live`, `/studio/live/$streamId/analytics` | `studio/live/index`, `studio/live/[id]/analytics` | same |
 | `/studio/live/moderation` | `studio/live/moderation` (`?channel=` opens one channel, also one the person only moderates; timing out or banning someone starts at their chat line or in the control room's viewers, as on the web) | same |
 | `/studio/live/overlays` | `studio/live/overlays` (the preview is the web's own page, `/overlay/preview`, in a web view) | same |
