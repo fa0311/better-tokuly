@@ -14,20 +14,26 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
-    jobs::JobOptions,
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
 };
 
 use crate::{
     Admin,
-    announcements::{BROADCAST_JOB, BroadcastJob},
+    announcements::{Broadcast, BroadcastJob},
     events::{ASSET_FLAGGED, REPORT_CREATED, USER_CREATED, USER_DELETED, USER_EMAIL_VERIFIED},
 };
 
 /// Durable consumer name on the `EVENTS` stream.
 const EVENT_CONSUMER: &str = "admin";
 
-const TIMER_INTERVAL: Duration = Duration::from_secs(60);
+/// Every minute ([`Admin::run_maintenance`]).
+struct Maintenance;
+
+impl Kind for Maintenance {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("admin.maintenance");
+}
 
 impl Admin {
     /// Handles one event from the stream. Public so tests (and tools) can
@@ -76,11 +82,23 @@ impl Admin {
     pub(crate) fn register_jobs(&self) {
         let admin = self.clone();
         // One broadcast at a time per process: each is a long, chunked
-        // loop and there is no hurry. The lease is renewed while it runs.
-        let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 5 };
-        self.core.jobs.handle(BROADCAST_JOB, options, move |job: BroadcastJob| {
+        // loop and there is no hurry.
+        // Run again: the announcement says how far it got, and that is moved in
+        // the transaction that tells a chunk.
+        let options = ServeOptions { concurrency: 1, time_limit: Duration::from_secs(3600) };
+        self.core.jobs.serve(Broadcast, options, move |job: BroadcastJob| {
             let admin = admin.clone();
             async move { admin.run_broadcast(job).await }
+        });
+
+        let admin = self.clone();
+        // Run again: each part does what is due and marks it done.
+        self.core.jobs.every(Maintenance, Schedule::EveryMinutes(1), move || {
+            let admin = admin.clone();
+            async move {
+                admin.run_maintenance().await;
+                Ok(())
+            }
         });
     }
 
@@ -101,18 +119,6 @@ impl Admin {
                 },
             )
             .await;
-        });
-
-        let admin = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(TIMER_INTERVAL);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = admin.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => admin.run_maintenance().await,
-                }
-            }
         });
     }
 }

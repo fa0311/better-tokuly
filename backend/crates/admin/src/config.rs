@@ -23,7 +23,7 @@ pub struct AdminConfig {
     pub announcement_notify_active_days: i32,
 
     /// Users notified per transaction during an announcement broadcast.
-    #[arg(long, env = "TOKULY_ANNOUNCEMENT_NOTIFY_CHUNK", default_value_t = 500)]
+    #[arg(long, env = "TOKULY_ANNOUNCEMENT_NOTIFY_CHUNK", default_value_t = 100)]
     pub announcement_notify_chunk: i64,
 
     /// Suspensions, bans, warnings and takedowns one moderator may issue per
@@ -88,7 +88,7 @@ impl Default for AdminConfig {
             bootstrap_admin: String::new(),
             stats_time_zone: "Asia/Tokyo".to_owned(),
             announcement_notify_active_days: 30,
-            announcement_notify_chunk: 500,
+            announcement_notify_chunk: 100,
             moderator_sanctions_per_hour: 120,
             moderator_reveals_per_hour: 30,
             moderation_evidence_days: 90,

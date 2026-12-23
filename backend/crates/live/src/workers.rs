@@ -18,7 +18,7 @@ use std::time::Duration;
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
     ids::Ref,
-    jobs::JobOptions,
+    jobs::{JobOptions, ServeOptions},
     prelude::*,
 };
 use tokuly_media::events::AssetEvent;
@@ -34,9 +34,9 @@ use tokuly_video::{
 use crate::{
     Live, chat, clips,
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_READY, AnnounceJob, ArchiveJob, CHANNEL_DELETED, CHANNEL_SUBSCRIBED,
-        CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged, ClipJob, ContentRemoved,
-        FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved, FriendRemoved, JOB_ANNOUNCE,
+        ASSET_DELETED, ASSET_FAILED, ASSET_READY, Announce, AnnounceJob, ArchiveJob, CHANNEL_DELETED,
+        CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged, ClipJob,
+        ContentRemoved, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved, FriendRemoved,
         JOB_ARCHIVE, JOB_CLIP, STREAM_ENDED, STREAM_STARTED, StreamEvent, USER_BANNED, USER_BLOCKED, USER_DELETED,
         USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED,
         VIDEO_VISIBILITY_CHANGED,
@@ -54,10 +54,11 @@ impl Live {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let live = self.clone();
-        let options = JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 };
-        self.core.jobs.handle(JOB_ANNOUNCE, options, move |job: AnnounceJob| {
+        // Run again: the stream says how far the telling got, and that is moved
+        // in the transaction that tells a batch.
+        self.core.jobs.serve(Announce, ServeOptions::default(), move |job: AnnounceJob| {
             let live = live.clone();
-            async move { live.announce(job).await.map(|_| ()) }
+            async move { live.announce(job).await.map(drop) }
         });
 
         let live = self.clone();

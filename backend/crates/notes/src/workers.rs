@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
-    jobs::JobOptions,
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
 };
 use tokuly_identity::maintenance::UserRef;
@@ -16,56 +16,64 @@ use crate::{
         ASSET_DELETED, AssetDeleted, BIRTHDATE_GIVEN, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, STORY_EXPIRED,
         StoryExpired, USER_BLOCKED, USER_DELETED,
     },
-    posting::{AntennaMatchJob, JOB_ANTENNA_MATCH, JOB_LINK_PREVIEW, JOB_POST_NOTIFY, LinkPreviewJob, PostNotifyJob},
+    posting::{AntennaMatch, AntennaMatchJob, LinkPreview, LinkPreviewJob, PostNotify, PostNotifyJob},
 };
 
 /// Stories archived per pass of the expiry worker.
 const EXPIRY_BATCH: i64 = 500;
-/// How often posts from other servers past their retention are dropped.
-const REMOTE_PURGE_INTERVAL: Duration = Duration::from_secs(3600);
+
+/// Drops posts from other servers past `remote_retention_days`, every hour.
+struct RemoteRetention;
+
+impl Kind for RemoteRetention {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("notes.remote_retention");
+}
 
 impl Notes {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
+        let time_limit = Duration::from_secs(5 * 60);
         let notes = self.clone();
-        self.core.jobs.handle(
-            JOB_LINK_PREVIEW,
-            // A page that does not answer is not worth many attempts.
-            JobOptions { concurrency: 4, lease: Duration::from_secs(60), max_deliver: 3 },
-            move |job: LinkPreviewJob| {
-                let notes = notes.clone();
-                async move { notes.resolve_link_preview(job.note_id).await }
-            },
-        );
+        // Run again: a note that has its preview is left alone.
+        self.core.jobs.serve(LinkPreview, ServeOptions { concurrency: 4, time_limit }, move |job: LinkPreviewJob| {
+            let notes = notes.clone();
+            async move { notes.resolve_link_preview(job.note_id).await }
+        });
 
         let notes = self.clone();
-        self.core.jobs.handle(
-            JOB_POST_NOTIFY,
-            JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 },
-            move |job: PostNotifyJob| {
-                let notes = notes.clone();
-                async move { notes.notify_post(job.note_id).await.map(|_| ()) }
-            },
-        );
+        // Run again: `note_recipients` says who was told, in the transaction that tells them.
+        self.core.jobs.serve(PostNotify, ServeOptions::default(), move |job: PostNotifyJob| {
+            let notes = notes.clone();
+            async move { notes.notify_post(job.note_id).await.map(drop) }
+        });
 
         let notes = self.clone();
-        self.core.jobs.handle(
-            JOB_ANTENNA_MATCH,
-            JobOptions { concurrency: 4, lease: Duration::from_secs(60), max_deliver: 5 },
-            move |job: AntennaMatchJob| {
-                let notes = notes.clone();
-                async move { notes.match_antennas(job.note_id).await.map(|_| ()) }
-            },
-        );
+        // Run again: a note that an antenna has is neither collected nor announced again.
+        self.core.jobs.serve(AntennaMatch, ServeOptions { concurrency: 4, time_limit }, move |job: AntennaMatchJob| {
+            let notes = notes.clone();
+            async move { notes.match_antennas(job.note_id).await.map(drop) }
+        });
+
+        let notes = self.clone();
+        // Run again: what is past its retention is gone.
+        self.core.jobs.every(RemoteRetention, Schedule::HourlyAt(13), move || {
+            let notes = notes.clone();
+            async move {
+                match notes.purge_remote().await? {
+                    0 => {}
+                    purged => tracing::info!(purged, "posts from other servers past their retention dropped"),
+                }
+                Ok(())
+            }
+        });
     }
 
     /// Starts the notes workers (worker processes only):
     /// - the consumer of `identity.user.deleted`, `social.user.blocked`,
     ///   `media.asset.deleted` and `admin.content.removed`;
-    /// - the `notes.link_preview` and `notes.antenna_match` jobs;
     /// - the story expiry pass, every `story_expiry_interval_seconds`;
-    /// - the trending hashtags refresh, every `trend_interval_seconds`;
-    /// - dropping posts from other servers past `remote_retention_days`, hourly.
+    /// - the trending hashtags refresh, every `trend_interval_seconds`.
     pub fn spawn_workers(&self) {
         let notes = self.clone();
         tokio::spawn(async move {
@@ -108,13 +116,6 @@ impl Notes {
                 Ok(())
             },
         );
-        self.spawn_periodic("remote posts retention", REMOTE_PURGE_INTERVAL, |notes| async move {
-            match notes.purge_remote().await? {
-                0 => {}
-                purged => tracing::info!(purged, "posts from other servers past their retention dropped"),
-            }
-            Ok(())
-        });
         self.spawn_periodic(
             "trending hashtags",
             Duration::from_secs(self.cfg.trend_interval_seconds),

@@ -95,7 +95,8 @@ mutes do not apply to it in either direction, otherwise blocking someone and wat
 reveal who it was.
 
 **Push delivery.** Collapse keys reach push services as a digest (Web Push `Topic`, FCM `collapse_key` and tag,
-APNs `apns-collapse-id` and `thread-id`). The badge is the unread inbox count; the click target is
+APNs `apns-collapse-id` and `thread-id`). A push without one has the digest of its own ID as FCM tag and
+`apns-collapse-id`, so that sent twice it is shown once. The badge is the unread inbox count; the click target is
 `core.web_url(path)`. Outcomes: accepted → `last_delivered_at`; token gone (Web Push 404/410, FCM
 `UNREGISTERED` / `SENDER_ID_MISMATCH`, APNs 410 / `BadDeviceToken` / `DeviceTokenNotForTopic`) → registration
 deleted; 429, 5xx or network → retried (a retry reaches only devices not reached yet); anything else → logged on
@@ -188,9 +189,12 @@ Notify produces one kind itself: `system.test` (`PushService.SendTestPush`: push
 - Event consumer `notify`.
 - Job `notify.push`: one per notification; sends the current text of a comment edited while it waited; dropped at
   delivery when its content was withdrawn, or when the recipient blocked, was blocked by or muted its actor
-  meanwhile (not for `system`); up to 5 attempts.
+  meanwhile (not for `system`); up to 5 attempts. Queued in the transaction that writes the notification. A device
+  that took it is written down right after (`notify_push_done`), so another run reaches only the others; a process
+  that dies between the push service's yes and that line sends to the one device twice. FCM and APNs have no
+  idempotency key, but the second takes the place of the first on the screen (it may sound again).
 - Timer `notify.retention`, hourly: inbox entries past `TOKULY_NOTIFY_RETENTION_DAYS`; handled-event
-  markers, withdrawn-content markers and remembered edits and audience changes after 8 days; push registrations of revoked or expired sessions.
+  markers, withdrawn-content markers, remembered edits and audience changes and the devices reached after 8 days; push registrations of revoked or expired sessions.
 
 ## Settings
 

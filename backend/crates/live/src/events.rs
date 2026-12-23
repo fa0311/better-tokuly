@@ -11,7 +11,10 @@
 //! | `live.clip.ready` | [`ClipEvent`] | a clip finished processing |
 //! | `live.clip.deleted` | [`ClipEvent`] | a clip is gone |
 use serde::{Deserialize, Serialize};
-use tokuly_core::{jobs::JobKind, prelude::Time};
+use tokuly_core::{
+    jobs::{JobKind, Kind},
+    prelude::Time,
+};
 use uuid::Uuid;
 
 pub const STREAM_STARTED: &str = "live.stream.started";
@@ -179,7 +182,18 @@ pub struct UserRef {
 // ───────────────────────────── jobs ─────────────────────────────
 
 /// Tells the next batch of people that a stream went on air.
-pub const JOB_ANNOUNCE: JobKind = JobKind::worker("live.announce");
+pub struct Announce;
+
+impl Kind for Announce {
+    type Payload = AnnounceJob;
+    const KIND: JobKind = JobKind::worker("live.announce");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &AnnounceJob) -> Option<String> {
+        Some(job.stream_id.to_string())
+    }
+}
+
 /// Turns the recording of an ended stream into a video.
 pub const JOB_ARCHIVE: JobKind = JobKind::media("live.archive");
 /// Cuts a clip.
@@ -197,6 +211,9 @@ pub enum AnnouncePhase {
     Friends,
 }
 
+/// Payload of [`Announce`]. Where to go on is a hint: the stream says how far
+/// the telling got (`announce_phase`, `announce_cursor`), unless the release
+/// before began it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnnounceJob {
     pub stream_id: Uuid,

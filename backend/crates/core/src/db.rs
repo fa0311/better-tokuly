@@ -1,7 +1,7 @@
 //! PostgreSQL pool and migrations.
 use std::time::Duration;
 
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::{PgExecutor, PgPool, postgres::PgPoolOptions};
 
 pub async fn connect(url: &str, max_connections: u32) -> anyhow::Result<PgPool> {
     PgPoolOptions::new()
@@ -29,6 +29,26 @@ pub async fn migrate_jobs(pool: &PgPool) -> anyhow::Result<()> {
 pub async fn migrate(pool: &PgPool, migrator: &sqlx::migrate::Migrator) -> anyhow::Result<()> {
     migrate_jobs(pool).await?;
     migrator.run(pool).await.map_err(|e| anyhow::anyhow!("database migration failed: {e}"))?;
+    check_enqueue_jobs(pool).await
+}
+
+/// Refuses to go on when `enqueue_jobs`, which writes to the tables of the job
+/// queue's library, was written for another schema than the library has now.
+/// Both are of the database: a process of the release before, started after an
+/// upgrade, finds the two of the upgrade.
+pub async fn check_enqueue_jobs(db: impl PgExecutor<'_>) -> anyhow::Result<()> {
+    let (library, function): (Option<i32>, Option<i32>) = sqlx::query_as(
+        "SELECT (SELECT max(id) FROM graphile_worker.migrations),
+                (SELECT substring(obj_description(oid, 'pg_proc') FROM 'migration ([0-9]+)')::int
+                 FROM pg_proc WHERE oid = to_regproc('enqueue_jobs'))",
+    )
+    .fetch_one(db)
+    .await?;
+    anyhow::ensure!(
+        library.is_some() && library == function,
+        "the job queue's library is at migration {library:?}, but enqueue_jobs writes to its tables as of {function:?}: \
+         compare the function with the library's add_jobs and replace it in a migration of its own"
+    );
     Ok(())
 }
 

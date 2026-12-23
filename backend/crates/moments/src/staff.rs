@@ -9,12 +9,15 @@
 //! send. A day the job skipped (workers were down) never went out, so it
 //! may.
 use chrono::NaiveDate;
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    jobs::{self, EnqueueOptions},
+    prelude::*,
+};
 use tokuly_proto::moments::PromptRegion;
 
 use crate::{
     Moments,
-    days::{self, JOB_PROMPT, PromptJob},
+    days::{self, Prompt, PromptJob},
     rules,
 };
 
@@ -89,20 +92,15 @@ impl Moments {
             "today's prompt of {} went out or is on its way",
             band.name
         );
-        sqlx::query("UPDATE moment_days SET prompt_at = $2, told_at = NULL, told_through = NULL WHERE id = $1")
+        sqlx::query("UPDATE moment_days SET prompt_at = $2, told_at = NULL, told_through = NULL, queued_at = now() WHERE id = $1")
             .bind(day_id)
             .bind(now)
             .execute(&mut *tx)
             .await?;
         days::announce(&mut tx, day_id, band.name, date, now, Some(admin)).await?;
+        jobs::enqueue(&mut tx, Prompt, &PromptJob { day_id }, EnqueueOptions::default()).await?;
         tx.commit().await?;
         tracing::info!(%admin, region = band.name, %date, %day_id, "moments prompt sent now by an admin");
-
-        // The day is out; should the queue fail, the planner's next pass
-        // queues the job.
-        if let Err(error) = self.core.jobs.enqueue(JOB_PROMPT, &PromptJob { day_id }).await {
-            tracing::warn!(%day_id, %error, "moments prompt job not queued; the planner will");
-        }
         Ok(TodayRow { region: band.name.to_owned(), date, announced_at: Some(now), sent_by: Some(admin) }.to_proto())
     }
 }

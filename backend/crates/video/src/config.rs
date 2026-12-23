@@ -97,7 +97,7 @@ pub struct VideoConfig {
         id = "video_announce_batch_size",
         long = "video-announce-batch-size",
         env = "TOKULY_VIDEO_ANNOUNCE_BATCH_SIZE",
-        default_value_t = 500
+        default_value_t = 100
     )]
     pub announce_batch_size: i64,
 
@@ -162,7 +162,7 @@ impl Default for VideoConfig {
             trending_half_life_hours: 24.0,
             max_playlists: 200,
             max_playlist_items: 5000,
-            announce_batch_size: 500,
+            announce_batch_size: 100,
             party_max_members: 100,
             party_max_hosted: 3,
             party_max_hours: 12,

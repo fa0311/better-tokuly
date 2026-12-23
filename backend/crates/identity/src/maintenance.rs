@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
-    jobs::{JobKind, JobOptions, Kind, Retries, ServeOptions},
+    jobs::{JobKind, JobOptions, Kind, Retries, Schedule, ServeOptions, Tick},
     prelude::*,
     storage::Bucket,
 };
@@ -105,6 +105,14 @@ pub const MAIL_TOPICS: &[&str] = &[RECOVERY_CODES_REVOKED];
 /// to a couple of hours before it is buried.
 const LATE_LETTERS: &str = "1 day";
 
+/// Erases accounts whose deletion grace period ran out, and the dead letters about erased ones, every hour.
+struct Purge;
+
+impl Kind for Purge {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("identity.purge");
+}
+
 impl Identity {
     /// Handles one of [`ACCOUNT_TOPICS`]; the same result when an event
     /// arrives twice or late.
@@ -140,6 +148,21 @@ impl Identity {
                 async move { identity.check_profile_links(job.user_id).await.map(|_| ()) }
             },
         );
+
+        let identity = self.clone();
+        // Again after success: the accounts are erased, and erased once.
+        self.core.jobs.every(Purge, Schedule::HourlyAt(17), move || {
+            let identity = identity.clone();
+            async move {
+                let purged = identity.purge_deleted_accounts().await;
+                identity.erase_late_dead_letters().await?;
+                let purged = purged?;
+                if purged > 0 {
+                    tracing::info!(count = purged, "purged deleted accounts");
+                }
+                Ok(())
+            }
+        });
     }
 
     /// Starts the identity workers: the data-export job, the consumer that
@@ -147,8 +170,7 @@ impl Identity {
     /// ([`Identity::on_account_event`]), the one that mails people
     /// ([`MAIL_TOPICS`]), the one that takes removed uploads off profiles
     /// ([`Identity::on_asset_deleted`]), the profile link check (job and
-    /// six-hourly sweep) and the hourly purge of accounts whose deletion
-    /// grace period ran out ([`Identity::erase_late_dead_letters`] with it).
+    /// six-hourly sweep).
     pub fn spawn_workers(&self) {
         let identity = self.clone();
         let (bus, cancel) = (self.core.bus.clone(), self.core.shutdown.clone());
@@ -202,26 +224,6 @@ impl Identity {
                     _ = tick.tick() => {
                         if let Err(e) = identity.sweep_profile_links().await {
                             tracing::error!(error = %e, "profile link sweep failed");
-                        }
-                    }
-                }
-            }
-        });
-
-        let identity = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(3600));
-            loop {
-                tokio::select! {
-                    _ = identity.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        match identity.purge_deleted_accounts().await {
-                            Ok(0) => {}
-                            Ok(n) => tracing::info!(count = n, "purged deleted accounts"),
-                            Err(e) => tracing::error!(error = %e, "account purge failed"),
-                        }
-                        if let Err(e) = identity.erase_late_dead_letters().await {
-                            tracing::error!(error = %e, "dead letter erasure failed");
                         }
                     }
                 }

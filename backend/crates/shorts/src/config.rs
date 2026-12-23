@@ -111,7 +111,7 @@ pub struct ShortsConfig {
         id = "shorts_announce_batch_size",
         long = "shorts-announce-batch-size",
         env = "TOKULY_SHORTS_ANNOUNCE_BATCH_SIZE",
-        default_value_t = 500
+        default_value_t = 100
     )]
     pub announce_batch_size: i64,
 
@@ -166,7 +166,7 @@ impl Default for ShortsConfig {
             ranking_half_life_hours: 24.0,
             feed_batch_size: 200,
             feed_batch_ttl_seconds: 1800,
-            announce_batch_size: 500,
+            announce_batch_size: 100,
             announcements_per_day: 3,
             reported_retention_days: 30,
             signal_min_account_age_hours: 24,

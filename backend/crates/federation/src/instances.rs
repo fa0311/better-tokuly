@@ -364,7 +364,7 @@ impl Federation {
         // What was waiting to go there does not.
         sqlx::query(
             "UPDATE federation_deliveries SET status = 'cancelled', last_error = 'the server is suspended',
-                    next_attempt_at = NULL, completed_at = now()
+                    retry_at = NULL, completed_at = now()
              WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND split_part(inbox, '/', 3) = ANY($1)",
         )
         .bind(&hosts)

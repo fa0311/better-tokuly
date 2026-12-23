@@ -1014,7 +1014,7 @@
 
 # Users notified per transaction during an announcement broadcast.
 # (TOKULY_ANNOUNCEMENT_NOTIFY_CHUNK; console; restart: api, worker)
-# announcement_notify_chunk = 500
+# announcement_notify_chunk = 100
 
 # Suspensions, bans, warnings and takedowns one moderator may issue per hour. Admins are not
 # limited. Guards against a compromised or runaway moderator account.
@@ -1386,7 +1386,7 @@
 
 # Subscribers notified per `video.announce` job when a channel publishes.
 # (TOKULY_VIDEO_ANNOUNCE_BATCH_SIZE; console; restart: api, worker)
-# announce_batch_size = 500
+# announce_batch_size = 100
 
 # Members a watch party takes, guests included.
 # (TOKULY_VIDEO_PARTY_MAX_MEMBERS; console; restart: api, worker)
@@ -1744,7 +1744,7 @@
 
 # Recipients per `live.announce` job.
 # (TOKULY_LIVE_ANNOUNCE_BATCH_SIZE; console; restart: api, worker, media)
-# announce_batch_size = 500
+# announce_batch_size = 100
 
 [shorts]
 
@@ -1798,7 +1798,7 @@
 
 # Subscribers notified per `shorts.announce` job when a channel posts.
 # (TOKULY_SHORTS_ANNOUNCE_BATCH_SIZE; console; restart: api, worker, media)
-# announce_batch_size = 500
+# announce_batch_size = 100
 
 # Shorts of one channel whose publication is announced to its subscribers per 24 hours. Further
 # shorts are published all the same; subscribers find them in their following feed.

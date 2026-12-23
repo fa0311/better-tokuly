@@ -168,11 +168,14 @@ pub fn request_body(token: &str, message: &PushMessage, trim: Trim) -> serde_jso
         apns_headers["apns-priority"] = json!("10");
         aps["interruption-level"] = json!("time-sensitive");
     }
+    let shown_as = message.shown_as();
+    android["notification"]["tag"] = json!(shown_as);
+    apns_headers["apns-collapse-id"] = json!(shown_as);
     if let Some(key) = &message.collapse_key {
+        // Only for what is meant to collapse: FCM keeps four of these keys per
+        // device, and a push of its own would take the place of another.
         let id = collapse_id(key);
         android["collapse_key"] = json!(id);
-        android["notification"]["tag"] = json!(id);
-        apns_headers["apns-collapse-id"] = json!(id);
         aps["thread-id"] = json!(id);
     }
     json!({
@@ -313,6 +316,12 @@ mod tests {
         let body = request_body("t", &message, Trim::NONE);
         let m = &body["message"];
         assert!(m["android"].get("collapse_key").is_none());
+        // Sent twice, it is still shown once.
+        let this_push = collapse_id(&message.id.to_string());
+        assert_eq!(m["android"]["notification"]["tag"], this_push);
+        assert_eq!(m["apns"]["headers"]["apns-collapse-id"], this_push);
+        let another = PushMessage { id: Uuid::now_v7(), ..message.clone() };
+        assert_ne!(another.shown_as(), message.shown_as());
         assert_eq!(m["android"]["priority"], "NORMAL");
         assert!(m["notification"].get("image").is_none());
         assert!(m["data"].get("data").is_none() && m["data"].get("notification_id").is_none());

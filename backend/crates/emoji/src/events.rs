@@ -1,6 +1,6 @@
 //! Event topics and payloads of the emoji domain (see `docs/domains/emoji.md`).
 use serde::{Deserialize, Serialize};
-use tokuly_core::jobs::JobKind;
+use tokuly_core::jobs::{JobKind, Kind, Retries};
 use uuid::Uuid;
 
 // ── emitted ──
@@ -130,10 +130,33 @@ pub struct ContentRemoved {
 
 // ── jobs ──
 
-/// Reads an uploaded pack and starts importing its entries. Payload: [`ImportJob`].
-pub const JOB_IMPORT: JobKind = JobKind::worker("emoji.import");
-/// Writes the catalogue to a ZIP. Payload: [`ExportJob`].
-pub const JOB_EXPORT: JobKind = JobKind::worker("emoji.export");
+/// Reads an uploaded pack and starts importing its entries.
+pub struct ReadPack;
+
+impl Kind for ReadPack {
+    type Payload = ImportJob;
+    const KIND: JobKind = JobKind::worker("emoji.import");
+    const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &ImportJob) -> Option<String> {
+        Some(job.import_id.to_string())
+    }
+}
+
+/// Writes the catalogue to a ZIP.
+pub struct WritePack;
+
+impl Kind for WritePack {
+    type Payload = ExportJob;
+    const KIND: JobKind = JobKind::worker("emoji.export");
+    const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &ExportJob) -> Option<String> {
+        Some(job.export_id.to_string())
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportJob {

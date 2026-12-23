@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
-    jobs::JobOptions,
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
 };
 use tokuly_identity::maintenance::UserRef;
@@ -15,7 +15,7 @@ use crate::{
     emojis::{self, Effects},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_READY, AssetEvent, CONTENT_REMOVED, ContentRemoved, ExportJob, ImportJob,
-        JOB_EXPORT, JOB_IMPORT, RemovedBecause, USER_DELETED,
+        ReadPack, RemovedBecause, USER_DELETED, WritePack,
     },
     model::{EmojiRow, PICTURE_PURPOSES, emoji_columns},
     usage,
@@ -24,10 +24,18 @@ use crate::{
 
 /// How often the cache is reconciled and imports and exports are swept.
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
-/// Maintenance rounds between two prunings (once an hour).
-const PRUNE_EVERY: u64 = 60;
+/// The longest one pack is read or written.
+const PACK_TIME_LIMIT: Duration = Duration::from_secs(3600);
 /// The note on an emoji taken down without a stated reason.
 const TAKEDOWN_WITHOUT_REASON: &str = "通報により非公開になったよ (removed after a report)";
+
+/// Forgets removals and usage rows past their retention, every hour.
+struct Prune;
+
+impl Kind for Prune {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("emoji.prune");
+}
 
 impl Emoji {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
@@ -35,26 +43,35 @@ impl Emoji {
         let emoji = self.clone();
         // A pack is read by one job at a time; its pictures are
         // processed by the media workers.
-        let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 };
-        self.core.jobs.handle(JOB_IMPORT, options, move |job: ImportJob| {
+        // Again after success: the import has ended, nothing is read. After
+        // half of it: the plan stands and it goes on with the entries left.
+        let options = ServeOptions { concurrency: 1, time_limit: PACK_TIME_LIMIT };
+        self.core.jobs.serve(ReadPack, options, move |job: ImportJob| {
             let emoji = emoji.clone();
             async move { emoji.run_import(job.import_id).await }
         });
 
         let emoji = self.clone();
-        let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 };
-        self.core.jobs.handle(JOB_EXPORT, options, move |job: ExportJob| {
+        // Again after success: the export has ended, nothing is written.
+        let options = ServeOptions { concurrency: 1, time_limit: PACK_TIME_LIMIT };
+        self.core.jobs.serve(WritePack, options, move |job: ExportJob| {
             let emoji = emoji.clone();
             async move { emoji.run_export(job.export_id).await }
+        });
+
+        let emoji = self.clone();
+        // Again after success: the rows are gone.
+        self.core.jobs.every(Prune, Schedule::HourlyAt(3), move || {
+            let emoji = emoji.clone();
+            async move { emoji.prune().await }
         });
     }
 
     /// Starts the emoji workers (worker processes only):
     /// - the consumer of `identity.user.deleted`, `media.asset.*` and
     ///   `admin.content.removed`;
-    /// - the `emoji.import` and `emoji.export` jobs;
     /// - the usage worker, every `usage_flush_seconds`;
-    /// - maintenance every minute, pruning every hour.
+    /// - maintenance every minute.
     pub fn spawn_workers(&self) {
         let emoji = self.clone();
         tokio::spawn(async move {
@@ -91,7 +108,6 @@ impl Emoji {
         let emoji = self.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(MAINTENANCE_INTERVAL);
-            let mut round: u64 = 0;
             loop {
                 tokio::select! {
                     _ = emoji.core.shutdown.cancelled() => break,
@@ -99,12 +115,6 @@ impl Emoji {
                         if let Err(e) = emoji.maintain().await {
                             tracing::error!(error = %e, "emoji maintenance failed");
                         }
-                        if round.is_multiple_of(PRUNE_EVERY)
-                            && let Err(e) = emoji.prune().await
-                        {
-                            tracing::error!(error = %e, "emoji pruning failed");
-                        }
-                        round += 1;
                     }
                 }
             }

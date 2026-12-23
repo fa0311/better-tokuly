@@ -33,7 +33,7 @@ impl Jobs {
 
 async fn carry_over<K: Kind>(db: &sqlx::PgPool, payload: &K::Payload) -> AppResult<()> {
     let mut tx = db.begin().await?;
-    put::<K>(&mut tx, payload, EnqueueOptions::default()).await?;
+    put::<K>(&mut tx, std::slice::from_ref(payload), EnqueueOptions::default()).await?;
     tx.commit().await?;
     Ok(())
 }

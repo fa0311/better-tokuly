@@ -14,6 +14,7 @@ use crate::common::*;
 
 fn message() -> PushMessage {
     PushMessage {
+        id: Uuid::now_v7(),
         notification_id: Some(Uuid::now_v7()),
         kind: "chat.message".into(),
         category: "chat".into(),

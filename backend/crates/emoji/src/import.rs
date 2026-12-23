@@ -32,7 +32,11 @@ use std::{
 use connectrpc::ErrorCode;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use tokuly_core::{prelude::*, storage::Bucket};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions},
+    prelude::*,
+    storage::Bucket,
+};
 use tokuly_media::{assets, create_asset_from_file};
 use tokuly_proto::{
     common::PageInfo,
@@ -43,7 +47,7 @@ use tokuly_proto::{
 use crate::{
     Emoji, categories,
     emojis::{self, Admission, Effects, NewEmoji, Tx},
-    events::{AddedVia, ImportJob, JOB_IMPORT},
+    events::{AddedVia, ImportJob, ReadPack},
     model::{PICTURE_PURPOSE, Picture},
     pack::{Archive, PackEntry, PackError},
     validate,
@@ -415,11 +419,8 @@ impl Emoji {
         .await?;
         // The archive must outlive the import, whatever its uploader does.
         assets::attach(&mut *tx, asset_id, &archive_holder(row.id), assets::Shown::CHOSEN).await?;
+        jobs::enqueue(&mut tx, ReadPack, &ImportJob { import_id: row.id }, EnqueueOptions::default()).await?;
         tx.commit().await?;
-        if let Err(error) = core.jobs.enqueue(JOB_IMPORT, &ImportJob { import_id: row.id }).await {
-            self.fail_import(row.id, "INTERNAL").await?;
-            return Err(error);
-        }
         self.import_proto(&row).await
     }
 

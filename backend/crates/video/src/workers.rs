@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
-    jobs::JobOptions,
+    jobs::{self, EnqueueOptions, ServeOptions},
     outbound,
     prelude::*,
 };
@@ -24,9 +24,9 @@ use crate::{
     Video, access,
     channels::{self, ChannelRow, channel_columns},
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_READY, AnnounceJob, CONTENT_REMOVED, ContentRemoved,
-        FOLLOW_SETTINGS_CHANGED, FollowSettingsChanged, JOB_ANNOUNCE, USER_BANNED, USER_BLOCKED, USER_DELETED,
-        USER_UNBANNED, UserBlocked, UserRef, VIDEO_PUBLISHED, VideoEvent,
+        ASSET_DELETED, ASSET_FAILED, ASSET_READY, Announce, AnnounceJob, CONTENT_REMOVED, ContentRemoved,
+        FOLLOW_SETTINGS_CHANGED, FollowSettingsChanged, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
+        UserBlocked, UserRef, VIDEO_PUBLISHED, VideoEvent,
     },
     feeds, party, playlists, replace, search,
     videos::{self, VideoRow, video_columns},
@@ -38,19 +38,19 @@ const PARTY_SWEEP_INTERVAL: Duration = Duration::from_secs(10);
 const RECONCILE_EVERY: u64 = 20;
 /// A subscriber "keeps watching" a channel if they watched it this recently.
 const ENGAGED_WINDOW: &str = "30 days";
+/// `announce_cursor` of a video whose subscribers have all been told.
+const ANNOUNCE_FINISHED: Uuid = Uuid::max();
 
 impl Video {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let video = self.clone();
-        self.core.jobs.handle(
-            JOB_ANNOUNCE,
-            JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 },
-            move |job: AnnounceJob| {
-                let video = video.clone();
-                async move { video.announce(job).await.map(|_| ()) }
-            },
-        );
+        // Run again: the video says how far the telling got, and that is moved
+        // in the transaction that tells a page.
+        self.core.jobs.serve(Announce, ServeOptions::default(), move |job: AnnounceJob| {
+            let video = video.clone();
+            async move { video.announce(job).await.map(drop) }
+        });
     }
 
     /// Starts the workers listed in the module documentation. Call once, in
@@ -425,7 +425,10 @@ impl Video {
             return Ok(());
         }
         let job = AnnounceJob { video_id: published.video_id, after: None };
-        self.core.jobs.enqueue_unique(JOB_ANNOUNCE, &format!("{}:start", published.video_id), &job).await
+        let mut tx = self.core.db.begin().await?;
+        jobs::enqueue(&mut tx, Announce, &job, EnqueueOptions::default()).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Handles one `video.announce` job: notifies the next batch of the
@@ -437,8 +440,11 @@ impl Video {
     /// NONE gets nothing. A video shared with an audience (friends,
     /// followers, close friends, a circle — or a public video of a closed
     /// owner, which reaches followers) is announced to the subscribers in
-    /// that audience only. Notifications of one video share a collapse key,
-    /// so a batch that is retried does not double up.
+    /// that audience only.
+    ///
+    /// How far it got is stored with the video (`announce_cursor`) and moved in
+    /// the transaction that tells the batch and queues the next job, so no
+    /// subscriber is told twice, however often a job runs.
     pub async fn announce(&self, job: AnnounceJob) -> AppResult<u64> {
         let core = &self.core;
         let Some(video) = videos::find_by_id(core, job.video_id).await? else { return Ok(0) };
@@ -447,6 +453,14 @@ impl Video {
         }
         let Some(channel) = channels::find_by_id(core, video.channel_id).await? else { return Ok(0) };
         let batch_size = self.cfg.announce_batch_size;
+        let told: Option<Uuid> = sqlx::query_scalar("SELECT announce_cursor FROM videos WHERE id = $1")
+            .bind(video.id)
+            .fetch_optional(&core.db)
+            .await?
+            .flatten();
+        if told == Some(ANNOUNCE_FINISHED) {
+            return Ok(0);
+        }
         let batch: Vec<(Uuid, i32, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT s.user_id, s.notify_level,
                     EXISTS (SELECT 1 FROM watch_history h JOIN videos w ON w.id = h.video_id
@@ -458,11 +472,11 @@ impl Video {
              LIMIT $3"
         )))
         .bind(channel.id)
-        .bind(job.after)
+        .bind(told.or(job.after))
         .bind(batch_size)
         .fetch_all(&core.db)
         .await?;
-        let Some(last) = batch.last().map(|(user_id, _, _)| *user_id) else { return Ok(0) };
+        let next = batch.last().filter(|_| batch.len() as i64 == batch_size).map(|(user_id, _, _)| *user_id);
 
         let hidden = graph::blocked_ids_either(core, video.owner_id).await?;
         // Whom a video open to everyone reaches right now, not by the copy.
@@ -473,6 +487,21 @@ impl Video {
             audience => Some(graph::audience_member_ids(core, video.owner_id, audience).await?.into_iter().collect()),
         };
         let mut tx = core.db.begin().await?;
+        // Claim the batch: whoever moves the cursor past it tells it.
+        let claimed = sqlx::query(
+            "UPDATE videos SET announce_cursor = $2 WHERE id = $1 AND announce_cursor IS NOT DISTINCT FROM $3",
+        )
+        .bind(video.id)
+        .bind(next.unwrap_or(ANNOUNCE_FINISHED))
+        .bind(told)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+            == 1;
+        if !claimed {
+            // Another run is ahead of this one, and queues what comes next.
+            return Ok(0);
+        }
         let mut notified = 0;
         for (user_id, level, engaged) in &batch {
             if hidden.contains(user_id) || members.as_ref().is_some_and(|members| !members.contains(user_id)) {
@@ -510,11 +539,11 @@ impl Video {
             outbound::notify(&mut *tx, &request).await?;
             notified += 1;
         }
-        tx.commit().await?;
-        if batch.len() as i64 == batch_size {
-            let next = AnnounceJob { video_id: video.id, after: Some(last) };
-            core.jobs.enqueue_unique(JOB_ANNOUNCE, &format!("{}:{last}", video.id), &next).await?;
+        if next.is_some() {
+            let job = AnnounceJob { video_id: video.id, after: next };
+            jobs::enqueue(&mut tx, Announce, &job, EnqueueOptions::default()).await?;
         }
+        tx.commit().await?;
         Ok(notified)
     }
 }

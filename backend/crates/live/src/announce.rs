@@ -15,10 +15,13 @@
 //!    behind a channel; nobody else is told).
 //!
 //! All notifications of one stream share a collapse key, so someone in two
-//! groups, or a batch that is retried, ends up with one entry.
+//! groups ends up with one entry. How far it got is stored with the stream
+//! (`announce_phase`, `announce_cursor`) and moved in the transaction that
+//! tells a batch and queues the next job: no batch is told twice.
 use std::collections::HashSet;
 
 use tokuly_core::{
+    jobs::{self, EnqueueOptions},
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -28,7 +31,7 @@ use tokuly_video::channels::{self, ChannelRow, NotifyLevel};
 use crate::{
     Live,
     access::{CIRCLE, CLOSE_FRIENDS, FOLLOWERS, FRIENDS, PUBLIC},
-    events::{AnnounceJob, AnnouncePhase, JOB_ANNOUNCE},
+    events::{Announce, AnnounceJob, AnnouncePhase},
     streams::{self, StreamRow},
 };
 
@@ -39,6 +42,15 @@ fn phase_name(phase: AnnouncePhase) -> &'static str {
         AnnouncePhase::Friends => "friends",
     }
 }
+
+fn phase_of(name: &str) -> Option<AnnouncePhase> {
+    [AnnouncePhase::Reminders, AnnouncePhase::Subscribers, AnnouncePhase::Friends]
+        .into_iter()
+        .find(|phase| phase_name(*phase) == name)
+}
+
+/// `announce_phase` of a stream of which everybody was told.
+const FINISHED: &str = "finished";
 
 /// The phase after `phase` for a stream of this visibility, if any.
 fn next_phase(phase: AnnouncePhase, visibility: i32) -> Option<AnnouncePhase> {
@@ -51,21 +63,34 @@ fn next_phase(phase: AnnouncePhase, visibility: i32) -> Option<AnnouncePhase> {
     }
 }
 
+/// Whether a stream of this visibility is told in this phase at all.
+fn has_phase(phase: AnnouncePhase, visibility: i32) -> bool {
+    match phase {
+        AnnouncePhase::Reminders => true,
+        AnnouncePhase::Subscribers => next_phase(AnnouncePhase::Reminders, visibility).is_some(),
+        AnnouncePhase::Friends => next_phase(AnnouncePhase::Subscribers, visibility).is_some(),
+    }
+}
+
 impl Live {
     /// Queues the announcement of a stream that went on air (once per stream).
     pub async fn start_announcing(&self, stream_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
         let first = sqlx::query(
-            "UPDATE live_streams SET announced_at = now() WHERE id = $1 AND announced_at IS NULL AND status = 2",
+            "UPDATE live_streams SET announced_at = now(), announce_phase = $2
+             WHERE id = $1 AND announced_at IS NULL AND status = 2",
         )
         .bind(stream_id)
-        .execute(&self.core.db)
+        .bind(phase_name(AnnouncePhase::Reminders))
+        .execute(&mut *tx)
         .await?
         .rows_affected()
             == 1;
         if first {
             let job = AnnounceJob { stream_id, phase: AnnouncePhase::Reminders, after: None };
-            self.core.jobs.enqueue_unique(JOB_ANNOUNCE, &format!("{stream_id}:reminders:start"), &job).await?;
+            jobs::enqueue(&mut tx, Announce, &job, EnqueueOptions::default()).await?;
         }
+        tx.commit().await?;
         Ok(())
     }
 
@@ -104,7 +129,7 @@ impl Live {
     }
 
     /// Handles one `live.announce` job: notifies the next batch of the
-    /// job's phase and queues what comes after. Returns how many
+    /// phase the stream is in and queues what comes after. Returns how many
     /// notifications were requested.
     pub async fn announce(&self, job: AnnounceJob) -> AppResult<u64> {
         let core = &self.core;
@@ -113,6 +138,23 @@ impl Live {
             return Ok(0);
         }
         let Some(channel) = channels::find_by_id(core, stream.channel_id).await? else { return Ok(0) };
+        let told: Option<(Option<String>, Option<Uuid>)> =
+            sqlx::query_as("SELECT announce_phase, announce_cursor FROM live_streams WHERE id = $1")
+                .bind(stream.id)
+                .fetch_optional(&core.db)
+                .await?;
+        let Some((told_phase, told_through)) = told else { return Ok(0) };
+        let (phase, after) = match told_phase.as_deref() {
+            None => (job.phase, job.after),
+            Some(name) => match phase_of(name) {
+                Some(phase) => (phase, told_through),
+                None => return Ok(0), // finished
+            },
+        };
+        if !has_phase(phase, stream.visibility) {
+            // Its owner took it off the lists while it was announced: the rest is not told.
+            return Ok(0);
+        }
         let batch_size = self.cfg.announce_batch_size as usize;
         let hidden: HashSet<Uuid> = graph::blocked_ids_either(core, stream.owner_id).await?.into_iter().collect();
         let friends: HashSet<Uuid> = if stream.visibility == FRIENDS {
@@ -131,11 +173,11 @@ impl Live {
                 && !hidden.contains(user_id)
                 && members.as_ref().is_none_or(|members| members.contains(user_id))
         };
-        let after = job.after;
         let later = |user_id: &Uuid| after.is_none_or(|after| *user_id > after);
 
-        // The batch: (recipient, push as well as inbox).
-        let (batch, full): (Vec<(Uuid, bool)>, bool) = match job.phase {
+        // The batch, as (recipient, push as well as inbox), and where the next
+        // of this phase begins: a batch may be full of people told before.
+        let (batch, more_after): (Vec<(Uuid, bool)>, Option<Uuid>) = match phase {
             AnnouncePhase::Reminders => {
                 let ids: Vec<Uuid> = sqlx::query_scalar(
                     "SELECT user_id FROM live_reminders WHERE stream_id = $1 AND ($2::uuid IS NULL OR user_id > $2)
@@ -146,8 +188,8 @@ impl Live {
                 .bind(batch_size as i64)
                 .fetch_all(&core.db)
                 .await?;
-                let full = ids.len() == batch_size;
-                (ids.into_iter().map(|id| (id, true)).collect(), full)
+                let more_after = ids.last().copied().filter(|_| ids.len() == batch_size);
+                (ids.into_iter().map(|id| (id, true)).collect(), more_after)
             }
             AnnouncePhase::Subscribers => {
                 let everything: HashSet<Uuid> =
@@ -158,24 +200,23 @@ impl Live {
                     .filter(later)
                     .take(batch_size)
                     .collect();
-                let full = ids.len() == batch_size;
-                (ids.into_iter().map(|id| (id, everything.contains(&id))).collect(), full)
+                let more_after = ids.last().copied().filter(|_| ids.len() == batch_size);
+                (ids.into_iter().map(|id| (id, everything.contains(&id))).collect(), more_after)
             }
             AnnouncePhase::Friends => {
                 let mut ids: Vec<Uuid> = friends.iter().copied().filter(later).collect();
                 ids.sort_unstable();
                 ids.truncate(batch_size);
-                let full = ids.len() == batch_size;
+                let more_after = ids.last().copied().filter(|_| ids.len() == batch_size);
                 // Subscribers among the friends heard in the previous phase.
                 let told: HashSet<Uuid> =
                     channels::subscriber_ids(core, channel.id, NotifyLevel::Personalized).await?.into_iter().collect();
-                (ids.into_iter().filter(|id| !told.contains(id)).map(|id| (id, true)).collect(), full)
+                (ids.into_iter().filter(|id| !told.contains(id)).map(|id| (id, true)).collect(), more_after)
             }
         };
-        let last = batch.last().map(|(user_id, _)| *user_id);
 
         // People with a reminder were told in the first phase.
-        let reminded: HashSet<Uuid> = if job.phase == AnnouncePhase::Reminders || batch.is_empty() {
+        let reminded: HashSet<Uuid> = if phase == AnnouncePhase::Reminders || batch.is_empty() {
             HashSet::new()
         } else {
             let ids: Vec<Uuid> = batch.iter().map(|(id, _)| *id).collect();
@@ -188,15 +229,42 @@ impl Live {
                 .collect()
         };
 
+        let next = match more_after {
+            Some(last) => Some(AnnounceJob { stream_id: stream.id, phase, after: Some(last) }),
+            None => next_phase(phase, stream.visibility).map(|phase| AnnounceJob {
+                stream_id: stream.id,
+                phase,
+                after: None,
+            }),
+        };
+
         let mut tx = core.db.begin().await?;
+        // Claim the batch: whoever moves the stream past it tells it.
+        let claimed = sqlx::query(
+            "UPDATE live_streams SET announce_phase = $2, announce_cursor = $3
+             WHERE id = $1 AND announce_phase IS NOT DISTINCT FROM $4 AND announce_cursor IS NOT DISTINCT FROM $5",
+        )
+        .bind(stream.id)
+        .bind(next.as_ref().map_or(FINISHED, |next| phase_name(next.phase)))
+        .bind(next.as_ref().and_then(|next| next.after))
+        .bind(&told_phase)
+        .bind(told_through)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+            == 1;
+        if !claimed {
+            // Another run is ahead of this one, and queues what comes next.
+            return Ok(0);
+        }
         let mut notified = 0;
         for (user_id, push) in &batch {
             if !allowed(user_id) || reminded.contains(user_id) {
                 continue;
             }
-            let kind = if job.phase == AnnouncePhase::Reminders { "live.reminder" } else { "live.started" };
+            let kind = if phase == AnnouncePhase::Reminders { "live.reminder" } else { "live.started" };
             let mut request = self.started_notification(&stream, &channel, *user_id, kind);
-            if job.phase == AnnouncePhase::Friends {
+            if phase == AnnouncePhase::Friends {
                 request = request.actor(stream.owner_id);
             }
             if !push {
@@ -205,25 +273,10 @@ impl Live {
             outbound::notify(&mut *tx, &request).await?;
             notified += 1;
         }
-        tx.commit().await?;
-
-        let next = match (full, last) {
-            (true, Some(last)) => Some(AnnounceJob { stream_id: stream.id, phase: job.phase, after: Some(last) }),
-            _ => next_phase(job.phase, stream.visibility).map(|phase| AnnounceJob {
-                stream_id: stream.id,
-                phase,
-                after: None,
-            }),
-        };
-        if let Some(next) = next {
-            let key = format!(
-                "{}:{}:{}",
-                stream.id,
-                phase_name(next.phase),
-                next.after.map(|id| id.to_string()).unwrap_or_else(|| "start".to_owned())
-            );
-            core.jobs.enqueue_unique(JOB_ANNOUNCE, &key, &next).await?;
+        if let Some(next) = &next {
+            jobs::enqueue(&mut tx, Announce, next, EnqueueOptions::default()).await?;
         }
+        tx.commit().await?;
         Ok(notified)
     }
 }
@@ -243,9 +296,12 @@ mod tests {
         assert_eq!(next_phase(Reminders, FRIENDS), Some(Subscribers));
         assert_eq!(next_phase(Subscribers, FRIENDS), Some(Friends));
         assert_eq!(next_phase(Friends, FRIENDS), None);
+        assert!(has_phase(Friends, FRIENDS) && !has_phase(Friends, PUBLIC));
         // Unlisted streams only reach people who asked.
         for visibility in [NO_FEED, UNLISTED, PRIVATE] {
             assert_eq!(next_phase(Reminders, visibility), None);
+            assert!(has_phase(Reminders, visibility));
+            assert!(!has_phase(Subscribers, visibility) && !has_phase(Friends, visibility));
         }
     }
 }

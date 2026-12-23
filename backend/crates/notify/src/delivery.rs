@@ -7,16 +7,21 @@
 //! the device's [`PushChannel`](crate::push::PushChannel) and acts on what
 //! the push service said.
 //!
+//! There is a job per recipient, not one for an audience: whoever tells many
+//! people asks for one notification each, page by page, and the preferences,
+//! mutes and limits of each recipient decide about theirs.
+//!
 //! Retries: when a push service is temporarily unreachable the job fails and
-//! `core.jobs` runs it again with backoff, up to [`MAX_ATTEMPTS`] times.
-//! Devices that already got the message are remembered in Valkey for the
-//! lifetime of the job, so a retry only reaches the devices still missing it.
+//! is run again with backoff. The devices it is done with are written down with
+//! what became of them (`notify_push_done`), so another run only reaches those
+//! still missing the message.
 use std::{collections::HashSet, time::Duration};
 
 use redis::AsyncCommands as _;
 use serde::{Deserialize, Serialize};
+use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    jobs::{JobKind, JobOptions},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, ServeOptions},
     outbound::{CallSignal, Localized},
     prelude::*,
 };
@@ -31,12 +36,20 @@ use crate::{
     withdraw,
 };
 
-pub const PUSH_JOB: JobKind = JobKind::worker("notify.push");
-/// Attempts per job, the first one included.
-pub const MAX_ATTEMPTS: i64 = 5;
-/// How long the "already delivered" set of a job is kept: comfortably longer
-/// than all retries of a job take.
-const DELIVERED_SET_TTL: Duration = Duration::from_secs(3 * 3600);
+/// The job that sends a notification to the devices of its recipient.
+pub struct Push;
+
+impl Kind for Push {
+    type Payload = PushJob;
+    const KIND: JobKind = JobKind::worker("notify.push");
+    /// Two and a half minutes: later it would not be news.
+    const RETRIES: Retries = Retries { tries: 5, first: Duration::from_secs(10), longest: Duration::from_secs(80) };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &PushJob) -> Option<String> {
+        Some(job.id.to_string())
+    }
+}
 
 /// A notification to push to every device of one user.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,9 +111,8 @@ pub struct DeliveryReport {
     pub skipped: usize,
 }
 
-pub(crate) fn job_options() -> JobOptions {
-    JobOptions { concurrency: 16, lease: Duration::from_secs(60), max_deliver: MAX_ATTEMPTS }
-}
+/// Longer than a push service may take to answer.
+pub(crate) const SERVE: ServeOptions = ServeOptions { concurrency: 16, time_limit: Duration::from_secs(60) };
 
 /// How insistently a job's notification is delivered: urgent requests and
 /// calls at the top, then the time-critical categories, then everything else.
@@ -136,17 +148,12 @@ fn reaches(channel: i32, call: Option<CallSignal>, session_has_voip: bool) -> bo
     }
 }
 
-fn delivered_set_key(job_id: Uuid) -> String {
-    format!("notify:push:delivered:{job_id}")
+/// Queues a push in the transaction that decides on it.
+pub(crate) async fn enqueue_push(tx: &mut Transaction<'_, Postgres>, job: &PushJob) -> AppResult<()> {
+    jobs::enqueue(tx, Push, job, EnqueueOptions::default()).await
 }
 
 impl Notify {
-    /// Queues a push. Unique per job ID, so a consumer that is retried right
-    /// after queuing does not push twice.
-    pub(crate) async fn enqueue_push(&self, job: &PushJob) -> AppResult<()> {
-        self.core.jobs.enqueue_unique(PUSH_JOB, &job.id.to_string(), job).await
-    }
-
     /// The `notify.push` job handler: delivers, and fails the job when some
     /// device has to be tried again.
     pub async fn run_push_job(&self, job: PushJob) -> AppResult<()> {
@@ -208,7 +215,7 @@ impl Notify {
             }
             _ => None,
         };
-        let already_delivered = self.delivered_devices(job.id).await?;
+        let done = self.devices_done(job.id).await?;
         let voip_sessions: HashSet<Uuid> = devices
             .iter()
             .filter(|device| device.channel == PushChannelKind::PUSH_CHANNEL_KIND_APNS_VOIP as i32)
@@ -226,7 +233,7 @@ impl Notify {
             if !reaches(device.channel, job.call, voip_sessions.contains(&device.session_id)) {
                 continue;
             }
-            if already_delivered.contains(&device.id) {
+            if done.contains(&device.id) {
                 report.skipped += 1;
                 continue;
             }
@@ -238,13 +245,20 @@ impl Notify {
             let mut message = self.message_for(job, locale);
             preview::apply(&mut message, preview, actor_name.as_deref(), &self.core.web_url(preview::INBOX_PATH));
             sends.push(async move {
+                // Written down at once, not when the slowest has answered.
                 let outcome = channel.send(&device.target(), &message).await;
-                (device, outcome)
+                self.record_outcome(job, &device, &outcome).await?;
+                AppResult::Ok(outcome)
             });
         }
         // A user has a handful of devices; reach them all at once.
-        for (device, outcome) in futures::future::join_all(sends).await {
-            self.record_outcome(job, &device, outcome, &mut report).await?;
+        for outcome in futures::future::join_all(sends).await {
+            match outcome? {
+                PushOutcome::Delivered => report.delivered += 1,
+                PushOutcome::Gone(_) => report.removed += 1,
+                PushOutcome::Rejected(_) => report.rejected += 1,
+                PushOutcome::Retry(_) => report.retry += 1,
+            }
         }
         Ok(report)
     }
@@ -275,6 +289,7 @@ impl Notify {
             (job.title.pick(locale), job.body.pick(locale))
         };
         PushMessage {
+            id: job.id,
             notification_id: job.notification_id,
             kind: job.kind.clone(),
             category: job.category.clone(),
@@ -294,70 +309,65 @@ impl Notify {
         }
     }
 
-    async fn record_outcome(
-        &self,
-        job: &PushJob,
-        device: &DeliveryDevice,
-        outcome: PushOutcome,
-        report: &mut DeliveryReport,
-    ) -> AppResult<()> {
+    async fn record_outcome(&self, job: &PushJob, device: &DeliveryDevice, outcome: &PushOutcome) -> AppResult<()> {
         let db = &self.core.db;
         match outcome {
             PushOutcome::Delivered => {
-                // Remember first: if the bookkeeping below fails and the job
-                // is retried, the device must not get the message twice.
-                self.mark_delivered(job.id, device.id).await?;
+                // One statement: the device must not get the message twice.
                 sqlx::query(
-                    "UPDATE push_devices SET last_delivered_at = now(), rejections = 0, last_error = '' WHERE id = $1",
+                    "WITH done AS (INSERT INTO notify_push_done (push_id, device_id) VALUES ($2, $1) ON CONFLICT DO NOTHING)
+                     UPDATE push_devices SET last_delivered_at = now(), rejections = 0, last_error = '' WHERE id = $1",
                 )
                 .bind(device.id)
+                .bind(job.id)
                 .execute(db)
                 .await?;
-                report.delivered += 1;
             }
             PushOutcome::Gone(reason) => {
                 tracing::info!(device = %device.id, %reason, "push registration is gone; removing it");
                 devices::delete(&self.core, device.id).await?;
-                report.removed += 1;
             }
             PushOutcome::Rejected(reason) => {
                 // Not the device's fault as far as we can tell (it may be our
                 // credentials), so the registration stays; the counter and the
                 // message are there for whoever investigates.
                 tracing::warn!(device = %device.id, kind = %job.kind, %reason, "push rejected");
-                self.mark_delivered(job.id, device.id).await?;
-                sqlx::query("UPDATE push_devices SET rejections = rejections + 1, last_error = $2 WHERE id = $1")
-                    .bind(device.id)
-                    .bind(&reason)
-                    .execute(db)
-                    .await?;
-                report.rejected += 1;
+                sqlx::query(
+                    "WITH done AS (INSERT INTO notify_push_done (push_id, device_id) VALUES ($3, $1) ON CONFLICT DO NOTHING)
+                     UPDATE push_devices SET rejections = rejections + 1, last_error = $2 WHERE id = $1",
+                )
+                .bind(device.id)
+                .bind(reason)
+                .bind(job.id)
+                .execute(db)
+                .await?;
             }
             PushOutcome::Retry(reason) => {
                 tracing::warn!(device = %device.id, kind = %job.kind, %reason, "push failed; will retry");
                 sqlx::query("UPDATE push_devices SET last_error = $2 WHERE id = $1")
                     .bind(device.id)
-                    .bind(&reason)
+                    .bind(reason)
                     .execute(db)
                     .await?;
-                report.retry += 1;
             }
         }
         Ok(())
     }
 
-    /// Devices an earlier attempt of this job is done with.
-    async fn delivered_devices(&self, job_id: Uuid) -> AppResult<HashSet<Uuid>> {
-        let members: Vec<String> = self.core.cache.conn().smembers(delivered_set_key(job_id)).await?;
-        Ok(members.iter().filter_map(|m| Uuid::parse_str(m).ok()).collect())
-    }
-
-    async fn mark_delivered(&self, job_id: Uuid, device_id: Uuid) -> AppResult<()> {
-        let key = delivered_set_key(job_id);
-        let mut conn = self.core.cache.conn();
-        conn.sadd::<_, _, ()>(&key, device_id.to_string()).await?;
-        conn.expire::<_, ()>(&key, DELIVERED_SET_TTL.as_secs() as i64).await?;
-        Ok(())
+    /// Devices an earlier run of this job is done with.
+    async fn devices_done(&self, job_id: Uuid) -> AppResult<HashSet<Uuid>> {
+        let mut done: HashSet<Uuid> = sqlx::query_scalar("SELECT device_id FROM notify_push_done WHERE push_id = $1")
+            .bind(job_id)
+            .fetch_all(&self.core.db)
+            .await?
+            .into_iter()
+            .collect();
+        // Where the release before wrote it down, for pushes it had begun. To be
+        // removed in the release after the one that ships this (2026-12-23),
+        // with its line in docs/agents/release.md.
+        let before: Vec<String> = self.core.cache.conn().smembers(format!("notify:push:delivered:{job_id}")).await?;
+        done.extend(before.iter().filter_map(|id| Uuid::parse_str(id).ok()));
+        Ok(done)
     }
 }
 

@@ -180,7 +180,8 @@ event, or one about a row that is gone):
   longer delete it out of moderators' reach.
 - `search.reindex.requested` — kind `short` or `hashtag` queues `shorts.reindex`.
 - `shorts.short.published` (own) — with `first_publication` queues
-  `shorts.announce`.
+  `shorts.announce`: several pages of subscribers per job; the cursor on the short
+  moves in the transaction that tells a page, and the last one queues the next job.
 
 ## Notifications
 

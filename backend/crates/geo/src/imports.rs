@@ -39,7 +39,7 @@ use std::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    jobs::JobKind,
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
     storage::Bucket,
@@ -59,7 +59,20 @@ use crate::{
     trail::Trail,
 };
 
-pub(crate) const JOB_IMPORT: JobKind = JobKind::worker("geo.import");
+/// Reads an uploaded location history.
+pub(crate) struct ReadHistory;
+
+impl Kind for ReadHistory {
+    type Payload = ImportJob;
+    const KIND: JobKind = JobKind::worker("geo.import");
+    /// It holds what it read in memory: one that ends its process is not tried for long.
+    const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &ImportJob) -> Option<String> {
+        Some(job.import_id.to_string())
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct ImportJob {
@@ -98,6 +111,8 @@ const NEAR_PLACE_M: f64 = 120.0;
 const FUTURE_SLACK: chrono::Duration = chrono::Duration::days(1);
 /// An import still queued or reading after this long has died with its job.
 const STUCK_AFTER: chrono::Duration = chrono::Duration::hours(6);
+/// The longest one is read: until it counts as stuck.
+pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(6 * 3600);
 /// Rows written per statement.
 const WRITE_BATCH: usize = 5_000;
 /// How often a running import reports progress (and notices a cancel).
@@ -517,11 +532,8 @@ impl Geo {
         };
         // The file must outlive the import's start, whatever its uploader does.
         assets::attach(&mut *tx, asset_id, &holder(row.id), assets::Shown::CHOSEN).await?;
+        jobs::enqueue(&mut tx, ReadHistory, &ImportJob { import_id: row.id }, EnqueueOptions::default()).await?;
         tx.commit().await?;
-        if let Err(error) = core.jobs.enqueue(JOB_IMPORT, &ImportJob { import_id: row.id }).await {
-            self.end_import(row.id, FAILED, "INTERNAL").await?;
-            return Err(error);
-        }
         Ok(row.to_proto())
     }
 

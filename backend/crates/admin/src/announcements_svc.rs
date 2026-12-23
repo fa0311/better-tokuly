@@ -12,7 +12,7 @@ use crate::{
     Admin,
     announcements::{
         AnnouncementRow, BODY_MAX_CHARS, SUMMARY_MAX_CHARS, TITLE_MAX_CHARS, announcement_columns, localized_text,
-        validate_category, validate_image,
+        queue_due_broadcasts_in, validate_category, validate_image,
     },
     audit::Audit,
     staff::Staff,
@@ -302,8 +302,8 @@ impl AnnouncementService for Admin {
                 .await?
                 .or_not_found("ANNOUNCEMENT_NOT_FOUND", "announcement not found")?;
             ensure!(!before.is_published(now), precondition, "ANNOUNCEMENT_ALREADY_PUBLISHED", "this announcement is already published");
-            // `broadcast_queued_at` is reset so the worker queues the
-            // broadcast when the (new) publish time arrives.
+            // `broadcast_queued_at` is reset: the broadcast is queued here if
+            // this is the time, by the worker if it is yet to come.
             let after: AnnouncementRow = sqlx::query_as(concat!(
                 "UPDATE announcements SET published_at = $2, notify_users = $3, broadcast_queued_at = NULL WHERE id = $1 RETURNING ",
                 announcement_columns!()
@@ -314,14 +314,8 @@ impl AnnouncementService for Admin {
             .fetch_one(&mut *tx)
             .await?;
             Audit::by(&staff, "announcement.published").announcement(id).before(before.snapshot()).after(after.snapshot()).record(&mut *tx).await?;
+            queue_due_broadcasts_in(&mut tx).await?;
             tx.commit().await?;
-
-            if after.notify_users && after.is_published(Utc::now()) {
-                // Best effort: the worker queues it within a minute otherwise.
-                if let Err(e) = self.queue_due_broadcasts().await {
-                    tracing::warn!(announcement_id = %id, error = %e, "queueing the announcement broadcast failed; the worker will retry");
-                }
-            }
             ok(PublishAnnouncementResponse { announcement: self.managed_announcement(&after).await?.into(), ..Default::default() })
         })
         .await

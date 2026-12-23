@@ -5,7 +5,12 @@
 use std::{collections::HashMap, time::Duration};
 
 use chrono::{DateTime, Utc};
-use tokuly_core::{events, outbound, prelude::*};
+use tokuly_core::{
+    events,
+    jobs::{self, EnqueueOptions},
+    outbound,
+    prelude::*,
+};
 use tokuly_proto::notes::{
     AttachmentDetailsInput, DraftContent, NoteEdit, NoteEdited, PollInput, RichText, notes_event::Event as Push,
 };
@@ -15,7 +20,7 @@ use crate::{
     events::RemovalReason,
     hashtags,
     model::{NOTE_COLUMNS, NoteRow, note_topic, to_json},
-    posting::{JOB_LINK_PREVIEW, LinkPreviewJob, search_doc},
+    posting::{LinkPreview, LinkPreviewJob, search_doc},
     visibility::Viewer,
 };
 
@@ -201,24 +206,15 @@ impl Notes {
             },
         )
         .await?;
+        if link_changed && updated.link_url.is_some() {
+            let job = LinkPreviewJob { note_id: updated.id };
+            jobs::enqueue(&mut tx, LinkPreview, &job, EnqueueOptions::default()).await?;
+        }
         tx.commit().await?;
 
         let edited =
             NoteEdited { note_id: updated.id.to_string(), edited_at: opt_ts(updated.edited_at), ..Default::default() };
         self.push_topic(&note_topic(updated.id), Push::NoteEdited(Box::new(edited))).await;
-        if link_changed
-            && updated.link_url.is_some()
-            && let Err(e) = core
-                .jobs
-                .enqueue_unique(
-                    JOB_LINK_PREVIEW,
-                    &format!("{}:{}", updated.id, updated.edit_count),
-                    &LinkPreviewJob { note_id: updated.id },
-                )
-                .await
-        {
-            tracing::warn!(error = %e, "queueing the link preview of an edited note failed");
-        }
         Ok(updated)
     }
 

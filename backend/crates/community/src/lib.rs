@@ -75,7 +75,7 @@ mod workers;
 
 pub use config::CommunityConfig;
 pub use permissions::Role;
-pub use workers::{AnnounceJob, JOB_ANNOUNCE, Sweep, SweepJob};
+pub use workers::{Announce, AnnounceJob, Sweep, SweepJob};
 
 pub struct CommunityInner {
     pub core: Core,

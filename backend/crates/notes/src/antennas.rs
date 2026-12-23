@@ -10,7 +10,7 @@
 //!
 //! # Matching
 //!
-//! Every new note queues `notes.antenna_match` ([`crate::posting::JOB_ANTENNA_MATCH`]);
+//! Every new note queues `notes.antenna_match` ([`crate::posting::AntennaMatch`]);
 //! the job runs [`Notes::match_antennas`]. Its cost does not grow with the
 //! number of antennas:
 //!

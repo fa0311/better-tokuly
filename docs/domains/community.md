@@ -226,13 +226,13 @@ threads. Notifications about posts in anonymous channels carry the pseudonym in 
 
 - Event consumer `community`.
 - Job `community.announce` (`AnnounceJob`): fans an announcement out in chunks; the cursor is stored on the thread, so
-  retries and duplicate jobs continue instead of repeating.
+  retries and duplicate jobs continue instead of repeating. The first is queued in the transaction that announces.
 - Job `community.sweep` (`SweepJob`): the search documents of a community's threads after a community or channel was
   deleted or a community changed visibility; queued in the transaction that did it.
 - Timers: hot scores (`TOKULY_COMMUNITY_HOT_INTERVAL_SECONDS`; threads active in the last 30 days, older ones drop to
   0), trend scores (`TOKULY_COMMUNITY_TREND_INTERVAL_SECONDS`; recent joins, threads and replies weighed against
-  member count), event reminders (every 60 s, safe on several workers), maintenance (every 10 minutes: expired bans
-  and old declined join requests, `purge_removed`, re-queues announcements whose job got lost).
+  member count), event reminders (`community.reminders`, every minute), maintenance (`community.maintenance`, every 10
+  minutes: expired bans and old declined join requests, `purge_removed`).
 
 No handler or worker asks the pool for a second connection while it holds a transaction: what a transaction needs from
 elsewhere is read before it opens (`tests/concurrency.rs` runs bursts against a five-connection pool).

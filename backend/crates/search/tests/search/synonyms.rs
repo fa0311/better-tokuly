@@ -49,6 +49,17 @@ async fn synonym_groups_make_words_find_each_other() {
         vec![pack.id.to_string()],
         "a synonym finds the document"
     );
+    // The job once more, as after a worker that died at the end of it: the
+    // engine is not asked to do anything.
+    let asked = async || {
+        let mut tasks = meilisearch_sdk::tasks::TasksSearchQuery::new(&ctx.app.core.search);
+        let index = ctx.search.index_uid(tokuly_search::kinds::by_name("stamp_pack").unwrap());
+        tasks.with_index_uids([index.as_str()]);
+        tasks.execute().await.unwrap().total
+    };
+    let before = asked().await;
+    apply().await;
+    assert_eq!(asked().await, before);
     assert!(ctx.find(None, &seal).await.hits.is_empty());
 
     // Replacing the words of the group.

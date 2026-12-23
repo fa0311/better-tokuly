@@ -21,7 +21,7 @@ use std::{
     time::Duration,
 };
 
-use tokuly_core::{jobs::JobOptions, prelude::*};
+use tokuly_core::{jobs::ServeOptions, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::social::{SocialEvent, social_event::Event as Push};
 
@@ -133,14 +133,11 @@ impl Social {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let social = self.clone();
-        self.core.jobs.handle(
-            events::JOB_APPROVE_WAITING,
-            JobOptions::default(),
-            move |job: events::ApproveWaitingJob| {
-                let social = social.clone();
-                async move { social.approve_waiting(job.user_id).await.map(drop) }
-            },
-        );
+        // Run again: an approved request is gone.
+        self.core.jobs.serve(events::ApproveWaiting, ServeOptions::default(), move |job: events::ApproveWaitingJob| {
+            let social = social.clone();
+            async move { social.approve_waiting(job.user_id).await.map(drop) }
+        });
     }
 
     /// Starts the background work: presence fan-out to friends, the

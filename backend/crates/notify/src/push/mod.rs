@@ -57,6 +57,9 @@ impl PushPriority {
 /// One notification, localized for one device.
 #[derive(Debug, Clone)]
 pub struct PushMessage {
+    /// The push itself, the same when it is sent a second time: a device shows it
+    /// once ([`PushMessage::shown_as`]).
+    pub id: Uuid,
     /// Inbox entry this push belongs to; `None` for push-only notifications.
     pub notification_id: Option<Uuid>,
     /// Dotted kind, e.g. `chat.message`.
@@ -97,6 +100,17 @@ pub fn call_signal_name(signal: CallSignal) -> &'static str {
 }
 
 impl PushMessage {
+    /// What the notification is on the device's screen, where a second one with
+    /// the same takes the place of the first: whatever shares the collapse key,
+    /// or else this very push, which goes out twice when a worker dies between
+    /// sending it and writing that down.
+    pub fn shown_as(&self) -> String {
+        match &self.collapse_key {
+            Some(key) => collapse_id(key),
+            None => collapse_id(&self.id.to_string()),
+        }
+    }
+
     /// Seconds since the epoch after which the message is not worth delivering.
     pub fn expires_at(&self) -> i64 {
         self.sent_at.timestamp() + i64::from(self.ttl_seconds)
@@ -252,6 +266,7 @@ fn fitted(max_bytes: usize, build: impl Fn(Trim) -> serde_json::Value) -> (serde
 #[cfg(test)]
 pub(crate) fn sample_message() -> PushMessage {
     PushMessage {
+        id: Uuid::nil(),
         notification_id: Some(Uuid::nil()),
         kind: "chat.message".into(),
         category: "chat".into(),

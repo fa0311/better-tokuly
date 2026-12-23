@@ -8,20 +8,29 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events::{self, ConsumeOptions},
     export::DataExporter,
-    jobs::{JobKind, JobOptions},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
 };
 
 use crate::{
     Search,
     consumer::{CONSUMER_NAME, TOPICS},
-    users::{REINDEX_USERS_JOB, ReindexUsersJob},
+    users::{ReindexUsers, ReindexUsersJob},
 };
 
 /// Job that applies the stored synonym groups to every index.
-pub const APPLY_SYNONYMS_JOB: JobKind = JobKind::worker("search.synonyms.apply");
+pub struct ApplySynonyms;
 
-const SWEEP_INTERVAL: Duration = Duration::from_secs(3600);
+impl Kind for ApplySynonyms {
+    type Payload = ApplySynonymsJob;
+    const KIND: JobKind = JobKind::worker("search.synonyms.apply");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(_: &ApplySynonymsJob) -> Option<String> {
+        Some(Self::KIND.name().to_owned())
+    }
+}
+
 /// Rows deleted per statement, so a backlog never holds one long lock.
 const SWEEP_BATCH: i64 = 5000;
 /// Tombstones are kept a day longer than the event stream keeps events
@@ -41,13 +50,22 @@ pub struct SweepReport {
     pub popular_queries: u64,
 }
 
+/// Removes tombstones and popular queries past their keep-by date, every hour.
+struct Retention;
+
+impl Kind for Retention {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("search.retention");
+}
+
 impl Search {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let search = self.clone();
-        self.core.jobs.handle(
-            REINDEX_USERS_JOB,
-            JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 },
+        self.core.jobs.serve(
+            ReindexUsers,
+            // Again after success: every account's document is stored anew, as it is then.
+            ServeOptions { concurrency: 1, time_limit: Duration::from_secs(6 * 3600) },
             move |_: ReindexUsersJob| {
                 let search = search.clone();
                 async move {
@@ -59,9 +77,10 @@ impl Search {
         );
 
         let search = self.clone();
-        self.core.jobs.handle(
-            APPLY_SYNONYMS_JOB,
-            JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 5 },
+        self.core.jobs.serve(
+            ApplySynonyms,
+            // Again after success: nothing differs, nothing is changed.
+            ServeOptions { concurrency: 1, time_limit: Duration::from_secs(1800) },
             move |_: ApplySynonymsJob| {
                 let search = search.clone();
                 // Index setup compares the stored synonyms with what
@@ -69,12 +88,24 @@ impl Search {
                 async move { search.ensure_indexes().await }
             },
         );
+
+        let search = self.clone();
+        // Again after success: what is past its keep-by date is gone.
+        self.core.jobs.every(Retention, Schedule::HourlyAt(57), move || {
+            let search = search.clone();
+            async move {
+                let report = search.run_retention().await?;
+                if report != SweepReport::default() {
+                    tracing::info!(?report, "search retention sweep");
+                }
+                Ok(())
+            }
+        });
     }
 
     /// Starts the search workers (worker processes only):
-    /// index setup followed by the indexer, the event consumer, the
-    /// `search.reindex.users` and `search.synonyms.apply` job runners, the
-    /// trending timer and the hourly retention sweep.
+    /// index setup followed by the indexer, the event consumer and the
+    /// trending timer.
     pub fn spawn_workers(&self) {
         // The indexer starts once the indexes exist with their settings.
         let search = self.clone();
@@ -126,21 +157,6 @@ impl Search {
                             tracing::error!(%error, "trending refresh failed");
                         }
                     }
-                }
-            }
-        });
-
-        let search = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(SWEEP_INTERVAL);
-            loop {
-                tokio::select! {
-                    _ = search.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => match search.run_retention().await {
-                        Ok(report) if report == SweepReport::default() => {}
-                        Ok(report) => tracing::info!(?report, "search retention sweep"),
-                        Err(error) => tracing::error!(%error, "search retention sweep failed"),
-                    },
                 }
             }
         });

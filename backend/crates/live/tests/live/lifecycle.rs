@@ -348,6 +348,12 @@ async fn going_on_air_is_announced_to_those_who_asked_subscribers_and_friends() 
         }
     }
     assert_eq!(told, 2, "the two subscribers who were not reminded, are not silent and not blocked");
+    // Again, twice at once, from the start: the stream says that all were told.
+    let (one, two) = tokio::join!(
+        ctx.live.announce(job(AnnouncePhase::Reminders, None)),
+        ctx.live.announce(job(AnnouncePhase::Subscribers, None))
+    );
+    assert_eq!((one.unwrap(), two.unwrap()), (0, 0));
 
     let reminder = ctx.notifications(&reminded, "live.reminder").await;
     assert_eq!(reminder.len(), 1);
@@ -382,12 +388,45 @@ async fn going_on_air_is_announced_to_those_who_asked_subscribers_and_friends() 
             r.visibility = Visibility::VISIBILITY_FRIENDS.into()
         })
         .await;
-    let job = |phase| AnnounceJob { stream_id: sid(&private_party), phase, after: None };
-    assert_eq!(ctx.live.announce(job(AnnouncePhase::Subscribers)).await.unwrap(), 0);
-    assert_eq!(ctx.live.announce(job(AnnouncePhase::Friends)).await.unwrap(), 1);
+    // The jobs one after another: where each goes on is on the stream, not in the job.
+    let job = AnnounceJob { stream_id: sid(&private_party), phase: AnnouncePhase::Subscribers, after: None };
+    let mut told = 0;
+    for _ in 0..6 {
+        told += ctx.live.announce(job.clone()).await.unwrap();
+    }
+    assert_eq!(told, 1);
     let told = ctx.notifications(&friend, "live.started").await;
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].actor_id, Some(alice.id));
+}
+
+#[tokio::test]
+async fn a_stream_taken_off_the_lists_is_not_announced_any_further() {
+    let ctx = start_with(LiveConfig { announce_batch_size: 1, ..test_config() }).await;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "とちゅうでやめるch").await;
+    let fans = [ctx.app.user("one").await, ctx.app.user("two").await, ctx.app.user("three").await];
+    for fan in &fans {
+        ctx.subscribe(fan, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+    }
+    let stream = ctx.on_air(&alice, &channel, "やっぱり内緒").await;
+    let job = AnnounceJob { stream_id: sid(&stream), phase: AnnouncePhase::Reminders, after: None };
+    assert_eq!(ctx.live.announce(job.clone()).await.unwrap(), 0, "nobody asked to be reminded");
+    assert_eq!(ctx.live.announce(job.clone()).await.unwrap(), 1);
+    let request = UpdateStreamRequest {
+        stream_id: card(&stream).id.clone(),
+        visibility: Some(Visibility::VISIBILITY_UNLISTED.into()),
+        ..Default::default()
+    };
+    let _: UpdateStreamResponse = ctx.call(STREAMS, "UpdateStream", Some(&alice), &request).await.unwrap();
+    for _ in 0..3 {
+        assert_eq!(ctx.live.announce(job.clone()).await.unwrap(), 0);
+    }
+    let mut told = 0;
+    for fan in &fans {
+        told += ctx.notifications(fan, "live.started").await.len();
+    }
+    assert_eq!(told, 1);
 }
 
 #[tokio::test]

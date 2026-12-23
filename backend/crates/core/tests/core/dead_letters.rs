@@ -133,7 +133,7 @@ async fn a_job_that_failed_its_last_attempt_and_one_that_cannot_be_read_are_buri
     let bus = isolated_bus().await;
     // The bus alone: the database is never asked.
     let db = sqlx::PgPool::connect_lazy("postgres://nobody@localhost/none").unwrap();
-    let jobs = Jobs::new(bus.clone(), db, "postgres://nobody@localhost/none");
+    let jobs = Jobs::new(bus.clone(), db);
     let stop = CancellationToken::new();
     let worker = {
         let (jobs, stop) = (jobs.clone(), stop.clone());

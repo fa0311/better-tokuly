@@ -68,10 +68,8 @@ impl Federation {
         .await?;
         let Some(generation) = published else { return Ok(()) };
         let create = documents::create(&self.urls, actor.actor_id, &note, generation);
-        let queued =
-            self.queue_for_followers(&mut tx, author_id, "create", &create, Some((note_id, generation))).await?;
+        self.queue_for_followers(&mut tx, author_id, "create", &create, Some((note_id, generation))).await?;
         tx.commit().await?;
-        self.dispatch(&queued).await;
         Ok(())
     }
 
@@ -96,11 +94,8 @@ impl Federation {
                 .await?;
                 let Some(generation) = republished else { return Ok(()) };
                 let create = documents::create(&self.urls, actor.actor_id, &note, generation);
-                let queued = self
-                    .queue_for_followers(&mut tx, author_id, "create", &create, Some((note_id, generation)))
-                    .await?;
+                self.queue_for_followers(&mut tx, author_id, "create", &create, Some((note_id, generation))).await?;
                 tx.commit().await?;
-                self.dispatch(&queued).await;
                 Ok(())
             }
         }
@@ -124,10 +119,8 @@ impl Federation {
         // One Update per edit and publication, however often the event comes.
         let stamp = format!("{generation}.{}", version.unwrap_or_default());
         let update = documents::update(&self.urls, actor.actor_id, &note, stamp);
-        let queued =
-            self.queue_for_followers(&mut tx, author_id, "update", &update, Some((note_id, generation))).await?;
+        self.queue_for_followers(&mut tx, author_id, "update", &update, Some((note_id, generation))).await?;
         tx.commit().await?;
-        self.dispatch(&queued).await;
         Ok(())
     }
 
@@ -169,25 +162,22 @@ impl Federation {
                 .bind(author_id)
                 .fetch_optional(&mut *tx)
                 .await?;
-        let queued = if let Some((true, actor_id)) = account {
+        if let Some((true, actor_id)) = account {
             let delete = documents::delete(&self.urls, actor_id, note_id, generation);
-            self.queue_for_followers(&mut tx, author_id, "delete", &delete, None).await?
-        } else {
-            Vec::new()
-        };
+            self.queue_for_followers(&mut tx, author_id, "delete", &delete, None).await?;
+        }
         tx.commit().await?;
-        self.dispatch(&queued).await;
         Ok(())
     }
 
     async fn queue_for_followers(
         &self,
-        tx: &mut sqlx::PgConnection,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         user_id: Uuid,
         kind: &'static str,
         activity: &serde_json::Value,
         note: Option<(Uuid, i32)>,
-    ) -> AppResult<Vec<Uuid>> {
+    ) -> AppResult<()> {
         let inboxes = delivery::follower_inboxes(tx, user_id).await?;
         delivery::queue(tx, &Outgoing { user_id, kind, activity, note }, &inboxes).await
     }

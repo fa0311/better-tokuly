@@ -99,7 +99,7 @@ impl Apns {
     }
 
     /// The delivery options: the `apns-*` request headers.
-    pub fn options<'a>(&'a self, message: &PushMessage, collapse: Option<&'a str>) -> NotificationOptions<'a> {
+    pub fn options<'a>(&'a self, message: &PushMessage, shown_as: &'a str) -> NotificationOptions<'a> {
         if self.voip {
             return NotificationOptions {
                 apns_topic: Some(&self.topic),
@@ -116,7 +116,7 @@ impl Apns {
             // High delivers immediately; normal lets the device pick a power-friendly moment.
             apns_priority: Some(if message.priority.is_high() { Priority::High } else { Priority::Normal }),
             apns_expiration: Some(message.expires_at().max(0) as u64),
-            apns_collapse_id: collapse.and_then(|id| CollapseId::new(id).ok()),
+            apns_collapse_id: CollapseId::new(shown_as).ok(),
             ..Default::default()
         }
     }
@@ -150,12 +150,12 @@ impl PushChannel for Apns {
     }
 
     async fn send(&self, target: &PushTarget, message: &PushMessage) -> PushOutcome {
-        let collapse = message.collapse_key.as_deref().map(collapse_id);
+        let shown_as = message.shown_as();
         let build = if self.voip { voip_payload } else { payload };
         let notification = Notification {
             payload: fit_value(MAX_PAYLOAD_BYTES, |trim| build(message, trim)),
             device_token: &target.token,
-            options: self.options(message, collapse.as_deref()),
+            options: self.options(message, &shown_as),
         };
         let (connection, endpoint) = self.connection(target);
         let client = connection.lock().client.clone();
@@ -395,7 +395,7 @@ mod tests {
         let apns = Apns::new(&test_key(), "KEYID", "TEAMID", " app.tokuly ").unwrap();
         let message = sample_message();
         let collapse = collapse_id("chat:42");
-        let options = apns.options(&message, Some(&collapse));
+        let options = apns.options(&message, &collapse);
         assert_eq!(options.apns_topic, Some("app.tokuly"));
         assert!(matches!(options.apns_push_type, Some(PushType::Alert)));
         assert!(matches!(options.apns_priority, Some(Priority::High)), "chat wakes the device");
@@ -403,9 +403,8 @@ mod tests {
         assert_eq!(options.apns_collapse_id.map(|id| id.value), Some(collapse.as_str()));
 
         let relaxed = PushMessage { priority: PushPriority::Normal, ..sample_message() };
-        let options = apns.options(&relaxed, None);
+        let options = apns.options(&relaxed, &collapse);
         assert!(matches!(options.apns_priority, Some(Priority::Normal)));
-        assert!(options.apns_collapse_id.is_none());
     }
 
     #[test]
@@ -414,7 +413,7 @@ mod tests {
         let voip = Apns::voip(&test_key(), "KEYID", "TEAMID", " app.tokuly ").unwrap();
         assert_eq!(voip.kind(), PushChannelKind::PUSH_CHANNEL_KIND_APNS_VOIP);
         let ring = PushMessage { call: Some(CallSignal::Ring), ..sample_message() };
-        let options = voip.options(&ring, None);
+        let options = voip.options(&ring, "");
         assert_eq!(options.apns_topic, Some("app.tokuly.voip"));
         assert!(matches!(options.apns_push_type, Some(PushType::Voip)));
         assert!(matches!(options.apns_priority, Some(Priority::High)));

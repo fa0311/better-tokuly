@@ -4,8 +4,7 @@
 //! `TOKULY_MOMENTS_WORKER_INTERVAL_SECONDS`) keeps every time zone mapped to
 //! its band by its offset right now (`moment_zones`), draws today and
 //! tomorrow for each band (`rules::draw_prompt`; the first draw of a date
-//! wins) and queues the `moments.prompt` job for every day that is due and
-//! not yet fully told. The job is where exactly-once lives:
+//! wins) and queues the `moments.prompt` job for every day that is due. The job is where exactly-once lives:
 //!
 //! 1. **Announce**, under the day's row lock: `announced_at` is set once,
 //!    the region's current day moves to it and `moments.prompt.sent` is
@@ -30,7 +29,12 @@ use std::time::{Duration, Instant};
 use chrono::{Days, Duration as Span, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgExecutor};
-use tokuly_core::{events, jobs::JobKind, outbound, prelude::*};
+use tokuly_core::{
+    events,
+    jobs::{self, EnqueueOptions, JobKind, Kind},
+    outbound,
+    prelude::*,
+};
 use tokuly_proto::moments::{MomentDay, moments_event::Event as Push};
 
 use crate::{
@@ -41,15 +45,26 @@ use crate::{
 };
 
 /// The job that sends a region's prompt.
-pub const JOB_PROMPT: JobKind = JobKind::worker("moments.prompt");
+pub struct Prompt;
+
+impl Kind for Prompt {
+    type Payload = PromptJob;
+    const KIND: JobKind = JobKind::worker("moments.prompt");
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &PromptJob) -> Option<String> {
+        Some(job.day_id.to_string())
+    }
+}
+
 /// Accounts told per transaction.
-const TELL_BATCH: i64 = 500;
+const TELL_BATCH: i64 = 100;
 /// A prompt that could not go out within this long after its time is skipped.
 pub const MAX_DELAY: Span = Span::hours(1);
 /// How often the planner maps the time zones to their bands again.
 const REGION_REFRESH: Duration = Duration::from_secs(600);
 
-/// Payload of [`JOB_PROMPT`].
+/// Payload of [`Prompt`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PromptJob {
     pub day_id: Uuid,
@@ -82,11 +97,7 @@ impl Moments {
             self.refresh_regions().await?;
         }
         self.draw_days(now()).await?;
-        let due = self.due_days().await?;
-        for day_id in &due {
-            self.core.jobs.enqueue_unique(JOB_PROMPT, &day_id.to_string(), &PromptJob { day_id: *day_id }).await?;
-        }
-        Ok(due)
+        self.queue_due_days().await
     }
 
     /// Makes sure every band is a region and maps every time zone to the
@@ -147,13 +158,20 @@ impl Moments {
         (names, dates, prompts)
     }
 
-    /// Days whose time has come and that are not fully told yet.
-    pub async fn due_days(&self) -> AppResult<Vec<Uuid>> {
-        Ok(sqlx::query_scalar(
-            "SELECT id FROM moment_days WHERE prompt_at <= now() AND told_at IS NULL ORDER BY prompt_at LIMIT 200",
+    /// Queues the prompt of every day whose time has come, once: the mark
+    /// (`queued_at`) and the job are there together. Returns the days.
+    async fn queue_due_days(&self) -> AppResult<Vec<Uuid>> {
+        let mut tx = self.core.db.begin().await?;
+        let due: Vec<Uuid> = sqlx::query_scalar(
+            "UPDATE moment_days SET queued_at = now()
+             WHERE prompt_at <= now() AND told_at IS NULL AND queued_at IS NULL RETURNING id",
         )
-        .fetch_all(&self.core.db)
-        .await?)
+        .fetch_all(&mut *tx)
+        .await?;
+        let prompts: Vec<PromptJob> = due.iter().map(|day_id| PromptJob { day_id: *day_id }).collect();
+        jobs::enqueue_all(&mut tx, Prompt, &prompts, EnqueueOptions::default()).await?;
+        tx.commit().await?;
+        Ok(due)
     }
 
     /// The `moments.prompt` job: announces the day if it has not been, then

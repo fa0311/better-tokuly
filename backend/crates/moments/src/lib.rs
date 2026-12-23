@@ -80,7 +80,7 @@ mod workers;
 
 pub use config::MomentsConfig;
 pub use copy::{KIND_PROMPT, KIND_REACTION};
-pub use days::{JOB_PROMPT, MAX_DELAY, PromptJob, Sent};
+pub use days::{MAX_DELAY, Prompt, PromptJob, Sent};
 
 pub struct MomentsInner {
     pub core: Core,

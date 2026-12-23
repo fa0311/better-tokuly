@@ -211,13 +211,12 @@ active within `TOKULY_ANNOUNCEMENT_NOTIFY_ACTIVE_DAYS`.
 - Event consumer `admin`.
 - Announcement broadcast, job `admin.announcement.broadcast`: notifies active users in chunks of one transaction
   each; the cursor is stored on the announcement in that transaction, so retries and duplicate jobs resume instead of
-  repeating. A broadcast unfinished an hour after queueing is queued again. `PublishAnnouncement` also queues it
-  directly when the announcement is visible at once, so API-only processes need no timer.
-- Maintenance timer (every 60 s, first pass at start): lifts suspensions past `expires_at`
+  repeating. It is queued in the transaction that marks it queued: that of `PublishAnnouncement` when the
+  announcement is visible at once, the timer's otherwise.
+- Timer `admin.maintenance`, every minute: lifts suspensions past `expires_at`
   (`expire_due_suspensions`), releases the evidence of cases resolved longer ago than the retention
   (`release_due_evidence`), queues broadcasts of announcements that became visible (`queue_due_broadcasts`; this
-  fires scheduled announcements), looks for a newer release at most once a day (`check_releases_if_due`). Safe with
-  several workers.
+  fires scheduled announcements), looks for a newer release at most once a day (`check_releases_if_due`).
 
 ## Registrations
 

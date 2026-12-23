@@ -188,7 +188,7 @@ pub struct LiveConfig {
         id = "live_announce_batch_size",
         long = "live-announce-batch-size",
         env = "TOKULY_LIVE_ANNOUNCE_BATCH_SIZE",
-        default_value_t = 500
+        default_value_t = 100
     )]
     pub announce_batch_size: i64,
 }
@@ -215,7 +215,7 @@ impl Default for LiveConfig {
             max_open_streams: 20,
             raids_received_per_hour: 3,
             report_interval_seconds: 15,
-            announce_batch_size: 500,
+            announce_batch_size: 100,
         }
     }
 }

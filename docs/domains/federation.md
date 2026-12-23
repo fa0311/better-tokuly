@@ -117,12 +117,23 @@ hidden.
 
 ## Background work
 
-- Job `federation.deliver` (`{ delivery_id }`) — one attempt at one delivery (a
-  note's Create, Update or Delete, an Accept or Reject, a Follow or its Undo, the
-  account's Update or Delete): asks whether it may still go, signs it with the
-  account's current key, sends it. A short timer queues deliveries whose retry is
-  due (the safety net for lost jobs).
-- Hourly timer — drops settled deliveries, turned-off accounts (their keys) a day
+- Job `federation.deliver` (`{ batch }`) — the attempts that are due of a batch of
+  up to 100 deliveries (a note's Create, Update or Delete, an Accept or Reject, a
+  Follow or its Undo, the account's Update or Delete), eight at a time: asks whether
+  each may still go, signs it with the account's current key, sends it, and records
+  how it ended. The deliveries and the first job of each batch are stored in the
+  transaction that causes them. While any is open the batch queues its next job, for
+  when the first may be tried again.
+- An inbox that does not answer, or answers 408, 429 or 5xx, is tried again after the
+  retry delay, four times as long each time and at most a day, and given up on after
+  the configured attempts; any other refusal ends the delivery. Each delivery has its
+  own pause (`retry_at`): one server that is down holds up nothing else in its batch.
+- An attempt is claimed first (`claimed_at`). One whose process died is made again
+  five minutes later; the activity has the same ID, by which the other server knows it.
+  Mastodon and Misskey do not look at the ID of a report (Flag): one sent twice is two
+  reports to their moderators. Everything else finds its first effect there and changes nothing.
+- Timer `federation.measure`, every minute — how many deliveries wait.
+- Timer `federation.housekeeping`, hourly — drops settled deliveries, turned-off accounts (their keys) a day
   after nothing is left to deliver, and remote actors that nobody here follows or
   is followed by.
 - Metric `tokuly.federation.posts_dropped` (attribute `cap`: `minute`, `day`).

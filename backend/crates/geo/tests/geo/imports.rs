@@ -66,7 +66,11 @@ async fn import(ctx: &Ctx, user: &TestUser, name: &str, shared: bool) -> Import 
     let asset_id = upload(ctx, user, fixture(name), &format!("sha-{name}-{}", Uuid::new_v4())).await;
     let started = start(ctx, user, asset_id, shared).await.unwrap();
     ctx.geo.run_import(started.id.parse().unwrap()).await.unwrap();
-    get(ctx, user, &started.id).await.unwrap()
+    let done = get(ctx, user, &started.id).await.unwrap();
+    // The job may run again after its end, and does nothing then.
+    ctx.geo.run_import(started.id.parse().unwrap()).await.unwrap();
+    assert_eq!(get(ctx, user, &started.id).await.unwrap(), done);
+    done
 }
 
 /// A box around central Tokyo, where every fixture is.

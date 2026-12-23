@@ -1,9 +1,13 @@
-//! Tells the workers of this process that there is a job for them.
+//! Finds out that there is a job, and tells the workers of this process.
 //!
-//! The library would have every worker listen on a connection of its own, and
-//! wake for every job of every kind. A process has a worker per kind, so one
-//! connection listens for all of them here, on a channel whose messages name
-//! the kind, and each worker is handed the messages about its own.
+//! PostgreSQL could say so (NOTIFY), and the library is made for that, but
+//! transactions that send a notification commit one at a time on the whole
+//! server, each waiting for the disk while it holds the others back. Every
+//! change of a domain that queues a job would stand in that line. So nothing
+//! is said when a job is queued ([`super::enqueue`]), and each process looks:
+//! one small query for all its kinds, every [`LOOK_EVERY`]. It finds a job by
+//! its state, so none is missed, and a retry or a `run_at` whose time has come
+//! starts as soon as a new job.
 use std::{collections::HashMap, fmt, sync::Arc, time::Duration};
 
 use graphile_worker::{
@@ -11,93 +15,103 @@ use graphile_worker::{
     NotificationStream, sqlx::SqlxDatabase,
 };
 use parking_lot::Mutex;
-use sqlx::{PgPool, postgres::PgListener};
+use sqlx::PgPool;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-/// Every new job is said here, by the name of its kind.
-pub(crate) const CHANNEL: &str = "tokuly_jobs";
+/// How late a job starts at the most, on a machine with time to spare; half of
+/// it on average. The query takes about half a millisecond, most of it planning.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
+const LOOK_AGAIN_AFTER_ERROR: Duration = Duration::from_secs(2);
 
-/// Where the library says that its schema has changed; its workers look then
+/// Where the library says that its schema has changed; its workers check then
 /// whether they still fit it.
 const SCHEMA_CHANGED: &str = "worker:migrate";
 
 /// The channel a worker of the library expects the news of a job on.
 const NEW_JOB: &str = "jobs:insert";
 
-const RECONNECT_AFTER: Duration = Duration::from_secs(2);
-
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(super) struct Wakes {
-    database_url: Arc<str>,
     workers: Arc<Mutex<Workers>>,
 }
 
 #[derive(Default)]
 struct Workers {
-    listening: bool,
+    looking: bool,
     /// By kind. One waiting message is enough: a woken worker takes all there is.
     by_kind: HashMap<&'static str, mpsc::Sender<Notification>>,
 }
 
 impl Wakes {
-    pub(super) fn new(database_url: &str) -> Self {
-        Self { database_url: database_url.into(), workers: Default::default() }
-    }
-
     /// The database as the worker of `kind` sees it.
     pub(super) fn database(&self, pool: PgPool, kind: &'static str) -> Database {
-        Database::new(Driver { database: SqlxDatabase::new(pool), kind, wakes: self.clone() })
+        let database = SqlxDatabase::new(pool);
+        let planning = database.clone().with_prepared_statements(false);
+        Database::new(Driver { database, planning, kind, wakes: self.clone() })
     }
 
-    /// Starts listening, once per process, until cancelled.
-    pub(super) fn listen(&self, cancel: &CancellationToken) {
-        if std::mem::replace(&mut self.workers.lock().listening, true) {
+    /// Starts looking for jobs, once per process, until cancelled.
+    pub(super) fn look(&self, db: PgPool, cancel: &CancellationToken) {
+        if std::mem::replace(&mut self.workers.lock().looking, true) {
             return;
         }
         let (wakes, cancel) = (self.clone(), cancel.clone());
         tokio::spawn(async move {
-            while !cancel.is_cancelled() {
-                tokio::select! {
-                    _ = cancel.cancelled() => break,
-                    Err(e) = wakes.forward() => {
-                        // The workers look by themselves meanwhile, every `POLL_EVERY`.
-                        tracing::warn!(error = %e, "not told of new jobs; connecting again");
+            let mut schema = None;
+            loop {
+                let pause = match wakes.look_once(&db, &mut schema).await {
+                    Ok(()) => LOOK_EVERY,
+                    Err(e) => {
+                        tracing::warn!(error = %e, "could not look for jobs; looking again");
+                        LOOK_AGAIN_AFTER_ERROR
                     }
-                }
+                };
                 tokio::select! {
                     _ = cancel.cancelled() => break,
-                    _ = tokio::time::sleep(RECONNECT_AFTER) => {}
+                    _ = tokio::time::sleep(pause) => {}
                 }
             }
-            wakes.workers.lock().listening = false;
+            wakes.workers.lock().looking = false;
         });
     }
 
-    async fn forward(&self) -> sqlx::Result<()> {
-        let mut listener = PgListener::connect(&self.database_url).await?;
-        listener.listen_all([CHANNEL, SCHEMA_CHANGED]).await?;
-        // What was said while nobody listened.
-        self.tell_all(NEW_JOB, "");
-        loop {
-            match listener.try_recv().await? {
-                Some(message) if message.channel() == SCHEMA_CHANGED => {
-                    self.tell_all(SCHEMA_CHANGED, message.payload());
-                }
-                Some(message) => {
-                    if let Some(worker) = self.workers.lock().by_kind.get(message.payload()) {
-                        tell(worker, NEW_JOB, "");
-                    }
-                }
-                None => return Err(sqlx::Error::WorkerCrashed),
+    /// Tells the workers of the kinds that have a job whose time has come.
+    /// `schema` is the version of the library's schema that was seen last.
+    async fn look_once(&self, db: &PgPool, schema: &mut Option<i32>) -> sqlx::Result<()> {
+        let kinds: Vec<&'static str> = self.workers.lock().by_kind.keys().copied().collect();
+        // One probe of the index `jobs_by_kind` for each kind: with LIMIT, or
+        // PostgreSQL may read every due job and then see of what kinds they are.
+        // Planned each time: a plan kept from when nothing was due reads another
+        // index, or the table, and goes on doing so when 200,000 jobs are.
+        let (due, version): (Vec<String>, Option<i32>) = sqlx::query_as(
+            "SELECT ARRAY(SELECT t.identifier FROM graphile_worker._private_tasks t
+                          CROSS JOIN LATERAL (
+                              SELECT FROM graphile_worker._private_jobs j
+                              WHERE j.task_id = t.id AND j.is_available = true AND j.run_at <= now()
+                              ORDER BY j.priority, j.run_at LIMIT 1) due
+                          WHERE t.identifier = ANY($1)),
+                    (SELECT max(id) FROM graphile_worker.migrations)",
+        )
+        .bind(kinds)
+        .persistent(false)
+        .fetch_one(db)
+        .await?;
+        let workers = self.workers.lock();
+        for kind in due {
+            if let Some(worker) = workers.by_kind.get(kind.as_str()) {
+                tell(worker, NEW_JOB, "");
             }
         }
-    }
-
-    fn tell_all(&self, channel: &str, payload: &str) {
-        for worker in self.workers.lock().by_kind.values() {
-            tell(worker, channel, payload);
+        if schema.is_some() && *schema != version {
+            // Asks them to check, which is all this message does.
+            let told = workers.by_kind.values().filter(|w| tell(w, SCHEMA_CHANGED, r#"{"breaking":true}"#)).count();
+            if told < workers.by_kind.len() {
+                return Ok(());
+            }
         }
+        *schema = version;
+        Ok(())
     }
 
     fn wakes_of(&self, kind: &'static str) -> NotificationStream {
@@ -107,15 +121,31 @@ impl Wakes {
     }
 }
 
-fn tell(worker: &mpsc::Sender<Notification>, channel: &str, payload: &str) {
-    let _ = worker.try_send(Notification { channel: channel.to_owned(), payload: payload.to_owned() });
+/// `false`: the worker has not read the last message yet.
+fn tell(worker: &mpsc::Sender<Notification>, channel: &str, payload: &str) -> bool {
+    worker.try_send(Notification { channel: channel.to_owned(), payload: payload.to_owned() }).is_ok()
 }
 
-/// The pool, except for listening.
+/// The pool, with what a worker is told ([`Wakes`]) and how it asks for a job
+/// ([`of_one_kind`]).
 struct Driver {
     database: SqlxDatabase,
+    /// The same, planning each statement anew.
+    planning: SqlxDatabase,
     kind: &'static str,
     wakes: Wakes,
+}
+
+/// How the library names the kinds whose jobs a worker takes.
+const OF_ANY_KIND: &str = "task_id = any($2::int[])";
+
+/// The library asks for the first job of any of a worker's kinds, and
+/// PostgreSQL reads no index in order for a list: it steps over every due job
+/// of all other kinds, a tenth of a second with 200,000 of them. Our workers
+/// have one kind each, and for one the index `jobs_by_kind` has the job at
+/// hand. `None`: another statement.
+fn of_one_kind(sql: &str) -> Option<String> {
+    sql.contains(OF_ANY_KIND).then(|| sql.replace(OF_ANY_KIND, "task_id = ($2::int[])[1]"))
 }
 
 impl fmt::Debug for Driver {
@@ -130,7 +160,13 @@ impl DbExecutor for Driver {
     }
 
     fn fetch_all<'a>(&'a self, sql: &'a str, params: DbParams) -> BoxFuture<'a, Result<Vec<DbRow>, DbError>> {
-        self.database.fetch_all(sql, params)
+        Box::pin(async move {
+            match of_one_kind(sql) {
+                // Planned each time, for the reason `look_once` is.
+                Some(sql) => self.planning.fetch_all(&sql, params).await,
+                None => self.database.fetch_all(sql, params).await,
+            }
+        })
     }
 }
 
