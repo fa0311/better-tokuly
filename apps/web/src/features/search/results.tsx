@@ -224,6 +224,7 @@ function Filters({
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <Menu
+        title={t("sort.label", { order: sortLabel(params.sort) })}
         align="start"
         trigger={
           <button

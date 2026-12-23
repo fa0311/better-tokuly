@@ -265,6 +265,7 @@ export function AssistButton({
 
   return (
     <Menu
+      title={text ? t("assist.rewrite") : t("assist.title")}
       align="start"
       actions={actions}
       trigger={

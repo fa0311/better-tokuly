@@ -127,3 +127,15 @@ describe("browser direction", () => {
     }
   });
 });
+
+describe("a text that is empty on purpose", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows nothing, not its key", async () => {
+    const i18n = await browserI18n();
+    await i18n.changeLanguage("en");
+    await i18n.loadNamespaces("plans");
+    expect(i18n.t("plans:countdown.leftLead")).toBe("");
+    expect(i18n.t("plans:countdown.noSuchText")).toBe("countdown.noSuchText");
+  });
+});

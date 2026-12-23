@@ -126,6 +126,7 @@ export function DayScreen({ date }: { date: string }) {
             </span>
           )}
           <Menu
+            title={title}
             trigger={
               <Button variant="ghost" size="icon-sm" aria-label={t("day.more")}>
                 <EllipsisVertical className="size-5" />

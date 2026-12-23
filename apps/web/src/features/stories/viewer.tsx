@@ -435,6 +435,7 @@ export function StoryViewer({
               </button>
             )}
             <Menu
+              title={t("viewer.label", { name: nameOf({ user: reel.user }) })}
               trigger={
                 <button
                   type="button"

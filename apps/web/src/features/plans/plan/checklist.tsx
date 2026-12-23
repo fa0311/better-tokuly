@@ -228,6 +228,7 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
                   )}
                   {actions.length > 0 && (
                     <Menu
+                      title={item.text}
                       actions={actions}
                       trigger={
                         <Button

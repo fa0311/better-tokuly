@@ -149,6 +149,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
       back="/ask/prompts"
       actions={
         <Menu
+          title={prompt.text}
           trigger={
             <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
               <MoreHorizontal className="size-5" />
@@ -317,6 +318,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         )}
         <span className="flex-1" />
         <Menu
+          title={response.text}
           trigger={
             <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
               <MoreHorizontal className="size-5" />

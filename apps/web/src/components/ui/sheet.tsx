@@ -54,6 +54,8 @@ export interface SheetProps {
   fullScreen?: boolean;
   /** Where it is drawn (default: the end of the page). */
   container?: HTMLElement | RefObject<HTMLElement | null> | null;
+  /** The layer (`z-…`) of the sheet and its backdrop: above a full-screen layer such as a call. */
+  layer?: string;
   /** The layer the sheet moves in (default: the whole screen, above the page). */
   viewportClassName?: string;
   /** Kept pointing at the sheet's element (an object or a callback ref). */
@@ -86,6 +88,7 @@ export function Sheet({
   finalFocus,
   fullScreen,
   container,
+  layer,
   viewportClassName,
   popupRef,
   ...rest
@@ -125,6 +128,7 @@ export function Sheet({
               "fixed inset-0 z-50 bg-overlay opacity-[calc(1-var(--drawer-swipe-progress,0))]",
               "transition-opacity duration-300 data-[swiping]:duration-0",
               "data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
+              layer,
             )}
           />
         )}
@@ -132,6 +136,7 @@ export function Sheet({
           className={cn(
             "fixed inset-0 z-50 flex items-end justify-center",
             !modal && "pointer-events-none",
+            layer,
             viewportClassName,
           )}
         >

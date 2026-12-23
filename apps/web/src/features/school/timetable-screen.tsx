@@ -360,6 +360,7 @@ export function TimetableScreen({
             {editing ? t("timetable.done") : t("timetable.edit")}
           </Button>
           <Menu
+            title={t("timetable.menu")}
             trigger={
               <Button size="icon-sm" variant="ghost" aria-label={t("timetable.menu")}>
                 <MoreHorizontal className="size-5" />

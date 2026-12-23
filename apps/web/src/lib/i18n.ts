@@ -113,6 +113,8 @@ const OPTIONS = {
   defaultNS: "common",
   interpolation: { escapeValue: false },
   returnNull: false,
+  // A text empty on purpose (a word one language does without) is an answer, not a missing key.
+  returnEmptyString: true,
 } as const;
 
 /** The server's instance for one request (after `loadAllStrings()`). */

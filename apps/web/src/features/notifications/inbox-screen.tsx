@@ -124,6 +124,7 @@ export function InboxScreen({
             <Settings className="size-5" />
           </Link>
           <Menu
+            title={t("title")}
             trigger={
               <Button variant="ghost" size="icon-sm" aria-label={t("actions.more")}>
                 <MoreHorizontal className="size-5" />

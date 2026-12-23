@@ -1,8 +1,10 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { cn } from "#/lib/cn";
+import { useWideWhileOpen } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
+import { ChoiceSheet, sheetChoiceClass } from "./choice-sheet";
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -11,16 +13,7 @@ export interface SelectOption<T extends string> {
   hint?: string;
 }
 
-/** A labelled single-choice dropdown for settings with more than a few options. */
-export function SelectField<T extends string>({
-  label,
-  hint,
-  value,
-  onChange,
-  options,
-  disabled,
-  className,
-}: {
+interface SelectFieldProps<T extends string> {
   label?: ReactNode;
   hint?: ReactNode;
   value: T;
@@ -28,9 +21,110 @@ export function SelectField<T extends string>({
   options: SelectOption<T>[];
   disabled?: boolean;
   className?: string;
-}) {
-  const items = options.map((option) => ({ value: option.value, label: option.label }));
+}
+
+const TRIGGER =
+  "flex h-12 w-full items-center gap-2 rounded-2xl border-2 border-line bg-surface px-4 text-start font-bold outline-none transition-colors hover:border-ink-faint focus-visible:border-brand data-[popup-open]:border-brand data-[disabled]:opacity-50";
+
+/**
+ * A labelled single choice for settings with more than a few options: a list
+ * under the field on a wide screen, a `Sheet` named after it on a phone.
+ */
+export function SelectField<T extends string>(props: SelectFieldProps<T>) {
   const [open, setOpen] = useState(false);
+  const Form = useWideWhileOpen(open) ? SelectList : SelectSheet;
+  return <Form {...props} open={open} setOpen={setOpen} />;
+}
+
+type FormProps<T extends string> = SelectFieldProps<T> & {
+  open: boolean;
+  setOpen(open: boolean): void;
+};
+
+function SelectSheet<T extends string>({
+  label,
+  hint,
+  value,
+  onChange,
+  options,
+  disabled,
+  className,
+  open,
+  setOpen,
+}: FormProps<T>) {
+  const labelId = useId();
+  const chosen = options.find((option) => option.value === value)?.label ?? "";
+  return (
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      {label && (
+        <span id={labelId} className="px-1 text-sm font-bold">
+          {label}
+        </span>
+      )}
+      <ChoiceSheet
+        role="listbox"
+        open={open}
+        onOpenChange={setOpen}
+        title={label ?? chosen}
+        trigger={
+          <button
+            type="button"
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-labelledby={label ? labelId : undefined}
+            disabled={disabled}
+            data-disabled={disabled ? "" : undefined}
+            className={TRIGGER}
+          >
+            <span dir="auto" className="min-w-0 flex-1 truncate">
+              {chosen}
+            </span>
+            <ChevronDown className="size-5 text-ink-soft" aria-hidden />
+          </button>
+        }
+      >
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="option"
+            aria-selected={option.value === value}
+            onClick={() => {
+              if (option.value !== value) onChange(option.value);
+              setOpen(false);
+            }}
+            className={sheetChoiceClass}
+          >
+            <span className="min-w-0 flex-1">
+              <span dir="auto" className="block">
+                {option.label}
+              </span>
+              {option.hint && (
+                <span className="block text-sm font-normal text-ink-soft">{option.hint}</span>
+              )}
+            </span>
+            {option.value === value && <Check className="size-5 shrink-0 text-brand" aria-hidden />}
+          </button>
+        ))}
+      </ChoiceSheet>
+      {hint && <p className="px-1 text-sm text-ink-soft">{hint}</p>}
+    </div>
+  );
+}
+
+function SelectList<T extends string>({
+  label,
+  hint,
+  value,
+  onChange,
+  options,
+  disabled,
+  className,
+  open,
+  setOpen,
+}: FormProps<T>) {
+  const items = options.map((option) => ({ value: option.value, label: option.label }));
   useBackToClose(open, () => setOpen(false));
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
@@ -43,7 +137,7 @@ export function SelectField<T extends string>({
         disabled={disabled}
       >
         {label && <BaseSelect.Label className="px-1 text-sm font-bold">{label}</BaseSelect.Label>}
-        <BaseSelect.Trigger className="flex h-12 w-full items-center gap-2 rounded-2xl border-2 border-line bg-surface px-4 text-start font-bold outline-none transition-colors hover:border-ink-faint focus-visible:border-brand data-[popup-open]:border-brand data-[disabled]:opacity-50">
+        <BaseSelect.Trigger className={TRIGGER}>
           <BaseSelect.Value dir="auto" className="min-w-0 flex-1 truncate" />
           <BaseSelect.Icon>
             <ChevronDown className="size-5 text-ink-soft" />

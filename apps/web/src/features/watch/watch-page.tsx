@@ -46,6 +46,7 @@ export function LibraryMenu() {
   const navigate = useNavigate();
   return (
     <Menu
+      title={t("nav.library")}
       trigger={
         <button
           type="button"

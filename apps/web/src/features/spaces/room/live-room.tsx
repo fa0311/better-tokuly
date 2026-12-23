@@ -234,6 +234,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
         }
         actions={
           <Menu
+            title={space.title}
             trigger={
               <Button variant="ghost" size="icon-sm" aria-label={t("room.more")}>
                 <MoreHorizontal className="size-5" />

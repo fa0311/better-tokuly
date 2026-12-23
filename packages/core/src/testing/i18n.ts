@@ -17,6 +17,7 @@ export function testI18n(language: "ja" | "en" = "ja", extra: Resource = {}): I1
     defaultNS: "common",
     interpolation: { escapeValue: false },
     returnNull: false,
+    returnEmptyString: true,
     initAsync: false,
   });
   return instance;

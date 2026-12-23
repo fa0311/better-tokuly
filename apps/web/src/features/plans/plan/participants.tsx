@@ -188,6 +188,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                     </div>
                     {actions.length > 0 && (
                       <Menu
+                        title={nameOf({ user: participant.user })}
                         actions={actions}
                         trigger={
                           <Button

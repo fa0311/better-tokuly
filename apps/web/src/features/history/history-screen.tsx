@@ -27,6 +27,7 @@ export function HistoryScreen({ tab }: { tab: HistoryTab }) {
       wide
       actions={
         <Menu
+          title={t("title")}
           trigger={
             <Button variant="ghost" size="icon-sm" aria-label={t("more")}>
               <EllipsisVertical className="size-5" />

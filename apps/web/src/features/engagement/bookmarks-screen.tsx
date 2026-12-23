@@ -179,6 +179,7 @@ function CollectionHeader({
       <FolderOpen className="size-5 shrink-0 text-brand" />
       <h2 className="min-w-0 flex-1 truncate text-lg font-black">{collection.name}</h2>
       <Menu
+        title={collection.name}
         trigger={
           <Button variant="ghost" size="icon-sm" aria-label={t("bookmarks.collectionMenu")}>
             <Ellipsis className="size-5" />

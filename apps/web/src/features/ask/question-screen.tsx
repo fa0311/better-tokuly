@@ -83,6 +83,7 @@ function QuestionView({
         extra={
           isOwner ? (
             <Menu
+              title={question.text}
               trigger={
                 <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
                   <MoreHorizontal className="size-5" />
@@ -101,6 +102,7 @@ function QuestionView({
               {t("inbox.actions.answer")}
             </Button>
             <Menu
+              title={question.text}
               trigger={
                 <Button size="icon" variant="ghost" aria-label={t("inbox.actions.more")}>
                   <MoreHorizontal className="size-5" />

@@ -182,10 +182,10 @@ test("a menu closes by a tap outside, Escape and back", async ({ page, me: _ }) 
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
 
-  await trigger.click();
-  await expect(menu).toBeVisible();
   // The header is full of controls: the tap goes to the page's title.
   const title = await page.getByRole("heading", { level: 1, name: "みる" }).boundingBox();
+  await trigger.click();
+  await expect(menu).toBeVisible();
   if (isPhone(page)) await page.touchscreen.tap(title!.x + 10, title!.y + title!.height / 2);
   else await page.mouse.click(title!.x + 10, title!.y + title!.height / 2);
   await expect(menu).toBeHidden();
@@ -198,6 +198,37 @@ test("a menu closes by a tap outside, Escape and back", async ({ page, me: _ }) 
 
   await page.goBack();
   await expect(page).toHaveURL(/\/notes$/);
+});
+
+test("on a phone a menu and a select are sheets, named and dragged down", async ({
+  page,
+  me: _,
+}) => {
+  test.skip(!isPhone(page), "a wide screen anchors them to their button");
+  await page.goto("/watch");
+  await page.getByRole("button", { name: "投稿・配信", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "投稿・配信" });
+  await expect(menu.getByRole("menuitem").first()).toBeVisible();
+  // It has slid up to stand on the bottom edge.
+  await expect
+    .poll(async () => {
+      const box = await menu.boundingBox();
+      return box && Math.round(box.y + box.height);
+    })
+    .toBe(page.viewportSize()?.height);
+  await dragDown(page, menu);
+  await expect(menu).toBeHidden();
+
+  await page.goto("/settings/account");
+  await page.getByRole("combobox", { name: "ことば" }).click();
+  const list = page.getByRole("dialog", { name: "ことば" });
+  await expect(list.getByRole("option", { name: "日本語" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await dragDown(page, list);
+  await expect(list).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "ことば" })).toContainText("日本語");
 });
 
 test("a select closes by back without leaving the page", async ({ page, me: _ }) => {

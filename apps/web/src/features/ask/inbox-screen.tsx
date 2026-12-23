@@ -214,6 +214,7 @@ function QuestionRow({ question }: { question: ask.Question }) {
             </Button>
             <span className="flex-1" />
             <Menu
+              title={question.text}
               trigger={
                 <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
                   <MoreHorizontal className="size-5" />
@@ -239,6 +240,7 @@ function AnsweredRow({ question }: { question: ask.Question }) {
         question={question}
         extra={
           <Menu
+            title={question.text}
             trigger={
               <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
                 <MoreHorizontal className="size-5" />

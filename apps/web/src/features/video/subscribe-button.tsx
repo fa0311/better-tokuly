@@ -4,6 +4,7 @@ import { liveKeys } from "@tokuly/core/live";
 import { Bell, BellOff, BellRing, UserMinus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { RelationButton, type RelationButtonProps } from "#/components/relation-button";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -100,6 +101,7 @@ export function SubscribeButton({
   return (
     <RelationButton
       kind="subscribe"
+      about={nameOf({ channel })}
       state={isSubscribed ? "active" : "none"}
       size={size}
       className={className}

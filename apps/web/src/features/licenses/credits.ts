@@ -17,6 +17,7 @@ export const LICENSES = {
   "Apache-2.0": "https://www.apache.org/licenses/LICENSE-2.0",
   "BSD-3-Clause": "https://opensource.org/license/bsd-3-clause",
   "MPL-2.0": "https://mozilla.org/MPL/2.0/",
+  "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
   "Unicode-3.0": "https://www.unicode.org/license.txt",
 } as const;
 
@@ -307,6 +308,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("Valibot", "valibot", "https://valibot.dev/", "MIT"),
         library("use-debounce", "use-debounce", "https://github.com/xnimorz/use-debounce", "MIT"),
         library("WanaKana", "wanakana", "https://wanakana.com/", "MIT"),
+        library("webvtt.js", "webvtt-parser", "https://github.com/w3c/webvtt.js", "CC0-1.0"),
         library("Workbox", "workbox-window", "https://developer.chrome.com/docs/workbox", "MIT"),
         library(
           "Yet Another React Lightbox",

@@ -219,6 +219,7 @@ function Sources({
                 </div>
                 <FetchState source={source} />
                 <Menu
+                  title={source.name}
                   trigger={
                     <Button
                       variant="ghost"

@@ -423,6 +423,7 @@ function ThreadActions({
   return (
     <>
       <Menu
+        title={thread.title}
         trigger={
           <Button variant="ghost" size="icon-sm" aria-label={t("thread.more")}>
             <MoreHorizontal className="size-5" />
@@ -637,6 +638,7 @@ function ReplyItem({
         <span className="pt-1 text-xs font-bold text-ink-faint">#{reply.number}</span>
         {actions.length > 0 && (
           <Menu
+            title={t("reply.more", { number: reply.number })}
             trigger={
               <Button
                 variant="ghost"

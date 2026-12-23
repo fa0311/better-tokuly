@@ -379,6 +379,7 @@ export function ShareAction({
   return (
     <>
       <Menu
+        title={title ?? t("share.label")}
         trigger={
           <ActionButton
             icon={Share2}
@@ -463,6 +464,7 @@ export function SaveAction({
   if (!entries) return button;
   return (
     <Menu
+      title={t("bookmarks.save")}
       trigger={button}
       actions={[
         {
@@ -499,6 +501,7 @@ export function MoreAction({
   return (
     <>
       <Menu
+        title={options.label || options.title || t("actions.more")}
         trigger={<ActionButton icon={MoreHorizontal} label={t("actions.more")} />}
         actions={all}
       />

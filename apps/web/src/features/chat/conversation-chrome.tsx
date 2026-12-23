@@ -175,6 +175,7 @@ export function ConversationHeader({
             </>
           )}
           <Menu
+            title={title}
             actions={menu}
             trigger={
               <HeaderButton label={t("menu.conversation")} tone="soft">

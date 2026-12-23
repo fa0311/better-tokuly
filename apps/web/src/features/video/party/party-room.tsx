@@ -241,6 +241,7 @@ export function PartyRoomView({
                 </Button>
               )}
               <Menu
+                title={party.video?.title ?? t("party.title")}
                 trigger={
                   <Button size="icon-sm" variant="ghost" aria-label={t("party.menu")}>
                     <MoreVertical className="size-5" />

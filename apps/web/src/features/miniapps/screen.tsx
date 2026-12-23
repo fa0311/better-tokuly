@@ -327,6 +327,7 @@ function Frame({
           actions={
             <HeaderActions>
               <Menu
+                title={miniApp.name}
                 trigger={
                   <HeaderButton label={t("menu.open")}>
                     <MoreHorizontal className="size-5" />

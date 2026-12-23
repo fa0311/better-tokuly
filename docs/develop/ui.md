@@ -195,6 +195,9 @@ polish.
 
 - Every overlay comes from the shared primitives: on a phone a sheet from the bottom, on a wide screen a
   centred dialog or an anchored menu.
+- **A menu names what it is about.** On a phone its entries are a sheet under a heading: the person, the message
+  (who, and its words in a line), the note, the talk. A field with one choice among several is a sheet under the
+  field's name.
 - **Every overlay closes by each of**: a tap outside it, the back button or back gesture, Escape, its close
   control, and on a phone dragging the sheet down. Closing by back never leaves the page under it.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
@@ -206,7 +209,8 @@ polish.
 
 On the web these are kept by the primitives of `components/ui`: `Dialog`, `ConfirmDialog` and `Modal` (a
 `Sheet` on phones, Base UI's Drawer), `Popover` (a panel by its trigger, a `Sheet` on phones), `Sheet` (also
-full screen, for viewers), `Menu`, `ContextActions` and `SelectField`; the exceptions are their `dismissible`
+full screen, for viewers), `Menu`, `ContextActions` and `SelectField` (a list by the trigger or the pointer; a
+`ChoiceSheet` on phones, headed by the menu's required `title`); the exceptions are their `dismissible`
 prop. Sheets over the map are `MapSheet` (`features/map`): a `Sheet` that leaves the map usable on phones, where
 a tap on the map itself is the tap outside.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an

@@ -151,6 +151,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
       actions={
         mine ? (
           <Menu
+            title={place.name}
             trigger={
               <Button variant="ghost" size="icon-sm" aria-label={t("place.more")}>
                 <EllipsisVertical className="size-5" />

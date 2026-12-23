@@ -229,6 +229,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
           </p>
         </div>
         <Menu
+          title={t("inbox.actions.more")}
           trigger={
             <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
               <MoreHorizontal className="size-5" />

@@ -496,6 +496,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
               )}
               {actions.length > 0 && (
                 <Menu
+                  title={nameOf({ author: comment.author })}
                   trigger={
                     <button
                       type="button"

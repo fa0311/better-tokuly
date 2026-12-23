@@ -344,6 +344,7 @@ function Received({ queue }: { queue?: boolean }) {
                       {t("actions.delete")}
                     </Button>
                     <Menu
+                      title={nameOf({ author: comment.author })}
                       trigger={
                         <Button size="icon-sm" variant="ghost" aria-label={t("actions.more")}>
                           <MoreVertical className="size-4" />

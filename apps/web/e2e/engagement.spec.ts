@@ -311,7 +311,8 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
   await page.getByRole("menuitem", { name: "名前を変える" }).click();
   await page.getByRole("dialog").getByLabel("コレクションの名前").fill(`${name} 2`);
   await page.getByRole("dialog").getByRole("button", { name: "変更する" }).click();
-  await expect(page.getByRole("heading", { name: `${name} 2` })).toBeVisible();
+  // On the page: the menu it came from carries the name too, until it has slid away.
+  await expect(page.getByRole("main").getByRole("heading", { name: `${name} 2` })).toBeVisible();
 
   // Taking it out of the collection keeps it saved.
   await saved.getByRole("button", { name: "ここから外す" }).click();

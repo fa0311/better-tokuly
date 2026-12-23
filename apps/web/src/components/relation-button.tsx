@@ -14,6 +14,8 @@ import { useTranslation } from "#/lib/use-translation";
 export interface RelationButtonProps {
   kind: RelationKind;
   state: RelationState;
+  /** Whom or what the tie is with, by name: the heading of its controls on a phone. */
+  about: string;
   /**
    * The other side already reached out (they sent a friend request, they
    * follow the viewer), or, for a community, joining is asked for rather than
@@ -58,6 +60,7 @@ const NONE_ICON: Record<RelationKind, ReactNode> = {
  */
 export function RelationButton({
   kind,
+  about,
   state,
   reverse,
   onClick,
@@ -118,7 +121,7 @@ export function RelationButton({
       {label}
     </Button>
   );
-  return actions?.length ? <Menu trigger={button} actions={actions} /> : button;
+  return actions?.length ? <Menu title={about} trigger={button} actions={actions} /> : button;
 }
 
 export { type RelationKind, type RelationState, relationLabel };

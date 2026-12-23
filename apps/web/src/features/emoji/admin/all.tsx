@@ -142,6 +142,7 @@ export function AllEmoji({ initialQuery }: { initialQuery: string }) {
             {t("admin.selected", { count: selected.length })}
           </p>
           <Menu
+            title={t("admin.selected", { count: selected.length })}
             trigger={
               <Button size="sm" variant="secondary">
                 {t("admin.bulk")}
@@ -321,6 +322,7 @@ function Row({
         )}
       </div>
       <Menu
+        title={code}
         trigger={
           <Button variant="ghost" size="icon-sm" aria-label={t("admin.actions", { code })}>
             <MoreHorizontal className="size-5" />

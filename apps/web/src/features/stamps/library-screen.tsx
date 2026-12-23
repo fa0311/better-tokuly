@@ -243,6 +243,7 @@ function InstalledPacks() {
               className="min-w-0 flex-1 px-1"
               trailing={
                 <Menu
+                  title={pack.name}
                   trigger={
                     <Button
                       size="icon-sm"

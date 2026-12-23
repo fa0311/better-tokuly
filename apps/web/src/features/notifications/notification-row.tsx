@@ -121,6 +121,7 @@ export function NotificationRow({
             </button>
           )}
           <Menu
+            title={t("row.menu")}
             trigger={
               <Button
                 variant="ghost"
