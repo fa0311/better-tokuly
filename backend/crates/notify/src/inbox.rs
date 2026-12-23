@@ -174,6 +174,23 @@ pub async fn upsert(
     Ok(row)
 }
 
+/// The entry, if an event later than `since` has replaced what it said then.
+pub async fn changed_since<'e, E: PgExecutor<'e>>(
+    executor: E,
+    id: Uuid,
+    since: Time,
+) -> AppResult<Option<NotificationRow>> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        notification_columns!(),
+        " FROM notifications WHERE id = $1 AND occurred_at > $2"
+    ))
+    .bind(id)
+    .bind(since)
+    .fetch_optional(executor)
+    .await?)
+}
+
 /// Unread entries of a user, in total and per category.
 pub async fn unread_count<'e, E: PgExecutor<'e>>(executor: E, user_id: Uuid) -> AppResult<UnreadCount> {
     let rows: Vec<(String, i64)> = sqlx::query_as(

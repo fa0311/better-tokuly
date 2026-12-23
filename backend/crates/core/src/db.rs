@@ -34,6 +34,8 @@ pub async fn migrate(pool: &PgPool, migrator: &sqlx::migrate::Migrator) -> anyho
 
 /// Refuses to go on when `enqueue_jobs`, which writes to the tables of the job
 /// queue's library, was written for another schema than the library has now.
+/// It stands for all we do with those tables: the statements of
+/// [`crate::jobs`] are compared with the library when its comment is moved on.
 /// Both are of the database: a process of the release before, started after an
 /// upgrade, finds the two of the upgrade.
 pub async fn check_enqueue_jobs(db: impl PgExecutor<'_>) -> anyhow::Result<()> {
@@ -47,7 +49,8 @@ pub async fn check_enqueue_jobs(db: impl PgExecutor<'_>) -> anyhow::Result<()> {
     anyhow::ensure!(
         library.is_some() && library == function,
         "the job queue's library is at migration {library:?}, but enqueue_jobs writes to its tables as of {function:?}: \
-         compare the function with the library's add_jobs and replace it in a migration of its own"
+         compare the function with the library's add_jobs, and the SQL in core/src/jobs with its tables, and replace \
+         the function in a migration of its own"
     );
     Ok(())
 }

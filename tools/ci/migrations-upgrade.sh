@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Upgrades the schema of the latest stable release to this checkout's, the way
-# `tokuly migrate` does: the release's files in order, then the files added
+# `tokuly migrate` does: the job queue's schema as each version's library brings it,
+# the release's files in order, then the files added
 # since (each in its own transaction, except those starting with
 # `-- no-transaction`, which are sent as one statement outside one). The
 # upgraded schema must equal a fresh install's. The release is the highest
@@ -54,20 +55,39 @@ apply() {
   done
 }
 
+# job_queue <database> <Cargo.lock>: the schema of the job queue, which its library migrates and not
+# our files (docs/develop/backend/jobs.md), as the version in that lock file brings it: the crate's own
+# SQL, as graphile_worker_migrations' runner.rs applies it, from where the database is.
+job_queue() {
+  local url version sum dir file number breaking; url="$(database "$1")"
+  read -r version sum < <(awk '/^name = /{ours = $3 == "\"graphile_worker_migrations\""} ours && /^version = /{v = $3} ours && /^checksum = /{print v, $3}' "$2" | tr -d '"') ||
+    { echo "$1: this release has no job queue in its database"; return 0; }
+  dir="$WORK/graphile_worker_migrations-$version"
+  if [ ! -d "$dir" ]; then
+    curl -fsSL --retry 3 -o "$dir.crate" "https://static.crates.io/crates/graphile_worker_migrations/graphile_worker_migrations-$version.crate"
+    echo "$sum  $dir.crate" | sha256sum --check --quiet
+    tar -xzf "$dir.crate" -C "$WORK"
+  fi
+  psql -q -X -v ON_ERROR_STOP=1 "$url" <<'SQL'
+CREATE SCHEMA IF NOT EXISTS graphile_worker;
+CREATE TABLE IF NOT EXISTS graphile_worker.migrations (id int PRIMARY KEY, ts timestamptz DEFAULT now() NOT NULL, breaking boolean NOT NULL DEFAULT false);
+SQL
+  for file in "$dir"/src/sql/m[0-9]*.sql; do
+    number="$((10#$(basename "$file" .sql | tr -d m)))"
+    [ -z "$(psql -XAt "$url" -c "SELECT 1 FROM graphile_worker.migrations WHERE id >= $number LIMIT 1")" ] || continue
+    if grep -q '^-- graphile-worker-rs:breaking' "$file"; then breaking=true; else breaking=false; fi
+    { sed 's/:GRAPHILE_WORKER_SCHEMA/graphile_worker/g' "$file"; echo ";INSERT INTO graphile_worker.migrations (id, breaking) VALUES ($number, $breaking);"; } |
+      psql -q -X -v ON_ERROR_STOP=1 -1 "$url" -f - >/dev/null || { echo "FAILED: $file" >&2; exit 1; }
+  done
+}
+
 for db in upgraded fresh; do
   psql -q "$SERVER" -c "DROP DATABASE IF EXISTS tokuly_migrations_$db" -c "CREATE DATABASE tokuly_migrations_$db"
-  # The job queue's schema is there before our files and is not theirs: its library migrates it
-  # (docs/develop/backend/jobs.md). They only call this function of it.
-  psql -q -X -v ON_ERROR_STOP=1 "$(database "tokuly_migrations_$db")" <<'SQL'
-CREATE SCHEMA graphile_worker;
-CREATE FUNCTION graphile_worker.add_job(identifier text, payload json DEFAULT NULL, queue_name text DEFAULT NULL,
-  run_at timestamptz DEFAULT NULL, max_attempts integer DEFAULT NULL, job_key text DEFAULT NULL,
-  priority integer DEFAULT NULL, flags text[] DEFAULT NULL, job_key_mode text DEFAULT 'replace') RETURNS void
-  LANGUAGE sql AS 'SELECT';
-SQL
 done
 if [ -z "$DEMO" ] && tools/ci/demo-data.sh fetch "$release" "$WORK/demo.dump"; then DEMO="$WORK/demo.dump"; fi
 echo "== $release"
+git show "$release:backend/Cargo.lock" > "$WORK/released.lock"
+job_queue tokuly_migrations_upgraded "$WORK/released.lock"
 apply tokuly_migrations_upgraded "${released[@]}"
 if [ -n "$DEMO" ]; then
   echo "== its demo data"
@@ -81,7 +101,7 @@ if [ -n "$DEMO" ]; then
   psql -q -X -v ON_ERROR_STOP=1 "$(database tokuly_migrations_upgraded)" <<'SQL'
 SELECT 'TRUNCATE ' || string_agg(format('%I.%I', n.nspname, c.relname), ', ') || ' CASCADE'
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'graphile_worker')
   AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
 \gexec
 SQL
@@ -91,8 +111,10 @@ else
   echo "::warning::No demo data of $release: the upgrade runs on empty tables."
 fi
 echo "== added since: ${added[*]:-none}"
+job_queue tokuly_migrations_upgraded backend/Cargo.lock
 apply tokuly_migrations_upgraded "${added[@]}"
 echo "== fresh install"
+job_queue tokuly_migrations_fresh backend/Cargo.lock
 apply tokuly_migrations_fresh "${current[@]}"
 
 for db in upgraded fresh; do

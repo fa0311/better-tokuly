@@ -16,7 +16,7 @@ use tokuly_core::{
     job_coverage,
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Schedule, ServeOptions, Tick},
 };
-use tokuly_testkit::TestApp;
+use tokuly_testkit::{Process, TestApp};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -381,6 +381,128 @@ async fn the_job_of_a_process_that_died_is_taken_over_and_has_failed_once() {
     stop.cancel();
 }
 
+kind!(Ringing, "jobtest.ringing", Item, URGENT: bool = true);
+kind!(Patient, "jobtest.patient", Item);
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_urgent_job_of_a_killed_process_is_taken_over_within_seconds_and_another_later() {
+    let app = app().await;
+    let core = &app.core;
+    let started = Arc::new(AtomicUsize::new(0));
+    let count = started.clone();
+    let doomed = Process::start(core.cfg.clone(), move |core| {
+        let again = count.clone();
+        core.jobs.serve(Ringing, ServeOptions::default(), move |_: Item| {
+            count.fetch_add(1, SeqCst);
+            std::future::pending()
+        });
+        core.jobs.serve(Patient, ServeOptions::default(), move |_: Item| {
+            again.fetch_add(1, SeqCst);
+            std::future::pending()
+        });
+        vec![Ringing::KIND, Patient::KIND]
+    })
+    .await;
+    enqueue(core, Ringing, &Item { id: Uuid::now_v7(), n: 1 }).await;
+    enqueue(core, Patient, &Item { id: Uuid::now_v7(), n: 2 }).await;
+    until("the first process has both", async || started.load(SeqCst) == 2).await;
+
+    let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+    let patient = tell.clone();
+    core.jobs.serve(Ringing, ServeOptions::default(), move |item: Item| {
+        tell.send(item.n).unwrap();
+        async { Ok(()) }
+    });
+    core.jobs.serve(Patient, ServeOptions::default(), move |item: Item| {
+        patient.send(item.n).unwrap();
+        async { Ok(()) }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Ringing::KIND, &stop);
+    core.jobs.start_kind(Patient::KIND, &stop);
+    // It lives and says so: nobody takes anything from it.
+    assert!(tokio::time::timeout(Duration::from_secs(10), told.recv()).await.is_err(), "taken from a living process");
+
+    doomed.kill();
+    let killed = Instant::now();
+    let taken = tokio::time::timeout(Duration::from_secs(30), told.recv()).await.expect("taken over");
+    println!("taken over after {:?}", killed.elapsed());
+    assert_eq!(taken, Some(1));
+    // Ten on a machine with time to spare.
+    assert!(killed.elapsed() < Duration::from_secs(15), "{:?}", killed.elapsed());
+    assert_eq!(rows(core, "jobtest.patient").await, [(1, 12, true)], "what nobody waits for has two minutes");
+    stop.cancel();
+}
+
+struct Paused;
+impl Kind for Paused {
+    type Payload = Item;
+    const KIND: JobKind = JobKind::worker("jobtest.paused");
+    const URGENT: bool = true;
+    fn key(item: &Item) -> Option<String> {
+        Some(item.id.to_string())
+    }
+}
+
+/// A frozen container, a network that came back: the first process goes on
+/// with a job that another one has been given.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worker_that_was_only_paused_does_not_settle_a_job_that_was_taken_from_it() {
+    let app = app().await;
+    let core = &app.core;
+    let other = Core::connect(core.cfg.clone()).await.unwrap();
+    let stop = CancellationToken::new();
+    let runs = Arc::new(AtomicUsize::new(0));
+    // The run that was cut off waits at the first gate, the others at the second.
+    let gates = Arc::new([tokio::sync::Semaphore::new(0), tokio::sync::Semaphore::new(0)]);
+    for core in [core, &other] {
+        let (runs, gates) = (runs.clone(), gates.clone());
+        core.jobs.serve(Paused, ServeOptions { concurrency: 1, ..Default::default() }, move |item: Item| {
+            let first = runs.fetch_add(1, SeqCst) % 2 == 0;
+            let gates = gates.clone();
+            async move {
+                gates[usize::from(!first)].acquire().await.unwrap().forget();
+                if first && item.n == 2 { Err(AppError::invalid("BAD_ITEM", "a permanent error")) } else { Ok(()) }
+            }
+        });
+        core.jobs.start_kind(Paused::KIND, &stop);
+    }
+    let holder = async || -> Option<(i64, Option<String>)> {
+        sqlx::query_as(
+            "SELECT id, locked_by FROM graphile_worker._private_jobs
+             WHERE task_id = (SELECT id FROM graphile_worker._private_tasks WHERE identifier = 'jobtest.paused')",
+        )
+        .fetch_optional(&core.db)
+        .await
+        .unwrap()
+    };
+    // The first run succeeds late, then fails for good late.
+    for (n, seen) in [(1, 2), (2, 4)] {
+        enqueue(core, Paused, &Item { id: Uuid::now_v7(), n }).await;
+        until("it runs", async || runs.load(SeqCst) == seen - 1).await;
+        let (id, Some(first)) = holder().await.unwrap() else { panic!("nobody has it") };
+        until("another worker has it", async || {
+            sqlx::query("UPDATE graphile_worker._private_workers SET last_heartbeat_at = now() - interval '1 minute' WHERE id = $1")
+                .bind(&first)
+                .execute(&core.db)
+                .await
+                .unwrap();
+            runs.load(SeqCst) == seen
+        })
+        .await;
+        let now = holder().await.unwrap();
+        assert!(now.0 != id && now.1.as_ref() != Some(&first), "{now:?}");
+
+        gates[0].add_permits(1);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(holder().await, Some(now), "what the first says about it concerns nobody");
+        gates[1].add_permits(1);
+        until("the second is done with it", async || holder().await.is_none()).await;
+    }
+    assert!(letters(core, "jobtest.paused").await.is_empty());
+    stop.cancel();
+}
+
 kind!(Slow, "jobtest.slow", Item);
 
 #[tokio::test]
@@ -604,8 +726,7 @@ async fn a_run_that_queued_the_next_one_is_not_done_again_when_its_process_dies(
     let stop = CancellationToken::new();
     core.jobs.start_kind(Paged::KIND, &stop);
     until("the dead one's job is let go of", async || {
-        // Its row stays until failures are pruned, which another test does.
-        *seen.lock().unwrap() == [2] && rows(core, "jobtest.paged").await.iter().all(|(.., taken)| !taken)
+        *seen.lock().unwrap() == [2] && rows(core, "jobtest.paged").await.is_empty()
     })
     .await;
     tokio::time::sleep(Duration::from_secs(1)).await;
@@ -662,11 +783,14 @@ async fn jobs_throughput() {
     told.recv().await;
     tokio::time::sleep(Duration::from_secs(1)).await;
 
-    let mut starts = async |when: &str| {
+    let mut starts = async |when: &str, look_now: bool| {
         let mut waits = Vec::new();
         for n in 0..500 {
             enqueue(core, Bench, &Item { id: Uuid::now_v7(), n }).await;
             let queued = Instant::now();
+            if look_now {
+                core.jobs.look_now();
+            }
             let (_, started) = told.recv().await.unwrap();
             waits.push(started.saturating_duration_since(queued));
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -675,7 +799,8 @@ async fn jobs_throughput() {
         let [p50, p95, p99, most] = [250, 475, 495, 499].map(|at: usize| waits[at]);
         println!("commit to start, {when}: p50 {p50:?}, p95 {p95:?}, p99 {p99:?}, most {most:?}");
     };
-    starts("nothing else queued").await;
+    starts("nothing else queued", false).await;
+    starts("nothing else queued, asked to look", true).await;
     // As much of another kind at once, before PostgreSQL has counted them.
     let flood = vec![serde_json::json!({}); 200_000];
     let none: Vec<Option<String>> = vec![None; flood.len()];
@@ -685,7 +810,7 @@ async fn jobs_throughput() {
         .execute(&core.db)
         .await
         .unwrap();
-    starts("200,000 jobs of another kind due").await;
+    starts("200,000 jobs of another kind due", false).await;
 
     const JOBS: i32 = 5_000;
     let writing = Instant::now();

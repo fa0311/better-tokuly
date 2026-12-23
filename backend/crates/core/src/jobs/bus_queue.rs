@@ -83,7 +83,7 @@ impl Jobs {
             let (options, handler) = (options.clone(), handler.clone());
             async move { jobs.run(kind, options, cancel, handler).await }.boxed()
         };
-        self.declare(kind, None, Arc::new(run));
+        self.declare(kind, None, false, Arc::new(run));
     }
 
     /// Processes jobs of one kind until cancelled, whatever the role of this

@@ -1,5 +1,7 @@
 //! Background work of the notify domain: the event consumer, the push job
 //! runner, the retention sweep, account deletion and data export.
+use std::time::Duration;
+
 use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions},
@@ -11,7 +13,7 @@ use tokuly_core::{
 use crate::{
     Notify,
     consumer::{CONSUMER_NAME, TOPICS},
-    delivery::{Push, PushJob, SERVE},
+    delivery::{Push, PushJob, SERVE, UrgentPush},
     devices,
 };
 
@@ -53,10 +55,12 @@ impl Notify {
         // nothing is sent. A process that dies between a push service's yes
         // and writing it down sends to that device again, where a notification
         // with a collapse key takes the place of the first.
-        self.core.jobs.serve(Push, SERVE, move |job: PushJob| {
+        let push = move |job: PushJob| {
             let notify = notify.clone();
             async move { notify.run_push_job(job).await }
-        });
+        };
+        self.core.jobs.serve(UrgentPush, SERVE, push.clone());
+        self.core.jobs.serve(Push, SERVE, push);
         let notify = self.clone();
         self.core.jobs.every(Retention, Schedule::HourlyAt(22), move || {
             let notify = notify.clone();
@@ -79,7 +83,9 @@ impl Notify {
                 notify.core.bus.clone(),
                 CONSUMER_NAME,
                 TOPICS,
-                ConsumeOptions::default(),
+                // A call or an SOS may be what a killed process was reading, or
+                // stand behind it in the partition.
+                ConsumeOptions { lease: Duration::from_secs(9), ..Default::default() },
                 notify.core.shutdown.clone(),
                 move |event| {
                     let notify = handler.clone();

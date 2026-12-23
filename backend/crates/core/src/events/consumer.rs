@@ -16,12 +16,6 @@ use crate::{
     error::{AppError, AppResult},
 };
 
-/// How long a partition stays with an instance that has gone silent. A
-/// running handler renews it, so this is how long an event waits after the
-/// process that held it died, not how long a handler may take
-/// ([`ConsumeOptions::time_limit`]).
-const LEASE: Duration = Duration::from_secs(30);
-
 /// How many more times an event that cannot be buried (the bus takes no
 /// letter) is held before it is given up with a log line.
 const BURIAL_TRIES: i64 = 12;
@@ -40,6 +34,11 @@ pub struct ConsumeOptions {
     /// partition for `tries` times this long, so it is no longer than the
     /// work needs.
     pub time_limit: Duration,
+    /// How long a partition stays with an instance that has gone silent. A
+    /// running handler renews it, so this is how long an event, and what comes
+    /// after it, waits when the process that held it died, not how long a
+    /// handler may take.
+    pub lease: Duration,
     /// Tries before the consumer gives up on an event whose error a retry
     /// could cure, and buries it ([`crate::dead_letters`]).
     pub tries: i64,
@@ -52,6 +51,7 @@ impl Default for ConsumeOptions {
     fn default() -> Self {
         Self {
             time_limit: Duration::from_secs(5 * 60),
+            lease: Duration::from_secs(30),
             // With `retry_delay`: about twenty minutes of retries, enough
             // for a restart of the database or the search engine.
             tries: 12,
@@ -106,7 +106,7 @@ pub async fn consume<F, Fut>(
     // Every partition exists before the old consumer is drained and goes:
     // while it is there, they start with the first event of theirs.
     let start = loop {
-        match create_all(&bus, durable, topics, options.start).await {
+        match create_all(&bus, durable, topics, &options).await {
             Ok(start) => break start,
             Err(e) => {
                 tracing::error!(durable, error = %e, "event consumer setup failed; retrying");
@@ -133,10 +133,10 @@ pub async fn consume<F, Fut>(
 }
 
 /// Creates the consumer of every partition, and says where they start.
-async fn create_all(bus: &Bus, durable: &str, topics: &[&str], start: StartAt) -> AppResult<StartAt> {
-    let start = if drain::exists(bus, durable).await? { StartAt::All } else { start };
+async fn create_all(bus: &Bus, durable: &str, topics: &[&str], options: &ConsumeOptions) -> AppResult<StartAt> {
+    let start = if drain::exists(bus, durable).await? { StartAt::All } else { options.start };
     for partition in 0..PARTITIONS {
-        open(bus, durable, topics, partition, start).await?;
+        open(bus, durable, topics, partition, options.lease, start).await?;
     }
     Ok(start)
 }
@@ -146,10 +146,11 @@ async fn open<T: AsRef<str>>(
     durable: &str,
     topics: &[T],
     partition: u8,
+    lease: Duration,
     start: StartAt,
 ) -> AppResult<Consumer<pull::Config>> {
     let filters = topics.iter().map(|topic| format!("evt.{partition}.{}", topic.as_ref())).collect();
-    bus.ordered_consumer(STREAM_EVENTS, &partition_name(durable, partition), filters, LEASE, start).await
+    bus.ordered_consumer(STREAM_EVENTS, &partition_name(durable, partition), filters, lease, start).await
 }
 
 struct Place {
@@ -169,7 +170,7 @@ where
     let Place { bus, durable, topics, partition, start } = place;
     while !cancel.is_cancelled() {
         let opened = async {
-            let consumer = open(&bus, &durable, &topics, partition, start).await?;
+            let consumer = open(&bus, &durable, &topics, partition, options.lease, start).await?;
             consumer
                 .messages()
                 .await
@@ -241,7 +242,7 @@ pub(super) async fn handle_message<F, Fut>(
     let result = match serde_json::from_slice::<Event>(&message.payload) {
         Ok(event) => {
             let (topic, id) = (event.topic.clone(), event.id);
-            let result = attempt(&message, options.time_limit, handler(event)).await;
+            let result = attempt(&message, options, handler(event)).await;
             if let Err(e) = &result
                 && tries < tries_for(e, options)
             {
@@ -299,12 +300,12 @@ async fn give_up(
 /// too long and panicking into errors.
 async fn attempt(
     message: &jetstream::Message,
-    time_limit: Duration,
+    &ConsumeOptions { time_limit, lease, .. }: &ConsumeOptions,
     work: impl Future<Output = AppResult<()>>,
 ) -> AppResult<()> {
     let mut work = std::pin::pin!(AssertUnwindSafe(work).catch_unwind());
     let mut limit = std::pin::pin!(tokio::time::sleep(time_limit));
-    let mut renew = tokio::time::interval_at(tokio::time::Instant::now() + LEASE / 3, LEASE / 3);
+    let mut renew = tokio::time::interval_at(tokio::time::Instant::now() + lease / 3, lease / 3);
     loop {
         tokio::select! {
             biased;
