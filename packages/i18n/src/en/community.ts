@@ -104,7 +104,7 @@ export default {
     schoolHint: "Leave empty to use the school on your profile",
     visibility: "Who gets in?",
     visibilityLimited:
-      "Until you turn 16, and while no birthday is set, only people you invite get in",
+      "Until you turn 16, and while no birthday is set, it becomes a place for people you invite only",
     tags: "Tags",
     tagsHint: "Up to 10, separated by spaces",
     icon: "Icon",

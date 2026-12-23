@@ -3,6 +3,7 @@ import {
   type ArtDraft as ArtChange,
   CATEGORIES,
   type CommunityDraft,
+  communityVisibilityLimited,
   draftOf,
   draftProblems,
   draftRowProblems,
@@ -59,7 +60,7 @@ const artOf = (current: community.Community | undefined): Record<"icon" | "banne
  * pictures, and what is wrong with it. `current` is the community being changed.
  */
 export function useCommunityForm(current?: community.Community) {
-  const limited = useMe()?.publicPostingLimited ?? false;
+  const limited = communityVisibilityLimited(useMe(), current);
   // What the form was filled with: only what differs from it is a change.
   const [before, setBefore] = useState(() => (current ? draftOf(current) : emptyDraft(limited)));
   const [typed, setTyped] = useState<CommunityDraft>(before);

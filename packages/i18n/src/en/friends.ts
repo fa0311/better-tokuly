@@ -92,7 +92,6 @@ export default {
     home: "Home",
   },
   otherWays: {
-    open: "How to be friends",
     title: "How to be friends",
     body: "If you know each other, a QR code or an invite link makes you friends.",
     action: "QR code & link",

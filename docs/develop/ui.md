@@ -262,9 +262,11 @@ an icon, a description or a third choice.
   the server refuses what is not allowed.
 - **What an account may not do is not offered as the first choice**, by the rule in `packages/core` that mirrors the
   server's. A choice that is missing says from when it can be made (the audiences under 16, who gets into a
-  community). A person who takes no friend request (`friendRequestOffered`, `friendRequestRefused`) has
-  ともだちになるには in the button's place: what works between people who know each other, a QR code or an invite
-  link, in words that do not tell why.
+  community).
+- **What depends on the other person's age looks the same for everyone.** ともだちになる and フォロー are on every
+  profile and row, also where the server will refuse: a button missing or worded otherwise on some profiles would tell
+  an adult who is a minor. The refusal does not say why, and a friend request's (`friendRequestRefused`) opens
+  ともだちになるには: what works between people who know each other, a QR code or an invite link.
 - **The sign that the phone is offline has a line the screen keeps for it** (the app's `OfflineLine`: under the
   header's title, `HeaderTitle`; a screen with a header of its own gives it a place there). It covers nothing and
   moves nothing when it comes and goes.

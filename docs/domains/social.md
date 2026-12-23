@@ -23,11 +23,11 @@ Three relationships, none of which implies another:
   their age on the day the birthdate was given; 16–17 start unlocked, and a
   birthday changes nothing. Who may follow, or ask to, is the reach policy's
   (`reach::Action::Follow`): an adult who is no friend or friend of a friend of a minor gets `FOLLOW_NOT_ALLOWED`,
-  sends no request and no notification, and is offered no button (`FollowRelation.may_follow`, also in the profile's
-  `social.follow` card as `may_follow`). Follows and requests made before the rule are kept: the minor sees each
-  follower and can remove them, and a waiting request is approved only by the minor, not by unlocking. Further:
-  removable followers, a per-followee mute (optionally timed) and post
-  notifications.
+  and no request and no notification is sent. `FollowRelation.may_follow` (also in the profile's `social.follow`
+  card) says so beforehand; clients do not show it, since a missing button would tell who is a minor. Follows
+  and requests made before the rule are kept: the minor sees each follower and can remove them, and a waiting
+  request is approved only by the minor, not by unlocking. Further: removable followers, a per-followee mute
+  (optionally timed) and post notifications.
 - **Circles** are the built-in close-friends list and custom lists. Members
   are the owner's friends and followers only, and anyone whose tie ends
   (unfriend, unfollow, removal, block, deleted account) leaves all of the

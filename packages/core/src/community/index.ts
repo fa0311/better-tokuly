@@ -27,6 +27,7 @@ export { CATEGORY_KEYS, type CategoryKey } from "./categories";
 export {
   type ArtDraft,
   type CommunityDraft,
+  communityVisibilityLimited,
   draftFields,
   draftOf,
   draftProblems,

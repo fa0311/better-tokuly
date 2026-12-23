@@ -785,8 +785,8 @@ message FollowRelation {
   bool blocked = 5;
   // Whether the viewer may follow them, or ask to (the reach policy: an
   // adult who is no friend or friend of a friend does not follow a minor).
-  // Clients offer no follow button when false and the viewer does not
-  // follow them yet.
+  // Clients do not show it: a follow button missing on some profiles would
+  // tell an adult who is a minor. They offer it and say the refusal.
   bool may_follow = 6;
 }
 

@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { common, identity, isNotFound, toDate } from "@tokuly/api";
-import { friendRequestOffered } from "@tokuly/core/friends";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { MessageCircle, Music, Pencil } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
@@ -133,11 +132,7 @@ function PersonProfile({
       {t("actions.message")}
     </ProfileActionLink>
   ) : (
-    <FriendButton
-      user={user}
-      relationship={profile.relationship}
-      mayAsk={friendRequestOffered(profile)}
-    />
+    <FriendButton user={user} relationship={profile.relationship} />
   );
   const secondary =
     isSelf || blocked ? null : <ProfileFollowButton profile={profile} user={user} />;

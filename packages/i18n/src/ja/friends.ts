@@ -93,7 +93,6 @@ export default {
   },
   /** Where the server takes no friend request: what works between people who know each other. */
   otherWays: {
-    open: "ともだちになるには",
     title: "ともだちになるには",
     body: "知り合いなら、QRコードか招待リンクでともだちになれるよ。",
     action: "QR・招待リンク",

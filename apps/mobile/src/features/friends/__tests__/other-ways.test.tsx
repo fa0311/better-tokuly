@@ -19,25 +19,16 @@ jest.mock("#/features/session/account", () => ({
 }));
 
 const aoi = create(common.UserSummarySchema, { id: "aoi", handle: "aoi", displayName: "あおい" });
-const show = (relationship: identity.Relationship, mayAsk?: boolean) =>
+const show = (relationship: identity.Relationship) =>
   render(
     <QueryClientProvider client={testQueryClient()}>
-      <FriendButton user={aoi} relationship={relationship} mayAsk={mayAsk} />
+      <FriendButton user={aoi} relationship={relationship} />
     </QueryClientProvider>,
   );
 
 beforeEach(() => jest.clearAllMocks());
 
-test("a request known to be refused is not offered: the ways that work are", async () => {
-  await show(identity.Relationship.NONE, false);
-  expect(screen.queryByTestId("friend-button")).toBeNull();
-  await act(() => fireEvent.press(screen.getByTestId("friend-other-ways")));
-  await answerNextConfirm(true);
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/add-friend"));
-  expect(mockAsk).not.toHaveBeenCalled();
-});
-
-test("a refusal that was not known before leads to the same place", async () => {
+test("a request the server does not take leads to the ways that work", async () => {
   mockAsk.mockRejectedValueOnce(
     new ConnectError("no", Code.PermissionDenied, {
       "x-tokuly-error": "FRIEND_REQUESTS_RESTRICTED",
@@ -51,6 +42,6 @@ test("a refusal that was not known before leads to the same place", async () => 
 });
 
 test("their own request can be accepted all the same", async () => {
-  await show(identity.Relationship.REQUEST_RECEIVED, false);
+  await show(identity.Relationship.REQUEST_RECEIVED);
   expect(screen.getByTestId("friend-button")).toHaveAccessibleName("承認する");
 });

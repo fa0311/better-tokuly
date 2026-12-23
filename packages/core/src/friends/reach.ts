@@ -1,19 +1,10 @@
-import { errorReason, type identity } from "@tokuly/api";
-import { summaryFromProfile } from "./follows";
+import { errorReason } from "@tokuly/api";
 
 /**
- * Whether a profile offers a friend request. The server decides both a follow and a friend request
- * by its reach policy, and refuses a request wherever it does not take the follow
- * (`FollowRelation.may_follow`: an adult and a minor who share no friend), so what a tap would be
- * refused for is known before it. A person's own setting is not: `friendRequestRefused` says that.
- */
-export function friendRequestOffered(profile: identity.Profile): boolean {
-  return summaryFromProfile(profile)?.relation?.mayFollow !== false;
-}
-
-/**
- * The server does not take a friend request from the viewer. A QR code or an invite link still
- * works between people who know each other, so clients say that instead of the bare refusal.
+ * The server does not take a friend request from the viewer, for the person's own setting or for
+ * their age: it does not say which, and neither do clients. So nothing on a screen differs before
+ * the tap (a button missing from some profiles would tell an adult who is a minor), and after it
+ * they say what works between people who know each other: a QR code or an invite link.
  */
 export function friendRequestRefused(error: unknown): boolean {
   return errorReason(error) === "FRIEND_REQUESTS_RESTRICTED";

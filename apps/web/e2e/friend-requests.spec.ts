@@ -185,3 +185,32 @@ test.describe("on a phone", () => {
     );
   });
 });
+
+test("a stranger's profile does not tell an adult who is a minor; the refusal leads to the way that works", async ({
+  page,
+  request,
+}) => {
+  const year = new Date().getFullYear();
+  const viewer = await createAccount(request, "Viewer");
+  const adult = await createAccount(request, "Grown");
+  const teen = await createAccount(request, "Teen", { birthdate: `${year - 15}-04-02` });
+  await signInAs(page, viewer);
+  const friend = page.getByTestId("friend-button");
+  const follow = page.getByTestId("follow-button");
+
+  const offered: string[][] = [];
+  for (const person of [adult, teen]) {
+    await page.goto(`/u/${person.handle}`);
+    await expect(friend).toBeEnabled();
+    await expect(follow).toBeEnabled();
+    offered.push([await friend.innerText(), await follow.innerText()]);
+  }
+  expect(offered[1]).toEqual(offered[0]);
+
+  await friend.click();
+  await expect(
+    page.getByText("知り合いなら、QRコードか招待リンクでともだちになれるよ。"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "QR・招待リンク" }).click();
+  await expect(page).toHaveURL(/\/friends\?tab=invite/);
+});

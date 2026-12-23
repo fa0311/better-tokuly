@@ -9,11 +9,9 @@ import {
 } from "@tokuly/core/friends";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
-import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SheetAction } from "#/components/action-sheet";
-import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
@@ -22,7 +20,6 @@ import { conversationClient } from "#/features/chat/data";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
-import { useTheme } from "#/lib/theme";
 import { forgetUser } from "#/seams/forget-user";
 import { followClient, friendClient } from "./data";
 
@@ -53,8 +50,7 @@ export async function messageFriend(userId: string) {
  * `RelationButton` (the web's `FriendButton`). Asking sends a request (or
  * accepts theirs); a request on its way can be withdrawn, asked first; a
  * friend's button opens メッセージ and ともだちから削除. Where the server takes no
- * request it leads to what works instead, before the tap if that is known
- * (`mayAsk`) and after it otherwise. Renders nothing for the viewer and across a block.
+ * request, the tap leads to what works instead. Renders nothing for the viewer and across a block.
  */
 export function FriendButton({
   user,
@@ -62,7 +58,6 @@ export function FriendButton({
   source = social.FriendSource.PROFILE,
   size = "md",
   block,
-  mayAsk = true,
 }: {
   user: common.UserSummary;
   relationship: identity.Relationship;
@@ -70,11 +65,8 @@ export function FriendButton({
   source?: social.FriendSource;
   size?: "sm" | "md";
   block?: boolean;
-  /** `friendRequestOffered` of their profile. */
-  mayAsk?: boolean;
 }) {
   const { t } = useTranslation("friends");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   // What the last tap made of it, until the profile that carries `relationship` has re-read.
   const [override, setOverride] = useState<{
@@ -147,19 +139,6 @@ export function FriendButton({
 
   const state = friendState(current);
   if (!state || user.deleted) return null;
-  if (!mayAsk && current === identity.Relationship.NONE)
-    return (
-      <Button
-        testID="friend-other-ways"
-        size={size}
-        block={block}
-        variant="secondary"
-        icon={<UserPlus size={size === "sm" ? 14 : 16} color={colors.ink} />}
-        onPress={showOtherWays}
-      >
-        {t("otherWays.open")}
-      </Button>
-    );
   return (
     <RelationButton
       testID="friend-button"
@@ -252,7 +231,9 @@ export function useFriendMenu(
  * フォロー / フォローバック / 申請中 / フォロー中 / 相互フォロー for one person,
  * as the web's `FollowButton`: on a profile (quiet beside the main action) and
  * in a row of a list. A request on its way is taken back after asking; a
- * follow that holds opens フォローをやめる. Nothing for the viewer themselves.
+ * follow that holds opens フォローをやめる. Nothing for the viewer themselves. It is
+ * there also where the server takes no follow (`FOLLOW_NOT_ALLOWED`): a missing
+ * button would tell who is a minor.
  */
 export function FollowButton({
   user,
@@ -272,10 +253,8 @@ export function FollowButton({
   const shown = relation?.following ?? social.FollowState.NONE;
   const [override, setOverride] = useState<{ from: social.FollowState; to: social.FollowState }>();
   const [busy, setBusy] = useState(false);
-  if (relation?.self) return null;
+  if (relation?.self || relation?.blocked || user.deleted) return null;
   const current = override?.from === shown ? override.to : shown;
-  // Nothing to offer when the server does not take a follow from the viewer (and they follow nobody here yet).
-  if (relation && !relation.mayFollow && current === social.FollowState.NONE) return null;
   const followsYou = Boolean(relation?.followsYou);
   const name = nameOf({ user });
 

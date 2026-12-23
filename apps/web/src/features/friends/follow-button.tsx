@@ -90,9 +90,8 @@ export function FollowButton({
     onError: (error) => toast.error(errorMessage(error, NS)),
   });
 
-  if (!relation || relation.self || relation.blocked) return null;
-  // Nothing to offer when the server does not take a follow from the viewer (and they follow nobody here yet).
-  if (!relation.mayFollow && state === social.FollowState.NONE) return null;
+  if (!relation || relation.self || relation.blocked || user.deleted) return null;
+  // Offered also where the server takes no follow (`FOLLOW_NOT_ALLOWED`): a missing button would tell who is a minor.
 
   const following = state === social.FollowState.FOLLOWING;
   const requested = state === social.FollowState.REQUESTED;
