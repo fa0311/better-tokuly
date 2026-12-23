@@ -461,6 +461,7 @@ export default {
     organizer: "Organiser",
     answer: "Your answer",
     joinFirst: "Join the community to answer events.",
+    joinCommunity: "Join the community",
     status: { going: "Going", waitlisted: "Waitlist #{{position}}", interested: "Interested" },
     rsvp: {
       going: "Going!",

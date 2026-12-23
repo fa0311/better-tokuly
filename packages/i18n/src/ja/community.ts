@@ -458,6 +458,7 @@ export default {
     organizer: "主催",
     answer: "参加の回答",
     joinFirst: "コミュニティに参加すると、イベントに回答できるよ。",
+    joinCommunity: "コミュニティに参加する",
     status: {
       going: "行く",
       waitlisted: "キャンセル待ち {{position}}番目",

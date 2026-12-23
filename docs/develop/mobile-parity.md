@@ -19,7 +19,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/signup` | `(auth)/sign-up`: the same rules, errors at their fields, the terms open in the in-app browser, the birthday on the platform's wheels | same |
 | `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no trips, arrival alerts, link sharing or own sheet (#2141), no friends' stories | partial |
-| a friend's card on the map | the friend card; no message, way there, reactions or pokes (#2140) | partial |
+| a friend's card on the map | the friend card with message, call, plan, profile, share and report; no way there and arrival alert (#2141), reactions or pokes (#2140), no friends' stories | partial |
 | ghost mode | the ghost sheet; no row per friend (#2141) | partial |
 
 ## Settings, me, activity, history

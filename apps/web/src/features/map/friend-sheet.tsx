@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, geo, toMillis } from "@tokuly/api";
+import { common, geo, identity, toMillis } from "@tokuly/api";
+import { offers, type Slot } from "@tokuly/core/actions";
 import {
-  BUMP_RADIUS_M,
-  BUZZ_RADIUS_M,
   distanceTo,
   ghostRuleFor,
   isBlurred,
@@ -12,25 +11,16 @@ import {
   stayMillis,
 } from "@tokuly/core/map";
 import { formatterLocale } from "@tokuly/i18n/language";
-import {
-  BellRing,
-  Flag,
-  Hand,
-  MessageCircle,
-  Navigation,
-  UserRound,
-  Vibrate,
-  Zap,
-} from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { handleOf, UserLink } from "#/components/identity";
+import { NavIcon } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
-import { openDirectChat } from "#/features/chat";
-import { ReportDialog } from "#/features/engagement";
+import { openDirectChat, useCallPerson } from "#/features/chat";
+import { ActionTiles, ReportDialog, useReason, useShareEntries } from "#/features/engagement";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -54,6 +44,7 @@ import { ACTIVITY_EMOJI, ACTIVITY_KEYS, BatteryBadge } from "./pins";
 import { ReactionBar } from "./reaction-bar";
 import { CreateAlertDialog } from "./safety";
 import { Fact, MapSheet, SheetSection } from "./sheet";
+import { useStoryTray } from "./stories-api";
 import { StartTripDialog, TRAVEL_MODES } from "./trips";
 import { useMapUi } from "./ui-store";
 
@@ -95,11 +86,17 @@ export function FriendSheet({ userId }: { userId: string }) {
   const now = useNow(10_000);
   const placeText = usePlaceText();
   const { stack, back, close, push } = useMapUi();
+  const { data: tray } = useStoryTray();
+  const callPerson = useCallPerson();
   const [mode, setMode] = useState(geo.TravelMode.WALK);
   const [tripOpen, setTripOpen] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const user = friend?.user;
+  const share = useShareEntries(
+    { type: common.SubjectType.USER, id: userId },
+    { title: friendName(friend, user) },
+  );
 
   // Opening someone's pin is a "map view": they see that somebody looked.
   useEffect(() => {
@@ -137,6 +134,21 @@ export function FriendSheet({ userId }: { userId: string }) {
   const place = placeText(location);
   const stay = location ? stayMillis(location, now) : null;
   const status = location?.status ?? friend.status;
+  const offered = offers(
+    "friend",
+    { id: userId, handle: user.handle },
+    {
+      relationship: identity.Relationship.FRIENDS,
+      messages: "unknown",
+      calls: "unknown",
+      location,
+      own,
+      ghost,
+      reel: tray ? tray.entries.some((entry) => entry.user?.id === userId) : "unknown",
+      now,
+    },
+    { surface: "mapCard", client: "web" },
+  );
 
   return (
     <MapSheet
@@ -306,46 +318,28 @@ export function FriendSheet({ userId }: { userId: string }) {
         </ul>
       )}
 
+      <SheetSection>
+        <ActionTiles
+          offers={offered}
+          about={name}
+          runs={{
+            message: () => void openDirectChat(userId),
+            call: () => void callPerson(userId),
+            wayThere: () => setTripOpen(true),
+            reel: () => push({ kind: "story", userId }),
+            alert: () => setAlertOpen(true),
+            share: share.actions,
+            report: () => setReportOpen(true),
+          }}
+        />
+      </SheetSection>
+
       <SheetSection title={t("reactions.title")}>
         <ReactionBar userIds={[userId]} />
       </SheetSection>
 
-      <SheetSection>
-        <div className="grid grid-cols-4 gap-2">
-          <ActionTile
-            icon={<MessageCircle className="size-5" />}
-            label={t("actions.chat")}
-            tone="brand"
-            onClick={() => void openDirectChat(user.id)}
-          />
-          <ActionTile
-            icon={<Navigation className="size-5" />}
-            label={t("actions.trip")}
-            unavailable={!mutual}
-            onClick={() => (mutual ? setTripOpen(true) : toast(t("rules.trip"), { icon: "🧭" }))}
-          />
-          <ActionTile
-            icon={<BellRing className="size-5" />}
-            label={t("actions.alert")}
-            onClick={() => setAlertOpen(true)}
-          />
-          <UserLink
-            user={user}
-            className="pressable sticker-sm flex h-16 flex-col items-center justify-center gap-1 rounded-2xl bg-surface text-[11px] font-black"
-          >
-            <UserRound className="size-5" />
-            {t("actions.profile")}
-          </UserLink>
-        </div>
-        {!mutual && location?.position && (
-          <p className="mt-1.5 text-[11px] leading-relaxed font-bold text-ink-faint">
-            {myRule !== geo.GhostMode.PRECISE ? t("rules.hiddenFromThem") : t("rules.trip")}
-          </p>
-        )}
-      </SheetSection>
-
       <SheetSection title={t("nudge.title")}>
-        <NudgeRow userId={userId} name={name} mutual={mutual} distance={distance} />
+        <NudgeRow userId={userId} name={name} slots={offered.own} />
       </SheetSection>
 
       <BumpHistory userId={userId} />
@@ -359,12 +353,6 @@ export function FriendSheet({ userId }: { userId: string }) {
         <GhostQuickPick userIds={[userId]} current={myRule} />
       </SheetSection>
 
-      <div className="mt-4 flex justify-center">
-        <TextButton onClick={() => setReportOpen(true)}>
-          <Flag className="size-3.5" /> {t("actions.report")}
-        </TextButton>
-      </div>
-
       <StartTripDialog
         open={tripOpen}
         onOpenChange={setTripOpen}
@@ -372,6 +360,7 @@ export function FriendSheet({ userId }: { userId: string }) {
         initialMode={mode}
       />
       <CreateAlertDialog open={alertOpen} onOpenChange={setAlertOpen} subjectId={userId} />
+      {share.sheets}
       <ReportDialog
         subject={{ type: common.SubjectType.USER, id: user.id }}
         open={reportOpen}
@@ -394,36 +383,6 @@ export function TextButton({ children, onClick }: { children: ReactNode; onClick
   );
 }
 
-function ActionTile({
-  icon,
-  label,
-  tone,
-  unavailable,
-  onClick,
-}: {
-  icon: ReactNode;
-  label: string;
-  tone?: "brand";
-  unavailable?: boolean;
-  onClick(): void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-disabled={unavailable || undefined}
-      className={cn(
-        "pressable sticker-sm flex h-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-black",
-        tone === "brand" ? "bg-brand text-on-brand" : "bg-surface",
-        unavailable && "opacity-55",
-      )}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-}
-
 /**
  * Knock taps stack until the finger pauses this long. People knock three to
  * five times a second, so a burst holds together on any phone, and the knock
@@ -431,33 +390,29 @@ function ActionTile({
  */
 const KNOCK_BURST_PAUSE_MS = 700;
 
+const NUDGES = [
+  { id: "bump", tone: "text-sun", hint: "nudge.bumpHint", rule: "nudge.bumpRule" },
+  { id: "buzz", tone: "text-brand", hint: "nudge.buzzHint", rule: "nudge.buzzRule" },
+  { id: "knock", tone: "text-coral", hint: "nudge.knockHint", rule: "nudge.knockHint" },
+] as const;
+
 /** Bump, buzz and knock, each saying when it works. */
 function NudgeRow({
   userId,
   name,
-  mutual,
-  distance,
+  slots,
 }: {
   userId: string;
   name: string;
-  mutual: boolean;
-  distance: number | null;
+  slots: readonly Slot[];
 }) {
-  const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
+  const reasonOf = useReason(slots);
   const myId = useMe()?.user?.id;
   const [knocks, setKnocks] = useState(0);
   const knockTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pendingKnocks = useRef(0);
   useEffect(() => () => clearTimeout(knockTimer.current), []);
-
-  const near = (radius: number) => mutual && distance !== null && distance <= radius;
-  const farText = () =>
-    !mutual
-      ? t("rules.needPrecise")
-      : distance === null
-        ? t("rules.needLocation")
-        : t("rules.tooFar", { distance: formatDistance(distance) });
 
   const buzz = useMutation({
     mutationFn: () => interactionClient().buzz({ userId }),
@@ -483,38 +438,27 @@ function NudgeRow({
     }, KNOCK_BURST_PAUSE_MS);
   };
 
-  const bumpOk = near(BUMP_RADIUS_M);
-  const buzzOk = near(BUZZ_RADIUS_M);
+  const press = { bump: () => void tryBump(myId), buzz: () => buzz.mutate(), knock };
   return (
     <div className="grid grid-cols-3 gap-2">
-      <NudgeTile
-        testId="nudge-bump"
-        icon={<Zap className="size-5 text-sun" />}
-        label={t("nudge.bump")}
-        hint={bumpOk ? t("nudge.bumpHint") : `${t("nudge.bumpRule")} ${farText()}`}
-        unavailable={!bumpOk}
-        onClick={() =>
-          bumpOk ? void tryBump(myId) : toast(`${t("nudge.bumpRule")} ${farText()}`, { icon: "⚡" })
-        }
-      />
-      <NudgeTile
-        testId="nudge-buzz"
-        icon={<Vibrate className="size-5 text-brand" />}
-        label={t("nudge.buzz")}
-        hint={buzzOk ? t("nudge.buzzHint") : `${t("nudge.buzzRule")} ${farText()}`}
-        unavailable={!buzzOk}
-        busy={buzz.isPending}
-        onClick={() =>
-          buzzOk ? buzz.mutate() : toast(`${t("nudge.buzzRule")} ${farText()}`, { icon: "📳" })
-        }
-      />
-      <NudgeTile
-        testId="nudge-knock"
-        icon={<Hand className="size-5 text-coral" />}
-        label={knocks > 0 ? `${t("nudge.knock")} ×${knocks}` : t("nudge.knock")}
-        hint={t("nudge.knockHint")}
-        onClick={knock}
-      />
+      {NUDGES.map(({ id, tone, hint, rule }) => {
+        const slot = slots.find((candidate) => candidate.id === id);
+        if (!slot) return null;
+        const reason = reasonOf(slot);
+        const refusal = reason && `${t(rule)} ${reason}`;
+        return (
+          <NudgeTile
+            key={id}
+            testId={`nudge-${id}`}
+            icon={<NavIcon name={slot.icon} className={cn("size-5", tone)} />}
+            label={id === "knock" && knocks > 0 ? `${t(slot.label)} ×${knocks}` : t(slot.label)}
+            hint={refusal ?? t(hint)}
+            unavailable={refusal !== undefined}
+            busy={id === "buzz" && buzz.isPending}
+            onClick={() => (refusal ? toast(refusal) : press[id]())}
+          />
+        );
+      })}
     </div>
   );
 }

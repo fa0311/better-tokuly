@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Generator, getConfig } from "@tanstack/router-generator";
+import { leads } from "@tokuly/core/actions/samples";
 import {
   HEADER_MENUS,
   HUB_ENTRIES,
@@ -160,5 +161,43 @@ describe("every signed-in page has a way in", () => {
         SETTINGS_SECTIONS.some((section) => section.group === group.id),
         group.id,
       ).toBe(true);
+  });
+});
+
+describe("where the actions of @tokuly/core/actions lead", () => {
+  /** The code of each route's file, by its path. */
+  const FILES = new Map(
+    readdirSync(fileURLToPath(new URL("../routes/_app", import.meta.url)))
+      .filter((name) => name.endsWith(".tsx"))
+      .map((name) => [
+        `/${name.replace(/\.tsx$/, "").replaceAll(".", "/")}`
+          .replace(/_(?=\/|$)/g, "")
+          .replace(/\/index$/, ""),
+        readFileSync(new URL(`../routes/_app/${name}`, import.meta.url), "utf8"),
+      ]),
+  );
+  const routeOf = (path: string) => {
+    const matches = (route: string) => {
+      const [asked, had] = [path.split("/"), route.split("/")];
+      return (
+        asked.length === had.length &&
+        had.every((segment, index) => segment.startsWith("$") || segment === asked[index])
+      );
+    };
+    return FILES.has(path) ? path : ROUTES.find(matches);
+  };
+  /** Said for the app, or for a screen to come; the address works without them. */
+  const HINTS = ["handle", "sos"];
+
+  it.each(
+    leads("web").flatMap(({ path, waits, subject, action }) =>
+      path && !waits ? [{ name: `${subject}: ${action}`, path }] : [],
+    ),
+  )("$name has a page that reads what $path says", ({ path }) => {
+    const [pathname = "", query] = path.split("?");
+    const route = routeOf(pathname);
+    expect(route).toBeDefined();
+    for (const key of new URLSearchParams(query).keys())
+      if (!HINTS.includes(key)) expect(FILES.get(route ?? "")).toContain(`search.${key}`);
   });
 });

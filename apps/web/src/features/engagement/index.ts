@@ -42,6 +42,7 @@ export {
   subjectTopic,
   type ViewerReaction,
 } from "@tokuly/core/engagement";
+export { type ActionRuns, ActionTiles, useReason } from "./action-tiles";
 export {
   loadEngagement,
   prefetchEngagement,

@@ -1,13 +1,27 @@
-import { type geo, type social, toMillis } from "@tokuly/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { common, type geo, identity, type social, toMillis } from "@tokuly/api";
+import { offers } from "@tokuly/core/actions";
 import { compactAge } from "@tokuly/core/format";
 import { ghostRuleFor, isBlurred, pinState } from "@tokuly/core/map";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { nameOf } from "#/components/identity";
+import { startCall } from "#/features/chat/calls/session";
+import { useOpenDirect } from "#/features/chat/open-direct";
+import { ActionTiles } from "#/features/engagement/action-tiles";
+import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useShareSheet } from "#/features/engagement/share-sheet";
+import { messageFriend } from "#/features/friends/relation";
 import { friendName, useGhostSettings } from "./data";
 import { GhostPick, useSetGhost } from "./ghost";
+import { useLocations } from "./locations-store";
 import { ACTIVITY_KEYS } from "./pin-label";
 
-/** A friend's card: who, how fresh, what they are doing, how I show myself to them. */
+/**
+ * A friend's card: who, how fresh, what they are doing, what I can do with them, how I show myself
+ * to them.
+ */
 export function FriendCard({
   friend,
   location,
@@ -75,6 +89,7 @@ export function FriendCard({
           ))}
         </View>
       )}
+      <FriendActions user={user} location={location} ghost={ghost} now={now} />
       <View className="gap-1.5">
         <Text className="text-xs font-black text-ink-soft">
           {t("ghost.forThisFriend", { name: friendName(friend) })}
@@ -86,5 +101,56 @@ export function FriendCard({
         />
       </View>
     </View>
+  );
+}
+
+/** The friend's actions of `@tokuly/core/actions` that the app has a screen for. */
+function FriendActions({
+  user,
+  location,
+  ghost,
+  now,
+}: {
+  user: common.UserSummary;
+  location: geo.FriendLocation | undefined;
+  ghost: geo.GetGhostSettingsResponse | undefined;
+  now: number;
+}) {
+  const queryClient = useQueryClient();
+  const own = useLocations((state) => state.own);
+  const call = useOpenDirect((id) => void startCall(queryClient, id, false));
+  const subject = { type: common.SubjectType.USER, id: user.id };
+  const name = nameOf({ user });
+  const share = useShareSheet(subject, { title: name });
+  const [reporting, setReporting] = useState(false);
+  return (
+    <>
+      <ActionTiles
+        about={name}
+        offers={offers(
+          "friend",
+          { id: user.id, handle: user.handle },
+          {
+            relationship: identity.Relationship.FRIENDS,
+            messages: "unknown",
+            calls: "unknown",
+            location,
+            own,
+            ghost,
+            reel: "unknown",
+            now,
+          },
+          { surface: "mapCard", client: "app" },
+        )}
+        runs={{
+          message: () => void messageFriend(user.id),
+          call: () => call.open(user.id),
+          share: share.open,
+          report: () => setReporting(true),
+        }}
+      />
+      {share.sheet}
+      <ReportSheet subject={reporting ? subject : null} onClose={() => setReporting(false)} />
+    </>
   );
 }
