@@ -1,0 +1,61 @@
+diff --git a/android/src/main/java/expo/modules/fetch/NativeRequest.kt b/android/src/main/java/expo/modules/fetch/NativeRequest.kt
+index 062f19d46304fb1879b64f80f8d2d6aba1448ad6..fe641b8172a9b5514652050b9939c3a99517f47f 100644
+--- a/android/src/main/java/expo/modules/fetch/NativeRequest.kt
++++ b/android/src/main/java/expo/modules/fetch/NativeRequest.kt
+@@ -60,8 +60,10 @@ internal class NativeRequest(appContext: AppContext, internal val response: Nati
+     this.requestHolder.request = request
+ 
+     this.task = newClient.newCall(request)
+-    this.task?.enqueue(this.response)
++    // Started before it is handed over: a connection refused at once failed before `onStarted()`,
++    // `onFailure` dropped it as an invalid state, and the caller waited forever.
+     response.onStarted()
++    this.task?.enqueue(this.response)
+   }
+ 
+   fun cancel() {
+diff --git a/android/src/main/java/expo/modules/fetch/NativeResponse.kt b/android/src/main/java/expo/modules/fetch/NativeResponse.kt
+index a4c6041c7c5141945f0bf66f553ac4dfe005de05..4de629424b150610d52d01ae6a6ca031b8f0c322 100644
+--- a/android/src/main/java/expo/modules/fetch/NativeResponse.kt
++++ b/android/src/main/java/expo/modules/fetch/NativeResponse.kt
+@@ -28,7 +28,9 @@ internal class NativeResponse(appContext: AppContext, private val coroutineScope
+         field = value
+       }
+       coroutineScope.launch {
+-        this@NativeResponse.stateChangeOnceListeners.removeAll { it(value) }
++        synchronized(this@NativeResponse) {
++          this@NativeResponse.stateChangeOnceListeners.removeAll { it(value) }
++        }
+       }
+     }
+   private val stateChangeOnceListeners: MutableList<StateChangeListener> = mutableListOf()
+@@ -105,17 +107,20 @@ internal class NativeResponse(appContext: AppContext, private val coroutineScope
+   }
+ 
+   fun waitForStates(states: List<ResponseState>, callback: (ResponseState) -> Unit) {
+-    if (states.contains(state)) {
+-      callback(state)
+-      return
+-    }
+-    stateChangeOnceListeners.add { newState ->
+-      if (states.contains(newState)) {
+-        callback(newState)
+-        return@add true
++    // One step: a state reached between the look at it and the listener would never be told.
++    synchronized(this) {
++      if (!states.contains(state)) {
++        stateChangeOnceListeners.add { newState ->
++          if (states.contains(newState)) {
++            callback(newState)
++            return@add true
++          }
++          return@add false
++        }
++        return
+       }
+-      return@add false
+     }
++    callback(state)
+   }
+ 
+   //region Callback implementations
