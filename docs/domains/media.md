@@ -97,6 +97,7 @@ tokuly_media::assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHO
 tokuly_media::assets::set_shown(&mut tx, "notes:note:<id>", Shown::with_visibility(v)) // its audience changed
 tokuly_media::assets::detach(&mut *tx, asset_id, "identity:avatar:<user_id>")
 tokuly_media::assets::detach_holder(&mut *tx, "notes:note:<id>")           // everything that holder held
+tokuly_media::assets::keep(&mut *tx, asset_id, "admin:case:<id>")           // kept for the record, shown to nobody
 tokuly_media::assets::is_attached(core, asset_id)
 ```
 
@@ -118,7 +119,11 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   communities, comments), `CHOSEN` for people the uploader picked (chats, friends, circles) or nobody (drafts,
   evidence). `unnamed_if(true)` where the uploader's name is not shown. [Screening](#screening) goes by it, so a
   domain whose content changes its visibility calls `set_shown` in the same transaction. Like attaching, opening an
-  upload that was not screened yet is refused (`ASSET_NOT_READY`).
+  upload that was not screened yet is refused (`ASSET_BEING_CHECKED`).
+- **A withheld upload gets no new holder**: `attach` refuses it with `ASSET_BEING_CHECKED`, whoever is to see it, so
+  it cannot be posted, sent, forwarded or set anywhere until it is decided. Every use of an upload goes through
+  `attach`, so no domain asks for itself. What held it before keeps it. `keep` is for what shows it to nobody
+  (evidence, a file that was replaced) and takes withheld ones too.
 
 ### Screening
 
@@ -139,32 +144,41 @@ sent anywhere.
 
 | What is uploaded for | Before it is screened | Classifier hit |
 |---|---|---|
-| Profile, channel and community pictures, custom emoji, stamps, note pictures and videos, shorts, videos, thumbnails, comments, places' photos and everything else others may come across | waits like processing (`PROCESSING`) | case; above the second threshold held |
+| Profile, channel and community pictures, custom emoji, stamps, note pictures and videos, shorts, videos, thumbnails, comments, places' photos and everything else others may come across | waits like processing (`PROCESSING`) | case; above the second threshold held, also before it is used |
 | Chat, stories, moments, vlogs and what else only goes to chosen people | shown at once | nothing by itself |
 
 - **What waits is decided by the purpose of the upload; what a hit means, by who is shown it** (`Shown` of its
   holders). A note's picture waits even when the note then goes to friends, since the upload does not know yet; an
-  upload that was shown at once cannot be attached to something open before it was screened (`ASSET_NOT_READY`).
+  upload that was shown at once cannot be attached to something open before it was screened (`ASSET_BEING_CHECKED`).
 - **Private content.** Compared with the hash list like everything else. It is scored too, but a score opens no case
   and holds nothing: nobody reads a private conversation because a model was unsure. The score is kept with the
   asset for the case that the same upload is later shown openly: from then on it counts, and only then can anyone read
   it. A report of the private content shows moderators the picture without a score. What becomes public this way with a
   score above the second threshold is withdrawn by the event that follows, so it can be fetched for about a second.
+  An upload for one of the purposes in the first row is not private content before it is used: above the second
+  threshold it is withheld and a case at once, also when it was meant for friends in the end.
 - **Not screened in time** (the `models` container is missing, the model does not load): what waits keeps waiting,
   is queued again every five minutes and never published unscreened; `ScreeningStalled` tells the operator. What was
-  shown at once stays shown. The owner sees it as still processing, and the console says since when.
+  shown at once stays shown. The owner reads that it is being checked, and the console says since when.
 - **Not readable.** One asset is read at a time, decoded in at most 256 MiB. One whose stored pictures cannot be read,
   or that ended the process three times, is given up on: what waits fails like any other broken file
   (`PROCESSING_FAILED`), what was shown at once stays, unscreened. A picture sent as a file that does not decode within
   that size is not looked at.
-- **Held** (`Asset.held`). The one mechanism: the objects move from the public bucket to `held/` in the private one,
+- **Held.** The one mechanism: the objects move from the public bucket to `held/` in the private one,
   so every URL any domain stored stops answering at once, for everybody. Domains do nothing for it and have no flag
   of their own. The owner gets presigned URLs, and so does a moderator who opens it from its case
   ([audited](admin.md#behaviour)). A decision that does not remove the upload moves the
   objects back, and everything shows it again; removing it is `assets::delete`, the ordinary takedown. Until then a
-  held picture appears as one that does not load.
+  held picture appears as one that does not load. One withheld before it was let out stays `PROCESSING`.
 - **What the owner is told**: that it is being checked, then that it is shown again or was removed
   ([admin](admin.md#notifications)); never a score, a category or that a hash matched. A minor reads the same.
+  `Asset.check` says it: `WAITING` once the files are made and only the screening is left, `WITHHELD` until it is
+  decided. It is in the owner's view only, and beside `status`, not one of its values, since an upload may be withheld
+  before or after it was ready. For anyone else such an upload is absent (`ASSET_NOT_FOUND`). On the screen both are
+  one state, `beingChecked` of `@tokuly/core/media`; a screen that does not show it is refused a withheld upload
+  (`waitForAsset`), so it does not wait for a moderator without a word.
+- **The same picture let go once.** Someone who uploads again exactly what a moderator gave back to them is not
+  stopped again by the score.
 - **Once decided**, screening does not bring the same upload up again, unless a hash is known later that was not
   known then.
 - **Existing uploads** are not looked at by themselves: `tokuly screening backfill` does, in batches behind new
@@ -278,8 +292,10 @@ Consumed:
 and state change: to the owner (all devices) in the owner's view, and to the
 topic `asset:{asset_id}` in the public view (no file name, no URL of private
 files). Anyone who knows the ID may subscribe, such as the recipient of a
-message whose attachment is still processing. `MediaService.WatchAsset` is
-the same for the owner as a server stream.
+message whose attachment is still processing. The topic hears nothing of an
+upload that waits for its [screening](#screening) or is withheld: that is
+pushed to the owner alone. `MediaService.WatchAsset` is the same for the
+owner as a server stream.
 
 ## Notifications
 

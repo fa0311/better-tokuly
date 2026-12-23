@@ -96,6 +96,16 @@ export default {
       working: "切りとり中…",
     },
   },
+  /** An upload on its way, up to the check before others may see it: the same words whatever the reason. */
+  check: {
+    uploading: "アップロード中 {{percent}}",
+    processing: "処理中…",
+    short: "確認中",
+    title: "確認中だよ",
+    hidden: "終わるまで、ほかの人には見えないよ。",
+    leave: "いつもより時間がかかっているよ。この画面は離れても大丈夫！何かあれば通知で知らせるね。",
+    long: "いつもより時間がかかっているよ",
+  },
   errors: {
     CUTOUT_UNAVAILABLE: "いまは背景を消せないみたい。ブラシで消してね",
   },

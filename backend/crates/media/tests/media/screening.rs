@@ -22,6 +22,13 @@ use uuid::Uuid;
 
 use crate::support::*;
 
+/// How long a push is waited for.
+const HEARD: std::time::Duration = std::time::Duration::from_millis(300);
+
+const NOTHING: AssetCheck = AssetCheck::ASSET_CHECK_UNSPECIFIED;
+const WAITING: AssetCheck = AssetCheck::ASSET_CHECK_WAITING;
+const WITHHELD: AssetCheck = AssetCheck::ASSET_CHECK_WITHHELD;
+
 /// Gives every picture the scores set last, or fails.
 #[derive(Default)]
 struct Told {
@@ -148,7 +155,7 @@ async fn an_upload_waits_for_its_screening_and_is_then_shown() {
 
     let ready = s.screen(&waiting).await;
     assert_eq!(ready.status, AssetStatus::ASSET_STATUS_READY);
-    assert!(!ready.held && s.served(&ready).await);
+    assert!(ready.check == NOTHING && s.served(&ready).await);
     s.attach(&ready, "notes:note:1", Shown::OPEN).await;
     assert!(s.flagged(&ready).await.is_empty());
     let (model, hashes): (String, i32) =
@@ -181,20 +188,21 @@ async fn above_the_second_threshold_it_is_held_and_a_release_gives_it_back() {
     let s = start_screening().await;
     let core = &s.h.app.core;
     s.say(0.0, 0.99);
+    // Shown to chosen people, then opened to everyone.
     let asset = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
-    let public_url: String = sqlx::query_scalar("SELECT image ->> 'url' FROM media_assets WHERE id = $1")
-        .bind(asset_id(&asset))
-        .fetch_one(&core.db)
-        .await
-        .unwrap();
+    s.attach(&asset, "notes:note:1", Shown::CHOSEN).await;
     let asset = s.screen(&asset).await;
-    s.attach(&asset, "notes:note:1", Shown::OPEN).await;
+    let public_url = asset.image.as_option().unwrap().url.clone();
+    assert!(s.served(&asset).await && s.flagged(&asset).await.is_empty());
+    let mut conn = core.db.acquire().await.unwrap();
+    assets::set_shown(&mut conn, "notes:note:1", Shown::OPEN).await.unwrap();
+    s.h.media.sweep_screening().await.unwrap();
     let flagged = s.flagged(&asset).await;
     assert!(flagged.len() == 1 && flagged[0].held && !flagged[0].matched);
 
     // The owner sees it, from a URL that only they are given; nobody else does.
     let own = s.h.get_asset(&s.owner, &asset.id).await.unwrap();
-    assert!(own.held);
+    assert_eq!((own.status, own.check), (AssetStatus::ASSET_STATUS_READY.into(), WITHHELD.into()));
     let own_url = &own.image.as_option().unwrap().url;
     assert_ne!(*own_url, public_url);
     assert!(s.h.http.get(own_url).send().await.unwrap().status().is_success());
@@ -208,6 +216,14 @@ async fn above_the_second_threshold_it_is_held_and_a_release_gives_it_back() {
     assert_eq!(evidence[0].used_by, ["notes:note:1"]);
     assert_eq!(evidence[0].screening.as_ref().unwrap().violence, Some(0.99));
 
+    // Nothing new uses it meanwhile; what shows it already may be saved again, and a case keeps it.
+    for shown in [Shown::OPEN, Shown::CHOSEN] {
+        let refused = assets::attach(&core.db, asset_id(&asset), "notes:note:2", shown).await.unwrap_err();
+        assert_eq!(refused.reason, "ASSET_BEING_CHECKED");
+    }
+    s.attach(&asset, "notes:note:1", Shown::OPEN).await;
+    assets::keep(&core.db, asset_id(&asset), "admin:case:1").await.unwrap();
+
     s.decide(CONTENT_RELEASED, &asset).await;
     let released = s.h.get_asset(&s.other, &asset.id).await.unwrap();
     assert_eq!(released.image.as_option().unwrap().url, public_url);
@@ -220,13 +236,68 @@ async fn above_the_second_threshold_it_is_held_and_a_release_gives_it_back() {
 }
 
 #[tokio::test]
+async fn only_the_owner_is_told_that_an_upload_is_checked_or_withheld() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    s.say(0.99, 0.0);
+    let mut own_frames = s.h.app.listen_user(s.owner.id).await;
+    let png = png_of(&shapes(40.0));
+    let uploaded = s.h.upload(&s.owner, AssetPurpose::ASSET_PURPOSE_AVATAR, "a.png", "image/png", png).await;
+    let mut topic_frames = s.h.app.listen_topic(&format!("asset:{}", uploaded.id)).await;
+    s.h.media.process_now(asset_id(&uploaded)).await.unwrap();
+
+    let batch = BatchGetAssetsRequest { asset_ids: vec![uploaded.id.clone()], ..Default::default() };
+    let hidden = async || {
+        assert_eq!(s.h.get_asset(&s.other, &uploaded.id).await.unwrap_err().reason, "ASSET_NOT_FOUND");
+        let seen: BatchGetAssetsResponse = s.h.rpc("BatchGetAssets", Some(&s.other), &batch).await.unwrap();
+        assert!(seen.assets.is_empty());
+    };
+    let require = async || {
+        let purposes = [AssetPurpose::ASSET_PURPOSE_AVATAR];
+        assets::require_ready(core, asset_id(&uploaded), s.owner.id, &purposes).await.map(|row| row.id)
+    };
+    let waiting = s.h.get_asset(&s.owner, &uploaded.id).await.unwrap();
+    assert_eq!((waiting.status, waiting.check), (AssetStatus::ASSET_STATUS_PROCESSING.into(), WAITING.into()));
+    assert_eq!(require().await.unwrap_err().reason, "ASSET_BEING_CHECKED");
+    hidden().await;
+
+    // Withheld before anything used it: a case at once, and nothing can use it.
+    let withheld = s.screen(&waiting).await;
+    assert_eq!((withheld.status, withheld.check), (AssetStatus::ASSET_STATUS_PROCESSING.into(), WITHHELD.into()));
+    assert!(s.flagged(&withheld).await.len() == 1);
+    assert_eq!(require().await.unwrap_err().reason, "ASSET_BEING_CHECKED", "the same words as while it waits");
+    let used = assets::attach(&core.db, asset_id(&uploaded), "identity:avatar:1", Shown::OPEN).await;
+    assert_eq!(used.unwrap_err().reason, "ASSET_BEING_CHECKED");
+    s.h.media.sweep_screening().await.unwrap();
+    assert_eq!(s.h.get_asset(&s.owner, &uploaded.id).await.unwrap().status, AssetStatus::ASSET_STATUS_PROCESSING);
+    hidden().await;
+    let told: Vec<_> = pushed_assets(own_frames.events(HEARD).await).into_iter().map(|asset| asset.check).collect();
+    assert!(told.contains(&WAITING.into()) && told.last() == Some(&WITHHELD.into()), "{told:?}");
+    assert!(pushed_assets(topic_frames.events(HEARD).await).is_empty(), "nobody else hears that it exists");
+
+    s.decide(CONTENT_RELEASED, &withheld).await;
+    let released = s.h.get_asset(&s.owner, &uploaded.id).await.unwrap();
+    assert_eq!((released.status, released.check), (AssetStatus::ASSET_STATUS_READY.into(), NOTHING.into()));
+    assert_eq!(require().await.unwrap(), asset_id(&uploaded));
+    let seen = pushed_assets(topic_frames.events(HEARD).await);
+    assert!(seen.len() == 1 && seen[0].status == AssetStatus::ASSET_STATUS_READY && seen[0].check == NOTHING);
+
+    // Picked again after it was let go, by the same person only.
+    let again = s.upload(AssetPurpose::ASSET_PURPOSE_AVATAR, 40.0).await;
+    assert_eq!(s.screen(&again).await.status, AssetStatus::ASSET_STATUS_READY);
+    let png = png_of(&shapes(40.0));
+    let theirs = s.h.upload_and_process(&s.other, AssetPurpose::ASSET_PURPOSE_AVATAR, "a.png", "image/png", png).await;
+    s.h.media.screen_waiting(asset_id(&theirs)).await.unwrap();
+    assert_eq!(s.h.get_asset(&s.other, &theirs.id).await.unwrap().check, WITHHELD);
+}
+
+#[tokio::test]
 async fn a_removal_deletes_a_held_upload() {
     let s = start_screening().await;
     s.say(0.99, 0.0);
     let asset = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
     let asset = s.screen(&asset).await;
-    s.attach(&asset, "notes:note:1", Shown::OPEN).await;
-    s.attach(&asset, "admin:case:1", Shown::CHOSEN).await;
+    assets::keep(&s.h.app.core.db, asset_id(&asset), "admin:case:1").await.unwrap();
     s.decide(CONTENT_REMOVED, &asset).await;
     assert!(s.h.get_asset(&s.owner, &asset.id).await.is_err());
     assert!(screening::evidence(&s.h.app.core, &["admin:case:1".to_owned()]).await.unwrap().is_empty());
@@ -238,12 +309,15 @@ async fn a_removal_deletes_a_held_upload() {
 async fn private_content_opens_no_case_and_is_not_held_until_it_becomes_public() {
     let s = start_screening().await;
     s.say(0.99, 0.0);
-    // Sent in a chat: there at once, screened after.
+    // Sent in a chat: there at once, screened after, or before it is sent.
+    let picked = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 25.0).await;
+    assert_eq!(s.screen(&picked).await.check, NOTHING);
+    s.attach(&picked, "chat:message:2", Shown::CHOSEN).await;
     let sent = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 40.0).await;
     assert_eq!(sent.status, AssetStatus::ASSET_STATUS_READY);
     s.attach(&sent, "chat:message:1", Shown::CHOSEN).await;
     let sent = s.screen(&sent).await;
-    assert!(!sent.held && s.served(&sent).await && s.flagged(&sent).await.is_empty());
+    assert!(sent.check == NOTHING && s.served(&sent).await && s.flagged(&sent).await.is_empty());
     // Someone who received it reports it: the moderators see the picture, not how it was scored.
     s.attach(&sent, "admin:case:1", Shown::CHOSEN).await;
     let evidence = screening::evidence(&s.h.app.core, &["admin:case:1".to_owned()]).await.unwrap();
@@ -252,12 +326,12 @@ async fn private_content_opens_no_case_and_is_not_held_until_it_becomes_public()
 
     // A note for friends, which its author then opens to everyone.
     let note = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 17.0).await;
-    let note = s.screen(&note).await;
     s.attach(&note, "notes:note:1", Shown::CHOSEN).await;
-    assert!(!s.h.get_asset(&s.owner, &note.id).await.unwrap().held && s.flagged(&note).await.is_empty());
+    let note = s.screen(&note).await;
+    assert!(s.h.get_asset(&s.owner, &note.id).await.unwrap().check == NOTHING && s.flagged(&note).await.is_empty());
     let mut conn = s.h.app.core.db.acquire().await.unwrap();
     assets::set_shown(&mut conn, "notes:note:1", Shown::OPEN).await.unwrap();
-    assert!(s.h.get_asset(&s.owner, &note.id).await.unwrap().held);
+    assert_eq!(s.h.get_asset(&s.owner, &note.id).await.unwrap().check, WITHHELD);
     assert_eq!(s.flagged(&note).await.len(), 1);
 }
 
@@ -273,13 +347,13 @@ async fn a_known_hash_is_held_everywhere_and_kept_through_its_removal() {
     s.attach(&sent, "chat:message:1", Shown::CHOSEN).await;
     assert!(s.served(&sent).await);
     let held = s.screen(&sent).await;
-    assert!(held.held && !s.served(&sent).await, "withdrawn from the conversation");
+    assert!(held.check == WITHHELD && !s.served(&sent).await, "withdrawn from the conversation");
     let flagged = s.flagged(&sent).await;
     assert!(flagged.len() == 1 && flagged[0].matched && flagged[0].held && flagged[0].sexual.is_none());
     assert_eq!(*s.told.asked.lock(), 0, "matched before the classifier was asked");
 
     // Removed, it stays with its case until the case lets go.
-    s.attach(&sent, "admin:case:1", Shown::CHOSEN).await;
+    assets::keep(&core.db, asset_id(&sent), "admin:case:1").await.unwrap();
     s.decide(CONTENT_REMOVED, &sent).await;
     s.h.media.sweep().await.unwrap();
     let evidence = screening::evidence(core, &["admin:case:1".to_owned()]).await.unwrap();
@@ -297,10 +371,10 @@ async fn a_known_hash_is_held_everywhere_and_kept_through_its_removal() {
 
     // Another picture is not on the list; an emptied list matches nothing.
     let other = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 17.0).await;
-    assert!(!s.screen(&other).await.held);
+    assert_eq!(s.screen(&other).await.check, NOTHING);
     hashes::replace(core, &[]).await.unwrap();
     let again = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
-    assert!(!s.screen(&again).await.held);
+    assert_eq!(s.screen(&again).await.check, NOTHING);
 }
 
 #[tokio::test]
@@ -342,7 +416,7 @@ async fn frames_of_videos_and_animations_are_looked_at() {
     assert_eq!(video.status, AssetStatus::ASSET_STATUS_PROCESSING);
     let video = s.screen(&video).await;
     assert!(*s.told.asked.lock() >= 2, "the poster and at least a frame");
-    assert!(video.held, "held before anyone was shown it");
+    assert!(video.check == WITHHELD, "held before anyone was shown it");
     let hls: String = sqlx::query_scalar("SELECT video ->> 'hlsUrl' FROM media_assets WHERE id = $1")
         .bind(asset_id(&video))
         .fetch_one(&s.h.app.core.db)
@@ -403,7 +477,7 @@ async fn private_content_is_not_opened_before_it_was_screened() {
     s.attach(&sent, "ask:question:1", Shown::CHOSEN).await;
     let mut conn = s.h.app.core.db.acquire().await.unwrap();
     let early = assets::set_shown(&mut conn, "ask:question:1", Shown::OPEN).await.unwrap_err();
-    assert_eq!(early.reason, "ASSET_NOT_READY");
+    assert_eq!(early.reason, "ASSET_BEING_CHECKED");
     s.screen(&sent).await;
     assets::set_shown(&mut conn, "ask:question:1", Shown::OPEN).await.unwrap();
 }
@@ -438,9 +512,8 @@ async fn what_cannot_be_read_is_given_up_on() {
 }
 
 #[tokio::test]
-async fn an_upload_held_before_it_is_used_is_published_after_a_crash() {
+async fn an_upload_let_out_is_published_after_a_crash() {
     let s = start_screening().await;
-    s.say(0.99, 0.0);
     let asset = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
     s.screen(&asset).await;
     // The process that screened it ended before it announced it.
@@ -451,8 +524,7 @@ async fn an_upload_held_before_it_is_used_is_published_after_a_crash() {
         .await
         .unwrap();
     s.h.media.sweep_screening().await.unwrap();
-    let ready = s.h.get_asset(&s.owner, &asset.id).await.unwrap();
-    assert!(ready.held && ready.status == AssetStatus::ASSET_STATUS_READY);
+    assert_eq!(s.h.get_asset(&s.owner, &asset.id).await.unwrap().status, AssetStatus::ASSET_STATUS_READY);
 }
 
 #[tokio::test]

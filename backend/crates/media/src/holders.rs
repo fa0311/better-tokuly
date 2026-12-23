@@ -52,7 +52,7 @@ impl Shown {
     /// community post, a followers' post).
     pub const OPEN: Self = Self { open: true, unnamed: false };
     /// To people the uploader chose (a chat, friends, a circle), or to nobody
-    /// (a draft, evidence of a case).
+    /// yet (a draft).
     pub const CHOSEN: Self = Self { open: false, unnamed: false };
 
     /// The audience of content with this `tokuly.common.v1.Visibility`. One
@@ -73,26 +73,52 @@ impl Shown {
     }
 }
 
+/// The refusal of an upload whose check is not over: the same whether it waits
+/// or is withheld, and whatever was found.
+pub(crate) fn being_checked() -> AppError {
+    AppError::precondition("ASSET_BEING_CHECKED", "the upload is being checked and cannot be used yet")
+}
+
 /// Records that `holder` uses the asset and who it shows it to. Attaching the
 /// same holder again changes nothing but that. Fails with `ASSET_NOT_FOUND`
-/// when the asset does not exist or was deleted, and with `ASSET_NOT_READY`
-/// when an upload sent to chosen people is opened to others before it was
-/// screened.
+/// when the asset does not exist or was deleted, and with
+/// `ASSET_BEING_CHECKED` when it is withheld and `holder` did not use it
+/// before, or when an upload sent to chosen people is opened to others before
+/// it was screened.
 pub async fn attach<'a, A>(db: A, asset_id: Uuid, holder: &str, shown: Shown) -> AppResult<()>
+where
+    A: Acquire<'a, Database = Postgres>,
+{
+    hold(db, asset_id, holder, shown, false).await
+}
+
+/// Records that `holder` keeps the files of the asset without showing them to
+/// anyone: the evidence of a case, a file that was replaced. Works for a
+/// withheld asset too; otherwise like [`attach`].
+pub async fn keep<'a, A>(db: A, asset_id: Uuid, holder: &str) -> AppResult<()>
+where
+    A: Acquire<'a, Database = Postgres>,
+{
+    hold(db, asset_id, holder, Shown::CHOSEN, true).await
+}
+
+async fn hold<'a, A>(db: A, asset_id: Uuid, holder: &str, shown: Shown, only_keeps: bool) -> AppResult<()>
 where
     A: Acquire<'a, Database = Postgres>,
 {
     check_holder(holder)?;
     let mut tx = db.begin().await?;
-    let unscreened: Option<bool> = sqlx::query_scalar(
-        "SELECT status = 3 AND screening_since IS NOT NULL FROM media_assets
+    let asset: Option<(bool, bool)> = sqlx::query_as(
+        "SELECT status = 3 AND screening_since IS NOT NULL, held_at IS NOT NULL FROM media_assets
          WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
     )
     .bind(asset_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let unscreened = unscreened.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
-    ensure!(!(unscreened && shown.open), precondition, "ASSET_NOT_READY", "the upload is still being processed");
+    let (unscreened, withheld) = asset.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
+    if unscreened && shown.open {
+        return Err(being_checked());
+    }
     let added = sqlx::query(
         "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed) VALUES ($1, $2, $3, $4)
          ON CONFLICT (asset_id, holder) DO NOTHING",
@@ -105,6 +131,9 @@ where
     .await?
     .rows_affected()
         == 1;
+    if added && withheld && !only_keeps {
+        return Err(being_checked());
+    }
     if added {
         sqlx::query("UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL WHERE id = $1")
             .bind(asset_id)
@@ -126,7 +155,8 @@ where
 
 /// Records that everything `holder` holds is now shown to `shown`: call it
 /// where the visibility of the holding thing changes, on that transaction.
-/// Fails with `ASSET_NOT_READY` like [`attach`].
+/// Fails with `ASSET_BEING_CHECKED` where an upload was not screened yet, like
+/// [`attach`]; what is withheld stays so whoever it is shown to.
 pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> AppResult<()> {
     // The assets first and in ID order, like every other statement here.
     let changed: Vec<(Uuid, bool)> = sqlx::query_as(
@@ -141,7 +171,9 @@ pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> A
     .fetch_all(&mut *conn)
     .await?;
     let unscreened = changed.iter().any(|(_, unscreened)| *unscreened);
-    ensure!(!(unscreened && shown.open), precondition, "ASSET_NOT_READY", "the upload is still being processed");
+    if unscreened && shown.open {
+        return Err(being_checked());
+    }
     sqlx::query("UPDATE media_asset_holders SET open = $2, unnamed = $3 WHERE holder = $1")
         .bind(holder)
         .bind(shown.open)

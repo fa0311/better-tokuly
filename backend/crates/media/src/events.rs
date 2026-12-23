@@ -9,8 +9,8 @@
 //! | `media.asset.hold_changed` | an asset was held or given back ([`AssetRef`]); consumed here |
 //!
 //! The first three carry an [`AssetEvent`]. Realtime: every state or progress change
-//! is pushed as `MediaEvent.asset_updated` to the owner and to the topic
-//! [`asset_topic`].
+//! is pushed as `MediaEvent.asset_updated` to the owner, and to the topic
+//! [`asset_topic`] once others may know of the asset.
 use serde::{Deserialize, Serialize};
 use tokuly_core::prelude::*;
 use tokuly_proto::media::MediaEvent;
@@ -89,14 +89,25 @@ pub fn asset_topic(asset_id: Uuid) -> String {
     format!("asset:{asset_id}")
 }
 
+/// Wakes the owner's `WatchAsset` streams. Not a realtime topic: no client can
+/// subscribe to it, so it also says that something changed about an upload
+/// nobody else may know of.
+pub(crate) fn wake_subject(asset_id: Uuid) -> String {
+    format!("sys.media.asset.{asset_id}")
+}
+
 /// Pushes the asset's current state to its owner and to the asset topic.
 /// Topic subscribers may be anyone who knows the ID (e.g. the recipient of a
 /// message whose attachment is still processing), so they get the public view,
-/// and nothing about an upload that is held.
+/// and only what `GetAsset` would not hide from them: nothing of an upload that
+/// waits for its check or is held ([`AssetRow::is_shown_to_others`]).
 pub(crate) async fn push_update(core: &Core, row: &AssetRow) {
     let owner_view = MediaEvent { event: Some(row.to_proto().into()), ..Default::default() };
     core.rt.notify_user(row.owner_id, &owner_view).await;
-    if row.held {
+    if let Err(error) = core.bus.publish(wake_subject(row.id), "").await {
+        tracing::debug!(asset_id = %row.id, %error, "the watchers of an upload look again by themselves");
+    }
+    if !row.is_shown_to_others() {
         return;
     }
     let public_view = MediaEvent { event: Some(row.to_public_proto().into()), ..Default::default() };

@@ -448,7 +448,7 @@ impl ReportEvidence for EvidenceOfReports {
         } else if subject_type == SubjectType::SUBJECT_TYPE_VIDEO {
             tokuly_video::replace::hold_evidence(conn, subject_id, holder).await?;
         } else if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
-            match assets::attach(&mut *conn, subject_id, holder, assets::Shown::CHOSEN).await {
+            match assets::keep(&mut *conn, subject_id, holder).await {
                 // Deleted before the case was opened.
                 Err(error) if error.reason == "ASSET_NOT_FOUND" => {}
                 attached => attached?,

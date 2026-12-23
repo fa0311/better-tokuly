@@ -58,6 +58,7 @@ export default {
   ASSET_NOT_FOUND: "The uploaded file couldn't be found",
   ASSET_WRONG_PURPOSE: "That file can't be used here",
   ASSET_NOT_READY: "The file isn't ready yet. Give it a moment",
+  ASSET_BEING_CHECKED: "That file is still being checked. You can use it once that's done",
   ASSET_FAILED: "That file couldn't be processed",
   ASSET_NOT_IMAGE: "Choose an image file",
   ASSET_IN_USE: "That file is in use somewhere else",

@@ -169,6 +169,9 @@ async function upload(
     if (current?.status === media.AssetStatus.READY) return current;
     if (current?.status === media.AssetStatus.FAILED)
       throw new AssetFailedError(current.error || "PROCESSING_FAILED", current.maxDurationSeconds);
+    // Only a moderator's decision ends this, and nothing shows the wait here.
+    if (current?.check === media.AssetCheck.WITHHELD)
+      throw new AssetFailedError("ASSET_BEING_CHECKED");
   }
   throw new AssetFailedError("PROCESSING_FAILED");
 }

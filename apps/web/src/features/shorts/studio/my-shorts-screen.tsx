@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { shorts } from "@tokuly/api";
+import { beingChecked } from "@tokuly/core/media";
 import { imageUrl, visibilityKey } from "@tokuly/core/shorts";
 import {
   BarChart3,
@@ -17,12 +18,14 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { BeingChecked } from "#/components/being-checked";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { StudioPage } from "#/features/creator-studio/studio-page";
@@ -32,6 +35,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useOwnPicture } from "#/lib/withheld";
 import {
   nextCursor,
   patchShortEverywhere,
@@ -52,9 +56,11 @@ const STATUS_KEYS: Partial<Record<shorts.ShortStatus, string>> = {
  * A short that is still being processed goes live by itself. The media
  * service says when its upload is done; the short follows a moment later, so
  * it is read again until it has moved on (a few tries, then the next visit).
+ * True while the upload is made and only being checked.
  */
-export function useProcessingWatch(short: shorts.Short | undefined): void {
+export function useProcessingWatch(short: shorts.Short | undefined): boolean {
   const queryClient = useQueryClient();
+  const [checking, setChecking] = useState(false);
   const id = short?.id ?? "";
   const assetId = short?.status === ShortStatus.PROCESSING ? (short.studio?.assetId ?? "") : "";
   useEffect(() => {
@@ -71,12 +77,13 @@ export function useProcessingWatch(short: shorts.Short | undefined): void {
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
     };
-    waitForAsset(assetId, undefined, controller.signal)
+    waitForAsset(assetId, (asset) => setChecking(beingChecked(asset)), controller.signal)
       .catch(() => {})
       .then(refresh)
       .catch(() => {});
     return () => controller.abort();
   }, [queryClient, id, assetId]);
+  return assetId !== "" && checking;
 }
 
 /** `/shorts/studio`: everything the creator posted, in every state, with the way to each one's editor and numbers. */
@@ -193,11 +200,12 @@ export function MyShortsScreen() {
 }
 
 function MyShortRow({ short }: { short: shorts.Short }) {
-  const { t, i18n } = useTranslation("shorts");
+  const { t, i18n } = useTranslation(["shorts", "media"]);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
-  useProcessingWatch(short);
+  const checking = useProcessingWatch(short);
+  const picture = useOwnPicture(short.cover, true);
   const published = short.status === ShortStatus.PUBLISHED;
   const cover = imageUrl(short.cover, 80);
   const count = (value: bigint) => compactCount(Number(value), i18n.language);
@@ -240,7 +248,13 @@ function MyShortRow({ short }: { short: shorts.Short }) {
         className="relative block aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-ink bg-surface-3"
         style={short.cover?.dominantColor ? { background: short.cover.dominantColor } : undefined}
       >
-        {cover && <img src={cover} alt="" className="size-full object-cover" />}
+        {picture.withheld ? (
+          <BeingChecked />
+        ) : (
+          cover && (
+            <img src={cover} alt="" onError={picture.onError} className="size-full object-cover" />
+          )
+        )}
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p className="line-clamp-2 font-bold leading-snug">
@@ -260,7 +274,13 @@ function MyShortRow({ short }: { short: shorts.Short }) {
             )}
             data-testid="my-short-status"
           >
-            {t(`status.${statusKey}`)}
+            {statusKey === "processing" ? (
+              <SteadyText others={[t("status.processing"), t("media:check.short")]}>
+                {checking ? t("media:check.short") : t("status.processing")}
+              </SteadyText>
+            ) : (
+              t(`status.${statusKey}`)
+            )}
           </span>
           <span className="rounded-full bg-surface-2 px-2 py-0.5 text-ink-soft">
             {t(`visibility.${visibilityKey(short.visibility)}.label`)}

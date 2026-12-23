@@ -26,7 +26,6 @@ export default {
     removeImage: "画像を外す",
     removeTime: "時間を外す",
     addTime: "いまの再生位置（{{time}}）をつける",
-    uploading: "アップロード中 {{percent}}%",
     identity: "だれとしてコメントするか",
     asMyself: "じぶん",
     mentions: "メンションの候補",

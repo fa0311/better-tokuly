@@ -59,6 +59,7 @@ export default {
   ASSET_NOT_FOUND: "アップロードしたファイルが見つからないよ",
   ASSET_WRONG_PURPOSE: "このファイルはここでは使えないよ",
   ASSET_NOT_READY: "ファイルの準備がまだ終わっていないよ。少し待ってね",
+  ASSET_BEING_CHECKED: "このファイルはいま確認中だよ。終わるまで使えないから、少し待ってね",
   ASSET_FAILED: "このファイルは処理できなかったよ",
   ASSET_NOT_IMAGE: "画像ファイルをえらんでね",
   ASSET_IN_USE: "このファイルはほかで使われているよ",

@@ -185,7 +185,6 @@ export default {
     discardDraft: "すてる",
   },
   uploads: {
-    uploading: "アップロード中",
     processing: "処理中…",
     remove: "はずす",
     failed: "ファイルを処理できなかった…別のファイルでためしてね",

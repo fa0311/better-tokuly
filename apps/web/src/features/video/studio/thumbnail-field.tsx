@@ -1,16 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { media, type video } from "@tokuly/api";
+import { beingChecked } from "@tokuly/core/media";
 import { Camera, ImagePlus, RotateCcw } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { BeingChecked, type UploadStage, UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { Spinner } from "#/components/ui/spinner";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { JPEG_QUALITY } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useOwnPicture } from "#/lib/withheld";
 import { patchVideoEverywhere, videoClient, videoKeys } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { imageUrl } from "../video-card";
@@ -64,11 +66,26 @@ export function ThumbnailField({
   const summary = item.summary;
   const current = imageUrl(summary?.thumbnail, 320);
 
+  const { withheld, onError } = useOwnPicture(summary?.thumbnail, true);
+  const [stage, setStage] = useState<UploadStage>("uploading");
+  const [progress, setProgress] = useState(0);
+
   /** Uploads `image` as the thumbnail, or — with `null` — goes back to the automatic one. */
   const change = useMutation({
     mutationFn: async (image: (Blob & { name?: string }) | null) => {
+      setStage(image ? "uploading" : "processing");
+      setProgress(0);
       const assetId = image
-        ? (await uploadAndProcess(image, { purpose: media.AssetPurpose.THUMBNAIL })).id
+        ? (
+            await uploadAndProcess(image, {
+              purpose: media.AssetPurpose.THUMBNAIL,
+              onProgress: (sent) => {
+                setProgress(sent);
+                if (sent === 1) setStage("processing");
+              },
+              onUpdate: (update) => setStage(beingChecked(update) ? "checking" : "processing"),
+            })
+          ).id
         : "";
       return (
         await videoClient().updateVideo({ videoId: summary?.id ?? "", thumbnailAssetId: assetId })
@@ -103,9 +120,12 @@ export function ThumbnailField({
         className="relative aspect-video w-full overflow-hidden rounded-2xl border-2 border-line bg-surface-3"
         data-testid="thumbnail-preview"
       >
-        {current ? (
+        {withheld ? (
+          <BeingChecked />
+        ) : current ? (
           <img
             src={current}
+            onError={onError}
             alt={t("studio.thumbnail.current")}
             className="size-full object-cover"
           />
@@ -114,11 +134,7 @@ export function ThumbnailField({
             {t("studio.thumbnail.pending")}
           </p>
         )}
-        {change.isPending && (
-          <span className="absolute inset-0 grid place-items-center bg-overlay text-white">
-            <Spinner className="size-7" />
-          </span>
-        )}
+        {change.isPending && <UploadVeil stage={stage} progress={progress} />}
       </div>
       <div className="flex flex-wrap gap-2">
         <Button

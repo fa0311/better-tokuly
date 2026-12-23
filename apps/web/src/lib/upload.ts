@@ -75,7 +75,15 @@ export async function waitForAsset(
 /** Upload and wait until the asset is usable: the common case for images. */
 export async function uploadAndProcess(
   file: Blob & { name?: string },
-  options: UploadOptions,
+  options: UploadOptions & {
+    /** The asset while it is processed and checked, once its bytes are up. */
+    onUpdate?(asset: media.Asset): void;
+  },
 ): Promise<media.Asset> {
-  return uploads.processed(mediaClient, await uploadFile(file, options), options.signal);
+  return uploads.processed(
+    mediaClient,
+    await uploadFile(file, options),
+    options.signal,
+    options.onUpdate,
+  );
 }

@@ -12,7 +12,9 @@ syntax = "proto3";
 // - Reasons other domains return when they attach an asset the caller
 //   uploaded: ASSET_NOT_FOUND (not the caller's, or unknown),
 //   ASSET_WRONG_PURPOSE, ASSET_NOT_READY (still uploading or processing),
-//   ASSET_FAILED, ASSET_NOT_IMAGE (where a picture is required).
+//   ASSET_BEING_CHECKED (`Asset.check` is set: it waits for its check or is
+//   withheld, and cannot be used until that is over; the same reason for
+//   both), ASSET_FAILED, ASSET_NOT_IMAGE (where a picture is required).
 // - Reasons every RPC may return besides its own: INVALID_ID.
 package tokuly.media.v1;
 
@@ -178,6 +180,23 @@ enum AssetStatus {
   ASSET_STATUS_FAILED = 4;
 }
 
+// How far the server's look at an upload is, before others may see it. It is
+// told to the owner alone, beside `AssetStatus`, which says how far the files
+// are. Never why: not what was found, how sure the server is, or that a known
+// picture matched. Clients say the same words for WAITING and WITHHELD.
+enum AssetCheck {
+  // Nothing stands between the upload and others: its files are still being
+  // made, or it was looked at, or it is shown without waiting for that (what
+  // goes to chosen people). Also what everyone but the owner is told, always.
+  ASSET_CHECK_UNSPECIFIED = 0;
+  // Its files are made and it waits to be looked at. PROCESSING meanwhile.
+  ASSET_CHECK_WAITING = 1;
+  // Withheld from everyone else until a moderator decided. An upload that was
+  // not READY before stays PROCESSING until then. It cannot be attached to
+  // anything new meanwhile (ASSET_BEING_CHECKED).
+  ASSET_CHECK_WITHHELD = 2;
+}
+
 message Asset {
   string id = 1;
   // Who uploaded it. Only the owner is told; empty for everyone else.
@@ -189,7 +208,8 @@ message Asset {
   int64 size_bytes = 7;
   string file_name = 8;
   google.protobuf.Timestamp created_at = 9;
-  // Processing progress 0-100 while PROCESSING.
+  // How much of the files is made, 0-100, while PROCESSING. Says nothing about
+  // the check that may follow (`check`).
   int32 progress = 10;
   // Machine-readable failure reason when FAILED: UNSUPPORTED_CONTENT,
   // CORRUPT_MEDIA, NOT_A_VIDEO, NO_AUDIO, IMAGE_TOO_LARGE, ANIMATION_TOO_LARGE,
@@ -216,10 +236,12 @@ message Asset {
   // Longer ones fail with MEDIA_TOO_LONG. 0 when there is no such limit
   // (images, files, live archives).
   int32 max_duration_seconds = 16;
-  // The server withholds it from everyone else until a moderator decided about
-  // it ("held for review"). Only the owner is told; its URLs are then temporary
-  // and theirs alone. A video in use stays PROCESSING while it is held.
-  bool held = 17;
+  reserved 17;
+  reserved "held";
+  // Whether it is being checked before others may see it. Only the owner is
+  // told. The URLs of a READY upload that is WITHHELD are temporary and the
+  // owner's alone.
+  AssetCheck check = 18;
 }
 
 message VideoInfo {

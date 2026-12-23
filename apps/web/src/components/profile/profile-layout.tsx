@@ -45,7 +45,12 @@ export function ProfileLayout({
   testId,
 }: {
   /** A picture, else a colour (or gradient) of the face's. */
-  banner: { url?: string; color?: string };
+  banner: {
+    url?: string;
+    color?: string;
+    /** Lies over it: its owner is told that it is being checked. */
+    over?: ReactNode;
+  };
   /** The picture, large (`size="xl"`), not a link to this page. */
   face: ReactNode;
   /** `UserName` with its marks (or the community's name), not a link to this page. */
@@ -80,7 +85,7 @@ export function ProfileLayout({
         <div className="relative">
           <FloatingBack />
           <div
-            className="h-32 w-full bg-cover bg-center md:h-48"
+            className="relative h-32 w-full bg-cover bg-center md:h-48"
             style={
               banner.url
                 ? {
@@ -89,7 +94,9 @@ export function ProfileLayout({
                   }
                 : { background: banner.color || "var(--brand)" }
             }
-          />
+          >
+            {banner.over}
+          </div>
         </div>
         <div className={cn("mx-auto px-4", wide ? "max-w-6xl" : "max-w-2xl")}>
           <div className={cn(aside && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]")}>
