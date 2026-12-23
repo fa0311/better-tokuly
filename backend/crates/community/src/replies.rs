@@ -463,6 +463,27 @@ impl Community {
         Ok(true)
     }
 
+    /// Undoes [`Self::remove_reply`]. `None` when the reply is there, or gone for good.
+    pub(crate) async fn undelete_reply(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        reply_id: Uuid,
+    ) -> AppResult<Option<ReplyRow>> {
+        let back: Option<i32> = sqlx::query_scalar(
+            "UPDATE community_replies SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL RETURNING state",
+        )
+        .bind(reply_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        let Some(was) = back else { return Ok(None) };
+        let reply: ReplyRow =
+            sqlx::query_as(concat!(reply_select!(), "WHERE r.id = $1")).bind(reply_id).fetch_one(&mut **tx).await?;
+        if was == state::VISIBLE {
+            count_reply(tx, reply.thread_id, 1).await?;
+        }
+        Ok(Some(reply))
+    }
+
     /// Deletes a reply: its author, or a moderator with a reason.
     pub(crate) async fn delete_reply(&self, access: &Access, reply: &ReplyRow, reason: &str) -> AppResult<()> {
         let community = &access.community;

@@ -19,7 +19,7 @@ import { UserCell } from "../ui/user";
 import { UserName } from "../ui/user-name";
 import { UserPicker } from "../ui/user-picker";
 import type { LogSearch } from "./log-search";
-import { ActionChip, SubjectTypeChip } from "./parts";
+import { ActionAftermath, ActionChip, SubjectTypeChip } from "./parts";
 import { TakedownDialog } from "./takedown-dialog";
 
 /** `/admin/moderation/log`: every action staff (or the system) took, newest first. */
@@ -55,7 +55,12 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
       key: "kind",
       header: t("moderation.log.columns.action"),
       card: "bare",
-      cell: (row) => <ActionChip kind={row.kind} />,
+      cell: (row) => (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <ActionChip kind={row.kind} />
+          <ActionAftermath action={row} />
+        </span>
+      ),
     },
     {
       key: "moderator",

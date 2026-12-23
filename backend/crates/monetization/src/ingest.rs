@@ -20,7 +20,7 @@
 //! impression, or one already claimed into a settlement, is never taken back.
 use chrono::Duration;
 use serde::Deserialize;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, takedown::RESTORED_TOPIC};
 use tokuly_identity::{maintenance::UserRef, users};
 use uuid::Uuid;
 
@@ -44,6 +44,7 @@ pub const TOPICS: &[&str] = &[
     LIVE_VIEWED,
     USER_DELETED,
     CONTENT_REMOVED,
+    RESTORED_TOPIC,
     NOTE_DELETED,
     SHORT_DELETED,
     VIDEO_DELETED,
@@ -95,19 +96,23 @@ struct StreamDeleted {
     taken_down: bool,
 }
 
+/// What this domain calls content of this subject type, where its views are paid.
+fn paid_content(subject_type: i32) -> Option<&'static str> {
+    Some(match subject_type {
+        SUBJECT_NOTE => "note",
+        SUBJECT_VIDEO => "video",
+        SUBJECT_SHORT => "short",
+        SUBJECT_LIVE_STREAM => "live",
+        _ => return None,
+    })
+}
+
 /// The content a takedown event names, if it is one: `(content_type, id)`.
 fn taken_down(event: &tokuly_core::events::Event) -> Option<(&'static str, Uuid)> {
     match event.topic.as_str() {
         CONTENT_REMOVED => {
             let removed = event.data::<ContentRemoved>().ok()?;
-            let content_type = match removed.subject_type {
-                SUBJECT_NOTE => "note",
-                SUBJECT_VIDEO => "video",
-                SUBJECT_SHORT => "short",
-                SUBJECT_LIVE_STREAM => "live",
-                _ => return None,
-            };
-            Some((content_type, removed.subject_id))
+            Some((paid_content(removed.subject_type)?, removed.subject_id))
         }
         // `moderation` of the content itself arrives as `admin.content.removed`
         // too, in either order; a short that went with its channel only here.
@@ -217,6 +222,11 @@ impl Monetization {
         if let Some((content_type, content_id)) = taken_down(&event) {
             return self.on_taken_down(content_type, content_id).await;
         }
+        if event.topic == RESTORED_TOPIC {
+            let Ok(restored) = event.data::<ContentRemoved>() else { return Ok(()) };
+            let Some(content_type) = paid_content(restored.subject_type) else { return Ok(()) };
+            return self.on_restored(content_type, restored.subject_id).await;
+        }
         let Some(viewed) = viewed(&event) else { return Ok(()) };
         self.admit(&event, viewed).await
     }
@@ -243,6 +253,35 @@ impl Monetization {
         )
         .bind(content_type)
         .bind(content_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// A takedown was reversed: the views it closed are paid with the next
+    /// settlement after all, and later ones are taken again. Both only while
+    /// the takedown is remembered (30 days).
+    pub async fn on_restored(&self, content_type: &str, content_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        lock_content(&mut tx, content_type, content_id).await?;
+        let taken_down_at: Option<Time> = sqlx::query_scalar(
+            "DELETE FROM monetization_takedowns WHERE content_type = $1 AND content_id = $2 RETURNING taken_down_at",
+        )
+        .bind(content_type)
+        .bind(content_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        // Closed in the transaction that recorded the takedown, so at its time.
+        // Those of an erased account stay closed.
+        sqlx::query(
+            "UPDATE monetization_impressions SET settled_at = NULL
+             WHERE content_type = $1 AND content_id = $2 AND settled_at = $3 AND settlement_id IS NULL AND creator_id <> $4",
+        )
+        .bind(content_type)
+        .bind(content_id)
+        .bind(taken_down_at)
+        .bind(Uuid::nil())
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;

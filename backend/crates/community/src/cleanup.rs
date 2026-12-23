@@ -2,7 +2,12 @@
 //! site-level takedowns and uploads deleted by force.
 //!
 //! Every handler is idempotent: events are delivered at least once.
-use tokuly_core::{events::Event, outbound, prelude::*};
+use tokuly_core::{
+    events::Event,
+    outbound,
+    prelude::*,
+    takedown::{self, Kept, RESTORED_TOPIC, Restored},
+};
 use tokuly_proto::{common::SubjectType, community::ModerationAction};
 
 use crate::{
@@ -15,8 +20,22 @@ use crate::{
 };
 
 /// The event topics this domain consumes.
-pub const CONSUMED_TOPICS: [&str; 4] =
-    ["identity.user.deleted", "engagement.report.created", "admin.content.removed", "media.asset.deleted"];
+pub const CONSUMED_TOPICS: [&str; 5] = [
+    "identity.user.deleted",
+    "engagement.report.created",
+    "admin.content.removed",
+    RESTORED_TOPIC,
+    "media.asset.deleted",
+];
+
+/// A takedown only marks these, and what hangs on them in this domain stays.
+pub(crate) const KEPT: &[Kept] = &[
+    Kept {
+        marked: true,
+        ..Kept::content("community", "community_threads", SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD)
+    },
+    Kept { marked: true, ..Kept::content("community", "community_replies", SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY) },
+];
 
 const THREAD: i32 = SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD as i32;
 const REPLY: i32 = SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY as i32;
@@ -30,6 +49,7 @@ impl Community {
             "identity.user.deleted" => self.on_user_deleted(event.data::<UserDeleted>()?.user_id).await,
             "engagement.report.created" => self.on_report_created(event.data()?).await,
             "admin.content.removed" => self.on_content_removed(event.data()?).await,
+            RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
             "media.asset.deleted" => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             _ => Ok(()),
         }
@@ -238,6 +258,49 @@ impl Community {
         }
         if hidden_thread.is_some() || hidden_reply.is_some() {
             self.push_staff_queues(community.id).await;
+        }
+        Ok(())
+    }
+
+    /// The takedown of a thread or a reply was reversed: it is in its channel
+    /// again, unless it had been deleted before the takedown.
+    async fn on_content_restored(&self, restored: Restored) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let Some(before) = takedown::claim_marked(&mut tx, restored.action_id, "community").await? else {
+            return Ok(());
+        };
+        if !before["deleted_at"].is_null() {
+            tx.commit().await?;
+            return Ok(());
+        }
+        let entry = |community_id: Uuid| {
+            LogEntry::new(community_id, ModerationAction::MODERATION_ACTION_CONTENT_RESTORED).site(true)
+        };
+        match restored.subject_type {
+            THREAD => {
+                let Some(thread) = self.undelete_thread(&mut tx, restored.subject_id).await? else { return Ok(()) };
+                let entry = entry(thread.community_id)
+                    .thread(thread.id)
+                    .channel(thread.channel_id)
+                    .author(thread.author_id, thread.anonymous)
+                    .detail("title", &thread.title);
+                modlog::record(&mut *tx, &entry).await?;
+                tx.commit().await?;
+                if let Some(community) = self.community_by_id(thread.community_id).await? {
+                    self.push_thread_updated(&community, &thread).await;
+                }
+            }
+            REPLY => {
+                let Some(reply) = self.undelete_reply(&mut tx, restored.subject_id).await? else { return Ok(()) };
+                let entry = entry(reply.community_id)
+                    .reply(reply.thread_id, reply.id)
+                    .channel(reply.channel_id)
+                    .author(reply.author_id, reply.anonymous);
+                modlog::record(&mut *tx, &entry).await?;
+                tx.commit().await?;
+                self.push_thread_counts(reply.thread_id).await;
+            }
+            _ => {}
         }
         Ok(())
     }

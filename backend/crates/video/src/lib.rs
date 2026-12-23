@@ -37,8 +37,10 @@ use parking_lot::RwLock;
 use tokuly_core::{
     Core,
     prelude::{AppResult, Uuid},
+    takedown::Kept,
 };
 use tokuly_identity::Identity;
+use tokuly_proto::common::SubjectType;
 
 pub mod access;
 pub mod analytics;
@@ -98,6 +100,11 @@ impl Video {
     pub fn new(core: Core, identity: Identity, cfg: VideoConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core);
+        core.takedowns.register(&[Kept {
+            holders: &["video:video:", "video:retired:"],
+            except: &["watch_parties"],
+            ..Kept::content("video", "videos", SubjectType::SUBJECT_TYPE_VIDEO)
+        }]);
         core.topic_guards.register("party", party::guard(&core));
         core.topic_guards.register("video", replace::guard(&core));
         let video = Self(Arc::new(VideoInner { core, identity, cfg, party_stamps: RwLock::new(None) }));

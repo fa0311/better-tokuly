@@ -22,7 +22,10 @@ use crate::{
     Community,
     access::{Access, Caller, permission_denied},
     events::{self, PostCreated, PostDeleted},
-    model::{ChannelRow, CommunityRow, MAX_EDITS, ThreadRow, hidden, revised, state, thread_columns, to_json},
+    model::{
+        ChannelRow, CommunityRow, MAX_EDITS, ThreadRow, community_columns, hidden, revised, state, thread_columns,
+        to_json,
+    },
     modlog::{self, LogEntry},
     notices::{self, PostNotice, Speaker},
     posting::{self, thread_holder},
@@ -618,6 +621,37 @@ impl Community {
         )
         .await?;
         Ok(true)
+    }
+
+    /// Undoes [`Self::remove_thread`]. `None` when the thread is there, or gone for good.
+    pub(crate) async fn undelete_thread(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        thread_id: Uuid,
+    ) -> AppResult<Option<ThreadRow>> {
+        let thread: Option<ThreadRow> = sqlx::query_as(concat!(
+            "UPDATE community_threads AS t SET deleted_at = NULL WHERE t.id = $1 AND t.deleted_at IS NOT NULL RETURNING ",
+            thread_columns!()
+        ))
+        .bind(thread_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        let Some(thread) = thread else { return Ok(None) };
+        if thread.state == state::VISIBLE {
+            count_thread(tx, &thread, 1, false).await?;
+        }
+        let community: Option<CommunityRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            community_columns!(),
+            " FROM communities c WHERE c.id = $1 AND c.deleted_at IS NULL"
+        ))
+        .bind(thread.community_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        if let Some(community) = community {
+            outbound::index(&mut **tx, search_doc(&community, &thread)).await?;
+        }
+        Ok(Some(thread))
     }
 
     /// Deletes a thread: its author, or a moderator with a reason.

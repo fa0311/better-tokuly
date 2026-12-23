@@ -31,7 +31,7 @@ pub async fn start_with(cfg: AdminConfig) -> (TestApp, Admin) {
     let mut slot = None;
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let admin = Admin::new(core.clone(), identity.clone(), cfg).expect("admin config");
-        let router = admin.register(router);
+        let router = admin.register(identity.register(router));
         slot = Some(admin);
         router
     })
@@ -178,4 +178,86 @@ pub async fn removals(app: &TestApp, moderator: &TestUser, subject_id: &str) -> 
         .map(|event| event.data::<ContentRemoved>().unwrap())
         .filter(|removed| removed.subject_id.to_string() == subject_id)
         .collect()
+}
+
+pub const DECISIONS: &str = "tokuly.admin.v1.DecisionService";
+pub const APPEALS: &str = "tokuly.admin.v1.AppealService";
+
+/// The decisions about `user`, newest first.
+pub async fn decisions(app: &TestApp, user: &TestUser) -> Vec<Decision> {
+    let response: ListMyDecisionsResponse = app
+        .call(&format!("{DECISIONS}/ListMyDecisions"), Some(user), &ListMyDecisionsRequest::default())
+        .await
+        .unwrap();
+    response.decisions
+}
+
+pub async fn decision(app: &TestApp, user: &TestUser, id: &str) -> Decision {
+    let request = GetMyDecisionRequest { decision_id: id.into(), ..Default::default() };
+    let response: GetMyDecisionResponse =
+        app.call(&format!("{DECISIONS}/GetMyDecision"), Some(user), &request).await.unwrap();
+    response.decision.unwrap()
+}
+
+pub async fn appeal(app: &TestApp, user: &TestUser, decision_id: &str) -> Result<Decision, RpcError> {
+    let request = AppealDecisionRequest {
+        decision_id: decision_id.into(),
+        text: "誤解だと思います".into(),
+        ..Default::default()
+    };
+    let response: AppealDecisionResponse =
+        app.call(&format!("{DECISIONS}/AppealDecision"), Some(user), &request).await?;
+    Ok(response.decision.unwrap())
+}
+
+/// The ID of the appeal against a decision.
+pub async fn appeal_id(app: &TestApp, decision_id: &str) -> String {
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM moderation_appeals WHERE action_id = $1::uuid")
+        .bind(decision_id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    id.to_string()
+}
+
+pub async fn get_appeal(app: &TestApp, staff: &TestUser, appeal_id: &str) -> Appeal {
+    let request = GetAppealRequest { appeal_id: appeal_id.into(), ..Default::default() };
+    let response: GetAppealResponse = app.call(&format!("{APPEALS}/GetAppeal"), Some(staff), &request).await.unwrap();
+    response.appeal.unwrap()
+}
+
+pub fn answer(appeal_id: &str, outcome: AppealOutcome) -> AnswerAppealRequest {
+    AnswerAppealRequest {
+        appeal_id: appeal_id.into(),
+        outcome: outcome.into(),
+        answer: "もう一度確認しました".into(),
+        note: "社内メモ".into(),
+        ..Default::default()
+    }
+}
+
+pub async fn answer_appeal(app: &TestApp, staff: &TestUser, request: &AnswerAppealRequest) -> Result<Appeal, RpcError> {
+    let response: AnswerAppealResponse = app.call(&format!("{APPEALS}/AnswerAppeal"), Some(staff), request).await?;
+    Ok(response.appeal.unwrap())
+}
+
+/// Warns `user` from their account's page.
+pub async fn warn_user(app: &TestApp, staff: &TestUser, user: &TestUser) -> String {
+    let request =
+        WarnUserRequest { user_id: user.id.to_string(), reason: "スパム行為".into(), ..Default::default() };
+    let response: WarnUserResponse = app.call(&format!("{USERS}/WarnUser"), Some(staff), &request).await.unwrap();
+    response.action.id.clone()
+}
+
+/// Suspends `user` for so many seconds, or for good with 0.
+pub async fn suspend_user(app: &TestApp, staff: &TestUser, user: &TestUser, seconds: i64) -> String {
+    let request = SuspendUserRequest {
+        user_id: user.id.to_string(),
+        reason: "スパム行為".into(),
+        suspension_seconds: seconds,
+        permanent: seconds == 0,
+        ..Default::default()
+    };
+    let response: SuspendUserResponse = app.call(&format!("{USERS}/SuspendUser"), Some(staff), &request).await.unwrap();
+    response.action.id.clone()
 }

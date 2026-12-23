@@ -24,7 +24,7 @@ use async_trait::async_trait;
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
 use tokuly_proto::{
-    admin::{CaseUpload, ViewCaseUploadResponse},
+    admin::{CaseUpload, ModerationActionKind, ViewCaseUploadResponse},
     common::SubjectType,
 };
 
@@ -53,10 +53,26 @@ pub trait ReportEvidence: Send + Sync + 'static {
     /// meanwhile. On the transaction that files the report.
     async fn take_over(&self, conn: &mut PgConnection, report_id: Uuid, holder: &str) -> AppResult<()>;
 
+    /// Keeps the uploads of content that is being taken down, where nobody sees
+    /// them, until `admin.content.restored` or `admin.content.expunged` says
+    /// how the takedown `action_id` ended: those the `used_by` holders have,
+    /// and `upload` where that is what is taken down. Runs on the transaction
+    /// that decides it, before anything lets go of them.
+    async fn keep_taken_down(
+        &self,
+        _conn: &mut PgConnection,
+        _action_id: Uuid,
+        _used_by: &[String],
+        _upload: Option<Uuid>,
+    ) -> AppResult<()> {
+        Ok(())
+    }
+
     /// Lets go of everything `holder` holds.
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()>;
 
-    /// The uploads of the subject, and those `holder` holds, for `staff_id`
+    /// The uploads of the subject, those `holder` holds and those kept of the
+    /// `takedowns` ([`Self::keep_taken_down`]), for `staff_id`
     /// working the case, and what screening found. Without URLs: those are
     /// given by [`Self::view_upload`].
     async fn uploads(
@@ -65,6 +81,7 @@ pub trait ReportEvidence: Send + Sync + 'static {
         _subject_type: SubjectType,
         _subject_id: Uuid,
         _holder: &str,
+        _takedowns: &[Uuid],
     ) -> AppResult<Vec<CaseUpload>> {
         Ok(Vec::new())
     }
@@ -76,6 +93,7 @@ pub trait ReportEvidence: Send + Sync + 'static {
         _subject_type: SubjectType,
         _subject_id: Uuid,
         _holder: &str,
+        _takedowns: &[Uuid],
         _asset_id: Uuid,
     ) -> AppResult<Option<ViewCaseUploadResponse>> {
         Ok(None)
@@ -147,7 +165,31 @@ impl Admin {
         else {
             return Ok(Vec::new());
         };
-        evidence.uploads(staff_id, subject_type, case.subject_id, &case_holder(case.id)).await
+        let takedowns = self.takedowns_of(case).await?;
+        evidence.uploads(staff_id, subject_type, case.subject_id, &case_holder(case.id), &takedowns).await
+    }
+
+    /// The takedowns that resolved the case.
+    async fn takedowns_of(&self, case: &CaseRow) -> AppResult<Vec<Uuid>> {
+        Ok(sqlx::query_scalar("SELECT id FROM moderation_actions WHERE case_id = $1 AND kind = $2")
+            .bind(case.id)
+            .bind(ModerationActionKind::MODERATION_ACTION_KIND_REMOVE_CONTENT as i32)
+            .fetch_all(&self.core.db)
+            .await?)
+    }
+
+    /// Keeps the uploads of content that is being taken down
+    /// ([`ReportEvidence::keep_taken_down`]).
+    pub(crate) async fn keep_uploads(
+        &self,
+        conn: &mut PgConnection,
+        action_id: Uuid,
+        (subject_type, subject_id): (i32, Uuid),
+        used_by: &[String],
+    ) -> AppResult<()> {
+        let Some(evidence) = self.evidence.get() else { return Ok(()) };
+        let upload = (subject_type == SubjectType::SUBJECT_TYPE_UPLOAD as i32).then_some(subject_id);
+        evidence.keep_taken_down(conn, action_id, used_by, upload).await
     }
 
     /// One upload of a case with URLs, on record before it is given out.
@@ -159,7 +201,8 @@ impl Admin {
     ) -> AppResult<ViewCaseUploadResponse> {
         let found = match (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known()) {
             (Some(evidence), Some(subject_type)) => {
-                evidence.view_upload(subject_type, case.subject_id, &case_holder(case.id), asset_id).await?
+                let takedowns = self.takedowns_of(case).await?;
+                evidence.view_upload(subject_type, case.subject_id, &case_holder(case.id), &takedowns, asset_id).await?
             }
             _ => None,
         };

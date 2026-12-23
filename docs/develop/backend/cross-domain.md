@@ -316,7 +316,7 @@ is an entity the transaction creates.
 | Topics | Key | Serialized by |
 |---|---|---|
 | `activity.recorded` | `subject` or `none` | what the entry is about; in order for a producer that locks it |
-| `admin.content.released`, `admin.content.removed` | `subject` | nothing: the subject is another domain's row |
+| `admin.content.expunged`, `admin.content.released`, `admin.content.removed`, `admin.content.restored` | `subject` | nothing: the subject is another domain's row |
 | `admin.report.resolved` | `case` | the case |
 | `admin.server_setting.changed` | `none` | — |
 | `ask.answer.deleted`, `ask.answer.published`, `ask.question.stored` | `question` | the question |

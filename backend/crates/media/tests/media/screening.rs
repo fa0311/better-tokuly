@@ -340,6 +340,157 @@ async fn a_removal_deletes_a_held_upload() {
     assert!(!left.iter().any(|key| key.contains(&asset.id)), "{left:?}");
 }
 
+/// Keeps the uploads of `holders` (and `upload` itself) for a takedown.
+async fn take_down(s: &Screened, holders: &[&str], upload: Option<&Asset>) -> Uuid {
+    let action_id = Uuid::now_v7();
+    let holders: Vec<String> = holders.iter().map(|holder| holder.to_string()).collect();
+    let mut tx = s.h.app.core.db.begin().await.unwrap();
+    tokuly_media::takedown::keep(&mut tx, action_id, &holders, upload.map(asset_id)).await.unwrap();
+    tx.commit().await.unwrap();
+    action_id
+}
+
+async fn end(s: &Screened, topic: &str, action_id: Uuid, subject: (SubjectType, Uuid)) {
+    let data = serde_json::json!({ "action_id": action_id, "subject_type": subject.0 as i32, "subject_id": subject.1 });
+    let event =
+        Event { id: Uuid::now_v7(), topic: topic.to_owned(), actor_id: None, occurred_at: chrono::Utc::now(), data };
+    s.h.media.on_hold_event(event.clone()).await.unwrap();
+    s.h.media.on_hold_event(event).await.unwrap();
+}
+
+#[tokio::test]
+async fn the_pictures_of_a_takedown_are_withheld_until_it_is_reversed_or_final() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let own = s.screen(&s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await).await;
+    let shared = s.screen(&s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 17.0).await).await;
+    s.show(&own, "notes:note:1").await.unwrap();
+    s.show(&shared, "notes:note:1").await.unwrap();
+    s.show(&shared, "notes:note:2").await.unwrap();
+    let note = (SubjectType::SUBJECT_TYPE_NOTE, Uuid::now_v7());
+
+    for reversed in [true, false] {
+        let action_id = take_down(&s, &["notes:note:1"], None).await;
+        assets::detach_holder(&core.db, "notes:note:1").await.unwrap();
+        for event in s.h.app.events("media.asset.hold_changed").await {
+            s.h.media.on_hold_event(event).await.unwrap();
+        }
+        assert!(!s.served(&own).await, "withheld");
+        assert!(s.served(&shared).await, "another note shows it");
+        s.h.media.sweep().await.unwrap();
+        if reversed {
+            end(&s, tokuly_core::takedown::RESTORED_TOPIC, action_id, note).await;
+            assert!(s.served(&own).await && s.served(&shared).await);
+            let holders: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM media_asset_holders WHERE holder = 'notes:note:1'")
+                    .fetch_one(&core.db)
+                    .await
+                    .unwrap();
+            assert_eq!(holders, 2, "the note uses both again");
+        } else {
+            end(&s, tokuly_core::takedown::EXPUNGED_TOPIC, action_id, note).await;
+            assert!(assets::find(core, asset_id(&own)).await.unwrap().is_none(), "gone for good");
+            assert!(s.served(&shared).await);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_removed_upload_is_shown_again_when_its_takedown_is_reversed() {
+    let s = start_screening().await;
+    s.say(0.99, 0.0);
+    let asset = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
+    let asset = s.screen(&asset).await;
+    s.show(&asset, "notes:note:1").await.unwrap_err();
+    assert_eq!(s.check(&asset).await, WITHHELD);
+    let action_id = take_down(&s, &[], Some(&asset)).await;
+    s.decide(CONTENT_REMOVED, &asset).await;
+    // An approval of the case does not get around the takedown.
+    s.decide(CONTENT_RELEASED, &asset).await;
+    let shown = async || {
+        match s.h.get_asset(&s.owner, &asset.id).await {
+            Ok(asset) => asset.check == NOTHING && s.served(&asset).await,
+            // Taken down, it is gone for its owner too.
+            Err(error) => {
+                assert_eq!(error.reason, "ASSET_NOT_FOUND");
+                false
+            }
+        }
+    };
+    assert!(!shown().await);
+    end(&s, tokuly_core::takedown::RESTORED_TOPIC, action_id, (SubjectType::SUBJECT_TYPE_UPLOAD, asset_id(&asset)))
+        .await;
+    assert!(shown().await);
+    s.h.media.screen_waiting(asset_id(&asset)).await.unwrap();
+    assert!(shown().await, "the classifier is not asked again");
+}
+
+/// What showed the upload until some time does so until the same time again,
+/// and not at all where that passed while it was taken down.
+#[tokio::test]
+async fn an_upload_with_an_end_keeps_it_through_a_reversed_takedown() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let ends_at = tokuly_core::time::now() + chrono::Duration::hours(1);
+    for over in [false, true] {
+        let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, if over { 21.0 } else { 13.0 }).await;
+        let message = format!("chat:message:{}", Uuid::now_v7());
+        assets::attach_until(&core.db, asset_id(&photo), &message, Shown::CHOSEN, Some(ends_at)).await.unwrap();
+        assets::settle_files(core, &[asset_id(&photo)]).await;
+        let action_id = take_down(&s, &[], Some(&photo)).await;
+        // The message goes with its job meanwhile.
+        assets::detach_holder(&core.db, &message).await.unwrap();
+        if over {
+            sqlx::query("UPDATE media_takedown_holders SET ends_at = now() - interval '1 second' WHERE action_id = $1")
+                .bind(action_id)
+                .execute(&core.db)
+                .await
+                .unwrap();
+        }
+        end(&s, tokuly_core::takedown::RESTORED_TOPIC, action_id, (SubjectType::SUBJECT_TYPE_UPLOAD, asset_id(&photo)))
+            .await;
+        let back: Vec<bool> = sqlx::query_scalar(
+            "SELECT ends_at IS NOT NULL AND ends_at > now() FROM media_asset_holders WHERE asset_id = $1",
+        )
+        .bind(asset_id(&photo))
+        .fetch_all(&core.db)
+        .await
+        .unwrap();
+        assert_eq!(back, if over { vec![] } else { vec![true] });
+        assert!(s.h.media_object(&photo.image.url).await.is_none(), "not where no clock is asked");
+    }
+}
+
+/// Reversing a takedown brings back who saw an upload, not less and not more:
+/// one that was only refused to everyone is with its friends again, one that
+/// waited for a moderator goes on waiting.
+#[tokio::test]
+async fn an_upload_with_an_open_case_is_as_visible_after_a_reversed_takedown_as_before() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    s.say(0.99, 0.0);
+    let refused = s.screen(&s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await).await;
+    s.attach(&refused, "notes:note:1", Shown::CHOSEN).await;
+    s.open_up("notes:note:1").await.unwrap_err();
+    let withheld = s.screen(&s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 17.0).await).await;
+    s.show(&withheld, "notes:note:2").await.unwrap_err();
+    assert!(s.served(&refused).await && !s.served(&withheld).await);
+    for (asset, holder) in [(&refused, "notes:note:1"), (&withheld, "notes:note:2")] {
+        let action_id = take_down(&s, &[holder], Some(asset)).await;
+        assets::detach_holder(&core.db, holder).await.unwrap();
+        for event in s.h.app.events("media.asset.hold_changed").await {
+            s.h.media.on_hold_event(event).await.unwrap();
+        }
+        assert!(!s.served(asset).await);
+        let note = (SubjectType::SUBJECT_TYPE_NOTE, Uuid::now_v7());
+        end(&s, tokuly_core::takedown::RESTORED_TOPIC, action_id, note).await;
+    }
+    assert!(s.served(&refused).await, "its friends have it back");
+    assert!(!s.served(&withheld).await, "nobody has decided yet");
+    assert_eq!(s.check(&withheld).await, WITHHELD);
+    assert_eq!(s.open_up("notes:note:1").await.unwrap_err().reason, "ASSET_BEING_CHECKED", "nor about the other");
+}
+
 #[tokio::test]
 async fn private_content_opens_no_case_and_is_not_held_until_it_becomes_public() {
     let s = start_screening().await;

@@ -353,7 +353,9 @@ impl Identity {
         core.cache.rate_limit(&format!("switch:session:{}", target.id), 10, Duration::from_secs(300)).await?;
         let user = users::get(core, target.user_id).await.map_err(|_| not_on_device())?;
         ensure!(user.deleted_at.is_none(), not_found, "ACCOUNT_NOT_ON_DEVICE", "sign in to that account again");
-        ensure!(user.banned_at.is_none(), denied, "ACCOUNT_BANNED", "this account has been suspended");
+        if user.banned_at.is_some() {
+            return Err(crate::appeals::suspended());
+        }
 
         let mut mfa_passed = false;
         if self.switch_needs_mfa(&user, &target) {

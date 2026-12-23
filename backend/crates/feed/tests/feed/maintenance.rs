@@ -215,6 +215,31 @@ async fn content_taken_down_by_moderators_leaves_every_log_and_feed() {
 }
 
 #[tokio::test]
+async fn cards_come_back_with_content_whose_takedown_is_reversed() {
+    let ctx = start().await;
+    let (me, anna) = (ctx.app.user("me").await, ctx.app.user("anna").await);
+    ctx.befriend(&me, &anna).await;
+    let video = Uuid::now_v7();
+    let card =
+        |kind: &str| entry(&anna, kind, ActivityAudience::Friends).subject(SubjectType::SUBJECT_TYPE_VIDEO, video);
+    ctx.record(card("video.published"), 400).await;
+    let before = ctx.app.rows_naming(&video.to_string(), &[]).await;
+    // The video domain keeps the video itself; it is not here.
+    ctx.app.core.takedowns.register_kept_by_domain(SubjectType::SUBJECT_TYPE_VIDEO);
+    let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_VIDEO, &video.to_string()).await;
+    ctx.feed.handle_event(event("admin.content.removed", None, takedown.removed.clone())).await.unwrap();
+    assert!(ctx.friends_feed(&me).await.is_empty());
+
+    ctx.app.reverse_takedown(&takedown).await;
+    for _ in 0..2 {
+        ctx.feed.handle_event(event("admin.content.restored", None, takedown.restored.clone())).await.unwrap();
+    }
+    assert_eq!(ctx.app.rows_naming(&video.to_string(), &[]).await, before);
+    ctx.record(card("video.shared"), 1).await;
+    assert_eq!(ctx.my_log(&anna).await.len(), 2, "what happens to it now is logged again");
+}
+
+#[tokio::test]
 async fn the_retention_sweep_removes_only_what_is_past_its_time() {
     let ctx = start().await;
     let t = token();

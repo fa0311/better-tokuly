@@ -8,7 +8,8 @@ syntax = "proto3";
 // hold every role). A signed-in caller without the role gets
 // PERMISSION_DENIED / `FORBIDDEN`; an anonymous caller gets UNAUTHENTICATED /
 // `SIGN_IN_REQUIRED`. Only AnnouncementService.ListAnnouncements and
-// GetAnnouncement and ClientReportService are public.
+// GetAnnouncement and ClientReportService are public; DecisionService is for
+// everyone about whom something was decided, no role needed.
 //
 // Every state-changing RPC of the staff is written to the audit log
 // (SystemService.ListAuditLog).
@@ -142,6 +143,9 @@ enum ModerationActionKind {
   MODERATION_ACTION_KIND_BAN = 5;
   // A suspension or ban was lifted, by staff or automatically at its expiry.
   MODERATION_ACTION_KIND_UNSUSPEND = 6;
+  // Screening withheld an upload until a moderator decides its case. Taken by
+  // no one, and no mark against the account.
+  MODERATION_ACTION_KIND_HOLD = 7;
 }
 
 // Which assignments ListCases returns.
@@ -322,6 +326,268 @@ message ModerationAction {
   // one account sanctioned for it. A dismissal of such a post records no
   // target at all.
   bool target_withheld = 12;
+  // The action was reversed or changed by an appeal, or the upload was
+  // released: it no longer counts against the account.
+  google.protobuf.Timestamp undone_at = 13;
+  // The appeal against the action; empty when there is none.
+  string appeal_id = 14;
+  AppealState appeal_state = 15;
+}
+
+// ───────────────────────────── Appeals ─────────────────────────────
+
+// Where an appeal stands.
+enum AppealState {
+  // Nobody appealed.
+  APPEAL_STATE_UNSPECIFIED = 0;
+  // Sent, and no moderator has taken it yet.
+  APPEAL_STATE_SENT = 1;
+  // A moderator is looking at it.
+  APPEAL_STATE_IN_REVIEW = 2;
+  APPEAL_STATE_ANSWERED = 3;
+}
+
+// How an appeal was answered.
+enum AppealOutcome {
+  APPEAL_OUTCOME_UNSPECIFIED = 0;
+  // The decision stays.
+  APPEAL_OUTCOME_UPHELD = 1;
+  // The decision was wrong, and what it took is given back.
+  APPEAL_OUTCOME_REVERSED = 2;
+  // Something milder takes the decision's place.
+  APPEAL_OUTCOME_CHANGED = 3;
+}
+
+// What moderators, or the screening of uploads, decided about the caller and
+// their content, and the one appeal each decision has.
+//
+// A suspended account has no session. Signing in to one with the right
+// credentials is refused with ACCOUNT_BANNED and hands out an appeal token
+// (`tokuly.identity.v1.AccountSuspended`, an error detail): `appeal_token` in
+// these requests stands for the session, and opens nothing else. It lasts an
+// hour and ends with the suspension.
+//
+// Errors of every RPC here: SIGN_IN_REQUIRED (neither a session nor a token),
+// APPEAL_TOKEN_INVALID (it is over, or the suspension is; sign in again),
+// RATE_LIMITED.
+service DecisionService {
+  // The decisions about the caller, newest first: removed content, warnings,
+  // suspensions, bans and withheld uploads.
+  rpc ListMyDecisions(ListMyDecisionsRequest) returns (ListMyDecisionsResponse);
+  // One of them. Errors: DECISION_NOT_FOUND (also for somebody else's).
+  rpc GetMyDecision(GetMyDecisionRequest) returns (GetMyDecisionResponse);
+  // Asks for a decision to be looked at again, once and in the caller's own
+  // words. A moderator answers, another one than decided wherever there is
+  // another. Errors: DECISION_NOT_FOUND, APPEAL_TEXT_INVALID,
+  // APPEAL_ALREADY_SENT, APPEAL_TOO_LATE (`Decision.appeal_until` is over),
+  // DECISION_FINAL (it answered an appeal itself, or no longer applies).
+  rpc AppealDecision(AppealDecisionRequest) returns (AppealDecisionResponse);
+}
+
+// A decision as the person it is about sees it: never who made it.
+message Decision {
+  string id = 1;
+  // REMOVE_CONTENT, WARN, SUSPEND, BAN or HOLD.
+  ModerationActionKind kind = 2;
+  // The content concerned, when there is one. It may be gone.
+  tokuly.common.v1.SubjectRef subject = 3;
+  string subject_title = 4;
+  // The rule it goes by, in the moderator's words. Empty for HOLD.
+  string reason = 5;
+  // SUSPEND only: when the suspension ends on its own.
+  google.protobuf.Timestamp expires_at = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // Until when the caller may appeal. Unset for a decision that is final.
+  google.protobuf.Timestamp appeal_until = 8;
+  // AppealDecision takes an appeal now.
+  bool can_appeal = 9;
+  // The caller's appeal, once sent.
+  DecisionAppeal appeal = 10;
+  // The decision no longer stands: an appeal reversed or changed it, or the
+  // withheld upload was released.
+  bool undone = 11;
+}
+
+// The appeal against a decision, as the person who sent it sees it.
+message DecisionAppeal {
+  // What they wrote.
+  string text = 1;
+  AppealState state = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // The fields below are set once it is answered.
+  google.protobuf.Timestamp answered_at = 4;
+  AppealOutcome outcome = 5;
+  // The moderator's words.
+  string answer = 6;
+  // CHANGED only: what took the decision's place.
+  ModerationActionKind changed_to = 7;
+  // With a `changed_to` of SUSPEND: when that suspension ends.
+  google.protobuf.Timestamp changed_until = 8;
+  // The decision was reversed, but the removed content cannot come back.
+  bool content_lost = 9;
+}
+
+message ListMyDecisionsRequest {
+  tokuly.common.v1.PageRequest page = 1;
+  // Instead of a session, for a suspended account.
+  string appeal_token = 2;
+}
+
+message ListMyDecisionsResponse {
+  repeated Decision decisions = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message GetMyDecisionRequest {
+  string decision_id = 1;
+  // Instead of a session, for a suspended account.
+  string appeal_token = 2;
+}
+
+message GetMyDecisionResponse {
+  Decision decision = 1;
+}
+
+message AppealDecisionRequest {
+  string decision_id = 1;
+  // Why the decision should be looked at again; 1-2000 characters.
+  string text = 2;
+  // Instead of a session, for a suspended account.
+  string appeal_token = 3;
+}
+
+message AppealDecisionResponse {
+  Decision decision = 1;
+}
+
+// The queue of appeals. Every RPC needs the `moderator` role.
+//
+// An appeal is shown and answered under the rules of the case behind it: not
+// by who sent it, not by who reported the content, and an anonymous post's
+// author is named only by GetAppeal, to a moderator who is not involved.
+service AppealService {
+  // Open appeals, the longest waiting first; or the answered ones, newest
+  // first. Role: `moderator`.
+  rpc ListAppeals(ListAppealsRequest) returns (ListAppealsResponse);
+  // One appeal, with whether the caller may answer it. Role: `moderator`.
+  // Errors: APPEAL_NOT_FOUND, RATE_LIMITED (as GetCase, for the hidden author
+  // of an anonymous post).
+  rpc GetAppeal(GetAppealRequest) returns (GetAppealResponse);
+  // Says that the caller is looking at it, which the person who appealed sees
+  // (without the name). Advisory: any other moderator may still answer, or
+  // take it over. Role: `moderator`.
+  // Errors: APPEAL_NOT_FOUND, APPEAL_ALREADY_ANSWERED and, as AnswerAppeal,
+  // the reasons the caller may not answer.
+  rpc TakeAppeal(TakeAppealRequest) returns (TakeAppealResponse);
+  // Answers an appeal, for good. Everything the outcome does commits with it:
+  // REVERSED gives back what the decision took (the content, the standing of
+  // the account, the mark against it), CHANGED puts something milder in its
+  // place, UPHELD ends the keeping of removed content. The person is told; who
+  // reported the content is not. For a withheld upload, UPHELD removes it and
+  // REVERSED releases it, which resolves its case. Role: `moderator`.
+  // Errors: APPEAL_NOT_FOUND, APPEAL_ALREADY_ANSWERED, OUTCOME_INVALID,
+  // REASON_REQUIRED, REASON_TOO_LONG, NOTE_INVALID, CHANGE_INVALID (not milder
+  // than the decision, or the suspension is no longer the one in force),
+  // SUSPENSION_DURATION_INVALID, OTHER_MODERATOR_REQUIRED (the caller made the
+  // decision, and somebody else could answer), CONFLICT_OF_INTEREST,
+  // TARGET_IS_STAFF, RATE_LIMITED.
+  rpc AnswerAppeal(AnswerAppealRequest) returns (AnswerAppealResponse);
+}
+
+// Why the caller may not answer an appeal.
+enum AppealBlock {
+  // They may.
+  APPEAL_BLOCK_UNSPECIFIED = 0;
+  // They sent it, reported the content, or are involved in the anonymous post.
+  // The appeal then comes without its text and answer.
+  APPEAL_BLOCK_CONFLICT_OF_INTEREST = 1;
+  // They made the decision, and somebody else could answer.
+  APPEAL_BLOCK_OTHER_MODERATOR_REQUIRED = 2;
+  // The decision is about a staff account: only admins answer.
+  APPEAL_BLOCK_TARGET_IS_STAFF = 3;
+}
+
+// An appeal as staff see it.
+message Appeal {
+  string id = 1;
+  // The decision appealed against, with who made it.
+  ModerationAction action = 2;
+  // Unset while `action.target_withheld` is set.
+  tokuly.common.v1.UserSummary appellant = 3;
+  // What they wrote.
+  string text = 4;
+  google.protobuf.Timestamp created_at = 5;
+  AppealState state = 6;
+  // Who is looking at it.
+  tokuly.common.v1.UserSummary taken_by = 7;
+  google.protobuf.Timestamp taken_at = 8;
+  AppealBlock block = 9;
+  // The caller made the decision and nobody else can answer: they may, and
+  // the audit log says so.
+  bool own_decision = 10;
+  // REMOVE_CONTENT only: reversing it brings the content back. Where it does
+  // not, reversing still takes the mark off the account, and the person is
+  // told that the content is lost.
+  bool content_can_return = 11;
+  // SUSPEND and BAN only: the suspension is the one in force.
+  bool suspension_in_force = 12;
+  // The fields below are set once it is answered.
+  AppealOutcome outcome = 13;
+  // Shown to the person who appealed.
+  string answer = 14;
+  // Internal.
+  string note = 15;
+  tokuly.common.v1.UserSummary answered_by = 16;
+  google.protobuf.Timestamp answered_at = 17;
+  // CHANGED only: what took the decision's place.
+  ModerationAction replacement = 18;
+}
+
+message ListAppealsRequest {
+  tokuly.common.v1.PageRequest page = 1;
+  // The answered ones instead of the open ones.
+  bool answered = 2;
+}
+
+message ListAppealsResponse {
+  repeated Appeal appeals = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message GetAppealRequest {
+  string appeal_id = 1;
+}
+
+message GetAppealResponse {
+  Appeal appeal = 1;
+}
+
+message TakeAppealRequest {
+  string appeal_id = 1;
+}
+
+message TakeAppealResponse {
+  Appeal appeal = 1;
+}
+
+message AnswerAppealRequest {
+  string appeal_id = 1;
+  AppealOutcome outcome = 2;
+  // Shown to the person who appealed; 1-500 characters.
+  string answer = 3;
+  // Internal; at most 2000 characters.
+  string note = 4;
+  // CHANGED only: WARN in place of a removal, a suspension or a ban, or
+  // SUSPEND in place of a longer suspension or a ban. The replacement has no
+  // appeal of its own.
+  ModerationActionKind change_to = 5;
+  // With SUSPEND: its length from the start of the original suspension, 1 hour
+  // to 365 days. It ends in the future and before the original would have.
+  int64 suspension_seconds = 6;
+}
+
+message AnswerAppealResponse {
+  Appeal appeal = 1;
 }
 
 // An account's moderation record in numbers. The account's anonymous posts
@@ -335,7 +601,8 @@ message UserModerationSummary {
   int32 open_cases = 3;
   int32 warnings = 4;
   int32 content_removals = 5;
-  // Suspensions and bans, including lifted ones.
+  // Suspensions and bans, including lifted ones. Like the two above, without
+  // what an appeal reversed.
   int32 suspensions = 6;
 }
 
@@ -1327,6 +1594,8 @@ message ModerationStats {
   int64 resolved_7d = 4;
   // When the longest-waiting open case was created; unset when the queue is empty.
   google.protobuf.Timestamp oldest_open_case_at = 5;
+  // Appeals waiting for an answer.
+  int64 open_appeals = 6;
 }
 
 // A partition of an event consumer in which every later event waits for one

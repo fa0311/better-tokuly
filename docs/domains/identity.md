@@ -329,6 +329,12 @@ Emitted:
   working (`tokuly rekey --forget-recovery-codes`, a leaked secret).
 - `identity.export.ready` — the personal data archive is ready.
 
+**A suspended account's way to appeal** (`appeals.rs`). `SignIn` (password or passkey) refuses a suspended account with
+`ACCOUNT_BANNED` only once it has shown that it is theirs, second factor included, and then carries the detail
+`AccountSuspended.appeal_token`: sealed, valid for an hour, bound to this suspension. It is no session and no other
+service takes it; admin asks `Identity::suspended_account` whose it is ([admin](admin.md#behaviour)). Clients keep it in
+memory only.
+
 Consumed:
 
 - `identity.user.banned` (durable `identity-sessions`) — every session the

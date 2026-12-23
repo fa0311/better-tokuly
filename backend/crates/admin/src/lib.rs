@@ -7,6 +7,9 @@
 //!   them by dismissing, taking content down, warning, suspending or banning
 //!   (`resolution.rs`, `sanctions.rs`). Every action lands in the moderation
 //!   log (`actions.rs`), and whatever users are told is worded in `notices.rs`.
+//! - **Appeals** (`appeals_svc.rs`, `appeals.rs`): the person a decision is
+//!   about asks for it to be looked at again; another moderator answers, and a
+//!   reversal gives back what the decision took.
 //! - **Accounts** (`users_svc.rs`, `accounts.rs`): search, the staff view of
 //!   an account, sanctions, roles, the verified badge.
 //! - **Feature flags** (`flags_svc.rs`), **announcements** — the product
@@ -17,7 +20,8 @@
 //! - **Background work** (`workers.rs`) and personal-data handling
 //!   (`cleanup.rs`).
 //!
-//! Every RPC except the public announcement reads is gated on the
+//! Every RPC except the public announcement reads and `DecisionService` (what
+//! was decided about the caller) is gated on the
 //! `moderator` or `admin` role (`staff.rs`), and every change is written to
 //! the audit log in the transaction that makes it.
 //!
@@ -45,6 +49,8 @@ mod actions;
 mod alerts;
 pub mod announcements;
 mod announcements_svc;
+mod appeals;
+mod appeals_svc;
 mod audit;
 mod cases;
 mod cleanup;
@@ -131,11 +137,14 @@ impl Admin {
     /// Registers this domain's RPC services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::admin::{
-            AccessBlockServiceExt, AnnouncementServiceExt, ClientReportServiceExt, FeatureFlagServiceExt,
-            ModerationServiceExt, ServerSettingsServiceExt, SystemServiceExt, UserAdminServiceExt,
+            AccessBlockServiceExt, AnnouncementServiceExt, AppealServiceExt, ClientReportServiceExt,
+            DecisionServiceExt, FeatureFlagServiceExt, ModerationServiceExt, ServerSettingsServiceExt,
+            SystemServiceExt, UserAdminServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = ModerationServiceExt::register(me.clone(), router);
+        let router = AppealServiceExt::register(me.clone(), router);
+        let router = DecisionServiceExt::register(me.clone(), router);
         let router = UserAdminServiceExt::register(me.clone(), router);
         let router = AccessBlockServiceExt::register(me.clone(), router);
         let router = FeatureFlagServiceExt::register(me.clone(), router);

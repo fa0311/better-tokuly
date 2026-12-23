@@ -1,6 +1,7 @@
 //! Everything this domain decides by looking at text: comment bodies,
 //! `@mentions`, the owner's word and link filters, emoji reactions,
 //! collection names and excerpts for notifications. Pure functions.
+pub use tokuly_core::text::clean;
 use tokuly_core::{db, links, prelude::*};
 use unicode_normalization::UnicodeNormalization as _;
 
@@ -17,13 +18,6 @@ pub const MAX_BLOCKED_WORD_CHARS: usize = 50;
 pub const MAX_COLLECTION_NAME_CHARS: usize = 50;
 /// Longest search text of the comment manager, in characters.
 pub const MAX_QUERY_CHARS: usize = 100;
-
-/// Text as stored: line endings unified, control characters dropped,
-/// surrounding whitespace trimmed.
-pub fn clean(input: &str) -> String {
-    let unified = input.replace("\r\n", "\n").replace('\r', "\n");
-    unified.chars().filter(|c| *c == '\n' || !c.is_control()).collect::<String>().trim().to_owned()
-}
 
 /// Cleans and checks a comment body. An empty body is fine when the comment
 /// carries a stamp or an image.

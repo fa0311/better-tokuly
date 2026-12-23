@@ -1031,6 +1031,31 @@ impl Notes {
         Ok(Removed { note_ids, touched })
     }
 
+    /// Undoes what [`Self::delete_notes`] did around a note that is back:
+    /// the counters of what it answers or quotes, of its hashtags and its
+    /// channel, and its search document.
+    pub(crate) async fn count_again(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        note: &NoteRow,
+        author: &UserSummary,
+    ) -> AppResult<Vec<NoteCounters>> {
+        let mut deltas: HashMap<Uuid, (i32, i32)> = HashMap::new();
+        if let Some(parent) = note.reply_to_id {
+            deltas.entry(parent).or_default().0 += 1;
+        }
+        if let Some(quoted) = note.quote_of_id {
+            deltas.entry(quoted).or_default().1 += 1;
+        }
+        if note.is_listed() {
+            hashtags::adjust(tx, &note.hashtags, 1).await?;
+            outbound::index(&mut **tx, search_doc(note, author)).await?;
+        }
+        let touched = apply_counter_deltas(tx, &deltas).await?;
+        channels::count_restored_note(tx, note.id).await?;
+        Ok(touched)
+    }
+
     /// Tells clients watching the deleted notes (and the notes whose
     /// counters changed with them) what happened.
     pub(crate) async fn announce_removed(&self, removed: Removed) {

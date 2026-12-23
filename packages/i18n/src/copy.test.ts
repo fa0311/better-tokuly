@@ -34,8 +34,14 @@ it("ends Japanese sentences with the full-width ！ and ？", () => {
 /** A polite ending (です / ます). 「いますぐ」 is a word of its own. */
 const POLITE = /です(?!ぐ)|ます(?!ぐ)|(?<!すみ)ません|ました|でした|でしょう|ましょう|ください/u;
 
+/** Where the apps stay polite: the decisions against a person, as the notices about them (below). */
+const POLITE_CATALOGUES = ["packages/i18n/src/ja/decisions.ts"];
+
 it("speaks casually: no です / ます", () => {
-  expect(offending(POLITE)).toEqual([]);
+  const polite = offending(POLITE).filter(
+    (line) => !POLITE_CATALOGUES.some((path) => line.startsWith(path)),
+  );
+  expect(polite).toEqual([]);
 });
 
 const crates = join(repo, "backend/crates");

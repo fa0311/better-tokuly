@@ -167,7 +167,7 @@ where
     let mut tx = db.begin().await?;
     let asset: Option<(bool, bool)> = sqlx::query_as(
         "SELECT status IN (3, 5) AND screening_since IS NOT NULL, held_at IS NOT NULL FROM media_assets
-         WHERE id = $1 AND deleted_at IS NULL AND ($2 OR withdrawn_at IS NULL) FOR UPDATE",
+         WHERE id = $1 AND deleted_at IS NULL AND ($2 OR (withdrawn_at IS NULL AND taken_down_by IS NULL)) FOR UPDATE",
     )
     .bind(asset_id)
     .bind(only_keeps)

@@ -34,6 +34,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
     outbound,
     prelude::*,
+    takedown::{self, RESTORED_TOPIC, Restored},
     text::excerpt,
 };
 use tokuly_media::events::AssetEvent;
@@ -52,7 +53,9 @@ use crate::{
         ReportCreated, SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
         UserBlocked, UserRef,
     },
-    hashtags, listing, ranking,
+    hashtags, listing,
+    listing::Context,
+    ranking,
     shorts::{self, Removal, ShortRow, short_columns},
     signals::{self, Engagement},
 };
@@ -194,6 +197,7 @@ impl Shorts {
                     USER_BLOCKED,
                     FOLLOW_SETTINGS_CHANGED,
                     CONTENT_REMOVED,
+                    RESTORED_TOPIC,
                     CHANNEL_DELETED,
                     CLIP_DELETED,
                     CHANNEL_SUBSCRIBED,
@@ -266,6 +270,7 @@ impl Shorts {
             }
             FOLLOW_SETTINGS_CHANGED => self.sync_owner_lock(event.data::<UserRef>()?.user_id).await.map(drop),
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
+            RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
             CHANNEL_DELETED => self.on_channel_deleted(event.data()?).await,
             // What was posted from a clip goes with it.
             CLIP_DELETED => {
@@ -477,6 +482,37 @@ impl Shorts {
         {
             shorts::delete(&self.core, &short, None, Removal::Moderation).await?;
         }
+        Ok(())
+    }
+
+    /// The takedown of a short was reversed: it is back with its likes, saves
+    /// and figures, listed and found again as far as it may be now. Nobody is
+    /// told of it a second time.
+    async fn on_content_restored(&self, restored: Restored) -> AppResult<()> {
+        // Counted by `after_change_in`, like any short that becomes public.
+        let uncounted = [("shorts", serde_json::json!({ "listed": false }))];
+        let mut tx = self.core.db.begin().await?;
+        if takedown::put_back(&mut tx, restored.action_id, "shorts", &uncounted).await? > 0 {
+            // Its hashtags are counted again with it.
+            sqlx::query("DELETE FROM short_hashtag_uses WHERE short_id = $1")
+                .bind(restored.subject_id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query(
+                "UPDATE short_sounds d SET use_count = (SELECT count(*) FROM shorts s WHERE s.sound_id = d.id AND s.listed)
+                 WHERE d.id = (SELECT sound_id FROM shorts WHERE id = $1)",
+            )
+            .bind(restored.subject_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        let Some(short) = shorts::find_by_id(&self.core, restored.subject_id).await? else { return Ok(()) };
+        // Also when the event comes twice: listing a listed short changes nothing.
+        let context = Context::load(self, &short).await?;
+        let mut tx = self.core.db.begin().await?;
+        listing::after_change_in(&self.core, &mut tx, short.id, false, &context).await?;
+        tx.commit().await?;
         Ok(())
     }
 

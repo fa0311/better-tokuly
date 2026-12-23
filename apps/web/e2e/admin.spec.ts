@@ -17,6 +17,7 @@ import {
 
 const USERS = "tokuly.admin.v1.UserAdminService";
 const MODERATION = "tokuly.admin.v1.ModerationService";
+const DECISIONS = "tokuly.admin.v1.DecisionService";
 const FLAGS = "tokuly.admin.v1.FeatureFlagService";
 const ANNOUNCEMENTS = "tokuly.admin.v1.AnnouncementService";
 const ACCESS_BLOCKS = "tokuly.admin.v1.AccessBlockService";
@@ -197,7 +198,10 @@ test.describe("users", () => {
     await visitor.locator('input[autocomplete~="username"]').fill(target.handle);
     await visitor.locator('input[type="password"]').fill(PASSWORD);
     await visitor.locator('form button[type="submit"]').click();
-    await expect(visitor.getByRole("alert")).toBeVisible();
+    await expect(
+      visitor.getByRole("heading", { name: "アカウントは停止されています" }),
+    ).toBeVisible();
+    await expect(visitor.getByTestId("decision").getByText("e2e: スパム投稿のため")).toBeVisible();
     await expect(visitor).toHaveURL(/\/login/);
     await visitorContext.close();
     await expect(
@@ -283,6 +287,103 @@ test.describe("users", () => {
     await expect(
       rpc(request, "tokuly.identity.v1.AccountService/GetMe", {}, target),
     ).rejects.toBeInstanceOf(RpcError);
+  });
+});
+
+test.describe("appeals", () => {
+  test("a suspended account appeals at the login form, and signs in once a moderator takes the decision back", async ({
+    page,
+    request,
+    browser,
+    baseURL,
+  }) => {
+    const admin = await asAdmin(page, request);
+    const target = await createAccount(request, "appeal");
+    const reason = `e2e: 宣伝が続いたため ${tag()}`;
+    await rpc(
+      request,
+      `${USERS}/SuspendUser`,
+      { userId: target.userId, reason, permanent: true },
+      admin,
+    );
+
+    const visitorContext = await browser.newContext({ baseURL, locale: "ja-JP" });
+    const visitor = await visitorContext.newPage();
+    const signIn = async () => {
+      await visitor.goto("/login", { waitUntil: "networkidle" });
+      await visitor.locator('input[autocomplete~="username"]').fill(target.handle);
+      await visitor.locator('input[type="password"]').fill(PASSWORD);
+      await visitor.locator('form button[type="submit"]').click();
+    };
+    await signIn();
+    const decision = visitor.getByTestId("decision");
+    await expect(decision.getByText(reason)).toBeVisible();
+    const words = `e2e: 宣伝ではありません ${tag()}`;
+    await decision.getByLabel("もう一度確認してほしい理由").fill(words);
+    await decision.getByRole("button", { name: "異議を申し立てる" }).click();
+    await expect(decision.getByTestId("decision-state")).toHaveText("異議を受け付けました");
+    await expect(decision.getByText(words)).toBeVisible();
+    // Once: the form is gone, and there is still no session.
+    await expect(decision.getByRole("textbox")).toHaveCount(0);
+    await visitor.goto("/settings");
+    await expect(visitor).toHaveURL(/\/login/);
+
+    await page.goto("/admin/appeals");
+    await page.getByRole("link", { name: reason }).click();
+    await expect(page.getByTestId("appeal-text")).toHaveText(words);
+    // Another moderator may be on the stack or not: the admin decided this one, so the answer comes
+    // from whoever the server lets.
+    const answering = page.getByRole("region", { name: "回答する" });
+    await expect(answering).toBeVisible();
+    if (await page.getByTestId("appeal-blocked").count()) {
+      const other = await createAccount(request, "second");
+      await rpc(
+        request,
+        `${USERS}/SetUserRoles`,
+        { userId: other.userId, roles: ["moderator"] },
+        admin,
+      );
+      const address = page.url();
+      await signInAs(page, await refreshAccount(request, other));
+      await page.goto(address);
+    }
+    await answering.getByRole("radio", { name: /判断を取り消し/ }).click();
+    await answering.getByLabel("本人に伝える回答").fill("e2e: 確認の結果、取り消します。");
+    await answering.getByRole("button", { name: "回答する" }).click();
+    const question = page.getByRole("dialog");
+    await expect(question.getByText("通報した人には伝わらないよ", { exact: false })).toBeVisible();
+    await question.getByRole("button", { name: "回答する" }).click();
+    await expect(page.getByText("回答したよ！")).toBeVisible();
+    await expect(page.getByRole("region", { name: "回答", exact: true })).toBeVisible();
+
+    // The account is free again, and its notice leads to the answer.
+    await signIn();
+    await expect(visitor).not.toHaveURL(/\/login/);
+    await visitor.goto("/decisions");
+    await visitor.getByRole("link", { name: /アカウントを無期限で停止しました/ }).click();
+    await expect(visitor.getByTestId("decision-state")).toHaveText("判断を取り消しました");
+    await expect(visitor.getByText("e2e: 確認の結果、取り消します。")).toBeVisible();
+    await visitorContext.close();
+  });
+
+  test("a warned member appeals from the notice, once", async ({ page, request, me }) => {
+    const admin = await adminAccount(request);
+    const { action } = await rpc<{ action: { id: string } }>(
+      request,
+      `${USERS}/WarnUser`,
+      { userId: me.userId, reason: "e2e: 言葉づかいについて" },
+      admin,
+    );
+    await page.goto("/notifications");
+    await page.getByRole("link", { name: /e2e: 言葉づかいについて/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/decisions/${action.id}$`));
+    await expect(page.getByTestId("decision-state")).toHaveText("異議を申し立てられます");
+    await page.getByLabel("もう一度確認してほしい理由").fill("e2e: 冗談でした");
+    await page.getByRole("button", { name: "異議を申し立てる" }).click();
+    await expect(page.getByTestId("decision-state")).toHaveText("異議を受け付けました");
+    await expect(
+      rpc(request, `${DECISIONS}/AppealDecision`, { decisionId: action.id, text: "もう一度" }, me),
+    ).rejects.toMatchObject({ reason: "APPEAL_ALREADY_SENT" });
   });
 });
 

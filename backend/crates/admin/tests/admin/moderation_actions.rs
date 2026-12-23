@@ -1146,6 +1146,53 @@ async fn an_involved_moderator_cannot_read_a_hidden_author_off_their_moderation_
 }
 
 #[tokio::test]
+async fn an_appeal_does_not_give_a_hidden_author_away() {
+    let (app, admin) = start().await;
+    let author = app.user("author").await;
+    let involved = app.user_with_roles("involved", &["moderator"]).await;
+    let [first, neutral] =
+        [app.user_with_roles("first", &["moderator"]).await, app.user_with_roles("neutral", &["moderator"]).await];
+    let case_id = anonymous_case(&app, &admin, author.id, vec![involved.id]).await;
+    let case = get_case(&app, &first, &case_id).await.moderation_case.into_option().unwrap();
+    let warned = resolve(&app, &first, resolution(&case, WARN, "嫌がらせ")).await.unwrap().actions.remove(0).id;
+    appeal(&app, &author, &warned).await.unwrap();
+    let id = appeal_id(&app, &warned).await;
+
+    // The queue names nobody, whoever reads it, and quotes nobody.
+    for staff in [&involved, &neutral] {
+        let request = ListAppealsRequest::default();
+        let listed: ListAppealsResponse =
+            app.call("tokuly.admin.v1.AppealService/ListAppeals", Some(staff), &request).await.unwrap();
+        let appeal = listed.appeals.iter().find(|appeal| appeal.id == id).unwrap();
+        assert!(appeal.appellant.is_unset() && appeal.action.target_user.is_unset(), "{appeal:?}");
+        assert!(appeal.action.target_withheld && appeal.text.is_empty(), "{appeal:?}");
+    }
+    // Who took part in the thread neither reads it nor answers it.
+    let shown = get_appeal(&app, &involved, &id).await;
+    assert_eq!(shown.block, AppealBlock::APPEAL_BLOCK_CONFLICT_OF_INTEREST);
+    assert!(shown.appellant.is_unset() && shown.action.target_user.is_unset() && shown.text.is_empty(), "{shown:?}");
+    let upheld = answer(&id, AppealOutcome::APPEAL_OUTCOME_UPHELD);
+    assert_eq!(answer_appeal(&app, &involved, &upheld).await.unwrap_err().reason, "CONFLICT_OF_INTEREST");
+    // The one who answers sees who it is, and each look is on record.
+    let looks = async || -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM admin_audit_log WHERE action = 'appeal.author_revealed' AND target_id = $1 AND actor_id = $2",
+        )
+        .bind(&id)
+        .bind(neutral.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap()
+    };
+    assert_eq!(looks().await, 0);
+    let shown = get_appeal(&app, &neutral, &id).await;
+    assert_eq!(shown.appellant.id, author.id.to_string());
+    assert!(!shown.text.is_empty());
+    assert_eq!(looks().await, 1);
+    answer_appeal(&app, &neutral, &upheld).await.unwrap();
+}
+
+#[tokio::test]
 async fn an_involved_moderator_is_not_told_which_case_suspended_a_hidden_author() {
     let (app, admin) = start().await;
     let author = app.user("author").await;

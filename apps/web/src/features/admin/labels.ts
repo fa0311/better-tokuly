@@ -14,6 +14,12 @@ export const categoryKey = (value: admin.ReportCategory) =>
   `enums.category.${name(admin.ReportCategory, value)}`;
 export const actionKey = (value: admin.ModerationActionKind) =>
   `enums.action.${name(admin.ModerationActionKind, value)}`;
+export const appealStateKey = (value: admin.AppealState) =>
+  `enums.appealState.${name(admin.AppealState, value)}`;
+export const appealOutcomeKey = (value: admin.AppealOutcome) =>
+  `enums.appealOutcome.${name(admin.AppealOutcome, value)}`;
+export const appealOutcomeTone = (value: admin.AppealOutcome): Tone =>
+  value === admin.AppealOutcome.UPHELD ? "neutral" : "good";
 export const subjectTypeKey = (value: common.SubjectType) =>
   `enums.subjectType.${name(common.SubjectType, value)}`;
 export const accountStateKey = (value: admin.AccountState) =>
@@ -30,6 +36,7 @@ const ACTION_TONES: Partial<Record<admin.ModerationActionKind, Tone>> = {
   [admin.ModerationActionKind.SUSPEND]: "danger",
   [admin.ModerationActionKind.BAN]: "danger",
   [admin.ModerationActionKind.UNSUSPEND]: "good",
+  [admin.ModerationActionKind.HOLD]: "warn",
 };
 
 export const actionTone = (value: admin.ModerationActionKind): Tone =>

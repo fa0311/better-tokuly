@@ -1,13 +1,14 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1607_admin_upload_refused.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1609_admin_replaces_index.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
-Moderation (the report queue from engagement, case resolution, takedowns, a moderation log), user administration
+Moderation (the report queue from engagement, case resolution, takedowns, appeals, a moderation log), user administration
 (search, suspend, ban, roles, verified badge), access blocks, feature flags, announcements, server statistics, the audit log and the
 console for server settings. Every RPC needs the `moderator` or `admin` role (admins hold every role) except
-`AnnouncementService.ListAnnouncements` / `GetAnnouncement`, which are public. Each RPC's proto comment names its
+`AnnouncementService.ListAnnouncements` / `GetAnnouncement`, which are public, and `DecisionService`, which is the
+person's own side. Each RPC's proto comment names its
 role.
 
 ## Behaviour
@@ -21,6 +22,64 @@ Every reporter is told the outcome. Everything a resolution does commits in one 
 (identity's consumer of `identity.user.banned` does it too, should that fail). Suspended accounts cannot read
 notifications, so suspension and lift go by mail (best effort, after commit, in the account's locale).
 
+**Decisions and appeals** (`appeals.rs`, `appeals_svc.rs`). An entry of the moderation log against a person (a removal, a
+warning, a suspension, a ban, or an upload withheld by screening, kind HOLD) is a *decision*. The person sees each of
+them (`DecisionService`: what, why, until when) and may appeal once, in their own words, for
+`moderation_actions.appeal_days` from the date of the decision. The days are written with the decision
+(`TOKULY_MODERATION_APPEAL_DAYS`, default 30), so a change of the setting does not touch those made before; decisions
+from before there were appeals have 30 days from their own date too.
+Nothing is uploaded with an appeal, and nobody but the person and moderators ever reads it: reporters are not told that
+there is one.
+
+- **Who may.** Whoever the decision is about, whatever their age; nothing in the flow says an age. For anybody else a
+  decision does not exist (`DECISION_NOT_FOUND`). A suspended account has no session: the refused sign-in
+  (`ACCOUNT_BANNED`, after password and second factor) carries an `appeal_token` for an hour, which opens
+  `DecisionService` and nothing else ([identity](identity.md)): the RPCs marked `Suspended` in `tokuly_core::api_access`,
+  which a test calls every RPC of the API to check. It ends with the suspension it was made for. Whoever tries from an
+  address where sign-ins are blocked (below) gets no token.
+- **Refusals.** `APPEAL_ALREADY_SENT`, `APPEAL_TOO_LATE`, `DECISION_FINAL` (a dismissal, a decision that was taken
+  back, or one that is itself the answer to an appeal), `APPEAL_TEXT_INVALID` (1 to 2000 characters, control characters dropped as in a report), and
+  `RATE_LIMITED` after ten a day per account; calls with a token are also limited per address.
+- **Who answers.** A moderator other than the one who decided (`OTHER_MODERATOR_REQUIRED`), who is not the person, did
+  not report it and is not involved in an anonymous post (`CONFLICT_OF_INTEREST`; they get no texts either); only admins
+  for a decision against staff. **When nobody else could answer**, because the deployment has one moderator, the one
+  who decided may; the screen says so and the audit log records `appeal.own_decision`. The author of an anonymous post
+  is named to the one who opens the appeal, counted and recorded like in `GetCase` (`appeal.author_revealed`), and
+  never in the list.
+- **What they see** is the log entry and the person's words. The content itself is behind the case, under the case's
+  rules; an appeal opens no other view of it. A direct takedown has no case, so then title and reason are all there is.
+- **The answer** is final and cannot be changed (`APPEAL_ALREADY_ANSWERED`; two at once: the first counts). It commits in one
+  transaction with everything it does, the audit entry and the notification:
+
+  | | UPHELD | CHANGED | REVERSED |
+  |---|---|---|---|
+  | removal | what was kept goes for good | a warning in its place, and the content is back | the content is back |
+  | warning | stands | — | counts no more |
+  | suspension, ban | stands | a warning, or a shorter suspension counted from the original start | lifted, and what it had replaced is in force again if it has not run out |
+  | withheld upload | removed (a decision of its own, which can be appealed) and its case resolved | — | shown, and its case resolved |
+
+  A decision that was reversed or changed (`undone_at`) no longer counts in the person's record. A removal that
+  resolved together with a sanction is two decisions, each with its own appeal.
+- **Automatic decisions** go to a person like the others and never back to the classifier; deciding the case of a
+  withheld upload answers its open appeal too.
+- **The outcome** is a notification, and a mail for a suspended account.
+
+**A takedown can be undone** ([`takedown.rs`](../../backend/crates/core/src/takedown.rs)). In the transaction that decides
+a removal, admin copies the rows every domain is about to delete (what the domains registered, and what hangs on it
+through foreign keys) to `content_takedowns`; media withholds the uploads, from their owner too, instead of deleting them. Reversing marks the
+takedown and emits `admin.content.restored`, at which each domain puts its own rows back. Once the time to appeal is over and
+no appeal is open, or an answer upheld it, the copies are deleted and `admin.content.expunged` has media delete the
+uploads. An erased account takes its copies with it, and who deletes their location
+history deletes the kept positions too.
+
+It covers notes, stories, comments, shorts, videos, community threads and replies, and uploads. Everything else that
+can be taken down (a community, a channel, a playlist, a stream, an event, a plan, a place, a chat message, a stamp pack
+and so on) does not come back: the moderator reads that before answering (`content_can_return`), the person with the answer
+(`content_lost`), and the mark on their record goes all the same. The same holds for what was removed before this
+existed. What does not come back with content that does: clips cut from a video, watch parties, a pinned comment's
+pin, a story's place in a highlight that was left empty, comment texts kept for moderators, and the copies other servers
+deleted.
+
 **Cases nobody reported.** [Screening](media.md#screening) asks for a case about an upload (`SUBJECT_TYPE_UPLOAD`,
 `media.asset.flagged`) that matched the hash list, or that its owner shows, or tried to show, to people they did not
 choose; there is none about any other upload. It is `automatic`, has no report, and its category is what the
@@ -32,7 +91,7 @@ only chosen people were shown. That list has
 no URLs: `ViewCaseUpload` gives those of one upload, for the click with which a moderator opens it, and writes
 `case.upload_viewed` to the audit log first. Whatever else is decided about a match, it is removed with it
 (`REMOVAL_REQUIRED`); only a dismissal gives it back. Any decision but removing the content releases the upload
-(`admin.content.released`); removing it deletes the file for everything that used it, while the post around it stays
+(`admin.content.released`); removing it takes the file from everything that used it, while the post around it stays
 (its own page, linked from the case, is where to take it down). `ListCases` says when screening is off, and since when
 it has not kept up (`screening_stalled_since`). An upload shown without its author's name is handled as below.
 
@@ -106,7 +165,7 @@ nothing** of a message that disappeared: no screen or RPC shows it, and once era
 backups made before still hold it until they are replaced. The one exception is an upload that matched the list of
 [known hashes](media.md#screening): it is held with its case whatever became of its message, and one that
 disappeared before it was looked at is looked at before it is deleted. A takedown
-still deletes the uploads. `ReportCreated.reported_content` keeps every version of content edited or withdrawn
+still withholds the uploads, and deletes them once it is final. `ReportCreated.reported_content` keeps every version of content edited or withdrawn
 since, from the latest report that carried it, shown like the reports (in `GetCase` only, not in a case about the
 caller).
 
@@ -196,6 +255,10 @@ What an owning domain does with `admin.content.removed`: delete or hide the subj
 unindex it, treat an unknown or already removed `subject_id` as done (the event can arrive twice, and a direct
 takedown is not verified when the moderator cannot see the content), and do not notify the owner again.
 
+For content that can come back, the domain registers its tables once (`core.takedowns.register(&[Kept::content(…)])`)
+and, at `admin.content.restored`, calls `takedown::put_back` in its transaction, then does what publishing does without
+telling anyone again (counters, search). It takes both events with one durable consumer, so they arrive in order.
+
 ## Events
 
 Payload structs are in `tokuly_admin::events`.
@@ -204,6 +267,9 @@ Emitted:
 
 - `admin.content.removed` — a moderator took content down (case resolution or direct takedown); actor: the
   moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`.
+- `admin.content.restored` — a takedown was reversed: `action_id`, `subject_type`, `subject_id`; the domains put back
+  what they had. Actor: the moderator who answered.
+- `admin.content.expunged` — a takedown is final: same payload; media deletes what it withheld.
 - `admin.content.released` — a flagged upload was decided about without removing it; media shows it again.
 - `admin.report.resolved` — a case was resolved; carries the `report_id` of every report filed into it and whether
   an action was taken (false for a dismissal). Engagement uses it to show reporters the outcome.
@@ -233,9 +299,10 @@ Through `outbound::notify`, no actor, Japanese and English.
 | Kind | To | Channels | When |
 |---|---|---|---|
 | `system.warning` | the warned account | inbox + push | WARN resolution, `UserAdminService.WarnUser` |
-| `system.content_removed` | the content owner | inbox + push | content taken down; path `/notifications` (the content is gone) |
-| `system.content_held` | the upload's owner | inbox + push | screening withheld it, or it cannot be shown to everyone until it was reviewed; says only that it is being checked |
+| `system.content_removed` | the content owner | inbox + push | content taken down; path `/decisions/<id>` |
+| `system.content_held` | the upload's owner | inbox + push | screening withheld it (path `/decisions/<id>`), or it cannot be shown to everyone until it was reviewed; says only that it is being checked |
 | `system.content_released` | the upload's owner | inbox + push | a held upload is shown again, or one that was refused can be shown to everyone |
+| `system.appeal_answered` | who appealed | inbox + push, mail when suspended | an appeal was answered; path `/decisions/<id>` |
 | `system.report_resolved` | each distinct reporter | inbox only | a case was resolved; collapse `report-resolved:<case>` |
 | `system.security_release` | every active admin | inbox + push | a security release newer than the running version was found, once per release; path `/admin` |
 | `announcement.published` | every active account | inbox + push | an announcement published with `notify_users`; path `/news/<id>`; notify's user-switchable `feed` category |
@@ -252,7 +319,8 @@ active within `TOKULY_ANNOUNCEMENT_NOTIFY_ACTIVE_DAYS`.
   announcement is visible at once, the timer's otherwise.
 - Timer `admin.maintenance`, every minute: lifts suspensions past `expires_at`
   (`expire_due_suspensions`), releases the evidence of cases resolved longer ago than the retention
-  (`release_due_evidence`), queues broadcasts of announcements that became visible (`queue_due_broadcasts`; this
+  (`release_due_evidence`), lets go of what was removed once nobody can appeal for it any more
+  (`let_go_of_final_takedowns`), queues broadcasts of announcements that became visible (`queue_due_broadcasts`; this
   fires scheduled announcements), deletes access blocks that ended 30 days ago
   (`forget_ended_blocks`), looks for a newer release at most once a day (`check_releases_if_due`).
 
@@ -264,7 +332,7 @@ Data exporter `moderation`; role gates `moderator` / `admin`.
 
 `TOKULY_ADMIN_USER` (bootstrap address), `TOKULY_ADMIN_STATS_TIME_ZONE` (what "today" means in statistics),
 `TOKULY_ANNOUNCEMENT_NOTIFY_*` (broadcast audience and chunk size), `TOKULY_MODERATOR_SANCTIONS_PER_HOUR`,
-`TOKULY_MODERATOR_REVEALS_PER_HOUR`, `TOKULY_MODERATION_EVIDENCE_DAYS`, `TOKULY_ADMIN_ALERTMANAGER_URL` (where the
+`TOKULY_MODERATOR_REVEALS_PER_HOUR`, `TOKULY_MODERATION_EVIDENCE_DAYS`, `TOKULY_MODERATION_APPEAL_DAYS` (how long a decision can be appealed), `TOKULY_ADMIN_ALERTMANAGER_URL` (where the
 dashboard's alerts come from), `TOKULY_ADMIN_STORAGE_USAGE_INTERVAL_MINUTES` (how often storage use is measured),
 `TOKULY_ADMIN_CLIENT_ERROR_REPORTS` (whether errors of the web and the app are taken), `TOKULY_ADMIN_RELEASES_URL`
 (where releases are looked up; empty: never), `TOKULY_ADMIN_RUNNING_VERSION` (what runs here; Compose sets it). Keys, defaults and which are

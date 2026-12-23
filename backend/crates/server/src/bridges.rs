@@ -427,9 +427,13 @@ fn shown_by(holder: &str) -> Option<(SubjectType, Uuid)> {
 }
 
 /// What keeps or shows the uploads of a case about this subject.
-fn case_holders(subject_type: SubjectType, subject_id: Uuid, case_holder: &str) -> Vec<String> {
+fn case_holders(subject_type: SubjectType, subject_id: Uuid, case_holder: &str, takedowns: &[Uuid]) -> Vec<String> {
     let shown = SHOWN_AS.iter().filter(|(kind, _)| *kind == subject_type);
-    shown.map(|(_, prefix)| format!("{prefix}{subject_id}")).chain([case_holder.to_owned()]).collect()
+    shown
+        .map(|(_, prefix)| format!("{prefix}{subject_id}"))
+        .chain([case_holder.to_owned()])
+        .chain(takedowns.iter().map(|action_id| tokuly_media::takedown::holder(*action_id)))
+        .collect()
 }
 
 /// Whether the asset is a picture sent as a file: it has no renditions and is
@@ -465,6 +469,16 @@ impl ReportEvidence for EvidenceOfReports {
         assets::hand_over(conn, &tokuly_engagement::reports::report_holder(report_id), holder).await
     }
 
+    async fn keep_taken_down(
+        &self,
+        conn: &mut PgConnection,
+        action_id: Uuid,
+        used_by: &[String],
+        upload: Option<Uuid>,
+    ) -> AppResult<()> {
+        tokuly_media::takedown::keep(conn, action_id, used_by, upload).await
+    }
+
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()> {
         assets::detach_holder(conn, holder).await?;
         Ok(())
@@ -476,9 +490,10 @@ impl ReportEvidence for EvidenceOfReports {
         subject_type: SubjectType,
         subject_id: Uuid,
         holder: &str,
+        takedowns: &[Uuid],
     ) -> AppResult<Vec<CaseUpload>> {
         let core = &self.media.core;
-        let holders = case_holders(subject_type, subject_id, holder);
+        let holders = case_holders(subject_type, subject_id, holder, takedowns);
         let mut uploads = Vec::new();
         for found in assets::evidence(core, &holders).await? {
             let mut shown_in = Vec::new();
@@ -519,9 +534,10 @@ impl ReportEvidence for EvidenceOfReports {
         subject_type: SubjectType,
         subject_id: Uuid,
         holder: &str,
+        takedowns: &[Uuid],
         asset_id: Uuid,
     ) -> AppResult<Option<ViewCaseUploadResponse>> {
-        let holders = case_holders(subject_type, subject_id, holder);
+        let holders = case_holders(subject_type, subject_id, holder, takedowns);
         let Some(row) = assets::view(&self.media.core, &holders, asset_id).await? else { return Ok(None) };
         let asset = row.to_proto();
         if is_picture_file(&row) {

@@ -1,7 +1,14 @@
 //! Reactions to other domains' events (see `docs/domains/geo.md`). Every
 //! handler is idempotent: events are delivered at least once.
 use chrono::{DateTime, Utc};
-use tokuly_core::{events::Event, geoindex, outbound::SubjectDeleted, prelude::*, wheres::Whereabouts as _};
+use tokuly_core::{
+    events::Event,
+    geoindex,
+    outbound::SubjectDeleted,
+    prelude::*,
+    takedown::{self, RESTORED_TOPIC, Restored},
+    wheres::Whereabouts as _,
+};
 use tokuly_identity::maintenance::{BirthdateGiven, UserCreated, UserRef};
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, geo::geo_event::Event as Push, media::AssetPurpose};
@@ -50,6 +57,7 @@ pub(crate) const TOPICS: &[&str] = &[
     CONTENT_REMOVED,
     ASSET_DELETED,
     SUBJECT_DELETED,
+    RESTORED_TOPIC,
     REINDEX_REQUESTED,
 ];
 
@@ -129,7 +137,19 @@ impl Geo {
             SUBJECT_DELETED => {
                 let deleted: SubjectDeleted = event.data()?;
                 let mut conn = self.core.db.acquire().await?;
-                self.forget(&mut conn, (deleted.subject_type, deleted.subject_id)).await
+                let subject = (deleted.subject_type, deleted.subject_id);
+                // Deleted by a takedown that was reversed since: it is back.
+                if takedown::was_restored_after(&mut *conn, subject.0, subject.1, event.occurred_at).await? {
+                    return Ok(());
+                }
+                self.forget(&mut conn, subject).await
+            }
+            RESTORED_TOPIC => {
+                let restored: Restored = event.data()?;
+                let mut tx = self.core.db.begin().await?;
+                takedown::put_back(&mut tx, restored.action_id, "geo", &[]).await?;
+                tx.commit().await?;
+                Ok(())
             }
             REINDEX_REQUESTED => {
                 if event.data::<ReindexRequested>()?.kind == SEARCH_KIND {

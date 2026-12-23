@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::jobs::{JobKind, Kind, Retries};
 use uuid::Uuid;
 
-pub use tokuly_core::outbound::ACTIVITY_TOPIC;
+pub use tokuly_core::{outbound::ACTIVITY_TOPIC, takedown::RESTORED_TOPIC};
 pub use tokuly_geo::wheres::{RECAP_DELETED, RecapDeleted};
 pub use tokuly_social::events::{FRIEND_REMOVED, USER_BLOCKED};
 
@@ -36,6 +36,7 @@ pub const TOPICS: &[&str] = &[
     FRIEND_REMOVED,
     USER_BLOCKED,
     CONTENT_REMOVED,
+    RESTORED_TOPIC,
     NOTE_EDITED,
     RECAP_DELETED,
 ];

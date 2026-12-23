@@ -215,7 +215,9 @@ impl Community {
     /// polls go; a closed community goes entirely once its content has.
     /// The clock starts at the removal — of the post, or of the community
     /// it was in. Returns how many threads, replies and events were
-    /// purged. Safe to run on several workers.
+    /// purged. What a moderator took down waits until the takedown can no
+    /// longer be reversed (`tokuly_core::takedown`). Safe to run on several
+    /// workers.
     pub async fn purge_removed(&self) -> AppResult<u64> {
         let db = &self.core.db;
         let days = self.cfg.removed_retention_days as i32;
@@ -254,11 +256,14 @@ impl Community {
         }
 
         let threads: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM community_threads
-             WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL ORDER BY deleted_at LIMIT $2",
+            "SELECT id FROM community_threads p
+             WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM content_takedowns k WHERE k.subject_type = $3 AND k.subject_id = p.id)
+             ORDER BY deleted_at LIMIT $2",
         )
         .bind(days)
         .bind(PURGE_BATCH)
+        .bind(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD as i32)
         .fetch_all(db)
         .await?;
         for thread_id in threads {
@@ -289,11 +294,14 @@ impl Community {
 
         // Replies removed on their own, in threads that are still there.
         let replies: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM community_replies
-             WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL ORDER BY deleted_at LIMIT $2",
+            "SELECT id FROM community_replies p
+             WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM content_takedowns k WHERE k.subject_type = $3 AND k.subject_id = p.id)
+             ORDER BY deleted_at LIMIT $2",
         )
         .bind(days)
         .bind(PURGE_BATCH)
+        .bind(SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY as i32)
         .fetch_all(db)
         .await?;
         for reply_id in replies {

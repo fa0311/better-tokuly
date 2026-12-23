@@ -25,6 +25,8 @@ not depend on is a small trait of its own that `crates/server/src/bridges.rs` im
 
 Every new RPC gets a line in `crates/core/src/api_access.rs`: the scope an API token needs to call it, and
 whether a caller without an account may (`Anyone`) or not (`SignedIn`, refused before the request is read).
+`Suspended` is for the few calls a suspended account can make with its appeal token
+([admin](../../domains/admin.md#behaviour)).
 The table fails closed, an RPC missing from it cannot be called with a token, and a test in `tokuly-dev`
 fails without the line.
 

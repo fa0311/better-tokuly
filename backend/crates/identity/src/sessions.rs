@@ -301,7 +301,7 @@ impl Identity {
             return Err(invalid());
         }
         if user.banned_at.is_some() {
-            return Err(AppError::denied("ACCOUNT_BANNED", "this account has been suspended"));
+            return Err(crate::appeals::suspended());
         }
 
         let refresh_token = match self.rotate(row.id, &hashes, meta).await? {

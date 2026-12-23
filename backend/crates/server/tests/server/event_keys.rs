@@ -64,9 +64,10 @@ fn literals(text: &str) -> Vec<String> {
     text.split('"').skip(1).step_by(2).map(str::to_owned).collect()
 }
 
-/// The string constants of a crate by name.
-fn constants(sources: &[(String, String)]) -> BTreeMap<String, String> {
-    let mut found = BTreeMap::new();
+/// The string constants of a crate by name, with those of core, which a crate
+/// may emit as well.
+fn constants(sources: &[(String, String)], of_core: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut found = of_core.clone();
     for (_, source) in sources {
         for (at, _) in source.match_indices("const ") {
             let Some((name, rest)) = source[at + 6..].split_once(": &str =") else { continue };
@@ -113,6 +114,11 @@ fn emitted() -> Keys {
     let mut keys = Keys::new();
     let mut sql = BTreeSet::new();
     let mut calls = 0;
+    let mut core = Vec::new();
+    rust_files(&crates.join("core/src"), &mut core);
+    let core: Vec<(String, String)> =
+        core.iter().map(|file| (String::new(), fs::read_to_string(file).unwrap())).collect();
+    let of_core = constants(&core, &BTreeMap::new());
     for entry in fs::read_dir(&crates).unwrap() {
         let mut files = Vec::new();
         let sources = entry.unwrap().path().join("src");
@@ -124,7 +130,7 @@ fn emitted() -> Keys {
             .map(|file| (file.strip_prefix(&crates).unwrap().display().to_string(), fs::read_to_string(file).unwrap()))
             .filter(|(name, _)| !NO_PRODUCERS.contains(&name.as_str()))
             .collect();
-        let constants = constants(&sources);
+        let constants = constants(&sources, &of_core);
         for (name, source) in &sources {
             for (start, call) in source.match_indices("emit(") {
                 let before = &source[..start];

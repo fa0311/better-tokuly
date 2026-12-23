@@ -30,6 +30,7 @@ use crate::{
     settings::{self, Settings},
     storage::Storage,
     subject::Subjects,
+    takedown::Takedowns,
     view_events::ViewEvents,
     wheres::Wheres,
 };
@@ -67,6 +68,8 @@ pub struct CoreInner {
     pub subjects: Subjects,
     /// What a link to one of our own things reads as in a line of text.
     pub link_names: LinkNames,
+    /// Which content comes back when its takedown is reversed.
+    pub takedowns: Takedowns,
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
     /// Where things happened, which the geo domain records and shows.
@@ -169,6 +172,7 @@ impl Core {
             livekit,
             subjects: Subjects::default(),
             link_names: LinkNames::default(),
+            takedowns: Takedowns::default(),
             settings,
             shutdown: CancellationToken::new(),
         }));

@@ -14,7 +14,7 @@ export const REPORT_CATEGORIES = [
 
 /** `admin.ModerationActionKind`: everything a staff member (or the system) can have done. */
 export const ACTION_KINDS = [
-  1, 2, 3, 4, 5, 6,
+  1, 2, 3, 4, 5, 6, 7,
 ] as const satisfies readonly admin.ModerationActionKind[];
 
 /** `admin.AccountState`: ACTIVE … DELETED. */

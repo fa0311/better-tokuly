@@ -5,6 +5,7 @@ use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     jobs::{JobKind, Kind, Schedule, Tick},
     prelude::*,
+    takedown::RESTORED_TOPIC,
 };
 use tokuly_identity::maintenance::UserRef;
 use tokuly_social::events::{BlockChanged, FriendPrefsChanged, FriendRemoved};
@@ -39,8 +40,8 @@ impl Engagement {
     /// consumer `engagement` of `identity.user.deleted`,
     /// `social.user.blocked`, `social.friend.removed`,
     /// `social.friend.prefs_changed`, `notify.mute.changed`,
-    /// `media.asset.deleted`, `admin.content.removed`, `subject.deleted`
-    /// and `admin.report.resolved`.
+    /// `media.asset.deleted`, `admin.content.removed`,
+    /// `admin.content.restored`, `subject.deleted` and `admin.report.resolved`.
     pub fn spawn_workers(&self) {
         let engagement = self.clone();
         tokio::spawn(async move {
@@ -56,6 +57,7 @@ impl Engagement {
                     MUTE_CHANGED,
                     ASSET_DELETED,
                     CONTENT_REMOVED,
+                    RESTORED_TOPIC,
                     SUBJECT_DELETED,
                     REPORT_RESOLVED,
                 ],
@@ -95,7 +97,8 @@ impl Engagement {
             }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
-            SUBJECT_DELETED => self.on_subject_deleted(event.data()?).await,
+            RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
+            SUBJECT_DELETED => self.on_subject_deleted(event.data()?, event.occurred_at).await,
             REPORT_RESOLVED => self.on_report_resolved(event.data()?).await,
             _ => Ok(()),
         }

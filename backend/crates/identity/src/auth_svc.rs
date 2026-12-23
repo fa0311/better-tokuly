@@ -523,7 +523,6 @@ impl AuthService for Identity {
                 return Err(wrong_credentials());
             };
             self.forget_failed_sign_ins(&identifier).await;
-            ensure!(user.banned_at.is_none(), denied, "ACCOUNT_BANNED", "this account has been suspended");
 
             let mfa = user.totp_enabled_at.is_some();
             if mfa {
@@ -537,6 +536,7 @@ impl AuthService for Identity {
                     "wrong authentication code"
                 );
             }
+            self.refuse_suspended(&user)?;
             self.establish_session(&ctx, &user, req.client.as_option(), "password", mfa, req.add_account, admitted)
                 .await
         })
@@ -786,7 +786,7 @@ impl AuthService for Identity {
                 .await?;
             let (user, admitted) =
                 Identity::finish_passkey_sign_in(self, &req.challenge_id, &req.credential_json, &ctx.client()).await?;
-            ensure!(user.banned_at.is_none(), denied, "ACCOUNT_BANNED", "this account has been suspended");
+            self.refuse_suspended(&user)?;
             // A passkey is possession + user verification, so no TOTP step
             // follows, and it counts as the second factor.
             self.establish_session(&ctx, &user, req.client.as_option(), "passkey", true, req.add_account, admitted)
@@ -1076,7 +1076,8 @@ impl AuthService for Identity {
                 });
             }
             let user = users::get(&self.core, user_id).await?;
-            ensure!(user.is_active(), denied, "ACCOUNT_BANNED", "this account cannot sign in");
+            ensure!(user.deleted_at.is_none(), not_found, "USER_NOT_FOUND", "user not found");
+            self.refuse_suspended(&user)?;
             // From where the new device is, which is not where it was approved.
             let Some(admitted) = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await? else {
                 return ok(PollDeviceLoginResponse {

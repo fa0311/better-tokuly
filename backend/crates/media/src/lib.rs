@@ -59,6 +59,7 @@ pub mod remote_av;
 pub mod screening;
 mod service;
 mod store;
+pub mod takedown;
 pub mod testing;
 mod timed;
 mod upload;
@@ -149,6 +150,7 @@ impl Media {
             cfg.ffmpeg_threads,
             cfg.encode_settings(),
         ));
+        core.takedowns.register_kept_by_domain(SubjectType::SUBJECT_TYPE_UPLOAD);
         core.exporters.register(Arc::new(MediaExport { core: core.clone() }));
         let originals = store::OriginalStore::new(&core.cfg);
         let cutout = cutout::Cutout::new(&cfg, core.cfg.model_policy()).map(|cutout| core.models.register(cutout));
@@ -314,6 +316,16 @@ impl Media {
             // Given back before its second step was done: that is made now.
             return lifecycle::enqueue_rest(&self.core, asset_id).await;
         }
+        if matches!(event.topic.as_str(), tokuly_core::takedown::RESTORED_TOPIC | tokuly_core::takedown::EXPUNGED_TOPIC)
+        {
+            let ended: tokuly_core::takedown::Restored = event.data()?;
+            let upload = (ended.subject_type == SubjectType::SUBJECT_TYPE_UPLOAD as i32).then_some(ended.subject_id);
+            return if event.topic == tokuly_core::takedown::RESTORED_TOPIC {
+                takedown::put_back(&self.core, ended.action_id, upload).await
+            } else {
+                takedown::expunge(&self.core, ended.action_id).await
+            };
+        }
         let decided: events::Decided = event.data()?;
         if decided.subject_type != SubjectType::SUBJECT_TYPE_UPLOAD as i32 {
             return Ok(());
@@ -334,7 +346,13 @@ impl Media {
             core_events::consume(
                 media.core.bus.clone(),
                 "media-holds",
-                &[events::ASSET_HOLD_CHANGED, events::CONTENT_REMOVED, events::CONTENT_RELEASED],
+                &[
+                    events::ASSET_HOLD_CHANGED,
+                    events::CONTENT_REMOVED,
+                    events::CONTENT_RELEASED,
+                    tokuly_core::takedown::RESTORED_TOPIC,
+                    tokuly_core::takedown::EXPUNGED_TOPIC,
+                ],
                 // A long video is thousands of objects to move.
                 ConsumeOptions { time_limit: Duration::from_secs(10 * 60), ..Default::default() },
                 media.core.shutdown.clone(),
@@ -421,7 +439,7 @@ impl DataExporter for MediaExport {
         let rows: Vec<(Uuid, i32, i32, i32, String, i64, String, String, chrono::DateTime<chrono::Utc>)> =
             sqlx::query_as(
                 "SELECT id, purpose, kind, status, content_type, size_bytes, file_name, url, created_at
-             FROM media_assets WHERE owner_id = $1 AND deleted_at IS NULL AND withdrawn_at IS NULL ORDER BY id",
+             FROM media_assets WHERE owner_id = $1 AND deleted_at IS NULL AND withdrawn_at IS NULL AND taken_down_by IS NULL ORDER BY id",
             )
             .bind(user_id)
             .fetch_all(&self.core.db)

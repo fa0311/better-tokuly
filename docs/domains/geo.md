@@ -422,6 +422,8 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `social.bump.created` — records the bump (for `GetStats.bump_count`) and sets the bump's place through
   `tokuly_social::bumps::set_bump_place`: a place both may know, else the area name.
 - `admin.content.removed` — `SUBJECT_TYPE_PLACE`: deletes the place (visits keep its name).
+- `admin.content.restored` — where the content happened is back with it, unless its owner deleted that part of their
+  history meanwhile (`takedown::forget_copies`).
 - `media.asset.deleted` — removes the reference from the place photo or day memo that used it.
 - `search.reindex.requested` — `kind = "place"`: republishes the search document of every place shown to everyone (not a minor's).
 

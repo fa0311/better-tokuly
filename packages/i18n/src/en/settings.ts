@@ -9,6 +9,10 @@ export default {
     },
   },
   sections: {
+    decisions: {
+      title: "Decisions by the team",
+      hint: "Why something was removed, warned about or suspended, and appeals",
+    },
     profile: { title: "Profile", hint: "Picture, name, bio, profile book" },
     accounts: { title: "Switch accounts", hint: "Main, alt and creator accounts on this device" },
     account: { title: "Account", hint: "Email, password, language" },

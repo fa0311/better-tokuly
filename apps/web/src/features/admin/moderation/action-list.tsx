@@ -3,7 +3,7 @@ import type { admin } from "@tokuly/api";
 import { useTranslation } from "#/lib/use-translation";
 import { formatDateTime } from "../format";
 import { UserCell } from "../ui/user";
-import { ActionChip } from "./parts";
+import { ActionAftermath, ActionChip } from "./parts";
 
 /**
  * Moderation log entries as a compact timeline: used for a case's history
@@ -29,6 +29,7 @@ export function ActionList({
         <li key={action.id} className="flex flex-col gap-1.5 px-4 py-3 text-sm">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <ActionChip kind={action.kind} />
+            <ActionAftermath action={action} />
             <span className="text-xs text-ink-soft">{formatDateTime(action.createdAt)}</span>
             {showCase && action.caseId && (
               <Link

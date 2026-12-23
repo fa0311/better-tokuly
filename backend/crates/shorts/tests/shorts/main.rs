@@ -6,6 +6,7 @@ mod concurrency;
 mod discovery;
 mod feeds;
 mod pipeline;
+mod restores;
 mod shorts;
 mod signals;
 mod workers;

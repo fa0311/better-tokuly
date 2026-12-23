@@ -44,6 +44,7 @@ use tokuly_core::{
     events, geoindex,
     outbound::{self, ActivityAudience, ActivityEntry, Localized},
     prelude::*,
+    takedown,
     wheres::{NamedPlace, Route, Source, Spot, SubjectKey, Where, Whereabouts},
 };
 use tokuly_proto::{
@@ -666,6 +667,17 @@ impl Geo {
         .bind(from)
         .bind(to)
         .fetch_all(&mut *conn)
+        .await?;
+        // Nor do they come back with content that a moderator took down.
+        takedown::forget_copies(
+            "geo_wheres",
+            "r.owner_id = $1 AND r.source = 1
+               AND ((r.at >= $2 AND r.at < $3) OR (r.route_started_at < $3 AND r.route_ended_at >= $2))",
+        )
+        .bind(owner)
+        .bind(from)
+        .bind(to)
+        .execute(&mut *conn)
         .await?;
         sqlx::query(
             "DELETE FROM geo_trip_points p USING geo_trips t

@@ -666,6 +666,7 @@ export default {
       channelDeleted: "Deleted a channel",
       communityUpdated: "Changed community settings",
       contentTakenDown: "Site moderation took content down",
+      contentRestored: "Site moderation put content back",
       eventRemoved: "Removed an event",
       inviteRevoked: "Revoked an invite",
     },

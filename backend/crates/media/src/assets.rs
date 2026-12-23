@@ -83,6 +83,10 @@
 //! moderators of the case see it ([`view`]). When the last holder lets go, the
 //! janitor deletes it at its next sweep, without the lifetime of an unused upload.
 //!
+//! The uploads of content that a moderator took down are gone for everyone in
+//! the same way until the takedown ends, but that has a way back
+//! ([`crate::takedown`]).
+//!
 //! [`attach`], [`detach`] and [`detach_holder`] take a connection, so
 //! they join the caller's transaction: a reference and its hold are stored
 //! or rolled back together. All three are idempotent.
@@ -155,7 +159,8 @@ pub struct AssetRow {
     pub holder_count: i32,
     /// Withheld from everyone but its owner and moderators (`crate::screening`).
     pub held: bool,
-    /// Its content is over and nobody is shown it any more (module documentation).
+    /// Its content is over, or was taken down (`crate::takedown`), and nobody is
+    /// shown it, its owner included (module documentation).
     pub(crate) withdrawn: bool,
     /// Everything that shows it has an end (module documentation, "Uploads with an end").
     pub(crate) timed: bool,
@@ -174,7 +179,8 @@ macro_rules! asset_columns {
             "id, owner_id, purpose, kind, status, content_type, size_bytes, file_name, sha256, original_key, multipart_id, \
              part_size, part_count, progress, error, attempts, ",
             $results,
-            ", holder_count, held_at IS NOT NULL AS held, withdrawn_at IS NOT NULL AS withdrawn, timed, \
+            ", holder_count, held_at IS NOT NULL AS held, \
+             (withdrawn_at IS NOT NULL OR taken_down_by IS NOT NULL) AS withdrawn, timed, \
              status = 2 AND processed_at IS NOT NULL AS made, \
              EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = media_assets.id AND ",
             $crate::gate::score_forbids!(),
@@ -401,7 +407,8 @@ pub async fn find_many(core: &Core, asset_ids: &[Uuid]) -> AppResult<Vec<AssetRo
         return Ok(Vec::new());
     }
     let mut rows: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {ASSET_COLUMNS} FROM media_assets WHERE id = ANY($1) AND deleted_at IS NULL AND withdrawn_at IS NULL"
+        "SELECT {ASSET_COLUMNS} FROM media_assets WHERE id = ANY($1) AND deleted_at IS NULL AND withdrawn_at IS NULL
+           AND taken_down_by IS NULL"
     )))
     .bind(asset_ids)
     .fetch_all(&core.db)
@@ -422,7 +429,8 @@ pub async fn videos(core: &Core, asset_ids: &[Uuid]) -> AppResult<HashMap<Uuid, 
     }
     let rows: Vec<(Uuid, serde_json::Value)> = sqlx::query_as(
         "SELECT id, video FROM media_assets
-         WHERE id = ANY($1) AND status IN (3, 5) AND video IS NOT NULL AND deleted_at IS NULL AND withdrawn_at IS NULL",
+         WHERE id = ANY($1) AND status IN (3, 5) AND video IS NOT NULL AND deleted_at IS NULL AND withdrawn_at IS NULL
+           AND taken_down_by IS NULL",
     )
     .bind(asset_ids)
     .fetch_all(&core.db)

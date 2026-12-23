@@ -462,6 +462,15 @@ const PAGES = {
       en: ["server", "change server", "instance"],
     },
   },
+  decisions: {
+    group: "about",
+    icon: "Gavel",
+    tint: "mint",
+    keywords: {
+      ja: ["異議", "いぎ", "申し立て", "警告", "停止", "BAN", "削除された", "凍結"],
+      en: ["appeal", "warning", "suspended", "ban", "removed", "moderation"],
+    },
+  },
   web: {
     group: "about",
     icon: "ExternalLink",

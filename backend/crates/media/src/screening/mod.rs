@@ -189,7 +189,8 @@ pub(crate) async fn settle(
     let state: Option<State> = sqlx::query_as(
         "SELECT a.held_at IS NOT NULL AS held, s.matched, s.verdict, a.owner_id, a.kind, s.model, s.sexual, s.violence
          FROM media_assets a JOIN media_screenings s ON s.asset_id = a.id
-         WHERE a.id = $1 AND a.deleted_at IS NULL AND s.case_opened_at IS NULL AND s.decided_at IS NULL
+         WHERE a.id = $1 AND a.deleted_at IS NULL AND a.taken_down_by IS NULL
+           AND s.case_opened_at IS NULL AND s.decided_at IS NULL
            AND (s.matched OR s.verdict > 0 OR a.held_at IS NOT NULL)
          FOR UPDATE OF a",
     )
@@ -279,7 +280,7 @@ pub(crate) async fn stop(core: &Core, asset_id: Uuid, meant: Audience, stop: Sto
 
 /// Withholds an asset or gives it back. The objects follow
 /// ([`placement::place`], through the event).
-async fn set_held(conn: &mut PgConnection, asset_id: Uuid, held: bool) -> AppResult<()> {
+pub(crate) async fn set_held(conn: &mut PgConnection, asset_id: Uuid, held: bool) -> AppResult<()> {
     sqlx::query("UPDATE media_assets SET held_at = CASE WHEN $2 THEN COALESCE(held_at, now()) END WHERE id = $1")
         .bind(asset_id)
         .bind(held)
@@ -324,8 +325,10 @@ pub(crate) async fn publish(tx: &mut Transaction<'_, Postgres>, asset_id: Uuid) 
 
 /// [`publish`], and tells the clients; tells the owner alone that it is
 /// withheld where that is what came of it, and everyone when one that was
-/// shown before is `back`, or may be shown to everyone after all.
-async fn publish_now(core: &Core, asset_id: Uuid, back: bool) -> AppResult<()> {
+/// shown before is `back`, or may be shown to everyone after all. Has the
+/// second step made of what has one to come: also of an asset that was shown
+/// before and was held meanwhile.
+pub(crate) async fn publish_now(core: &Core, asset_id: Uuid, back: bool) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     let row = publish(&mut tx, asset_id).await?;
     tx.commit().await?;
@@ -443,8 +446,10 @@ pub(crate) async fn record(core: &Core, cfg: &MediaConfig, asset_id: Uuid, findi
 /// everywhere, and screening does not bring it up a second time.
 pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
+    // What a takedown withholds, only the end of the takedown gives back.
     let held: Option<bool> = sqlx::query_scalar(
-        "SELECT held_at IS NOT NULL FROM media_assets WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+        "SELECT held_at IS NOT NULL AND taken_down_by IS NULL FROM media_assets
+         WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
     )
     .bind(asset_id)
     .fetch_optional(&mut *tx)
@@ -468,6 +473,7 @@ pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
 /// Drops the hold that waits for the decision about each upload of a deleted
 /// account: nobody decides any more. The upload stays withheld until it goes.
 pub(crate) async fn let_go_of(core: &Core, owner_id: Uuid) -> AppResult<()> {
+    crate::takedown::let_go_of(core, owner_id).await?;
     let waiting: Vec<Uuid> = sqlx::query_scalar(
         "SELECT a.id FROM media_assets a JOIN media_asset_holders h ON h.asset_id = a.id
          WHERE a.owner_id = $1 AND h.holder = $2",

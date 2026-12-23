@@ -692,7 +692,8 @@ pub(crate) async fn fail(core: &Core, asset_id: Uuid, reason: &str) -> AppResult
 /// applies to their own asset and is refused with `ASSET_IN_USE` while the
 /// asset has holders. Without one, the caller is a domain acting on its own
 /// authority (a takedown): the asset goes whatever holds it, and the
-/// holders learn of it through `media.asset.deleted`.
+/// holders learn of it through `media.asset.deleted`. While the takedown can be
+/// reversed the asset is only withheld from everyone (`crate::takedown`).
 pub async fn delete(core: &Core, asset_id: Uuid, owner_id: Option<Uuid>) -> AppResult<bool> {
     let held = if owner_id.is_some() { Held::Refuse } else { Held::Delete };
     match remove(core, asset_id, owner_id, held).await? {
@@ -723,6 +724,10 @@ enum Removal {
 
 async fn remove(core: &Core, asset_id: Uuid, owner_id: Option<Uuid>, held: Held) -> AppResult<Removal> {
     let mut tx = core.db.begin().await?;
+    if held == Held::Delete && crate::takedown::withhold_kept(&mut tx, asset_id).await? {
+        tx.commit().await?;
+        return Ok(Removal::Done);
+    }
     // The holder check is part of the statement that deletes, on the row it
     // deletes: an attach racing with it either gets in first (and the delete
     // is refused) or waits for this row and finds the asset gone. See `holders`.

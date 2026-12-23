@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 use tokuly_core::prelude::*;
 use tokuly_proto::{
-    admin::{ModerationAction, ModerationActionKind},
+    admin::{AppealState, ModerationAction, ModerationActionKind},
     common::{SubjectRef, UserSummary},
 };
 
@@ -14,9 +14,15 @@ use crate::{Admin, staff::Staff};
 
 macro_rules! action_columns {
     () => {
-        "id, kind, moderator_id, target_user_id, target_hidden, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, created_at"
+        "id, kind, moderator_id, target_user_id, target_hidden, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, created_at, \
+         CASE WHEN kind IN (2, 3, 4, 5, 7) AND target_user_id IS NOT NULL \
+              THEN created_at + make_interval(days => appeal_days) END AS appeal_until, undone_at, \
+         (SELECT p.id FROM moderation_appeals p WHERE p.action_id = moderation_actions.id) AS appeal_id, \
+         COALESCE((SELECT CASE WHEN p.answered_at IS NOT NULL THEN 3 WHEN p.taken_at IS NOT NULL THEN 2 ELSE 1 END \
+                   FROM moderation_appeals p WHERE p.action_id = moderation_actions.id), 0) AS appeal_state"
     };
 }
+pub(crate) use action_columns;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ActionRow {
@@ -34,6 +40,48 @@ pub(crate) struct ActionRow {
     pub note: String,
     pub expires_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    /// Until when the target may appeal; `None` for never.
+    pub appeal_until: Option<DateTime<Utc>>,
+    /// Reversed or changed by an appeal, or the held upload was released.
+    pub undone_at: Option<DateTime<Utc>>,
+    pub appeal_id: Option<Uuid>,
+    /// `AppealState as i32`.
+    pub appeal_state: i32,
+}
+
+impl ActionRow {
+    pub fn is(&self, kind: ModerationActionKind) -> bool {
+        self.kind == kind as i32
+    }
+
+    /// An entry against nobody about nothing, for tests to fill in.
+    #[cfg(test)]
+    pub fn sample(kind: ModerationActionKind) -> Self {
+        Self {
+            id: Uuid::now_v7(),
+            kind: kind as i32,
+            moderator_id: None,
+            target_user_id: None,
+            target_hidden: false,
+            subject_type: None,
+            subject_id: None,
+            subject_title: String::new(),
+            case_id: None,
+            reason: String::new(),
+            note: String::new(),
+            expires_at: None,
+            created_at: Utc::now(),
+            appeal_until: None,
+            undone_at: None,
+            appeal_id: None,
+            appeal_state: 0,
+        }
+    }
+
+    /// `(SubjectType as i32, id)` of the content concerned.
+    pub fn subject(&self) -> Option<(i32, Uuid)> {
+        self.subject_type.zip(self.subject_id)
+    }
 }
 
 /// How much of a log entry about anonymous content a view may show.
@@ -75,6 +123,9 @@ impl ActionRow {
             note: text(&self.note),
             expires_at: opt_ts(self.expires_at.filter(|_| !opaque)),
             created_at: ts(if opaque { crate::day_of(self.created_at) } else { self.created_at }),
+            undone_at: opt_ts(self.undone_at.map(|at| if opaque { crate::day_of(at) } else { at })),
+            appeal_id: self.appeal_id.map(|id| id.to_string()).unwrap_or_default(),
+            appeal_state: buffa::EnumValue::<AppealState>::from(self.appeal_state),
             ..Default::default()
         }
     }
@@ -96,6 +147,10 @@ pub(crate) struct NewAction<'a> {
     pub reason: &'a str,
     pub note: &'a str,
     pub expires_at: Option<DateTime<Utc>>,
+    /// Days the target has to appeal; `None`: they cannot.
+    pub appeal_days: Option<i32>,
+    /// The decision this one takes the place of.
+    pub replaces: Option<Uuid>,
 }
 
 impl<'a> NewAction<'a> {
@@ -111,7 +166,21 @@ impl<'a> NewAction<'a> {
             reason: "",
             note: "",
             expires_at: None,
+            appeal_days: None,
+            replaces: None,
         }
+    }
+
+    /// The target may appeal for `days`; without a target nobody can.
+    pub fn appealable(mut self, days: i32) -> Self {
+        self.appeal_days = Some(days);
+        self
+    }
+
+    /// Answers an appeal in the place of `action_id`, for good.
+    pub fn replacing(mut self, action_id: Option<Uuid>) -> Self {
+        self.replaces = action_id;
+        self
     }
 
     /// The target is the author of content that hides its author.
@@ -150,8 +219,8 @@ impl<'a> NewAction<'a> {
     /// Appends the entry to the moderation log.
     pub async fn insert(self, conn: &mut PgConnection) -> AppResult<ActionRow> {
         Ok(sqlx::query_as(concat!(
-            "INSERT INTO moderation_actions (kind, moderator_id, target_user_id, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, target_hidden)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING ",
+            "INSERT INTO moderation_actions (kind, moderator_id, target_user_id, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, target_hidden, replaces, appeal_days)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING ",
             action_columns!()
         ))
         .bind(self.kind as i32)
@@ -165,6 +234,8 @@ impl<'a> NewAction<'a> {
         .bind(self.note)
         .bind(self.expires_at)
         .bind(self.target_hidden)
+        .bind(self.replaces)
+        .bind(self.appeal_days.filter(|_| self.target_user_id.is_some() && self.replaces.is_none()))
         .fetch_one(conn)
         .await?)
     }
@@ -285,19 +356,12 @@ mod tests {
     fn direct_account_actions_have_no_subject_or_case() {
         let (moderator, user) = (Uuid::now_v7(), Uuid::now_v7());
         let row = ActionRow {
-            id: Uuid::now_v7(),
-            kind: ModerationActionKind::MODERATION_ACTION_KIND_SUSPEND as i32,
             moderator_id: Some(moderator),
             target_user_id: Some(user),
-            target_hidden: false,
-            subject_type: None,
-            subject_id: None,
-            subject_title: String::new(),
-            case_id: None,
             reason: "spam".into(),
             note: "third strike".into(),
             expires_at: Some(Utc::now()),
-            created_at: Utc::now(),
+            ..ActionRow::sample(ModerationActionKind::MODERATION_ACTION_KIND_SUSPEND)
         };
         let people = HashMap::from([(user, UserSummary { id: user.to_string(), ..Default::default() })]);
         let action = row.to_proto(&people, Shown::All);

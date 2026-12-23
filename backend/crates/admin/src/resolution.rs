@@ -6,15 +6,16 @@
 //! reports it settles, notifies the owner and the reporters, and writes the
 //! moderation and audit logs.
 use buffa::EnumValue;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use sqlx::PgConnection;
-use tokuly_core::{events as core_events, outbound, prelude::*};
+use tokuly_core::{events as core_events, outbound, prelude::*, takedown};
 use tokuly_identity::session_source::AccountChanged;
 use tokuly_proto::{admin::ModerationActionKind, common::SubjectType};
 
 use crate::{
     Admin,
     actions::{ActionRow, NewAction},
+    appeals::AnsweredAppeal,
     audit::Audit,
     cases::{CaseRow, STATUS_RESOLVED, case_columns},
     events::{CONTENT_REMOVED, ContentRemoved, REPORT_RESOLVED, ReportResolved},
@@ -84,6 +85,8 @@ pub(crate) struct Resolved {
     pub case: CaseRow,
     /// Moderation log entries written, in the order applied.
     pub actions: Vec<ActionRow>,
+    /// The held upload the case was about had been appealed: who is told.
+    pub answered: Option<AnsweredAppeal>,
 }
 
 /// Outcome of a takedown by reference.
@@ -126,26 +129,63 @@ impl Admin {
     ) -> AppResult<Resolved> {
         // Everything that can refuse the request is checked before the
         // transaction opens, so the case row is locked only for the writes.
+        let resolved = self.apply_resolution_answering(staff, case_id, resolution).await?;
+        if let Some(answered) = &resolved.answered {
+            self.mail_answer(answered).await;
+        }
+        Ok(resolved)
+    }
+
+    /// [`Self::apply_resolution`] for a caller who mails the answer to an appeal
+    /// ([`Resolved::answered`]) itself.
+    pub(crate) async fn apply_resolution_answering(
+        &self,
+        staff: &Staff,
+        case_id: Uuid,
+        resolution: &Resolution,
+    ) -> AppResult<Resolved> {
         let owner = self.check_resolution(staff, &self.case(case_id).await?, resolution).await?;
         if resolution.action != DISMISS {
             self.limit_sanctions(staff).await?;
         }
         let mut tx = self.core.db.begin().await?;
-        let case = self.lock_case(&mut tx, case_id).await?;
+        let (resolved, suspended) = self.resolve_on(&mut tx, staff, case_id, resolution, owner.as_ref()).await?;
+        tx.commit().await?;
+
+        if let (Some((changed, action)), Some(owner)) = (suspended, &owner) {
+            self.after_suspension(owner, changed, &action).await;
+        }
+        Ok(resolved)
+    }
+
+    /// Resolves a case inside the caller's transaction. Once the owner was
+    /// suspended, the second part is what follows after the commit
+    /// ([`Self::after_suspension`]).
+    async fn resolve_on(
+        &self,
+        tx: &mut PgConnection,
+        staff: &Staff,
+        case_id: Uuid,
+        resolution: &Resolution,
+        owner: Option<&Target>,
+    ) -> AppResult<(Resolved, Option<(AccountChanged, ActionRow)>)> {
+        let case = self.lock_case(&mut *tx, case_id).await?;
         // Re-checked under the lock: another moderator may have been faster.
         ensure!(case.is_open(), precondition, "CASE_ALREADY_RESOLVED", "this case has already been resolved");
 
-        let sanction = Sanction { reason: &resolution.reason, note: &resolution.note, case: Some(&case) };
+        let sanction = Sanction {
+            case: Some(&case),
+            ..Sanction::direct(&resolution.reason, &resolution.note, self.cfg.moderation_appeal_days)
+        };
         let mut actions = Vec::new();
-        // Once the owner was suspended: what follows after the commit, and until when.
-        let mut suspended: Option<(AccountChanged, Option<DateTime<Utc>>)> = None;
-        match (resolution.action, &owner) {
-            (WARN, Some(owner)) => actions.push(self.warn(&mut tx, staff, owner, sanction).await?),
+        let mut suspended = None;
+        match (resolution.action, owner) {
+            (WARN, Some(owner)) => actions.push(self.warn(&mut *tx, staff, owner, sanction).await?),
             (SUSPEND | BAN, Some(owner)) => {
                 let expires_at = resolution.suspension.map(|length| Utc::now() + length);
-                let (action, changed) = self.suspend(&mut tx, staff, owner, sanction, expires_at).await?;
-                actions.push(action);
-                suspended = Some((changed, expires_at));
+                let (action, changed) = self.suspend(&mut *tx, staff, owner, sanction, expires_at).await?;
+                actions.push(action.clone());
+                suspended = Some((changed, action));
             }
             (DISMISS, _) => {
                 // Nothing happened to the owner: a hidden author is not even recorded.
@@ -155,7 +195,7 @@ impl Admin {
                     .case(Some(case.id))
                     .subject(case.subject_type, case.subject_id, &case.subject_title)
                     .texts("", &resolution.note);
-                actions.push(dismissal.insert(&mut tx).await?);
+                actions.push(dismissal.insert(&mut *tx).await?);
             }
             _ => {}
         }
@@ -170,11 +210,13 @@ impl Admin {
                 note: &resolution.note,
                 case_id: Some(case.id),
             };
-            actions.push(self.remove_content(&mut tx, staff, removal).await?);
-        } else {
-            self.release_upload(&mut tx, staff.id, &case).await?;
+            actions.push(self.remove_content(&mut *tx, staff, removal).await?);
         }
-        self.settle_reports(&mut tx, staff, case.id, resolution.action != DISMISS).await?;
+        let answered = self.settle_hold(&mut *tx, staff, &case, resolution).await?;
+        if !resolution.remove_content {
+            self.release_upload(&mut *tx, staff.id, &case, answered.is_none()).await?;
+        }
+        self.settle_reports(&mut *tx, staff, case.id, resolution.action != DISMISS).await?;
 
         let resolved: CaseRow = sqlx::query_as(concat!(
             "UPDATE moderation_cases
@@ -202,12 +244,7 @@ impl Admin {
             }))
             .record(&mut *tx)
             .await?;
-        tx.commit().await?;
-
-        if let (Some((changed, expires_at)), Some(owner)) = (suspended, &owner) {
-            self.after_suspension(owner, changed, &resolution.reason, expires_at).await;
-        }
-        Ok(Resolved { case: resolved, actions })
+        Ok((Resolved { case: resolved, actions, answered }, suspended))
     }
 
     /// Takes content down by reference. An open case about the same subject
@@ -326,12 +363,31 @@ impl Admin {
     }
 
     /// Announces a takedown to the owning domain and the owner, and logs it.
+    /// What it takes is copied first, for as long as the owner can appeal.
     async fn remove_content(
         &self,
         conn: &mut PgConnection,
         staff: &Staff,
         removal: Removal<'_>,
     ) -> AppResult<ActionRow> {
+        let action = NewAction::new(REMOVE_CONTENT, Some(staff.id))
+            .target(removal.owner_id)
+            .hidden_target(removal.owner_hidden)
+            .subject(removal.subject_type, removal.subject_id, removal.title)
+            .case(removal.case_id)
+            .texts(removal.reason, removal.note)
+            .appealable(self.cfg.moderation_appeal_days)
+            .insert(&mut *conn)
+            .await?;
+        // Nobody can appeal for content without an owner: nothing is kept of it.
+        if removal.owner_id.is_some() {
+            let subject = (removal.subject_type, removal.subject_id);
+            let holders =
+                takedown::keep(&self.core.takedowns, &mut *conn, action.id, subject, removal.owner_id).await?;
+            if let Some(holders) = holders {
+                self.keep_uploads(&mut *conn, action.id, subject, &holders).await?;
+            }
+        }
         let event = ContentRemoved {
             subject_type: removal.subject_type,
             subject_id: removal.subject_id,
@@ -343,20 +399,13 @@ impl Admin {
         if let Some(owner_id) = removal.owner_id {
             let notice = notices::content_removed(
                 owner_id,
+                action.id,
                 (removal.subject_type, removal.subject_id),
                 removal.title,
                 removal.reason,
             );
             outbound::notify(&mut *conn, &notice).await?;
         }
-        let action = NewAction::new(REMOVE_CONTENT, Some(staff.id))
-            .target(removal.owner_id)
-            .hidden_target(removal.owner_hidden)
-            .subject(removal.subject_type, removal.subject_id, removal.title)
-            .case(removal.case_id)
-            .texts(removal.reason, removal.note)
-            .insert(&mut *conn)
-            .await?;
         Audit::by(staff, "content.removed")
             .subject(removal.subject_type, removal.subject_id, removal.owner_id, removal.owner_hidden)
             .reason(removal.reason)
@@ -473,7 +522,7 @@ impl Admin {
 }
 
 /// Stable lowercase name of an action for audit JSON.
-fn action_name(action: ModerationActionKind) -> &'static str {
+pub(crate) fn action_name(action: ModerationActionKind) -> &'static str {
     match action {
         DISMISS => "dismiss",
         REMOVE_CONTENT => "remove_content",
@@ -481,6 +530,7 @@ fn action_name(action: ModerationActionKind) -> &'static str {
         SUSPEND => "suspend",
         BAN => "ban",
         ModerationActionKind::MODERATION_ACTION_KIND_UNSUSPEND => "unsuspend",
+        ModerationActionKind::MODERATION_ACTION_KIND_HOLD => "hold",
         ModerationActionKind::MODERATION_ACTION_KIND_UNSPECIFIED => "unspecified",
     }
 }

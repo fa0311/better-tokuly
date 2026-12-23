@@ -13,15 +13,23 @@ use tokuly_core::{
     outbound,
     prelude::*,
 };
-use tokuly_proto::common::SubjectType;
+use tokuly_proto::{
+    admin::{AppealOutcome, ModerationActionKind},
+    common::SubjectType,
+};
 
 use crate::{
     Admin,
+    actions::{ActionRow, NewAction, action_columns},
+    appeals::{Answer, AnsweredAppeal},
     cases::CaseRow,
     events::{ASSET_FLAGGED, AssetFlagged, CONTENT_RELEASED, ContentReleased},
     notices,
+    resolution::Resolution,
+    staff::Staff,
 };
 
+const HOLD: ModerationActionKind = ModerationActionKind::MODERATION_ACTION_KIND_HOLD;
 const UPLOAD: i32 = SubjectType::SUBJECT_TYPE_UPLOAD as i32;
 
 /// The report category a finding is filed under.
@@ -79,7 +87,10 @@ impl Admin {
         self.hold_evidence(&mut tx, case_id, UPLOAD, flagged.asset_id).await?;
         let subject = (UPLOAD, flagged.asset_id);
         let notice = match owner_id {
-            Some(owner_id) if flagged.held => Some(notices::content_held(owner_id, subject)),
+            Some(owner_id) if flagged.held => self
+                .record_hold(&mut tx, case_id, owner_id, owner_hidden, flagged.asset_id)
+                .await?
+                .map(|hold| notices::content_held(owner_id, hold, subject)),
             Some(owner_id) if flagged.refused => Some(notices::content_not_open_yet(owner_id, subject)),
             _ => None,
         };
@@ -91,13 +102,83 @@ impl Admin {
         Ok(())
     }
 
+    /// Puts the withholding on the moderation log, as a decision the owner can
+    /// appeal like any other. Once per case: `None` when it is there already.
+    async fn record_hold(
+        &self,
+        conn: &mut PgConnection,
+        case_id: Uuid,
+        owner_id: Uuid,
+        owner_hidden: bool,
+        asset_id: Uuid,
+    ) -> AppResult<Option<Uuid>> {
+        let recorded: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM moderation_actions WHERE case_id = $1 AND kind = $2)")
+                .bind(case_id)
+                .bind(HOLD as i32)
+                .fetch_one(&mut *conn)
+                .await?;
+        if recorded {
+            return Ok(None);
+        }
+        let hold = NewAction::new(HOLD, None)
+            .target(Some(owner_id))
+            .hidden_target(owner_hidden)
+            .case(Some(case_id))
+            .subject(UPLOAD, asset_id, "")
+            .appealable(self.cfg.moderation_appeal_days)
+            .insert(conn)
+            .await?;
+        Ok(Some(hold.id))
+    }
+
+    /// Ends the withholding of a case that is being resolved: undone where the
+    /// upload is released, and in either case nothing to appeal any more. An
+    /// open appeal against it is answered by the resolution, whichever way
+    /// that came about.
+    pub(crate) async fn settle_hold(
+        &self,
+        conn: &mut PgConnection,
+        staff: &Staff,
+        case: &CaseRow,
+        resolution: &Resolution,
+    ) -> AppResult<Option<AnsweredAppeal>> {
+        let hold: Option<ActionRow> = sqlx::query_as(concat!(
+            "UPDATE moderation_actions SET appeal_days = NULL,
+                    undone_at = CASE WHEN $3 THEN NULL ELSE now() END, undone_by = CASE WHEN $3 THEN NULL ELSE $4 END
+             WHERE case_id = $1 AND kind = $2 AND undone_at IS NULL RETURNING ",
+            action_columns!()
+        ))
+        .bind(case.id)
+        .bind(HOLD as i32)
+        .bind(resolution.remove_content)
+        .bind(staff.id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let Some(hold) = hold else { return Ok(None) };
+        let answer = Answer {
+            outcome: if resolution.remove_content {
+                AppealOutcome::APPEAL_OUTCOME_UPHELD
+            } else {
+                AppealOutcome::APPEAL_OUTCOME_REVERSED
+            },
+            answer: &resolution.reason,
+            note: &resolution.note,
+            content_lost: false,
+            replacement: None,
+        };
+        self.record_answer(conn, staff, &hold, answer).await
+    }
+
     /// A case about an upload was decided without removing it: media shows
-    /// it again, and its owner is told if they were told that it is reviewed.
+    /// it again, and its owner is told if they were told that it is reviewed
+    /// (`tell`: not when the answer to an appeal has just said so).
     pub(crate) async fn release_upload(
         &self,
         conn: &mut PgConnection,
         staff_id: Uuid,
         case: &CaseRow,
+        tell: bool,
     ) -> AppResult<()> {
         if case.subject_type != UPLOAD {
             return Ok(());
@@ -112,7 +193,7 @@ impl Admin {
         )
         .await?;
         let subject = (UPLOAD, case.subject_id);
-        let notice = match case.subject_owner_id {
+        let notice = match case.subject_owner_id.filter(|_| tell) {
             Some(owner_id) if case.upload_held => Some(notices::content_released(owner_id, subject)),
             Some(owner_id) if case.upload_refused => Some(notices::content_open_now(owner_id, subject)),
             _ => None,

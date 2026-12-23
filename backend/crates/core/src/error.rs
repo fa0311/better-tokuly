@@ -7,7 +7,7 @@
 //! matching codes automatically.
 use std::{borrow::Cow, fmt};
 
-use connectrpc::{ConnectError, ErrorCode};
+use connectrpc::{ConnectError, ErrorCode, ErrorDetail};
 
 pub type AppResult<T> = Result<T, AppError>;
 
@@ -16,6 +16,8 @@ pub struct AppError {
     pub reason: Cow<'static, str>,
     pub message: Cow<'static, str>,
     pub source: Option<anyhow::Error>,
+    /// What the client needs besides the reason ([`Self::with_detail`]).
+    pub detail: Option<Box<ErrorDetail>>,
 }
 
 /// Header (and trailer) carrying the machine-readable error reason.
@@ -23,7 +25,7 @@ pub const REASON_HEADER: &str = "x-tokuly-error";
 
 impl AppError {
     pub fn new(code: ErrorCode, reason: impl Into<Cow<'static, str>>, message: impl Into<Cow<'static, str>>) -> Self {
-        Self { code, reason: reason.into(), message: message.into(), source: None }
+        Self { code, reason: reason.into(), message: message.into(), source: None, detail: None }
     }
 
     /// 400: the request is malformed or fails validation.
@@ -78,7 +80,15 @@ impl AppError {
             reason: Cow::Borrowed("INTERNAL"),
             message: Cow::Borrowed("internal error"),
             source: Some(source.into()),
+            detail: None,
         }
+    }
+
+    /// Adds a message to the error, as the Connect protocol carries one:
+    /// clients find it by its type (`error.findDetails`).
+    pub fn with_detail<M: buffa::Message + buffa::MessageName>(mut self, message: &M) -> Self {
+        self.detail = Some(Box::new(ErrorDetail::from_message(M::FULL_NAME, message)));
+        self
     }
 
     /// Whether doing the same again fails the same way: the input itself is
@@ -114,6 +124,7 @@ impl Clone for AppError {
             reason: self.reason.clone(),
             message: self.message.clone(),
             source: self.source.as_ref().map(|source| anyhow::anyhow!("{source:#}")),
+            detail: self.detail.clone(),
         }
     }
 }
@@ -181,7 +192,10 @@ impl From<AppError> for ConnectError {
             out.response_headers_mut().insert(REASON_HEADER, value.clone());
             out.trailers_mut().insert(REASON_HEADER, value);
         }
-        out
+        match err.detail {
+            Some(detail) => out.with_detail(*detail),
+            None => out,
+        }
     }
 }
 

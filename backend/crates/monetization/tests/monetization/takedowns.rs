@@ -64,6 +64,28 @@ async fn a_moderators_removal_closes_pending_impressions_without_payout() {
 }
 
 #[tokio::test]
+async fn a_reversed_takedown_pays_what_it_had_closed_and_nothing_settled_before() {
+    let _settlement_tests = settlement_test_lock().await;
+    let (app, monetization) = app().await;
+    let creator = creator(&app).await;
+    let (viewer, other) = (app.user("viewer").await, app.user("other").await);
+    let first = admit(&monetization, &creator, &viewer, "video").await;
+    let video = content_id(&first);
+    monetization.handle_event(content_removed(5, video)).await.unwrap();
+    assert_eq!(settled_count(&app, &creator).await, 1);
+
+    let restored = event(
+        "admin.content.restored",
+        serde_json::json!({ "action_id": Uuid::now_v7(), "subject_type": 5, "subject_id": video }),
+    );
+    monetization.handle_event(restored.clone()).await.unwrap();
+    monetization.handle_event(restored).await.unwrap();
+    assert_eq!(settled_count(&app, &creator).await, 0);
+    monetization.handle_event(viewed_again(&first, &other)).await.unwrap();
+    assert_eq!(impression_count(&app, &creator).await, 2, "later views are taken again");
+}
+
+#[tokio::test]
 async fn a_view_read_after_the_takedown_is_not_admitted() {
     let (app, monetization) = app().await;
     let creator = creator(&app).await;

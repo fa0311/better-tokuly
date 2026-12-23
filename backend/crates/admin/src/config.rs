@@ -43,6 +43,12 @@ pub struct AdminConfig {
     #[arg(long, env = "TOKULY_MODERATION_EVIDENCE_DAYS", default_value_t = 90)]
     pub moderation_evidence_days: i32,
 
+    /// Days a person has to appeal against a decision (a removal, a warning, a
+    /// suspension, a withheld upload). What a removal took is kept that long,
+    /// and until an appeal is answered, so that it can be given back.
+    #[arg(long, env = "TOKULY_MODERATION_APPEAL_DAYS", default_value_t = 30)]
+    pub moderation_appeal_days: i32,
+
     /// Minutes between two measurements of what the object store holds, by
     /// kind (the dashboard's storage numbers and the `tokuly.storage.*`
     /// metrics). A measurement lists every object, a thousand per request.
@@ -92,6 +98,7 @@ impl Default for AdminConfig {
             moderator_sanctions_per_hour: 120,
             moderator_reveals_per_hour: 30,
             moderation_evidence_days: 90,
+            moderation_appeal_days: 30,
             storage_usage_interval_minutes: 60,
             alertmanager_url: String::new(),
             client_error_reports: true,
@@ -117,6 +124,10 @@ impl AdminConfig {
             "TOKULY_ANNOUNCEMENT_NOTIFY_CHUNK must be between 1 and 5000"
         );
         anyhow::ensure!(self.moderation_evidence_days >= 1, "TOKULY_MODERATION_EVIDENCE_DAYS must be at least 1");
+        anyhow::ensure!(
+            (1..=365).contains(&self.moderation_appeal_days),
+            "TOKULY_MODERATION_APPEAL_DAYS must be between 1 and 365"
+        );
         if !self.alertmanager_url.trim().is_empty() {
             let url = url::Url::parse(self.alertmanager_url.trim())
                 .map_err(|e| anyhow::anyhow!("TOKULY_ADMIN_ALERTMANAGER_URL is not a URL: {e}"))?;
@@ -152,6 +163,7 @@ impl AdminConfig {
         "moderator_sanctions_per_hour",
         "moderator_reveals_per_hour",
         "moderation_evidence_days",
+        "moderation_appeal_days",
         "storage_usage_interval_minutes",
         "client_error_reports",
     ];
@@ -168,6 +180,9 @@ mod tests {
         assert!(bad_zone.validate().is_err());
         let bad_chunk = AdminConfig { announcement_notify_chunk: 0, ..Default::default() };
         assert!(bad_chunk.validate().is_err());
+        for days in [0, 366] {
+            assert!(AdminConfig { moderation_appeal_days: days, ..Default::default() }.validate().is_err());
+        }
         let alerts = AdminConfig { alertmanager_url: "http://alertmanager:9093".into(), ..Default::default() };
         assert!(alerts.validate().is_ok());
         let bad_alerts = AdminConfig { alertmanager_url: "alertmanager:9093".into(), ..Default::default() };

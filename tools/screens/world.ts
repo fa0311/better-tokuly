@@ -22,6 +22,12 @@ export interface World {
   vlog: string;
   announcement: string;
   moderationCase: string;
+  /** Warnings of the main person: one they may still appeal against, and one they did. */
+  decisions: { open: string; sent: string };
+  /** That appeal, in the staff's queue. */
+  appeal: string;
+  /** An account that cannot sign in; it only sees why. */
+  suspended: Person;
   questBadge: string;
   chat: { direct: string; group: string; groupInvite: { id: string; code: string } };
   notes: {

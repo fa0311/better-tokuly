@@ -202,6 +202,7 @@ Consumed (durable consumer `feed`):
 - `admin.content.removed` — deletes every entry pointing at the subject; a
   `SUBJECT_TYPE_NEWS_ARTICLE` is taken down instead; a user subject is ignored
   (a profile takedown does not erase bumps and friendships).
+- `admin.content.restored` — the entries about the content are back, with where they happened.
 - Content that went away, deleting the entries about it:
   `notes.note.deleted`, `notes.story.deleted`, `video.video.deleted`,
   `shorts.short.deleted`, `live.stream.deleted`, `stamp.pack.deleted`;

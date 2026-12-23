@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0410_media_to_move_index.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0412_media_taken_down_index.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -283,7 +283,10 @@ sent anywhere.
   so every URL any domain stored stops answering at once, for everybody. Domains do nothing for it and have no flag
   of their own. The owner gets presigned URLs, and so does a moderator who opens it from its case
   ([audited](admin.md#behaviour)). A decision that does not remove the upload moves the
-  objects back, and everything shows it again; removing it is `assets::delete`, the ordinary takedown. Until then a
+  objects back, and everything shows it again; removing it is `assets::delete`, the ordinary takedown.
+  **The uploads of content that was taken down** are held the same way (`takedown.rs`, `taken_down_by`) as long as the
+  takedown can be [appealed](admin.md#behaviour), unless something else still shows them, and are absent for
+  their owner too. Reversed, each is as visible as it was: one that waited for a moderator goes on waiting. Until it is decided a
   held picture appears as one that does not load. One withheld before it was let out (a match, a
   short or a video) stays `PROCESSING`; one the gate withheld stays `READY`.
 - **What the owner is told** of a withheld upload: that it is being checked, then that it is shown again or was
@@ -405,7 +408,9 @@ Consumed:
   assets are deleted at once; held ones stay until their holders detach and
   the janitor collects them.
 - `admin.content.released`, `admin.content.removed` for `SUBJECT_TYPE_UPLOAD` (durable `media-holds`) — the
-  decision about a flagged upload: shown again, or deleted.
+  decision about a flagged upload: shown again, or removed.
+- `admin.content.restored`, `admin.content.expunged` (`media-holds`) — a takedown was reversed: its uploads are shown
+  again, held by whoever held them; or it is final: they are deleted.
 
 ## Realtime
 
