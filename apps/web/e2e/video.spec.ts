@@ -214,6 +214,44 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   await friendPage.context().close();
 });
 
+test("someone under 16 publishes to followers, and everyone is not offered", async ({
+  page,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const teen = await createAccount(request, "teen", {
+    birthdate: `${new Date().getFullYear() - 15}-01-01`,
+  });
+  await makeChannel(request, teen, `チャンネル${suffix()}`);
+  const mine = await secondBrowser(browser, page, baseURL, teen);
+  await mine.goto("/studio/upload");
+  await mine.getByTestId("video-file").setInputFiles(videoFile);
+  await keepAsIs(mine);
+  const audience = mine.getByRole("combobox", { name: "公開範囲" });
+  await expect(audience).toContainText("フォロワー限定");
+  // Locked by default at that age: the note comes with the question, not after it.
+  await expect(mine.getByTestId("locked-note")).toBeVisible();
+  await audience.click();
+  await expect(mine.getByRole("option", { name: /フォロワー限定/ })).toBeVisible();
+  await expect(mine.getByRole("option", { name: /^公開/ })).toHaveCount(0);
+  await expect(mine.getByRole("option", { name: /リンク限定/ })).toHaveCount(0);
+  await mine.keyboard.press("Escape");
+  await mine.getByLabel("タイトル").fill(`フォロワーへ ${suffix()}`);
+  await mine.getByRole("button", { name: "公開する" }).click({ timeout: 60_000 });
+  await expect(mine).toHaveURL(/\/studio\/videos\//);
+  await expect(mine.getByTestId("video-status")).toContainText("公開中", { timeout: 120_000 });
+  const videoId = new URL(mine.url()).pathname.split("/").at(-1);
+  const { video } = await rpc<{ video: { summary: { visibility: string } } }>(
+    request,
+    "tokuly.video.v1.VideoService/GetVideo",
+    { videoId },
+    teen,
+  );
+  expect(video.summary.visibility).toBe("VISIBILITY_FOLLOWERS");
+  await mine.context().close();
+});
+
 test("an upload kept as a draft is published from the studio", async ({ page, me, request }) => {
   await makeChannel(request, me, `チャンネル${suffix()}`);
   await page.goto("/studio/upload");

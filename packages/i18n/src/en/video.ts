@@ -466,7 +466,7 @@ export default {
       draft: "Draft",
       scheduled: "Scheduled",
       scheduledAt: "Public {{date}}",
-      whenReady: "Public once processed",
+      whenReady: "Published once processed",
       published: "Published",
     },
     status: {

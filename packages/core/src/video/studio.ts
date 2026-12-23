@@ -90,9 +90,13 @@ const OPEN_VISIBILITIES: ReadonlySet<common.Visibility> = new Set([
   Visibility.UNLISTED,
 ]);
 
+/** How far the server's clock may be ahead of the device's. */
+const CLOCKS_APART_MS = 60_000;
+
 /**
  * Whether a video goes out by itself as soon as it is processed: published while it was not ready
- * yet. The server keeps such a one as scheduled, for a time that has come.
+ * yet. The server keeps such a one as scheduled, for a time that has come; that is its clock's time,
+ * so one a little ahead of this device's counts as come (`CLOCKS_APART_MS`).
  */
 export function publishesWhenReady(
   summary: Pick<video.VideoSummary, "status" | "processing" | "scheduledAt">,
@@ -101,7 +105,7 @@ export function publishesWhenReady(
   return (
     summary.status === VideoStatus.SCHEDULED &&
     summary.processing === ProcessingState.PROCESSING &&
-    (!summary.scheduledAt || toMillis(summary.scheduledAt) <= now)
+    (!summary.scheduledAt || toMillis(summary.scheduledAt) <= now + CLOCKS_APART_MS)
   );
 }
 

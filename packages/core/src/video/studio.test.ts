@@ -71,6 +71,8 @@ describe("publishesWhenReady", () => {
 
   it("tells a video published before it was ready from one planned for later", () => {
     expect(at(-1)).toBe(true);
+    // The server's clock is a little ahead.
+    expect(at(0.5)).toBe(true);
     expect(at(60)).toBe(false);
     expect(at(-1, video.ProcessingState.READY)).toBe(false);
   });

@@ -18,6 +18,7 @@ import { errorMessage } from "#/lib/errors";
 import { uploadFile } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
+import { useAccountLocked } from "../audience";
 import { type Audience, AudienceFields, useFirstAudience } from "./audience-fields";
 import { FormSection } from "./shared";
 
@@ -56,11 +57,15 @@ export function UploadScreen() {
   const abort = useRef<AbortController | null>(null);
   const [upload, setUpload] = useState<Upload | null>(null);
   const [title, setTitle] = useState("");
+  /** The title the last file's name gave: another file's takes its place, what was typed stays. */
+  const suggested = useRef("");
   const [description, setDescription] = useState("");
   /** A press without a title: the field says so until there is one. */
   const [titleMissed, setTitleMissed] = useState(false);
   const titleField = useRef<HTMLInputElement>(null);
   const first = useFirstAudience();
+  // Asked before there is a file, so that the note under the audience is there with it (`LockedNote`).
+  useAccountLocked();
   const [chosen, setAudience] = useState<Audience | null>(null);
   const audience = chosen ?? { visibility: first, circleId: "" };
   const [dragging, setDragging] = useState(false);
@@ -86,7 +91,10 @@ export function UploadScreen() {
     const controller = new AbortController();
     abort.current = controller;
     setUpload({ file, progress: 0 });
-    setTitle((current) => current || titleFromFile(file.name));
+    const before = suggested.current;
+    const suggestion = titleFromFile(file.name);
+    suggested.current = suggestion;
+    setTitle((current) => (current === "" || current === before ? suggestion : current));
     try {
       const asset = await uploadFile(file, {
         purpose: media.AssetPurpose.VIDEO,
@@ -271,6 +279,7 @@ export function UploadScreen() {
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t("studio.upload.cancel")}
+                  disabled={leaving}
                   onClick={cancel}
                 >
                   <X className="size-5" />
