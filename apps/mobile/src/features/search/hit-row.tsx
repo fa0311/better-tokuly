@@ -32,8 +32,19 @@ function Segments({
   );
 }
 
-/** One result: its picture, title, what kind it is and who it is from, and a snippet. */
-export function HitRow({ hit, onPress }: { hit: search.SearchHit; onPress(): void }) {
+/**
+ * One result: its picture, title, what kind it is and who it is from, and a snippet. As one of the
+ * lines while typing (`line`) it takes the height it is given, and no snippet.
+ */
+export function HitRow({
+  hit,
+  line = false,
+  onPress,
+}: {
+  hit: search.SearchHit;
+  line?: boolean;
+  onPress(): void;
+}) {
   const { t } = useTranslation("search");
   const extra = hitExtra(hit);
   const kind = isKind(hit.kind) ? t(`kinds.${kindSlug(hit.kind)}`) : "";
@@ -51,7 +62,7 @@ export function HitRow({ hit, onPress }: { hit: search.SearchHit; onPress(): voi
       testID={`search-hit-${hit.id}`}
       accessibilityRole="button"
       onPress={onPress}
-      className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
+      className={`flex-row items-center gap-3 border-b border-line bg-surface px-4 active:bg-surface-2 ${line ? "h-full" : "py-3"}`}
     >
       {person ? (
         <UserFace
@@ -78,12 +89,14 @@ export function HitRow({ hit, onPress }: { hit: search.SearchHit; onPress(): voi
         <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
           {[kind, from].filter(Boolean).join(" · ")}
         </Text>
-        <Segments
-          segments={hit.snippet}
-          fallback=""
-          lines={2}
-          className="mt-0.5 text-sm text-ink-soft"
-        />
+        {!line && (
+          <Segments
+            segments={hit.snippet}
+            fallback=""
+            lines={2}
+            className="mt-0.5 text-sm text-ink-soft"
+          />
+        )}
       </View>
     </Pressable>
   );

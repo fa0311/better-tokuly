@@ -7,11 +7,18 @@ export default {
   },
   suggest: {
     label: "Suggestions",
-    destinations: "In Tokuly",
-    commands: "Actions",
-    jumpTo: "Is this it?",
     searchFor: "Search for “{{query}}”",
     source: { recent: "Recent search", popular: "Popular search", trending: "Trending" },
+  },
+  sections: {
+    app: "Features and settings",
+    commands: "Actions",
+    people: "People",
+    places: "Places",
+    communities: "Communities",
+    posts: "Posts and more",
+    search: "Search for words",
+    none: "None",
   },
   kinds: {
     all: "All",

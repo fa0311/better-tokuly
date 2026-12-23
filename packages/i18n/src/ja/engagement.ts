@@ -15,8 +15,6 @@ export default {
     unavailable: "この絵文字はもう使えないよ",
   },
   reactionSettings: {
-    rowTitle: "リアクション",
-    rowHint: "あなたの投稿につけられる絵文字",
     title: "リアクションの設定",
     lead: "あなたの投稿・動画・ノートにみんながつけられる絵文字をえらんでね。変えてもすでについたリアクションはそのままだよ。",
     custom: "カスタム絵文字を使えるようにする",

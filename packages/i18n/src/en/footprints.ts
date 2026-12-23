@@ -95,7 +95,6 @@ export default {
     failedBody: "The connection seems shaky. Try again",
     retry: "Try again",
   },
-  settingsRow: { title: "Import", hint: "Bring in where you've been from Google Timeline or GPX" },
   import: {
     title: "Import",
     lead: "Bring in places you've been from a Google Maps Timeline or a GPX file. The roads you took fill your footprints, and the places you often went become place suggestions.",

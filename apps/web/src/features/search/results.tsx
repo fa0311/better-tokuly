@@ -4,12 +4,12 @@ import { Link } from "@tanstack/react-router";
 import { search } from "@tokuly/api";
 import {
   fromTagQuery,
-  isKind,
   isTagQuery,
   KINDS,
   type Kind,
   kindFromSlug,
   kindSlug,
+  resultSections,
   SORTS,
   type Sort,
   searchKeys,
@@ -34,16 +34,19 @@ import {
   useTrending,
   wasSubmitted,
 } from "./api";
+import { AppLink } from "./app-link";
 import { formatCount } from "./format";
 import { HitCard, HitSkeleton } from "./hit-card";
+import { type InAppEntry, useInApp } from "./in-app";
 import type { SearchParams } from "./params";
+import { InAppFace } from "./suggestion-list";
 
 const ALL = search.SearchKind.UNSPECIFIED;
 /** Hits asked for in the "all" tab (the API's maximum): enough to show the best of every kind. */
 const ALL_LIMIT = 50;
 const PAGE_LIMIT = 20;
-/** Results of one kind shown in its section of the "all" tab. */
-const SECTION_SIZE = 4;
+/** Areas and settings shown above the results. */
+const IN_APP_SIZE = 6;
 
 /** The parameters of a result page: `q` is there. */
 export type ResultParams = SearchParams & { q: string };
@@ -96,6 +99,7 @@ export function Results({
   );
 
   const hits = list.data?.pages.flatMap((page) => page.hits) ?? [];
+  const inApp = useInApp(kind === ALL ? params.q : "").slice(0, IN_APP_SIZE);
   const total = Number(list.data?.pages[0]?.total ?? 0);
 
   return (
@@ -107,6 +111,7 @@ export function Results({
         total={list.isSuccess && hits.length > 0 ? total : undefined}
         ownerHint={hits.find((hit) => hit.owner?.id === params.owner)?.owner}
       />
+      <InAppResults entries={inApp} />
       {list.isPending ? (
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-2" aria-busy>
           {Array.from({ length: 6 }, (_, index) => (
@@ -116,7 +121,7 @@ export function Results({
       ) : list.isError ? (
         <Problem error={list.error} onRetry={() => void list.refetch()} />
       ) : hits.length === 0 ? (
-        <NoResults params={params} kind={kind} counts={counts} />
+        inApp.length === 0 && <NoResults params={params} kind={kind} counts={counts} />
       ) : kind === ALL ? (
         <Sections params={params} hits={hits} counts={counts} />
       ) : (
@@ -125,6 +130,30 @@ export function Results({
           <LoadMore query={list} showEnd={hits.length > PAGE_LIMIT} />
         </>
       )}
+    </section>
+  );
+}
+
+/** The areas and settings the query names: found on the device, they stand first and are there at once. */
+function InAppResults({ entries }: { entries: InAppEntry[] }) {
+  const { t } = useTranslation("search");
+  if (entries.length === 0) return null;
+  return (
+    <section aria-label={t("sections.app")} className="mb-6">
+      <h2 className="mb-2 px-1 text-lg font-black">{t("sections.app")}</h2>
+      <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+        {entries.map((entry) => (
+          <li key={entry.id} className="min-w-0">
+            <AppLink
+              href={entry.open}
+              className="pressable sticker flex min-h-16 items-center gap-3 rounded-card bg-surface p-3"
+            >
+              <InAppFace entry={entry} />
+              <ChevronRight className="size-5 shrink-0 text-ink-faint" aria-hidden />
+            </AppLink>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -304,24 +333,10 @@ function Sections({
   counts: Map<search.SearchKind, number>;
 }) {
   const { t } = useTranslation("search");
-  const order: Kind[] = [];
-  const byKind = new Map<Kind, search.SearchHit[]>();
-  for (const hit of hits) {
-    if (!isKind(hit.kind)) continue;
-    if (!byKind.has(hit.kind)) {
-      byKind.set(hit.kind, []);
-      order.push(hit.kind);
-    }
-    byKind.get(hit.kind)?.push(hit);
-  }
-  // Kinds that match but whose results rank below everything on this page still have their tab.
-  const elsewhere = KINDS.filter((kind) => counts.has(kind) && !byKind.has(kind));
+  const { sections, elsewhere } = resultSections(hits, counts);
   return (
     <div className="flex flex-col gap-6">
-      {order.map((kind) => {
-        const all = byKind.get(kind) ?? [];
-        const count = Math.max(counts.get(kind) ?? 0, all.length);
-        const shown = all.slice(0, SECTION_SIZE);
+      {sections.map(({ kind, hits: shown, count }) => {
         const name = t(`kinds.${kindSlug(kind)}`);
         return (
           <section key={kind} aria-label={name}>

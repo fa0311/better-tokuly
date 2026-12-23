@@ -59,7 +59,7 @@ export function MapTitle({
       <Text
         accessibilityRole="header"
         numberOfLines={1}
-        className="text-4xl font-black tracking-tight text-ink"
+        className="text-2xl font-black tracking-tight text-ink"
         style={{
           textShadowColor: colors.surface,
           textShadowOffset: { width: 0, height: 2 },

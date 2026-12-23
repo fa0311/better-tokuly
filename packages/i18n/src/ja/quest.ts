@@ -12,10 +12,6 @@ export default {
     empty: "ミッションをクリアしてレベルを上げよう！",
     claim: "ごほうび {{count}}こ",
   },
-  settingsRow: {
-    title: "クエスト",
-    hint: "ランキング、プロフィールのレベル、ストリークのお知らせ",
-  },
   level: {
     short: "Lv.{{level}}",
     label: "レベル{{level}}",

@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: Search for someone, open their profile, find the search in the history and forget it
+name: Search from the map for a setting, an area and someone, open their profile, find the search in the history and forget it
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -12,6 +12,30 @@ env:
     file: ../subflows/sign-in.yaml
     env:
       ACCOUNT: ${output.me}
+
+# The search stands on the map too. Areas and settings are found on the phone, by name or by
+# another word for them, and open; ghost mode is a panel of the map itself.
+- tapOn: { id: "map-search" }
+- tapOn: { id: "search-input" }
+- inputText: dark mode
+- extendedWaitUntil:
+    visible: { id: "search-app-settings-appearance" }
+    timeout: 15000
+- takeScreenshot: 14-search-setting
+- eraseText
+- inputText: footprints
+- extendedWaitUntil:
+    visible: { id: "search-app-/footprints" }
+    timeout: 15000
+- takeScreenshot: 14-search-area
+- eraseText
+- inputText: ghost
+- tapOn: { id: "search-app-/map.panel=ghost" }
+- extendedWaitUntil:
+    visible: { id: "ghost-panel" }
+    timeout: 15000
+- takeScreenshot: 14-search-ghost
+- tapOn: { id: "map-sheet-close" }
 
 # さがす is the search field on top of the hub, under the own profile.
 - runFlow:

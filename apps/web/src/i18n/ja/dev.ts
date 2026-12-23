@@ -1,10 +1,6 @@
 export default {
   title: "デベロッパー",
   tile: "デベロッパー",
-  settingsRows: {
-    authorized: { title: "連携アプリ", hint: "アカウントにアクセスできるアプリ" },
-    developers: { title: "デベロッパー", hint: "トークン・アプリ・Bot・Webhook" },
-  },
   home: {
     hero: "Tokulyをプログラムから動かそう！",
     lead: "アプリでできることは、ほぼぜんぶAPIでもできるよ。自分用のスクリプトから、みんなが使うアプリやBotまで。",

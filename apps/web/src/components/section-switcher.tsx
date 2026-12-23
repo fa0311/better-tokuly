@@ -11,6 +11,7 @@ import { centreInRail } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { namespacesOf } from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
+import { useViewer } from "#/lib/viewer";
 
 const NAMESPACES = namespacesOf(
   Object.values(SUB_PAGES).flatMap((pages) => (pages ?? []).map((page) => page.label)),
@@ -39,7 +40,7 @@ export function SectionSwitcher({
 }) {
   const { t } = useTranslation(["common", ...NAMESPACES], { useSuspense: false });
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const pages = subPagesOf(parent);
+  const pages = subPagesOf(parent, useViewer());
   const current = currentSubPage(parent, pathname);
   // On phones the row scrolls: the sub-page on screen is brought into view, again once the
   // names have arrived and the pills have their widths.

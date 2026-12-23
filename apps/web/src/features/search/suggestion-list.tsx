@@ -1,6 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useRouter } from "@tanstack/react-router";
 import { search } from "@tokuly/api";
+import { labelMeta, placeEmoji } from "@tokuly/core/places";
 import { extraFlag, extraNumber, extraText, hitExtra, isKind, kindSlug } from "@tokuly/core/search";
 import { Clock, CornerDownLeft, Search, TrendingUp, X } from "lucide-react";
 import {
@@ -12,27 +13,35 @@ import {
   useRef,
 } from "react";
 import { handleOf, nameOf, VerifiedMark } from "#/components/identity";
+import { NavIcon, TINT_CLASS } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import { COMMAND_NAMESPACES, type PaletteCommand } from "#/seams/commands";
-import { HUB_NAMESPACES } from "#/seams/hub";
+import { useLocations } from "#/stores/locations";
 import { useHistoryActions } from "./api";
 import { hitHref } from "./hit-href";
 import { useHasKeyboard } from "./hooks";
+import { IN_APP_NAMESPACES, type InAppEntry } from "./in-app";
 import { KindTile } from "./kind-icon";
-import type { Suggestion, SuggestionGroup } from "./suggestions";
+import type { Suggestion, SuggestionSection, SuggestionSectionId } from "./suggestions";
 
 /** What a suggestion reads as in the field, for the combobox's own use (screen readers, typing ahead). */
-const textOf = (suggestion: Suggestion): string =>
-  suggestion.type === "hit"
-    ? suggestion.hit.title
-    : suggestion.type === "destination"
-      ? suggestion.tile.label
-      : suggestion.type === "command"
-        ? suggestion.command.label
-        : suggestion.query;
+function textOf(suggestion: Suggestion): string {
+  switch (suggestion.type) {
+    case "hit":
+      return suggestion.hit.title;
+    case "place":
+      return suggestion.found.place.name;
+    case "app":
+      return suggestion.entry.label;
+    case "command":
+      return suggestion.command.label;
+    default:
+      return suggestion.query;
+  }
+}
 
 /**
  * A search field with its suggestions: Base UI's `Autocomplete` (the WAI-ARIA
@@ -46,7 +55,7 @@ const textOf = (suggestion: Suggestion): string =>
  * `SuggestionList` inside.
  */
 export function SuggestionRoot({
-  suggestions,
+  sections,
   text,
   onText,
   open,
@@ -55,7 +64,7 @@ export function SuggestionRoot({
   onSubmit,
   children,
 }: {
-  suggestions: Suggestion[];
+  sections: SuggestionSection[];
   text: string;
   onText(text: string): void;
   /** Whether the list is shown. */
@@ -66,6 +75,7 @@ export function SuggestionRoot({
   children: ReactNode;
 }) {
   const highlighted = useRef<Suggestion | undefined>(undefined);
+  const suggestions = sections.flatMap((section) => section.items);
   const expanded = open && suggestions.length > 0;
   return (
     <ChoiceContext.Provider value={{ highlighted, expanded, onOpenChange, onChoose, onSubmit }}>
@@ -139,82 +149,143 @@ export function SuggestionInput({
   );
 }
 
-/** Opens what a suggestion stands for: a result page for a query, the subject's own page for a hit. */
+/**
+ * Opens what a suggestion stands for: a result page for a query, the subject's own page for a hit.
+ * `onMap`: it was asked on the map, so a friend who is on it is shown there.
+ */
 export function useOpenSuggestion(
   onSearch: (query: string) => void,
+  { onMap = false }: { onMap?: boolean } = {},
 ): (suggestion: Suggestion) => void {
   const router = useRouter();
+  const go = (href: string) => void router.navigate({ href });
   return (suggestion) => {
-    if (suggestion.type === "hit") void router.navigate({ href: hitHref(suggestion.hit) });
-    else if (suggestion.type === "destination") void router.navigate({ to: suggestion.tile.to });
-    else if (suggestion.type === "command") void router.navigate({ href: suggestion.command.href });
-    else onSearch(suggestion.query);
+    switch (suggestion.type) {
+      case "hit": {
+        const { hit } = suggestion;
+        const pinned =
+          onMap &&
+          hit.kind === search.SearchKind.USER &&
+          useLocations.getState().friends[hit.id]?.position;
+        if (pinned) go(`/map?friend=${encodeURIComponent(hit.id)}`);
+        else go(hitHref(hit));
+        return;
+      }
+      case "place":
+        go(`/places/${encodeURIComponent(suggestion.found.place.id)}`);
+        return;
+      case "app":
+        go(suggestion.entry.open);
+        return;
+      case "command":
+        go(suggestion.command.href);
+        return;
+      default:
+        onSearch(suggestion.query);
+    }
   };
 }
 
-/** The suggestions of a `SuggestionRoot` as its listbox, in groups under their headings. */
+/** The height of a line, and of the room a section keeps for one that is not there. */
+const LINE_HEIGHT = "3.25rem";
+
+/**
+ * The suggestions of a `SuggestionRoot` as its listbox, in sections under their headings. A section
+ * with a `room` takes it whether or not it has the lines, so an answer that arrives moves nothing.
+ */
 export function SuggestionList({
   label,
-  suggestions,
+  sections,
   className,
 }: {
   label: string;
-  suggestions: Suggestion[];
+  sections: SuggestionSection[];
   className?: string;
 }) {
   const { t } = useTranslation("search");
-  const { forget } = useHistoryActions();
-  const { onChoose } = useContext(ChoiceContext);
-
-  const headings: Partial<Record<SuggestionGroup, string>> = {
+  const headings: Record<SuggestionSectionId, string> = {
     recent: t("recent.title"),
     trending: t("trending.title"),
-    hits: t("suggest.jumpTo"),
-    destinations: t("suggest.destinations"),
-    commands: t("suggest.commands"),
+    app: t("sections.app"),
+    commands: t("sections.commands"),
+    people: t("sections.people"),
+    places: t("sections.places"),
+    communities: t("sections.communities"),
+    posts: t("sections.posts"),
+    search: t("sections.search"),
   };
+  // The arrow keys walk the lines of every section as one list.
+  const starts = sections.map((_, index) =>
+    sections.slice(0, index).reduce((sum, section) => sum + section.items.length, 0),
+  );
   return (
     <Autocomplete.List aria-label={label} className={cn("flex flex-col", className)}>
-      {suggestions.map((suggestion, index) => {
-        const heading =
-          suggestion.group !== suggestions[index - 1]?.group
-            ? headings[suggestion.group]
-            : undefined;
-        return (
-          <div key={suggestion.id} role="presentation">
-            {heading && (
-              <p className="px-3 pt-3 pb-1 text-xs font-black text-ink-faint">{heading}</p>
-            )}
-            <div className="group/line flex items-center rounded-2xl has-[[data-highlighted]]:bg-surface-2">
-              <Autocomplete.Item
-                value={suggestion}
-                index={index}
-                onClick={(event) => {
-                  event.preventBaseUIHandler();
-                  onChoose(suggestion);
-                }}
-                className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-1.5 outline-none"
-              >
-                <SuggestionFace suggestion={suggestion} />
-              </Autocomplete.Item>
-              {suggestion.type === "query" && suggestion.recentId && (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label={t("recent.forget", { query: suggestion.query })}
-                  // Keep the field focused: the list stays while a line is forgotten.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => forget.mutate(suggestion.recentId as string)}
-                  className="mr-1.5 grid size-9 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-3 hover:text-ink"
+      {sections.map(({ id, items, room, pending }, index) =>
+        room === undefined && items.length === 0 ? null : (
+          <div key={id} role="presentation" data-section={id}>
+            <p className="px-3 pt-3 pb-1 text-xs font-black text-ink-faint">{headings[id]}</p>
+            <div
+              role="presentation"
+              style={room === undefined ? undefined : { height: `calc(${LINE_HEIGHT} * ${room})` }}
+            >
+              {items.map((suggestion, line) => (
+                <SuggestionLine
+                  key={suggestion.id}
+                  suggestion={suggestion}
+                  index={(starts[index] ?? 0) + line}
+                />
+              ))}
+              {items.length === 0 && !pending && (
+                <p
+                  className="flex items-center px-3 text-sm text-ink-faint"
+                  style={{ height: LINE_HEIGHT }}
                 >
-                  <X className="size-4" />
-                </button>
+                  {t("sections.none")}
+                </p>
               )}
             </div>
           </div>
-        );
-      })}
+        ),
+      )}
     </Autocomplete.List>
+  );
+}
+
+function SuggestionLine({ suggestion, index }: { suggestion: Suggestion; index: number }) {
+  const { t } = useTranslation("search");
+  const { forget } = useHistoryActions();
+  const { onChoose } = useContext(ChoiceContext);
+  return (
+    <div
+      role="presentation"
+      className="group/line flex items-center rounded-2xl has-[[data-highlighted]]:bg-surface-2"
+      style={{ height: LINE_HEIGHT }}
+    >
+      <Autocomplete.Item
+        value={suggestion}
+        index={index}
+        onClick={(event) => {
+          event.preventBaseUIHandler();
+          onChoose(suggestion);
+        }}
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 outline-none"
+      >
+        <SuggestionFace suggestion={suggestion} />
+      </Autocomplete.Item>
+      {suggestion.type === "query" && suggestion.recentId && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t("recent.forget", { query: suggestion.query })}
+          // Keep the field focused: the list stays while a line is forgotten.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => forget.mutate(suggestion.recentId as string)}
+          className="mr-1.5 grid size-9 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-3 hover:text-ink"
+        >
+          <X className="size-4" />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -222,7 +293,6 @@ const iconTile = "grid size-9 shrink-0 place-items-center rounded-xl bg-surface-
 
 function SuggestionFace({ suggestion }: { suggestion: Suggestion }) {
   const { t } = useTranslation("search");
-  const { t: tileName } = useTranslation(HUB_NAMESPACES, { useSuspense: false });
   const keyboard = useHasKeyboard();
   if (suggestion.type === "search") {
     return (
@@ -242,22 +312,8 @@ function SuggestionFace({ suggestion }: { suggestion: Suggestion }) {
       </>
     );
   }
-  if (suggestion.type === "destination") {
-    const Icon = suggestion.tile.icon;
-    return (
-      <>
-        <span
-          className={cn(
-            "grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b]",
-            suggestion.tile.tint,
-          )}
-        >
-          <Icon className="size-[18px]" />
-        </span>
-        <span className="min-w-0 flex-1 truncate font-bold">{tileName(suggestion.tile.label)}</span>
-      </>
-    );
-  }
+  if (suggestion.type === "app") return <InAppFace entry={suggestion.entry} />;
+  if (suggestion.type === "place") return <PlaceFace found={suggestion.found} />;
   if (suggestion.type === "command") return <CommandFace command={suggestion.command} />;
   if (suggestion.type === "query") {
     return (
@@ -286,6 +342,51 @@ function SuggestionFace({ suggestion }: { suggestion: Suggestion }) {
     );
   }
   return <HitFace hit={suggestion.hit} />;
+}
+
+/** An area or a setting in one line: its icon, its name and what it belongs to. */
+export function InAppFace({ entry }: { entry: InAppEntry }) {
+  const { t } = useTranslation(IN_APP_NAMESPACES, { useSuspense: false });
+  const detail = entry.within ?? entry.hint;
+  return (
+    <>
+      <span
+        className={cn(
+          "grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b]",
+          TINT_CLASS[entry.tint],
+        )}
+      >
+        <NavIcon name={entry.icon} className="size-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-bold">{t(entry.label)}</span>
+        {detail && <span className="block truncate text-xs text-ink-soft">{t(detail)}</span>}
+      </span>
+    </>
+  );
+}
+
+/** A place near where the map looks, in one line: its emoji, its name and where it is. */
+function PlaceFace({ found }: { found: Extract<Suggestion, { type: "place" }>["found"] }) {
+  const { t } = useTranslation("search");
+  const { place, address } = found;
+  return (
+    <>
+      <span
+        className={cn(
+          "grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink text-lg",
+          labelMeta(place.label).tint,
+        )}
+        aria-hidden
+      >
+        {placeEmoji(place)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-bold">{place.name}</span>
+        <span className="block truncate text-xs text-ink-soft">{address || t("kinds.places")}</span>
+      </span>
+    </>
+  );
 }
 
 /** A command in one line: its icon, its name and what it does. */

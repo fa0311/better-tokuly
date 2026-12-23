@@ -513,8 +513,6 @@ export default {
     },
   },
   aiSettings: {
-    rowTitle: "AIアシスト",
-    rowHint: "使うAIをえらぶ・自分のAPIキー",
     title: "AIアシストの設定",
     lead: "書きかえ・返信のヒント・翻訳で使うAIをえらんでね。テキストは使うときだけ、えらんだ会社に送られるよ。",
     unavailable: "このサーバーではいまAIアシストを使えないよ",

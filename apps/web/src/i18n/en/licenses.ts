@@ -1,7 +1,6 @@
 export default {
   title: "Licenses",
   // The row in the settings list that leads here.
-  settingsRow: { title: "Licenses", hint: "Map and place data, fonts, libraries" },
   lead: "Tokuly is built on lots of open data and software. Thanks to everyone who made it!",
   groups: {
     data: "Map and place data",

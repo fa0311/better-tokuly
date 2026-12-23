@@ -6,24 +6,27 @@ import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
+import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { signOut } from "#/features/session/session";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { appVersion } from "#/platform/device";
-import { rowsOf, SETTINGS_CARDS, type SettingsRow } from "#/seams/settings";
+import { rowsOf, SETTINGS_CARDS, type SettingsEntry } from "#/seams/settings";
 
 const nothingWaits = () => undefined;
 
-function SettingRow({ row }: { row: SettingsRow }) {
+function SettingRow({ row }: { row: SettingsEntry }) {
+  const { t } = useTranslation();
   const { colors } = useTheme();
+  const Icon = NAV_ICONS[row.icon];
   const useAttention = row.useAttention ?? nothingWaits;
   const attention = useAttention();
   return (
     <Row
       testID={`settings-${row.id}`}
-      icon={<row.icon size={20} color={attention ? colors.pink : colors.ink} />}
-      label={row.label()}
-      hint={attention ?? row.hint?.()}
+      icon={<Icon size={20} color={attention ? colors.pink : colors.ink} />}
+      label={t(row.label)}
+      hint={attention ?? t(row.hint)}
       onPress={row.onPress}
     />
   );

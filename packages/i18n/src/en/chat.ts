@@ -519,8 +519,6 @@ export default {
     },
   },
   aiSettings: {
-    rowTitle: "AI assist",
-    rowHint: "Which AI to use, your own API keys",
     title: "AI assist settings",
     lead: "Choose the AI used for rewrites, reply ideas and translations. Text is only sent when you use them, to the company you choose.",
     unavailable: "AI assist isn't available on this server right now",

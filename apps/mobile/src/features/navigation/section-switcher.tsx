@@ -9,8 +9,8 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useMe } from "#/features/session/store";
 import { hrefOf, isNative, tabOf } from "./destinations";
+import { useViewer } from "./viewer";
 
 /**
  * The sub-pages of a section (`SUB_PAGES` of `@tokuly/core/navigation`) as one row of pills at
@@ -29,8 +29,7 @@ export function SectionSwitcher({
   className?: string;
 }) {
   const { t } = useTranslation();
-  const me = useMe();
-  const pages = subPagesOf(parent, { staff: (me?.roles?.length ?? 0) > 0 });
+  const pages = subPagesOf(parent, useViewer());
   const current = currentSubPage(parent, path);
   const open = (to: string) => {
     if (to === current?.path) return;

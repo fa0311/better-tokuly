@@ -1,7 +1,6 @@
 export default {
   title: "アプリとして使う",
   // The row in the settings list that leads here.
-  settingsRow: { title: "アプリとして使う", hint: "ホーム画面に追加・オフライン・容量" },
 
   banner: {
     appTitle: "アプリで使おう！",

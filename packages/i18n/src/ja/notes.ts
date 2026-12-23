@@ -392,8 +392,6 @@ export default {
   },
   mutes: {
     title: "ノートのミュート",
-    settingsTitle: "ノートのミュート",
-    settingsHint: "見たくない言葉やリノートをかくす",
     words: "ミュートする言葉",
     wordsHint:
       "この言葉をふくむノートは、タイムラインに出てこなくなるよ。プロフィールではそのまま見えるよ。",

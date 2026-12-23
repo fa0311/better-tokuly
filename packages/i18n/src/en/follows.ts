@@ -106,8 +106,6 @@ export default {
       "Your account is public now! Waiting requests are being approved. Those from adults you don't know stay for you to decide.",
   },
   settingsRow: {
-    title: "Follows",
-    hint: "Private account, follow requests",
     waiting: "{{count}} follow requests waiting",
   },
   toast: {

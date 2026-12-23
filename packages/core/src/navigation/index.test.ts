@@ -81,13 +81,17 @@ describe("navigation", () => {
 });
 
 describe("placesInApp", () => {
-  it("lists every place once, and no primary item", () => {
+  it("lists every place once, also the primary items", () => {
     const places = placesInApp();
     const paths = places.map((place) => place.path);
     expect(new Set(paths).size).toBe(paths.length);
-    expect(paths).not.toContain("/map");
-    expect(paths).toContain("/footprints");
-    expect(paths).toContain("/watch/history");
-    expect(paths).toContain("/settings");
+    for (const path of ["/map", "/footprints", "/watch/history", "/settings"])
+      expect(paths).toContain(path);
+  });
+
+  it("knows an area by the name of its first sub-page too", () => {
+    const notes = placesInApp().find((place) => place.path === "/notes");
+    expect(notes?.label).toBe("common:nav.notes");
+    expect(notes?.alsoNamed).toHaveLength(1);
   });
 });

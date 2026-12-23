@@ -95,10 +95,6 @@ export default {
     failedBody: "通信の調子がわるいみたい。もう一度ためしてね",
     retry: "もう一度",
   },
-  settingsRow: {
-    title: "インポート",
-    hint: "Googleのタイムラインや GPX から、行った場所をとりこむ",
-  },
   import: {
     title: "インポート",
     lead: "Googleマップのタイムラインや GPX ファイルから、これまでに行った場所をとりこめるよ。通った道はあしあとに、よく行った場所は「場所」の候補になるよ。",
