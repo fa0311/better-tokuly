@@ -55,7 +55,7 @@ export interface Sprite {
 
 const DARK = "#17122b";
 /** Room around a shape for its outline, shadow, tail and chips. */
-const EDGE = 16;
+export const EDGE = 16;
 
 /**
  * Draws the layer's stickers and keeps them: a frame then only stamps them.
@@ -138,7 +138,7 @@ export class Sprites {
       (context) => {
         context.translate(EDGE, EDGE);
         const live = top.kind === "live";
-        this.sticker(context, 0, 0, size, size, 17, live ? look.danger : look.surface, true);
+        this.sticker(context, 0, 0, size, size, 17, live ? look.danger : look.surface, 0);
         const inset = live ? 4 : 3.5;
         if (picture) cover(context, picture, inset, inset, size - inset * 2, size - inset * 2, 13);
         else {
@@ -178,16 +178,7 @@ export class Sprites {
         const fill = { live: look.danger, together: look.mint, plan: look.lime }[
           top.kind as string
         ];
-        this.sticker(
-          context,
-          EDGE / 2,
-          EDGE / 2,
-          size,
-          size,
-          size / 2,
-          fill ?? look.surface,
-          false,
-        );
+        this.sticker(context, EDGE / 2, EDGE / 2, size, size, size / 2, fill ?? look.surface, null);
         context.font = `15px ${look.font}`;
         context.fillText(top.kind === "live" ? "📡" : top.emoji, middle, middle + 1);
         if (more > 0) {
@@ -203,8 +194,11 @@ export class Sprites {
     );
   }
 
-  /** What was said, for the moment it is said: a card with up to two lines. */
-  speech({ top }: Drawn): Sprite {
+  /**
+   * What was said, for the moment it is said: a card with up to two lines. Its tail points at who
+   * said it, `aside` points from the card's middle.
+   */
+  speech({ top }: Drawn, aside = 0): Sprite {
     const { look } = this;
     const px = 13 * look.text;
     const line = px * 1.3;
@@ -219,7 +213,7 @@ export class Sprites {
     const width = pad * 2 + side + 6 + text;
     const height = Math.max(BUBBLE_POINTS, lines.length * line + 16);
     return this.make(
-      `speech ${top.id} ${picture ? 1 : 0}`,
+      `speech ${top.id} ${picture ? 1 : 0} ${aside}`,
       top.id,
       width + EDGE * 2,
       height + EDGE * 2,
@@ -227,7 +221,9 @@ export class Sprites {
       EDGE + height - BUBBLE_POINTS / 2,
       (context) => {
         context.translate(EDGE, EDGE);
-        this.sticker(context, 0, 0, width, height, 18, look.surface, true);
+        const reach = width / 2 - 26;
+        const tail = Math.max(-reach, Math.min(reach, aside));
+        this.sticker(context, 0, 0, width, height, 18, look.surface, tail);
         if (picture) cover(context, picture, 5, height / 2 - 21, 42, 42, 12);
         else {
           context.font = `22px ${look.font}`;
@@ -310,7 +306,7 @@ export class Sprites {
     context.fillText(Array.from(nameOf({ user }) || "?")[0]?.toUpperCase() ?? "?", x, y + 1);
   }
 
-  /** The house's sticker: a fill, an ink outline and a hard shadow below; a bubble has a tail. */
+  /** The house's sticker: a fill, an ink outline and a hard shadow below; a bubble has a tail, so far from its middle. */
   private sticker(
     context: CanvasRenderingContext2D,
     x: number,
@@ -319,23 +315,24 @@ export class Sprites {
     height: number,
     radius: number,
     fill: string,
-    tail: boolean,
+    tail: number | null,
   ): void {
     const { look } = this;
     const shape = () => {
       rounded(context, x, y, width, height, radius);
-      if (!tail) return;
-      const middle = x + width / 2;
+      if (tail === null) return;
+      const middle = x + width / 2 + tail;
       context.moveTo(middle - 7, y + height - 1);
       context.lineTo(middle, y + height + 8);
       context.lineTo(middle + 7, y + height - 1);
     };
     context.lineJoin = "round";
-    context.lineWidth = tail ? 5 : 4;
+    const bubble = tail !== null;
+    context.lineWidth = bubble ? 5 : 4;
     context.strokeStyle = look.shadow;
     context.fillStyle = look.shadow;
     context.save();
-    context.translate(0, tail ? 3 : 2);
+    context.translate(0, bubble ? 3 : 2);
     shape();
     context.stroke();
     context.fill();

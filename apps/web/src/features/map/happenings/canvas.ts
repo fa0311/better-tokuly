@@ -10,7 +10,7 @@ import {
 import type { Map as MapLibreMap } from "maplibre-gl";
 import type { Playing } from "../happenings-store";
 import { facePoint, onPinsChanged, pinsOn } from "../pin-hosts";
-import { readLook, type Sprite, Sprites } from "./sprites";
+import { EDGE, readLook, type Sprite, Sprites } from "./sprites";
 
 /** The bubbles are laid out again at most this often while the map moves; they move with it anyway. */
 const LAYOUT_EVERY_MS = 120;
@@ -73,6 +73,8 @@ export class HappeningsCanvas {
     focusedKey: null,
   };
   private drawn: readonly Drawn[] = [];
+  /** The cards on the map in the last frame: each is one thing to tap. */
+  private speaking: readonly Speech[] = [];
   private keys = "";
   private pops: Pop[] = [];
   private laidOutAt = 0;
@@ -224,6 +226,14 @@ export class HappeningsCanvas {
   }
 
   private hit(point: { x: number; y: number }): Drawn | undefined {
+    const said = this.speaking.findLast(
+      ({ x, y, sprite }) =>
+        Math.abs(point.x - x) <= sprite.x - EDGE &&
+        point.y >= y - sprite.y + EDGE &&
+        point.y <= y + BUBBLE_POINTS / 2,
+    );
+    // The card is about its one thing, whatever else is at the pin.
+    if (said) return { ...said.entry, more: 0, things: [said.entry.top] };
     return drawnAt(this.placed(), point.x, point.y);
   }
 
@@ -301,6 +311,7 @@ export class HappeningsCanvas {
     const placed = this.placed(hosts);
     this.lines(hosts, now, motion);
     for (const entry of placed) this.ring(entry, now, motion);
+    this.takeTurns(placed, now);
     const speaking: Speech[] = [];
     // The most urgent last: it lies over the others.
     for (const entry of [...placed].reverse()) {
@@ -314,10 +325,21 @@ export class HappeningsCanvas {
       } else this.item(entry, pop ? now - pop.at : Number.POSITIVE_INFINITY, now, motion);
     }
     for (const speech of speaking) this.speech(speech, motion);
+    this.speaking = speaking;
     this.reel();
     this.paintedAt = now;
     this.probe.frames += 1;
     this.probe.spentMs += performance.now() - begun;
+  }
+
+  /** Several popped at one pin: each is shown in its turn, the next when the one before is done. */
+  private takeTurns(placed: readonly Drawn[], now: number): void {
+    for (const { top, things } of placed) {
+      if (things.length < 2 || !this.pops.some(({ id }) => id === top.id)) continue;
+      for (const pop of this.pops)
+        if (pop.id !== top.id && pop.at <= now && things.some(({ id }) => id === pop.id))
+          pop.at = now;
+    }
   }
 
   private stamp(sprite: Sprite, x: number, y: number, scale = 1, angle = 0): void {
@@ -344,10 +366,12 @@ export class HappeningsCanvas {
 
   /** The card of what was said, kept clear of the map's edges and buttons. */
   private speechOf(entry: Drawn, age: number): Speech {
-    const sprite = this.sprites.speech(entry);
-    const half = sprite.width / 2;
+    const half = this.sprites.speech(entry).width / 2;
     const right = this.width - BUTTONS_POINTS - half + 12;
-    return { entry, age, sprite, x: Math.max(half - 8, Math.min(entry.x, right)), y: entry.y };
+    const x = Math.max(half - 8, Math.min(entry.x, right));
+    // In steps: each is a card of its own.
+    const sprite = this.sprites.speech(entry, Math.round((entry.x - x) / 8) * 8);
+    return { entry, age, sprite, x, y: entry.y };
   }
 
   private speech({ entry, age, sprite, x, y }: Speech, motion: number): void {
