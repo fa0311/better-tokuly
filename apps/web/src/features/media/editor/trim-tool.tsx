@@ -2,9 +2,9 @@ import { Slider as BaseSlider } from "@base-ui/react/slider";
 import { durationLimit } from "@tokuly/core/errors";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
 import { Spinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
+import { ToolButtons } from "./tool-buttons";
 import { trimVideo, videoDuration } from "./trim";
 
 /** The shortest part that can be kept, in seconds. */
@@ -21,6 +21,7 @@ export function TrimTool({
   applyLabel,
   onCancel,
   cancelLabel,
+  cancelKeeps,
 }: {
   file: File;
   maxSeconds?: number;
@@ -28,6 +29,8 @@ export function TrimTool({
   applyLabel: string;
   onCancel(): void;
   cancelLabel: string;
+  /** Leaving the tool uses the file as it is. */
+  cancelKeeps: boolean;
 }) {
   const { t, i18n } = useTranslation("media");
   const video = useRef<HTMLVideoElement>(null);
@@ -173,18 +176,16 @@ export function TrimTool({
           </p>
         </>
       )}
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel} disabled={busy}>
-          {cancelLabel}
-        </Button>
-        <Button
-          onClick={() => void apply()}
-          loading={busy}
-          disabled={duration === null || unreadable || length < MIN_LENGTH}
-        >
-          {applyLabel}
-        </Button>
-      </div>
+      <ToolButtons
+        changed={duration !== null && !unreadable && length < duration}
+        cancelKeeps={cancelKeeps}
+        cancelLabel={cancelLabel}
+        onCancel={onCancel}
+        applyLabel={applyLabel}
+        onApply={() => void apply()}
+        ready={duration !== null && !unreadable && length >= MIN_LENGTH}
+        busy={busy}
+      />
     </div>
   );
 }

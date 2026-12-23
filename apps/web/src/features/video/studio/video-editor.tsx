@@ -7,7 +7,7 @@ import {
   draftProblem,
   draftSignature,
   draftToUpdate,
-  offeredVisibilities,
+  publishesWhenReady,
 } from "@tokuly/core/video";
 import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react";
 import pRetry from "p-retry";
@@ -20,13 +20,11 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import {
   patchVideoEverywhere,
   removeVideoEverywhere,
@@ -34,11 +32,10 @@ import {
   videoClient,
   videoKeys,
 } from "../api";
-import { CircleField, LockedNote } from "../audience";
 import { toLocalInput } from "../format";
-import { VIDEO_VISIBILITIES } from "../labels";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { type RangeDays, RangePicker, VideoAnalytics } from "./analytics";
+import { type Audience, AudienceFields, useFirstAudience } from "./audience-fields";
 import { DetailsForm } from "./details-form";
 import { ReplaceFile } from "./replace-file";
 import { FormSection, VideoStateChips } from "./shared";
@@ -385,7 +382,7 @@ function StatusCard({
     summary.status === VideoStatus.PUBLISHED
       ? t("studio.status.published")
       : summary.status === VideoStatus.SCHEDULED
-        ? summary.processing === ProcessingState.PROCESSING && !summary.scheduledAt
+        ? publishesWhenReady(summary)
           ? t("studio.status.publishWhenReady")
           : t("studio.status.scheduled")
         : failed
@@ -500,14 +497,15 @@ function PublishDialog({
   onPublished(updated: video.Video | undefined): void;
 }) {
   const { t } = useTranslation("video");
-  // Under 16 nothing open to everyone is offered (what a video has stays).
-  const limited = useMe()?.publicPostingLimited ?? false;
+  const first = useFirstAudience();
   // "Publish" on a video that is still private means: show it to people.
-  const [audience, setAudience] = useState<common.Visibility | null>(null);
-  const shown = limited ? common.Visibility.FOLLOWERS : common.Visibility.PUBLIC;
-  const chosen = audience ?? (visibility === common.Visibility.PRIVATE ? shown : visibility);
-  const [circle, setCircle] = useState(circleId);
-  const [when, setWhen] = useState<"now" | "later">(summary.scheduledAt ? "later" : "now");
+  const [audience, setAudience] = useState<Audience>({
+    visibility: visibility === common.Visibility.PRIVATE ? first : visibility,
+    circleId,
+  });
+  const [when, setWhen] = useState<"now" | "later">(
+    summary.scheduledAt && !publishesWhenReady(summary) ? "later" : "now",
+  );
   const [at, setAt] = useState(() =>
     toLocalInput(
       summary.scheduledAt
@@ -525,8 +523,8 @@ function PublishDialog({
       return (
         await videoClient().publishVideo({
           videoId: summary.id,
-          visibility: chosen,
-          circleId: chosen === common.Visibility.CIRCLE ? circle : "",
+          visibility: audience.visibility,
+          circleId: audience.visibility === common.Visibility.CIRCLE ? audience.circleId : "",
           publishAt: when === "later" ? fromDate(atDate) : undefined,
         })
       ).video;
@@ -575,31 +573,7 @@ function PublishDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <SelectField
-          label={t("studio.editor.audience")}
-          value={String(chosen)}
-          onChange={(value) => setAudience(Number(value) as common.Visibility)}
-          options={offeredVisibilities(
-            VIDEO_VISIBILITIES,
-            (option) => option.value,
-            limited,
-            chosen,
-          ).map((option) => ({
-            value: String(option.value),
-            label: t(`visibility.${option.key}`),
-            hint: t(`visibility.${option.key}Hint`),
-          }))}
-        />
-        {chosen === common.Visibility.CIRCLE && (
-          <CircleField
-            label={t("visibility.circlePick")}
-            emptyText={t("visibility.circleNone")}
-            missingText={t("visibility.circleMissing")}
-            value={circle}
-            onChange={setCircle}
-          />
-        )}
-        <LockedNote text={t("visibility.lockedNote")} />
+        <AudienceFields value={audience} onChange={setAudience} />
         <Tabs<"now" | "later">
           value={when}
           onChange={setWhen}

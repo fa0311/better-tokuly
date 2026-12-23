@@ -133,8 +133,9 @@ function FileEditor({
     if (!single && !required) setTool(null);
     else onDone(required ? null : current);
   };
-  const backLabel =
-    !single && !required ? t("editor.cancel") : required ? t("editor.cancel") : t("editor.skip");
+  /** The only tool, and optional: leaving it uses the file as it is. */
+  const asIs = single && !required;
+  const backLabel = asIs ? t("editor.skip") : t("editor.cancel");
   const applied = (result: File) => {
     setEdited(true);
     if (single) onDone(result);
@@ -154,6 +155,7 @@ function FileEditor({
         applyLabel={t("editor.done")}
         onCancel={back}
         cancelLabel={backLabel}
+        cancelKeeps={asIs}
       />
     );
   if (tool === "cutout")
@@ -179,6 +181,7 @@ function FileEditor({
         applyLabel={t("editor.done")}
         onCancel={back}
         cancelLabel={backLabel}
+        cancelKeeps={asIs}
       />
     );
 
@@ -207,11 +210,6 @@ function FileEditor({
             {t("editor.skipRest")}
           </Button>
         )}
-        {!edited && (
-          <Button variant="ghost" onClick={() => onDone(file)}>
-            {t("editor.skip")}
-          </Button>
-        )}
         {edited && (
           <Button
             variant="ghost"
@@ -223,7 +221,9 @@ function FileEditor({
             {t("editor.reset")}
           </Button>
         )}
-        <Button onClick={() => onDone(current)}>{t("editor.done")}</Button>
+        <Button onClick={() => onDone(current)}>
+          {edited ? t("editor.done") : t("editor.skip")}
+        </Button>
       </div>
     </div>
   );

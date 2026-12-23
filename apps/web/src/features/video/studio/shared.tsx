@@ -1,4 +1,5 @@
 import { type common, toMillis, video } from "@tokuly/api";
+import { publishesWhenReady } from "@tokuly/core/video";
 import { CircleAlert, Clock3, Loader } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
@@ -69,16 +70,18 @@ export function VideoStateChips({
       {summary.status === VideoStatus.DRAFT && <Pill tone="plain">{t("studio.state.draft")}</Pill>}
       {summary.status === VideoStatus.SCHEDULED && (
         <Pill tone="warn" icon={<Clock3 />}>
-          {summary.scheduledAt
-            ? t("studio.state.scheduledAt", {
-                date: new Date(toMillis(summary.scheduledAt)).toLocaleString(i18n.language, {
-                  month: "numeric",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }),
-              })
-            : t("studio.state.scheduled")}
+          {publishesWhenReady(summary)
+            ? t("studio.state.whenReady")
+            : summary.scheduledAt
+              ? t("studio.state.scheduledAt", {
+                  date: new Date(toMillis(summary.scheduledAt)).toLocaleString(i18n.language, {
+                    month: "numeric",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                })
+              : t("studio.state.scheduled")}
         </Pill>
       )}
       {summary.status === VideoStatus.PUBLISHED && (

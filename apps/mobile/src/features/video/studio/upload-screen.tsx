@@ -42,7 +42,7 @@ export function UploadScreen() {
     rules: { kinds: ["video"], max: 1, maxVideoSeconds: limit, tools: [] },
     onAdd: ([item]) => {
       setPicked(item);
-      // The file's name is a first title, unless the person already wrote one.
+      // The file's name is a first title where it reads like one, unless the person already wrote one.
       setTitle((current) => current || titleFromFile(item.name));
     },
   });

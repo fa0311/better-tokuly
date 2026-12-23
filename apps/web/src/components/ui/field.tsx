@@ -1,6 +1,7 @@
 import {
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
   type TextareaHTMLAttributes,
   useId,
 } from "react";
@@ -56,6 +57,8 @@ export interface TextFieldProps
     FieldShellProps {
   /** Element rendered inside the control on the right (e.g. a show-password toggle). */
   trailing?: ReactNode;
+  /** The input itself, to put the focus in it. */
+  ref?: Ref<HTMLInputElement>;
 }
 
 /** `autoFocus` focuses the field as it appears without moving the page (`focusOnOpen`). */

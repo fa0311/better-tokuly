@@ -216,8 +216,8 @@ describe("the upload screen", () => {
     await show(<UploadScreen />);
     await fireEvent.press(await screen.findByTestId("studio-channel-sub"));
     await fireEvent.press(await screen.findByTestId("upload-pick"));
-    // The file's name is the first title.
-    expect((await screen.findByTestId("upload-title")).props.value).toBe("bunkasai day1");
+    // The file's name does not read like a title: the person gives it one.
+    expect((await screen.findByTestId("upload-title")).props.value).toBe("");
     await fireEvent.changeText(screen.getByTestId("upload-title"), "文化祭 1日目");
     await fireEvent.changeText(screen.getByTestId("upload-description"), "みんなで準備したよ");
     await fireEvent.press(screen.getByTestId("upload-start"));

@@ -10,6 +10,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { renderCrop } from "./crop";
+import { ToolButtons } from "./tool-buttons";
 
 const MAX_ZOOM = 4;
 
@@ -35,6 +36,7 @@ export function CropTool({
   applyLabel,
   onCancel,
   cancelLabel,
+  cancelKeeps,
 }: {
   file: File;
   aspect?: number;
@@ -44,6 +46,8 @@ export function CropTool({
   applyLabel: string;
   onCancel(): void;
   cancelLabel: string;
+  /** Leaving the tool uses the file as it is. */
+  cancelKeeps: boolean;
 }) {
   const { t } = useTranslation("media");
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -192,14 +196,18 @@ export function CropTool({
         />
       )}
 
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel} disabled={busy}>
-          {cancelLabel}
-        </Button>
-        <Button onClick={() => void apply()} loading={busy} disabled={!image || !area}>
-          {applyLabel}
-        </Button>
-      </div>
+      <ToolButtons
+        changed={
+          zoom !== 1 || rotation !== 0 || choice !== "original" || crop.x !== 0 || crop.y !== 0
+        }
+        cancelKeeps={cancelKeeps}
+        cancelLabel={cancelLabel}
+        onCancel={onCancel}
+        applyLabel={applyLabel}
+        onApply={() => void apply()}
+        ready={Boolean(image && area)}
+        busy={busy}
+      />
     </div>
   );
 }

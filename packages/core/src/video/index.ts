@@ -122,6 +122,7 @@ export {
   FILTER_STATUS,
   MAX_TAGS,
   offeredVisibilities,
+  publishesWhenReady,
   STUDIO_FILTERS,
   type StudioFilter,
   TITLE_MAX,

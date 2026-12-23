@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
-import { media } from "@tokuly/api";
+import { common, media, video } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { titleFromFile } from "@tokuly/core/video";
 import { CircleCheck, FileVideo, Plus, UploadCloud, X } from "lucide-react";
@@ -18,6 +18,7 @@ import { errorMessage } from "#/lib/errors";
 import { uploadFile } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
+import { type Audience, AudienceFields, useFirstAudience } from "./audience-fields";
 import { FormSection } from "./shared";
 
 const VIDEO: MediaRules = {
@@ -37,10 +38,9 @@ interface Upload {
 }
 
 /**
- * `/studio/upload`: choose a video and it starts going up at once; the title
- * and description can be typed meanwhile. When the file is up a draft is
- * made and the editor opens, where processing is followed live and the
- * video is published.
+ * `/studio/upload`: a video is chosen and goes up, and what publishing it takes is asked meanwhile:
+ * its title and who sees it. 公開する publishes it as soon as the server has it ready; everything
+ * else about it (tags, chapters, a date) is in the editor, which opens next either way.
  */
 export function UploadScreen() {
   const { t } = useTranslation("video");
@@ -57,6 +57,12 @@ export function UploadScreen() {
   const [upload, setUpload] = useState<Upload | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  /** A press without a title: the field says so until there is one. */
+  const [titleMissed, setTitleMissed] = useState(false);
+  const titleField = useRef<HTMLInputElement>(null);
+  const first = useFirstAudience();
+  const [chosen, setAudience] = useState<Audience | null>(null);
+  const audience = chosen ?? { visibility: first, circleId: "" };
   const [dragging, setDragging] = useState(false);
 
   // Leaving the page gives the upload up — so while one is under way (or up but not yet a draft),
@@ -105,25 +111,58 @@ export function UploadScreen() {
     setUpload(null);
   };
 
-  const createDraft = useMutation({
-    mutationFn: () =>
-      videoClient().createVideo({
+  const refused = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
+  const create = useMutation({
+    mutationFn: async (then: "publish" | "draft") => {
+      const { video: created } = await videoClient().createVideo({
         channelId: channel?.summary?.id ?? "",
         assetId: upload?.assetId ?? "",
         title: title.trim(),
         description: description.trim(),
-      }),
-    onSuccess: ({ video: created }) => {
+      });
+      const videoId = created?.summary?.id;
+      if (then === "draft" || !videoId) return created;
+      try {
+        const { visibility, circleId } = audience;
+        const { video: published } = await videoClient().publishVideo({
+          videoId,
+          visibility,
+          circleId: visibility === common.Visibility.CIRCLE ? circleId : "",
+        });
+        toast.success(
+          published?.summary?.status === video.VideoStatus.PUBLISHED
+            ? t("studio.toast.published")
+            : t("studio.toast.publishWhenReady"),
+        );
+        return published;
+      } catch (error) {
+        // The video is there as a draft: the editor opens with it, and offers to publish again.
+        refused(error);
+        return created;
+      }
+    },
+    onSuccess: (created) => {
       const summary = created?.summary;
-      if (!created || !summary) return;
+      if (!summary) return;
       // The editor opens with what was just created; the lists pick the new video up.
       handedOver.current = true;
       queryClient.setQueryData(videoKeys.video(summary.shortId), created);
       void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
       void navigate({ to: "/studio/videos/$videoId", params: { videoId: summary.shortId } });
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
+    onError: refused,
   });
+  // Until the editor is there: the upload is used, and a second press would be refused.
+  const leaving = create.isPending || create.isSuccess;
+  const finish = (then: "publish" | "draft") => {
+    if (leaving) return;
+    if (!title.trim()) {
+      setTitleMissed(true);
+      titleField.current?.focus();
+      return;
+    }
+    create.mutate(then);
+  };
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
@@ -269,12 +308,15 @@ export function UploadScreen() {
               lead={t("studio.upload.detailsLead")}
             >
               <TextField
+                ref={titleField}
                 label={t("studio.editor.title")}
                 value={title}
+                error={titleMissed && !title.trim() ? t("studio.editor.titleRequired") : undefined}
                 maxLength={100}
                 placeholder={t("studio.editor.titlePlaceholder")}
                 onChange={(event) => setTitle(event.target.value)}
               />
+              <AudienceFields value={audience} onChange={setAudience} />
               <TextArea
                 label={t("studio.editor.description")}
                 value={description}
@@ -284,14 +326,22 @@ export function UploadScreen() {
               />
             </FormSection>
 
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                size="lg"
+                variant="ghost"
+                disabled={!uploaded || leaving}
+                onClick={() => finish("draft")}
+              >
+                {t("studio.upload.asDraft")}
+              </Button>
               <Button
                 size="lg"
                 disabled={!uploaded}
-                loading={createDraft.isPending}
-                onClick={() => createDraft.mutate()}
+                loading={leaving}
+                onClick={() => finish("publish")}
               >
-                {uploaded ? t("studio.upload.next") : t("studio.upload.waiting", { percent })}
+                {t("studio.publish.action")}
               </Button>
             </div>
           </>
