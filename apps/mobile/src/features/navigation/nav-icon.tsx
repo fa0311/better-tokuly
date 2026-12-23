@@ -173,7 +173,6 @@ export const NAV_ICONS: Record<IconName, LucideIcon> = {
   CirclePlus,
   Eye,
   Flag,
-  Ghost,
   Hand,
   MapPinCheck,
   MapPinPlus,

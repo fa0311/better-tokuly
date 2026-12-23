@@ -89,12 +89,7 @@ export type IconName =
   | "Reply"
   | "Share2"
   | "UserPlus"
-  | "Vibrate"
-  | "pink"
-  | "sky"
-  | "sun"
-  | "coral"
-  | "mint";
+  | "Vibrate";
 
 /** A bright fill for an icon bubble, with ink on it (`@tokuly/core/tokens`). */
 export type Tint = "lime" | "pink" | "sky" | "sun" | "coral" | "mint";
