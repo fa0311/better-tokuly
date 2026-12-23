@@ -57,10 +57,15 @@ export interface ShortDraft {
   /** Where its sound comes from; unset is the video's own audio as an original sound. */
   sound?: ShortSoundDraft;
   /**
-   * What stands for it; unset is the frame the server picks. `image`: the post's second file is
-   * the picture.
+   * What stands for it; unset is the frame the server picks. `image`: the post's picture, next to
+   * its video.
    */
   cover?: { kind: "frame"; offsetMs: number } | { kind: "image" };
+  /**
+   * The clip it is posted from: the short plays the clip's own media, so the post has no video of
+   * its own to upload.
+   */
+  clip?: { id: string; assetId: string };
   /** The short it builds on. */
   remix?: { shortId: string; kind: "remix" | "duet" };
 }
@@ -125,6 +130,8 @@ export interface Post {
   status: PostStatus;
   /** 0..1 over all of its files. */
   progress: number;
+  /** The server was asked to create it and has not refused: its answer may have been lost on the way. */
+  asked?: boolean;
   /** Why it failed, ready to show. */
   error?: string;
   /** The story or short it became; for a video, its short ID (what the studio opens). */
@@ -182,10 +189,10 @@ const PURPOSE = {
 /** What a file of the post is uploaded as, and how far its upload has to be before it is attached. */
 function uploadOf(
   post: Post,
-  index: number,
+  item: PostMedia,
 ): Pick<UploadOptions, "until"> & { purpose: media.AssetPurpose } {
   // Its cover: attached with the short, so it has to be there by then.
-  if (post.kind === "short" && index > 0)
+  if (post.kind === "short" && item.kind === "image")
     return { purpose: media.AssetPurpose.THUMBNAIL, until: "ready" };
   // A short goes live by itself once its upload is processed, a video is a draft whose
   // processing the editor shows; a story needs it ready.
@@ -280,10 +287,13 @@ async function publish(
     }
   }
   const draft = post.short!;
+  const assetOf = (kind: LocalMedia["kind"]) =>
+    assetIds[post.media.findIndex((item) => item.kind === kind)] ?? "";
   try {
     const { short } = await account.api.service(shorts.ShortService).createShort(
       {
-        assetId: assetIds[0],
+        assetId: draft.clip?.assetId ?? assetOf("video"),
+        source: draft.clip && { type: common.SubjectType.CLIP, id: draft.clip.id },
         caption: draft.caption,
         visibility: draft.visibility,
         circleId: draft.visibility === common.Visibility.CIRCLE ? draft.circleId : "",
@@ -297,7 +307,7 @@ async function publish(
           cover:
             draft.cover.kind === "frame"
               ? { case: "offsetMs", value: draft.cover.offsetMs }
-              : { case: "assetId", value: assetIds[1] ?? "" },
+              : { case: "assetId", value: assetOf("image") },
         },
         remix: draft.remix && {
           shortId: draft.remix.shortId,
@@ -308,8 +318,10 @@ async function publish(
     );
     return short?.id ?? "";
   } catch (error) {
-    // A short is made once per upload: an answer lost on the way means it exists already.
+    // A short is made once per upload: an answer lost on the way means it exists already. A clip
+    // may have been posted before this post: the first answer is about that short, not this one.
     if (
+      (!draft.clip || post.asked) &&
       error instanceof ConnectError &&
       error.metadata.get("x-tokuly-error") === "ASSET_ALREADY_USED"
     )
@@ -328,7 +340,7 @@ async function work(account: Account, id: string, signal: AbortSignal): Promise<
       assetIds.push(item.assetId);
       continue;
     }
-    const { purpose, until } = uploadOf(post, index);
+    const { purpose, until } = uploadOf(post, item);
     const asset = await uploadFile(account, purpose, item.upload, {
       until,
       signal,
@@ -349,7 +361,9 @@ async function work(account: Account, id: string, signal: AbortSignal): Promise<
   }
   ensureActive(account);
   patch(id, { status: "posting", progress: 1 });
-  const resultId = await publish(account, find(id)!, assetIds, signal);
+  const ready = find(id)!;
+  patch(id, { asked: true });
+  const resultId = await publish(account, ready, assetIds, signal);
   patch(id, { status: "done", resultId });
   forgetFiles(id);
 }
@@ -373,7 +387,7 @@ export function runPost(id: string): Promise<void> {
       if (error instanceof AccountChanged || controller.signal.aborted || !isActive(account))
         return patch(id, { status: "paused" });
       const message = errorMessage(error, { namespace: NAMESPACE[post.kind] });
-      if (isRefusal(error)) patch(id, { status: "failed", error: message });
+      if (isRefusal(error)) patch(id, { status: "failed", error: message, asked: false });
       else patch(id, { status: "interrupted", error: message });
     })
     .finally(() => running.delete(id));

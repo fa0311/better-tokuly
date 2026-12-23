@@ -1,64 +1,82 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { community, create } from "@tokuly/api";
+import { common, community, create } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { ThreadScreen } from "../thread-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+const mockClient: { service: () => object } = { service: () => ({}) };
 // The one account signed in all along.
 jest.mock("#/features/session/account", () => ({
-  currentAccount: () => ({ sessionId: "s1", userId: "u1", api: {} }),
+  currentAccount: () => ({ sessionId: "s1", userId: "u1", api: mockClient }),
   isActive: () => true,
 }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
 
 /** The boards as the server answers them, with the replies written. */
 function server(member: boolean) {
+  const orders: boolean[] = [];
+  const reacted: unknown[] = [];
   const written: { threadId: string; body: string; replyToId: string }[] = [];
   const replies = [
     create(community.ReplySchema, { id: "r1", threadId: "t1", number: 1, body: "よろしく！" }),
   ];
-  jest.mocked(api).mockReturnValue({
-    service: () => ({
-      getCommunity: async () => ({
-        community: create(community.CommunitySchema, {
-          id: "c1",
-          handle: "neko",
-          name: "ねこ部",
-          viewer: {
-            status: member ? community.MembershipStatus.MEMBER : community.MembershipStatus.NONE,
-          },
-        }),
+  mockClient.service = () => ({
+    getCommunity: async () => ({
+      community: create(community.CommunitySchema, {
+        id: "c1",
+        handle: "neko",
+        name: "ねこ部",
+        viewer: {
+          status: member ? community.MembershipStatus.MEMBER : community.MembershipStatus.NONE,
+        },
       }),
-      getThread: async () => ({
-        thread: create(community.ThreadSchema, {
-          id: "t1",
-          shortId: "abc",
-          communityId: "c1",
-          title: "はじめまして！",
-          body: "ねこ好き集まれ",
-          replyCount: replies.length,
-          viewer: { canReply: member },
-        }),
-      }),
-      listReplies: async () => ({ replies: [...replies], page: { nextCursor: "" } }),
-      createReply: async (request: { threadId: string; body: string; replyToId: string }) => {
-        written.push(request);
-        const reply = create(community.ReplySchema, {
-          id: "r2",
-          threadId: "t1",
-          number: 2,
-          body: request.body,
-        });
-        replies.push(reply);
-        return { reply };
-      },
-      getEngagement: async () => ({}),
     }),
-  } as never);
-  return { written };
+    getThread: async () => ({
+      thread: create(community.ThreadSchema, {
+        id: "t1",
+        shortId: "abc",
+        communityId: "c1",
+        title: "はじめまして！",
+        body: "ねこ好き集まれ",
+        replyCount: replies.length,
+        viewer: { canReply: member },
+      }),
+    }),
+    listReplies: async ({ newestFirst }: { newestFirst: boolean }) => {
+      orders.push(newestFirst);
+      return {
+        replies: newestFirst ? [...replies].reverse() : [...replies],
+        page: { nextCursor: "" },
+      };
+    },
+    createReply: async (request: { threadId: string; body: string; replyToId: string }) => {
+      written.push(request);
+      const reply = create(community.ReplySchema, {
+        id: "r2",
+        threadId: "t1",
+        number: 2,
+        body: request.body,
+      });
+      replies.push(reply);
+      return { reply };
+    },
+    setReaction: async (request: unknown) => {
+      reacted.push(request);
+      return {};
+    },
+    getEngagement: async ({ subject }: { subject: common.SubjectRef }) => ({
+      engagement: {
+        subject,
+        interactionsEnabled: true,
+        reactions: { likeCount: 1n, emojiCounts: [], viewerReactions: [], rules: { emoji: true } },
+      },
+    }),
+  });
+  jest.mocked(api).mockReturnValue(mockClient as never);
+  return { written, orders, reacted };
 }
 
 async function show() {
@@ -91,6 +109,24 @@ describe("ThreadScreen", () => {
       ]),
     );
     expect(await screen.findByText("こちらこそ！")).toBeOnTheScreen();
+  });
+
+  it("likes a reply, and turns the replies' order round", async () => {
+    const { orders, reacted } = server(true);
+    await show();
+    await fireEvent.press(await screen.findByTestId("reply-1-like"));
+    await waitFor(() =>
+      expect(reacted).toEqual([
+        expect.objectContaining({
+          subject: { type: common.SubjectType.COMMUNITY_REPLY, id: "r1" },
+        }),
+      ]),
+    );
+    expect(screen.getByTestId("reply-1-react")).toBeOnTheScreen();
+    expect(screen.getByTestId("thread-react")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("replies-order"));
+    await waitFor(() => expect(orders).toEqual([false, true]));
+    expect(await screen.findByText("新しい順")).toBeOnTheScreen();
   });
 
   it("asks someone outside to join before they reply", async () => {

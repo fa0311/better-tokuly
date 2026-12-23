@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, errorReason, live, video } from "@tokuly/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { common, live, video } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { liveKeys } from "@tokuly/core/live";
 import { blockKind } from "@tokuly/core/video";
@@ -31,32 +31,12 @@ import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { ClipStrip } from "./clips";
+import { ClipStrip, useClip } from "./clips";
 import { clipClient } from "./data";
 import { clock, formatMoment } from "./parts";
 
 const { ClipStatus } = live;
 const TITLE_MAX = 64;
-const PROCESSING_POLL_MS = 4000;
-
-/** One clip; `null` when it does not exist or its source is not the viewer's to see. */
-function useClip(clipId: string) {
-  return useQuery({
-    queryKey: liveKeys.clip(clipId),
-    queryFn: async () => {
-      try {
-        return (await clipClient().getClip({ clipId })).clip ?? null;
-      } catch (error) {
-        if (errorReason(error) === "CLIP_NOT_FOUND") return null;
-        throw error;
-      }
-    },
-    // A clip still being cut is asked for again until it is ready or failed. Its creator is told
-    // by a push as well (`./background`); anyone else looking at it has only this.
-    refetchInterval: (query) =>
-      query.state.data?.status === ClipStatus.PROCESSING ? PROCESSING_POLL_MS : false,
-  });
-}
 
 /** `/clip/<id>`, as the web's: a clip playing, who cut it from what, and the way to the whole thing. */
 export function ClipScreen({ clipId }: { clipId: string }) {

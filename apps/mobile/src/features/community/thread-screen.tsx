@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { common, community, engagement, isNotFound } from "@tokuly/api";
+import { common, community, isNotFound } from "@tokuly/api";
 import {
   canRead,
   communityKeys,
@@ -11,19 +11,19 @@ import {
   upsertReply,
 } from "@tokuly/core/community";
 import { Stack } from "expo-router";
-import { Bell, ImagePlus, SendHorizontal, Sticker, X } from "lucide-react-native";
+import { ArrowDownUp, Bell, ImagePlus, SendHorizontal, Sticker, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
-import { ContentActions, LikeAction } from "#/features/engagement/content-actions";
-import { useEngagement, useLike } from "#/features/engagement/data";
 import { TextLinkCard } from "#/features/engagement/link-card";
+import { ReactionBar } from "#/features/engagement/reactions";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { useMe } from "#/features/session/store";
@@ -50,15 +50,17 @@ import { useCommunityTopic } from "./topic";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
-/** `/g/<handle>/t/<id>`: a thread, its replies oldest first, and writing one. */
+/** `/g/<handle>/t/<id>`: a thread, its replies in the order chosen (oldest first at the start), and writing one. */
 export function ThreadScreen({ handle, threadId }: { handle: string; threadId: string }) {
   const { t } = useTranslation(NS);
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const c = useCommunity(handle).data;
   useCommunityTopic(c, canRead(c ?? undefined, useMe()?.roles));
   const query = useThread(threadId);
   const thread = query.data;
-  const replies = useReplies(thread?.id ?? "", Boolean(thread));
+  const [newestFirst, setNewestFirst] = useState(false);
+  const replies = useReplies(thread?.id ?? "", newestFirst, Boolean(thread));
   const refresh = usePullRefresh(async () => {
     await Promise.all([query.refetch(), replies.refetch()]);
   });
@@ -121,7 +123,24 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
           refreshing={refresh.refreshing}
           onRefresh={refresh.onRefresh}
           onEndReached={() => loadMore(replies)}
-          ListHeaderComponent={<ThreadHead community={c} thread={thread} member={member} />}
+          ListHeaderComponent={
+            <>
+              <ThreadHead community={c} thread={thread} member={member} />
+              <View className="flex-row items-center gap-2 border-b border-line py-1 pl-4">
+                <Text accessibilityRole="header" className="flex-1 text-base font-black text-ink">
+                  {t("thread.replies", { count: thread.replyCount })}
+                </Text>
+                <Button
+                  testID="replies-order"
+                  variant="ghost"
+                  icon={<ArrowDownUp size={16} color={colors.ink} />}
+                  onPress={() => setNewestFirst(!newestFirst)}
+                >
+                  {newestFirst ? t("reply.newest") : t("reply.oldest")}
+                </Button>
+              </View>
+            </>
+          }
           ListEmptyComponent={
             replies.isPending ? (
               <Spinner />
@@ -156,7 +175,7 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
   );
 }
 
-/** The thread itself: who wrote it, its text, pictures and poll; liking and following it. */
+/** The thread itself: who wrote it, its text, pictures and poll; reacting to it and following it. */
 function ThreadHead({
   community: c,
   thread,
@@ -170,10 +189,6 @@ function ThreadHead({
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
-  const like = useLike(subject);
-  const counts = useEngagement(subject).data;
-  const liked = counts?.viewerReaction?.kind === engagement.ReactionKind.LIKE;
-  const likes = counts ? counts.likeCount : Number(thread.likeCount);
   const following = thread.viewer?.following ?? false;
 
   const follow = async () => {
@@ -222,17 +237,9 @@ function ThreadHead({
         </Text>
       )}
       <View className="flex-row items-center gap-4 pt-1">
-        <ContentActions>
-          <LikeAction
-            subject={subject}
-            own={{ liked, count: likes, onChange: (on) => void like(on) }}
-            testID="thread-like"
-          />
-        </ContentActions>
-        <Text className="text-sm font-bold text-ink-soft">
-          {t("thread.replies", { count: thread.replyCount })}
-        </Text>
-        <View className="flex-1" />
+        <View className="flex-1 flex-row">
+          <ReactionBar subject={subject} testID="thread" />
+        </View>
         {member && (
           <Pressable
             testID="thread-follow"
@@ -320,16 +327,25 @@ function ReplyRow({
       <TextLinkCard text={reply.body} />
       <PostImages images={reply.images} />
       {reply.stamp && <StampImage stamp={reply.stamp} size={96} />}
-      {onReply && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("reply.replyTo", { number: reply.number })}
-          onPress={onReply}
-          className="self-start py-1"
-        >
-          <Text className="text-xs font-bold text-ink-soft">{t("reply.action")}</Text>
-        </Pressable>
-      )}
+      <View className="flex-row items-center gap-2">
+        <View className="flex-1 flex-row">
+          <ReactionBar
+            key={reply.id}
+            subject={{ type: common.SubjectType.COMMUNITY_REPLY, id: reply.id }}
+            testID={`reply-${reply.number}`}
+          />
+        </View>
+        {onReply && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("reply.replyTo", { number: reply.number })}
+            onPress={onReply}
+            className="min-h-11 justify-center px-2"
+          >
+            <Text className="text-sm font-bold text-ink-soft">{t("reply.action")}</Text>
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 }

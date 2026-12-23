@@ -165,7 +165,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/shorts` (the three feeds) | `(tabs)/shorts` | partial |
 | `/shorts/$shortId` | `shorts/watch` | same |
-| `/shorts/new` | `shorts/new`, with its cover (a frame or a picture of one's own); not from a clip of a stream | partial |
+| `/shorts/new` | `shorts/new`, with its cover (a frame or a picture of one's own); from a file, the camera or a clip one cut (`?clip=` too) | same |
 | `/shorts/saved` | `shorts/saved` (保存, いいね) | same |
 | `/shorts/studio` | `shorts/mine` | same |
 | `/shorts/studio/$shortId` | `shorts/studio/[id]` | same |
@@ -214,4 +214,4 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/quest/u/$handle` | `quest/u/[handle]`, from the rankings and the profile | same |
 | `/communities/new` | `new-community` (the fields of the settings page, as on the web) | same |
 | `/g/$handle/manage`, `/g/$handle/manage/$section` | `g/[handle]/manage`, `g/[handle]/manage/[section]` (requests, posts in review, invites, channels, settings, safety, bans, log) | same |
-| `/g/$handle?tab=members`, `/g/$handle/t/$threadId` (the members' and staff's menus) | `g/[handle]/members`, `g/[handle]/t/[id]` (roles, handing over, timeouts, removing and bans on a member; edit, pin, lock, announce, closing the poll, history, looking up an anonymous author, share, report and delete on a thread; edit, history, looking up, report and delete on a reply). The menus are the same; a reply's reaction bar and the replies' order are the web's | partial |
+| `/g/$handle?tab=members`, `/g/$handle/t/$threadId` (the members' and staff's menus) | `g/[handle]/members`, `g/[handle]/t/[id]` (roles, handing over, timeouts, removing and bans on a member; edit, pin, lock, announce, closing the poll, history, looking up an anonymous author, share, report and delete on a thread; edit, history, looking up, report and delete on a reply). Reactions on the thread and on each reply, and the replies' order; the counts of reactions do not move by themselves as the web's do | partial |

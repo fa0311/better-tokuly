@@ -1,7 +1,8 @@
-import { common, media } from "@tokuly/api";
+import { common, type live, media } from "@tokuly/api";
 import { durationLimit } from "@tokuly/core/errors";
 import {
   type CreateSearch,
+  canMakeShort,
   circleOf,
   clock,
   DEFAULT_SETTINGS,
@@ -10,7 +11,7 @@ import {
   soundInput,
 } from "@tokuly/core/shorts";
 import { router } from "expo-router";
-import { Camera, Film, Shuffle } from "lucide-react-native";
+import { Camera, Film, Scissors, Shuffle } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -21,25 +22,44 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { useEmojiText } from "#/features/emoji/emoji-text";
+import { useClip } from "#/features/live/clips";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
+import { useMe } from "#/features/session/store";
+import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { CaptionField } from "./caption-field";
+import { ClipChooser } from "./clip-chooser";
 import { type CoverChoice, CoverPicker } from "./cover-picker";
 import { useMyChannels, useShort, useSound } from "./data";
 import { SettingsFields } from "./settings-fields";
 import { SoundField } from "./sound-field";
 
+/** The video a short is made from: a file of the creator's, or a clip they cut. */
+type Source = { kind: "file"; file: LocalMedia } | { kind: "clip"; clip: live.Clip };
+
+/** What the cover's frames are taken from, and its length. */
+function videoOf(source: Source): { uri: string; duration?: number } {
+  if (source.kind === "file") return source.file;
+  const { playback, durationSeconds } = source.clip;
+  return {
+    uri: mediaUrl(playback?.mp4Url || playback?.hlsUrl) ?? "",
+    duration: durationSeconds,
+  };
+}
+
 /**
  * Posting a short: a vertical video recorded here or picked from the
- * library, cut down to the server's limit when it is longer, a caption with
+ * library, cut down to the server's limit when it is longer, or a clip the creator
+ * cut from a stream or a video, a caption with
  * hashtags (suggested while typing), the channel, its cover, its sound, who sees
  * it and what others may do with it. It goes up in the background; "my shorts"
- * shows how it is doing. A link can start it from a sound, a remix or a
- * hashtag (`search`).
+ * shows how it is doing. A link can start it from a sound, a remix, a
+ * clip or a hashtag (`search`).
  */
 export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const { t } = useTranslation("shorts");
@@ -48,7 +68,10 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const limit = useRecordingLimit(media.AssetPurpose.SHORT);
   const channels = useMyChannels();
   const [channelId, setChannelId] = useState("");
-  const [video, setVideo] = useState<LocalMedia | null>(null);
+  const [source, setSource] = useState<Source | null>(null);
+  const [choosingClip, setChoosingClip] = useState(false);
+  const me = useMe();
+  const emojiText = useEmojiText();
   const [cover, setCover] = useState<CoverChoice>({ kind: "poster" });
   const [caption, setCaption] = useState(search.tag ? `#${search.tag} ` : "");
   const [settings, setSettings] = useState<ShortSettings>(DEFAULT_SETTINGS);
@@ -66,6 +89,19 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   }
   const remixOf = useShort(search.remix);
 
+  const take = (next: Source | null) => {
+    setSource(next);
+    // A moment of another video says nothing about this one.
+    setCover({ kind: "poster" });
+  };
+  // "Make a short of this clip": taken once it is ready, unless something else was chosen by then.
+  const linkedClip = useClip(search.clip ?? "").data;
+  const [clipApplied, setClipApplied] = useState(false);
+  if (linkedClip && !clipApplied && canMakeShort(linkedClip)) {
+    setClipApplied(true);
+    if (!source) take({ kind: "clip", clip: linkedClip });
+  }
+
   const myChannels = channels.data?.channels ?? [];
   const channel = myChannels.find((entry) => entry.summary?.id === channelId) ?? myChannels[0];
 
@@ -73,7 +109,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   // the guard goes off through state, and the form leaves in the effect below, after that
   // render (leaving while the guard is still on would be held back again, without end).
   useLeaveGuard(
-    video !== null && !posted,
+    source !== null && !posted,
     (leave) =>
       void confirm({
         title: t("create.leaveTitle"),
@@ -91,15 +127,11 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   // The camera and the library; a video longer than the server takes is cut down first (or not taken).
   const adder = useAddMedia({
     rules: { kinds: ["video"], max: 1, maxVideoSeconds: limit, tools: ["trim"] },
-    onAdd: ([picked]) => {
-      setVideo(picked);
-      // A moment of another video says nothing about this one.
-      setCover({ kind: "poster" });
-    },
+    onAdd: ([file]) => file && take({ kind: "file", file }),
   });
 
   const post = async () => {
-    if (!video || !channel?.summary) return;
+    if (!source || !channel?.summary) return;
     setBusy(true);
     try {
       const soundDraft = soundInput(sound)?.sound;
@@ -122,23 +154,30 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
                 : cover.kind === "image"
                   ? { kind: "image" }
                   : undefined,
+            clip:
+              source.kind === "clip"
+                ? { id: source.clip.id, assetId: source.clip.assetId }
+                : undefined,
             remix:
               search.remix && remixOf.data
                 ? { shortId: remixOf.data.id, kind: search.kind ?? "remix" }
                 : undefined,
           },
         },
-        cover.kind === "image"
-          ? [
-              video,
-              {
-                uri: cover.file.uri,
-                name: cover.file.name,
-                contentType: cover.file.type,
-                kind: "image",
-              },
-            ]
-          : [video],
+        [
+          // A clip's media is on the server already.
+          ...(source.kind === "file" ? [source.file] : []),
+          ...(cover.kind === "image"
+            ? [
+                {
+                  uri: cover.file.uri,
+                  name: cover.file.name,
+                  contentType: cover.file.type,
+                  kind: "image" as const,
+                },
+              ]
+            : []),
+        ],
       );
       setPosted(true);
     } catch (error) {
@@ -166,9 +205,10 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
     );
 
   const canPost =
-    Boolean(video) &&
+    Boolean(source) &&
     (settings.visibility !== common.Visibility.CIRCLE || settings.circleId) &&
     !busy;
+  const video = source && videoOf(source);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="short-composer">
       <ScrollView
@@ -188,13 +228,22 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             </Text>
           </View>
         )}
-        {video ? (
+        {source ? (
           <View className="flex-row items-center gap-3 rounded-card bg-surface p-3">
-            <Text className="text-3xl">🎬</Text>
-            <Text testID="short-video" className="flex-1 font-bold text-ink" numberOfLines={1}>
-              {video.duration ? clock(video.duration) : video.name}
-            </Text>
-            <Button size="sm" variant="ghost" onPress={() => setVideo(null)}>
+            <Text className="text-3xl">{source.kind === "clip" ? "✂️" : "🎬"}</Text>
+            <View className="flex-1">
+              <Text testID="short-video" className="font-bold text-ink" numberOfLines={1}>
+                {source.kind === "clip"
+                  ? emojiText(t("create.clipSource", { title: source.clip.title }), 15)
+                  : source.file.duration
+                    ? clock(source.file.duration)
+                    : source.file.name}
+              </Text>
+              {source.kind === "clip" && (
+                <Text className="text-sm text-ink-soft">{clock(source.clip.durationSeconds)}</Text>
+              )}
+            </View>
+            <Button size="sm" variant="ghost" onPress={() => take(null)}>
               {t("create.remove")}
             </Button>
           </View>
@@ -203,7 +252,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             <Text className="text-sm text-ink-soft">
               {tm("shorts.pickHint", { limit: durationLimit(i18n, limit) })}
             </Text>
-            <View className="flex-row gap-3">
+            <View className="flex-row flex-wrap gap-3">
               <Button
                 testID="short-pick"
                 variant="secondary"
@@ -219,6 +268,14 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
                 onPress={adder.openCamera}
               >
                 {tm("shorts.record")}
+              </Button>
+              <Button
+                testID="short-from-clip"
+                variant="secondary"
+                icon={<Scissors color={colors.ink} size={18} />}
+                onPress={() => setChoosingClip(true)}
+              >
+                {t("create.fromClip")}
               </Button>
             </View>
           </View>
@@ -278,6 +335,16 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
         </Button>
       </ScrollView>
       {adder.node}
+      {choosingClip && me?.user && (
+        <ClipChooser
+          userId={me.user.id}
+          onPick={(clip) => {
+            setChoosingClip(false);
+            take({ kind: "clip", clip });
+          }}
+          onClose={() => setChoosingClip(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }

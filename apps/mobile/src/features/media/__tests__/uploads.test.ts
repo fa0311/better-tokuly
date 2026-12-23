@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { common, create, media, notes } from "@tokuly/api";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -197,6 +198,59 @@ describe("uploads", () => {
       }),
       expect.anything(),
     );
+  });
+
+  describe("a short posted from a clip", () => {
+    const used = new ConnectError("used", Code.AlreadyExists, {
+      "x-tokuly-error": "ASSET_ALREADY_USED",
+    });
+    const post = async (createShort: jest.Mock) => {
+      signIn("A", { service: () => ({ createShort }) });
+      const id = await submitPost(
+        {
+          kind: "short",
+          short: {
+            caption: "",
+            visibility: common.Visibility.FRIENDS,
+            circleId: "",
+            commentsEnabled: true,
+            clip: { id: "clip-1", assetId: "clip-media" },
+          },
+        },
+        [],
+      );
+      await runPost(id);
+      return () => usePosts.getState().posts.find((entry) => entry.id === id);
+    };
+
+    it("plays the clip's media and names it, with nothing to upload", async () => {
+      const createShort = jest.fn(async () => ({ short: { id: "short-1" } }));
+      const now = await post(createShort);
+      expect(createShort).toHaveBeenCalledWith(
+        expect.objectContaining({
+          assetId: "clip-media",
+          source: { type: common.SubjectType.CLIP, id: "clip-1" },
+        }),
+        expect.anything(),
+      );
+      expect(now()?.status).toBe("done");
+    });
+
+    it("says so when the clip was posted before, again on a retry", async () => {
+      const now = await post(jest.fn().mockRejectedValue(used));
+      expect(now()?.status).toBe("failed");
+      await runPost(now()!.id);
+      expect(now()?.status).toBe("failed");
+    });
+
+    it("is done when only the answer to it was lost", async () => {
+      const now = await post(
+        jest.fn().mockRejectedValueOnce(new Error("offline")).mockRejectedValue(used),
+      );
+      expect(now()?.status).toBe("interrupted");
+      await runPost(now()!.id);
+      expect(now()?.status).toBe("done");
+    });
   });
 
   it("never attach a story started as one account as another", async () => {

@@ -3,6 +3,7 @@ import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { common, live, media, shorts } from "@tokuly/api";
 import {
   type CreateSearch,
+  canMakeShort,
   circleOf,
   clock,
   DEFAULT_SETTINGS,
@@ -177,7 +178,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const [clipApplied, setClipApplied] = useState(false);
   if (linkedClip.data && !clipApplied) {
     setClipApplied(true);
-    if (linkedClip.data.status === live.ClipStatus.READY) chooseClip(linkedClip.data);
+    if (canMakeShort(linkedClip.data)) chooseClip(linkedClip.data);
   }
 
   const [from, to] = range;
@@ -620,7 +621,7 @@ function ClipChooser({
         })
       ).clips,
   });
-  const clips = (query.data ?? []).filter((clip) => clip.status === live.ClipStatus.READY);
+  const clips = (query.data ?? []).filter(canMakeShort);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("create.clips.title")}>
       {query.isPending ? (
