@@ -49,7 +49,7 @@ impl Spaces {
 
         let spaces = self.clone();
         // Again after success: a nudge is marked, what was old is gone.
-        self.core.jobs.every(Housekeeping, Schedule::EveryMinutes(1), move || {
+        self.core.jobs.every(Housekeeping, Schedule::EveryMinutes(1, 0), move || {
             let spaces = spaces.clone();
             async move { spaces.sweep().await }
         });

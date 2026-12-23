@@ -268,9 +268,9 @@ which are anyone's: its picture and their number are asked when a hit is shown
 - Job `video.announce` — one page of `video.published` notifications, which moves
   the cursor on the video (`announce_cursor`) and queues the next page in the same
   transaction; run again, or after an event that comes again, it tells nobody twice.
-- Timer `video.publish` — publishes due scheduled videos, and deletes files
-  replaced more than ten minutes ago. Timer `video.catch_up`, every 5 minutes —
-  catches up videos and replacements whose `media.asset.*` event was missed.
+- Timer `video.publish` — publishes due scheduled videos. Timer `video.catch_up`,
+  every 5 minutes — catches up videos and replacements whose `media.asset.*`
+  event was missed, and deletes files replaced more than ten minutes ago.
 - Timer `video.trending` — recomputes `trending_score` from the last week's views and
   likes with a half-life, and prunes old hourly stats.
 - Timer `video.parties`, every 10 seconds — drops members without a heartbeat (hosting is handed over),

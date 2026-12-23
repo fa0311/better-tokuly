@@ -155,15 +155,27 @@ impl<K: Kind> TaskHandler for Task<K> {
 
 impl<K: Kind> Served<K> {
     /// One run: the work, or for a kind faster than the clock's minute the work
-    /// at each time of this one.
+    /// at each time of this one. A time that fails does not keep the next one
+    /// from coming; a minute in which none worked is given up on, which shows
+    /// it, and the next minute's run takes its place.
     async fn run(&self, payload: serde_json::Value) -> Result<(), Unfinished> {
         let began = Utc::now();
         let Some(every) = self.schedule.and_then(Schedule::within_the_minute) else {
             return self.work(payload).await.map_err(Unfinished::Failed);
         };
+        let mut worked = false;
         loop {
-            self.work(payload.clone()).await.map_err(Unfinished::Failed)?;
-            let Some(wait) = next_time(every, began, Utc::now()) else { return Ok(()) };
+            let failure = self.work(payload.clone()).await.err();
+            worked |= failure.is_none();
+            let wait = next_time(every, began, Utc::now());
+            if let Some(failure) = failure {
+                if wait.is_none() && !worked {
+                    return Err(Unfinished::Failed(Failure { cure: Cure::None, ..failure }));
+                }
+                count_run(K::KIND.name(), "retry");
+                tracing::warn!(job = K::KIND.name(), error = failure.error, "job failed; its next time comes");
+            }
+            let Some(wait) = wait else { return Ok(()) };
             tokio::select! {
                 _ = self.stopping.cancelled() => return Err(Unfinished::HandedOver),
                 _ = tokio::time::sleep(wait) => {}

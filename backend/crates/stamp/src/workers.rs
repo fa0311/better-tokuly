@@ -42,7 +42,7 @@ impl Stamp {
     pub(crate) fn register_jobs(&self) {
         let stamp = self.clone();
         // Again after success: the same scores.
-        self.core.jobs.every(Rankings, Schedule::about(self.cfg.ranking_interval_seconds, 27), move || {
+        self.core.jobs.every(Rankings, Schedule::about(self.cfg.ranking_interval_seconds.max(10), 27), move || {
             let stamp = stamp.clone();
             async move { stats::refresh_rankings(&stamp.core).await.map(drop) }
         });
@@ -62,7 +62,7 @@ impl Stamp {
 
         let stamp = self.clone();
         // Again after success: a purchase that is settled is not unfinished.
-        self.core.jobs.every(SettlePurchases, Schedule::EveryMinutes(5), move || {
+        self.core.jobs.every(SettlePurchases, Schedule::EveryMinutes(5, 0), move || {
             let stamp = stamp.clone();
             async move { stamp.settle_unfinished_purchases().await.map(drop) }
         });

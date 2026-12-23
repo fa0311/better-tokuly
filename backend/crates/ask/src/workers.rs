@@ -34,7 +34,7 @@ impl Ask {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let ask = self.clone();
-        self.core.jobs.every(Purge, Schedule::EveryMinutes(10), move || {
+        self.core.jobs.every(Purge, Schedule::EveryMinutes(10, 5), move || {
             let ask = ask.clone();
             async move {
                 match ask.purge().await? {

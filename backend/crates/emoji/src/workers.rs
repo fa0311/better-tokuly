@@ -82,14 +82,14 @@ impl Emoji {
 
         let emoji = self.clone();
         // Again after success: a counter that was moved is gone from the cache.
-        self.core.jobs.every(Usage, Schedule::about(self.cfg.usage_flush_seconds, 9), move || {
+        self.core.jobs.every(Usage, Schedule::about(self.cfg.usage_flush_seconds.max(5), 9), move || {
             let emoji = emoji.clone();
             async move { emoji.aggregate_usage().await.map(drop) }
         });
 
         let emoji = self.clone();
         // Again after success: the cache says what the database says.
-        self.core.jobs.every(Maintenance, Schedule::EveryMinutes(1), move || {
+        self.core.jobs.every(Maintenance, Schedule::EveryMinutes(1, 0), move || {
             let emoji = emoji.clone();
             async move { emoji.maintain().await }
         });

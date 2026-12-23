@@ -133,13 +133,13 @@ impl Community {
 
         let community = self.clone();
         // Run again: a reminder that went out is marked in its transaction.
-        self.core.jobs.every(Reminders, Schedule::EveryMinutes(1), move || {
+        self.core.jobs.every(Reminders, Schedule::EveryMinutes(1, 0), move || {
             let community = community.clone();
             async move { community.send_due_reminders().await.map(drop) }
         });
         let community = self.clone();
         // Run again: what was past its time is gone.
-        self.core.jobs.every(Maintenance, Schedule::EveryMinutes(10), move || {
+        self.core.jobs.every(Maintenance, Schedule::EveryMinutes(10, 9), move || {
             let community = community.clone();
             async move { community.run_maintenance().await }
         });

@@ -85,7 +85,8 @@ core.jobs.every(Housekeeping, Schedule::HourlyAt(37), move || { … });   // a K
 One run per time of the clock (UTC) whatever the number of processes, never two at once, retried like a job; a time
 that passed while no worker ran is made up for once. The next time replaces a run that still waits for a retry, so a
 timer gets only the tries that fit into half its period (a kind of every 10 minutes 8, not 12): one that always fails
-is given up on, and seen, each time. Kinds of the same period get different minutes. An interval that is a setting
+is given up on, and seen, each time. Kinds of the same period get different minutes
+(`EveryMinutes(5, 2)` is at 2, 7, 12 past the hour), so that the heavy ones do not start together. An interval that is a setting
 becomes a schedule with `Schedule::about(seconds, minute)`: that often, or a little more often where the clock cannot be
 divided by it (45 seconds is every 30, 50 minutes every 30, 5 hours every 4), and at least daily.
 
@@ -96,7 +97,8 @@ divided by it (45 seconds is every 30, 50 minutes every 30, 5 hours every 4), an
 - What has to be looked at (another server, who fell silent) is `Schedule::EverySeconds(n)`. That is one job a minute,
   whose run does the work at each multiple of `n` seconds of that minute, not a row for each time. It is urgent by itself:
   when its process dies, another goes on within ten seconds, and one that is told to stop hands it over at once. A time
-  that fails ends the run, which is tried again like any job.
+  that fails is logged and the next one comes all the same; a minute in which every time failed is given up on, and seen,
+  until the next minute's run takes its place.
 
 There are no interval loops for periodic domain work. What stays a loop is a process looking after itself: heartbeats,
 caches, metrics, its own disk (`Media::keep_scratch_tidy`), and writing out what it holds in memory (the location history

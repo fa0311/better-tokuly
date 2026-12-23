@@ -104,7 +104,7 @@ impl Quest {
         let started = Instant::now();
         let grace = Duration::from_secs(self.cfg.streak_grace_minutes.max(0) as u64 * 60);
         // Again after success: a streak ends once, a reminder is marked.
-        self.core.jobs.every(Streaks, Schedule::EveryMinutes(1), move || {
+        self.core.jobs.every(Streaks, Schedule::EveryMinutes(1, 0), move || {
             let quest = quest.clone();
             async move {
                 if started.elapsed() < grace {
@@ -116,7 +116,7 @@ impl Quest {
 
         let quest = self.clone();
         // Again after success: a payment has its key, and is made once.
-        self.core.jobs.every(Payouts, Schedule::EveryMinutes(1), move || {
+        self.core.jobs.every(Payouts, Schedule::EveryMinutes(1, 0), move || {
             let quest = quest.clone();
             async move {
                 quest.pay_stragglers().await?;
@@ -127,7 +127,7 @@ impl Quest {
 
         let quest = self.clone();
         // Again after success: the season is final.
-        self.core.jobs.every(Seasons, Schedule::EveryMinutes(10), move || {
+        self.core.jobs.every(Seasons, Schedule::EveryMinutes(10, 6), move || {
             let quest = quest.clone();
             async move { quest.finalize_due_seasons().await.map(drop) }
         });

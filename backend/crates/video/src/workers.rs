@@ -96,14 +96,14 @@ impl Video {
 
         let video = self.clone();
         // Run again: nothing is left to catch up with.
-        self.core.jobs.every(CatchUp, Schedule::EveryMinutes(5), move || {
+        self.core.jobs.every(CatchUp, Schedule::EveryMinutes(5, 2), move || {
             let video = video.clone();
             async move { video.catch_up().await }
         });
 
         let video = self.clone();
         // Run again: the same scores.
-        self.core.jobs.every(Trending, Schedule::about(self.cfg.trending_interval_seconds, 49), move || {
+        self.core.jobs.every(Trending, Schedule::about(self.cfg.trending_interval_seconds.max(10), 49), move || {
             let video = video.clone();
             async move { feeds::refresh_trending(&video.core, video.cfg.trending_half_life_hours).await.map(drop) }
         });

@@ -48,7 +48,7 @@ impl Wallet {
     pub(crate) fn register_jobs(&self) {
         let wallet = self.clone();
         // Again after success: a purchase is closed once, a voided checkout is marked.
-        self.core.jobs.every(Checkouts, Schedule::EveryMinutes(1), move || {
+        self.core.jobs.every(Checkouts, Schedule::EveryMinutes(1, 0), move || {
             let wallet = wallet.clone();
             async move { wallet.close_checkouts().await }
         });

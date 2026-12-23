@@ -74,7 +74,7 @@ impl Geo {
 
         let geo = self.clone();
         // Again after success: those imports have ended.
-        self.core.jobs.every(StuckImports, Schedule::EveryMinutes(10), move || {
+        self.core.jobs.every(StuckImports, Schedule::EveryMinutes(10, 8), move || {
             let geo = geo.clone();
             async move {
                 let ended = geo.expire_stuck_imports_everywhere().await?;

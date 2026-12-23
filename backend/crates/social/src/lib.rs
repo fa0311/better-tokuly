@@ -150,7 +150,7 @@ impl Social {
 
         let social = self.clone();
         // Again after success: the rows are gone.
-        self.core.jobs.every(maintenance::Prune, Schedule::EveryMinutes(5), move || {
+        self.core.jobs.every(maintenance::Prune, Schedule::EveryMinutes(5, 4), move || {
             let social = social.clone();
             async move { social.prune().await }
         });

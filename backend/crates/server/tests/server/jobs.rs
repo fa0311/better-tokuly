@@ -270,6 +270,28 @@ async fn the_clock_runs_a_kind_once_whatever_the_number_of_processes() {
     stop.cancel();
 }
 
+kind!(Broken, "jobtest.broken", Tick);
+
+#[tokio::test]
+async fn a_time_that_fails_keeps_none_of_the_minute_from_coming() {
+    let app = app().await;
+    let core = &app.core;
+    let runs = Arc::new(AtomicUsize::new(0));
+    let count = runs.clone();
+    core.jobs.every(Broken, Schedule::EverySeconds(1), move || {
+        count.fetch_add(1, SeqCst);
+        // What no retry cures ends any other job at once.
+        async { Err(AppError::invalid("BROKEN", "one step never works")) }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Broken::KIND, &stop);
+    enqueue(core, Broken, &Tick {}).await;
+    let began = Instant::now();
+    until("it goes on", async || runs.load(SeqCst) >= 7).await;
+    assert!(began.elapsed() < Duration::from_secs(12), "every second, not after ever longer waits");
+    stop.cancel();
+}
+
 kind!(Seconds, "jobtest.seconds", Tick);
 
 #[tokio::test]
