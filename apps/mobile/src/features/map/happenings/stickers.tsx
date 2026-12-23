@@ -1,5 +1,5 @@
 import type { common } from "@tokuly/api";
-import { BADGE_POINTS, BUBBLE_POINTS, type Drawn } from "@tokuly/core/happenings";
+import { BADGE_POINTS, BUBBLE_POINTS, type Drawn, type Happening } from "@tokuly/core/happenings";
 import { faceTint } from "@tokuly/core/identity";
 import type { ReactNode } from "react";
 // Everything here is a drawing: `Text` and `Image` are the drawing's own.
@@ -19,6 +19,7 @@ import { nameOf } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { type Colors, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { useUntil } from "./until";
 
 /** Room around a shape for its outline, shadow, tail, chips and swing: a marker shows nothing outside its box. */
 export const EDGE = 18;
@@ -134,7 +135,8 @@ function Bubble({ entry: { top, more, host }, colors }: { entry: Drawn; colors: 
           ink={colors.ink}
         />
       )}
-      {host === "place" && <Face user={top.user} colors={colors} y={size - 1} />}
+      {top.kind === "plan" && <Until plan={top} colors={colors} />}
+      {host === "place" && top.user && <Face user={top.user} colors={colors} y={size - 1} />}
       {more > 0 && (
         <Chip
           x={size - 1}
@@ -146,6 +148,23 @@ function Bubble({ entry: { top, more, host }, colors }: { entry: Drawn; colors: 
         />
       )}
     </>
+  );
+}
+
+/** A plan's flag tells how long until it begins. */
+function Until({ plan, colors }: { plan: Happening; colors: Colors }) {
+  const until = useUntil()(plan);
+  return (
+    until && (
+      <Chip
+        x={BUBBLE_POINTS / 2}
+        y={-2}
+        text={until}
+        fill={colors.lime}
+        color={INK_ON_BRIGHT}
+        ink={colors.ink}
+      />
+    )
   );
 }
 
@@ -197,7 +216,11 @@ function Chip({
   color: string;
   ink: string;
 }) {
-  const width = Math.max(18, text.length * 7 + 9);
+  // Kana and kanji are as wide as they are high.
+  const width = Math.max(
+    18,
+    Array.from(text).reduce((sum, letter) => sum + (letter > "\u2e80" ? 10.5 : 7), 9),
+  );
   return (
     <G>
       <Rect

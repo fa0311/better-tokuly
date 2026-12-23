@@ -1,27 +1,33 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { feed } from "@tokuly/api";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { feed, plans } from "@tokuly/api";
+import { communityQueries } from "@tokuly/core/community";
 import {
   activityEntries,
   activityHappenings,
   callHappenings,
+  eventHappenings,
   type Happening,
   liveHappenings,
   mapStoryHappenings,
   merged,
   momentHappenings,
+  planHappenings,
   roomHappenings,
   storyHappenings,
 } from "@tokuly/core/happenings";
 import { liveKeys } from "@tokuly/core/live";
 import { mapKeys } from "@tokuly/core/map";
 import { momentKeys, momentQueries } from "@tokuly/core/moments";
+import { planQueries } from "@tokuly/core/plans";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { spacesKeys } from "@tokuly/core/spaces";
 import { useEffect, useMemo, useState } from "react";
 import { useCallSession } from "#/features/chat/calls/session";
 import { useLive } from "#/features/chat/live";
+import { eventClient } from "#/features/community/data";
 import { useFriendStreams } from "#/features/live/data";
 import { momentClient } from "#/features/moments/data";
+import { planClient, usePlanZone } from "#/features/plans/data";
 import { useFriendsInRooms } from "#/features/spaces/data";
 import { useAudioSession } from "#/features/spaces/session";
 import { useStoryTray } from "#/features/stories/data";
@@ -67,6 +73,10 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
   const todays = useQuery({ ...momentQueries.map(momentClient), refetchInterval });
   const streams = useFriendStreams();
   const stories = useStoryTray();
+  // The first page is enough: the soonest come first, and only the next days are on the map.
+  const planned = useInfiniteQuery(planQueries.list(planClient, plans.PlanListFilter.UPCOMING));
+  const events = useInfiniteQuery(communityQueries.myEvents(eventClient));
+  const zone = usePlanZone();
   const callId = useCallSession((state) => state.active?.callId);
   const call = useLive((state) => (callId ? state.calls[callId] : undefined));
   const venueKind = useAudioSession((state) => state.active?.kind);
@@ -112,7 +122,9 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
     return () => clearInterval(timer);
   }, [queryClient, watched, inside]);
 
-  const answered = [activity, reels, streams, stories, todays].every((query) => query.isFetched);
+  const answered = [activity, reels, streams, stories, todays, planned, events].every(
+    (query) => query.isFetched,
+  );
 
   return useMemo(() => {
     const entries = activityEntries(activity.data ?? []);
@@ -128,6 +140,8 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
             momentHappenings(todays.data?.moments ?? []),
             mapStoryHappenings(reels.data ?? []),
             activityHappenings(entries),
+            planHappenings(planned.data?.pages[0]?.plans ?? [], zone),
+            eventHappenings(events.data?.pages[0]?.items ?? []),
           )
         : undefined,
       withdrawn: new Set([...told.watched, ...deleted]),
@@ -144,6 +158,9 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
     inRooms.data,
     todays.data,
     reels.data,
+    planned.data,
+    events.data,
+    zone,
     call,
     venueKind,
     venueId,

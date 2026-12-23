@@ -12,6 +12,7 @@ import {
   type OwnPosition,
   reportDecision,
   reportSample,
+  skippedSuffices,
   withReport,
 } from "./reporting";
 
@@ -108,6 +109,14 @@ describe("a report on its way", () => {
     expect(await reportSample(server(0), sample)).toBe("skipped");
     expect(await reportSample(server(-1), sample)).toBe("failed");
     expect(limits).toEqual([10_000, 10_000, 10_000]);
+  });
+});
+
+describe("skippedSuffices", () => {
+  it("asks for another report soon until the server took one", () => {
+    expect(skippedSuffices(NOTHING_DELIVERED)).toBe(false);
+    expect(skippedSuffices(withReport(NOTHING_DELIVERED, false, NOW))).toBe(false);
+    expect(skippedSuffices(withReport(NOTHING_DELIVERED, true, NOW))).toBe(true);
   });
 });
 

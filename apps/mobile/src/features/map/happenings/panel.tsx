@@ -6,6 +6,7 @@ import { nameOf, UserFace } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { openHappening } from "./open";
 import { useHappenings } from "./store";
+import { useUntil } from "./until";
 
 /**
  * Everything at one pin or place, or on the whole map (`ids` unset). What left
@@ -23,6 +24,7 @@ export function HappeningsPanel({
   onReel(userId: string): void;
 }) {
   const { t } = useTranslation("map");
+  const until = useUntil();
   const shown = useHappenings((state) => state.layer.shown);
   const things = ids ? shown.filter((thing) => ids.includes(thing.id)) : shown;
   const empty = things.length === 0;
@@ -40,9 +42,10 @@ export function HappeningsPanel({
             testID={`happening-${thing.kind}`}
             accessibilityRole="button"
             accessibilityLabel={[
-              nameOf({ user: thing.user }),
+              thing.user && nameOf({ user: thing.user }),
               t(`happenings.kinds.${thing.kind}`),
               thing.title,
+              until(thing),
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -50,14 +53,29 @@ export function HappeningsPanel({
             className="min-h-14 flex-row items-center gap-3 rounded-2xl p-2 active:bg-surface-2"
           >
             <View>
-              <UserFace link={false} user={thing.user} size="md" />
-              <Text allowFontScaling={false} className="absolute -right-1.5 -bottom-1.5 text-base">
-                {thing.emoji}
-              </Text>
+              {thing.user ? (
+                <>
+                  <UserFace link={false} user={thing.user} size="md" />
+                  <Text
+                    allowFontScaling={false}
+                    className="absolute -right-1.5 -bottom-1.5 text-base"
+                  >
+                    {thing.emoji}
+                  </Text>
+                </>
+              ) : (
+                <View className="size-11 items-center justify-center rounded-2xl bg-surface-2">
+                  <Text allowFontScaling={false} className="text-xl">
+                    {thing.emoji}
+                  </Text>
+                </View>
+              )}
             </View>
             <View className="min-w-0 flex-1">
               <Text numberOfLines={2} className="text-xs font-bold text-ink-soft">
-                {nameOf({ user: thing.user })}
+                {thing.user
+                  ? nameOf({ user: thing.user })
+                  : [t(`happenings.kinds.${thing.kind}`), until(thing)].filter(Boolean).join(" · ")}
               </Text>
               <Text numberOfLines={2} className="text-sm font-black text-ink">
                 {what}

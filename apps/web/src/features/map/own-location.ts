@@ -14,6 +14,7 @@ import {
   type OwnPosition,
   reportDecision,
   reportSample,
+  skippedSuffices,
   withReport,
 } from "@tokuly/core/map";
 import { useEffect } from "react";
@@ -314,8 +315,9 @@ async function readBattery(): Promise<BatteryManager | null> {
 
 /**
  * Sends one fix. `stillSharing` is asked again after every wait: a stop (in
- * this tab or another) must not be followed by one more sample. Answers
- * whether the server took it (or has a newer one); `null` when it was not to be sent.
+ * this tab or another) must not be followed by one more sample.
+ * Answers whether the next one may wait its usual time: the server took it, or
+ * has a newer one; `null` when it was not to be sent.
  */
 async function report(
   position: OwnPosition,
@@ -352,8 +354,8 @@ async function reportOverRpc(
 ): Promise<boolean | null> {
   const answer = await reportSample(locationClient(), sample);
   if (!stillSharing()) return null;
-  // The server has a newer one: nothing is known to be wrong, nor that this one is shown.
-  if (answer === "skipped") return true;
+  // The server has a newer one, or this very one: nothing is known to be wrong.
+  if (answer === "skipped") return skippedSuffices(useSharing.getState().delivery);
   const arrived = answer === "taken";
   noteReport(userId, arrived);
   return arrived;
@@ -607,7 +609,11 @@ export function useOwnLocationReporting(): void {
       // Standing still produces no new readings: take one when the stationary interval is up.
       if (!lastReport || unsent) return;
       if (!freshFixDue(lastReport, realtime().cadence, Date.now())) return;
-      currentPosition({ enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 }).then(
+      // After one the server did not take, the reading the browser has will do while it is recent:
+      // for a device that lies still there may be no newer one.
+      const maximumAge =
+        lastReport.arrived === false ? realtime().cadence.stationarySeconds * 1000 : 0;
+      currentPosition({ enableHighAccuracy: true, maximumAge, timeout: 15_000 }).then(
         (result) => accept(result, true),
         () => undefined,
       );

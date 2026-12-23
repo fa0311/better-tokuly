@@ -6,6 +6,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useHappenings } from "../happenings-store";
 import { MapSheet } from "../sheet";
 import { useMapUi } from "../ui-store";
+import { useUntil } from "./layer";
 import { useOpenHappening } from "./open";
 
 /** Everything at one pin or place, when it is more than the one thing drawn there. */
@@ -14,6 +15,7 @@ export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
   const { close } = useMapUi();
   const shown = useHappenings((state) => state.layer.shown);
   const open = useOpenHappening();
+  const until = useUntil();
   // What left the layer (a pin that is no longer seen, a story taken back) leaves the list too.
   const things = shown.filter((thing) => ids.includes(thing.id));
   const gone = things.length === 0;
@@ -46,7 +48,10 @@ export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-xs font-bold text-ink-soft">
-                  {[nameOf({ user: thing.user }), compactAge(thing.startedAt)]
+                  {(thing.user
+                    ? [nameOf({ user: thing.user }), compactAge(thing.startedAt)]
+                    : [t(`happenings.kinds.${thing.kind}`), until(thing)]
+                  )
                     .filter(Boolean)
                     .join(" · ")}
                 </span>

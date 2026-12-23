@@ -33,6 +33,14 @@ export default {
     title: "いま起きてること",
     calm: "しずかなマップ",
     more: "ほか{{count}}件",
+    until: {
+      now: "いま",
+      today: "きょう",
+      minutes: "あと{{count}}分",
+      hours: "あと{{count}}時間",
+      days: "あと{{count}}日",
+    },
+    gift: { sent: "{{name}}へギフト！", received: "{{name}}からギフト！" },
     kinds: {
       live: "ライブ配信中",
       together: "いっしょに通話中",

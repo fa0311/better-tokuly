@@ -30,6 +30,8 @@ export interface Happening {
   startedAt: number;
   /** When it was over, if it was; a planned thing may lie ahead. */
   endedAt?: number;
+  /** Planned for a day, not for a time of it. */
+  allDay?: boolean;
   /** The path in the product it opens; empty for what has no page and plays in its person's reel. */
   path: string;
   /** What it is in one glyph. */
@@ -60,6 +62,8 @@ export const STAYS_MS: Record<HappeningKind, number> = {
 };
 /** What was posted at a place stays there longer: the place is what is looked at. */
 export const PLACE_STAYS_MS = 48 * HOUR;
+/** A plan or an event stands on the map this long before it begins. */
+export const AHEAD_MS = 72 * HOUR;
 /** Younger than this, a thing that comes onto the layer pops; older, it is simply there. */
 export const FRESH_MS = 10 * MINUTE;
 
@@ -187,14 +191,15 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
 
 function runs(happening: Happening, now: number): boolean {
   if (happening.endedAt !== undefined && happening.endedAt <= now) return false;
+  if (happening.startedAt - now > AHEAD_MS) return false;
   return now - happening.startedAt < stays(happening);
 }
 
-/** The most urgent kind first, then the newest; equal ones by ID, so the order never flickers. */
+/** The most urgent kind first, then the newest, of plans the soonest; equal ones by ID, so the order never flickers. */
 export function byUrgency(a: Happening, b: Happening): number {
   return (
     HAPPENING_KINDS.indexOf(a.kind) - HAPPENING_KINDS.indexOf(b.kind) ||
-    b.startedAt - a.startedAt ||
+    (a.kind === "plan" ? a.startedAt - b.startedAt : b.startedAt - a.startedAt) ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   );
 }
@@ -226,18 +231,44 @@ export function gatheredRooms(shown: readonly Happening[]): Map<string, string[]
   return rooms;
 }
 
+/** How long until a planned thing begins, in the one unit that says it. */
+export function countdown(
+  { startedAt, allDay }: Pick<Happening, "startedAt" | "allDay">,
+  now: number,
+): { unit: "now" | "today" | "minutes" | "hours" | "days"; count: number } {
+  const left = startedAt - now;
+  if (allDay)
+    return left <= 0
+      ? { unit: "today", count: 0 }
+      : { unit: "days", count: Math.ceil(left / (24 * HOUR)) };
+  if (left <= 0) return { unit: "now", count: 0 };
+  if (left <= HOUR) return { unit: "minutes", count: Math.ceil(left / MINUTE) };
+  if (left < 36 * HOUR) return { unit: "hours", count: Math.round(left / HOUR) };
+  return { unit: "days", count: Math.round(left / (24 * HOUR)) };
+}
+
 /**
  * Something that flies from one person to another: a gift, a bump of two
  * friends. `by` are the people whose doing it is.
  */
 export interface Flight {
+  id: string;
+  kind: "gift" | "bump";
   from: string;
   to: string;
   by: readonly string[];
+  /** When it happened: a position since then confirms its people. */
   at: number;
+  /** When this device was told of it. A busy phone hears late, and the positions come after. */
+  heardAt: number;
 }
 
-/** How long a flight waits for the position that confirms its people before it flies without. */
+/** Who is on the layer, and as of when: what a flight goes by, as everything else on it. */
+export interface FlightInput extends Pick<LayerState, "viewerId" | "people"> {
+  now: number;
+}
+
+/** How long a flight waits, once heard of, for the position that confirms its people before it flies without. */
 export const FLIGHT_WAITS_MS = 6_000;
 
 /**
@@ -247,17 +278,38 @@ export const FLIGHT_WAITS_MS = 6_000;
  * confirms it. While that position may still come the answer is `"wait"`.
  */
 export function flightEnds(
-  flight: Flight,
-  input: Pick<LayerInput, "viewerId" | "now" | "friendIds" | "pins">,
+  flight: Pick<Flight, "from" | "to" | "by" | "at" | "heardAt">,
+  input: FlightInput,
 ): "wait" | { from: string | null; to: string | null } {
   const end = (id: string): string | null | "wait" => {
     if (id === input.viewerId) return id;
-    const sight = input.friendIds.has(id) ? sightOf(input.pins[id], input.now) : null;
-    if (!sight) return null;
-    if (!flight.by.includes(id) || sight.seenAt >= flight.at) return id;
-    return input.now - flight.at < FLIGHT_WAITS_MS ? "wait" : null;
+    const part = input.people[id];
+    if (!part) return null;
+    if (!flight.by.includes(id) || part.seenAt >= flight.at) return id;
+    return input.now - flight.heardAt < FLIGHT_WAITS_MS ? "wait" : null;
   };
   const from = end(flight.from);
   const to = end(flight.to);
   return from === "wait" || to === "wait" ? "wait" : { from, to };
+}
+
+/**
+ * What of the flights waiting takes off now, and what waits on. A gift is
+ * between the viewer and one other, whom the viewer knows of from the gift
+ * itself: with nobody to see it comes from the edge. A bump of two friends is
+ * told only when both are seen to have been there; with one of them frozen or
+ * hidden it is as if it had not happened.
+ */
+export function takeOff<T extends Flight>(
+  waiting: readonly T[],
+  input: FlightInput,
+): { off: { flight: T; from: string | null; to: string | null }[]; waiting: T[] } {
+  const off: { flight: T; from: string | null; to: string | null }[] = [];
+  const still: T[] = [];
+  for (const flight of waiting) {
+    const ends = flightEnds(flight, input);
+    if (ends === "wait") still.push(flight);
+    else if (flight.kind === "gift" || (ends.from && ends.to)) off.push({ flight, ...ends });
+  }
+  return { off, waiting: still };
 }

@@ -136,10 +136,26 @@ Two things do not wait for a pin: what the viewer did themselves (watched the st
 took back (a deleted story or moment), which is gone from everywhere at once. `model.test.ts` holds the property "with
 Aoi frozen for Ren, the layer Ren sees is the same whatever Aoi does".
 
+The price is that what a friend who stays on the spot does, whose device reports every five minutes, may appear up to
+that much later.
+
 A device clock that runs ahead does not stretch that moment: a pin counts from when it came. What pops is only what
 happens in front of the viewer: the first look at the map, and a person who comes (back) onto it, play nothing again.
 
-The price is that a friend on the spot, whose device reports every five minutes, may appear up to that much later.
+**A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
+plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so
+waits for no pin; who comes and where they are is not on it.
+
+What goes between two people plays once and is not kept (`takeOff`). A gift the viewer gave or got is theirs to know:
+it flies between the two pins, or from and to the edge of the map when the other is not seen precisely. A bump of two
+friends plays only while both are seen precisely with a position since, by the layer's last sight of each (so a clock
+that runs ahead vouches for nothing), which it awaits for six seconds after the device heard of the bump; otherwise the
+map says nothing of it. The words are the notification's (`social.friends_bumped`), which names no place. Either leaves
+in mid-air when one of the two pins it goes between is hidden.
+
+In the app all of it that tells what somebody did is a view, as their pin is, and one commit takes both away: the map
+engine draws what it is told only later, a second or more on a busy phone. Only the lines to those the viewer talks with
+are the engine's.
 
 ### Places: who may know one
 

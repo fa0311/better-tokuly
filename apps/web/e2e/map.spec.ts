@@ -1893,7 +1893,8 @@ test.describe("sharing from the web, where the app is to be had", () => {
 
     await page.goto("/settings/privacy");
     await expect(page.getByTestId("sharing-offer")).toContainText("Tokulyを開いている間だけ");
-    await expect(card).toBeVisible();
+    // A fresh page may first send the fix the server already has: the next report settles it.
+    await expect(card).toBeVisible({ timeout: 20_000 });
     await card.getByRole("button", { name: "あとで" }).click();
     await expect(card).toHaveCount(0);
 

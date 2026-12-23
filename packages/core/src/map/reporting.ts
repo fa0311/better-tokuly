@@ -104,6 +104,16 @@ export function deliveryState(delivery: Delivery): DeliveryState {
   return delivery.acceptedAt === null ? "waiting" : "arriving";
 }
 
+/**
+ * Whether a report the server answered without taking it (`skipped`) needs no other one soon. Once
+ * something was taken it does not: the next one has its usual time. Before that nothing can be said
+ * about what friends see, as after a reload, when the first fix may be the one the server already
+ * has: the next report goes at the moving pace, not minutes later.
+ */
+export function skippedSuffices(delivery: Delivery): boolean {
+  return delivery.acceptedAt !== null;
+}
+
 /** How long the plain RPC may take to say whether it has a report. */
 const RPC_TIMEOUT_MS = 10_000;
 /**

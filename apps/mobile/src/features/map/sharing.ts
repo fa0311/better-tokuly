@@ -13,6 +13,7 @@ import {
   type OwnPosition,
   reportDecision,
   reportSample,
+  skippedSuffices,
   withReport,
 } from "@tokuly/core/map";
 import { useEffect } from "react";
@@ -275,7 +276,8 @@ export function useUndeliveredBody(): string {
  * Sends one fix for `userId`: over the realtime connection when it is up,
  * the plain RPC otherwise, both those of the account active when it started.
  * Nothing goes out once that account stopped, left or was switched away from.
- * Answers whether the server took it (or has a newer one); `null` when it was not to be sent.
+ * Answers whether the next one may wait its usual time: the server took it, or has
+ * a newer one; `null` when it was not to be sent.
  */
 export async function sendFix(position: OwnPosition, userId: string): Promise<boolean | null> {
   const account = api();
@@ -296,8 +298,8 @@ export async function sendFix(position: OwnPosition, userId: string): Promise<bo
   if (outcome === "failed" && mayFallBack(startedAt, Date.now())) {
     const answer = await reportSample(account.service(geo.LocationService), sample);
     if (!stillSharing(userId, account)) return null;
-    // The server has a newer one: nothing is known to be wrong, nor that this one is shown.
-    if (answer === "skipped") return true;
+    // The server has a newer one, or this very one: nothing is known to be wrong.
+    if (answer === "skipped") return skippedSuffices(useSharing.getState().delivery);
     arrived = answer === "taken";
   }
   noteReport(userId, arrived);

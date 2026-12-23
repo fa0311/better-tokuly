@@ -8,10 +8,14 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { interactionClient } from "./data";
-import { type MapEffect, motionFactor, onEffect } from "./effects";
+import { type MapEffect, motionFactor, onEffect, useMotion } from "./effects";
+import { useHappenings } from "./happenings-store";
 import { useMap } from "./map-view";
 
 const HEARTS = ["❤️", "💖", "💗", "💕"];
+const FLIGHTS = { gift: ["🎁", "🪙", "✨"], bump: ["🤝", "💥", "✨"] };
+/** By then every glyph of a flight has landed. */
+const FLIGHT_MS = 5_000;
 const CONFETTI = ["🎉", "✨", "🎊", "⭐", "💜", "💚"];
 /** A recap plays at most this many reactions as animations; the rest are only counted. */
 const RECAP_LIMIT = 12;
@@ -97,10 +101,11 @@ export function EffectsLayer() {
     from: { x: number; y: number },
     to: { x: number; y: number },
     intensity: number,
-  ) => {
+  ): (() => void) => {
     const layer = overlay.current;
     const factor = motionFactor();
-    if (!layer || factor === 0) return;
+    if (!layer || factor === 0) return () => undefined;
+    const flying: Animation[] = [];
     const count = Math.round((5 + intensity * 4) * Math.min(1.4, factor));
     for (let i = 0; i < count; i++) {
       const particle =
@@ -150,7 +155,21 @@ export function EffectsLayer() {
         },
       );
       animation.onfinish = animation.oncancel = () => particle.remove();
+      flying.push(animation);
     }
+    return () => {
+      for (const animation of flying) animation.cancel();
+    };
+  };
+
+  /** Ends what flies between these people the moment one of them is no longer seen precisely. */
+  const whileSeen = (people: readonly string[], stop: () => void) => {
+    const off = useHappenings.subscribe(({ layer }) => {
+      if (people.every((id) => layer.people[id])) return;
+      stop();
+      off();
+    });
+    setTimeout(off, FLIGHT_MS);
   };
 
   const confetti = (at: { x: number; y: number }) => {
@@ -296,6 +315,34 @@ export function EffectsLayer() {
               6000,
             );
             break;
+          case "flight": {
+            const edge = { x: map.getContainer().getBoundingClientRect().width / 2, y: -20 };
+            const place = (id: string | null) =>
+              id === null
+                ? edge
+                : (screenPoint(id) ?? (id === me?.user?.id ? visibleCentre() : edge));
+            const [from, to] = [place(effect.from), place(effect.to)];
+            const glyphs = FLIGHTS[effect.what];
+            const stops = [fly(glyphs, undefined, from, to, effect.what === "gift" ? 3 : 2)];
+            // Two who met: it goes both ways.
+            if (effect.what === "bump") stops.push(fly(glyphs, undefined, to, from, 2));
+            whileSeen(
+              [effect.from, effect.to].filter((id): id is string => !!id && id !== me?.user?.id),
+              () => {
+                for (const stop of stops) stop();
+              },
+            );
+            if (effect.said)
+              say({ kind: effect.what, user: effect.said.user, text: effect.said.words });
+            break;
+          }
+          case "newGround": {
+            const at = screenPoint(me?.user?.id);
+            if (!at) break;
+            if (effect.region) confetti(at);
+            else fly(["👣", "✨"], undefined, { x: at.x, y: at.y + 44 }, at, 1);
+            break;
+          }
           case "celebrate": {
             const point = effect.at ? map.project([effect.at.lng, effect.at.lat]) : visibleCentre();
             confetti({ x: point.x, y: point.y });
@@ -305,6 +352,14 @@ export function EffectsLayer() {
       }),
     [],
   );
+
+  // Calm, or motion switched off: what is in the air is gone at once.
+  const motion = useMotion();
+  useEffect(() => {
+    if (motion > 0) return;
+    for (const animation of overlay.current?.getAnimations({ subtree: true }) ?? [])
+      animation.cancel();
+  }, [motion]);
 
   // Reactions that arrived while away: once per visit, as a recap.
   const { data: pending } = useQuery({

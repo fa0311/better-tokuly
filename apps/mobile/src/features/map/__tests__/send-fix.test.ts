@@ -112,7 +112,8 @@ describe("sendFix", () => {
     acceptedCount = 0;
     const sending = sendFix(FIX, "alice");
     releaseBattery();
-    expect(await sending).toBe(true);
+    // Nothing was taken yet: the next report goes soon.
+    expect(await sending).toBe(false);
     expect(useSharing.getState().delivery).toEqual({ acceptedAt: null, missed: 0 });
   });
 
