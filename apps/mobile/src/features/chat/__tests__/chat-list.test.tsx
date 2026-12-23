@@ -7,6 +7,8 @@ import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { ChatListScreen } from "../chat-list-screen";
+import { showMessage } from "../data";
+import { useJump } from "../jump";
 
 jest.mock("#/lib/api", () => ({
   api: jest.fn(),
@@ -22,6 +24,13 @@ jest.mock("#/features/stories/tray", () => ({ StoryTray: () => null }));
 jest.mock("#/features/plans/free/strip", () => ({ FreeRow: () => null }));
 jest.mock("#/features/media/posts-pill", () => ({ PostsPill: () => null }));
 
+jest.mock("../data", () => ({
+  ...jest.requireActual<object>("../data"),
+  showMessage: jest.fn(async () => {}),
+}));
+
+let found: chat.SearchAllMessagesResponse;
+const searchAllMessages = jest.fn(async (_: { query: string }) => found);
 const openDirect = jest.fn(async (_: { userId: string }) => ({ conversation: { id: "d1" } }));
 let conversations: chat.Conversation[] = [];
 const setMarkedUnread = jest.fn(async (request: { conversationId: string }) => ({
@@ -50,6 +59,8 @@ const direct = (handle: string) =>
 beforeEach(() => {
   jest.clearAllMocks();
   conversations = [];
+  found = create(chat.SearchAllMessagesResponseSchema);
+  useJump.getState().done();
   jest.mocked(api).mockReturnValue({
     service: () => ({
       listConversations: async ({ filter }: { filter: chat.ConversationFilter }) =>
@@ -64,6 +75,7 @@ beforeEach(() => {
             .map((handle) => ({ user: { id: handle, handle, displayName: handle } })),
         }),
       openDirect,
+      searchAllMessages,
       setMarkedUnread,
     }),
   } as never);
@@ -72,7 +84,7 @@ beforeEach(() => {
   });
 });
 
-const show = () =>
+const show = (client = testQueryClient()) =>
   render(
     <SafeAreaProvider
       initialMetrics={{
@@ -80,7 +92,7 @@ const show = () =>
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider client={client}>
         <ChatListScreen />
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -128,4 +140,68 @@ test("a talk is marked as unread from its menu, and its row shows it", async () 
   // The menu now offers the way back.
   await fireEvent(screen.getByTestId("conversation-aoi"), "longPress");
   expect(await screen.findByText("既読にする")).toBeOnTheScreen();
+});
+
+const hit = (id: string, conversationId: string, text: string) => ({
+  id,
+  conversationId,
+  kind: chat.MessageKind.TEXT,
+  text,
+  sender: { id: "aoi", handle: "aoi", displayName: "あおい" },
+});
+
+test("a search finds messages by conversation, and a hit opens its conversation there", async () => {
+  found = create(chat.SearchAllMessagesResponseSchema, {
+    conversations: [
+      {
+        conversation: { id: "g1", kind: chat.ConversationKind.GROUP, name: "旅行" },
+        messages: [hit("m9", "g1", "温泉の宿"), hit("m8", "g1", "温泉いこう")],
+        count: 10,
+      },
+      { conversation: direct("ren"), messages: [hit("m3", "with-ren", "温泉たまご")], count: 1 },
+    ],
+  });
+  await show();
+  await fireEvent.changeText(screen.getByTestId("chat-search"), "温泉");
+  expect(await screen.findByTestId("hits-旅行")).toBeOnTheScreen();
+  expect(searchAllMessages.mock.calls.map(([request]) => request.query)).toEqual(["温泉"]);
+  expect(screen.getByText("9+件")).toBeOnTheScreen();
+  expect(screen.getByText("1件")).toBeOnTheScreen();
+  // Only what the search leaves out has a way to the rest.
+  expect(screen.queryByTestId("all-hits-with-ren")).toBeNull();
+
+  await fireEvent.press(screen.getByTestId("result-m8"));
+  await waitFor(() =>
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "g1" } }),
+  );
+  expect(showMessage).toHaveBeenCalledWith(expect.anything(), "g1", "m8");
+  expect(useJump.getState().target).toEqual({ conversationId: "g1", messageId: "m8" });
+
+  await fireEvent.press(screen.getByTestId("all-hits-g1"));
+  expect(router.push).toHaveBeenLastCalledWith({
+    pathname: "/chat/[id]/search",
+    params: { id: "g1", find: "温泉" },
+  });
+});
+
+test("one kana is not asked for: the search says what it needs", async () => {
+  conversations = [direct("ren")];
+  await show();
+  await screen.findByTestId("chat-swipe-with-ren");
+  await fireEvent.changeText(screen.getByTestId("chat-search"), "の");
+  expect(await screen.findByText("メッセージは2文字以上でさがせるよ")).toBeOnTheScreen();
+  expect(searchAllMessages).not.toHaveBeenCalled();
+});
+
+test("messages that could not be searched say so and are asked for again", async () => {
+  searchAllMessages.mockRejectedValueOnce(new Error("down"));
+  found = create(chat.SearchAllMessagesResponseSchema, {
+    conversations: [
+      { conversation: direct("ren"), messages: [hit("m3", "with-ren", "温泉たまご")], count: 1 },
+    ],
+  });
+  await show(testQueryClient({ defaultOptions: { queries: { retry: false } } }));
+  await fireEvent.changeText(screen.getByTestId("chat-search"), "温泉");
+  await fireEvent.press(await screen.findByText("もう一度"));
+  expect(await screen.findByTestId("result-m3")).toBeOnTheScreen();
 });

@@ -131,18 +131,43 @@ pub fn big_emoji_count(text: &str) -> i32 {
     count
 }
 
-/// Validates a search query and turns it into an `ILIKE` pattern matching
-/// it anywhere, with the pattern characters of the query itself escaped.
-pub fn search_pattern(query: &str) -> AppResult<String> {
-    let query = query.trim();
-    let length = query.chars().count();
-    ensure!(
-        (1..=MAX_QUERY_CHARS).contains(&length),
-        invalid,
-        "QUERY_INVALID",
-        "a search query is 1-{MAX_QUERY_CHARS} characters"
-    );
-    Ok(db::like_contains(query))
+/// What someone searches messages for: found anywhere in a text, whatever its case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchQuery(String);
+
+impl SearchQuery {
+    /// Fails with `QUERY_INVALID` when it is empty or past [`MAX_QUERY_CHARS`].
+    pub fn parse(query: &str) -> AppResult<Self> {
+        let query = query.trim();
+        let length = query.chars().count();
+        ensure!(
+            (1..=MAX_QUERY_CHARS).contains(&length),
+            invalid,
+            "QUERY_INVALID",
+            "a search query is 1-{MAX_QUERY_CHARS} characters"
+        );
+        Ok(Self(query.to_owned()))
+    }
+
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+
+    /// The `ILIKE` pattern, with the pattern characters of the query itself escaped.
+    pub fn pattern(&self) -> String {
+        db::like_contains(&self.0)
+    }
+
+    /// Whether the search index can look the query up: two characters, or
+    /// one that is a word by itself (an ideograph, an emoji). The same rule
+    /// as `chat_search_pairs` (migration `0614`) has for single characters.
+    pub fn has_keys(&self) -> bool {
+        let mut chars = self.0.chars();
+        match (chars.next(), chars.next()) {
+            (Some(only), None) => !matches!(only, '\0'..='\u{7f}' | '\u{3000}'..='\u{30ff}' | '\u{ff00}'..='\u{ffef}'),
+            (first, _) => first.is_some(),
+        }
+    }
 }
 
 /// Validates a BCP 47 language tag ("ja", "en-US", "zh-Hant") and returns it
@@ -240,10 +265,21 @@ mod tests {
 
     #[test]
     fn search_patterns_escape_like_wildcards() {
-        assert_eq!(search_pattern(" 駅 ").unwrap(), "%駅%");
-        assert_eq!(search_pattern("100%_off\\").unwrap(), "%100\\%\\_off\\\\%");
-        assert_eq!(search_pattern("  ").unwrap_err().reason, "QUERY_INVALID");
-        assert_eq!(search_pattern(&"a".repeat(101)).unwrap_err().reason, "QUERY_INVALID");
+        let pattern = |query: &str| SearchQuery::parse(query).unwrap().pattern();
+        assert_eq!(pattern(" 駅 "), "%駅%");
+        assert_eq!(pattern("100%_off\\"), "%100\\%\\_off\\\\%");
+        assert_eq!(SearchQuery::parse("  ").unwrap_err().reason, "QUERY_INVALID");
+        assert_eq!(SearchQuery::parse(&"a".repeat(101)).unwrap_err().reason, "QUERY_INVALID");
+    }
+
+    #[test]
+    fn one_character_is_looked_up_only_when_it_is_a_word() {
+        for query in ["犬", "🎂", "駅前", "ab", "ねこ"] {
+            assert!(SearchQuery::parse(query).unwrap().has_keys(), "{query}");
+        }
+        for query in ["a", "%", "は", "ア", "ー", "。", "！"] {
+            assert!(!SearchQuery::parse(query).unwrap().has_keys(), "{query}");
+        }
     }
 
     #[test]

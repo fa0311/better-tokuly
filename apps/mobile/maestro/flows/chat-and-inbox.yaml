@@ -159,7 +159,9 @@ env:
 - runFlow:
     file: ../subflows/open-tab.yaml
     env: { TAB: tab-me }
-- tapOn: { id: "notifications-bell" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: notifications-bell }
 - extendedWaitUntil:
     visible: { id: "inbox-screen" }
     timeout: 15000

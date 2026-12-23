@@ -24,7 +24,8 @@
 //! | [`render`] | stored messages → API messages, per viewer |
 //! | [`conversations`], [`members`], [`state`] | conversations, group membership, each member's private state |
 //! | [`invites`] | joining a group by an invite link or QR code, with a manager's approval where the group asks |
-//! | [`messages`], [`reactions`], [`links`] | editing, deleting, paging, search, forwards; reactions and pins; link previews |
+//! | [`messages`], [`reactions`], [`links`] | editing, deleting, paging, forwards; reactions and pins; link previews |
+//! | [`search`] | finding messages by their text, in one conversation and in all |
 //! | [`signals`] | typing and co-presence from the realtime gateway |
 //! | [`pov`] | POV requests |
 //! | [`secret`] | secret talks: MLS devices, KeyPackages, commits, welcomes, encrypted messages |
@@ -66,6 +67,7 @@ mod push;
 mod reach;
 mod reactions;
 mod render;
+mod search;
 mod secret;
 mod secret_svc;
 mod send;

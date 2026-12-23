@@ -122,4 +122,28 @@ describe("message pager", () => {
     await jump.showMessage(queryClient, "c", "m80");
     expect(seqs(queryClient)?.[0]).toBe(76);
   });
+
+  it("opens a conversation nobody had open at the message asked for", async () => {
+    const { pager: jump, fetchPage } = pager();
+    const queryClient = new QueryClient();
+    await jump.showMessage(queryClient, "c", "m80");
+    expect(seqs(queryClient)?.[0]).toBe(76);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+
+    const { pager: gone } = pager();
+    await expect(gone.showMessage(new QueryClient(), "c", "m101")).rejects.toThrow(
+      "MESSAGE_NOT_FOUND",
+    );
+  });
+
+  it("jumps even while the conversation's first read is on its way elsewhere", async () => {
+    const { pager: jump } = pager();
+    const queryClient = new QueryClient();
+    const opening = queryClient.fetchQuery({
+      queryKey: chatKeys.timeline("c"),
+      queryFn: () => jump.first("c"),
+    });
+    await Promise.all([opening, jump.showMessage(queryClient, "c", "m80")]);
+    expect(seqs(queryClient)?.[0]).toBe(76);
+  });
 });

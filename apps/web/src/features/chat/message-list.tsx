@@ -119,7 +119,13 @@ export function MessageList({
     handUntil.current = 0;
     virtualizer.scrollToEnd();
   };
-  useImperativeHandle(ref, () => ({ scrollToEnd: toEnd }));
+  useImperativeHandle(ref, () => ({
+    scrollToEnd: () => {
+      // The reader has left where the list opened: it is not taken back there.
+      opening.current = false;
+      toEnd();
+    },
+  }));
 
   // Where the list opens: at the message asked for, else at "unread from here", else at the newest message.
   const opened = useRef(false);
@@ -178,6 +184,7 @@ export function MessageList({
     const index = rows.findIndex((row) => row.type === "message" && row.message.id === focusId);
     if (index < 0) return;
     shownNonce.current = focusNonce;
+    opening.current = false;
     pinned.current = false;
     settlingUntil.current = 0;
     virtualizer.scrollToIndex(index, { align: "center" });

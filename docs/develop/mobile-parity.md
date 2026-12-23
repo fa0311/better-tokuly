@@ -61,7 +61,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/chat` (talk, requests, archive; pin and archive by swipe) | `(tabs)/chats` (search over talks and friends, the ひま！ row, a request answered from its row); a group without a picture shows its first letter, not its members' faces | same |
+| `/chat` (talk, requests, archive; pin and archive by swipe) | `(tabs)/chats` (search over talks, friends and all messages, a hit opening its talk there; the ひま！ row, a request answered from its row); a group without a picture shows its first letter, not its members' faces | same |
 | `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]`; the call screen has no duration (#2162) | partial |
 | a conversation's info panel (search, pins, media; pin, mute, archive; a group's name, icon and members; hide, leave) | `chat/[id]/info`, from the header, with `chat/[id]/search`, `chat/[id]/pins` and `chat/[id]/media`; the header's menu and a row's long press share the web's entries | same |
 | the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ with photos and videos, up to ten, ファイル, 位置情報) and ミニアプリ; pasting or dropping a picture is the web's alone (the phone's text field hands none over) | same |

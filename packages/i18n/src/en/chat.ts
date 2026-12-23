@@ -11,9 +11,13 @@ export default {
   home: { title: "Pick a chat", body: "Open one from the list, or start a new chat!" },
   list: {
     title: "Chats",
-    search: "Search chats and friends",
+    search: "Search chats and messages",
     tabs: { inbox: "Chats", requests: "Requests", archived: "Archive" },
     friends: "Friends",
+    messages: "Messages",
+    hits: "{{shown}} found",
+    allHits: "See all results in this chat",
+    messagesTooShort: "Type 2 or more letters to search messages",
     inCall: "📞 Call in progress!",
     muted: "Muted",
     pinned: "Kept at the top",
@@ -29,7 +33,7 @@ export default {
         title: "The archive is empty",
         body: "Tuck chats away here when you want them out of sight",
       },
-      search: { title: "Nothing found", body: "Try a name or an @handle" },
+      search: { title: "Nothing found", body: "Try a name, an @handle or words from a message" },
     },
   },
   new: {

@@ -276,8 +276,10 @@ export default {
   PROVIDER_INVALID: "This AI doesn't take a key of your own",
   PROVIDER_NOT_AVAILABLE: "This AI isn't offered on this server",
   QUERY_INVALID: "Search for 1 to 100 characters",
+  QUERY_TOO_SHORT: "One letter matches too much. Search for 2 or more",
   REPLY_NOT_FOUND: "The reply can't be found",
   REQUEST_PENDING: "You can't do that until they accept",
+  SEARCH_TIMED_OUT: "The search took too long. Try again with a longer word",
   SENDER_DISALLOWS_AI:
     "Not sent: whoever wrote this hasn't allowed an AI to read their messages. It works once they do",
   STAMP_NOT_USABLE: "You can't use that stamp",
