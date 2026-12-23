@@ -1,10 +1,12 @@
 import type { chat } from "@tokuly/api";
 import { isGroup } from "@tokuly/core/chat";
+import { BellOff } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheet } from "#/components/action-sheet";
 import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
+import { useTheme } from "#/lib/theme";
 import { type MuteFor, useConversationActions } from "./actions";
 import { titleOf } from "./text";
 
@@ -40,6 +42,7 @@ export function ConversationDialogs({
   onGone?(conversation: chat.Conversation): void;
 }) {
   const { t } = useTranslation("chat");
+  const { colors } = useTheme();
   const actions = useConversationActions();
   const [clearHistory, setClearHistory] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,6 +74,7 @@ export function ConversationDialogs({
         actions={MUTE_CHOICES.map((choice) => ({
           key: `mute-${choice.key}`,
           label: t(`mute.${choice.key}`),
+          icon: <BellOff size={20} color={colors.ink} />,
           onPress: () => void actions.mute(conversation, choice.forMs),
         }))}
       />

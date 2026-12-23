@@ -82,6 +82,7 @@ export default {
     keep: "Keep editing",
   },
   actions: {
+    clearText: "Clear",
     createMedia: "Post or go live",
     ok: "OK",
     cancel: "Cancel",

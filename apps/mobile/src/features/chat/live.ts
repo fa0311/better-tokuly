@@ -1,6 +1,7 @@
 import { chat } from "@tokuly/api";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
+import { useFriends } from "#/features/friends/data";
 
 /** An indicator that was not refreshed for this long is dropped. */
 const TYPING_TTL_MS = 6_000;
@@ -10,6 +11,12 @@ interface LiveStore {
   typing: Record<string, Record<string, number>>;
   /** conversation → user → how far they have read (`seq`). */
   cursors: Record<string, Record<string, bigint>>;
+  /** conversation → who has it open right now. */
+  present: Record<string, string[]>;
+  /** conversation → the moment its `present` describes. */
+  presentAsOf: Record<string, number>;
+  /** Who has the app open, as far as presence events said. */
+  online: Record<string, boolean>;
   /** The conversation on screen whose new messages are being read as they arrive. */
   readingId: string | null;
   /** Calls that are ringing or running, by ID. */
@@ -23,6 +30,9 @@ interface LiveStore {
   setTyping(conversationId: string, userId: string, typing: boolean): void;
   /** Cursors only move forward: an answer that was on its way never takes back a newer event. */
   moveCursor(conversationId: string, userId: string, readSeq: bigint): void;
+  /** Who has it open as of `asOf` (as `setOpenPov`): an older moment never undoes a newer. */
+  setPresent(conversationId: string, userIds: string[], asOf?: number): void;
+  setOnline(userId: string, online: boolean): void;
   setReading(conversationId: string | null): void;
   setCall(call: chat.Call): void;
   /**
@@ -35,12 +45,15 @@ interface LiveStore {
 
 /**
  * What the realtime connection says about conversations that no query
- * holds: who is typing, how far everyone has read, which one is being read,
+ * holds: who is typing, who is there, how far everyone has read, which one is being read,
  * the calls ringing or running, the POV request waiting for an answer.
  */
 export const useLive = create<LiveStore>((set) => ({
   typing: {},
   cursors: {},
+  present: {},
+  presentAsOf: {},
+  online: {},
   readingId: null,
   calls: {},
   endedCalls: {},
@@ -62,6 +75,19 @@ export const useLive = create<LiveStore>((set) => ({
       if ((held[userId] ?? -1n) >= readSeq) return state;
       return { cursors: { ...state.cursors, [conversationId]: { ...held, [userId]: readSeq } } };
     }),
+  setPresent: (conversationId, userIds, asOf = Date.now()) =>
+    set((state) =>
+      (state.presentAsOf[conversationId] ?? 0) > asOf
+        ? state
+        : {
+            present: { ...state.present, [conversationId]: userIds },
+            presentAsOf: { ...state.presentAsOf, [conversationId]: asOf },
+          },
+    ),
+  setOnline: (userId, online) =>
+    set((state) =>
+      state.online[userId] === online ? state : { online: { ...state.online, [userId]: online } },
+    ),
   setReading: (readingId) => set({ readingId }),
   setCall: (call) =>
     set((state) => {
@@ -87,6 +113,9 @@ export const useLive = create<LiveStore>((set) => ({
     set({
       typing: {},
       cursors: {},
+      present: {},
+      presentAsOf: {},
+      online: {},
       readingId: null,
       calls: {},
       endedCalls: {},
@@ -112,4 +141,21 @@ export function useTyping(conversationId: string, myId: string): string[] {
     return () => clearTimeout(timer);
   }, [soonest]);
   return live.length > 0 ? live.map(([userId]) => userId) : NOBODY;
+}
+
+/** Who else has a conversation open right now. */
+export function usePresent(conversationId: string, myId: string): string[] {
+  const present = useLive((state) => state.present[conversationId]);
+  const others = present?.filter((userId) => userId !== myId) ?? NOBODY;
+  return others.length > 0 ? others : NOBODY;
+}
+
+/** Whether a person has the app open: the latest presence event, else what the friend list said. */
+export function usePersonOnline(userId: string | undefined): boolean {
+  const live = useLive((state) => (userId ? state.online[userId] : undefined));
+  const friends = useFriends("");
+  if (!userId) return false;
+  return (
+    live ?? friends.data?.friends.find((friend) => friend.user?.id === userId)?.online ?? false
+  );
 }

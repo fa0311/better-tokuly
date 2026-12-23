@@ -1,6 +1,6 @@
 /** Follows: one-way, for public content (friends are the mutual tie with the map). */
 export default {
-  stats: { followers: "Followers", following: "Following" },
+  stats: { followers_one: "Follower", followers_other: "Followers", following: "Following" },
   tag: {
     followsYou: "Follows you",
     friend: "Friend",

@@ -3,14 +3,14 @@ import { isGroup, isMuted } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
+  ArrowDownFromLine,
+  ArrowUpToLine,
   Bell,
   BellOff,
   Check,
   CheckCheck,
   EyeOff,
   LogOut,
-  Pin,
-  PinOff,
   X,
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -32,7 +32,7 @@ export function useConversationMenu(
   const actions = useConversationActions();
   const viewer = conversation?.viewer;
   if (!conversation || !viewer) return [];
-  const icon = (Icon: typeof Pin, danger = false) => (
+  const icon = (Icon: typeof Archive, danger = false) => (
     <Icon size={20} color={danger ? colors.danger : colors.ink} />
   );
   if (viewer.requestState === chat.RequestState.PENDING)
@@ -65,13 +65,13 @@ export function useConversationMenu(
       ? {
           key: "unpin",
           label: t("menu.unpin"),
-          icon: icon(PinOff),
+          icon: icon(ArrowDownFromLine),
           onPress: () => void actions.setPinned(conversation, false),
         }
       : {
           key: "pin",
           label: t("menu.pin"),
-          icon: icon(Pin),
+          icon: icon(ArrowUpToLine),
           onPress: () => void actions.setPinned(conversation, true),
         },
     muted

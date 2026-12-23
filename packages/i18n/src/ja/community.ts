@@ -15,7 +15,8 @@ export default {
   delete: "削除する",
   unread: "未読あり",
   joined: "参加中",
-  memberCount: "{{formatted}}人",
+  memberCount_one: "{{formatted}}人",
+  memberCount_other: "{{formatted}}人",
   notFound: {
     title: "コミュニティが見つからないよ",
     body: "なくなったか、招待された人だけが入れる場所かも。",

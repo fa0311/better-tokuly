@@ -806,7 +806,7 @@ test("a conversation is pinned, muted and hidden from its menu", async ({ page, 
 
   // Pinned conversations come first, whatever is newer.
   await rows.filter({ hasText: "aoi" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "ピン留めする" }).click();
+  await page.getByRole("menuitem", { name: "トークを上に固定" }).click();
   await expect(rows.first()).toContainText("aoi");
 
   // Muted for an hour.

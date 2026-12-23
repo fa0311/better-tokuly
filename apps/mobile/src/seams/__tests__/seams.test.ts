@@ -150,6 +150,7 @@ describe("the features on the seams", () => {
       "moments/settings",
       "new-chat",
       "new-community",
+      "new-group",
       "news/[id]",
       "news/index",
       "news/interests",

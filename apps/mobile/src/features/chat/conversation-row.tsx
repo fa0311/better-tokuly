@@ -1,12 +1,15 @@
-import { type chat, toMillis } from "@tokuly/api";
+import { chat, toMillis } from "@tokuly/api";
 import { isGroup, isMuted, isSecret, peerOf } from "@tokuly/core/chat";
 import { router } from "expo-router";
-import { BellOff, Lock, Pin } from "lucide-react-native";
+import { ArrowUpToLine, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Button } from "#/components/button";
 import { type FaceSize, UserFace, UserName } from "#/components/identity";
 import { useLinkedMiniApp } from "#/features/miniapps/card";
 import { useTheme } from "#/lib/theme";
+import { useConversationActions } from "./actions";
+import { useTyping } from "./live";
 import { listTime, previewText, titleOf } from "./text";
 
 /** The face of a conversation: the other person, or the group's icon (its name's initial without one). */
@@ -43,19 +46,21 @@ export function ConversationRow({
 }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
+  const actions = useConversationActions();
   const viewer = conversation.viewer;
   const unread = viewer?.unreadCount ?? 0;
   const muted = isMuted(viewer);
   const title = titleOf(conversation, myId);
   const miniApp = useLinkedMiniApp(conversation.lastMessage);
-  return (
+  const typing = useTyping(conversation.id, myId).length > 0;
+  const row = (
     <Pressable
       testID={`conversation-${title}`}
       accessibilityRole="button"
       accessibilityHint={unread > 0 ? String(unread) : undefined}
       onPress={() => router.push({ pathname: "/chat/[id]", params: { id: conversation.id } })}
       onLongPress={onLongPress}
-      className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3"
+      className="flex-row items-center gap-3 bg-surface px-4 py-3"
     >
       <ConversationAvatar conversation={conversation} myId={myId} />
       <View className="min-w-0 flex-1 gap-0.5">
@@ -67,11 +72,18 @@ export function ConversationRow({
           ) : (
             <UserName link={false} user={peerOf(conversation, myId)} />
           )}
+          {isGroup(conversation) && (
+            <Text className="text-xs font-bold text-ink-faint">{conversation.memberCount}</Text>
+          )}
           {isSecret(conversation) && (
             <Lock size={13} color={colors["ink-faint"]} accessibilityLabel={t("secret.badge")} />
           )}
           {viewer?.pinned && (
-            <Pin size={13} color={colors["ink-faint"]} accessibilityLabel={t("list.pinned")} />
+            <ArrowUpToLine
+              size={13}
+              color={colors["ink-faint"]}
+              accessibilityLabel={t("list.pinned")}
+            />
           )}
           {muted && (
             <BellOff size={13} color={colors["ink-faint"]} accessibilityLabel={t("list.muted")} />
@@ -83,13 +95,23 @@ export function ConversationRow({
         <View className="flex-row items-center gap-2">
           <Text
             numberOfLines={1}
-            className={`flex-1 text-sm ${unread > 0 ? "font-black text-ink" : "font-bold text-ink-soft"}`}
+            className={`flex-1 text-sm ${
+              conversation.activeCallId
+                ? "font-bold text-success"
+                : typing
+                  ? "font-bold text-brand"
+                  : unread > 0
+                    ? "font-black text-ink"
+                    : "font-bold text-ink-soft"
+            }`}
           >
             {conversation.activeCallId
               ? t("list.inCall")
-              : isSecret(conversation)
-                ? t("secret.preview")
-                : previewText(conversation.lastMessage, myId, isGroup(conversation), miniApp)}
+              : typing
+                ? t("typing.short")
+                : isSecret(conversation)
+                  ? t("secret.preview")
+                  : previewText(conversation.lastMessage, myId, isGroup(conversation), miniApp)}
           </Text>
           {unread > 0 && (
             <View
@@ -105,5 +127,29 @@ export function ConversationRow({
         </View>
       </View>
     </Pressable>
+  );
+  return (
+    <View className="border-b border-line bg-surface">
+      {row}
+      {viewer?.requestState === chat.RequestState.PENDING && (
+        <View className="flex-row gap-2 pr-4 pb-3 pl-[76px]">
+          <Button
+            size="sm"
+            testID={`request-accept-${title}`}
+            onPress={() => void actions.respond(conversation, true)}
+          >
+            {t("request.accept")}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            testID={`request-decline-${title}`}
+            onPress={() => void actions.respond(conversation, false)}
+          >
+            {t("request.decline")}
+          </Button>
+        </View>
+      )}
+    </View>
   );
 }

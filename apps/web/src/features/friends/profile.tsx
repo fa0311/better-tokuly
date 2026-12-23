@@ -22,7 +22,7 @@ function FollowStats(props: ProfileSectionProps) {
     <>
       <ProfileCount
         value={summary.followerCount}
-        label={t("stats.followers")}
+        label={t("stats.followers", { count: summary.followerCount })}
         link={{ to: "/u/$handle/followers", params: { handle } }}
         testId="profile-followers"
       />

@@ -95,7 +95,10 @@ export function Description({
       className="gap-2 rounded-card bg-surface-2 p-4"
     >
       <Text className="text-sm font-black text-ink">
-        {t("app.views", { formatted: formatCount(i18n.language, summary?.viewCount ?? 0n) })}
+        {t("card.views", {
+          count: Number(summary?.viewCount ?? 0n),
+          formatted: formatCount(i18n.language, summary?.viewCount ?? 0n),
+        })}
         {published
           ? `  ${published.toLocaleDateString(i18n.language, {
               year: "numeric",

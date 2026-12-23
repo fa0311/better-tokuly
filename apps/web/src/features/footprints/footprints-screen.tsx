@@ -179,7 +179,10 @@ function MyFootprints() {
               </div>
               <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
                 <Fact label={t("hero.cells")} value={total.toLocaleString()} />
-                <Fact label={t("hero.countries")} value={String(stats.data?.countryCount ?? 0)} />
+                <Fact
+                  label={t("hero.countries", { count: stats.data?.countryCount ?? 0 })}
+                  value={String(stats.data?.countryCount ?? 0)}
+                />
                 <Fact
                   label={t("hero.area")}
                   value={`${(stats.data?.world?.exploredKm2 ?? 0).toFixed((stats.data?.world?.exploredKm2 ?? 0) < 100 ? 1 : 0)} km²`}

@@ -492,6 +492,7 @@ function StreamInfo({
             className="flex-1 gap-2.5"
             hideHandle
             detail={t("info.subscribers", {
+              count: Number(channel.subscriberCount),
               formatted: formatCount(channel.subscriberCount, i18n.language),
             })}
           />

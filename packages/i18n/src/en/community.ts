@@ -15,7 +15,8 @@ export default {
   delete: "Delete",
   unread: "Unread",
   joined: "Joined",
-  memberCount: "{{formatted}} members",
+  memberCount_one: "{{formatted}} member",
+  memberCount_other: "{{formatted}} members",
   notFound: {
     title: "We can't find that community",
     body: "It may be gone, or it may be invite-only.",

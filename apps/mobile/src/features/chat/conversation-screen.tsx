@@ -1,9 +1,37 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason } from "@tokuly/api";
-import { abilitiesOf, canWrite, isGroup, isSecret, peerOf, type Row } from "@tokuly/core/chat";
+import {
+  abilitiesOf,
+  canWrite,
+  isGroup,
+  isSecret,
+  peerOf,
+  type Row,
+  storeCreated,
+} from "@tokuly/core/chat";
 import { router } from "expo-router";
-import { Camera, Images, Info, MoreVertical, Phone, Pin, Search } from "lucide-react-native";
+import {
+  Camera,
+  Copy,
+  Eye,
+  Flag,
+  Forward,
+  Images,
+  Info,
+  Languages,
+  MoreVertical,
+  Pencil,
+  Phone,
+  Pin,
+  PinOff,
+  Reply,
+  RotateCw,
+  Search,
+  SmilePlus,
+  Trash2,
+  Video,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -40,7 +68,9 @@ import { useConversationMenu } from "./conversation-menu";
 import { ConversationAvatar } from "./conversation-row";
 import {
   deleteMessage,
+  fetchConversation,
   markRead,
+  messageClient,
   pinMessage,
   showMessage,
   toggleReaction,
@@ -48,11 +78,11 @@ import {
   useConversation,
 } from "./data";
 import { useJump } from "./jump";
-import { useLive, useTyping } from "./live";
+import { useLive, usePersonOnline, usePresent, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
 import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
-import { discard, type Outgoing, retry, useOutgoing } from "./outbox";
+import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { dayLabel, titleOf } from "./text";
 
@@ -119,10 +149,14 @@ function Header({
   const { colors } = useTheme();
   const online = useOnline();
   const typing = useTyping(conversation.id, myId);
-  const names = typing
-    .map((id) => nameOf({ user: conversation.members.find((member) => member.id === id) }))
-    .join(t("people.separator"));
+  const present = usePresent(conversation.id, myId);
+  const namesOf = (ids: string[]) =>
+    ids
+      .flatMap((id) => conversation.members.find((member) => member.id === id) ?? [])
+      .map((user) => nameOf({ user }))
+      .join(t("people.separator")) || t("people.someone");
   const peer = peerOf(conversation, myId);
+  const peerOnline = usePersonOnline(peer?.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState<ConversationDialog>(null);
   const menu = useConversationMenu(conversation, setDialog);
@@ -172,11 +206,30 @@ function Header({
               numberOfLines={1}
               className="text-xs font-bold text-brand"
             >
-              {isGroup(conversation) ? t("typing.named", { names }) : t("typing.short")}
+              {isGroup(conversation)
+                ? t("typing.named", { names: namesOf(typing) })
+                : t("typing.short")}
             </Text>
+          ) : present.length > 0 ? (
+            <View testID="conversation-present" className="flex-row items-center gap-1">
+              <Eye size={12} color={colors.success} />
+              <Text numberOfLines={1} className="shrink text-xs font-bold text-success">
+                {isGroup(conversation)
+                  ? t("presence.group", { names: namesOf(present) })
+                  : t("presence.direct")}
+              </Text>
+            </View>
           ) : isGroup(conversation) ? (
-            <Text className="text-xs font-bold text-ink-soft">
+            <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
               {t("group.memberCount", { count: conversation.memberCount })}
+            </Text>
+          ) : peerOnline && !conversation.readOnly ? (
+            <Text
+              testID="conversation-online"
+              numberOfLines={1}
+              className="text-xs font-bold text-success"
+            >
+              {t("presence.online")}
             </Text>
           ) : peer && !peer.deleted ? (
             <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
@@ -277,11 +330,13 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
           {
             key: "call-voice",
             label: t("call.startVoice"),
+            icon: <Phone size={20} color={colors.ink} />,
             onPress: () => void startCall(queryClient, conversation.id, false),
           },
           {
             key: "call-video",
             label: t("call.startVideo"),
+            icon: <Video size={20} color={colors.ink} />,
             onPress: () => void startCall(queryClient, conversation.id, true),
           },
         ]}
@@ -293,6 +348,7 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
 function Open({ conversation, me }: { conversation: chat.Conversation; me: common.UserSummary }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const active = useAppActive();
   const { editWindowSeconds, callsEnabled, assistEnabled } = useCapabilities();
@@ -401,6 +457,25 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       ),
     );
 
+  /** The first word in a direct conversation, in one tap. */
+  const [waving, setWaving] = useState(false);
+  const sayHello = async () => {
+    const peer = peerOf(conversation, me.id);
+    if (!peer) return;
+    setWaving(true);
+    try {
+      const answer = await asAccount(() => messageClient().sendHello({ userId: peer.id }));
+      if (answer?.message) storeCreated(queryClient, answer.message);
+      if (answer) void fetchConversation(queryClient, id).catch(() => {});
+    } catch (error) {
+      // The two talked before (the history was cleared): a wave as an ordinary message does the same.
+      if (errorReason(error) === "HELLO_NOT_FIRST") send(queryClient, id, { text: "👋" });
+      else toast.error(errorMessage(error, { namespace: "chat" }));
+    } finally {
+      setWaving(false);
+    }
+  };
+
   /** Brings a message of this conversation on screen: the window around it is read when it is not held. */
   const jumpTo = (messageId: string) =>
     void run(
@@ -436,15 +511,24 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         editWindowSeconds,
       })
     : null;
+  const icon = (Icon: typeof Pin, danger = false) => (
+    <Icon size={20} color={danger ? colors.danger : colors.ink} />
+  );
   const actions: SheetAction[] = [];
   if (menuFor && abilities) {
     const message = menuFor;
     if (abilities.reply)
-      actions.push({ key: "reply", label: t("message.reply"), onPress: () => setReplyTo(message) });
+      actions.push({
+        key: "reply",
+        label: t("message.reply"),
+        icon: icon(Reply),
+        onPress: () => setReplyTo(message),
+      });
     if (abilities.copy && canCopy())
       actions.push({
         key: "copy",
         label: t("message.copy"),
+        icon: icon(Copy),
         onPress: () =>
           void copyText(message.text).then(
             () => toast.success(t("toast.copied")),
@@ -456,6 +540,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       actions.push({
         key: "translate",
         label: shown ? t("assist.hideTranslation") : t("assist.translate"),
+        icon: icon(Languages),
         onPress: () => {
           if (shown) showTranslation(message.id, false);
           else void translate(message);
@@ -463,17 +548,24 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       });
     }
     if (abilities.edit)
-      actions.push({ key: "edit", label: t("message.edit"), onPress: () => setEditing(message) });
+      actions.push({
+        key: "edit",
+        label: t("message.edit"),
+        icon: icon(Pencil),
+        onPress: () => setEditing(message),
+      });
     if (abilities.forward)
       actions.push({
         key: "forward",
         label: t("message.forward"),
+        icon: icon(Forward),
         onPress: () => setForwarding(message),
       });
     if (abilities.pin)
       actions.push({
         key: "pin",
         label: message.pinned ? t("message.unpin") : t("message.pin"),
+        icon: icon(message.pinned ? PinOff : Pin),
         onPress: () =>
           void run(
             asAccount(() => pinMessage(queryClient, message, !message.pinned)).then((answer) => {
@@ -487,24 +579,28 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       actions.push({
         key: "read-by",
         label: t("message.readBy"),
+        icon: icon(Eye),
         onPress: () => setReceiptsOf(message),
       });
     if (message.reactions.length > 0)
       actions.push({
         key: "reactions",
         label: t("message.reactions"),
+        icon: icon(SmilePlus),
         onPress: () => setReactionsOf(message),
       });
     if (!own && !message.deleted && message.sender)
       actions.push({
         key: "report",
         label: t("message.report"),
+        icon: icon(Flag),
         onPress: () => setReporting(message),
       });
     if (abilities.delete)
       actions.push({
         key: "delete",
         label: t("message.delete"),
+        icon: icon(Trash2, true),
         destructive: true,
         onPress: () =>
           void confirm({
@@ -624,6 +720,13 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                         : t("empty.direct.title", { name: titleOf(conversation, me.id) })
                     }
                     body={group ? t("empty.group.body") : t("empty.direct.body")}
+                    action={
+                      !group && writable && !pendingRequest ? (
+                        <Button testID="say-hello" loading={waving} onPress={() => void sayHello()}>
+                          {t("hello.wave")}
+                        </Button>
+                      ) : undefined
+                    }
                   />
                 }
               />
@@ -688,11 +791,13 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             {
               key: "retry",
               label: t("message.retry"),
+              icon: icon(RotateCw),
               onPress: () => unsent && retry(queryClient, unsent),
             },
             {
               key: "discard",
               label: t("message.discard"),
+              icon: icon(Trash2, true),
               destructive: true,
               onPress: () => unsent && discard(unsent),
             },

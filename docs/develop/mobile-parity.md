@@ -61,13 +61,13 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/chat` (talk, requests, archive; pin and archive by swipe) | `(tabs)/chats`; no search, no ひま！ row, no button in the empty list (#2168) | partial |
-| `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]`; no online line in the header, no 手を振る button (#2165); the call screen has no duration (#2162) | partial |
+| `/chat` (talk, requests, archive; pin and archive by swipe) | `(tabs)/chats` (search over talks and friends, the ひま！ row, a request answered from its row); a group without a picture shows its first letter, not its members' faces | same |
+| `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]`; the call screen has no duration (#2162) | partial |
 | a conversation's info panel (search, pins, media; pin, mute, archive; a group's name, icon and members; hide, leave) | `chat/[id]/info`, from the header, with `chat/[id]/search`, `chat/[id]/pins` and `chat/[id]/media`; the header's menu and a row's long press share the web's entries | same |
 | the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ with photos and videos, up to ten, ファイル, 位置情報) and ミニアプリ; pasting or dropping a picture is the web's alone (the phone's text field hands none over) | same |
 | a message's sheet (reply, react, copy, pin, edit, delete, 転送, 通報する, 既読メンバー, リアクションした人, 翻訳する) | the message sheet, with the translation under the bubble | same |
 | the composer (voice messages, @mention picker in groups, emoji suggestions after `:`, what is left of the text and of a message request, drafts kept per conversation, POV request, AI reply suggestions and rewriting) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); POVをリクエスト in the add sheet and the header's menu, with the request card, the banner, the camera answer and saving; a voice message by a tap or by holding the microphone in the send button's place; AI reply suggestions while the field is empty and rewriting once something is typed, in the add sheet | same |
-| new chat, new group | `new-chat`; no picture for a new group, and one friend is picked before the chat opens (#2180) | partial |
+| new chat, new group | `new-chat` (a tap on a person opens the chat), `new-group` (picture, name, members) | same |
 | `/chat/calls` | `chat/calls` (すべて, 不在着信, the empty state) | partial |
 | `/friends` (friends, requests, さがす, 招待) | `friends`, and `add-friend` for the two tabs that add someone (by name or handle, QR code, invite link, suggestions), with the phone's contacts beside them; no nearby discovery | partial |
 | `/friends/follow-requests` | `friends/follow-requests`, and under the friends screen's requests tab (承認, 削除, キャンセル; the settings stay on the web) | same |

@@ -72,6 +72,7 @@ export async function fetchConversation(
     useLive.getState().moveCursor(id, cursor.userId, cursor.readSeq);
   // The answer describes the moment it was asked for: events that arrived since then are newer.
   useLive.getState().setOpenPov(id, response.openPovRequest, askedAt);
+  useLive.getState().setPresent(id, response.presentUserIds, askedAt);
   return response.conversation!;
 }
 

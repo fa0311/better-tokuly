@@ -15,6 +15,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, LoadFailed, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { Sortable } from "#/components/sortable";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -31,7 +32,7 @@ import {
   useRecents,
   useUsageLog,
 } from "./data";
-import { PackRow, SearchField } from "./parts";
+import { PackRow } from "./parts";
 import { PersonalStamps } from "./personal";
 import { GridSkeleton, StampGrid } from "./picker";
 import { StampImage } from "./stamp-image";

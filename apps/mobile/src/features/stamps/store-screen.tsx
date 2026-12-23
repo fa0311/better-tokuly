@@ -8,9 +8,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { useTheme } from "#/lib/theme";
 import { NS, useShelf, useStoreHome } from "./data";
-import { PackRow, SearchField, Shelf } from "./parts";
+import { PackRow, Shelf } from "./parts";
 
 /**
  * The stamp store: the team's picks, the ranking and what is new, the most

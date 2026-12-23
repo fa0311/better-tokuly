@@ -31,8 +31,15 @@ function videoSource(attachment: media.Attachment): string {
   return absolute(attachment.video?.hlsUrl || attachment.video?.mp4Url || attachment.url);
 }
 
+/**
+ * How wide a message's pictures are together. The row says it itself: one that wraps takes all the
+ * width there is, and the pictures of an own message would hang in its middle.
+ */
+const VISUALS_WIDTH = 220;
+const VISUALS_GAP = 4;
+
 /** Pictures and videos side by side: a picture opens the viewer, a video plays full screen. */
-function Visuals({ attachments }: { attachments: media.Attachment[] }) {
+function Visuals({ attachments, mine }: { attachments: media.Attachment[]; mine: boolean }) {
   const { t } = useTranslation("chat");
   const { t: tn } = useTranslation("notes");
   const [photo, setPhoto] = useState<number>();
@@ -41,9 +48,12 @@ function Visuals({ attachments }: { attachments: media.Attachment[] }) {
   if (visuals.length === 0) return null;
   const photos = visuals.filter((attachment) => !isVideo(attachment));
   const single = visuals.length === 1;
-  const width = single ? 220 : 108;
+  const width = single ? VISUALS_WIDTH : (VISUALS_WIDTH - VISUALS_GAP) / 2;
   return (
-    <View className="flex-row flex-wrap gap-1">
+    <View
+      className={`flex-row flex-wrap ${mine ? "justify-end" : ""}`}
+      style={{ width: VISUALS_WIDTH, gap: VISUALS_GAP }}
+    >
       {visuals.map((attachment, index) => {
         const moving = isVideo(attachment);
         const picture = moving ? attachment.video?.poster : attachment.image;
@@ -289,7 +299,7 @@ export function Attachments({
   const rest = attachments.filter((attachment) => !isVisual(attachment));
   return (
     <>
-      <Visuals attachments={attachments} />
+      <Visuals attachments={attachments} mine={mine} />
       {rest.map((attachment, index) =>
         isAudio(attachment) ? (
           <VoicePlayer key={attachment.assetId || index} attachment={attachment} mine={mine} />

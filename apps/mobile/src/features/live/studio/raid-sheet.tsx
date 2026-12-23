@@ -40,6 +40,7 @@ export function RaidSheet({ streamId, onClose }: { streamId: string; onClose(): 
       storeStream(queryClient, answer.stream);
       toast.success(
         t("raid.done", {
+          count: Number(answer.viewerCount),
           name: answer.target?.channel?.name ?? "",
           formatted: compactCount(Number(answer.viewerCount), i18n.language),
         }),

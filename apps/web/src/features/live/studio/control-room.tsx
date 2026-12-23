@@ -504,6 +504,7 @@ function RaidDialog({
       storeStream(queryClient, response.stream);
       toast.success(
         t("raid.done", {
+          count: Number(response.viewerCount),
           name: response.target?.channel?.name ?? "",
           formatted: formatCount(response.viewerCount, i18n.language),
         }),

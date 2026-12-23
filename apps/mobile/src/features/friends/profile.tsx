@@ -32,7 +32,7 @@ function FollowStats(props: ProfileSectionProps) {
       <ProfileCount
         testID="profile-followers"
         value={summary.followerCount}
-        label={t("stats.followers")}
+        label={t("stats.followers", { count: summary.followerCount })}
         onPress={() => openList(user.handle, "followers")}
       />
       <ProfileCount

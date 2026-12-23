@@ -85,6 +85,7 @@ export default {
     keep: "つづける",
   },
   actions: {
+    clearText: "入力を消す",
     createMedia: "投稿・配信",
     ok: "OK",
     cancel: "キャンセル",

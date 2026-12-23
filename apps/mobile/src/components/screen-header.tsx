@@ -3,7 +3,7 @@ import { type Href, router } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { useTheme } from "#/lib/theme";
 
@@ -58,7 +58,8 @@ export function BackButton({
  * The header of a screen that cannot use the native one, since what stands in the title's place
  * is more than a name (a conversation's face and state, a mini app's icon and maker): the way
  * back, the title's place (`children`) and the screen's controls (`actions`, `IconButton`s with
- * `look="bar"`), at the native header's height.
+ * `look="bar"`), at the native header's height, and taller only where large text needs the room for
+ * two lines (the same before and after they are there).
  */
 export function ScreenHeader({
   fallback,
@@ -71,8 +72,12 @@ export function ScreenHeader({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const { fontScale } = useWindowDimensions();
   return (
-    <View className="h-14 flex-row items-center gap-1 border-b border-line bg-bg px-1">
+    <View
+      style={{ height: Math.max(56, 40 * fontScale + 8) }}
+      className="flex-row items-center gap-1 border-b border-line bg-bg px-1"
+    >
       <BackButton fallback={fallback} testID={backTestID} />
       <View className="min-w-0 flex-1 flex-row items-center gap-2">{children}</View>
       {actions}
