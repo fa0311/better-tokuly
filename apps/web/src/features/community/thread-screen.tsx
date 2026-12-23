@@ -57,6 +57,7 @@ import { ReactionBar } from "#/features/engagement";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels, useReplies, useThread } from "./api";
 import { PostTextArea, ReplyComposer } from "./composer";
@@ -106,8 +107,8 @@ export function ThreadScreen({
 
   if (query.isPending)
     return (
-      <Page title={c.name} back={back}>
-        <Skeleton className="h-64" />
+      <Page title={c.name} back={back} waitFor={[query]}>
+        {null}
       </Page>
     );
   // Taken down while it was open: what was read of it does not stay.
@@ -146,6 +147,8 @@ function ThreadBody({
   const channels = useChannels(c.id);
   const channel = channels.data?.find((each) => each.id === thread.channelId);
   const replies = useReplies(thread.id, newestFirst);
+  // The board's name is above the title, and the answer box under the replies.
+  useHold(channels, replies);
   // A linked reply further down than the first page: the pages before it are read until it is there.
   const focusLoaded = !focusReplyId || Boolean(replies.items?.some((r) => r.id === focusReplyId));
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = replies;

@@ -23,7 +23,8 @@ import { useSwitchAccount } from "./use-switch-account";
 export function AccountsSection() {
   const { t } = useTranslation("accounts");
   const queryClient = useQueryClient();
-  const { data, isPending } = useQuery(deviceAccountsQuery(authClient));
+  const read = useQuery(deviceAccountsQuery(authClient));
+  const { data, isPending } = read;
   const [removing, setRemoving] = useState<identity.DeviceAccount | null>(null);
 
   const { switchTo, isSwitching, question } = useSwitchAccount();
@@ -41,7 +42,7 @@ export function AccountsSection() {
   const full = !canAddAccount(data);
 
   return (
-    <SettingsPage title={t("title")}>
+    <SettingsPage waitFor={[read]} title={t("title")}>
       <Group title={t("listTitle")} lead={t("lead")} flush>
         {isPending ? (
           <Skeleton className="h-20" />

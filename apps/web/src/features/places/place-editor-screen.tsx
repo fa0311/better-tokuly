@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, media } from "@tokuly/api";
 import {
@@ -28,9 +28,10 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
+import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiPicker } from "#/features/engagement";
 import {
   cameraMs,
@@ -103,8 +104,7 @@ export function EditPlaceScreen({ placeId }: { placeId: string }) {
 function EditorSkeleton({ title }: { title: string }) {
   return (
     <Page title={title} back="/places" wide>
-      <Skeleton className="h-[20rem]" />
-      <Skeleton className="mt-4 h-40" />
+      <PaneSpinner />
     </Page>
   );
 }
@@ -141,6 +141,8 @@ function PlaceEditor({
     queryFn: () => placeClient().reverseGeocode({ position: form.center, language: i18n.language }),
     staleTime: 10 * 60_000,
     retry: false,
+    // While the pin moves, the name of where it was stays until the next is known.
+    placeholderData: keepPreviousData,
   });
   const areaName = [area.data?.result?.name, area.data?.result?.region]
     .filter((part, index, all) => part && all.indexOf(part) === index)
@@ -196,14 +198,13 @@ function PlaceEditor({
             <EditorMap form={form} onMove={(center) => set({ center })} />
           </MapFrame>
           <p className="mt-2 px-1 text-sm font-bold text-ink-soft">{t("editor.pinHint")}</p>
-          {areaName && (
-            <div className="mt-1 px-1">
-              <p className="text-sm font-bold" data-testid="place-area">
-                📍 {areaName}
-              </p>
-              <GazetteerCredit />
-            </div>
-          )}
+          {/* Its lines stay where nothing has a name: the form under the map does not jump as the pin moves. */}
+          <div className={cn("mt-1 px-1", !areaName && "invisible")}>
+            <p className="text-sm font-bold" data-testid="place-area">
+              📍 {areaName}
+            </p>
+            <GazetteerCredit />
+          </div>
         </div>
 
         <div className="flex flex-col gap-5">

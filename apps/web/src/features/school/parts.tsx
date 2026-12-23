@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import type { FirstRead } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 
 /** The sub-pages of the school area (`SUB_PAGES.school` of `@tokuly/core/navigation`). */
@@ -16,6 +17,7 @@ export function SchoolPage({
   back,
   actions,
   wide,
+  waitFor,
   children,
 }: {
   section?: Section;
@@ -23,6 +25,7 @@ export function SchoolPage({
   back?: string;
   actions?: ReactNode;
   wide?: boolean;
+  waitFor?: FirstRead[];
   children: ReactNode;
 }) {
   const { t } = useTranslation("school");
@@ -31,6 +34,7 @@ export function SchoolPage({
       title={title ?? t("title")}
       back={back}
       wide={wide}
+      waitFor={waitFor}
       section={section ? "school" : undefined}
       actions={actions}
     >

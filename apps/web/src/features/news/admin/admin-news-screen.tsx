@@ -10,6 +10,7 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { newsAdminClient } from "../api";
 import { SourceIcon } from "../parts";
@@ -111,6 +112,7 @@ function Sources({
     // Fetches run in the background and announce nothing: follow them for a while after one was queued.
     refetchInterval: () => (Date.now() < watchUntil ? WATCH_INTERVAL_MS : false),
   });
+  useHold(sources);
   const refreshLists = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: newsKeys.admin.sources }),

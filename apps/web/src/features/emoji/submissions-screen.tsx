@@ -49,6 +49,7 @@ export function SubmissionsScreen() {
 
   return (
     <StudioPage
+      waitFor={[profile, list]}
       actions={
         !limited && (
           <Link

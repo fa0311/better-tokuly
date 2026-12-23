@@ -22,12 +22,17 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { SectionTitle } from "./parts";
 
 /** The monthly spending limit and this month's spending, as the server has them. */
-export const useSpendingLimit = () => useQuery(walletQueries.spendingLimit(walletClient));
+export function useSpendingLimit() {
+  const limit = useQuery(walletQueries.spendingLimit(walletClient));
+  useHold(limit);
+  return limit;
+}
 
 const yen = (amount: bigint, language: string) => formatMoney(amount, "JPY", language);
 

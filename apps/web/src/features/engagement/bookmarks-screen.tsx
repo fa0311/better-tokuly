@@ -15,6 +15,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import {
   bookmarkClient,
@@ -78,6 +79,7 @@ function Saved({
   const { t } = useTranslation("engagement");
   const collections = useCollections();
   const collectionName = useCollectionName();
+  useHold(collections);
   const [creating, setCreating] = useState(false);
   const selected = collections.data?.find((collection) =>
     collectionId ? collection.id === collectionId : collection.isDefault,
@@ -291,6 +293,7 @@ function ListSkeleton() {
 function BookmarkList({ collectionId }: { collectionId: string }) {
   const { t } = useTranslation("engagement");
   const query = useBookmarks(collectionId);
+  useHold(query);
   const bookmarks = query.data?.pages.flatMap((page) => page.bookmarks) ?? [];
 
   if (query.isPending) return <ListSkeleton />;
@@ -381,6 +384,7 @@ function BookmarkRow({
 function Reacted() {
   const { t } = useTranslation("engagement");
   const query = useMyReactions();
+  useHold(query);
   const subjects = query.data?.pages.flatMap((page) => page.subjects) ?? [];
 
   if (query.isPending) return <ListSkeleton />;

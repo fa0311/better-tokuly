@@ -226,7 +226,7 @@ test("an empty inbox says so and points to finding friends", async ({ page, me: 
   await expect(page.getByText("お知らせはまだないよ")).toBeVisible();
   await expect(page.getByRole("link", { name: "ともだちをさがす" })).toHaveAttribute(
     "href",
-    "/friends",
+    "/friends?tab=find",
   );
   await expect(navBadge(page)).toHaveCount(0);
 });

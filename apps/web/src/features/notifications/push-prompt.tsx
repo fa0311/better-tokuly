@@ -1,6 +1,7 @@
 import { BellOff, BellRing, X } from "lucide-react";
 import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
+import { useHoldWhen } from "#/lib/hold";
 import { nudgeDismissed, useNudgeResting } from "#/lib/nudge";
 import { useTranslation } from "#/lib/use-translation";
 import { usePush } from "./use-push";
@@ -15,6 +16,8 @@ export function PushPrompt() {
   const { t } = useTranslation("notifications");
   const push = usePush();
   const resting = useNudgeResting("push");
+  // Whether the card is there pushes the whole list: the page waits to know.
+  useHoldWhen(!resting && push.status === "loading");
   if (resting || (push.status !== "off" && push.status !== "denied")) return null;
 
   const dismiss = () => nudgeDismissed("push");

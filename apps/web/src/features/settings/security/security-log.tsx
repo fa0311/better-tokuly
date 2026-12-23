@@ -7,6 +7,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
@@ -45,10 +46,12 @@ function EventRow({ event }: { event: identity.SecurityEvent }) {
 /** The latest few events, on the security screen. */
 export function RecentSecurityEvents() {
   const { t } = useTranslation("settings");
-  const { data, isPending } = useQuery({
+  const read = useQuery({
     queryKey: [...keys.securityEvents, "recent"],
     queryFn: () => accountClient().listSecurityEvents({ page: { limit: 3 } }),
   });
+  useHold(read);
+  const { data, isPending } = read;
   return (
     <Group title={t("security.log.title")} lead={t("security.log.lead")} flush>
       {isPending ? (

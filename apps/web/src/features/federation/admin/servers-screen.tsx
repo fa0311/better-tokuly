@@ -16,6 +16,7 @@ import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 
 const adminClient = () => api().service(federation.FederationAdminService);
@@ -83,6 +84,7 @@ function Servers() {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
+  useHold(instances);
   const rows = instances.data?.pages.flatMap((page) => page.instances) ?? [];
   const when = (at: Parameters<typeof toDate>[0]) =>
     toDate(at)?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }) ?? "";
@@ -176,6 +178,7 @@ function Decisions() {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
+  useHold(actions);
   const rows = actions.data?.pages.flatMap((page) => page.actions) ?? [];
   return (
     <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">

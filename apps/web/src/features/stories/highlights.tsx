@@ -13,6 +13,7 @@ import { Sortable } from "#/components/ui/sortable";
 import { charCount, imageUrl } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { storyClient, storyCover, storyKeys, useArchivedStories, useHighlights } from "./api";
@@ -80,6 +81,7 @@ function HighlightCircle({ highlight, onClick }: { highlight: notes.Highlight; o
 export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; isSelf: boolean }) {
   const { t } = useTranslation("stories");
   const highlights = useHighlights(user.id);
+  useHold(highlights);
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState(false);
   const [opening, setOpening] = useState<string>();

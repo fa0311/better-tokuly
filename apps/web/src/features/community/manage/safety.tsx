@@ -16,6 +16,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useChannels, useSafetySettings } from "../api";
 import { Notice, SectionTitle, useDurationLabel } from "../parts";
@@ -27,6 +28,7 @@ export function SafetySection({ community: c }: { community: community.Community
   const queryClient = useQueryClient();
   const safety = useSafetySettings(c.id);
   const channels = useChannels(c.id);
+  useHold(safety, channels);
   const [word, setWord] = useState("");
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 

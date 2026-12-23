@@ -20,7 +20,7 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import {
   ContentActions,
@@ -63,7 +63,8 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const { data, isPending, error, refetch } = useQuery(placeQueries.place(placeClient, placeId));
+  const read = useQuery(placeQueries.place(placeClient, placeId));
+  const { data, isPending, error, refetch } = read;
   const place = data?.place;
   const center = toLatLng(place?.center);
   const mine = Boolean(place && place.ownerId === me?.user?.id);
@@ -116,9 +117,8 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
 
   if (isPending) {
     return (
-      <Page title={t("title")} back="/places" wide>
-        <Skeleton className="h-64" />
-        <Skeleton className="mt-4 h-32" />
+      <Page title={t("title")} back="/places" wide waitFor={[read]}>
+        {null}
       </Page>
     );
   }
@@ -145,6 +145,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   return (
     <Page
       title={place.name}
+      waitFor={[area, visits]}
       back="/places"
       wide
       actions={

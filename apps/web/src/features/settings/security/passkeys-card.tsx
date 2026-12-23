@@ -11,6 +11,7 @@ import { TextField } from "#/components/ui/field";
 import { ListRow, Skeleton } from "#/components/ui/page";
 import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { PasswordField } from "../account/password-field";
 import { keys, refreshMe, usePasskeysAvailable } from "../data";
@@ -39,10 +40,12 @@ function suggestedName(fallback: string): string {
 export function PasskeysCard({ me }: { me: identity.Me }) {
   const { t, i18n } = useTranslation("settings");
   const queryClient = useQueryClient();
-  const { data, isPending } = useQuery({
+  const read = useQuery({
     queryKey: keys.passkeys,
     queryFn: () => accountClient().listPasskeys({}),
   });
+  useHold(read);
+  const { data, isPending } = read;
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<{ passkey: identity.Passkey | null; open: boolean }>({
     passkey: null,

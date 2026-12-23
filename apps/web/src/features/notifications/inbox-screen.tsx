@@ -97,6 +97,7 @@ export function InboxScreen({
 
   return (
     <Page
+      waitFor={[inbox, preferences]}
       wide
       section="notifications"
       title={t("title")}
@@ -232,11 +233,15 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
 
   if (inbox.isPending)
     return (
-      <div className="flex flex-col gap-2" aria-busy>
-        {[0, 1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} className="h-[4.75rem]" />
-        ))}
-      </div>
+      <>
+        {/* It asks what it needs together with the entries, and stands above them from the start. */}
+        <PushPrompt />
+        <div className="flex flex-col gap-2" aria-busy>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-[4.75rem]" />
+          ))}
+        </div>
+      </>
     );
   if (inbox.isError) return <LoadFailed error={inbox.error} retry={() => void inbox.refetch()} />;
   if (entries.length === 0) return <Empty tab={tab} categoryLabel={categoryLabel} />;

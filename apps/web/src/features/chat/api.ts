@@ -20,3 +20,8 @@ export function useCapabilities(): Capabilities {
   const { data } = useQuery(capabilitiesQuery(conversationClient));
   return capabilitiesOf(data);
 }
+
+/** Whether calls can be made here is not known yet: their buttons' room is kept meanwhile. */
+export function useCallsUnknown(): boolean {
+  return useQuery(capabilitiesQuery(conversationClient)).isPending;
+}

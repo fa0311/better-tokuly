@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { Group } from "../shell/settings-page";
 
@@ -26,6 +27,7 @@ export function ExportCard({ me }: { me: identity.Me }) {
     // While one is being put together, look again now and then.
     refetchInterval: (query) => (query.state.data?.[0]?.state === PENDING ? 5000 : false),
   });
+  useHold(exports);
   const latest = exports.data?.[0];
   const current = latest && [PENDING, READY, FAILED].includes(latest.state) ? latest : undefined;
 

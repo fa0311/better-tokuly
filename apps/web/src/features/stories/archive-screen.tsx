@@ -153,7 +153,6 @@ export function StoryArchiveScreen() {
             );
           })}
         </div>
-        {calendar.isPending && <Skeleton className="mt-3 h-4 w-1/2 rounded-full" />}
       </section>
 
       <div className="mt-5 mb-2.5 flex items-center gap-2">

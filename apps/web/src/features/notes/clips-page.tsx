@@ -67,6 +67,7 @@ export function ClipPage({ clipId }: { clipId: string }) {
     <Page
       title={data?.name ?? t("title")}
       back={own ? "/notes/clips" : "/notes"}
+      waitFor={[clip]}
       actions={
         own && (
           <>

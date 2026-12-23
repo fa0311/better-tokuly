@@ -9,11 +9,12 @@ import { useChangeReactionSettings, useReactionSettings } from "./api";
  */
 export function ReactionSettingsScreen() {
   const { t } = useTranslation("engagement");
-  const { data: settings } = useReactionSettings();
+  const read = useReactionSettings();
+  const { data: settings } = read;
   const change = useChangeReactionSettings();
 
   return (
-    <Page title={t("reactionSettings.title")} back="/settings">
+    <Page waitFor={[read]} title={t("reactionSettings.title")} back="/settings">
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("reactionSettings.lead")}</p>
       {settings ? (
         <div className="sticker mt-4 rounded-card bg-surface p-2">

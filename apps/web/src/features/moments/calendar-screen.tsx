@@ -4,7 +4,7 @@ import { lightFormat } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
-import { Page, Skeleton } from "#/components/ui/page";
+import { Page } from "#/components/ui/page";
 import { imageUrl } from "#/features/notes";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -37,7 +37,7 @@ export function MomentCalendarScreen({ open }: { open?: string }) {
   );
 
   return (
-    <Page title={t("calendar.title")} back={{ fallback: "/moments" }}>
+    <Page title={t("calendar.title")} back={{ fallback: "/moments" }} waitFor={[calendar]}>
       <p className="mb-3 text-sm font-bold text-ink-soft">{t("calendar.lead")}</p>
       <section className="sticker rounded-card bg-surface p-4" data-testid="moment-calendar">
         <div className="flex items-center gap-2">
@@ -62,17 +62,16 @@ export function MomentCalendarScreen({ open }: { open?: string }) {
             <ChevronRight className="size-5" />
           </Button>
         </div>
-        {calendar.data && (
-          <p
-            className="mt-1 text-xs font-black text-ink-soft"
-            data-testid="moment-calendar-summary"
-          >
-            {t("calendar.summary", {
-              posted: calendar.data.postedCount,
-              onTime: calendar.data.onTimeCount,
-            })}
-          </p>
-        )}
+        {/* Its line is there for a month that is still being read. */}
+        <p
+          className={cn("mt-1 text-xs font-black text-ink-soft", !calendar.data && "invisible")}
+          data-testid="moment-calendar-summary"
+        >
+          {t("calendar.summary", {
+            posted: calendar.data?.postedCount ?? 0,
+            onTime: calendar.data?.onTimeCount ?? 0,
+          })}
+        </p>
         <div className="mt-3 grid grid-cols-7 gap-1 text-center">
           {weekdays.map((weekday, index) => (
             <span key={index} className="pb-1 text-xs font-black text-ink-faint">
@@ -133,7 +132,6 @@ export function MomentCalendarScreen({ open }: { open?: string }) {
             );
           })}
         </div>
-        {calendar.isPending && <Skeleton className="mt-3 h-4 w-1/2 rounded-full" />}
         {calendar.data && calendar.data.days.length === 0 && (
           <p className="mt-3 text-center text-sm font-bold text-ink-soft">{t("calendar.empty")}</p>
         )}

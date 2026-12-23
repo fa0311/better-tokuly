@@ -19,6 +19,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { ContextActions, Menu } from "#/components/ui/menu";
 import { EmptyState, FillPage, HeaderButton, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
+import { ShowTogether } from "#/components/ui/show-together";
 import { Tabs } from "#/components/ui/tabs";
 import { useLinkedMiniApp } from "#/features/miniapps";
 import { FreeFriendsStrip } from "#/features/plans";
@@ -111,57 +112,67 @@ export function ConversationList({
         className="min-h-0 flex-1 px-2 pb-32 md:pb-4"
         data-testid="conversation-list"
       >
-        {/* Who is free right now: "あそぼ！" starts right where the conversations are. */}
-        {filter === "inbox" && !searching && <FreeFriendsStrip bare quiet className="px-2 pb-3" />}
-        {list.isPending ? (
-          <div className="flex flex-col gap-2 px-2">
-            {[0, 1, 2, 3, 4].map((index) => (
-              <Skeleton key={index} className="h-[4.25rem]" />
-            ))}
-          </div>
-        ) : shown.length > 0 ? (
-          <ul className="flex flex-col gap-0.5">
-            {shown.map((conversation) => (
-              <li key={conversation.id}>
-                <ConversationRow
-                  conversation={conversation}
-                  myId={myId}
-                  active={conversation.id === activeId}
-                  request={filter === "requests"}
-                  onDialog={setDialog}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : searching ? null : (
-          <EmptyState
-            emoji={EMPTY[filter].emoji}
-            title={t(`list.empty.${EMPTY[filter].key}.title`)}
-            body={t(`list.empty.${EMPTY[filter].key}.body`)}
-            action={
-              filter === "inbox" ? (
-                <Button onClick={() => setCreating(true)}>{t("new.start")}</Button>
-              ) : undefined
-            }
-          />
-        )}
-        {searching ? (
-          <FriendMatches
-            query={query}
-            shownIds={shown.flatMap((conversation) =>
-              isGroup(conversation) ? [] : conversation.members.map((member) => member.id),
-            )}
-            empty={shown.length === 0}
-            onOpen={onOpen}
-          />
-        ) : (
-          <LoadMore query={list} />
-        )}
+        <ShowTogether placeholder={<ConversationsSkeleton />}>
+          {/* Who is free right now: "あそぼ！" starts right where the conversations are. */}
+          {filter === "inbox" && !searching && (
+            <FreeFriendsStrip bare quiet className="px-2 pb-3" />
+          )}
+          {list.isPending ? (
+            <ConversationsSkeleton />
+          ) : shown.length > 0 ? (
+            <ul className="flex flex-col gap-0.5">
+              {shown.map((conversation) => (
+                <li key={conversation.id}>
+                  <ConversationRow
+                    conversation={conversation}
+                    myId={myId}
+                    active={conversation.id === activeId}
+                    request={filter === "requests"}
+                    onDialog={setDialog}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : searching ? null : (
+            <EmptyState
+              emoji={EMPTY[filter].emoji}
+              title={t(`list.empty.${EMPTY[filter].key}.title`)}
+              body={t(`list.empty.${EMPTY[filter].key}.body`)}
+              action={
+                filter === "inbox" ? (
+                  <Button onClick={() => setCreating(true)}>{t("new.start")}</Button>
+                ) : undefined
+              }
+            />
+          )}
+          {searching ? (
+            <FriendMatches
+              query={query}
+              shownIds={shown.flatMap((conversation) =>
+                isGroup(conversation) ? [] : conversation.members.map((member) => member.id),
+              )}
+              empty={shown.length === 0}
+              onOpen={onOpen}
+            />
+          ) : (
+            <LoadMore query={list} />
+          )}
+        </ShowTogether>
       </Scroller>
 
       <NewChatDialog open={creating} onOpenChange={setCreating} onOpen={onOpen} />
       <ConversationDialogs dialog={dialog} myId={myId} onClose={() => setDialog(null)} />
     </FillPage>
+  );
+}
+
+function ConversationsSkeleton() {
+  return (
+    <div className="flex flex-col gap-2 px-2">
+      {[0, 1, 2, 3, 4].map((index) => (
+        <Skeleton key={index} className="h-[4.25rem]" />
+      ))}
+    </div>
   );
 }
 

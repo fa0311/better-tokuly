@@ -9,7 +9,7 @@ import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { SharedThing } from "#/features/guest/shared-thing";
-import { enterAccount, usePasskeysAvailable } from "#/features/settings";
+import { enterAccount, useAuthCapabilities, usePasskeysAvailable } from "#/features/settings";
 // Straight from its file: through the feature's index it would ride in the chunk the signed-in
 // layout loads for its gates, and bring the people rows (and the emoji picker) to every page.
 import { DeviceAccountsOnLogin } from "#/features/settings/accounts/device-accounts-on-login";
@@ -41,6 +41,7 @@ function Login() {
   const [error, setError] = useState<string>();
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const passkeys = usePasskeysAvailable();
+  const capabilities = useAuthCapabilities();
 
   const finish = async () => {
     // A new account beside others starts the app over as that account.
@@ -94,6 +95,7 @@ function Login() {
 
   return (
     <AuthLayout
+      waitFor={[capabilities]}
       title={needsTotp ? t("signIn.totpTitle") : addAccount ? ta("addTitle") : t("signIn.title")}
       lead={needsTotp ? t("signIn.totpHint") : addAccount ? ta("addLead") : undefined}
       footer={

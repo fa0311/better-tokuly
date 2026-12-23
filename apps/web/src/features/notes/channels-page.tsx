@@ -88,6 +88,7 @@ export function ChannelPage({ channelId }: { channelId: string }) {
     <Page
       title={data?.name ?? t("title")}
       back="/notes/channels"
+      waitFor={[channel]}
       actions={
         manager && (
           <Button

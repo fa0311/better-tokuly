@@ -110,6 +110,7 @@ export function CalendarScreen({
 
   return (
     <Page
+      waitFor={[calendar]}
       title={t("calendar.title")}
       back="/plans"
       wide

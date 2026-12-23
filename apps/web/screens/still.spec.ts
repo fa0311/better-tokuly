@@ -1,0 +1,127 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Page, test } from "@playwright/test";
+import { wanted } from "../../../tools/screens/command";
+import { readJson, runDir, shotName, writeJson } from "../../../tools/screens/run-files";
+import type { World } from "../../../tools/screens/world";
+import { signInAs } from "../e2e/support";
+import { type Entry, isScreen, type Screen, WEB_SCREENS } from "./catalogue";
+import { address, settle } from "./open";
+import type { RouteFile } from "./routes";
+import { asAccount, renewals } from "./world";
+
+/**
+ * Nothing moves once it is shown (docs/develop/ui.md): every screen of the catalogue is opened in the
+ * seeded world with each API answer held back, so whatever is drawn before an answer is on screen when
+ * it comes, and the browser's own `layout-shift` entries are summed (`screens --still`). Each screen
+ * leaves its number, what moved and two pictures (while it loads, and loaded) in the run's `still/`.
+ */
+
+/** Below what a person can see: a line of text one pixel off on a phone is about this much. */
+const BOUND = 0.001;
+
+const dir = runDir();
+const seeded = readJson<World>(join(dir, "world.json"));
+const routes = new Map(readJson<RouteFile[]>(join(dir, "routes.json")).map((r) => [r.file, r]));
+const only = (process.env.TOKULY_SCREENS_ONLY ?? "").split(",").filter(Boolean);
+
+export interface Move {
+  /** The entry's share of the screen's number. */
+  value: number;
+  /** Milliseconds after the page began to load. */
+  at: number;
+  /** What moved: the element, and its box before and after (x, y, width, height). */
+  what: { element: string; from: number[]; to: number[] }[];
+}
+
+/** 0.3 to 1.5 s, always the same for one method: answers come one after the other, in the same order each run. */
+function delayOf(url: string): number {
+  const method = new URL(url).pathname;
+  let hash = 0;
+  for (const char of method) hash = (hash * 31 + char.charCodeAt(0)) % 9973;
+  return 300 + (hash % 13) * 100;
+}
+
+async function watchMoves(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    const moves: unknown[] = [];
+    (window as unknown as { __moves: unknown[] }).__moves = moves;
+    const box = (rect: DOMRectReadOnly) =>
+      [rect.x, rect.y, rect.width, rect.height].map((n) => Math.round(n));
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as (PerformanceEntry & {
+        value: number;
+        sources?: { node?: Node; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[];
+      })[])
+        moves.push({
+          value: entry.value,
+          at: Math.round(entry.startTime),
+          what: (entry.sources ?? []).map((source) => {
+            const node = source.node;
+            const element = node instanceof Element ? node : node?.parentElement;
+            const name = element
+              ? (element.getAttribute("data-testid") ??
+                `${element.tagName.toLowerCase()}.${String(element.getAttribute("class") ?? "").slice(0, 60)}`)
+              : "(gone)";
+            return {
+              element: `${name} "${(element?.textContent ?? "").trim().slice(0, 30)}"`,
+              from: box(source.previousRect),
+              to: box(source.currentRect),
+            };
+          }),
+        });
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+}
+
+function check(file: string, screen: Screen, variant: string): void {
+  const route = routes.get(file);
+  if (!route) return;
+  if (!wanted(only, { file, area: screen.area, path: route.path })) return;
+  const id = variant ? `${file}#${variant}` : file;
+  test(id, async ({ page, request }, testInfo) => {
+    const viewer = screen.viewer === "admin" ? seeded.admin : seeded.me;
+    if (screen.viewer !== "guest") await signInAs(page, asAccount(viewer));
+    const world = structuredClone(seeded);
+    if (screen.renew) await renewals[screen.renew](request, world);
+    await watchMoves(page);
+    await page.route("**/api/tokuly.**", async (held) => {
+      await new Promise((done) => setTimeout(done, delayOf(held.request().url())));
+      // The page may have gone on meanwhile.
+      await held.continue().catch(() => {});
+    });
+    const folder = join(dir, "still");
+    mkdirSync(folder, { recursive: true });
+    const name = `${testInfo.project.name}-${shotName(id)}`;
+    const url = address(world, route, screen, variant);
+    await page.goto(url, { waitUntil: "load", timeout: 30_000 });
+    // The session's own read is held back too: the page's first frame comes after it.
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: join(folder, `${name}.loading.png`) }).catch(() => {});
+    const late = await settle(page, screen.viewer !== "guest", screen.ready);
+    const moves = await page.evaluate(
+      () => (window as unknown as { __moves?: Move[] }).__moves ?? [],
+    );
+    await page.screenshot({ path: join(folder, `${name}.png`) }).catch(() => {});
+    const total = moves.reduce((sum, move) => sum + move.value, 0);
+    writeJson(join(folder, `${name}.json`), { screen: id, url, total, late, moves });
+    expect(
+      total,
+      `${url} moved while it loaded:\n${moves
+        .map(
+          (move) =>
+            `  ${move.value.toFixed(4)} at ${move.at} ms: ${move.what
+              .map((it) => `${it.element} [${it.from}] to [${it.to}]`)
+              .join("; ")}`,
+        )
+        .join("\n")}\n`,
+    ).toBeLessThan(BOUND);
+  });
+}
+
+test.describe.configure({ mode: "parallel" });
+for (const [file, entry] of Object.entries(WEB_SCREENS) as [string, Entry][]) {
+  if (!isScreen(entry)) continue;
+  for (const variant of entry.variants ?? [""]) check(file, entry, variant);
+}

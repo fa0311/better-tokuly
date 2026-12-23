@@ -116,7 +116,7 @@ export function MyShortsScreen() {
   );
 
   return (
-    <StudioPage actions={actions}>
+    <StudioPage actions={actions} waitFor={[channelsQuery]}>
       {channelsQuery.isPending ? (
         <Skeleton className="h-40 rounded-card" />
       ) : channels.length === 0 ? (

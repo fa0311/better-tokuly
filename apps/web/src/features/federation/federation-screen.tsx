@@ -13,6 +13,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
 import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys, federationQueries, unavailableText } from "./data";
 import { RemoteAccountCard } from "./remote-account";
@@ -65,7 +66,7 @@ export function FederationScreen() {
   });
 
   return (
-    <SettingsPage title={t("title")}>
+    <SettingsPage waitFor={[settings]} title={t("title")}>
       <Group title={t("group")} lead={t("lead")} flush>
         {settings.isPending ? (
           <Skeleton className="h-16" />
@@ -174,6 +175,7 @@ function Following() {
     enabled: !!address,
   });
   const following = useInfiniteQuery(federationQueries.following(federationClient));
+  useHold(following);
   const rows = following.data?.pages.flatMap((page) => page.accounts) ?? [];
   const find = () => {
     const typed = text.trim();
@@ -249,6 +251,7 @@ function HiddenServers() {
   const { t } = useTranslation("federation");
   const queryClient = useQueryClient();
   const hidden = useInfiniteQuery(federationQueries.hiddenServers(federationClient));
+  useHold(hidden);
   const hosts = hidden.data?.pages.flatMap((page) => page.hosts) ?? [];
   const unhide = useMutation({
     mutationFn: (host: string) => federationClient().unhideRemoteServer({ host }),
@@ -293,6 +296,7 @@ function Followers() {
   const { t } = useTranslation("federation");
   const queryClient = useQueryClient();
   const followers = useInfiniteQuery(federationQueries.followers(federationClient));
+  useHold(followers);
   const rows = followers.data?.pages.flatMap((page) => page.followers) ?? [];
   const [removal, setRemoval] = useState<Removal>();
 

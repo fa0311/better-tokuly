@@ -10,6 +10,7 @@ import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { EmojiText } from "#/features/emoji";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { analyticsClient, liveKeys, nextCursor, streamClient, useModeratedChannels } from "../api";
@@ -104,6 +105,7 @@ function ChannelStreams({ channelId }: { channelId: string }) {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
+  useHold(query);
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
   if (query.isPending)
     return (
@@ -153,6 +155,7 @@ function Reports({ channelId }: { channelId: string }) {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
+  useHold(query);
   const reports = query.data?.pages.flatMap((page) => page.reports) ?? [];
   if (reports.length === 0) return null;
   const count = (value: bigint) => formatCount(value, i18n.language);

@@ -30,6 +30,7 @@ export function TagScreen({ tag: raw }: { tag: string }) {
   return (
     <NotesPage
       title={`#${tag}`}
+      waitFor={[query]}
       back="/notes"
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       aside={

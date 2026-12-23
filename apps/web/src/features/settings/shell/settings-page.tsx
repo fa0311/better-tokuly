@@ -2,6 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Page } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import type { FirstRead } from "#/lib/hold";
 import { groupPath, rowAt } from "#/seams/settings";
 import { useIsWide } from "./use-is-wide";
 
@@ -15,6 +16,7 @@ export function SettingsPage({
   back,
   actions,
   wide,
+  waitFor,
   children,
 }: {
   title: ReactNode /** Parent page of a sub-page; sections omit it. */;
@@ -22,6 +24,7 @@ export function SettingsPage({
   actions?: ReactNode;
   /** Room for two columns on wide screens (an editor and its preview). */
   wide?: boolean;
+  waitFor?: FirstRead[];
   children: ReactNode;
 }) {
   const withList = useIsWide();
@@ -31,7 +34,13 @@ export function SettingsPage({
   const group = row && groupPath(row.group);
   const up = group && group !== pathname ? group : "/settings";
   return (
-    <Page title={title} back={back ?? (withList ? undefined : up)} actions={actions} wide={wide}>
+    <Page
+      title={title}
+      back={back ?? (withList ? undefined : up)}
+      actions={actions}
+      wide={wide}
+      waitFor={waitFor}
+    >
       {children}
     </Page>
   );

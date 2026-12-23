@@ -6,6 +6,7 @@ import * as v from "valibot";
 import { FormTextField, useFieldContext } from "#/components/ui/form";
 import { Spinner } from "#/components/ui/spinner";
 import { authClient } from "#/lib/api";
+import { cn } from "#/lib/cn";
 
 /**
  * Asks whether a handle is free: the reason it is not (`HANDLE_TAKEN`), or
@@ -78,7 +79,15 @@ export function HandleField({
       placeholder={placeholder}
       input={handleInput}
       label={label}
-      hint={free ? <span className="font-bold text-success">{availableHint}</span> : hint}
+      hint={
+        // One over the other: the field below stays where it is when the check has its answer.
+        <span className="grid *:[grid-area:1/1]">
+          <span className={cn(free && "invisible")}>{hint}</span>
+          <span className={cn("font-bold text-success", !free && "invisible")}>
+            {availableHint}
+          </span>
+        </span>
+      }
       autoComplete={autoComplete}
       autoCapitalize="none"
       spellCheck={false}

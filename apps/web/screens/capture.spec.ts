@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type Page, test } from "@playwright/test";
+import { test } from "@playwright/test";
 import { wanted } from "../../../tools/screens/command";
 import {
   readJson,
@@ -12,6 +12,7 @@ import {
 import type { World } from "../../../tools/screens/world";
 import { signInAs } from "../e2e/support";
 import { type Entry, isScreen, type Screen, WEB_SCREENS } from "./catalogue";
+import { address, settle } from "./open";
 import type { RouteFile } from "./routes";
 import { asAccount, renewals } from "./world";
 
@@ -27,94 +28,6 @@ const routes = new Map(readJson<RouteFile[]>(join(dir, "routes.json")).map((r) =
 const dark = process.env.TOKULY_SCREENS_DARK === "1";
 
 const only = (process.env.TOKULY_SCREENS_ONLY ?? "").split(",").filter(Boolean);
-
-/** The address of one shot: the route's path with the world's values, and the screen's query. */
-function address(world: World, route: RouteFile, screen: Screen, variant: string): string {
-  const values = screen.params?.(world, variant) ?? {};
-  let path = route.path;
-  for (const param of route.params)
-    path = path.replace(`$${param}`, encodeURIComponent(values[param] ?? ""));
-  const search = screen.search?.(world, variant);
-  return search ? `${path}?${search}` : path;
-}
-
-/** Elements that say the screen is still loading. */
-const LOADING = '.animate-pulse, .animate-spin, [aria-busy="true"]';
-
-/**
- * Waits until the screen has settled: the session decided, the network quiet, nothing loading on
- * screen, fonts and the pictures in view loaded. Returns what did not settle in time.
- */
-async function settle(page: Page, signedIn: boolean, ready?: string): Promise<string[]> {
-  const late: string[] = [];
-  if (ready) {
-    const shown = page.locator(ready).first();
-    await shown
-      .waitFor({ timeout: 20_000 })
-      .catch(() => late.push(`${ready} did not show in 20 s`));
-    await page
-      .waitForFunction(
-        (selector) => {
-          const element = document.querySelector(selector);
-          return element instanceof HTMLImageElement ? element.complete : true;
-        },
-        ready,
-        { timeout: 10_000 },
-      )
-      .catch(() => late.push("its picture did not load in 10 s"));
-    return late;
-  }
-  if (signedIn)
-    await page
-      .waitForFunction(
-        () =>
-          location.pathname.startsWith("/login") || localStorage.getItem("tokuly.signedIn") === "1",
-        null,
-        { timeout: 15_000 },
-      )
-      .catch(() => late.push("the session was not restored within 15 s"));
-  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {
-    // A screen that keeps a request open (a live stream, a long poll) never goes quiet.
-  });
-  await page
-    .waitForFunction(
-      (selector) =>
-        [...document.querySelectorAll(selector)].every((element) => {
-          const box = element.getBoundingClientRect();
-          return (
-            box.width === 0 ||
-            box.height === 0 ||
-            box.bottom < 0 ||
-            box.top > innerHeight ||
-            box.right < 0 ||
-            box.left > innerWidth
-          );
-        }),
-      LOADING,
-      { timeout: 15_000, polling: 250 },
-    )
-    .catch(() => late.push("still loading after 15 s (a skeleton or spinner in view)"));
-  await page
-    .waitForFunction(
-      () =>
-        document.fonts.status === "loaded" &&
-        [...document.images].every((image) => {
-          const box = image.getBoundingClientRect();
-          const inView =
-            box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
-          return !inView || image.complete;
-        }),
-      null,
-      { timeout: 10_000, polling: 250 },
-    )
-    .catch(() => late.push("fonts or pictures in view still loading after 10 s"));
-  // The map draws its tiles after the network went quiet once: let it go quiet again.
-  if (await page.locator(".maplibregl-canvas").count())
-    await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-  // Entrance animations.
-  await page.waitForTimeout(600);
-  return late;
-}
 
 function shoot(file: string, screen: Screen, variant: string): void {
   const route = routes.get(file);

@@ -203,7 +203,7 @@ export function BrowserPublisher({
                 {t("publish.chooseScreen")}
               </Button>
             ) : (
-              <div className="flex max-w-xs flex-col items-center gap-2">
+              <div className="flex w-full max-w-xs flex-col items-center gap-2">
                 <VideoOff className="size-8" />
                 <p className="text-sm font-bold">
                   {t(mediaError ? `publish.${mediaError}` : "publish.opening")}

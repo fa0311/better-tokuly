@@ -64,7 +64,7 @@ export function AnalyticsScreen({
   });
 
   return (
-    <Page title={t("analytics.title")} back="/shorts/studio" wide>
+    <Page title={t("analytics.title")} back="/shorts/studio" wide waitFor={[channelsQuery]}>
       {channelsQuery.isPending ? (
         <Skeleton className="h-96 rounded-card" />
       ) : channels.length === 0 ? (

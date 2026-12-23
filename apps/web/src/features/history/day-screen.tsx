@@ -100,6 +100,7 @@ export function DayScreen({ date }: { date: string }) {
       title={title}
       back="/history"
       wide
+      waitFor={[day, route]}
       actions={
         <div className="flex items-center gap-1">
           <Link

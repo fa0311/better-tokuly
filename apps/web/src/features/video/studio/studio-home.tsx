@@ -57,7 +57,7 @@ export function StudioHome() {
 
   if (query.isPending) {
     return (
-      <StudioPage>
+      <StudioPage waitFor={[query]}>
         <Skeleton className="h-28 rounded-card" />
         <Skeleton className="mt-4 h-64 rounded-card" />
       </StudioPage>
@@ -65,7 +65,7 @@ export function StudioHome() {
   }
   if (query.isError) {
     return (
-      <StudioPage>
+      <StudioPage waitFor={[query]}>
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
       </StudioPage>
     );
@@ -74,7 +74,7 @@ export function StudioHome() {
   if (!channel || !summary) return <StudioWelcome />;
 
   return (
-    <StudioPage>
+    <StudioPage waitFor={[query]}>
       <ChannelPicker channels={channels} selectedId={summary.id} />
 
       <ChannelHeading channel={channel} />

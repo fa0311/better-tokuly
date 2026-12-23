@@ -41,10 +41,11 @@ const BADGES: Partial<Record<wallet.PackageBadge, { key: string; className: stri
 /** The coin shop: the packages on sale and the purchase flow. */
 export function BuyScreen() {
   const { t } = useTranslation(["wallet", "common"]);
-  const { data, isPending, isError, error, refetch } = useQuery({
+  const shop = useQuery({
     queryKey: walletKeys.packages,
     queryFn: () => walletClient().listCoinPackages({}),
   });
+  const { data, isPending, isError, error, refetch } = shop;
   /** The provider picked by the buyer; the server's first one until they choose. */
   const [chosenProvider, setChosenProvider] = useState<string | null>(null);
   const [buying, setBuying] = useState<{ pkg: wallet.CoinPackage; attempt: number } | null>(null);
@@ -60,7 +61,7 @@ export function BuyScreen() {
   };
 
   return (
-    <Page title={t("shop.title")} back="/wallet" actions={<BalancePill />} wide>
+    <Page title={t("shop.title")} back="/wallet" actions={<BalancePill />} wide waitFor={[shop]}>
       {isPending ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {[0, 1, 2, 3, 4, 5].map((card) => (

@@ -14,6 +14,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useFreeStatus } from "../api";
 import { daysBetween, formatDay, planTimeZone, todayYmd } from "../dates";
@@ -143,6 +144,7 @@ function FreeCard({
   const { t, i18n } = useTranslation("plans");
   const now = useNow();
   const status = useFreeStatus(isSelf ? "" : user.id);
+  useHold(status);
   const answer = useAnswerFree();
   const [open, setOpen] = useState(false);
   const [startsAt, endsAt] = [

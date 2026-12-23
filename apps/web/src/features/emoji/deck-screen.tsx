@@ -72,6 +72,7 @@ export function DeckScreen() {
 
   return (
     <Page
+      waitFor={[deck, recent]}
       title={t("deck.title")}
       back="/emoji"
       actions={

@@ -5,6 +5,7 @@
 //   pnpm --filter @tokuly/web screens                       # every screen, phone and desktop
 //   pnpm --filter @tokuly/web screens --only notes,chat     # areas, or globs over route files and addresses
 //   pnpm --filter @tokuly/web screens --dark --run <name>   # dark; into $TOKULY_DEV_HOME/screens/<name>
+//   pnpm --filter @tokuly/web screens --still --project=phone   # fails on a screen that moves while it loads
 //   pnpm --filter @tokuly/web screens --check               # the catalogue against the route files only
 //   pnpm --filter @tokuly/web screens --gallery <dir>       # write a run's index.html again
 //   pnpm --filter @tokuly/web screens --world --run <name>  # only the seeded world (the app's capture asks for it)
@@ -60,6 +61,7 @@ if (only.length) {
 }
 const dark = flag("dark");
 const worldOnly = flag("world");
+const still = flag("still");
 const run = take("run");
 const dir = run && (isAbsolute(run) || existsSync(run)) ? resolve(run) : newRunDir(run);
 console.error(`screens: ${dir}`);
@@ -82,11 +84,12 @@ const result = spawnSync(
       TOKULY_SCREENS_DIR: dir,
       TOKULY_SCREENS_ONLY: only.join(","),
       TOKULY_SCREENS_DARK: dark ? "1" : "",
+      TOKULY_SCREENS_STILL: still ? "1" : "",
       TOKULY_SCREENS_WORLD: worldOnly ? "1" : "",
     },
   },
 );
-if (worldOnly) process.exit(result.status ?? 1);
+if (worldOnly || still) process.exit(result.status ?? 1);
 const counts = writeGallery(dir);
 console.log(
   `${join(dir, "index.html")}: ${counts.screens} screens, ${counts.shots} shots, ${counts.marked} marked with a problem`,

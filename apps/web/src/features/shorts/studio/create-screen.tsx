@@ -304,14 +304,14 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
 
   if (channelsQuery.isPending) {
     return (
-      <Page title={t("create.title")} back="/shorts">
+      <Page title={t("create.title")} back="/shorts" waitFor={[channelsQuery]}>
         <Skeleton className="h-72 rounded-card" />
       </Page>
     );
   }
   if (!channel) {
     return (
-      <Page title={t("create.title")} back="/shorts">
+      <Page title={t("create.title")} back="/shorts" waitFor={[channelsQuery]}>
         <EmptyState
           emoji="📡"
           title={t("create.needChannel")}
@@ -334,7 +334,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const percent = "progress" in phase ? Math.round(phase.progress * 100) : 100;
 
   return (
-    <Page title={t("create.title")} back="/shorts" wide>
+    <Page title={t("create.title")} back="/shorts" wide waitFor={[channelsQuery]}>
       {input.node}
       {search.remix && remixOf.data && (
         <p

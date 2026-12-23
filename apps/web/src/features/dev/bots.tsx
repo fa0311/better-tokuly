@@ -18,6 +18,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { botClient, type dev, keys } from "./api";
 import { BotTransferInbox, HandOverSection } from "./bot-transfers";
@@ -193,7 +194,11 @@ export function BotScreen({ botId }: { botId: string }) {
     queryFn: async () => (await botClient().getBot({ botId })).bot,
   });
   return (
-    <Page title={nameOf({ user: bot.data?.user }) || t("bots.title")} back="/developers/bots">
+    <Page
+      waitFor={[bot]}
+      title={nameOf({ user: bot.data?.user }) || t("bots.title")}
+      back="/developers/bots"
+    >
       {bot.isPending ? (
         <Skeleton className="h-96" />
       ) : bot.isError || !bot.data ? (
@@ -398,6 +403,7 @@ function BotTokens({ botId }: { botId: string }) {
     queryKey: keys.botTokens(botId),
     queryFn: async () => (await botClient().listBotTokens({ botId })).tokens,
   });
+  useHold(tokens);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: keys.botTokens(botId) });
     void queryClient.invalidateQueries({ queryKey: keys.bot(botId) });

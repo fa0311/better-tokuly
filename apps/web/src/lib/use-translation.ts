@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from "react";
 // biome-ignore lint/style/noRestrictedImports: the one place that wraps it.
 import { useTranslation as useStrings } from "react-i18next";
+import { useHoldForWords } from "./hold";
+import { useHydrating } from "./use-hydrating";
 
 /**
  * react-i18next's `useTranslation`, suspending for a namespace that has not
@@ -12,17 +13,12 @@ import { useTranslation as useStrings } from "react-i18next";
  * suspending then would hide the whole screen under the nearest boundary,
  * and take the focus from whatever was being typed into (a comment box that
  * opened its stamp button on focus lost what was typed next).
+ *
+ * The page as a whole does wait: one that opens before its words are there stays out of sight until
+ * they are (`ShowTogether`), since text that comes in later moves everything under it.
  */
-export const useTranslation: typeof useStrings = (namespace, options) =>
-  useStrings(namespace, { useSuspense: useHydrating(), ...options });
-
-const subscribe = () => () => {};
-
-/** Whether React is hydrating the calling component: it reads the server snapshot only then. */
-function useHydrating(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => false,
-    () => true,
-  );
-}
+export const useTranslation: typeof useStrings = (namespace, options) => {
+  const strings = useStrings(namespace, { useSuspense: useHydrating(), ...options });
+  useHoldForWords(!strings.ready);
+  return strings;
+};

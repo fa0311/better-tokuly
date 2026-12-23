@@ -5,6 +5,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
+import { ShowTogether } from "#/components/ui/show-together";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -73,65 +74,70 @@ export function ProfileLayout({
   testId?: string;
 }) {
   return (
-    <Scroller className="pb-32 md:pb-10" data-testid={testId}>
-      <div className="relative">
-        <FloatingBack />
-        <div
-          className="h-32 w-full bg-cover bg-center md:h-48"
-          style={
-            banner.url
-              ? {
-                  backgroundImage: `url("${banner.url}")`,
-                  backgroundColor: banner.color || undefined,
-                }
-              : { background: banner.color || "var(--brand)" }
-          }
-        />
-      </div>
-      <div className={cn("mx-auto px-4", wide ? "max-w-6xl" : "max-w-2xl")}>
-        <div className={cn(aside && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]")}>
-          <div className="min-w-0">
-            <header data-testid="profile-header">
-              <div className="relative -mt-12 md:-mt-14">{face}</div>
-              <h1 className="mt-3 flex min-w-0 text-2xl font-black leading-tight">{name}</h1>
-              <div className="flex flex-wrap items-center gap-x-2 font-bold text-ink-soft">
-                {handle}
-              </div>
-              {facts && <div className="mt-2 flex flex-wrap items-center gap-2">{facts}</div>}
-              {bio && (
-                <div className="mt-3 leading-relaxed whitespace-pre-wrap break-words">{bio}</div>
-              )}
-              {counts}
-              {(primary || secondary || more) && (
-                // On a phone the quieter actions have a row of their own under the main one, which
-                // is never cut; the more button stays at its end.
-                <div
-                  className="mt-4 flex flex-wrap items-center gap-2"
-                  data-testid="profile-actions"
-                >
-                  {primary && (
-                    <div className="flex min-w-fit flex-1 md:max-w-72 [&>*]:w-full">{primary}</div>
-                  )}
-                  {secondary && (
-                    <div className="flex gap-2 empty:hidden max-sm:order-last max-sm:basis-full max-sm:[&>*]:flex-1">
-                      {secondary}
-                    </div>
-                  )}
-                  {more}
-                </div>
-              )}
-            </header>
-            {about}
-            {links}
-            {ownerOnly}
-            {cards}
-            {tabs && <div className="mt-6">{tabs}</div>}
-            <div className={tabs ? "pt-4" : "pt-2"}>{children}</div>
-          </div>
-          {aside && <aside className="hidden flex-col gap-4 pt-6 lg:flex">{aside}</aside>}
+    // What each feature adds comes with its own read: the page shows with all of it in place.
+    <ShowTogether cover placeholder={<ProfileSkeleton wide={wide} />}>
+      <Scroller className="pb-32 md:pb-10" data-testid={testId}>
+        <div className="relative">
+          <FloatingBack />
+          <div
+            className="h-32 w-full bg-cover bg-center md:h-48"
+            style={
+              banner.url
+                ? {
+                    backgroundImage: `url("${banner.url}")`,
+                    backgroundColor: banner.color || undefined,
+                  }
+                : { background: banner.color || "var(--brand)" }
+            }
+          />
         </div>
-      </div>
-    </Scroller>
+        <div className={cn("mx-auto px-4", wide ? "max-w-6xl" : "max-w-2xl")}>
+          <div className={cn(aside && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]")}>
+            <div className="min-w-0">
+              <header data-testid="profile-header">
+                <div className="relative -mt-12 md:-mt-14">{face}</div>
+                <h1 className="mt-3 flex min-w-0 text-2xl font-black leading-tight">{name}</h1>
+                <div className="flex flex-wrap items-center gap-x-2 font-bold text-ink-soft">
+                  {handle}
+                </div>
+                {facts && <div className="mt-2 flex flex-wrap items-center gap-2">{facts}</div>}
+                {bio && (
+                  <div className="mt-3 leading-relaxed whitespace-pre-wrap break-words">{bio}</div>
+                )}
+                {counts}
+                {(primary || secondary || more) && (
+                  // On a phone the quieter actions have a row of their own under the main one, which
+                  // is never cut; the more button stays at its end.
+                  <div
+                    className="mt-4 flex flex-wrap items-center gap-2"
+                    data-testid="profile-actions"
+                  >
+                    {primary && (
+                      <div className="flex min-w-fit flex-1 md:max-w-72 [&>*]:w-full">
+                        {primary}
+                      </div>
+                    )}
+                    {secondary && (
+                      <div className="flex gap-2 empty:hidden max-sm:order-last max-sm:basis-full max-sm:[&>*]:flex-1">
+                        {secondary}
+                      </div>
+                    )}
+                    {more}
+                  </div>
+                )}
+              </header>
+              {about}
+              {links}
+              {ownerOnly}
+              {cards}
+              {tabs && <div className="mt-6">{tabs}</div>}
+              <div className={tabs ? "pt-4" : "pt-2"}>{children}</div>
+            </div>
+            {aside && <aside className="hidden flex-col gap-4 pt-6 lg:flex">{aside}</aside>}
+          </div>
+        </div>
+      </Scroller>
+    </ShowTogether>
   );
 }
 

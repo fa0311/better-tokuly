@@ -14,6 +14,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { openDirectChat } from "#/features/chat";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, useTerms } from "./api";
 
@@ -56,6 +57,7 @@ export function SchoolFriendsScreen({
 function FriendTimetables() {
   const { t } = useTranslation("school");
   const timetables = useFriendTimetables();
+  useHold(timetables);
   const now = useNow(30_000);
   const today = useAccountToday();
   if (timetables.isPending) return <RowsSkeleton />;
@@ -264,7 +266,7 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
 
   if (timetable.isPending) {
     return (
-      <SchoolPage back="/school/friends" title={name} wide>
+      <SchoolPage back="/school/friends" title={name} wide waitFor={[timetable]}>
         <Skeleton className="h-96" />
       </SchoolPage>
     );
@@ -294,6 +296,7 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
 
   return (
     <SchoolPage
+      waitFor={[timetable, friend, classNow, today, ownTerms]}
       back="/school/friends"
       title={t("friends.timetableOf", { name })}
       wide

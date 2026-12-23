@@ -11,6 +11,7 @@ import {
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
+import type { FirstRead } from "#/lib/hold";
 import { SCREEN_KEYS, useHotkeys } from "#/lib/hotkeys";
 import { PULL_THRESHOLD, usePullToRefresh } from "#/lib/pull-to-refresh";
 import { useTranslation } from "#/lib/use-translation";
@@ -35,6 +36,8 @@ export interface NotesPageProps {
   section?: SectionParent;
   /** Re-reads what the page shows: wired to pull-to-refresh and to a button in the header. */
   onRefresh?(): Promise<unknown>;
+  /** The first reads that decide what stands above the list (see `Page`). */
+  waitFor?: FirstRead[];
   children: ReactNode;
 }
 
@@ -51,6 +54,7 @@ export function NotesPage({
   aside,
   section,
   onRefresh,
+  waitFor,
   children,
 }: NotesPageProps) {
   const { t } = useTranslation("notes");
@@ -132,6 +136,7 @@ export function NotesPage({
 
       <PageBody
         width={width}
+        waitFor={waitFor}
         className={aside ? "lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-6" : undefined}
       >
         <div className={cn("min-w-0", aside && "mx-auto w-full max-w-2xl lg:mx-0 lg:max-w-none")}>

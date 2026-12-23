@@ -9,6 +9,7 @@ import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { Group, StateChip } from "../shell/settings-page";
@@ -28,10 +29,12 @@ type Target =
 export function SessionsCard() {
   const { t } = useTranslation("settings");
   const queryClient = useQueryClient();
-  const { data, isPending } = useQuery({
+  const read = useQuery({
     queryKey: keys.sessions,
     queryFn: () => accountClient().listSessions({}),
   });
+  useHold(read);
+  const { data, isPending } = read;
   const [confirming, setConfirming] = useState<{ target: Target | null; open: boolean }>({
     target: null,
     open: false,

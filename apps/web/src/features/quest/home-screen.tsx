@@ -6,6 +6,7 @@ import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized, useProgress } from "./api";
 import { Missions } from "./missions";
@@ -39,7 +40,9 @@ export function QuestHomeScreen() {
 function LevelCard() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
-  const { data: progress, isPending, isError, refetch } = useProgress();
+  const read = useProgress();
+  useHold(read);
+  const { data: progress, isPending, isError, refetch } = read;
 
   if (isPending) return <Skeleton className="h-56" />;
   if (isError || !progress?.level)

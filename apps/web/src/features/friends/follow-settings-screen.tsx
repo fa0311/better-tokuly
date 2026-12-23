@@ -51,7 +51,7 @@ export function FollowSettingsScreen() {
   });
 
   return (
-    <Page title={t("settings.title")} back="/settings">
+    <Page waitFor={[settings]} title={t("settings.title")} back="/settings">
       <Group title={t("settings.lockGroup")} lead={t("settings.lockLead")}>
         {settings.isPending ? (
           <Skeleton className="h-16" />

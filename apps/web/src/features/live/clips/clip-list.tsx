@@ -7,6 +7,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { clipClient, liveKeys, nextCursor } from "../api";
 import { imageUrl } from "../parts";
@@ -97,6 +98,7 @@ export function ClipStrip({
 }) {
   const { t } = useTranslation("live");
   const query = useClips(kind, id);
+  useHold(query);
   const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];
   if (clips.length === 0) return null;
   return (
