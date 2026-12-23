@@ -55,3 +55,8 @@ BEGIN
     END IF;
 END;
 $$;
+
+-- Read at every start (tokuly_core::db::check_enqueue_jobs): a library that
+-- brought another schema needs this function compared and written again, with
+-- the new number.
+COMMENT ON FUNCTION enqueue_jobs IS 'Writes to the schema of graphile_worker as its migration 22 left it.';
