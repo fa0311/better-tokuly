@@ -234,8 +234,8 @@ impl Chat {
     /// otherwise — also when the request was declined, which the sender must
     /// not be able to tell apart).
     pub(crate) async fn ensure_can_send(&self, access: &Access, content: Content) -> AppResult<SendPermit> {
-        self.ensure_writable(access).await?;
         if access.conv.is_secret() {
+            self.ensure_writable(access).await?;
             // A secret talk opens once both accepted; nothing goes before.
             let other = access.other_user().ok_or_else(read_only)?;
             let other_state = self.request_state_of(access.conv.id, other).await?;
@@ -248,16 +248,10 @@ impl Chat {
         if !access.conv.is_direct() {
             return Ok(SendPermit::default());
         }
-        let other = access.other_user().ok_or_else(read_only)?;
-        let Some(other_state) = self.request_state_of(access.conv.id, other).await? else {
-            return Err(read_only());
-        };
-        if other_state == request::ACCEPTED {
-            return Ok(SendPermit::default());
-        }
-        // Friends need no request, whatever was stored before they became friends.
-        if other_state == request::PENDING && graph::are_friends(&self.core, access.me.user_id, other).await? {
-            self.accept_request_of(access.conv.id, other).await?;
+        let talk = self.talk_in(access).await?;
+        talk.ensure_open()?;
+        if talk.answered() {
+            self.settle_request(access, &talk).await?;
             return Ok(SendPermit::default());
         }
         if content != Content::Plain || access.me.request_messages >= self.cfg.request_message_limit {

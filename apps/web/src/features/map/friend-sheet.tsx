@@ -293,6 +293,7 @@ export function FriendSheet({ userId }: { userId: string }) {
 
       <FriendActions
         user={user}
+        reach={friend.reach}
         name={name}
         mode={mode}
         onReel={() => push({ kind: "story", userId })}
@@ -315,11 +316,13 @@ export function FriendSheet({ userId }: { userId: string }) {
 /** What I can do with them: the tiles, then what the card has controls of its own for. */
 function FriendActions({
   user,
+  reach,
   name,
   mode,
   onReel,
 }: {
   user: common.UserSummary;
+  reach: common.PersonReach | undefined;
   name: string;
   /** How I would get to them, as chosen beside the travel time. */
   mode: geo.TravelMode;
@@ -327,7 +330,7 @@ function FriendActions({
 }) {
   const { t } = useTranslation("map");
   const { offers, runs, dialogs } = useFriendActions(
-    { user, name, relationship: identity.Relationship.FRIENDS },
+    { user, name, relationship: identity.Relationship.FRIENDS, reach },
     "mapCard",
     { mode, runs: { reel: onReel } },
   );

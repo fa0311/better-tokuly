@@ -27,16 +27,6 @@ use tokuly_proto::chat::{chat_event::Event as Push, *};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
-/// Chat with calls on the development LiveKit server (and no AI assistant).
-fn livekit_config() -> ChatConfig {
-    let cfg = ChatConfig::from_env();
-    assert!(
-        cfg.calls_enabled(),
-        "these tests need the LiveKit settings of the dev infrastructure: eval \"$(tools/dev/infra.sh env)\""
-    );
-    ChatConfig { anthropic_api_key: String::new(), ..cfg }
-}
-
 fn start_request(conversation_id: &str, video: bool) -> StartCallRequest {
     StartCallRequest { conversation_id: conversation_id.to_owned(), video, ..Default::default() }
 }

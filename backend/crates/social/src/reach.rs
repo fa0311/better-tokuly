@@ -14,7 +14,8 @@
 //! (many actors, one target) load the facts and look the answer up: an
 //! account that is suspended or deleted, and a block in either direction,
 //! deny before the table is read; then the relationship, both bands and the
-//! target's stored settings. Domains call them instead of comparing ages or
+//! target's stored settings. [`Facts`] is what they load, for whoever asks about
+//! several actions at once. Domains call them instead of comparing ages or
 //! audiences themselves; only self-regarding limits (a minor's own payment
 //! limit, federation, defaults) read the band directly
 //! (`tokuly_identity::age`, the one place that computes age).
@@ -431,48 +432,90 @@ pub async fn allowed_among(
     action: Action,
     in_person: bool,
 ) -> AppResult<HashMap<Uuid, Grant>> {
-    let mut targets: Vec<Uuid> = targets.to_vec();
-    targets.sort_unstable();
-    targets.dedup();
-    if targets.is_empty() {
-        return Ok(HashMap::new());
-    }
-    // Account state and blocks come first, whatever the table says.
-    let mut active = users::filter_active(core, &targets).await?;
-    let ties = match actor {
-        Some(actor) => {
-            let blocked: HashSet<Uuid> = graph::blocked_ids_either(core, actor).await?.into_iter().collect();
-            active.retain(|id| !blocked.contains(id));
-            ties_of(core, &vec![actor; active.len()], &active).await?
+    let facts = Facts::load(core, actor, targets).await?;
+    Ok(facts.targets.keys().filter_map(|id| Some((*id, facts.grant(*id, action, in_person)?))).collect())
+}
+
+/// What the table is read with, loaded once for one actor and many targets:
+/// whoever asks about several actions looks each up without another query.
+pub struct Facts {
+    actor: Option<Uuid>,
+    actor_band: AgeBand,
+    /// The targets that are active and in no block with the actor. Nothing
+    /// is granted on anyone else.
+    targets: HashMap<Uuid, Target>,
+}
+
+struct Target {
+    tie: Tie,
+    band: AgeBand,
+    privacy: PrivacySettings,
+}
+
+impl Facts {
+    pub async fn load(core: &Core, actor: Option<Uuid>, targets: &[Uuid]) -> AppResult<Self> {
+        let nobody = Self { actor, actor_band: AgeBand::Unknown, targets: HashMap::new() };
+        let mut targets: Vec<Uuid> = targets.to_vec();
+        targets.sort_unstable();
+        targets.dedup();
+        if targets.is_empty() {
+            return Ok(nobody);
         }
-        None => HashMap::new(),
-    };
-    if active.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let mut everyone = active.clone();
-    everyone.extend(actor);
-    let bands = age::bands_among(core, &everyone).await?;
-    let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
-    let actor_band = actor.as_ref().map_or(AgeBand::Unknown, band_of);
-    let privacy = settings::privacy_of_many(core, &active).await?;
-    Ok(active
-        .into_iter()
-        .filter_map(|id| {
-            let privacy = privacy.get(&id)?;
-            let rel = match actor {
-                Some(actor) if actor == id => Relationship::Myself,
-                Some(actor) => tie(&ties, actor, id).relationship(in_person),
-                None => Relationship::Stranger,
-            };
-            let target_band = band_of(&id);
-            let cell = verdict(action, rel, actor_band, target_band);
-            admits(cell, rel, privacy).then(|| {
-                let stranger = verdict(action, Relationship::Stranger, actor_band, target_band);
-                (id, Grant { relationship: rel, as_stranger: admits(stranger, Relationship::Stranger, privacy) })
+        // Account state and blocks come first, whatever the table says.
+        let mut active = users::filter_active(core, &targets).await?;
+        let ties = match actor {
+            Some(actor) => {
+                let blocked: HashSet<Uuid> = graph::blocked_ids_either(core, actor).await?.into_iter().collect();
+                active.retain(|id| !blocked.contains(id));
+                ties_of(core, &vec![actor; active.len()], &active).await?
+            }
+            None => HashMap::new(),
+        };
+        if active.is_empty() {
+            return Ok(nobody);
+        }
+        let mut everyone = active.clone();
+        everyone.extend(actor);
+        let bands = age::bands_among(core, &everyone).await?;
+        let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
+        let mut privacy = settings::privacy_of_many(core, &active).await?;
+        let targets = active
+            .into_iter()
+            .filter_map(|id| {
+                let tie = actor.map(|actor| tie(&ties, actor, id)).unwrap_or_default();
+                Some((id, Target { tie, band: band_of(&id), privacy: privacy.remove(&id)? }))
             })
-        })
-        .collect())
+            .collect();
+        Ok(Self { actor, actor_band: actor.as_ref().map_or(AgeBand::Unknown, band_of), targets })
+    }
+
+    /// Whether anything may be granted on `target`: active, and in no block
+    /// with the actor. To the actor anyone else does not exist.
+    pub fn knows(&self, target: Uuid) -> bool {
+        self.targets.contains_key(&target)
+    }
+
+    /// Whether the actor and `target` are friends.
+    pub fn are_friends(&self, target: Uuid) -> bool {
+        self.targets.get(&target).is_some_and(|target| target.tie.friends)
+    }
+
+    /// [`may`], from the facts.
+    pub fn may(&self, target: Uuid, action: Action) -> bool {
+        self.grant(target, action, false).is_some()
+    }
+
+    /// What the table grants the actor on `target`, if anything.
+    pub fn grant(&self, target: Uuid, action: Action, in_person: bool) -> Option<Grant> {
+        let Target { tie, band, privacy } = self.targets.get(&target)?;
+        let rel = match self.actor {
+            Some(actor) if actor == target => Relationship::Myself,
+            Some(_) => tie.relationship(in_person),
+            None => Relationship::Stranger,
+        };
+        let admitted = |rel| admits(verdict(action, rel, self.actor_band, *band), rel, privacy);
+        admitted(rel).then(|| Grant { relationship: rel, as_stranger: admitted(Relationship::Stranger) })
+    }
 }
 
 /// Whether the policy keeps `actor` from one of `members` of a group they

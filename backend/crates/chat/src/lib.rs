@@ -30,6 +30,7 @@
 //! | [`secret`] | secret talks: MLS devices, KeyPackages, commits, welcomes, encrypted messages |
 //! | [`calls`], [`livekit`] | calls and the LiveKit access tokens / API |
 //! | [`assist`] | the AI assistant: providers (Anthropic, OpenAI, OpenAI-compatible), operator and user settings, consent; Tokuly Bot |
+//! | [`reach`] | whether one person may message and call another, told beside a person |
 //! | [`push`], [`notices`] | realtime pushes; notification requests and their wording |
 //! | [`server_notices`] | notices other domains post into conversations |
 //! | [`cleanup`], [`subjects`], [`workers`] | other domains' events; subject resolver and data export; background work |
@@ -38,6 +39,7 @@ use std::{ops::Deref, sync::Arc};
 
 use tokuly_core::{Core, prelude::Uuid};
 use tokuly_identity::Identity;
+use tokuly_social::Social;
 
 pub mod config;
 pub mod content;
@@ -61,6 +63,7 @@ mod model;
 mod notices;
 mod pov;
 mod push;
+mod reach;
 mod reactions;
 mod render;
 mod secret;
@@ -115,7 +118,7 @@ impl Chat {
     /// Builds the domain and plugs it into the generic ones: chat messages
     /// become reportable subjects and personal data exports gain a `chat`
     /// section.
-    pub fn new(core: Core, identity: Identity, cfg: ChatConfig) -> anyhow::Result<Self> {
+    pub fn new(core: Core, identity: Identity, social: &Social, cfg: ChatConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
         let livekit = livekit::from_config(&cfg)?;
         anyhow::ensure!(
@@ -132,6 +135,7 @@ impl Chat {
             personal_plans: std::sync::RwLock::new(None),
         }));
         subjects::register_invites(&chat);
+        social.set_reach_answers(Arc::new(chat.clone()));
         chat.register_jobs();
         Ok(chat)
     }

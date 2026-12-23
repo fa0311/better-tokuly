@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, fromDate, geo, social } from "@tokuly/api";
+import { common, create, fromDate, geo, social } from "@tokuly/api";
 import { router } from "expo-router";
 import { startCall } from "#/features/chat/calls/session";
 import { messageFriend } from "#/features/friends/relation";
@@ -34,12 +34,13 @@ jest.mock("#/features/chat/open-direct", () => ({
 
 const AOI = create(social.FriendSchema, {
   user: { id: "u1", handle: "aoi", displayName: "あおい" },
+  reach: { messages: true, calls: true },
 });
 
-const renderCard = () =>
+const renderCard = (friend = AOI) =>
   render(
     <QueryClientProvider client={testQueryClient()}>
-      <FriendCard friend={AOI} location={undefined} now={Date.UTC(2026, 11, 24)} />
+      <FriendCard friend={friend} location={undefined} now={Date.UTC(2026, 11, 24)} />
     </QueryClientProvider>,
   );
 const press = (id: string) => fireEvent.press(screen.getByTestId(`action-${id}`));
@@ -81,6 +82,13 @@ describe("FriendCard", () => {
       "シェアする",
       "通報する",
     ]);
+  });
+
+  it("leaves out what they do not take from me, and says nothing about it", async () => {
+    await renderCard({ ...AOI, reach: create(common.PersonReachSchema) });
+    expect(screen.queryByTestId("action-message")).toBeNull();
+    expect(screen.queryByTestId("action-call")).toBeNull();
+    expect(screen.getByTestId("action-plan")).toBeOnTheScreen();
   });
 
   it("messages and calls them", async () => {

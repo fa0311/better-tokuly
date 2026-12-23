@@ -245,6 +245,8 @@ message ViewerState {
   // Grows with every change of this state: of two copies, the one with the
   // higher version is the newer (see ReadState).
   int64 version = 16;
+  // Direct only: whether the viewer may write to and call the other member.
+  tokuly.common.v1.PersonReach reach = 17;
 }
 
 // How far one user has read one conversation, what is unread in it for them,

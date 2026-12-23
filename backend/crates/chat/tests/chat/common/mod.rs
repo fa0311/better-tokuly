@@ -46,6 +46,16 @@ pub fn test_config() -> ChatConfig {
     ChatConfig::default()
 }
 
+/// Chat with calls on the development LiveKit server (and no AI assistant).
+pub fn livekit_config() -> ChatConfig {
+    let cfg = ChatConfig::from_env();
+    assert!(
+        cfg.calls_enabled(),
+        "these tests need the LiveKit settings of the dev infrastructure: eval \"$(tools/dev/infra.sh env)\""
+    );
+    ChatConfig { anthropic_api_key: String::new(), ..cfg }
+}
+
 pub async fn start() -> Ctx {
     start_with(test_config()).await
 }
@@ -57,7 +67,7 @@ pub async fn start_with(cfg: ChatConfig) -> Ctx {
         let stamp =
             Stamp::new(core.clone(), identity.clone(), StampConfig { seed_official: false, ..Default::default() })
                 .expect("stamp domain");
-        let chat = Chat::new(core.clone(), identity.clone(), cfg).expect("chat domain");
+        let chat = Chat::new(core.clone(), identity.clone(), &social, cfg).expect("chat domain");
         let router = chat.register(stamp.register(social.register(identity.register(router))));
         domain = Some(chat);
         router

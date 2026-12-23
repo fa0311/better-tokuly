@@ -79,7 +79,10 @@ function PersonProfile({
   const section: ProfileSectionProps = { profile, user, isSelf, isFriend };
   const features = useProfileMenu(section);
   const friend = useFriendMenu(user, profile.relationship);
-  const person = useFriendActions({ user, relationship: profile.relationship }, "profile");
+  const person = useFriendActions(
+    { user, relationship: profile.relationship, reach: profile.reach },
+    "profile",
+  );
   // A friend's first action is the main button; for anyone else that is ともだちになる, and what
   // they take from me stands beside it.
   const [first, ...rest] = person.offers.front;

@@ -27,7 +27,7 @@ async fn start() -> TestApp {
         let stamp =
             Stamp::new(core.clone(), identity.clone(), StampConfig { seed_official: false, ..Default::default() })
                 .expect("stamp domain");
-        let chat = Chat::new(core.clone(), identity.clone(), ChatConfig::default()).expect("chat domain");
+        let chat = Chat::new(core.clone(), identity.clone(), &social, ChatConfig::default()).expect("chat domain");
         let engagement = Engagement::new(
             core.clone(),
             identity.clone(),

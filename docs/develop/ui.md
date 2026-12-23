@@ -131,8 +131,9 @@ profile and their conversation alike, and never asks again who is meant.
 - **Absent or dimmed.** What this viewer never has with this thing, or what an app has no screen for yet, is not
   there from the start, and nothing says why. What is refused for now (too far, not visible) keeps its place,
   dimmed, and says why when it is pressed. A slot never comes or goes while the thing is on screen.
-- **Whether somebody takes messages or calls is the server's answer**, and a no has no reason beside it: a
-  setting and an age must look the same.
+- **Whether somebody takes messages or calls is the server's answer** (`PersonReach`, beside the person in a
+  profile, a friend list, a search and a direct conversation), and a no has no reason beside it: a setting, an
+  age and a block must look the same.
 - **A person is the same everywhere.** Their card on the map, their profile, the head of a conversation with
   them and their row in a list ask one hook, `useFriendActions` of `features/friends/actions` in either app: it gives
   the slots, what each does with this person filled in, and the dialogs or sheets they open. A surface with a

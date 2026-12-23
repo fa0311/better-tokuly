@@ -25,7 +25,7 @@ use tokuly_social::{InteractionKind, graph};
 
 use crate::{
     Chat,
-    access::{self, Audience, Content, conversation_not_found},
+    access::{self, Audience, conversation_not_found},
     events::{CALL_ENDED, CALL_STARTED, CallEnded, CallStarted},
     livekit::{self, JOIN_TOKEN_TTL},
     model::{CALL, CallRow, ConversationRow, ParticipantRow, call, call_end, kind, msg, muted_now, party, request},
@@ -336,17 +336,10 @@ impl Chat {
         let livekit = self.require_livekit()?;
         let access = self.access(user_id, conversation_id).await?;
         access::ensure_not_secret(&access.conv)?;
-        self.ensure_accepted(&access)?;
-        // The same rules as for sending something that is not plain text:
-        // a read-only conversation and an unanswered request both stop a call.
-        self.ensure_can_send(&access, Content::Rich).await?;
-        if let Some(callee) = access.other_user() {
-            ensure!(
-                tokuly_social::reach::may(core, Some(user_id), callee, tokuly_social::reach::Action::Call).await?,
-                denied,
-                "CALL_NOT_ALLOWED",
-                "this user does not accept calls from you"
-            );
+        if access.conv.is_direct() {
+            self.ensure_may_call(&access).await?;
+        } else {
+            self.ensure_accepted(&access)?;
         }
         let in_progress =
             || AppError::precondition("CALL_IN_PROGRESS", "this conversation already has a call; join it instead");
