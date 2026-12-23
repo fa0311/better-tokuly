@@ -218,6 +218,13 @@ export default {
       title: "Sharing your now",
       body: "Friends see where you are only while Tokuly is open.",
     },
+    // Sharing is on, but the server does not take the positions (no connection, mostly).
+    undelivered: {
+      title: "Your location is not getting through",
+      body: "Friends still see your last spot, from {{when}}. It is sent again by itself once you are connected.",
+      never:
+        "You are not on your friends' maps yet. It is sent again by itself once you are connected.",
+    },
     starting: { title: "Finding you…", body: "One moment." },
     needsPermission: {
       title: "Share where you are!",

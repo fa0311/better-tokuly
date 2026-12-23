@@ -41,17 +41,26 @@ export {
   stayMillis,
 } from "./model";
 export {
+  awaitsAnswer,
+  type Delivery,
+  type DeliveryState,
+  deliveryState,
   finiteOrUndefined,
+  freshFixDue,
   isMovingFix,
   type LastReport,
   locationSample,
   MOVED_METERS,
+  mayFallBack,
+  NOTHING_DELIVERED,
   nextSequence,
   type OwnPosition,
   type ReportCadence,
   type ReportDecision,
   reportDecision,
+  reportSample,
   type SampleContext,
+  withReport,
 } from "./reporting";
 export {
   openStack,

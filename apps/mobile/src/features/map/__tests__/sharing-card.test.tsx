@@ -33,6 +33,7 @@ beforeEach(() => {
     choice: null,
     access: NOT_ASKED,
     stopOwed: false,
+    delivery: { acceptedAt: null, missed: 0 },
   });
 });
 
@@ -77,6 +78,20 @@ describe("SharingCard", () => {
     await render(<SharingCard />);
     expect(screen.getByText("位置情報がオフになってるよ")).toBeOnTheScreen();
     expect(screen.getByText("設定をひらく")).toBeOnTheScreen();
+  });
+
+  it("says that friends see an older position while the server takes none", async () => {
+    useSharing.setState({
+      choice: "on",
+      access: { ...NOT_ASKED, foreground: "granted" },
+      delivery: { acceptedAt: Date.now() - 5 * 60_000, missed: 2 },
+    });
+    await render(<SharingCard />);
+    expect(screen.getByText("いまの場所がとどいてないよ")).toBeOnTheScreen();
+    expect(screen.getByText(/5分前/)).toBeOnTheScreen();
+    expect(screen.queryByText("いまを共有中")).toBeNull();
+    // Still on, so it can be stopped from here.
+    expect(screen.getByTestId("sharing-stop")).toBeOnTheScreen();
   });
 
   it("says the stop has not reached the server only once it is still owed after a few seconds", async () => {

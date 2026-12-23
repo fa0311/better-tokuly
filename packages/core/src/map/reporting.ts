@@ -23,6 +23,8 @@ export interface ReportCadence {
 export interface LastReport {
   at: number;
   position: OwnPosition;
+  /** Whether the server took it; unset while its answer is awaited. */
+  arrived?: boolean;
 }
 
 /**
@@ -43,6 +45,9 @@ export function isMovingFix(position: OwnPosition, last: LastReport | null): boo
  * - `send`: it is time (the first fix, a forced one, or the interval is up);
  * - `wait`: too soon after the last report, keep it until its turn comes;
  * - `same`: it is the fix already sent (a cached reading), it tells the server nothing.
+ *
+ * After a report the server did not take, the next one goes at the moving pace, also from a device
+ * that lies still, and may be the same fix again: friends are still shown the position before it.
  */
 export type ReportDecision = "send" | "wait" | "same";
 
@@ -54,9 +59,103 @@ export function reportDecision(
   force = false,
 ): ReportDecision {
   if (!last) return "send";
-  const seconds = isMovingFix(position, last) ? cadence.movingSeconds : cadence.stationarySeconds;
+  const lost = last.arrived === false;
+  const seconds =
+    lost || isMovingFix(position, last) ? cadence.movingSeconds : cadence.stationarySeconds;
   if (!force && now - last.at < seconds * 1000) return "wait";
-  return position.recordedAt <= last.position.recordedAt ? "same" : "send";
+  return !lost && position.recordedAt <= last.position.recordedAt ? "same" : "send";
+}
+
+/** Whether a device that gets no new readings (it lies still) should take one by itself now. */
+export function freshFixDue(last: LastReport, cadence: ReportCadence, now: number): boolean {
+  const seconds = last.arrived === false ? cadence.movingSeconds : cadence.stationarySeconds;
+  return now - last.at >= seconds * 1000;
+}
+
+/**
+ * What the server took of this device's reports since sharing started here. What a screen says about
+ * sharing follows this, never what was sent: "sharing" is a claim about what friends see.
+ */
+export interface Delivery {
+  /** When the server last took a position (epoch milliseconds). */
+  acceptedAt: number | null;
+  /** Reports in a row it did not take since. */
+  missed: number;
+}
+
+export const NOTHING_DELIVERED: Delivery = { acceptedAt: null, missed: 0 };
+
+/** One lost report is a passing gap: the next one is seconds away. */
+const MISSED_IN_A_ROW = 2;
+
+export function withReport(delivery: Delivery, arrived: boolean, now: number): Delivery {
+  return arrived ? { acceptedAt: now, missed: 0 } : { ...delivery, missed: delivery.missed + 1 };
+}
+
+/**
+ * - `waiting`: nothing was taken yet, and nothing says it will not be;
+ * - `arriving`: the server takes what this device sends;
+ * - `undelivered`: it does not: friends see an older position, or none.
+ */
+export type DeliveryState = "waiting" | "arriving" | "undelivered";
+
+export function deliveryState(delivery: Delivery): DeliveryState {
+  if (delivery.missed >= MISSED_IN_A_ROW) return "undelivered";
+  return delivery.acceptedAt === null ? "waiting" : "arriving";
+}
+
+/** How long the plain RPC may take to say whether it has a report. */
+const RPC_TIMEOUT_MS = 10_000;
+/**
+ * A report that is not answered after this long will not be: both ways have
+ * their own time limit, together well below it.
+ */
+const ANSWER_WAIT_MS = 30_000;
+/** A fix whose first way took longer than this (the phone suspended the app) is history. */
+const FALLBACK_WITHIN_MS = 15_000;
+
+/**
+ * Whether the last report still waits for its answer. One is on its way at a
+ * time, over either way: the newest fix is kept meanwhile, takes the place of
+ * the one kept before it, and goes out once the answer is there.
+ */
+export function awaitsAnswer(last: LastReport, now: number): boolean {
+  return last.arrived === undefined && now - last.at < ANSWER_WAIT_MS;
+}
+
+/** Whether a fix handed over at `startedAt` that did not arrive may still go the other way. */
+export function mayFallBack(startedAt: number, now: number): boolean {
+  return now - startedAt < FALLBACK_WITHIN_MS;
+}
+
+interface ReportClient {
+  reportLocations(
+    request: { samples: geo.LocationSample[] },
+    options: { timeoutMs: number },
+  ): Promise<{ acceptedCount: number }>;
+}
+
+/**
+ * Sends one sample over the plain RPC:
+ * - `taken`: the server has it;
+ * - `skipped`: it answered, but did not take it (it has a newer one, it had this one, or it
+ *   cannot use it): that says nothing about what friends see, and repeating it helps nobody;
+ * - `failed`: no answer, or a refusal.
+ */
+export async function reportSample(
+  client: ReportClient,
+  sample: geo.LocationSample,
+): Promise<"taken" | "skipped" | "failed"> {
+  try {
+    const { acceptedCount } = await client.reportLocations(
+      { samples: [sample] },
+      { timeoutMs: RPC_TIMEOUT_MS },
+    );
+    return acceptedCount > 0 ? "taken" : "skipped";
+  } catch {
+    // Dropping one sample is fine: the next one supersedes it.
+    return "failed";
+  }
 }
 
 /** A number the API can take: platforms give `NaN` (or -1) for the heading of a device that stands still. */

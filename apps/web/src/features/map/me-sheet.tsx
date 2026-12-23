@@ -17,7 +17,7 @@ import {
   useNow,
   usePlaceAlerts,
 } from "./data";
-import { useSharing, useSharingState } from "./own-location";
+import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
 import { MapSheet, SheetSection } from "./sheet";
 import { mapStoryClient } from "./stories-api";
 import { type Panel, useMapUi } from "./ui-store";
@@ -27,6 +27,9 @@ export function SharingStatus() {
   const { t } = useTranslation("map");
   const state = useSharingState();
   const { start, stop, confirmStop, stopFailed } = useSharing();
+  const undelivered = useUndeliveredBody();
+  // Sharing is on here, whether or not friends have the newest position.
+  const on = state === "sharing" || state === "starting" || state === "undelivered";
   return (
     <div className="rounded-2xl bg-surface-2 p-3" data-testid="sharing-status" data-state={state}>
       <p className="flex items-center gap-2 text-sm font-black">
@@ -41,9 +44,9 @@ export function SharingStatus() {
         {t(`sharing.${state}.title`)}
       </p>
       <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
-        {t(`sharing.${state}.body`)}
+        {state === "undelivered" ? undelivered : t(`sharing.${state}.body`)}
       </p>
-      {(state === "sharing" || state === "starting") && (
+      {on && (
         <Button
           className="mt-2"
           size="sm"
@@ -54,7 +57,7 @@ export function SharingStatus() {
           {t("sharing.stop")}
         </Button>
       )}
-      {stopFailed && state !== "sharing" && state !== "starting" && state !== "sessionEnded" && (
+      {stopFailed && !on && state !== "sessionEnded" && (
         <div className="mt-2 rounded-xl bg-danger/15 p-2.5" role="alert" data-testid="stop-failed">
           <p className="text-xs leading-relaxed font-bold text-danger">
             {t("sharing.stopFailed.title")} {t("sharing.stopFailed.body")}

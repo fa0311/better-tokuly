@@ -60,7 +60,7 @@ message GetEndpointsResponse {
 // One message of the client to the gateway.
 message ClientFrame {
   // Client-chosen non-zero ID; echoed as `reply_to` in the Ack/Error answer.
-  // 0 for frames that need no answer (location samples, pings).
+  // 0 for frames whose sender does not wait for an answer (pings).
   uint64 id = 1;
   oneof body {
     Hello hello = 2;

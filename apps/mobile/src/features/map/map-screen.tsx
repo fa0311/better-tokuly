@@ -40,7 +40,7 @@ import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
 import { useMapMoments } from "./moments-data";
 import { MomentMapPanel } from "./moments-layer";
-import { useSharing, useSharingState } from "./sharing";
+import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
 import { SharingCard } from "./sharing-card";
 
 /** Tokyo, until this device or a friend says where to look. */
@@ -359,6 +359,7 @@ export function MapScreen() {
           {layer === "moments" && (
             <MomentsStatus query={momentsQuery} onPress={() => setPanel({ kind: "moments" })} />
           )}
+          <SharingStatus undelivered onPress={() => setPanel({ kind: "sharing" })} />
         </View>
       </View>
 
@@ -669,16 +670,28 @@ function StatusPill({
   );
 }
 
-/** The Web map's sharing notice, with native consent and permissions behind its action. */
-function SharingStatus({ onPress }: { onPress(): void }) {
+/**
+ * The Web map's sharing notice, with native consent and permissions behind its action. That
+ * positions do not get through (`undelivered`) comes and goes with the connection: it has its own
+ * place below everything else, so that nothing on the map's top moves for it.
+ */
+function SharingStatus({
+  undelivered: below = false,
+  onPress,
+}: {
+  undelivered?: boolean;
+  onPress(): void;
+}) {
   const { t } = useTranslation("map");
   const { t: mobile } = useTranslation("mobile");
   const { colors } = useTheme();
   const state = useSharingState();
   const stopOwed = useSharing((s) => s.stopOwed);
+  const undelivered = useUndeliveredBody();
   if (state === "loading" || (!stopOwed && (state === "sharing" || state === "starting")))
     return null;
   const key = stopOwed ? "stopFailed" : state;
+  if ((key === "undelivered") !== below) return null;
   const notice = {
     stopFailed: {
       icon: "⚠️",
@@ -708,6 +721,12 @@ function SharingStatus({ onPress }: { onPress(): void }) {
       icon: "🚫",
       title: mobile("sharing.servicesOff.title"),
       body: mobile("sharing.servicesOff.body"),
+      action: null,
+    },
+    undelivered: {
+      icon: "📡",
+      title: t("sharing.undelivered.title"),
+      body: undelivered,
       action: null,
     },
     sharing: null,

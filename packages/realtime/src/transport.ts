@@ -9,8 +9,12 @@ export interface FrameTransport {
   /** Sends a frame reliably. */
   send(frame: Uint8Array): void;
   /**
-   * Sends a frame that may be dropped (location samples). Falls back to the
-   * reliable path when the transport has no unreliable channel.
+   * Sends a frame that may get lost on the way (location samples): on the
+   * unreliable channel where the transport has one, else like any other.
+   * A transport never decides by itself to drop a frame: how much is on its
+   * way is the client's to know, from the server's answers
+   * (`RealtimeClient.sendLocation`). What a socket tells about its own queue
+   * differs per platform (React Native's has no `bufferedAmount`).
    */
   sendUnreliable(frame: Uint8Array): void;
   close(): void;
@@ -153,17 +157,13 @@ export function connectWebSocket(
       if (opened) handlers.onClose(reason);
       else reject(new Error(`websocket failed: ${reason}`));
     };
+    const send = (frame: Uint8Array) => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(sendable(frame));
+    };
     const transport: FrameTransport = {
       kind: "websocket",
-      send(frame) {
-        if (socket.readyState === WebSocket.OPEN) socket.send(sendable(frame));
-      },
-      sendUnreliable(frame) {
-        // Skip droppable frames while the socket is backed up.
-        if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 64 * 1024) {
-          socket.send(sendable(frame));
-        }
-      },
+      send,
+      sendUnreliable: send,
       close() {
         socket.close();
         closeOnce("client closed");

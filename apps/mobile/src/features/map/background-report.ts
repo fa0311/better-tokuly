@@ -4,6 +4,7 @@ import {
   locationSample,
   type OwnPosition,
   reportDecision,
+  reportSample,
 } from "@tokuly/core/map";
 import { AppState } from "react-native";
 import { api } from "#/lib/api";
@@ -14,7 +15,7 @@ import {
 } from "#/platform/location";
 import { readSecure } from "#/platform/secure-storage";
 import { loadSequence, takeSequence } from "./sequence";
-import { BACKGROUND_OWNER_KEY, choiceKey, stoppedHere } from "./sharing";
+import { BACKGROUND_OWNER_KEY, choiceKey, noteReport, stoppedHere } from "./sharing";
 
 let last: LastReport | null = null;
 const ANY_PACE = { movingSeconds: 0, stationarySeconds: 0 };
@@ -46,7 +47,8 @@ async function reportInBackground(positions: OwnPosition[]): Promise<void> {
   const newest = positions.reduce((a, b) => (b.recordedAt > a.recordedAt ? b : a));
   // The OS already paces the fixes (distance, deferred batches); only a repeat is dropped.
   if (reportDecision(newest, last, ANY_PACE, Date.now(), true) !== "send") return;
-  last = { at: Date.now(), position: newest };
+  const report: LastReport = { at: Date.now(), position: newest };
+  last = report;
   const battery = await readBattery();
   await loadSequence(owner);
   // Back on screen, or stopped there meanwhile: the foreground decides now. Nor is anything sent for
@@ -57,11 +59,9 @@ async function reportInBackground(positions: OwnPosition[]): Promise<void> {
     foreground: false,
     sequence: takeSequence(owner),
   });
-  try {
-    await account.service(geo.LocationService).reportLocations({ samples: [sample] });
-  } catch {
-    // The next fix supersedes this one.
-  }
+  const answer = await reportSample(account.service(geo.LocationService), sample);
+  report.arrived = answer !== "failed";
+  if (answer !== "skipped" && api() === account) noteReport(owner, report.arrived);
 }
 
 defineBackgroundLocationTask(reportInBackground);

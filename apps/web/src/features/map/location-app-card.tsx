@@ -21,7 +21,9 @@ export function LocationAppCard({ className }: { className?: string }) {
   const store = useAppStoreUrl();
   const embedded = useEmbedded();
   const resting = useNudgeResting("location-app");
-  const sharing = useSharingState() === "sharing";
+  const state = useSharingState();
+  // Stays while positions do not get through: it does not leave the map for a gap in the connection.
+  const sharing = state === "sharing" || state === "undelivered";
   if (!store || embedded || resting || !sharing) return null;
 
   const dismiss = () => nudgeDismissed("location-app");

@@ -6,7 +6,7 @@ import { cn } from "#/lib/cn";
 import { browserFamily, type PermissionState, requestPermission } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { useSharing } from "./own-location";
+import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
 
 /**
  * Sharing where I am, on or off, outside the map: the first run's step and the
@@ -27,6 +27,8 @@ export function SharingOffer({ className }: { className?: string }) {
   const permission = answered ?? watched;
   const choice = useSharing((state) => state.choice);
   const { start, stop } = useSharing();
+  const undelivered = useUndeliveredBody();
+  const reachesFriends = useSharingState() !== "undelivered";
 
   const state =
     permission === "unsupported"
@@ -34,7 +36,9 @@ export function SharingOffer({ className }: { className?: string }) {
       : permission === "denied"
         ? "blocked"
         : choice === "on" && permission === "granted"
-          ? "sharing"
+          ? reachesFriends
+            ? "sharing"
+            : "undelivered"
           : choice === "off"
             ? "stopped"
             : "needsConsent";
@@ -58,7 +62,11 @@ export function SharingOffer({ className }: { className?: string }) {
         )}
         aria-hidden
       >
-        {state === "sharing" ? <MapPin className="size-6" /> : <MapPinOff className="size-6" />}
+        {state === "sharing" || state === "undelivered" ? (
+          <MapPin className="size-6" />
+        ) : (
+          <MapPinOff className="size-6" />
+        )}
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-black leading-snug">{t(`sharing.${state}.title`)}</p>
@@ -67,9 +75,11 @@ export function SharingOffer({ className }: { className?: string }) {
             ? t(`permissions:browser.${browserFamily()}`, {
                 name: t("permissions:kinds.location.name"),
               })
-            : t(`sharing.${state}.body`)}
+            : state === "undelivered"
+              ? undelivered
+              : t(`sharing.${state}.body`)}
         </p>
-        {state === "sharing" ? (
+        {state === "sharing" || state === "undelivered" ? (
           <Button className="mt-3" size="sm" variant="secondary" onClick={() => void stop()}>
             {t("sharing.stop")}
           </Button>

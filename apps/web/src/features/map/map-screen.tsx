@@ -66,7 +66,7 @@ import { LAST_VIEW_KEY } from "./last-view";
 import { LocationAppCard } from "./location-app-card";
 import { DEFAULT_CENTER, fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
 import { MeSheet } from "./me-sheet";
-import { useSharing, useSharingState } from "./own-location";
+import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
 import {
   ApproximateAreas,
   ClusterMarker,
@@ -576,6 +576,7 @@ function TopChrome() {
         <SharingNotice />
         <LocationAppCard />
         <SosBanners />
+        <SharingNotice undelivered />
       </div>
     </div>
   );
@@ -632,16 +633,22 @@ function MapTitle() {
   );
 }
 
-/** Says why my own pin is missing, at the moment it matters, with the one thing to do about it. */
-function SharingNotice() {
+/**
+ * Says why my own pin is missing, at the moment it matters, with the one thing to do about it.
+ * That positions do not get through (`undelivered`) comes and goes with the connection: it has its
+ * own place below everything else, so that nothing on the map's top moves for it.
+ */
+function SharingNotice({ undelivered: below = false }: { undelivered?: boolean }) {
   const { t } = useTranslation(["map", "permissions"]);
   const state = useSharingState();
   const { start, confirmStop, stopFailed } = useSharing();
+  const undelivered = useUndeliveredBody();
   if (state === "sharing" || state === "starting") return null;
   // This device stopped sending (a stop, a revoked permission) but the server never heard:
   // that outranks everything else, and stays until the server has been told.
   const failed = stopFailed && state !== "sessionEnded";
   const copy = failed ? "stopFailed" : state;
+  if ((copy === "undelivered") !== below) return null;
   const action = failed
     ? t("sharing.tellAgain")
     : state === "needsConsent" || state === "needsPermission"
@@ -669,7 +676,15 @@ function SharingNotice() {
       data-state={copy}
     >
       <span className="text-2xl" aria-hidden>
-        {failed ? "⚠️" : state === "stopped" ? "⏸️" : state === "blocked" ? "🚫" : "📍"}
+        {failed
+          ? "⚠️"
+          : state === "stopped"
+            ? "⏸️"
+            : state === "blocked"
+              ? "🚫"
+              : state === "undelivered"
+                ? "📡"
+                : "📍"}
       </span>
       <p
         className={cn(
@@ -685,7 +700,9 @@ function SharingNotice() {
             t(`permissions:browser.${browserFamily()}`, {
               name: t("permissions:kinds.location.name"),
             })
-          : t(`sharing.${copy}.body`)}
+          : copy === "undelivered"
+            ? undelivered
+            : t(`sharing.${copy}.body`)}
       </p>
       {action && (
         <button
