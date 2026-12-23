@@ -70,6 +70,11 @@
  * The shared friend picker (#1875) held the hook that lists every friend, and the spaces' and
  * plans' data modules re-exported it from there: the picker, its dialog and the sheet came with
  * the spaces' background feature, 250.3 kB. The hook is `lib/friends.ts` now: 203.9 kB.
+ * The action model (#2222) took the root to 264.5 kB and the map to 1074.3 kB, over both budgets.
+ * The words the search finds an area by (#2230) are part of the navigation every page draws, the
+ * switcher asks what the viewer has (staff, a wide window), and the map holds the search field:
+ * 268.1 kB for the root, 205.6 kB for a signed-in page, 1081.5 kB for the map; the budgets are 271,
+ * 208 and 1085 kB. The settings' words load with the settings and the search.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

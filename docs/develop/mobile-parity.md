@@ -19,7 +19,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/signup` | `(auth)/sign-up`: the same rules, errors at their fields, the terms open in the in-app browser, the birthday on the platform's wheels | same |
 | `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no trips, arrival alerts, link sharing or own sheet (#2141). What friends do (`@tokuly/core/happenings`) is the web's layer: rings, bubbles, stacks, the line of a call, what pops, the calm switch; a check-in plays the friend's reel; no tray of reels, no SOS, the list of everything only with a screen reader | partial |
-| a friend's card on the map | the friend card; no message, way there, reactions or pokes (#2140) | partial |
+| a friend's card on the map | the friend card with message, call, plan, profile, share and report; no way there and arrival alert (#2141), reactions or pokes (#2140), no friends' stories | partial |
 | ghost mode | the ghost sheet; no row per friend (#2141) | partial |
 
 ## Settings, me, activity, history
@@ -75,7 +75,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/u/$handle/followers`, `/following`, `/mutuals`, `/known-followers` | `u/[handle]/follows` (the four lists in one swipeable rail) | same |
 | `/notifications` (all, unread; read and delete by swipe) | `notifications`, behind the bell | partial |
 | `/notifications/settings` | `settings/notifications` | same |
-| `/search` | `search` (すべて, ユーザー, ノート, コミュニティ; tags, people, notes and communities are found) | partial |
+| `/search` | `search` (the same sections while typing: 機能と設定, ひと, 場所, コミュニティ, 投稿など; a tab per kind found; no order, no タグだけ, no filter by person) | partial |
 | `/circles`, `/circles/$circleId` (lists and close friends: make, rename, emoji, colour, order, members, delete) | `circles/index`, `circles/[id]`, from the friends screen's リスト・親しいともだち pill | same |
 
 ## Notes

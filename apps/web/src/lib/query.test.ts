@@ -6,7 +6,7 @@ import {
 import { journal } from "@tokuly/core/query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useSessionStore } from "#/stores/session";
-import { createQueryClient } from "./query";
+import { answersOf, createQueryClient, takeAnswers } from "./query";
 
 describe("the app's query client", () => {
   it("lets a journaled query wait for the network like any other", () => {
@@ -16,6 +16,28 @@ describe("the app's query client", () => {
       persister: journal,
     });
     expect(options.networkMode).toBe("online");
+  });
+});
+
+describe("what the server asked for a page", () => {
+  it("arrives with its age, and without what got no answer", async () => {
+    const server = createQueryClient();
+    server.setQueryData(["asked"], { open: true }, { updatedAt: 1000 });
+    server.setQueryData(["none"], null);
+    await server
+      .fetchQuery({
+        queryKey: ["failed"],
+        queryFn: () => Promise.reject(new Error("no")),
+        retry: false,
+      })
+      .catch(() => {});
+
+    const page = createQueryClient();
+    takeAnswers(page, answersOf(server));
+    expect(page.getQueryData(["asked"])).toEqual({ open: true });
+    expect(page.getQueryState(["asked"])?.dataUpdatedAt).toBe(1000);
+    expect(page.getQueryState(["none"])?.status).toBe("success");
+    expect(page.getQueryState(["failed"])).toBeUndefined();
   });
 });
 

@@ -5,15 +5,22 @@ import type { common, stamp } from "@tokuly/api";
 import { stampKeys, stampQueries } from "@tokuly/core/stamps";
 import { Clock, Heart, Plus, Scissors, Store } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { onDemand } from "#/components/on-demand";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Popover } from "#/components/ui/popover";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient, useLibrary, usePack } from "./api";
-import { PersonalStampMaker } from "./editor/stamp-maker";
 import { PackCover, SearchField } from "./parts";
 import { StampImage } from "./stamp-image";
 import { StampSheet } from "./stamp-sheet";
+
+// Opened on a tap by few; its editor and form library are left out of every page that offers stamps.
+const PersonalStampMaker = onDemand(
+  () => import("./editor/stamp-maker").then((module) => module.PersonalStampMaker),
+  "toast",
+  "nothing",
+);
 
 export interface StampPickerProps {
   /**
@@ -86,7 +93,8 @@ function PickerPanel({
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [detail, setDetail] = useState<string>();
-  const [making, setMaking] = useState(false);
+  // Absent until first opened; it stays from then on, to close with its animation.
+  const [making, setMaking] = useState<boolean>();
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 200);
     return () => clearTimeout(timer);
@@ -192,7 +200,7 @@ function PickerPanel({
       </div>
 
       <StampSheet stampId={detail} onClose={() => setDetail(undefined)} />
-      <PersonalStampMaker open={making} onOpenChange={setMaking} />
+      {making !== undefined && <PersonalStampMaker open={making} onOpenChange={setMaking} />}
     </>
   );
 }

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Shared Rust build set-up for many agents on one machine: sccache (40 GiB cache) behind rustc-gate,
-# which limits concurrent compilations machine-wide, wired into every cargo build via ~/.cargo/config.toml.
+# Shared Rust build set-up for many agents on one machine (Linux or macOS): sccache (30 GiB cache) behind
+# rustc-gate, which limits concurrent compilations machine-wide, wired into every cargo build via
+# ~/.cargo/config.toml. On Linux also tsc-gate, the same for type checks.
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -euo pipefail
 D=$TOKULY_DEV_HOME
 HERE=$(cd "$(dirname "$0")" && pwd)
-mkdir -p "$D/libexec" "$D/libexec-build" "$D/run/rustc-slots/heavy" "$D/run/rustc-slots/normal" "$HOME/.cargo/bin" "$HOME/.config/sccache"
+mkdir -p "$D/libexec" "$D/libexec-build" "$D/run/rustc-slots/heavy" "$D/run/rustc-slots/normal" "$HOME/.cargo/bin"
 
 # The real binary: sccache with sccache-rust-basedirs.patch, which lets the gate leave each
 # agent's worktree and target directory out of the cache key. It must keep the name `sccache`
@@ -25,24 +26,38 @@ if [ "$(cat "$D/libexec/sccache.patch" 2>/dev/null)" != "$patch_sum" ]; then
   echo "sccache rebuilt: give it the next SCCACHE_SERVER_PORT in rustc-gate; stop the old server once idle"
 fi
 
+# The gate points sccache at this file (sccache looks for its own in another place on each system). A
+# cache that is there already stays where it is.
+cache="$D/sccache"; [ -d "$HOME/.cache/sccache" ] && cache="$HOME/.cache/sccache"
+printf '[cache.disk]\ndir = "%s"\nsize = 32212254720\n' "$cache" > "$D/libexec/sccache.toml.new"
+mv "$D/libexec/sccache.toml.new" "$D/libexec/sccache.toml"
 # Renamed into place: bash reads a running script as it goes, and running gates keep the old file.
 install -m 755 "$HERE/rustc-gate" "$HOME/.cargo/bin/sccache.new"
 mv "$HOME/.cargo/bin/sccache.new" "$HOME/.cargo/bin/sccache"
-printf '[cache.disk]\ndir = "%s/.cache/sccache"\nsize = 32212254720\n' "$HOME" > "$HOME/.config/sccache/config"
-grep -q '^rustc-wrapper' "$HOME/.cargo/config.toml" 2>/dev/null || cat >> "$HOME/.cargo/config.toml" <<CFG
+# A wrapper set before (plain sccache) gives way to the gate; the file's other settings stay.
+if grep -q '^rustc-wrapper' "$HOME/.cargo/config.toml" 2>/dev/null; then
+  sed "s|^rustc-wrapper.*|rustc-wrapper = \"$HOME/.cargo/bin/sccache\"|" "$HOME/.cargo/config.toml" > "$HOME/.cargo/config.toml.new"
+  mv "$HOME/.cargo/config.toml.new" "$HOME/.cargo/config.toml"
+else
+  cat >> "$HOME/.cargo/config.toml" <<CFG
 
 [build]
 # A share per build; the machine-wide limit is the gate.
 jobs = 6
 rustc-wrapper = "$HOME/.cargo/bin/sccache"
 CFG
+fi
+echo "done: builds need CARGO_INCREMENTAL=0 for the cache to work"
+
 # Type checks: pnpm runs every package script through tsc-gate (its `scriptShell`), which lets at most
 # two `tsc` run at once and waits for memory before one starts. Renamed into place like rustc-gate.
+# Linux only: it reads the container's memory, and the setting holds for every pnpm project of the
+# user, which on a Mac is someone's own computer.
+[ "$(uname -s)" = Linux ] || exit 0
 mkdir -p "$D/run/tsc-slots" "${XDG_CONFIG_HOME:-$HOME/.config}/pnpm"
 install -m 755 "$HERE/tsc-gate" "$D/libexec/tsc-gate.new"
 mv "$D/libexec/tsc-gate.new" "$D/libexec/tsc-gate"
 pnpm_config="${XDG_CONFIG_HOME:-$HOME/.config}/pnpm/config.yaml"
 touch "$pnpm_config"
-sed -i '/^scriptShell:/d' "$pnpm_config"
-echo "scriptShell: $D/libexec/tsc-gate" >> "$pnpm_config"
-echo "done: builds need CARGO_INCREMENTAL=0 for the cache to work"
+{ sed '/^scriptShell:/d' "$pnpm_config"; echo "scriptShell: $D/libexec/tsc-gate"; } > "$pnpm_config.new"
+mv "$pnpm_config.new" "$pnpm_config"

@@ -14,7 +14,7 @@ use crate::{
     history::RecentRow,
     indexes::MAX_TOTAL_HITS,
     kinds::{self, Kind},
-    query::{EngineQuery, Scope, owner_filter},
+    query::{EngineQuery, Scope, owner_filter, without},
     text::{MAX_QUERY_CHARS, normalize_query, query_key},
 };
 
@@ -202,21 +202,22 @@ impl SearchService for Search {
             let hidden = self.hidden_from(caller).await?;
             // Nobody lists the channels of someone else's account.
             let owner_kinds_only = owner.is_some_and(|owner| caller != Some(owner));
-            let answer = self
-                .ask_engine(&EngineQuery {
-                    text: parsed.text.clone(),
-                    scope: parsed.scope,
-                    kind,
-                    filter: owner_filter(&hidden, owner, owner_kinds_only),
-                    sort,
-                    offset,
-                    limit,
-                    snippets: true,
-                    counts: first_page,
-                    typeahead: false,
-                    owner_kinds_only,
-                })
-                .await?;
+            let mut query = EngineQuery {
+                text: parsed.text.clone(),
+                scope: parsed.scope,
+                kind,
+                filter: owner_filter(&hidden, owner, owner_kinds_only),
+                sort,
+                offset,
+                limit,
+                snippets: true,
+                counts: first_page,
+                typeahead: false,
+                owner_kinds_only,
+            };
+            let kept = self.kept_from(caller, &query).await?;
+            query.filter = without(query.filter, &kept);
+            let answer = self.ask_engine(&query).await?;
             let next_offset = offset + limit;
             let has_more = answer.has_more && next_offset < MAX_TOTAL_HITS;
             let hits = self.present_hits(caller, &hidden, answer.hits).await?;

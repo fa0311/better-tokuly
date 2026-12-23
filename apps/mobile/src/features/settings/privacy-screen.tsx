@@ -17,6 +17,7 @@ import { useChangeSettings, useSettings } from "./data";
 type AudienceName = "EVERYONE" | "FRIENDS_OF_FRIENDS" | "FRIENDS" | "NOBODY";
 type AudienceField =
   | "friendRequestsFrom"
+  | "followsFrom"
   | "discoverableTo"
   | "friendListVisibleTo"
   | "footprintsVisibleTo"
@@ -112,6 +113,7 @@ export function PrivacyScreen() {
         lead={minor ? t("privacy.minorLimit") : t("privacy.groups.connect.lead")}
       >
         {audience("friendRequestsFrom", REQUEST_AUDIENCES)}
+        {audience("followsFrom")}
         {audience("discoverableTo", DISCOVERY_AUDIENCES)}
         {toggle("nearbyDiscoverable")}
         {audience("friendListVisibleTo")}

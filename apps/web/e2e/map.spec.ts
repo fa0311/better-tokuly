@@ -136,7 +136,7 @@ async function tapHappening(page: Page, account: Account): Promise<string | unde
 
 /** Opens one of the panels behind the "more" button. */
 async function openFromMore(page: Page, label: string) {
-  await page.getByRole("button", { name: "もっと" }).click();
+  await page.getByRole("button", { name: "もっと", exact: true }).click();
   await page.getByRole("menuitem", { name: label }).click();
 }
 
@@ -498,6 +498,33 @@ test("my reaction, a knock and the rules of buzz and bump from a friend's sheet"
   });
   await expect(page.getByText("Aoiを3回ノックしたよ！")).toBeVisible();
   expect(sent).toHaveLength(1);
+});
+
+test("a friend's card starts a plan with them, says why something waits, and holds the rest", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.01, 0.01);
+  await openMap(page, `/map?friend=${aoi.userId}`);
+  const tiles = page.getByTestId("friend-sheet").getByTestId("action-tiles");
+
+  // Nothing on their reel yet: dimmed where it stands, and a press says so.
+  const reel = tiles.getByRole("button", { name: "ストーリー" });
+  await expect(reel).toHaveAttribute("aria-disabled", "true");
+  await reel.click({ force: true });
+  await expect(page.getByText("いまはストーリーがないよ")).toBeVisible();
+
+  await tiles.getByRole("button", { name: "もっと見る" }).click();
+  await expect(page.getByRole("menuitem", { name: "リンクをコピー" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "通報する" }).click();
+  await expect(page.getByRole("dialog").getByText(`@${aoi.handle}`)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await tiles.getByRole("link", { name: "予定をつくる" }).click();
+  await expect(page).toHaveURL(/\/plans\/new\?invite=/);
+  await expect(page.getByRole("heading", { name: "あたらしい予定" })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Aoi", { exact: true })).toBeVisible();
 });
 
 test("a buzz works for a friend who is right here", async ({ page, me, request }) => {

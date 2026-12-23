@@ -21,6 +21,24 @@ export default {
     school: { title: "スクール", hint: "学校・時間割・勉強の目標" },
     admin: { title: "管理コンソール", hint: "スタッフ用：モデレーション・ユーザー・設定" },
     data: { title: "あなたのデータ", hint: "エクスポート・アカウント削除" },
+    "chat-ai": { title: "AIアシスト", hint: "使うAIをえらぶ・自分のAPIキー" },
+    comments: { title: "コメントの管理", hint: "確認待ち・ルール・ブロック" },
+    reactions: { title: "リアクション", hint: "あなたの投稿につけられる絵文字" },
+    federation: { title: "ほかのサーバーとつながる", hint: "Misskey・Mastodon などとの連合" },
+    import: { title: "インポート", hint: "Googleのタイムラインや GPX から、行った場所をとりこむ" },
+    quest: { title: "クエスト", hint: "ランキング、プロフィールのレベル、ストリークのお知らせ" },
+    follows: { title: "フォロー", hint: "鍵アカウント・フォローリクエスト" },
+    "notes-mutes": { title: "ノートのミュート", hint: "見たくない言葉やリノートをかくす" },
+    deck: { title: "デッキ", hint: "いろんな画面を横に並べて使えるよ" },
+    licenses: { title: "ライセンス表記", hint: "地図・地名のデータ、フォント、ライブラリ" },
+    app: { title: "アプリとして使う", hint: "ホーム画面に追加・オフライン・容量" },
+    "dev-authorized": { title: "連携アプリ", hint: "アカウントにアクセスできるアプリ" },
+    dev: { title: "デベロッパー", hint: "トークン・アプリ・Bot・Webhook" },
+    server: { title: "このサーバー", hint: "この端末がつながっているサーバー" },
+    web: { title: "そのほかの設定", hint: "まだアプリにない設定は、Webでひらくよ" },
+    terms: { title: "利用規約", hint: "このサーバーの運営が決めた文書" },
+    privacyPolicy: { title: "プライバシーポリシー", hint: "このサーバーの運営が決めた文書" },
+    rules: { title: "コミュニティルール", hint: "このサーバーの運営が決めた文書" },
   },
 
   profile: {
@@ -322,7 +340,10 @@ export default {
     },
     groups: {
       birthday: { title: "誕生日", lead: "いつお祝いしてもらえるかは、あなたが決めよう" },
-      connect: { title: "つながり", lead: "だれがあなたを見つけて、ともだちになれるか。" },
+      connect: {
+        title: "つながり",
+        lead: "だれがあなたを見つけて、ともだちやフォロワーになれるか。",
+      },
       talk: { title: "メッセージと通話" },
       map: {
         title: "マップでシェアするもの",
@@ -339,6 +360,16 @@ export default {
         FRIENDS_OF_FRIENDS: "共通のともだちがいる人だけ送れるよ",
         FRIENDS: "すでにともだちの人だけ",
         NOBODY: "リクエストを受け取らないよ",
+      },
+    },
+    followsFrom: {
+      label: "フォローできる人",
+      hint: "いまのフォロワーはそのままだよ。ことわられた人に理由は出ないよ",
+      options: {
+        EVERYONE: "だれでもフォローできるよ",
+        FRIENDS_OF_FRIENDS: "ともだちと、共通のともだちがいる人だけフォローできるよ",
+        FRIENDS: "ともだちだけがフォローできるよ",
+        NOBODY: "新しいフォローを受け取らないよ",
       },
     },
     friendListVisibleTo: {
@@ -391,7 +422,7 @@ export default {
       },
     },
     minorLimit:
-      "18歳になるまでは「だれでも」にしても、大人から見つかったりリクエストが来たりするのは「ともだちのともだち」だけだよ。同年代のクラスメイトとはすぐつながれる！",
+      "18歳になるまでは「だれでも」にしても、大人から見つかったり、リクエストやフォローが来たりするのは「ともだちのともだち」までだよ。同年代のクラスメイトとはすぐつながれる！",
     nearbyDiscoverable: {
       label: "近くの人に見つけてもらう",
       hint: "ともだち追加の画面をひらいている間、50m以内の人に表示されるよ",

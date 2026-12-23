@@ -190,6 +190,15 @@ pub async fn find_by_code(core: &Core, code: &str) -> AppResult<Option<PartyRow>
         .await?)
 }
 
+/// The account hosting a party. `None` once nobody is left in it.
+pub(crate) async fn host(core: &Core, party_id: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT user_id FROM watch_party_members WHERE party_id = $1 AND role = $2")
+        .bind(party_id)
+        .bind(ROLE_HOST)
+        .fetch_optional(&core.db)
+        .await?)
+}
+
 /// Locks an open party for the rest of the transaction: every change to its
 /// membership or state goes through this, so they happen one at a time.
 pub(crate) async fn lock_open(tx: &mut Tx<'_>, party_id: Uuid) -> AppResult<PartyRow> {

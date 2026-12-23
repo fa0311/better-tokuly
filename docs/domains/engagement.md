@@ -92,6 +92,28 @@ everyone with the limits for minors applied, so never a minor); the web server's
 follow that answer. A caller with an account gets the card of any profile the app lets them open by its link.
 At most 20 links a call, 120 calls a minute per account or guest address.
 
+**The state of a thing that happens at a time** (`LinkTarget.state`: upcoming, on, ended) is the server's when
+the link is read, from the domain's `state(id, viewer)`:
+
+| Kind | Upcoming | On | Ended |
+| --- | --- | --- | --- |
+| Live stream | announced | live | over |
+| Plan | before its start | from its start to its end | past its end, or called off |
+| Community event | before its start | from its start to its end | past its end, or called off |
+| Audio room | scheduled | open | over, or called off |
+| Study room | | open | closed (its host only; gone for everyone else) |
+| Watch party | | open | over, for as long as it is kept |
+
+A plan without a date and a hangout, which has no beginning and no end, have none. A card on screen
+follows its thing where an event tells of a change (`@tokuly/core/link-cards`: `linkCardTopic`,
+`changedLinkTarget`): the topics `live:`, `space:` and `study:` while the thing is to come or on, and what
+the connection brings anyway (a plan's change to the people in it, a party's end to those inside, a
+community's event where its page is followed). The link is then read again. What happens by the clock alone is
+right at the next read: a card shown after a minute or more is read again.
+
+A link to a watch party (`/party/<code>`, `/join/party/<code>`) shows what its invite page shows, to whoever
+has the link: the video only to those who may watch it, nothing to someone in a block with the host.
+
 ## For other domains
 
 **Own a subject type: register a `SubjectResolver`** (`tokuly_core::subject`):
@@ -112,9 +134,10 @@ At most 20 links a call, 120 calls a minute per account or guest address.
   whose content can be withdrawn after it reached someone (an unsent chat message) answers here with what the viewer
   received, so a withdrawal does not prevent the report. Its `title` (e.g. every version of an edited message) goes to
   moderators only as `reported_content`; the reporter's copy shows what `resolve` answers now, or a generic label.
-- `state(id)` (optional) says what is going on with a subject that happens at a time (`Upcoming`, `OnAir`,
-  `Ended`), for the card of a link to it; `Removed` for one that only still resolves so that it can be
-  reported, which a card shows as gone.
+- `state(id, viewer)` (optional) says what is going on with a subject that happens at a time (`Upcoming`, `OnAir`,
+  `Ended`; `SubjectState::at` for one with a start and an end), for the card of a link to it; `Removed` for one
+  that only still resolves for the viewer so that they can report it (deleted, or no longer theirs to see),
+  which a card shows as gone.
 - A page that names your subject gets its card by one line in `links::KINDS`.
 - `counter_changed(id, counter, delta)` is called after the change committed (best effort, never retried: a hint for
   denormalized copies; the exact numbers are `EngagementService.GetEngagement`). Counters: `comment_count`,
@@ -212,7 +235,7 @@ Inbox + push, `subject` set to the subject, `data` carries the comment and the v
 |---|---|---|
 | `engagement.comment` | subject owner | a top-level comment entered public view (actor: the commenter, none for a channel identity); or a comment awaits review (no actor, not for blocked commenters) |
 | `engagement.reply` | author of the thread; author of the reply answered | a reply entered public view |
-| `engagement.mention` | `@mentioned` users who can see the subject and whom the reach policy lets the author name (`reach::Action::Mention`; an unknown adult's `@handle` of a minor stays plain text) | the comment entered public view, or an edit added the mention; once a day per comment and user |
+| `engagement.mention` | `@mentioned` users who can see the subject and whom the reach policy lets the author reach (`reach::Action::Mention`; an unknown adult's `@handle` of a minor links like any other and tells nobody) | the comment entered public view, or an edit added the mention; once a day per comment and user |
 | `engagement.heart` | comment author | the owner hearted the comment; no actor; once a day per comment |
 | `engagement.like` | subject owner (comment: its author) | someone liked or reacted with an emoji; grouped per subject naming the newest person and how many others (left out: people in a block with the owner, people the owner muted); once a day per user and subject; never for dislikes |
 

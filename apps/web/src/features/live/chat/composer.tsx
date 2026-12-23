@@ -11,7 +11,8 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { EmojiSuggestBar, recordEmojiUse, shortcodesIn } from "#/features/emoji";
+import { recordEmojiUse, shortcodesIn } from "#/features/emoji";
+import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";

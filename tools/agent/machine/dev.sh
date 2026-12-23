@@ -3,7 +3,12 @@
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -euo pipefail
 REPO=${TOKULY_REPO:-$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)}
+DETACHED=$REPO/tools/dev/detached
+# The shared web's port: 53000 unless $TOKULY_DEV_HOME/ports.env sets P_WEB (tools/dev/infra.sh reads it too).
+[ -f "$TOKULY_DEV_HOME/ports.env" ] && . "$TOKULY_DEV_HOME/ports.env"
+: "${P_WEB:=53000}"
 RUN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run; LOGS=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; } # GNU, BSD
 BIN=${TOKULY_BIN:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main/debug/tokuly}; [ -x "$BIN" ] || BIN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/tokuly-dev-api
 # Where the web servers fetch media from: the object store infra.sh runs, on whatever port it has here.
 MEDIA_URL=$("$REPO/tools/dev/infra.sh" env | sed -n 's/^export TOKULY_S3_ENDPOINT="\(.*\)"$/\1/p')/tokuly-media
@@ -15,7 +20,7 @@ browser_addresses() {
     export TOKULY_RT_PUBLIC_WT_URL=https://127.0.0.1:54433/rt TOKULY_RT_PUBLIC_WS_URL=ws://localhost:58082/rt/ws
     # The shared API links media on its public URL, the shared web's origin (which answers with
     # CORS headers: infra.sh); a pair's API (`api-here`) links them on the page's own origin.
-    export TOKULY_MEDIA_URL=http://localhost:53000/media
+    export TOKULY_MEDIA_URL=http://localhost:$P_WEB/media
     # A store started by an older infra.sh sends none: Lottie stamps then stay empty here.
     curl -sI -H 'Origin: http://localhost' "$MEDIA_URL/" | grep -qi '^access-control-allow-origin' ||
       echo "the object store answers without CORS headers: restart it with this checkout's tools/dev/infra.sh" >&2
@@ -42,7 +47,7 @@ pair_mediamtx() { # name port
     MTX_WEBRTCLOCALUDPADDRESS="127.0.0.1:$(($2 + 5))" MTX_APIADDRESS="127.0.0.1:$(($2 + 6))" \
     MTX_PLAYBACKADDRESS="127.0.0.1:$(($2 + 7))" MTX_RTMPADDRESS="127.0.0.1:$(($2 + 8))" \
     MTX_SRTADDRESS="127.0.0.1:$(($2 + 9))" MTX_PATHDEFAULTS_RECORDPATH="$recordings/%path/%s-%f" \
-    setsid nohup "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/mediamtx" "$REPO/infra/mediamtx/mediamtx.yml" \
+    "$DETACHED" "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/mediamtx" "$REPO/infra/mediamtx/mediamtx.yml" \
     >"$LOGS/mediamtx-$1.log" 2>&1 & record_pid "mediamtx-$1"
 }
 # One production web build at a time on the machine: each takes about a gigabyte and every core for
@@ -84,16 +89,16 @@ first_config() { "$REPO/tools/init-env.sh" --config "$RUN/tokuly-$1.toml"; expor
 # A binary built before the checkout's last backend or proto commit tests an API the checkout no longer has.
 not_older_than_checkout() {
   local changed; changed=$(git log -1 --format=%ct -- "$(git rev-parse --show-toplevel)"/{backend,proto})
-  [ "$(stat -c %Y "$1")" -ge "$changed" ] || {
+  [ "$(mtime "$1")" -ge "$changed" ] || {
     echo "$1 is older than this checkout's last backend change ($(git log -1 --format='%h %s' -- "$(git rev-parse --show-toplevel)"/{backend,proto})); build it from this checkout"
     exit 1
   }
 }
 # The start time of a process, to tell it from a later one that got its PID.
-started_at() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
+started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
 # Remember what was just started in the background under <name> (its PID is $!): the pid file, and
 # the start time `stop_one` checks the PID against.
-record_pid() { echo $! >"$RUN/$1.pid"; started_at $! >"$RUN/$1.start"; echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$!/oom_score_adj" 2>/dev/null || true; }
+record_pid() { echo $! >"$RUN/$1.pid"; started_at $! >"$RUN/$1.start"; if [ -w "/proc/$!/oom_score_adj" ]; then echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$!/oom_score_adj" 2>/dev/null || true; fi; }
 # Stops what this script started under <name>, only if the PID in the file still is that process
 # (a PID is reused: a stale file must not take down a stranger). Every kill is logged with who asked.
 stop_one() {
@@ -124,7 +129,7 @@ case "${1:-}" in
       || psql "$ADMIN_URL" -qc 'CREATE DATABASE tokuly_dev' >/dev/null
     export TOKULY_DATABASE_URL="${ADMIN_URL%/*}/tokuly_dev"
     first_config dev
-    export TOKULY_PUBLIC_URL=http://localhost:53000 TOKULY_API_LISTEN=127.0.0.1:58081
+    export TOKULY_PUBLIC_URL=http://localhost:$P_WEB TOKULY_API_LISTEN=127.0.0.1:58081
     # The account with this handle becomes admin when it signs up (used by the browser tests).
     # Browser tests sign up many accounts from one address.
     export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true
@@ -132,7 +137,7 @@ case "${1:-}" in
     export TOKULY_RT_PUBLIC_WT_URL=https://127.0.0.1:54433/rt TOKULY_RT_PUBLIC_WS_URL=ws://localhost:58082/rt/ws
     # Web engineers in their own checkouts run dev servers on 53010-53039 against this API.
     export TOKULY_RT_ALLOWED_ORIGINS="$(for p in $(seq 53010 53039); do printf 'http://localhost:%s,' "$p"; done | sed 's/,$//')"
-    setsid nohup "$BIN" all >"$LOGS/tokuly.log" 2>&1 & record_pid api
+    "$DETACHED" "$BIN" all >"$LOGS/tokuly.log" 2>&1 & record_pid api
     # Until the first stable release migrations are edited in place (docs/develop/backend/database.md), and the kept
     # database then refuses the new binary:
     # recreate it once, as `dev.sh api fresh` would.
@@ -152,15 +157,15 @@ case "${1:-}" in
     cd "$REPO/apps/web"; browser_addresses 58081
     TOKULY_DEV_API_URL=http://127.0.0.1:58081 TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
       TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
-      setsid nohup pnpm exec vite dev --port 53000 --host 127.0.0.1 >"$LOGS/web.log" 2>&1 & record_pid web ;;
+      "$DETACHED" pnpm exec vite dev --port "$P_WEB" --strictPort --host 127.0.0.1 >"$LOGS/web.log" 2>&1 & record_pid web ;;
   metro)
-    # Metro for the debug build of the app (an Android dev client, android/builds/tokuly-debug-*.apk) on :8081:
+    # Metro for the debug build of the app (an Android dev client, android/builds/tokuly-debug-*.apk) on :58085:
     # the app loads its JavaScript from here, over `adb reverse tcp:58085`. It serves the checkout this
-    # script is in, and talks to the shared web server on :53000 (the address the APK is built for).
+    # script is in, and talks to the shared web server on :$P_WEB (Metro puts the address into the bundle).
     cd "$REPO/apps/mobile"; pnpm run --silent generated >/dev/null
     stop_one metro
-    EXPO_PUBLIC_TOKULY_URL=http://localhost:53000 EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
-      setsid nohup pnpm exec expo start --dev-client --port 58085 --host localhost >"$LOGS/metro.log" 2>&1 & record_pid metro
+    EXPO_PUBLIC_TOKULY_URL=http://localhost:$P_WEB EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
+      "$DETACHED" pnpm exec expo start --dev-client --port 58085 --host localhost >"$LOGS/metro.log" 2>&1 & record_pid metro
     # Expo rewrites the tracked tsconfig.json when it starts; the checkout stays clean.
     for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/metro.log" 2>/dev/null && break; sleep 1; done
     git -C "$REPO" checkout -q -- apps/mobile/tsconfig.json || true ;;
@@ -171,8 +176,8 @@ case "${1:-}" in
     stop_one "metro-$name"
     extra_server_gate metro "$name"
     cd "$(git rev-parse --show-toplevel)/apps/mobile"; pnpm run --silent generated >/dev/null
-    EXPO_PUBLIC_TOKULY_URL=http://localhost:53000 EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
-      setsid nohup pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/metro-$name.log" 2>&1 & record_pid "metro-$name"
+    EXPO_PUBLIC_TOKULY_URL=http://localhost:$P_WEB EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
+      "$DETACHED" pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/metro-$name.log" 2>&1 & record_pid "metro-$name"
     for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/metro-$name.log" 2>/dev/null && break; sleep 1; done
     git checkout -q -- tsconfig.json || true ;;
   metro-here-stop) stop_one "metro-${2:?name}" ;;
@@ -201,7 +206,7 @@ case "${1:-}" in
     export TOKULY_RT_WS_LISTEN="127.0.0.1:$((port + 1))" TOKULY_RT_WT_LISTEN="0.0.0.0:$((port + 2))"
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://localhost:$((port + 1))/rt/ws"
     [ -z "${TOKULY_MEDIAMTX_API_URL:-}" ] || pair_mediamtx "$name" "$port"
-    setsid nohup "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name" ;;
+    "$DETACHED" "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name" ;;
   api-here-stop) stop_one "api-${2:?name}"; stop_one "mediamtx-$2" ;;
   web-here)
     # A dev server for the checkout you are in (a git worktree):
@@ -213,7 +218,7 @@ case "${1:-}" in
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
     TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
       TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
-      setsid nohup pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 7>&- >"$LOGS/web-$name.log" 2>&1 & record_pid "web-$name" ;;
+      "$DETACHED" pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 7>&- >"$LOGS/web-$name.log" 2>&1 & record_pid "web-$name" ;;
   web-build-here)
     # A production build of the checkout you are in, served as CI's browser tests use it. Run the
     # browser tests against this: a development server sends a page's hundreds of modules one by
@@ -226,7 +231,7 @@ case "${1:-}" in
     export TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
       TOKULY_DEV_MEDIA_URL=$MEDIA_URL
     build_gate pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
-    PORT=$port HOST=127.0.0.1 setsid nohup node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
+    PORT=$port HOST=127.0.0.1 "$DETACHED" node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;
   web-here-stop) stop_one "web-${2:?name}" ;;
   api-stop) stop_one api ;;

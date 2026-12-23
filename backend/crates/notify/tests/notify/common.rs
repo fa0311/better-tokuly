@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tokuly_core::{
     events::Event,
-    outbound::{Localized, NOTIFY_TOPIC, NotificationRequest},
+    outbound::{CallSignal, Localized, NOTIFY_TOPIC, NotificationRequest},
 };
 use tokuly_notify::{
     Notify, NotifyConfig,
@@ -88,6 +88,24 @@ pub fn chat_message(to: &TestUser, from: &TestUser) -> NotificationRequest {
         "/chat/42",
     )
     .actor(from.id)
+}
+
+/// A signal about the call `from` made to `to`; a ring ends after 45 seconds.
+pub fn call(to: &TestUser, from: &TestUser, signal: CallSignal) -> NotificationRequest {
+    let request =
+        NotificationRequest::new(to.id, "chat.call", Localized::same("call"), Localized::same("…"), "/chat/42")
+            .actor(from.id)
+            .collapse(format!("call:{}", from.id))
+            .push_only()
+            .call(signal);
+    if signal == CallSignal::Ring { request.urgent().ttl(45) } else { request }
+}
+
+pub fn sos(to: &TestUser, from: &TestUser) -> NotificationRequest {
+    NotificationRequest::new(to.id, "geo.sos", Localized::same("SOS"), Localized::same("…"), "/map")
+        .actor(from.id)
+        .collapse(format!("geo.sos:{}", from.id))
+        .urgent()
 }
 
 impl Ctx {

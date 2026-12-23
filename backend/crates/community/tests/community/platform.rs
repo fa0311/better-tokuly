@@ -5,6 +5,7 @@ use crate::common;
 
 use common::*;
 use tokuly_community::SweepJob;
+use tokuly_core::subject::SubjectState;
 use tokuly_proto::{
     common::SubjectType,
     community::{community_event::Event as Pushed, *},
@@ -135,13 +136,34 @@ async fn subjects_resolve_for_those_who_may_see_them() {
     );
     // An event has no replies of its own: its comments are its conversation.
     assert!(as_event.interactions_enabled && !as_event.own_replies);
+    // A link to it says whether it is announced, on or over.
+    let state = async |event: &CalendarEvent, viewer: &TestUser| {
+        subjects.state(SUBJECT_TYPE_COMMUNITY_EVENT, id_of(&event.id), Some(viewer.id)).await.unwrap()
+    };
+    let hours = chrono::Duration::hours;
+    assert_eq!(state(&event, &outsider).await, SubjectState::Upcoming);
+    ctx.move_event(&event.id, hours(-1), hours(2)).await;
+    assert_eq!(state(&event, &outsider).await, SubjectState::OnAir);
+    ctx.move_event(&event.id, hours(-3), hours(2)).await;
+    assert_eq!(state(&event, &outsider).await, SubjectState::Ended);
+    ctx.move_event(&event.id, hours(3), hours(2)).await;
     let cancel = CancelEventRequest { event_id: event.id.clone(), ..Default::default() };
     let _: CancelEventResponse = ctx.call("CommunityEventService", "CancelEvent", Some(&owner), &cancel).await.unwrap();
+    assert_eq!(state(&event, &outsider).await, SubjectState::Ended, "called off");
     assert!(
         !subjects.resolve(SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, Some(owner.id)).await.unwrap().interactions_enabled
     );
     let private_event = ctx.event(&owner, &restricted).await;
     assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_EVENT, &private_event.id, Some(outsider.id)).await.is_err());
+    assert_eq!(state(&private_event, &outsider).await, SubjectState::Removed);
+
+    // A deleted post still resolves, to be reported; a link to it is a link to nothing.
+    let state = async |kind, id: &str| subjects.state(kind, id_of(id), Some(owner.id)).await.unwrap();
+    assert_eq!(state(SUBJECT_TYPE_COMMUNITY_THREAD, &open_thread.id).await, SubjectState::Timeless);
+    let delete = DeleteThreadRequest { thread_id: open_thread.id.clone(), ..Default::default() };
+    let _: DeleteThreadResponse = ctx.call(BOARD, "DeleteThread", Some(&owner), &delete).await.unwrap();
+    assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, &open_thread.id, Some(owner.id)).await.is_ok());
+    assert_eq!(state(SUBJECT_TYPE_COMMUNITY_THREAD, &open_thread.id).await, SubjectState::Removed);
 }
 
 #[tokio::test]

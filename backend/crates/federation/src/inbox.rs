@@ -552,6 +552,9 @@ impl Federation {
         let user_id = account.id;
         // A limited server's accounts follow nobody new here.
         let limited = self.policy_of(&signer.host).await?.refuses_follows();
+        // Someone elsewhere is a stranger here: they follow when everyone may.
+        let open = tokuly_identity::settings::privacy_of(&self.core, user_id).await?.follows_from
+            == tokuly_proto::identity::Audience::AUDIENCE_EVERYONE;
         let mut tx = self.core.db.begin().await?;
         // Follows of one account are counted and stored one at a time.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('federation-followers:' || $1::text, 0))")
@@ -574,7 +577,7 @@ impl Federation {
         .bind(&signer.uri)
         .fetch_one(&mut *tx)
         .await?;
-        let accepted = !blocked && !limited && (already || followers < self.cfg.max_followers);
+        let accepted = !blocked && !limited && (already || (open && followers < self.cfg.max_followers));
         if accepted {
             sqlx::query(
                 "INSERT INTO federation_followers (user_id, actor_uri, follow_id) VALUES ($1, $2, $3)

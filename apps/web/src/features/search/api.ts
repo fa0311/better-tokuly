@@ -1,11 +1,13 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { search } from "@tokuly/api";
+import { geo, search } from "@tokuly/api";
 import { searchKeys, searchQueries } from "@tokuly/core/search";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
 export const searchClient = () => api().service(search.SearchService);
+/** The places around where the map looks (`SearchPlaces`). */
+export const placeClient = () => api().service(geo.PlaceService);
 export const searchAdminClient = () => api().service(search.SearchAdminService);
 
 // ───────────────────────────── What was searched on purpose ─────────────────────────────

@@ -39,6 +39,7 @@ use crate::{
     settings::Process,
 };
 
+mod alive;
 mod bus_queue;
 mod drain;
 pub(crate) mod failed;
@@ -105,6 +106,13 @@ pub trait Kind: Send + Sync + 'static {
     /// Whether the release before queued this kind on the bus
     /// ([`drain`]; goes with it).
     const WAS_ON_THE_BUS: bool = false;
+
+    /// Whether somebody waits for these jobs right now (a phone that is to
+    /// ring). When the process that does one dies, or is cut off, another has
+    /// it within about ten seconds instead of two to three minutes. A process
+    /// that is only slow to answer is taken for dead as quickly, so running
+    /// twice, and twice at once, has to be harmless and cheap.
+    const URGENT: bool = false;
 
     /// Jobs with the same key are one job: queueing it again replaces the one
     /// that waits (its payload and its time), and one that is running now is
@@ -244,6 +252,7 @@ pub struct Jobs {
     bus: Bus,
     db: PgPool,
     wakes: wake::Wakes,
+    alive: alive::Alive,
     declared: Arc<Mutex<Vec<Declared>>>,
     /// The kinds this process takes jobs of right now.
     taking: Arc<Mutex<BTreeSet<&'static str>>>,
@@ -263,6 +272,7 @@ struct Declared {
     kind: JobKind,
     /// `None` for a kind that is still on the bus.
     retries: Option<Retries>,
+    urgent: bool,
     run: Run,
 }
 
@@ -272,6 +282,7 @@ impl Jobs {
             bus,
             db,
             wakes: Default::default(),
+            alive: Default::default(),
             declared: Default::default(),
             taking: Default::default(),
             round_at: Default::default(),
@@ -319,11 +330,11 @@ impl Jobs {
         let run = move |jobs: Jobs, cancel: CancellationToken| {
             worker::work::<K>(jobs, options, retries, schedule, handler.clone(), cancel).boxed()
         };
-        self.declare(K::KIND, Some(retries), Arc::new(run));
+        self.declare(K::KIND, Some(retries), K::URGENT, Arc::new(run));
     }
 
-    fn declare(&self, kind: JobKind, retries: Option<Retries>, run: Run) {
-        self.declared.lock().push(Declared { kind, retries, run });
+    fn declare(&self, kind: JobKind, retries: Option<Retries>, urgent: bool, run: Run) {
+        self.declared.lock().push(Declared { kind, retries, urgent, run });
     }
 
     /// Every kind declared in this process, whoever does it.
@@ -335,6 +346,15 @@ impl Jobs {
     /// the default for a kind this binary does not know.
     pub(crate) fn retries_of(&self, name: &str) -> Retries {
         self.declared.lock().iter().find(|d| d.kind.name == name).and_then(|d| d.retries).unwrap_or(Retries::DEFAULT)
+    }
+
+    /// How long a job of the kind `name` waits whose process died during the
+    /// `attempt`th try: like one that failed, an urgent one not at all.
+    fn wait_after_death(&self, name: &str, attempt: i16) -> Duration {
+        match self.declared.lock().iter().find(|d| d.kind.name == name) {
+            Some(Declared { urgent: true, .. }) => Duration::ZERO,
+            known => known.and_then(|d| d.retries).unwrap_or(Retries::DEFAULT).delay(attempt),
+        }
     }
 
     /// Does the declared jobs of `roles`, and only those, until cancelled.
@@ -366,12 +386,20 @@ impl Jobs {
 
     /// Waits, at most `within`, until the workers that were told to stop have
     /// finished or given back their jobs. A process that ends without it
-    /// leaves them locked until its silence is noticed ([`worker`]).
+    /// leaves them locked until its silence is noticed ([`alive`]).
     pub async fn stopped(&self, within: Duration) {
         self.workers.close();
         if tokio::time::timeout(within, self.workers.wait()).await.is_err() {
             tracing::warn!("some job workers did not stop in time; their jobs are taken over when they are missed");
         }
+    }
+
+    /// Has this process look for jobs at once, not up to 50 ms later. For who
+    /// has just committed a job of an urgent kind that this process most
+    /// likely does itself; without it, or in another process, the job is found
+    /// all the same.
+    pub fn look_now(&self) {
+        self.wakes.look_now();
     }
 
     /// The names of the kinds this process takes jobs of right now: started,

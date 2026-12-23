@@ -20,7 +20,7 @@ use crate::{
     events::RemovalReason,
     hashtags,
     model::{NOTE_COLUMNS, NoteRow, note_topic, to_json},
-    posting::{LinkPreview, LinkPreviewJob, search_doc},
+    posting::{LinkPreview, LinkPreviewJob, Mentioned, save_mentions, search_doc},
     visibility::Viewer,
 };
 
@@ -85,9 +85,9 @@ impl Notes {
         let mentioned = self.resolve_mentions(&author, &said.facts.handles).await?;
         let before: Vec<Uuid> = note.mentions().iter().filter_map(|m| Uuid::parse_str(&m.user_id).ok()).collect();
         let mut newly: HashMap<Uuid, Viewer> = HashMap::new();
-        for (person, _) in mentioned.iter().filter(|(person, _)| !before.contains(person) && *person != user_id) {
-            if !newly.contains_key(person) {
-                newly.insert(*person, Viewer::load(core, Some(*person)).await?);
+        for person in mentioned.iter().filter(|person| person.reached).map(|person| person.user_id) {
+            if person != user_id && !before.contains(&person) && !newly.contains_key(&person) {
+                newly.insert(person, Viewer::load(core, Some(person)).await?);
             }
         }
         let muted = self.thread_muters(&note, &newly.keys().copied().collect::<Vec<_>>()).await?;
@@ -125,14 +125,7 @@ impl Notes {
         .bind(&current.content_warning_text)
         .execute(&mut *tx)
         .await?;
-        let mentions: Vec<tokuly_proto::notes::Mention> = mentioned
-            .iter()
-            .map(|(person, handle)| tokuly_proto::notes::Mention {
-                handle: handle.clone(),
-                user_id: person.to_string(),
-                ..Default::default()
-            })
-            .collect();
+        let mentions: Vec<tokuly_proto::notes::Mention> = mentioned.iter().map(Mentioned::to_proto).collect();
         let link_changed = link_url != current.link_url;
         let sql = format!(
             "UPDATE notes AS n SET text = $2, body = $3, content_warning = $4, content_warning_text = $5,
@@ -163,15 +156,7 @@ impl Notes {
         hashtags::unlink(&mut tx, current.id, &removed, current.listed).await?;
         hashtags::link(&mut tx, current.id, &added, current.listed).await?;
         sqlx::query("DELETE FROM note_mentions WHERE note_id = $1").bind(current.id).execute(&mut *tx).await?;
-        if !mentioned.is_empty() {
-            let (people, handles): (Vec<Uuid>, Vec<String>) = mentioned.iter().cloned().unzip();
-            sqlx::query("INSERT INTO note_mentions (note_id, user_id, handle) SELECT $1, * FROM unnest($2::uuid[], $3::text[]) ON CONFLICT DO NOTHING")
-                .bind(current.id)
-                .bind(&people)
-                .bind(&handles)
-                .execute(&mut *tx)
-                .await?;
-        }
+        save_mentions(&mut tx, current.id, &mentioned).await?;
         if updated.is_listed() {
             outbound::index(&mut *tx, search_doc(&updated, &actor)).await?;
         }

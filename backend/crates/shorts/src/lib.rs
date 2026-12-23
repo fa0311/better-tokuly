@@ -94,10 +94,13 @@ pub trait ClipDirectory: Send + Sync + 'static {
     /// every read. A clip that plays other media withholds nothing.
     async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>>;
 
-    /// Of `clip_ids`, the clips whose source belongs to an owner who is
-    /// closed right now (locked, or may not post publicly) and whom `viewer`
-    /// is not tied to. A short that plays such a clip's media does not exist
-    /// for them, card included; whoever cut the clip keeps it.
+    /// Of `clip_ids`, the clips whose source does not reach `viewer` right
+    /// now: made private or narrowed since, its owner closed (locked, or may
+    /// not post publicly), suspended or in a block with them. A short that
+    /// plays such a clip's media does not exist for them, card included;
+    /// whoever cut the clip keeps it. Of a clip the channel's owner cut from
+    /// their own channel only whether they are closed counts: they choose the
+    /// audience of what they post.
     async fn closed_to(&self, viewer: &access::Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>>;
 
     /// [`Self::closed_to`] and [`Self::withheld`] the other way round, for
@@ -109,15 +112,18 @@ pub trait ClipDirectory: Send + Sync + 'static {
 /// is everyone.
 #[derive(Debug, Clone, Default)]
 pub struct ClipReach {
-    /// Everyone it reaches while its source's owner is closed (nobody once it
-    /// is gone); `None` while it is closed to nobody.
+    /// Everyone it reaches while its source is not open to everyone (nobody
+    /// once it is gone); `None` while it is.
     pub only: Option<HashSet<Uuid>>,
+    /// Whom it does not reach in any case: a block between them and the
+    /// source's owner.
+    pub hidden: HashSet<Uuid>,
     /// Only adults: its source is age-restricted.
     pub adults_only: bool,
 }
 
 impl ClipReach {
-    /// Whether it reaches everyone.
+    /// Whether it reaches everyone (blocks aside).
     pub fn is_open(&self) -> bool {
         self.only.is_none() && !self.adults_only
     }

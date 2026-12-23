@@ -1,8 +1,9 @@
 import { type chat, media } from "@tokuly/api";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
+import { plainLink } from "@tokuly/core/media";
 import { miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
-import { CornerUpRight, MapPin, Play } from "lucide-react";
+import { CornerUpRight, Link2, MapPin, Play } from "lucide-react";
 import { type MouseEvent, Suspense, useState } from "react";
 import { nameOf, UserLink } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
@@ -337,7 +338,23 @@ export function LinkPreviewCard({ preview, tone }: { preview: media.LinkPreview;
   }
 
   const image = imageFailed ? undefined : linkPreviewImage(preview.imageUrl);
-  const body = (
+  const plain = plainLink(preview);
+  const body = plain ? (
+    <span className="flex items-center gap-2 px-3 py-2" data-testid="link-plain">
+      <Link2 className="size-5 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-black">{plain.host}</span>
+        <span
+          className={cn(
+            "block truncate text-xs",
+            tone === "own" ? "text-on-brand/80" : "text-ink-soft",
+          )}
+        >
+          {plain.address}
+        </span>
+      </span>
+    </span>
+  ) : (
     <>
       {image && (
         <span

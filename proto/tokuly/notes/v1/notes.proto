@@ -186,8 +186,8 @@ service NoteService {
   // empty timeline.
   // Errors: INVALID_HASHTAG.
   rpc GetHashtagTimeline(GetHashtagTimelineRequest) returns (GetHashtagTimelineResponse);
-  // Notes that mention the caller, answer one of the caller's notes or are
-  // addressed to the caller (direct notes).
+  // Notes that mention the caller (where the author may reach them), answer
+  // one of the caller's notes or are addressed to the caller (direct notes).
   rpc GetMentionsTimeline(GetMentionsTimelineRequest) returns (GetMentionsTimelineResponse);
   // Hashtags that many different people are using in listed notes right
   // now, best first, optionally in one language (`ja` or `en`). Recomputed

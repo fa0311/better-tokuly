@@ -17,4 +17,5 @@ mod mutes;
 mod preferences;
 mod preview;
 mod remote;
+mod takeover;
 mod withdrawals;

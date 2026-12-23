@@ -1,9 +1,5 @@
 /** Federation: the account on other servers of the fediverse (Misskey, Mastodon…). */
 export default {
-  settingsRow: {
-    title: "ほかのサーバーとつながる",
-    hint: "Misskey・Mastodon などとの連合",
-  },
   title: "ほかのサーバーとつながる",
   group: "連合",
   lead: "オンにすると、Misskey や Mastodon などのサーバーからあなたをフォローできるようになるよ！届くのは「みんな」に公開したノートだけだよ。",

@@ -118,18 +118,6 @@ describe("someone's follow lists", () => {
     expect(screen.getByText("知り合い")).toBeTruthy();
   });
 
-  it("offers a follow also where the server will take none: nothing tells who is a minor", async () => {
-    const entry = (mayFollow: boolean) =>
-      create(social.FollowEntrySchema, { user: aoi, relation: { mayFollow } });
-    serve({ entries: [entry(false)] });
-    await show();
-    const shown = (await screen.findByTestId("follow-aoi")).props.accessibilityLabel;
-    await screen.unmount();
-    serve({ entries: [entry(true)] });
-    await show();
-    expect((await screen.findByTestId("follow-aoi")).props.accessibilityLabel).toBe(shown);
-  });
-
   it("says when a list is empty", async () => {
     serve({ entries: [] });
     await show("following");

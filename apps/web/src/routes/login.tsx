@@ -16,6 +16,8 @@ import { DeviceAccountsOnLogin } from "#/features/settings/accounts/device-accou
 import { api, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { parseRedirect } from "#/lib/redirect";
+import { answerSignIn } from "#/lib/sign-in-answers";
+import { useHydrating } from "#/lib/use-hydrating";
 import { useTranslation } from "#/lib/use-translation";
 
 export const Route = createFileRoute("/login")({
@@ -24,6 +26,8 @@ export const Route = createFileRoute("/login")({
     redirect: parseRedirect(search.redirect),
     add: search.add === true || search.add === "true" || undefined,
   }),
+  loaderDeps: ({ search }) => ({ redirect: search.redirect }),
+  loader: ({ context, deps }) => answerSignIn(context.queryClient, deps.redirect),
   component: Login,
 });
 
@@ -42,6 +46,8 @@ function Login() {
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const passkeys = usePasskeysAvailable();
   const capabilities = useAuthCapabilities();
+  // The server's HTML: a press of the passkey button does nothing before the code is there.
+  const hydrating = useHydrating();
 
   const finish = async () => {
     // A new account beside others starts the app over as that account.
@@ -111,9 +117,11 @@ function Login() {
           </Link>
         </>
       }
+      // Which accounts the browser holds only its own request tells (the cookie goes to the auth
+      // service alone), so they come in after the page is shown.
+      after={!addAccount && !needsTotp && <DeviceAccountsOnLogin to={redirect} />}
     >
       {!addAccount && !needsTotp && <SharedThing path={redirect} />}
-      {!addAccount && !needsTotp && <DeviceAccountsOnLogin to={redirect} />}
       <form.AppForm>
         <form.Form className="flex flex-col gap-4">
           {needsTotp ? (
@@ -173,7 +181,7 @@ function Login() {
                   block
                   icon={<KeyRound className="size-4" />}
                   loading={passkeyBusy}
-                  disabled={submitting}
+                  disabled={submitting || hydrating}
                   onClick={signInWithPasskey}
                 >
                   {t("signIn.passkey")}

@@ -7,11 +7,18 @@ export default {
   },
   suggest: {
     label: "検索の候補",
-    jumpTo: "これかも？",
-    destinations: "Tokulyのなか",
-    commands: "できること",
     searchFor: "「{{query}}」で検索",
     source: { recent: "最近の検索", popular: "人気の検索", trending: "トレンド" },
+  },
+  sections: {
+    app: "機能と設定",
+    commands: "できること",
+    people: "ひと",
+    places: "場所",
+    communities: "コミュニティ",
+    posts: "投稿など",
+    search: "ことばで検索",
+    none: "なし",
   },
   kinds: {
     all: "すべて",

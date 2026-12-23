@@ -1,6 +1,7 @@
 /**
- * Where a short is being watched, as the address keeps it. Kept free of the
- * generated API code, so a route reading the address loads none of it.
+ * Where a short is being watched, and what a new one starts from, as the address
+ * keeps it. Kept free of the generated API code, so a route reading the address
+ * loads none of it.
  */
 
 /** The list a swipe feed walks through: one of the three feeds, or the grid a short was opened from. */
@@ -81,4 +82,30 @@ export function searchOfContext(context: FeedContext): ShortSearch {
     default:
       return {};
   }
+}
+
+/** What a link to the post form asks it to start from. */
+export interface CreateSearch {
+  /** Start with this sound ("use this sound"). */
+  sound?: string;
+  /** Make a remix or a duet of this short. */
+  remix?: string;
+  kind?: "remix" | "duet";
+  /** Start from this clip instead of a file. */
+  clip?: string;
+  /** Start the caption with this hashtag. */
+  tag?: string;
+}
+
+export function validateCreateSearch(search: Record<string, unknown>): CreateSearch {
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+  const remix = text(search.remix);
+  return {
+    ...(text(search.sound) ? { sound: text(search.sound) } : {}),
+    ...(remix
+      ? { remix, kind: search.kind === "duet" ? ("duet" as const) : ("remix" as const) }
+      : {}),
+    ...(text(search.clip) ? { clip: text(search.clip) } : {}),
+    ...(text(search.tag) ? { tag: text(search.tag) } : {}),
+  };
 }

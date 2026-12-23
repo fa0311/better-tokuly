@@ -91,10 +91,6 @@ export default {
     open: "Open the deck",
     add: "Add to the deck",
   },
-  settingsRow: {
-    title: "Deck",
-    hint: "Use several views side by side",
-  },
   settingsPage: {
     lead: "Like TweetDeck or Misskey's deck: line up timelines, notifications, chats and more side by side. For wide screens only!",
     switch: "Use the deck",

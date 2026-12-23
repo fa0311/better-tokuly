@@ -277,8 +277,9 @@ which are anyone's: its picture and their number are asked when a hit is shown
 
 - Subjects: `SUBJECT_TYPE_CHANNEL`, `_VIDEO` (comments on and published =
   interactions enabled; `comment_count` is kept here, `like_count` changes are
-  ignored since video likes go through `RateVideo`) and `_PLAYLIST` (never for
-  built-in lists).
+  ignored since video likes go through `RateVideo`), `_PLAYLIST` (never for
+  built-in lists) and `SUBJECT_TYPE_WATCH_PARTY` (UUID or join code; as
+  `PreviewParty` shows it, for the card of a link: no comments, no reports).
 - Media holders: `video:video:<video_id>` (upload, a replacement on its way
   in and custom thumbnail), `video:retired:<video_id>` (the file replaced in
   the last ten minutes),

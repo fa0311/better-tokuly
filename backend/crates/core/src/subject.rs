@@ -12,11 +12,15 @@ use std::{
 };
 
 use async_trait::async_trait;
+use buffa::Enumeration as _;
 use parking_lot::RwLock;
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    time::Time,
+};
 
 /// What generic domains need to know about a subject.
 #[derive(Debug, Clone)]
@@ -82,9 +86,11 @@ pub trait SubjectResolver: Send + Sync + 'static {
         self.resolve(id, viewer).await
     }
 
-    /// Of `ids`, the subjects a visitor without an account may open right
-    /// now ([`Self::resolve`] with no viewer), for a page of a list shown to
-    /// everyone. Asks one by one unless the domain can answer for all at once.
+    /// Of `ids`, the subjects that are open to everyone right now, for a page
+    /// of a list shown to everyone: what a visitor without an account may open
+    /// ([`Self::resolve`] with no viewer), an age limit left aside (that one is
+    /// the reader's: [`Self::withheld_by_source`]). Asks one by one unless the
+    /// domain can answer for all at once.
     async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         let mut open = HashSet::new();
         for id in ids {
@@ -95,6 +101,24 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(open)
     }
 
+    /// Whether subjects of this type are made from something else (a clip from
+    /// a stream or a video, a short from a clip) and reach only whom that
+    /// source reaches. Its owner may close, narrow, restrict or delete it, and
+    /// not all of that has an event about the subject. So whoever keeps a copy
+    /// of such a subject asks [`Self::withheld_by_source`] each time it shows
+    /// the copy; a type that says yes answers there.
+    fn follows_a_source(&self) -> bool {
+        false
+    }
+
+    /// Of `ids`, the subjects that must not be shown to `viewer` (`None`: a
+    /// visitor) right now because of what they were made from. Never one of
+    /// the viewer's own. Says nothing about the subject's own audience, which
+    /// its events carry.
+    async fn withheld_by_source(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        Ok(HashSet::new())
+    }
+
     /// Of `ids`, what `viewer` (`None`: a visitor) gets right now of the parts
     /// that are not the subject's own ([`ShownNow`]), for a page of a list. A
     /// subject that is gone has no entry.
@@ -102,10 +126,13 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(HashMap::new())
     }
 
-    /// What is going on with a subject that [`Self::resolve`] just answered
-    /// for the viewer. Domains whose content happens at a time (a stream)
-    /// answer; the rest are timeless.
-    async fn state(&self, _id: Uuid) -> AppResult<SubjectState> {
+    /// What is going on, at this moment, with a subject that [`Self::resolve`]
+    /// just answered for `viewer`. Domains whose content happens at a time (a
+    /// stream, a plan, an event, an audio room, a watch party) answer; the rest
+    /// are timeless. A subject that only still resolves for the viewer so that
+    /// they can report it (they were removed, it was taken back or deleted) is
+    /// [`SubjectState::Removed`]: how it goes on is not theirs to know.
+    async fn state(&self, _id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {
         Ok(SubjectState::Timeless)
     }
 
@@ -119,6 +146,21 @@ pub trait SubjectResolver: Send + Sync + 'static {
 #[derive(Default)]
 pub struct Subjects {
     resolvers: RwLock<HashMap<i32, Arc<dyn SubjectResolver>>>,
+}
+
+impl SubjectState {
+    /// The state at `now` of something that runs from `starts_at` to
+    /// `ends_at`; without a start it is not happening at any time.
+    pub fn at(now: Time, starts_at: Option<Time>, ends_at: Option<Time>) -> Self {
+        if ends_at.is_some_and(|ends_at| ends_at <= now) {
+            return Self::Ended;
+        }
+        match starts_at {
+            None => Self::Timeless,
+            Some(starts_at) if starts_at <= now => Self::OnAir,
+            Some(_) => Self::Upcoming,
+        }
+    }
 }
 
 impl Subjects {
@@ -160,6 +202,37 @@ impl Subjects {
         self.resolver(subject_type)?.open_among(ids).await
     }
 
+    /// The subject types whose copies have to be asked about when they are
+    /// shown (see [`SubjectResolver::follows_a_source`]).
+    pub fn following_a_source(&self) -> Vec<SubjectType> {
+        let resolvers = self.resolvers.read();
+        let following = resolvers.iter().filter(|(_, resolver)| resolver.follows_a_source());
+        following.filter_map(|(kind, _)| SubjectType::from_i32(*kind)).collect()
+    }
+
+    /// Of `subjects` (type and ID, as stored), the IDs that must not be shown
+    /// to `viewer` right now because of what they were made from (see
+    /// [`SubjectResolver::withheld_by_source`]). Asks each domain once, and
+    /// only those whose subjects follow a source.
+    pub async fn withheld_by_source(
+        &self,
+        subjects: impl IntoIterator<Item = (i32, Uuid)>,
+        viewer: Option<Uuid>,
+    ) -> AppResult<HashSet<Uuid>> {
+        let mut asked: HashMap<i32, HashSet<Uuid>> = HashMap::new();
+        for (kind, id) in subjects {
+            asked.entry(kind).or_default().insert(id);
+        }
+        let mut withheld = HashSet::new();
+        for (kind, ids) in asked {
+            let resolver = self.resolvers.read().get(&kind).filter(|resolver| resolver.follows_a_source()).cloned();
+            if let Some(resolver) = resolver {
+                withheld.extend(resolver.withheld_by_source(&Vec::from_iter(ids), viewer).await?);
+            }
+        }
+        Ok(withheld)
+    }
+
     /// What `viewer` gets right now of the parts of `ids` that are not their
     /// own (see [`SubjectResolver::shown_now`]).
     pub async fn shown_now(
@@ -171,10 +244,10 @@ impl Subjects {
         self.resolver(subject_type)?.shown_now(ids, viewer).await
     }
 
-    /// The state of a subject the caller resolved for its viewer (see
+    /// The state of a subject the caller resolved for `viewer` (see
     /// [`SubjectResolver::state`]).
-    pub async fn state(&self, subject_type: SubjectType, id: Uuid) -> AppResult<SubjectState> {
-        self.resolver(subject_type)?.state(id).await
+    pub async fn state(&self, subject_type: SubjectType, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
+        self.resolver(subject_type)?.state(id, viewer).await
     }
 
     pub async fn counter_changed(
@@ -195,5 +268,30 @@ impl Subjects {
 
     pub fn is_registered(&self, subject_type: SubjectType) -> bool {
         self.resolvers.read().contains_key(&(subject_type as i32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{Duration, Utc};
+
+    use super::SubjectState::{self, *};
+
+    #[test]
+    fn what_has_a_start_is_announced_on_and_over() {
+        let now = Utc::now();
+        let hour = |hours| Some(now + Duration::hours(hours));
+        for (starts_at, ends_at, expected) in [
+            (hour(1), hour(2), Upcoming),
+            (hour(1), None, Upcoming),
+            (hour(-1), hour(1), OnAir),
+            (hour(0), hour(1), OnAir),
+            (hour(-1), None, OnAir),
+            (hour(-2), hour(-1), Ended),
+            (hour(-2), hour(0), Ended),
+            (None, None, Timeless),
+        ] {
+            assert_eq!(SubjectState::at(now, starts_at, ends_at), expected, "{starts_at:?} to {ends_at:?}");
+        }
     }
 }

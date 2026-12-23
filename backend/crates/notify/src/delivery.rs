@@ -37,6 +37,10 @@ use crate::{
 };
 
 /// The job that sends a notification to the devices of its recipient.
+///
+/// Urgent as a job (a killed process's is taken over in seconds): a push says
+/// what happens now, a friend who arrived or a message, and a second one takes
+/// the place of the first on the device.
 pub struct Push;
 
 impl Kind for Push {
@@ -45,9 +49,35 @@ impl Kind for Push {
     /// Two and a half minutes: later it would not be news.
     const RETRIES: Retries = Retries { tries: 5, first: Duration::from_secs(10), longest: Duration::from_secs(80) };
     const WAS_ON_THE_BUS: bool = true;
+    const URGENT: bool = true;
 
     fn key(job: &PushJob) -> Option<String> {
         Some(job.id.to_string())
+    }
+}
+
+/// [`Push`] for what cannot wait ([`PushJob::cannot_wait`]): a call and an SOS.
+/// A kind of its own, so that they have workers of their own and never stand
+/// behind the thousands of an announcement.
+pub struct UrgentPush;
+
+impl Kind for UrgentPush {
+    type Payload = PushJob;
+    const KIND: JobKind = JobKind::worker("notify.push_urgent");
+    /// About two hours, soon at first: an SOS is worth sending for as long as
+    /// a push service is down. A ring ends with its own limit
+    /// ([`PushJob::ttl_seconds`]).
+    const RETRIES: Retries = Retries { tries: 64, first: Duration::from_secs(2), longest: Duration::from_secs(120) };
+    const URGENT: bool = true;
+
+    /// The signals of one call to one person are one job, and the last one
+    /// counts: a ring that still waits, or that a process died with, never
+    /// rings after the call was answered, declined or missed.
+    fn key(job: &PushJob) -> Option<String> {
+        Some(match (&job.call, &job.collapse_key) {
+            (Some(_), Some(call)) => format!("{}:{call}", job.user_id),
+            _ => job.id.to_string(),
+        })
     }
 }
 
@@ -78,6 +108,10 @@ pub struct PushJob {
     /// withdrawn content sends nothing.
     #[serde(default)]
     pub refs: Vec<Uuid>,
+    /// What it is about (type and ID): whether that is kept from the
+    /// recipient by what it was made from is asked when the push is sent.
+    #[serde(default)]
+    pub subject: Option<(i32, Uuid)>,
     /// The producing domain marked the notification urgent (incoming call,
     /// SOS): delivered at the highest priority every channel offers.
     #[serde(default)]
@@ -93,6 +127,19 @@ pub struct PushJob {
     #[serde(default)]
     pub ttl_seconds: Option<u32>,
     pub created_at: Time,
+}
+
+impl PushJob {
+    /// The producer marked it urgent (an SOS, a ring), or it stops a ring.
+    pub fn cannot_wait(&self) -> bool {
+        self.urgent || self.call.is_some()
+    }
+
+    /// Whether it is worth sending however late: an SOS, which is urgent and
+    /// has no limit of its own as a ring has.
+    fn never_too_late(&self) -> bool {
+        self.urgent && self.call.is_none() && self.ttl_seconds.is_none()
+    }
 }
 
 /// What happened to the devices of one job run.
@@ -117,7 +164,7 @@ pub(crate) const SERVE: ServeOptions = ServeOptions { concurrency: 16, time_limi
 /// How insistently a job's notification is delivered: urgent requests and
 /// calls at the top, then the time-critical categories, then everything else.
 fn priority_of(job: &PushJob) -> PushPriority {
-    if job.urgent || job.call.is_some() {
+    if job.cannot_wait() {
         PushPriority::Urgent
     } else if categories::find(&job.category).is_some_and(|c| c.high_priority) {
         PushPriority::High
@@ -150,11 +197,15 @@ fn reaches(channel: i32, call: Option<CallSignal>, session_has_voip: bool) -> bo
 
 /// Queues a push in the transaction that decides on it.
 pub(crate) async fn enqueue_push(tx: &mut Transaction<'_, Postgres>, job: &PushJob) -> AppResult<()> {
-    jobs::enqueue(tx, Push, job, EnqueueOptions::default()).await
+    if job.cannot_wait() {
+        jobs::enqueue(tx, UrgentPush, job, EnqueueOptions::default()).await
+    } else {
+        jobs::enqueue(tx, Push, job, EnqueueOptions::default()).await
+    }
 }
 
 impl Notify {
-    /// The `notify.push` job handler: delivers, and fails the job when some
+    /// The handler of both push jobs: delivers, and fails the job when some
     /// device has to be tried again.
     pub async fn run_push_job(&self, job: PushJob) -> AppResult<()> {
         let report = self.deliver_push(&job).await?;
@@ -167,7 +218,7 @@ impl Notify {
     pub async fn deliver_push(&self, job: &PushJob) -> AppResult<DeliveryReport> {
         let mut report = DeliveryReport::default();
         let age = now() - job.created_at;
-        if age.num_seconds() > i64::from(self.ttl_of(job)) {
+        if !job.never_too_late() && age.num_seconds() > i64::from(self.ttl_of(job)) {
             // Stuck behind an outage for longer than a push service would
             // have kept it: showing it now would only confuse.
             tracing::warn!(job = %job.id, kind = %job.kind, "push job expired before delivery");
@@ -183,6 +234,18 @@ impl Notify {
             && blocks::silenced(&self.core.db, job.user_id, actor_id).await?
         {
             // Blocked or muted while the push waited.
+            return Ok(report);
+        }
+        let replaced;
+        let job = match self.replaced_by(job).await? {
+            Some(newer) => {
+                replaced = newer;
+                &replaced
+            }
+            None => job,
+        };
+        if !self.core.subjects.withheld_by_source(job.subject, Some(job.user_id)).await?.is_empty() {
+            // What it was made from closed or was restricted while the push waited.
             return Ok(report);
         }
         // A comment edited while the push waited: its text now, or nothing
@@ -263,6 +326,28 @@ impl Notify {
         Ok(report)
     }
 
+    /// The job with what its inbox entry says since a newer event with the same
+    /// collapse key took the entry over while the push waited. The push of that
+    /// one may be on the device already, and this one takes its place there: an
+    /// SOS that was held up must not replace "resolved".
+    async fn replaced_by(&self, job: &PushJob) -> AppResult<Option<PushJob>> {
+        let Some(id) = job.notification_id else { return Ok(None) };
+        let newer = inbox::changed_since(&self.core.db, id, job.created_at).await?;
+        Ok(newer.map(|entry| PushJob {
+            actor_id: entry.shown_actor_id(),
+            actor_unnamed: entry.actor_unnamed,
+            title: entry.title(),
+            body: entry.body(),
+            kind: entry.kind,
+            category: entry.category,
+            image_url: entry.image_url,
+            path: entry.path,
+            subject: entry.subject_type.zip(entry.subject_id),
+            data: entry.data,
+            ..job.clone()
+        }))
+    }
+
     /// The name a sender-only push shows for `actor_id`: their display name,
     /// else their handle; `None` for an account that is gone.
     async fn actor_name(&self, actor_id: Uuid) -> AppResult<Option<String>> {
@@ -275,8 +360,11 @@ impl Notify {
     }
 
     /// How long the job's push may wait for a device: the producer's limit
-    /// (a ring), else the server's.
+    /// (a ring), else the server's; for an SOS a day at least.
     fn ttl_of(&self, job: &PushJob) -> u32 {
+        if job.never_too_late() {
+            return self.cfg.push_ttl_seconds.max(86_400);
+        }
         job.ttl_seconds.map_or(self.cfg.push_ttl_seconds, |ttl| ttl.min(self.cfg.push_ttl_seconds))
     }
 
@@ -391,6 +479,7 @@ mod tests {
             badge: 0,
             data: serde_json::Value::Null,
             refs: Vec::new(),
+            subject: None,
             urgent,
             actor_unnamed: false,
             call: None,

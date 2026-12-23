@@ -4,7 +4,7 @@ import { completeToken, MAX_CAPTION, tokenAtCaret } from "@tokuly/core/shorts";
 import { useRef, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { TextArea } from "#/components/ui/field";
-import { EmojiSuggestBar } from "#/features/emoji";
+import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { compactCount } from "#/features/engagement";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";

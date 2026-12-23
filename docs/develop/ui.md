@@ -96,7 +96,12 @@ channel and a community.
   as tiles two abreast on a phone.
 - **Settings are groups of related pages**, at most eight on the first screen; a single-purpose page is a row
   inside its group.
-- **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header.
+- **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header. This is
+  about destinations, not about what a person does with a thing (below).
+- **What has a name is found by it.** The search finds every area, sub-page and setting by its name and by the
+  words people use for it (「見えなくする」 for ゴーストモード), beside people, places, communities and posts; it
+  is one tap from the map and from じぶん. It reads the lists that draw the navigation and the settings, so a
+  new entry brings its `keywords` in every language the apps offer, and what a viewer does not have is not found.
 - Every page below a primary item has a way back in the same place; loading, empty and error states keep the
   page's header.
 - **One bar on every page**: the way back, the title and the page's controls have one height, one size and one
@@ -111,6 +116,28 @@ channel and a community.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.
+
+**A destination has one home; an action is offered everywhere its subject is shown, with the subject filled
+in.** Messaging a friend, making a plan with them or finding the way to them starts from their pin, their
+profile and their conversation alike, and never asks again who is meant.
+
+- **What is offered is data in `@tokuly/core/actions`**: each kind of thing (a friend, a place, a point of the
+  map, a post, a plan, a community …) with its actions in one order, and one name and one icon per action. A
+  screen asks `offers(kind, subject, said, { surface, client })` and draws the slots it gets; it adds, drops and
+  reorders none. How many stand in front, and which the surface has a control of its own for, is `SURFACES`
+  there; the rest is behind もっと見る.
+- **Absent or dimmed.** What this viewer never has with this thing, or what an app has no screen for yet, is not
+  there from the start, and nothing says why. What is refused for now (too far, not visible) keeps its place,
+  dimmed, and says why when it is pressed. A slot never comes or goes while the thing is on screen.
+- **Whether somebody takes messages or calls is the server's answer**, and a no has no reason beside it: a
+  setting and an age must look the same.
+- **From the map, everything is within two taps**: the pin, then the action.
+- **What a person has just been told leads on.** A finished action and a notification each have one next step,
+  an action of the thing they are about (`AFTER` and `ABOUT` there), which is part of the message from the start.
+
+The web draws a card's slots with `ActionTiles` of `features/engagement`, the app with its own `ActionTiles`
+in the same place. An action whose screen is still to be built names its issue in the model (`waits`), so
+building it is removing that mark; tests hold every address against the routes of both apps.
 
 On the web the bar is `PageHeader` of `components/ui/page.tsx`, which every frame draws: `Page` (a scrolling
 page; `NotesPage` and the staff console's `ConsolePage` are built on it), `FillPage` (a screen that takes the
@@ -146,6 +173,9 @@ polish.
 - **A menu, sheet or dialog stays open and in place until the person closes it or its answer arrives.** A
   reread of the data behind it, an event from the server, a rotation or the keyboard does not close it, move
   its anchor or reorder its entries. If the thing it is about is gone, it says so inside itself.
+- **Answers that come at different times have sections of their own.** The search shows areas and settings,
+  people, places, communities, posts and 「…」で検索 in this order, each with room for its lines from the first
+  letter (`typedSuggestions` of `@tokuly/core/search`); an answer fills its section and pushes no other.
 - **A list keeps its order and its scroll position** across a reread; new entries appear where the rule of the
   list puts them without moving the row being read or pressed.
 - **On the web a page shows its first screenful together.** `<Page>`, `<SettingsPage>`, `<NotesPage>`, a profile
@@ -154,6 +184,10 @@ polish.
   at all, only its answer tells calls `useHold(query)` (`#/lib/hold`); the component that renders the page
   itself names its queries in the page's `waitFor`, each of a chain of them. What takes the same room whatever
   comes needs neither.
+- **A page the server draws is whole in its HTML.** The sign-in and sign-up forms are read and typed into before
+  their code is there, so what decides which parts they have is asked by the server while it draws them
+  (`apps/web/src/lib/sign-in-answers.ts`), never by the browser afterwards. What only the browser can ask (the
+  accounts it still holds) stands at the end of the page, `after` of `AuthLayout`, whose card hangs from the top.
 - **A button that changes its words names all of them** in `labels` (both apps' `Button`): it is as wide as the
   widest from the start. An icon that comes with one of them is its `trailing`.
 - **A text that changes in place** (processing, then being checked) is a `<SteadyText others={…}>`
@@ -370,7 +404,8 @@ screens `/share-chat` and `/share-thread` for picking where.
   video, a short, a live stream, a place, a plan, a community, a profile and the rest (the kinds are the
   server's table, [`engagement.md`](../domains/engagement.md#links-to-things)). The card shows what the
   thing is, its picture, its title, who it is by where the thing has a byline (through the identity
-  components), and what is going on with it (a stream on air, ended). The first such link of a text gets
+  components), and what is going on with it (これから, いま配信中 or いまやってるよ, 終了), in a card of the same size
+  for each. The first such link of a text gets
   the card; the address stays in the text. A chat message that is nothing but such a link is the card alone.
 - **In a line of text the link is the thing's kind and title** (📝 ノート: はじめてのノート), never its address:
   the chat list, the quote above a reply, a pinned or found message. While it is read the line says リンク, and of
@@ -382,7 +417,8 @@ screens `/share-chat` and `/share-thread` for picking where.
   links of their own. In a chat message a long press on it opens the message's menu, as on the rest of the bubble.
 - Every text people write draws it: a chat message, a note and a reply, a comment, a community thread and
   its replies, an event's and a plan's description, a profile's bio, an answer in the question box.
-- Links to other sites keep their preview (title, picture, site), and YouTube and Spotify play in place.
+- Links to other sites keep their preview (title, picture, site), and YouTube and Spotify play in place. When no
+  preview could be made, the link's card is its host and its address (`plainLink` of `@tokuly/core/media`).
 
 The card is `LinkCard` (one link) and `TextLinkCard` (the first such link of a text), from
 `features/engagement` in both apps. On the web its code loads with the first text that has such a link;

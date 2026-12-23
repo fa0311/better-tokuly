@@ -244,6 +244,12 @@ async fn text_carries_mentions_links_and_big_emoji() {
     ctx.chat.resolve_link_preview(linking.id.parse().unwrap()).await.unwrap();
     assert!(ctx.events(&mut jiro_events).await.is_empty());
 
+    // A page no preview can be made of: the link's host, and nothing else.
+    let unreachable = sent(&ctx, &owner, &text_request(&group.id, "http://127.0.0.1:9/internal")).await;
+    ctx.chat.resolve_link_preview(unreachable.id.parse().unwrap()).await.unwrap();
+    let plain = ctx.message(jiro, &unreachable.id).await.link_preview.as_option().cloned().expect("a plain preview");
+    assert_eq!((plain.site_name.as_str(), plain.title.as_str()), ("127.0.0.1", ""));
+
     // Nothing but a few emoji: drawn large.
     assert_eq!(sent(&ctx, &owner, &text_request(&group.id, "🎉🎉")).await.big_emoji_count, 2);
     assert_eq!(sent(&ctx, &owner, &text_request(&group.id, "やった🎉")).await.big_emoji_count, 0);

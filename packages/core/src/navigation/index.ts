@@ -10,75 +10,7 @@
  * screens.
  */
 
-/** A Lucide icon, by its component name. */
-export type IconName =
-  | "Activity"
-  | "Bell"
-  | "Bookmark"
-  | "CalendarDays"
-  | "CalendarHeart"
-  | "Clapperboard"
-  | "Code"
-  | "Database"
-  | "FilePen"
-  | "Footprints"
-  | "GraduationCap"
-  | "Hash"
-  | "House"
-  | "Info"
-  | "LayoutGrid"
-  | "Link2"
-  | "ListChecks"
-  | "ListVideo"
-  | "History"
-  | "MailQuestionMark"
-  | "Map"
-  | "MapPin"
-  | "MapPinned"
-  | "Medal"
-  | "Megaphone"
-  | "MessageCircle"
-  | "Mic"
-  | "Newspaper"
-  | "Paintbrush"
-  | "Paperclip"
-  | "Radio"
-  | "Settings"
-  | "ShieldCheck"
-  | "ShieldHalf"
-  | "Smile"
-  | "SmilePlus"
-  | "Sparkles"
-  | "Star"
-  | "StickyNote"
-  | "Flame"
-  | "Trophy"
-  | "TrendingUp"
-  | "UserRound"
-  | "Users"
-  | "UsersRound"
-  | "Wallet"
-  | "Wand"
-  | "Zap"
-  | "BookOpen"
-  | "Clock"
-  | "DoorOpen"
-  | "Tv";
-
-/** A bright fill for an icon bubble, with ink on it (`@tokuly/core/tokens`). */
-export type Tint = "lime" | "pink" | "sky" | "sun" | "coral" | "mint";
-
-export interface Destination {
-  /** Unique across the app. */
-  id: string;
-  /** The web's path; the app opens its own screen for it, or this page of the web. */
-  path: string;
-  /** i18next key, with its namespace. */
-  label: string;
-  icon: IconName;
-  /** Other words people look for it by in the quick search. */
-  keywords?: readonly string[];
-}
+import { type Destination, isShownTo, type Tint, type Viewer } from "./types";
 
 // ── Primary items ────────────────────────────────────────────────────────────────────────────
 
@@ -92,12 +24,55 @@ export interface PrimaryItem extends Destination {
 
 /** The primary items, one tap away on every screen, in the order both apps show them. */
 export const PRIMARY_ITEMS: readonly PrimaryItem[] = [
-  { id: "map", path: "/map", label: "common:nav.map", icon: "MapPinned" },
-  { id: "chat", path: "/chat", label: "common:nav.chat", icon: "MessageCircle", badge: "chat" },
-  { id: "notes", path: "/notes", label: "common:nav.notes", icon: "StickyNote" },
-  { id: "watch", path: "/watch", label: "common:nav.watch", icon: "Clapperboard" },
+  {
+    id: "map",
+    path: "/map",
+    label: "common:nav.map",
+    icon: "MapPinned",
+    keywords: {
+      ja: ["ちず", "地図", "ともだちの場所", "どこにいる"],
+      en: ["map", "where are my friends", "live map", "location"],
+    },
+  },
+  {
+    id: "chat",
+    path: "/chat",
+    label: "common:nav.chat",
+    icon: "MessageCircle",
+    badge: "chat",
+    keywords: {
+      ja: ["トーク", "メッセージ", "DM", "ダイレクトメッセージ", "グループ", "通話"],
+      en: ["chat", "messages", "dm", "talk", "group", "inbox"],
+    },
+  },
+  {
+    id: "notes",
+    path: "/notes",
+    label: "common:nav.notes",
+    icon: "StickyNote",
+    keywords: {
+      ja: ["タイムライン", "投稿", "つぶやき", "ポスト", "フィード"],
+      en: ["notes", "posts", "timeline", "feed", "tweets"],
+    },
+  },
+  {
+    id: "watch",
+    path: "/watch",
+    label: "common:nav.watch",
+    icon: "Clapperboard",
+    keywords: { ja: ["動画", "ビデオ", "見る", "どうが"], en: ["watch", "videos", "video"] },
+  },
   // The person's own picture stands for it where there is one.
-  { id: "me", path: "/me", label: "common:nav.me", icon: "UserRound" },
+  {
+    id: "me",
+    path: "/me",
+    label: "common:nav.me",
+    icon: "UserRound",
+    keywords: {
+      ja: ["自分", "マイページ", "プロフィール", "メニュー"],
+      en: ["me", "my page", "profile", "menu", "hub"],
+    },
+  },
 ];
 
 /** The most primary items there may be. */
@@ -110,6 +85,10 @@ export const NOTIFICATIONS: Destination & { badge: string } = {
   label: "common:nav.notifications",
   icon: "Bell",
   badge: "notifications",
+  keywords: {
+    ja: ["通知", "つうち", "おしらせ", "ベル"],
+    en: ["notifications", "alerts", "bell", "inbox"],
+  },
 };
 
 // ── Hub ──────────────────────────────────────────────────────────────────────────────────────
@@ -139,7 +118,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     icon: "Users",
     tint: "sky",
     badge: "friends",
-    keywords: ["friends", "ともだち", "友達", "フレンド"],
+    keywords: {
+      ja: ["ともだち", "友達", "友だち", "フレンド", "申請", "追加"],
+      en: ["friends", "friend requests", "add friend", "contacts"],
+    },
   },
   {
     id: "plans",
@@ -149,7 +131,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     icon: "CalendarHeart",
     tint: "lime",
     badge: "plans",
-    keywords: ["plans", "予定", "ひま"],
+    keywords: {
+      ja: ["予定", "よてい", "ひま", "遊ぶ", "カレンダー", "約束"],
+      en: ["plans", "hang out", "calendar", "free now", "meet up"],
+    },
   },
   {
     id: "community",
@@ -159,6 +144,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     icon: "UsersRound",
     tint: "mint",
     badge: "community",
+    keywords: {
+      ja: ["サークル", "掲示板", "けいじばん", "グループ", "コミュ"],
+      en: ["community", "communities", "forum", "board", "groups", "server"],
+    },
   },
   {
     id: "spaces",
@@ -168,6 +157,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     icon: "Mic",
     tint: "sky",
     badge: "spaces",
+    keywords: {
+      ja: ["たまり場", "たまりば", "音声", "スペース", "ラジオ", "作業通話"],
+      en: ["rooms", "spaces", "hangout", "voice", "audio room"],
+    },
   },
   {
     id: "quest",
@@ -177,6 +170,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     icon: "Trophy",
     tint: "sun",
     badge: "quest",
+    keywords: {
+      ja: ["レベル", "経験値", "けいけんち", "ミッション", "ゲーム"],
+      en: ["quests", "level", "xp", "missions"],
+    },
   },
   {
     id: "ask",
@@ -186,6 +183,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     icon: "MailQuestionMark",
     tint: "sun",
     badge: "ask",
+    keywords: {
+      ja: ["質問", "しつもん", "しつもんばこ", "ほめ", "投票", "匿名"],
+      en: ["questions", "question box", "ask me", "anonymous", "polls", "compliments"],
+    },
   },
   {
     id: "school",
@@ -194,6 +195,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     label: "common:nav.school",
     icon: "GraduationCap",
     tint: "lime",
+    keywords: {
+      ja: ["学校", "がっこう", "授業", "勉強", "べんきょう"],
+      en: ["school", "class", "study"],
+    },
   },
   {
     id: "create",
@@ -202,7 +207,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     label: "common:nav.create",
     icon: "Wand",
     tint: "pink",
-    keywords: ["studio", "スタジオ", "upload", "投稿"],
+    keywords: {
+      ja: ["スタジオ", "投稿する", "作る", "クリエイター"],
+      en: ["studio", "upload", "creator", "create"],
+    },
   },
   {
     id: "stamps",
@@ -211,7 +219,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     label: "common:nav.stampsAndEmoji",
     icon: "Smile",
     tint: "sun",
-    keywords: ["stamps", "emoji", "スタンプ", "絵文字"],
+    keywords: {
+      ja: ["ステッカー", "スタンプショップ", "えもじ"],
+      en: ["stamps", "stickers", "sticker shop"],
+    },
   },
   {
     id: "wallet",
@@ -220,7 +231,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     label: "common:nav.wallet",
     icon: "Wallet",
     tint: "lime",
-    keywords: ["coins", "コイン"],
+    keywords: {
+      ja: ["コイン", "お金", "おかね", "残高", "課金", "チャージ", "財布", "さいふ"],
+      en: ["wallet", "coins", "money", "balance", "top up", "buy coins"],
+    },
   },
   {
     id: "settings",
@@ -229,7 +243,10 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
     label: "common:nav.settings",
     icon: "Settings",
     tint: "mint",
-    keywords: ["settings", "設定", "アカウント"],
+    keywords: {
+      ja: ["せってい", "環境設定", "オプション"],
+      en: ["settings", "preferences", "options"],
+    },
   },
 ];
 
@@ -246,10 +263,7 @@ export function hubSections(): { id: HubSectionId; entries: HubEntry[] }[] {
 /** What declares sub-pages: a primary item, a hub entry, or the notifications. */
 export type SectionParent = PrimaryId | (typeof HUB_ENTRIES)[number]["id"] | "notifications";
 
-export interface SubPage extends Destination {
-  /** Shown only to staff. */
-  staffOnly?: boolean;
-}
+export type SubPage = Destination;
 
 /**
  * The sub-pages each primary item or hub entry switches between, in order; the first is the
@@ -258,145 +272,346 @@ export interface SubPage extends Destination {
  */
 export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[]>>> = {
   map: [
-    { id: "map", path: "/map", label: "common:nav.map", icon: "Map" },
+    {
+      id: "map",
+      path: "/map",
+      label: "common:nav.map",
+      icon: "Map",
+      keywords: {
+        ja: ["ちず", "地図", "ともだちの場所", "どこにいる"],
+        en: ["map", "where are my friends", "live map", "location"],
+      },
+    },
     {
       id: "footprints",
       path: "/footprints",
       label: "common:nav.footprints",
       icon: "Footprints",
-      keywords: ["footprints", "あしあと", "足跡"],
+      keywords: {
+        ja: ["足跡", "足あと", "行った場所", "制覇", "都道府県"],
+        en: ["footprints", "where i have been", "explored"],
+      },
     },
     {
       id: "history",
       path: "/history",
       label: "common:nav.history",
       icon: "CalendarDays",
-      keywords: ["history", "diary", "りれき", "履歴", "日記"],
+      keywords: {
+        ja: ["履歴", "日記", "にっき", "行動履歴", "移動"],
+        en: ["history", "diary", "timeline", "location history"],
+      },
     },
     {
       id: "places",
       path: "/places",
       label: "common:nav.places",
       icon: "MapPin",
-      keywords: ["places", "checkin", "スポット", "場所", "チェックイン"],
+      keywords: {
+        ja: ["場所", "ばしょ", "スポット", "チェックイン", "お店"],
+        en: ["places", "check in", "checkin", "spots"],
+      },
     },
   ],
   notes: [
-    { id: "timeline", path: "/notes", label: "common:nav.timeline", icon: "StickyNote" },
+    {
+      id: "timeline",
+      path: "/notes",
+      label: "common:nav.timeline",
+      icon: "StickyNote",
+      keywords: { ja: ["ホーム", "投稿"], en: ["timeline", "home"] },
+    },
     {
       id: "lists",
       path: "/notes/lists",
       label: "common:nav.noteLists",
       icon: "ListChecks",
-      keywords: ["lists", "ノートリスト"],
+      keywords: { ja: ["ノートリスト", "リストタイムライン"], en: ["lists", "note lists"] },
     },
-    { id: "antennas", path: "/notes/antennas", label: "common:nav.antennas", icon: "Radio" },
-    { id: "channels", path: "/notes/channels", label: "common:nav.channels", icon: "Hash" },
-    { id: "clips", path: "/notes/clips", label: "common:nav.clips", icon: "Paperclip" },
-    { id: "bookmarks", path: "/bookmarks", label: "common:nav.bookmarks", icon: "Bookmark" },
+    {
+      id: "antennas",
+      path: "/notes/antennas",
+      label: "common:nav.antennas",
+      icon: "Radio",
+      keywords: { ja: ["キーワード", "見張り"], en: ["antennas", "keywords", "saved search"] },
+    },
+    {
+      id: "channels",
+      path: "/notes/channels",
+      label: "common:nav.channels",
+      icon: "Hash",
+      keywords: { ja: ["ノートチャンネル", "話題"], en: ["channels", "topics"] },
+    },
+    {
+      id: "clips",
+      path: "/notes/clips",
+      label: "common:nav.clips",
+      icon: "Paperclip",
+      keywords: { ja: ["ノートのクリップ", "まとめ"], en: ["clips", "collections"] },
+    },
+    {
+      id: "bookmarks",
+      path: "/bookmarks",
+      label: "common:nav.bookmarks",
+      icon: "Bookmark",
+      keywords: {
+        ja: ["保存", "ほぞん", "あとで", "お気に入り", "しおり"],
+        en: ["bookmarks", "saved", "favourites", "favorites"],
+      },
+    },
     {
       id: "drafts",
       path: "/notes/drafts",
       label: "common:nav.drafts",
       icon: "FilePen",
-      keywords: ["drafts", "scheduled", "予約"],
+      keywords: {
+        ja: ["したがき", "予約", "予約投稿", "書きかけ"],
+        en: ["drafts", "scheduled", "unsent"],
+      },
     },
-    { id: "activity", path: "/activity", label: "common:nav.activity", icon: "Activity" },
+    {
+      id: "activity",
+      path: "/activity",
+      label: "common:nav.activity",
+      icon: "Activity",
+      keywords: {
+        ja: ["きろく", "記録", "ふりかえり", "アーカイブ", "思い出", "いいねした"],
+        en: ["activity", "log", "recap", "archive", "liked"],
+      },
+    },
   ],
   watch: [
-    { id: "video", path: "/watch", label: "common:nav.video", icon: "Clapperboard" },
+    {
+      id: "video",
+      path: "/watch",
+      label: "common:nav.video",
+      icon: "Clapperboard",
+      keywords: { ja: ["ビデオ", "長い動画"], en: ["videos", "watch"] },
+    },
     {
       id: "shorts",
       path: "/shorts",
       label: "common:nav.shorts",
       icon: "Zap",
-      keywords: ["shorts", "short", "ショート", "縦動画", "reels"],
+      keywords: {
+        ja: ["縦動画", "たてどうが", "リール", "TikTok"],
+        en: ["shorts", "short", "reels", "vertical videos"],
+      },
     },
     {
       id: "live",
       path: "/live",
       label: "common:nav.live",
       icon: "Radio",
-      keywords: ["live", "stream", "ライブ", "配信", "生放送"],
+      keywords: {
+        ja: ["配信", "はいしん", "生放送", "なまほうそう", "ライブ配信"],
+        en: ["live", "stream", "streaming", "broadcast"],
+      },
     },
-    { id: "news", path: "/news", label: "common:nav.news", icon: "Newspaper" },
+    {
+      id: "news",
+      path: "/news",
+      label: "common:nav.news",
+      icon: "Newspaper",
+      keywords: { ja: ["新聞", "記事", "最新情報"], en: ["news", "articles", "headlines"] },
+    },
   ],
   friends: [
-    { id: "friends", path: "/friends", label: "common:nav.friends", icon: "Users" },
+    {
+      id: "friends",
+      path: "/friends",
+      label: "common:nav.friends",
+      icon: "Users",
+      keywords: {
+        ja: ["ともだち", "友達", "友だち", "フレンド", "申請", "追加"],
+        en: ["friends", "friend requests", "add friend", "contacts"],
+      },
+    },
     {
       id: "circles",
       path: "/circles",
       label: "common:nav.circles",
       icon: "Star",
-      keywords: ["circles", "close friends", "親しい友達", "サークル"],
+      keywords: {
+        ja: ["親しい友達", "親しいともだち", "サークル", "公開範囲"],
+        en: ["circles", "close friends", "audience"],
+      },
     },
   ],
   plans: [
-    { id: "plans", path: "/plans", label: "common:nav.plans", icon: "CalendarHeart" },
+    {
+      id: "plans",
+      path: "/plans",
+      label: "common:nav.plans",
+      icon: "CalendarHeart",
+      keywords: {
+        ja: ["予定", "よてい", "ひま", "遊ぶ", "カレンダー", "約束"],
+        en: ["plans", "hang out", "calendar", "free now", "meet up"],
+      },
+    },
     {
       id: "moments",
       path: "/moments",
       label: "common:nav.moments",
       icon: "Zap",
-      keywords: ["moments", "瞬間", "カメラ"],
+      keywords: {
+        ja: ["瞬間", "しゅんかん", "カメラ", "BeReal", "写真"],
+        en: ["moments", "camera", "daily photo"],
+      },
     },
   ],
   quest: [
-    { id: "quest", path: "/quest", label: "quest:nav.home", icon: "Trophy" },
-    { id: "quest-badges", path: "/quest/badges", label: "quest:nav.badges", icon: "Medal" },
-    { id: "quest-streaks", path: "/quest/streaks", label: "quest:nav.streaks", icon: "Flame" },
+    {
+      id: "quest",
+      path: "/quest",
+      label: "quest:nav.home",
+      icon: "Trophy",
+      keywords: {
+        ja: ["レベル", "経験値", "けいけんち", "ミッション", "ゲーム"],
+        en: ["quests", "level", "xp", "missions"],
+      },
+    },
+    {
+      id: "quest-badges",
+      path: "/quest/badges",
+      label: "quest:nav.badges",
+      icon: "Medal",
+      keywords: { ja: ["バッジ", "実績", "称号"], en: ["badges", "achievements"] },
+    },
+    {
+      id: "quest-streaks",
+      path: "/quest/streaks",
+      label: "quest:nav.streaks",
+      icon: "Flame",
+      keywords: { ja: ["ストリーク", "連続", "継続"], en: ["streaks", "daily"] },
+    },
     {
       id: "quest-ranking",
       path: "/quest/ranking",
       label: "quest:nav.ranking",
       icon: "TrendingUp",
+      keywords: { ja: ["ランキング", "順位"], en: ["ranking", "leaderboard"] },
     },
   ],
   school: [
-    { id: "school", path: "/school", label: "school:sections.today", icon: "GraduationCap" },
+    {
+      id: "school",
+      path: "/school",
+      label: "school:sections.today",
+      icon: "GraduationCap",
+      keywords: {
+        ja: ["学校", "がっこう", "授業", "勉強", "べんきょう"],
+        en: ["school", "class", "study"],
+      },
+    },
     {
       id: "school-timetable",
       path: "/school/timetable",
       label: "school:sections.timetable",
       icon: "CalendarDays",
+      keywords: {
+        ja: ["時間割", "じかんわり", "時間わり", "授業"],
+        en: ["timetable", "class schedule"],
+      },
     },
-    { id: "school-study", path: "/school/study", label: "school:sections.study", icon: "BookOpen" },
-    { id: "school-rooms", path: "/school/rooms", label: "school:sections.rooms", icon: "DoorOpen" },
-    { id: "school-exams", path: "/school/exams", label: "school:sections.exams", icon: "Clock" },
+    {
+      id: "school-study",
+      path: "/school/study",
+      label: "school:sections.study",
+      icon: "BookOpen",
+      keywords: {
+        ja: ["勉強", "べんきょう", "タイマー", "自習"],
+        en: ["study", "study timer", "focus"],
+      },
+    },
+    {
+      id: "school-rooms",
+      path: "/school/rooms",
+      label: "school:sections.rooms",
+      icon: "DoorOpen",
+      keywords: {
+        ja: ["自習室", "じしゅうしつ", "勉強部屋"],
+        en: ["study rooms", "study together"],
+      },
+    },
+    {
+      id: "school-exams",
+      path: "/school/exams",
+      label: "school:sections.exams",
+      icon: "Clock",
+      keywords: { ja: ["テスト", "試験", "しけん", "受験"], en: ["exams", "tests"] },
+    },
   ],
   create: [
-    { id: "studio", path: "/studio", label: "common:nav.studioOverview", icon: "LayoutGrid" },
+    {
+      id: "studio",
+      path: "/studio",
+      label: "common:nav.studioOverview",
+      icon: "LayoutGrid",
+      keywords: { ja: ["スタジオ", "再生数", "分析"], en: ["studio", "overview", "analytics"] },
+    },
     {
       id: "studio-videos",
       path: "/studio/videos",
       label: "common:nav.video",
       icon: "Clapperboard",
-      keywords: ["upload", "アップロード"],
+      keywords: {
+        ja: ["動画をアップロード", "アップロード", "動画の管理"],
+        en: ["upload", "my videos", "manage videos"],
+      },
     },
-    { id: "studio-shorts", path: "/shorts/studio", label: "common:nav.shorts", icon: "Zap" },
+    {
+      id: "studio-shorts",
+      path: "/shorts/studio",
+      label: "common:nav.shorts",
+      icon: "Zap",
+      keywords: { ja: ["ショートの管理", "ショートをつくる"], en: ["my shorts", "shorts studio"] },
+    },
     {
       id: "studio-live",
       path: "/studio/live",
       label: "common:nav.live",
       icon: "Radio",
-      keywords: ["go live", "obs", "overlay", "配信する", "ライブ配信"],
+      keywords: {
+        ja: ["配信する", "ライブ配信", "OBS", "配信設定"],
+        en: ["go live", "obs", "overlay", "stream key"],
+      },
     },
-    { id: "studio-stamps", path: "/stamps/studio", label: "common:nav.stamps", icon: "Smile" },
+    {
+      id: "studio-stamps",
+      path: "/stamps/studio",
+      label: "common:nav.stamps",
+      icon: "Smile",
+      keywords: {
+        ja: ["スタンプをつくる", "スタンプ制作", "スタンプ販売"],
+        en: ["make stamps", "sell stamps", "stamp maker"],
+      },
+    },
     {
       id: "studio-emoji",
       path: "/emoji/submissions",
       label: "common:nav.emoji",
       icon: "SmilePlus",
+      keywords: { ja: ["絵文字をつくる", "絵文字の申請"], en: ["make emoji", "emoji submissions"] },
     },
   ],
   stamps: [
-    { id: "stamps", path: "/stamps", label: "common:nav.stamps", icon: "Smile" },
+    {
+      id: "stamps",
+      path: "/stamps",
+      label: "common:nav.stamps",
+      icon: "Smile",
+      keywords: {
+        ja: ["ステッカー", "スタンプショップ", "えもじ"],
+        en: ["stamps", "stickers", "sticker shop"],
+      },
+    },
     {
       id: "emoji",
       path: "/emoji",
       label: "common:nav.emoji",
       icon: "SmilePlus",
-      keywords: ["emoji", "絵文字", "えもじ"],
+      keywords: { ja: ["えもじ", "カスタム絵文字"], en: ["emoji", "custom emoji"] },
     },
   ],
   notifications: [
@@ -405,13 +620,20 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
       path: "/notifications",
       label: "common:nav.notifications",
       icon: "Bell",
+      keywords: {
+        ja: ["通知", "つうち", "おしらせ", "ベル"],
+        en: ["notifications", "alerts", "bell", "inbox"],
+      },
     },
     {
       id: "announcements",
       path: "/announcements",
       label: "common:nav.announcements",
       icon: "Megaphone",
-      keywords: ["announcements", "updates", "アップデート"],
+      keywords: {
+        ja: ["アップデート", "新機能", "更新", "運営"],
+        en: ["announcements", "updates", "changelog", "new features"],
+      },
     },
   ],
 };
@@ -427,18 +649,27 @@ export const HEADER_MENUS: Readonly<Partial<Record<SectionParent, readonly SubPa
       path: "/watch/channels",
       label: "common:nav.subscriptions",
       icon: "Tv",
+      keywords: { ja: ["チャンネル登録", "登録中"], en: ["subscriptions", "subscribed channels"] },
     },
     {
       id: "watch-playlists",
       path: "/watch/playlists",
       label: "common:nav.playlists",
       icon: "ListVideo",
+      keywords: {
+        ja: ["プレイリスト", "再生リスト", "あとで見る"],
+        en: ["playlists", "watch later"],
+      },
     },
     {
       id: "watch-history",
       path: "/watch/history",
       label: "common:nav.watchHistory",
       icon: "History",
+      keywords: {
+        ja: ["見た動画", "視聴履歴", "しちょうりれき", "りれき"],
+        en: ["watch history", "watched"],
+      },
     },
   ],
 };
@@ -471,89 +702,78 @@ export function parentLabel(parent: SectionParent): string {
 }
 
 /** The sub-pages of `parent` a viewer sees. */
-export function subPagesOf(parent: SectionParent, { staff = false } = {}): SubPage[] {
-  return (SUB_PAGES[parent] ?? []).filter((page) => staff || !page.staffOnly);
+export function subPagesOf(parent: SectionParent, viewer: Viewer = {}): SubPage[] {
+  return (SUB_PAGES[parent] ?? []).filter((page) => isShownTo(viewer, page));
 }
 
-/** A place in the app the quick search offers, with the tint of the hub entry it belongs to. */
-export interface PlaceInApp extends Destination {
-  tint: Tint;
-}
+// ── The map's panels ─────────────────────────────────────────────────────────────────────────
 
 /**
- * Every place the navigation leads to, once each: the hub's entries, every sub-page, the pages of
- * the header menus and the notifications. The quick search offers them by name and keyword.
+ * What the map holds behind its buttons and a person looks for by name: the map opens with it
+ * (`/map?panel=<id>`, in both apps).
  */
-export function placesInApp(): PlaceInApp[] {
-  const tintOf = (parent: string): Tint =>
-    HUB_ENTRIES.find((entry) => entry.id === parent)?.tint ?? "sky";
-  const all: PlaceInApp[] = [
-    ...HUB_ENTRIES,
-    { ...NOTIFICATIONS, tint: "pink" },
-    ...Object.entries(SUB_PAGES).flatMap(([parent, pages]) =>
-      (pages ?? []).map((page) => ({ ...page, tint: tintOf(parent) })),
-    ),
-    ...Object.entries(HEADER_MENUS).flatMap(([parent, pages]) =>
-      (pages ?? []).map((page) => ({ ...page, tint: tintOf(parent) })),
-    ),
-  ];
-  const primaryPaths = new Set(PRIMARY_ITEMS.map((item) => item.path));
-  const seen = new Set<string>();
-  return all.filter((place) => {
-    // The primary items are always on screen; a parent's own page is listed once.
-    if (primaryPaths.has(place.path) || seen.has(place.path)) return false;
-    seen.add(place.path);
-    return true;
-  });
+export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
+  {
+    id: "ghost",
+    path: "/map?panel=ghost",
+    label: "map:ghost.title",
+    icon: "Ghost",
+    keywords: {
+      ja: [
+        "ゴースト",
+        "見えなくする",
+        "位置を隠す",
+        "いちをかくす",
+        "位置情報をオフ",
+        "居場所を隠す",
+        "現在地",
+        "共有を止める",
+        "凍結",
+      ],
+      en: [
+        "ghost",
+        "hide my location",
+        "invisible",
+        "stop sharing location",
+        "freeze location",
+        "location off",
+      ],
+    },
+  },
+];
+export type MapPanelId = "ghost";
+
+/** The panel an address of the map asks for, if it is one of them. */
+export function mapPanel(value: unknown): MapPanelId | undefined {
+  return MAP_PANELS.find((panel) => panel.id === value)?.id;
 }
 
-// ── Settings ─────────────────────────────────────────────────────────────────────────────────
-
-export type SettingsGroupId =
-  | "account"
-  | "privacy"
-  | "notifications"
-  | "appearance"
-  | "features"
-  | "connections"
-  | "data"
-  | "about";
-
-export interface SettingsGroup {
-  id: SettingsGroupId;
-  /** i18next keys of the title and of the line under it. */
-  label: string;
-  hint: string;
-  icon: IconName;
-  tint: Tint;
-}
-
-/** The most groups the first screen of the settings may hold. */
-export const MAX_SETTINGS_GROUPS = 8;
-
-/**
- * The groups of the settings, in order: the first screen. Each is a page of rows, which the
- * features declare with the group they belong to; a group of one row opens that row's page.
- */
-export const SETTINGS_GROUPS: readonly SettingsGroup[] = (
-  [
-    ["account", "UserRound", "sky"],
-    ["privacy", "ShieldHalf", "mint"],
-    ["notifications", "Bell", "pink"],
-    ["appearance", "Paintbrush", "sun"],
-    ["features", "Sparkles", "lime"],
-    ["connections", "Link2", "sky"],
-    ["data", "Database", "coral"],
-    ["about", "Info", "mint"],
-  ] as const
-).map(([id, icon, tint]) => ({
-  id,
-  label: `common:settingsGroups.${id}.title`,
-  hint: `common:settingsGroups.${id}.hint`,
-  icon,
-  tint,
-}));
-
-export function settingsGroup(id: string): SettingsGroup | undefined {
-  return SETTINGS_GROUPS.find((group) => group.id === id);
-}
+export {
+  everythingInApp,
+  type Findable,
+  findInApp,
+  type InApp,
+  type PlaceInApp,
+  placesInApp,
+} from "./find";
+export {
+  MAX_SETTINGS_GROUPS,
+  rowsShownTo,
+  SETTINGS_GROUPS,
+  SETTINGS_PAGES,
+  type SettingId,
+  type SettingsGroup,
+  type SettingsGroupId,
+  type SettingsPage,
+  settingsGroup,
+  withSettings,
+} from "./settings";
+export {
+  type Destination,
+  type IconName,
+  isShownTo,
+  type Need,
+  type Tint,
+  type Viewer,
+  type Words,
+} from "./types";

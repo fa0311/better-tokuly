@@ -198,6 +198,9 @@ enum SubjectType {
   // shown: what screening asks the moderators about. Nobody reports one, and it
   // resolves for nobody.
   SUBJECT_TYPE_UPLOAD = 31;
+  // A watch party (tokuly.video.v1.PartyService), named by its join code: a
+  // link to it shows what it is. It takes no comments, reactions or reports.
+  SUBJECT_TYPE_WATCH_PARTY = 32;
 }
 
 // Polymorphic reference to a subject.

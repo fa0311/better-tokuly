@@ -9,5 +9,6 @@ mod news_fetch;
 mod news_read;
 mod news_training;
 mod recap;
+mod sources;
 mod stories;
 mod withdrawals;

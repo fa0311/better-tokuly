@@ -1,5 +1,9 @@
-import type { SettingsGroupId } from "@tokuly/core/navigation";
-import type { LucideIcon } from "lucide-react-native";
+import {
+  type SettingId,
+  type SettingsGroupId,
+  type SettingsPage,
+  withSettings,
+} from "@tokuly/core/navigation";
 import type { ComponentType } from "react";
 import cards from "#/generated/seams/settings-card";
 import rows from "#/generated/seams/settings-rows";
@@ -7,12 +11,13 @@ import rows from "#/generated/seams/settings-rows";
 /**
  * Settings: what a feature adds to the settings screen.
  *
- * A row opens something (a screen, the web); a feature default-exports its
- * rows from `src/features/<area>/settings-rows.ts`:
+ * A row opens something (a screen, the web). What it is called, its group, its place in the
+ * order, its icon and the words the search finds it by are shared with the web
+ * (`SETTINGS_PAGES`, `@tokuly/core/navigation`); a feature default-exports how the app opens
+ * its rows from `src/features/<area>/settings-rows.ts`:
  *
  *   export default [
- *     { id: "accounts", group: "account", order: 10, icon: Users, label: () => i18n.t("settings:sections.accounts.title"),
- *       onPress: () => router.push("/accounts") },
+ *     { id: "accounts", onPress: () => router.push("/accounts") },
  *   ] satisfies SettingsRow[];
  *
  * A card is a control that lives on the screen itself:
@@ -21,20 +26,16 @@ import rows from "#/generated/seams/settings-rows";
  *   export default { id: "push", order: 10, Component: PushCard } satisfies SettingsCard;
  */
 export interface SettingsRow {
-  /** Unique among the rows; the row's test ID is `settings-<id>`. */
-  id: string;
-  /** The group of `@tokuly/core/navigation` the row is listed in, as on the web. */
-  group: SettingsGroupId;
-  /** Position in the list, ascending: the account's own settings below 10, accounts 10, the web's settings 20, licences 30. */
-  order: number;
-  icon: LucideIcon;
-  label(): string;
-  /** One line under the label: what is inside. */
-  hint?(): string;
+  /** The page of `SETTINGS_PAGES` it opens; the row's test ID is `settings-<id>`. */
+  id: SettingId;
+  /** Opened from inside another page: found by the search, but no row of the settings screen. */
+  unlisted?: boolean;
   /** A hook: what waits behind the row for an answer, said in place of the hint; `undefined` when nothing does. */
   useAttention?(): string | undefined;
   onPress(): void;
 }
+
+export type SettingsEntry = SettingsPage & SettingsRow;
 
 export interface SettingsCard {
   id: string;
@@ -46,12 +47,12 @@ export interface SettingsCard {
 const byOrder = (a: { id: string; order: number }, b: { id: string; order: number }) =>
   a.order - b.order || a.id.localeCompare(b.id);
 
-/** Every row, in display order. */
-export const SETTINGS_ROWS: SettingsRow[] = rows.flat().sort(byOrder);
+/** Every page of the settings the app has, in display order. */
+export const SETTINGS_ROWS: SettingsEntry[] = withSettings(rows.flat());
 
-/** The rows of one group, in display order. */
-export function rowsOf(group: SettingsGroupId): SettingsRow[] {
-  return SETTINGS_ROWS.filter((row) => row.group === group);
+/** The rows the settings screen lists of one group, in display order. */
+export function rowsOf(group: SettingsGroupId): SettingsEntry[] {
+  return SETTINGS_ROWS.filter((row) => row.group === group && !row.unlisted);
 }
 
 /** Every card, in display order. */

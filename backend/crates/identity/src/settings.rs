@@ -1,8 +1,9 @@
 //! Per-account settings.
 //!
 //! Settings are stored as proto JSON in `users.privacy` / `users.appearance`.
-//! A missing group (or an older row) falls back to [`default_privacy`] /
-//! [`default_appearance`], so adding a setting never needs a data migration.
+//! A missing group falls back to [`default_privacy`] / [`default_appearance`].
+//! A group stored before a setting came lacks that one: where its zero value is
+//! not the default, [`with_later_settings`] says what it means.
 //!
 //! Accounts under 18 start with [`minor_defaults`] (stored, see
 //! [`crate::age`]). The settings are what the person chose; how far they
@@ -27,6 +28,7 @@ pub fn default_privacy() -> PrivacySettings {
         friend_list_visible_to: Audience::AUDIENCE_FRIENDS.into(),
         footprints_visible_to: Audience::AUDIENCE_FRIENDS.into(),
         discoverable_to: Audience::AUDIENCE_EVERYONE.into(),
+        follows_from: Audience::AUDIENCE_EVERYONE.into(),
         nearby_discoverable: true,
         share_battery: true,
         share_activity: true,
@@ -109,12 +111,15 @@ pub fn privacy_from_json(value: &serde_json::Value) -> PrivacySettings {
     if is_unset(value) {
         return default_privacy();
     }
-    serde_json::from_value(with_discoverable_to(value)).unwrap_or_else(|_| default_privacy())
+    serde_json::from_value(with_later_settings(value)).unwrap_or_else(|_| default_privacy())
 }
 
-/// Settings stored before `discoverable_to` had the switch `discoverable`
-/// instead (left out of the JSON when off): on means everyone, off nobody.
-fn with_discoverable_to(value: &serde_json::Value) -> serde_json::Value {
+/// What settings stored before a setting came mean for it.
+///
+/// - `discoverable_to` was the switch `discoverable` (left out of the JSON
+///   when off): on means everyone, off nobody.
+/// - `follows_from`: everyone could follow.
+fn with_later_settings(value: &serde_json::Value) -> serde_json::Value {
     let mut value = value.clone();
     if let Some(fields) = value.as_object_mut() {
         let on = fields.remove("discoverable").is_some_and(|on| on.as_bool() == Some(true));
@@ -122,6 +127,7 @@ fn with_discoverable_to(value: &serde_json::Value) -> serde_json::Value {
             let audience = if on { "AUDIENCE_EVERYONE" } else { "AUDIENCE_NOBODY" };
             fields.insert("discoverableTo".into(), audience.into());
         }
+        fields.entry("followsFrom").or_insert_with(|| "AUDIENCE_EVERYONE".into());
     }
     value
 }
@@ -273,6 +279,7 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         birthday_visible_to,
         birthday_show_year,
         discoverable_to,
+        follows_from,
         __buffa_unknown_fields: _,
     } = change;
     set_named!(settings:
@@ -294,6 +301,7 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         birthday_visible_to,
         birthday_show_year,
         discoverable_to,
+        follows_from,
     );
 }
 
@@ -374,13 +382,17 @@ mod tests {
     }
 
     #[test]
-    fn settings_from_before_discoverable_to_keep_their_switch() {
+    fn settings_from_before_a_setting_came_keep_what_they_meant() {
         let on = privacy_from_json(&serde_json::json!({ "discoverable": true, "recordHistory": true }));
         assert_eq!(on.discoverable_to, Audience::AUDIENCE_EVERYONE);
         // Proto JSON leaves a switch that is off out.
         let off = privacy_from_json(&serde_json::json!({ "recordHistory": true }));
         assert_eq!(off.discoverable_to, Audience::AUDIENCE_NOBODY);
         assert!(off.record_history, "the rest of the stored settings stays");
+        // Stored before `follows_from`: everyone could follow. A choice stays.
+        assert_eq!(off.follows_from, Audience::AUDIENCE_EVERYONE);
+        let closed = privacy_from_json(&serde_json::json!({ "followsFrom": "AUDIENCE_NOBODY" }));
+        assert_eq!(closed.follows_from, Audience::AUDIENCE_NOBODY);
         let stored = serde_json::to_value(minor_defaults(default_privacy())).unwrap();
         assert!(stored.get("discoverableTo").is_some(), "the JSON name the shim looks for: {stored}");
         assert_eq!(privacy_from_json(&stored).discoverable_to, Audience::AUDIENCE_EVERYONE);

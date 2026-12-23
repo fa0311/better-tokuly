@@ -1,11 +1,7 @@
 import { video } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 
-/** What the creator's numbers of videos and shorts share between the apps: periods, names, spans. */
-
-/** The periods a creator can look at, in days up to today. */
-export const ANALYTICS_RANGES = [7, 28, 90] as const;
-export type AnalyticsRange = (typeof ANALYTICS_RANGES)[number];
+/** What the creator's numbers of videos and shorts share between the apps: names, spans. */
 
 const { TrafficSource } = video;
 

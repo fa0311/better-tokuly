@@ -6,7 +6,7 @@ import i18n from "#/lib/i18n";
 import { HUB, waitingInHub } from "../hub";
 import { screenFor } from "../links";
 import { SCREENS } from "../screens";
-import { SETTINGS_CARDS, SETTINGS_ROWS } from "../settings";
+import { rowsOf, SETTINGS_CARDS, SETTINGS_ROWS } from "../settings";
 import { TABS } from "../tabs";
 
 // The rows only name the router; no navigation is mounted here.
@@ -43,32 +43,41 @@ describe("the features on the seams", () => {
     ]);
     // What waits behind an entry (a friend request) or the bell still shows on the bar, on the hub's tab.
     expect(waitingInHub({ friends: 2, notifications: 3, chat: 5 })).toBe(5);
-    expect(SETTINGS_ROWS.map((row) => [row.group, row.id])).toEqual([
+    // In the order and under the names of the web (`SETTINGS_PAGES`).
+    const listed = SETTINGS_GROUPS.flatMap((group) => rowsOf(group.id));
+    expect(listed.map((row) => [row.group, row.id])).toEqual([
       ["account", "profile"],
       ["account", "account"],
-      ["privacy", "privacy"],
-      ["connections", "federation"],
-      ["notifications", "notifications"],
-      ["account", "security"],
-      ["connections", "import"],
       ["account", "accounts"],
-      ["appearance", "appearance"],
-      ["connections", "connections"],
-      ["data", "data"],
-      ["features", "features"],
-      ["about", "server"],
-      ["about", "web"],
-      ["about", "developers"],
-      ["about", "terms"],
-      ["about", "privacy-policy"],
-      ["about", "rules"],
-      ["about", "licenses"],
+      ["account", "security"],
+      ["privacy", "privacy"],
       ["privacy", "follows"],
       ["privacy", "notes-mutes"],
       ["privacy", "comments"],
+      ["notifications", "notifications"],
+      ["appearance", "appearance"],
       ["appearance", "reactions"],
       ["features", "chat-ai"],
       ["features", "quest"],
+      ["features", "ask"],
+      ["features", "school"],
+      ["connections", "dev-authorized"],
+      ["connections", "connections"],
+      ["connections", "federation"],
+      ["connections", "import"],
+      ["data", "data"],
+      ["about", "server"],
+      ["about", "web"],
+      ["about", "dev"],
+      ["about", "terms"],
+      ["about", "privacyPolicy"],
+      ["about", "rules"],
+      ["about", "licenses"],
+    ]);
+    expect(SETTINGS_ROWS.filter((row) => row.unlisted).map((row) => row.id)).toEqual([
+      "security-log",
+      "device-login",
+      "blocked",
     ]);
     // Every group has a row, natively or on the web.
     expect(new Set(SETTINGS_ROWS.map((row) => row.group))).toEqual(
@@ -344,7 +353,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/notes/n1")).toBe("/notes/n1");
     expect(screenFor("/notes/tags/ramen")).toBe("/notes/tag/ramen");
     expect(screenFor("/shorts/s567?via=notification")).toBe("/shorts/shared/s567?via=notification");
-    expect(screenFor("/shorts/new")).toBeNull();
+    expect(screenFor("/shorts/new?tag=ramen")).toBe("/shorts/new?tag=ramen");
     expect(screenFor("/shorts/studio")).toBe("/shorts/mine");
     expect(screenFor("/shorts/studio/s1")).toBe("/shorts/studio/s1");
     expect(screenFor("/shorts/studio/analytics?short=s1")).toBe(

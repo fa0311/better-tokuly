@@ -62,12 +62,25 @@ completion does not wake them.
 
 ## Reviewing and merging
 
-- **A change in a risky area is read before it merges**, by someone who did not write it. The risky areas:
-  sign-in and sessions, money, location, privacy and audiences (who sees what), minors, moderation, and a
-  migration that moves or removes stored data. The author opens the pull request, says in it that it waits for
-  a read, and goes on with its next item on another branch; the lead reads it against [`review.md`](review.md)
-  (or hands it to a reviewer delegate, as it does with its own) and merges it or returns it with the findings.
-  Reason: a wrong audience or a wrong migration on `main` is found by the person it harmed, not by a test.
+- **A change to a decision in a risky area is read before it merges**, by someone who did not write it. What
+  counts is what the change decides, not what it is near:
+  - who sees what: the server's rules for audiences, the visibility of a position, what a minor may see or be
+    shown as, blocks, and what a moderator may see;
+  - sign-in, sessions and permission checks;
+  - anything that moves money;
+  - a migration that rewrites or removes stored rows.
+
+  Not read: a screen or a feature that only asks those rules and draws the answer; a migration that only adds
+  tables, columns or indexes; staff screens whose rules did not change; settings, documents and development
+  scripts. Their authors look at their own screens with the screenshot gallery
+  ([`ui.md`](../develop/ui.md#nothing-moves-once-it-is-shown)) and merge. An author who is not sure which side
+  a change is on says what it decides in the pull request and asks for a read.
+
+  The author of a change that is read opens the pull request, says in it that it waits for a read, and goes on
+  with its next item on another branch; the lead reads it against [`review.md`](review.md) (or hands it to a
+  reviewer delegate, as it does with its own) and merges it or returns it with the findings. Reason: a wrong
+  audience or a wrong migration on `main` is found by the person it harmed, not by a test; a reader on every
+  change near those areas made every change wait.
 - **A migration that deletes or clears what people entered waits for the owner**
   ([`rules.md`](rules.md#talking-to-the-owner)): where a rule can be kept by withholding at read, nothing is
   deleted.

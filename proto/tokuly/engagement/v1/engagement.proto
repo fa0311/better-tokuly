@@ -1067,7 +1067,8 @@ enum SubjectState {
   SUBJECT_STATE_UNSPECIFIED = 0;
   // Announced, not started yet.
   SUBJECT_STATE_UPCOMING = 1;
-  // Happening now (a stream on air, an open audio room).
+  // Happening now: a stream on air, an open audio or study room, a watch
+  // party, a plan or an event that has begun.
   SUBJECT_STATE_ON_AIR = 2;
   // Over.
   SUBJECT_STATE_ENDED = 3;
@@ -1088,7 +1089,9 @@ message LinkTarget {
   // Who the thing is by, where that is public: the person a profile link
   // names, the author of a note, a story or a moment. Unset otherwise.
   tokuly.common.v1.UserSummary owner = 3;
-  // Set for things that happen at a time (a live stream).
+  // Set for things that happen at a time (a stream, a plan, a community's
+  // event, an audio room, a study room, a watch party), as it is when the
+  // answer is made. A plan without a date has none.
   SubjectState state = 4;
 }
 

@@ -61,10 +61,19 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   A `clip` or `short` belongs to whoever cut or posted it but may show
   somebody else's stream or video, so their domains are asked which of a
   page's hits a visitor may open right now (`SubjectResolver::open_among`,
-  once per kind), and the others are left out. Like every hit left out on
-  our side of the engine they stay in the counts, and a page may hold fewer
-  than asked for; the next page is not affected.
-  A `playlist` shows a video of anyone's: its `image_url` and
+  once per kind) and which are kept from the caller
+  (`SubjectResolver::withheld_by_source`: a short whose clip is
+  age-restricted, from a minor), and those are left out.
+- **No number tells of what is left out.** What no engine filter can express
+  (the clips and shorts above, accounts the reach policy does not let the
+  caller find) is asked about before the search (`Search::kept_from`): the
+  first 200 matches of each such kind, and those kept from the caller join the
+  filter by ID. So totals, tabs and pages are those of an index without them,
+  and a query that matches only them answers as one that matches nothing.
+  Beyond 200 matches the numbers are estimates that single out nothing, and the
+  hits of each page are asked about again. What the indexer is still to remove
+  (a suspended owner) is dropped from the hits alone, for those moments.
+- A `playlist` shows a video of anyone's: its `image_url` and
   `extra.item_count` are never taken from the document but asked of its domain
   for each page (`SubjectResolver::shown_now`, as the caller gets them).
 - **Channel content does not name its owner**: hits of `channel`, `video`,

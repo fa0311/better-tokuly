@@ -20,6 +20,7 @@ const hit = (kind: search.SearchKind, id: string, title: string, fields: object 
 function server() {
   const asked: { query: string; kind: search.SearchKind; skipHistory: boolean }[] = [];
   const forgotten: string[] = [];
+  const places: { query: string }[] = [];
   const history = { cleared: false };
   let recent = [
     create(search.RecentSearchSchema, { id: "r1", query: "カフェ" }),
@@ -38,6 +39,10 @@ function server() {
         history.cleared = true;
         recent = [];
         return {};
+      },
+      searchPlaces: async (request: { query: string }) => {
+        places.push(request);
+        return { results: [{ place: { id: "p1", name: "カフェ" }, name: "カフェ", address: "" }] };
       },
       suggest: async () => ({ completions: [], hits: [] }),
       search: async (request: { query: string; kind: search.SearchKind; skipHistory: boolean }) => {
@@ -61,7 +66,7 @@ function server() {
       },
     }),
   } as never);
-  return { asked, forgotten, history };
+  return { asked, forgotten, history, places };
 }
 
 async function show(start: SearchStart = {}) {
@@ -121,6 +126,26 @@ describe("SearchScreen", () => {
     await waitFor(() =>
       expect(asked.at(-1)).toMatchObject({ query: "#さくら", skipHistory: false }),
     );
+  });
+
+  it("shows areas and settings at once, and what the server finds in its own sections", async () => {
+    server();
+    await show();
+    await fireEvent.changeText(screen.getByTestId("search-input"), "通知");
+    // Before any answer of the server, and every section has its place already.
+    expect(screen.getByTestId("search-app-settings-notifications")).toBeOnTheScreen();
+    for (const id of ["app", "people", "places", "communities", "posts", "search"])
+      expect(screen.getByTestId(`search-section-${id}`)).toBeOnTheScreen();
+    expect(screen.getByTestId("search-submit")).toBeOnTheScreen();
+  });
+
+  it("asks for the places around where the map looks when it is opened from there", async () => {
+    const { places } = server();
+    await show({ near: { lat: 35.66, lng: 139.7 } });
+    await fireEvent.changeText(screen.getByTestId("search-input"), "カフェ");
+    await fireEvent.press(await screen.findByTestId("search-place-p1"));
+    expect(places[0]).toMatchObject({ query: "カフェ", near: { lat: 35.66, lng: 139.7 } });
+    expect(router.push).toHaveBeenLastCalledWith("/places/p1");
   });
 
   it("does not remember a search opened from a link", async () => {

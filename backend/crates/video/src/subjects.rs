@@ -1,6 +1,6 @@
 //! What the video domain plugs into the generic domains: subject resolvers
 //! (so channels, videos and playlists can be commented on, reacted to and
-//! reported) and the personal data export.
+//! reported, and a link to a watch party says what it is) and the personal data export.
 //!
 //! Counters: comments on a video are counted in `videos.comment_count`;
 //! likes of a playlist in `playlists.like_count`. Likes of a *video* are not
@@ -13,17 +13,18 @@ use tokuly_core::{
     export::DataExporter,
     ids::Ref,
     prelude::*,
-    subject::{ShownNow, SubjectInfo, SubjectResolver},
+    subject::{ShownNow, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_proto::common::SubjectType;
 
-use crate::{access::Viewer, channels, playlists, videos};
+use crate::{access::Viewer, channels, party, playlists, videos};
 
 /// Registers the resolvers and the exporter. Called once from `Video::new`.
 pub fn register(core: &Core) {
     core.subjects.register(SubjectType::SUBJECT_TYPE_CHANNEL, Arc::new(ChannelSubjects { core: core.clone() }));
     core.subjects.register(SubjectType::SUBJECT_TYPE_VIDEO, Arc::new(VideoSubjects { core: core.clone() }));
     core.subjects.register(SubjectType::SUBJECT_TYPE_PLAYLIST, Arc::new(PlaylistSubjects { core: core.clone() }));
+    core.subjects.register(SubjectType::SUBJECT_TYPE_WATCH_PARTY, Arc::new(PartySubjects { core: core.clone() }));
     core.exporters.register(Arc::new(VideoExporter { core: core.clone() }));
 }
 
@@ -67,6 +68,61 @@ impl SubjectResolver for ChannelSubjects {
             interactions_enabled: true,
             own_replies: false,
         }))
+    }
+}
+
+/// Watch parties, for the links to them. A party resolves as its invite page
+/// shows it (`PreviewParty`): for whoever holds its code, unless its host is
+/// hidden from them, with the video only where the viewer may watch it. After
+/// its end it still says so, for as long as it is kept.
+struct PartySubjects {
+    core: Core,
+}
+
+#[async_trait]
+impl SubjectResolver for PartySubjects {
+    /// `id` is the join code, or the party's UUID.
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let core = &self.core;
+        let party = match Uuid::parse_str(id) {
+            Ok(id) => party::find(core, id).await?,
+            Err(_) => party::find_by_code(core, id).await?,
+        };
+        let Some(party) = party else { return Ok(None) };
+        let viewer = Viewer::load(core, viewer).await?;
+        // Whoever left last ended it: without a host it is its creator's.
+        let host = party::host(core, party.id).await?.unwrap_or(party.created_by);
+        if viewer.hides(host) {
+            return Ok(None);
+        }
+        let video = match videos::find_by_id(core, party.video_id).await? {
+            Some(video) if viewer.can_watch_now(core, &video.facts()).await? => Some(video),
+            _ => None,
+        };
+        Ok(Some(SubjectInfo {
+            id: party.id,
+            owner_id: host,
+            title: video.as_ref().map(|video| video.title.clone()).unwrap_or_default(),
+            path: party.path(),
+            image_url: video.and_then(|video| video.thumbnail_url()),
+            interactions_enabled: false,
+            // People talk in the party.
+            own_replies: true,
+        }))
+    }
+
+    /// A party is not reported: the host settles what happens inside, and
+    /// moderation gets the video or the account.
+    async fn resolve_for_report(&self, _id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        Ok(None)
+    }
+
+    async fn state(&self, id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {
+        Ok(match party::find(&self.core, id).await? {
+            Some(party) if party.is_open() => SubjectState::OnAir,
+            Some(_) => SubjectState::Ended,
+            None => SubjectState::Removed,
+        })
     }
 }
 

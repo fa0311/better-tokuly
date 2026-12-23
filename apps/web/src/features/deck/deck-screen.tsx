@@ -12,7 +12,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { type DeckColumnKind, type DeckParams, deckColumnKind } from "#/seams/deck";
 import { AddColumnDialog } from "./add-column-dialog";
 import { ColumnFrame } from "./column-frame";
-import { useDeck, useWideEnough } from "./deck-store";
+import { useDeck } from "./deck-store";
 import {
   type DeckColumn,
   type DeckLayout,
@@ -27,6 +27,7 @@ import {
   withWidth,
 } from "./layout";
 import { ShortcutList } from "./shortcuts";
+import { useWideEnough } from "./wide";
 
 /**
  * The deck: several of the app's views side by side, for wide screens.

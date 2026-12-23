@@ -37,8 +37,10 @@
 # It forwards to the API and the realtime gateway that `tokuly all` runs here,
 # to the web app on $P_WEB and the tiles on $P_TILES when they run.
 #
-# On Linux with an NVIDIA GPU, `install` also puts ONNX Runtime with CUDA in
-# $TOKULY_DEV_HOME/onnxruntime (with `uv`), for the cut-out ("背景を消す").
+# On Linux, `install` also puts ONNX Runtime in $TOKULY_DEV_HOME/onnxruntime (with
+# `uv`), for the screening of uploads and the cut-out ("背景を消す"): with CUDA where
+# an NVIDIA card answers (2.3 GB), the CPU build elsewhere (35 MB; it screens, the cut-out needs
+# the card). The backend fetches the models' weights itself, into $TOKULY_DEV_HOME/models.
 set -euo pipefail
 
 DEV_HOME="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"
@@ -190,26 +192,33 @@ install_bins() {
   echo "binaries ready in $BIN"
 }
 
-# ONNX Runtime with its CUDA provider and the CUDA libraries, one flat directory
-# as in the backend image. Only where there is an NVIDIA GPU to run it on.
+# Whether an NVIDIA card answers. Asked of the driver, not of /dev/nvidia0, which WSL does not have: there the
+# card is behind /dev/dxg, and nvidia-smi in a directory that not every shell has on its PATH.
+nvidia_card() { PATH="$PATH:/usr/lib/wsl/lib" nvidia-smi -L 2>/dev/null | grep '^GPU ' >/dev/null; }
+
+# ONNX Runtime, one flat directory as in the backend image: with its CUDA provider and the CUDA libraries
+# where there is a card, the CPU build elsewhere. A machine that got a card since gets the other build.
 ONNXRUNTIME="$DEV_HOME/onnxruntime"
 install_onnxruntime() {
-  [ "$PLATFORM" = linux-amd64 ] && command -v nvidia-smi >/dev/null || return 0
-  [ -e "$ONNXRUNTIME/libonnxruntime.so.$ONNXRUNTIME_VERSION" ] && return 0
-  command -v uv >/dev/null || { echo "  WARNING: no uv, so no ONNX Runtime (the cut-out stays off)"; return 0; }
-  echo "  ONNX Runtime $ONNXRUNTIME_VERSION with CUDA"
-  uv pip install -q --python 3.12 --target "$tmp/wheels" "onnxruntime-gpu[cuda,cudnn]==$ONNXRUNTIME_VERSION"
+  [ "$PLATFORM" = linux-amd64 ] || return 0
+  local package=onnxruntime what="for the CPU (no NVIDIA card answers)" files=()
+  if nvidia_card; then package="onnxruntime-gpu[cuda,cudnn]" what="with CUDA"; fi
+  [ -e "$ONNXRUNTIME/libonnxruntime.so.$ONNXRUNTIME_VERSION" ] \
+    && { [ "$package" = onnxruntime ] || [ -e "$ONNXRUNTIME/libonnxruntime_providers_cuda.so" ]; } && return 0
+  command -v uv >/dev/null || { echo "  WARNING: no uv, so no ONNX Runtime: uploads are not screened, the cut-out is off"; return 0; }
+  echo "  ONNX Runtime $ONNXRUNTIME_VERSION $what"
+  uv pip install -q --python 3.12 --target "$tmp/wheels" "$package==$ONNXRUNTIME_VERSION"
+  files=("libonnxruntime.so.$ONNXRUNTIME_VERSION" libonnxruntime_providers_shared.so)
+  [ "$package" = onnxruntime ] || files+=(libonnxruntime_providers_cuda.so "$tmp"/wheels/nvidia/*/lib/*.so*)
   rm -rf "${ONNXRUNTIME:?}"; mkdir -p "$ONNXRUNTIME"
-  (cd "$tmp/wheels/onnxruntime/capi" \
-    && cp -L "libonnxruntime.so.$ONNXRUNTIME_VERSION" libonnxruntime_providers_shared.so \
-      libonnxruntime_providers_cuda.so "$tmp"/wheels/nvidia/*/lib/*.so* "$ONNXRUNTIME/")
+  (cd "$tmp/wheels/onnxruntime/capi" && cp -L "${files[@]}" "$ONNXRUNTIME/")
   ln -s "libonnxruntime.so.$ONNXRUNTIME_VERSION" "$ONNXRUNTIME/libonnxruntime.so"
 }
 
 running() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
 
 # The start time of a process, to tell it from a later one that got its PID.
-started_at() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
+started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
 
 # Where a service goes down at the OOM killer: below the builds and tests that share the memory
 # limit of the machine (a container's limit can be lower than what `free` shows), never above.
@@ -218,16 +227,13 @@ protect() { # pid
   [ -w "/proc/$1/oom_score_adj" ] && echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$1/oom_score_adj" 2>/dev/null || true
 }
 
-# Long-lived services run detached, each in a session of its own (setsid), so that nothing that
-# ends the command that started them (a timeout, the end of an agent's call) takes them down.
+# Long-lived services run detached (tools/dev/detached), so that nothing that ends the command that
+# started them (a timeout, the end of an agent's call or of the agent) takes them down.
+DETACHED="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/detached"
 start() { # name command...
   local name="$1"; shift
   if running "$name"; then echo "  $name already running"; return; fi
-  if command -v setsid >/dev/null; then
-    setsid nohup "$@" >"$LOGS/$name.log" 2>&1 &
-  else
-    nohup "$@" >"$LOGS/$name.log" 2>&1 &
-  fi
+  "$DETACHED" "$@" >"$LOGS/$name.log" 2>&1 &
   echo $! >"$RUN/$name.pid"
   started_at $! >"$RUN/$name.start"
   protect $!
@@ -281,7 +287,7 @@ shared_buffers = 512MB
 EOF
   fi
   if ! postgres_alive; then
-    "$PG_BIN/pg_ctl" -D "$dir" -l "$LOGS/postgres.log" -w start >/dev/null
+    "$DETACHED" "$PG_BIN/pg_ctl" -D "$dir" -l "$LOGS/postgres.log" -w start >/dev/null
     echo "  started postgres"
   else
     echo "  postgres already running"
@@ -464,12 +470,14 @@ export TOKULY_LIVEKIT_API_KEY="$LIVEKIT_KEY"
 export TOKULY_LIVEKIT_API_SECRET="$LIVEKIT_SECRET"
 export TOKULY_SECRET="\${TOKULY_SECRET:-dev-secret-dev-secret-dev-secret-dev-secret}"
 EOF
+  # With the rest of this machine's data: by default it is a path below wherever the API was started, and
+  # the weights (half a gigabyte) are fetched even while no runtime can use them.
+  echo "export TOKULY_MEDIA_CUTOUT_MODELS=\"$DEV_HOME/models/cutout\""
   # The cut-out and the screening of uploads, where `install` set up ONNX Runtime. Without it the
   # cut-out is unavailable and screening is off (public uploads would wait for it for ever).
   if [ -e "$ONNXRUNTIME/libonnxruntime.so" ]; then
     cat <<EOF
 export TOKULY_MEDIA_CUTOUT_ONNXRUNTIME="$ONNXRUNTIME/libonnxruntime.so"
-export TOKULY_MEDIA_CUTOUT_MODELS="$DEV_HOME/models/cutout"
 export TOKULY_MEDIA_SCREENING_ONNXRUNTIME="$ONNXRUNTIME/libonnxruntime.so"
 export TOKULY_MEDIA_SCREENING_MODELS="$DEV_HOME/models/screening"
 export LD_LIBRARY_PATH="$ONNXRUNTIME\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"

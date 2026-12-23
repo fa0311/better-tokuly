@@ -74,9 +74,8 @@ async fn viewer_marks(core: &Core, user_id: Uuid, rows: &[ShortRow]) -> AppResul
 /// without `playback` and without the asset ID, which would lead to the
 /// same media.
 ///
-/// Nor does it reach whom the clip's source does not, because the source's
-/// owner is closed ([`crate::ClipDirectory::closed_to`]): it is left out for
-/// them entirely.
+/// Nor does it reach whom the clip's source does not
+/// ([`crate::ClipDirectory::closed_to`]): it is left out for them entirely.
 pub async fn shorts(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow]) -> AppResult<Vec<Short>> {
     hydrated(domain, viewer, rows, false).await
 }
@@ -112,14 +111,12 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
         .filter(|original| access::can_watch(viewer, &original.facts()))
         .collect();
     viewer.drop_closed(core, &mut originals, ShortRow::lock_facts).await?;
-    let withheld = withheld_media(domain, viewer, rows.iter().chain(&originals)).await?;
     let clips = domain.clip_directory();
-    let closed = closed_clips(clips.as_deref(), viewer, rows.iter().chain(&originals)).await?;
-    let kept_from_viewer = |row: &ShortRow| {
-        !viewer.is(row.owner_id)
-            && (withheld.contains(&row.asset_id) || row.clip_played().is_some_and(|clip_id| closed.contains(&clip_id)))
-    };
-    originals.retain(|original| !kept_from_viewer(original));
+    let kept_from_viewer = withheld_by_clip(clips.as_deref(), viewer, rows.iter().chain(&originals)).await?;
+    originals.retain(|original| !kept_from_viewer.contains(&original.id));
+    // What their owner keeps without its media, and what a moderator reviews.
+    let withheld =
+        withheld_media(domain, viewer, rows.iter().filter(|row| reviewing || viewer.is(row.owner_id))).await?;
     let originals: HashMap<Uuid, ShortRow> = originals.into_iter().map(|original| (original.id, original)).collect();
 
     let mut channel_ids: Vec<Uuid> = rows
@@ -150,7 +147,7 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
             let channel = channel_cards.get(&row.channel_id)?.clone();
             let is_owner = viewer.is(row.owner_id);
             let withheld = withheld.contains(&row.asset_id);
-            if !reviewing && kept_from_viewer(row) {
+            if !reviewing && kept_from_viewer.contains(&row.id) {
                 return None;
             }
             let viewer_state = marks.as_ref().map(|marks| ShortViewerState {
@@ -240,6 +237,37 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
         .collect())
 }
 
+/// The shorts of `rows` (their IDs) that `viewer` may not see right now, card
+/// included, because of the clip they were posted from: its source does not
+/// reach them ([`ClipDirectory::closed_to`]), is age-restricted and they are
+/// not an adult, or the clip is gone ([`ClipDirectory::withheld`]). Their own
+/// are never among them. Every read of a short asks this; `viewer` is loaded.
+pub(crate) async fn withheld_by_clip(
+    clips: Option<&dyn ClipDirectory>,
+    viewer: &Viewer,
+    rows: impl Iterator<Item = &ShortRow>,
+) -> AppResult<HashSet<Uuid>> {
+    let posted: Vec<(Uuid, (Uuid, Uuid))> =
+        rows.filter(|row| !viewer.is(row.owner_id)).filter_map(|row| Some((row.id, row.clip_media()?))).collect();
+    let played: Vec<(Uuid, Uuid)> = posted.iter().map(|(_, played)| *played).collect();
+    let withheld = withheld_clips(clips, viewer, &played).await?;
+    Ok(posted.into_iter().filter(|(_, played)| withheld.contains(played)).map(|(id, _)| id).collect())
+}
+
+/// Of `played` (a clip and the media played of it), what does not reach
+/// `viewer` right now ([`withheld_by_clip`]). Asks nothing about nothing.
+pub(crate) async fn withheld_clips(
+    clips: Option<&dyn ClipDirectory>,
+    viewer: &Viewer,
+    played: &[(Uuid, Uuid)],
+) -> AppResult<HashSet<(Uuid, Uuid)>> {
+    let Some(clips) = clips.filter(|_| !played.is_empty()) else { return Ok(HashSet::new()) };
+    let clip_ids: Vec<Uuid> = played.iter().map(|(clip_id, _)| *clip_id).collect();
+    let closed = clips.closed_to(viewer, &clip_ids).await?;
+    let media = clips.withheld(viewer.user_id, played).await?;
+    Ok(played.iter().filter(|(clip_id, asset)| closed.contains(clip_id) || media.contains(asset)).copied().collect())
+}
+
 /// The clips played by `rows` whose source does not reach `viewer` right now
 /// ([`ClipDirectory::closed_to`]). Asks nothing when no short plays a clip.
 pub(crate) async fn closed_clips(
@@ -262,7 +290,7 @@ async fn withheld_media(
     viewer: &Viewer,
     rows: impl Iterator<Item = &ShortRow>,
 ) -> AppResult<HashSet<Uuid>> {
-    let from_clips: Vec<(Uuid, Uuid)> = rows.filter_map(|row| Some((row.clip_played()?, row.asset_id))).collect();
+    let from_clips: Vec<(Uuid, Uuid)> = rows.filter_map(ShortRow::clip_media).collect();
     match domain.clip_directory() {
         Some(clips) if !from_clips.is_empty() => clips.withheld(viewer.user_id, &from_clips).await,
         _ => Ok(HashSet::new()),

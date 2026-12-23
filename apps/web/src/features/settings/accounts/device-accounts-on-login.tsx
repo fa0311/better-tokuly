@@ -6,18 +6,17 @@ import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { enterAccount } from "./enter-account";
 
 /**
  * On the sign-in screen: the accounts still signed in on this browser after
  * one of them signed out. One tap continues as one of them, at `to` (a path of this app).
+ * They stand at the end of the page: they are known only after it is shown.
  */
 export function DeviceAccountsOnLogin({ to }: { to?: string }) {
   const { t } = useTranslation("accounts");
   const onDevice = useQuery({ ...deviceAccountsQuery(authClient), retry: false });
-  useHold(onDevice);
   const [asking, setAsking] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +37,7 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
   };
 
   return (
-    <section className="mb-6" aria-label={t("onDevice")}>
+    <section className="mt-6" aria-label={t("onDevice")}>
       <h2 className="px-1 text-sm font-black text-ink-soft">{t("onDevice")}</h2>
       <ul className="mt-2 flex flex-col gap-2">
         {accounts.map((account) => (

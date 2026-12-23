@@ -1,5 +1,7 @@
 //! Background work of the notify domain: the event consumer, the push job
 //! runner, the retention sweep, account deletion and data export.
+use std::time::Duration;
+
 use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions},
@@ -11,8 +13,9 @@ use tokuly_core::{
 use crate::{
     Notify,
     consumer::{CONSUMER_NAME, TOPICS},
-    delivery::{Push, PushJob, SERVE},
+    delivery::{Push, PushJob, SERVE, UrgentPush},
     devices,
+    inbox::{Withheld, not_withheld},
 };
 
 /// Removes what is past its keep-by date, every hour.
@@ -53,10 +56,12 @@ impl Notify {
         // nothing is sent. A process that dies between a push service's yes
         // and writing it down sends to that device again, where a notification
         // with a collapse key takes the place of the first.
-        self.core.jobs.serve(Push, SERVE, move |job: PushJob| {
+        let push = move |job: PushJob| {
             let notify = notify.clone();
             async move { notify.run_push_job(job).await }
-        });
+        };
+        self.core.jobs.serve(UrgentPush, SERVE, push.clone());
+        self.core.jobs.serve(Push, SERVE, push);
         let notify = self.clone();
         self.core.jobs.every(Retention, Schedule::HourlyAt(22), move || {
             let notify = notify.clone();
@@ -79,7 +84,9 @@ impl Notify {
                 notify.core.bus.clone(),
                 CONSUMER_NAME,
                 TOPICS,
-                ConsumeOptions::default(),
+                // A call or an SOS may be what a killed process was reading, or
+                // stand behind it in the partition.
+                ConsumeOptions { lease: Duration::from_secs(9), ..Default::default() },
                 notify.core.shutdown.clone(),
                 move |event| {
                     let notify = handler.clone();
@@ -263,15 +270,19 @@ impl DataExporter for NotifyExporter {
 
     async fn export(&self, user_id: Uuid) -> AppResult<serde_json::Value> {
         let core = &self.core;
-        let notifications = json(
-            core,
+        // As the inbox shows it: what is kept from the user is in neither.
+        let withheld = Withheld::of(core, user_id).await?;
+        let notifications: serde_json::Value = sqlx::query_scalar(concat!(
             "SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY n.occurred_at DESC), '[]'::jsonb) FROM (
                  SELECT id, kind, category, CASE WHEN actor_unnamed THEN NULL ELSE actor_id END AS actor_id, title_ja, title_en, body_ja, body_en, image_url, path,
                         collapse_key, data, urgent, group_count, read_at, occurred_at
-                 FROM notifications WHERE user_id = $1
-             ) n",
-            user_id,
-        )
+                 FROM notifications WHERE user_id = $1",
+            not_withheld!("$2"),
+            ") n"
+        ))
+        .bind(user_id)
+        .bind(withheld.ids())
+        .fetch_one(&core.db)
         .await?;
         let settings = json(
             core,

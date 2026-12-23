@@ -15,8 +15,6 @@ export default {
     unavailable: "この絵文字はもう使えないよ",
   },
   reactionSettings: {
-    rowTitle: "リアクション",
-    rowHint: "あなたの投稿につけられる絵文字",
     title: "リアクションの設定",
     lead: "あなたの投稿・動画・ノートにみんながつけられる絵文字をえらんでね。変えてもすでについたリアクションはそのままだよ。",
     custom: "カスタム絵文字を使えるようにする",
@@ -127,7 +125,12 @@ export default {
     open: "{{title}}をひらく",
     line: "{{kind}}: {{title}}",
     loading: "リンク",
-    state: { upcoming: "もうすぐ", onAir: "いま配信中", ended: "終了" },
+    state: {
+      upcoming: "これから",
+      onAir: "いまやってるよ",
+      streaming: "いま配信中",
+      ended: "終了",
+    },
   },
   subjects: {
     user: "ユーザー",
@@ -153,6 +156,8 @@ export default {
     event: "イベント",
     studyRoom: "勉強ルーム",
     moment: "いまの瞬間",
+    vlog: "2秒Vlog",
+    watchParty: "ウォッチパーティー",
     other: "コンテンツ",
     untitled: "(タイトルなし)",
     unavailable: "もう見られなくなったみたい",

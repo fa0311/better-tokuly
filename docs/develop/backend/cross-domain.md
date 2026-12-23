@@ -158,11 +158,11 @@ test fails when the two differ.
 | relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
 |---|---|---|---|---|
 | self | allow | allow | allow | allow |
-| friend | allow | allow | allow | allow |
-| met in person | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
-| friend of a friend | allow | allow | allow | allow |
-| follower | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
+| friend | `follows_from` | `follows_from` | `follows_from` | `follows_from` |
+| met in person | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny |
+| friend of a friend | `follows_from` | `follows_from` | `follows_from` | `follows_from` |
+| follower | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny |
+| stranger | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny |
 
 <!-- reach-table:end -->
 
@@ -205,6 +205,18 @@ person under 16 gets instead.
 | Extra profile fields | implement `tokuly_identity::ProfileExtension` |
 
 Every domain handles `identity.user.deleted` by deleting or anonymizing that user's data.
+
+## Content made from other content
+
+A clip shows a stream or a video, a short posted from a clip shows the same footage. Such content reaches nobody its
+source does not reach *today*, and a source can be closed, narrowed or age-restricted without an event about what was
+made from it. So a domain that keeps a copy (an activity entry, a search document, a notification) asks each time it
+shows one, for the whole page and with the reader:
+`core.subjects.withheld_by_source(subjects, viewer)` answers with the IDs to leave out. It never names one of the
+viewer's own, asks each domain at most once, and costs nothing for types that follow no source.
+
+A domain whose content is made from another's says so in its `SubjectResolver`: `follows_a_source` returns true and
+`withheld_by_source` answers. Events still carry the rest: what the content's own owner changed, and deletion.
 
 ## Events
 

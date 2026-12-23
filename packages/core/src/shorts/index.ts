@@ -11,7 +11,6 @@ export { imageUrl } from "../media/image";
 export { playbackSourceKey, SHORT_DAILY_METRICS, type ShortDailyMetric } from "./analytics";
 export { forgetShorts, patchShortEverywhere, patchViewer, removeShortEverywhere } from "./cache";
 export {
-  type CreateSearch,
   canMakeShort,
   carryShortEdits,
   circleOf,
@@ -23,7 +22,6 @@ export {
   shortFormChanges,
   soundInput,
   VISIBILITIES,
-  validateCreateSearch,
   visibilityKey,
 } from "./compose";
 export { shortKeys } from "./keys";
@@ -52,6 +50,7 @@ export {
   tokenAtCaret,
 } from "./model";
 export {
+  type CreateSearch,
   contextOfSearch,
   type FeedContext,
   type FeedKind,
@@ -59,6 +58,7 @@ export {
   type ListName,
   type ShortSearch,
   searchOfContext,
+  validateCreateSearch,
   validateShortSearch,
 } from "./search";
 export { type Stay, StayMeter } from "./stay";

@@ -1,9 +1,9 @@
 /**
  * What the search feature shares with other features.
  *
- * - `openQuickSearch(query?)` / `closeQuickSearch()`: open the command palette
+ * - `openQuickSearch({ query?, near? })` / `closeQuickSearch()`: open the command palette
  *   (typeahead that jumps straight to a person, a tag or a result page) from a
- *   button, optionally with text typed already. The palette itself is mounted
+ *   button, optionally with text typed already, or with where the map looks. The palette itself is mounted
  *   for the whole app by `background.tsx` and opens with Cmd/Ctrl+K or "/".
  * - `searchHref(query, { kind?, sort?, owner? })`: the address of a result
  *   page, e.g. `searchHref("#散歩")` for a hashtag, or

@@ -5,6 +5,7 @@
 use crate::common;
 
 use common::*;
+use tokuly_core::subject::SubjectState;
 use tokuly_proto::{
     common::{PageRequest, SubjectType},
     identity::GetProfileResponse,
@@ -277,6 +278,39 @@ async fn profiles_show_friends_where_someone_is() {
     assert_eq!(shown[0].path, format!("/hangouts/{}", hangout.id));
     assert_eq!(shown[0].data.get("hangout_id"), Some(&hangout.id));
     assert!(cards(&ctx, &outsider_friend, &host).await.is_empty(), "a friend, but not of this hangout");
+}
+
+#[tokio::test]
+async fn a_link_to_a_room_says_how_it_goes() {
+    let ctx = start().await;
+    let (host, friend) = ctx.friends("taro", "hanako").await;
+    let stranger = ctx.app.user("jiro").await;
+    let core = &ctx.app.core;
+    let space = SubjectType::SUBJECT_TYPE_SPACE;
+    let public = ctx.schedule(&host, "公開", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
+    let private = ctx.schedule(&host, "ともだちだけ", SpaceAudience::SPACE_AUDIENCE_FRIENDS).await;
+    let hangout = ctx.hangout(&host, "いつメン", &[&friend]).await;
+
+    // A link to a room says whether it is announced, open or over, to those
+    // who may see it; a hangout has no beginning and no end.
+    let state = async |id: &str, viewer: Option<&TestUser>| {
+        core.subjects.state(space, id.parse().unwrap(), viewer.map(|viewer| viewer.id)).await.unwrap()
+    };
+    assert_eq!(state(&public.id, None).await, SubjectState::Upcoming);
+    assert_eq!(state(&private.id, Some(&friend)).await, SubjectState::Upcoming);
+    assert_eq!(state(&private.id, Some(&stranger)).await, SubjectState::Removed);
+    let open = ctx.public_room(&host, "いま").await;
+    assert_eq!(state(&open.id, None).await, SubjectState::OnAir);
+    let end = EndSpaceRequest { space_id: open.id.clone(), ..Default::default() };
+    let _: EndSpaceResponse = ctx.call("Space", "EndSpace", &host, &end).await.unwrap();
+    assert_eq!(state(&open.id, None).await, SubjectState::Ended);
+    assert_eq!(state(&hangout.id, Some(&friend)).await, SubjectState::Timeless);
+    assert_eq!(state(&hangout.id, Some(&stranger)).await, SubjectState::Removed);
+    let closed = ctx.hangout(&host, "とじた", &[&friend]).await;
+    let delete = DeleteHangoutRequest { hangout_id: closed.id.clone(), ..Default::default() };
+    let _: DeleteHangoutResponse = ctx.call("Hangout", "DeleteHangout", &host, &delete).await.unwrap();
+    assert!(core.subjects.resolve(space, &closed.id, Some(friend.id)).await.is_ok(), "to be reported");
+    assert_eq!(state(&closed.id, Some(&friend)).await, SubjectState::Removed);
 }
 
 #[tokio::test]

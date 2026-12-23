@@ -1,3 +1,4 @@
+import { leads } from "@tokuly/core/actions/samples";
 import {
   HEADER_MENUS,
   HUB_ENTRIES,
@@ -13,6 +14,9 @@ const fs = require("node:fs") as {
     folder: string,
     options: { withFileTypes: true },
   ): { name: string; isDirectory(): boolean }[];
+};
+const { readFileSync } = require("node:fs") as {
+  readFileSync(file: string, encoding: "utf8"): string;
 };
 const path = require("node:path") as {
   join(...parts: string[]): string;
@@ -72,5 +76,44 @@ describe("where the app opens a destination", () => {
     expect(hrefOf("/footprints")).toBe("/footprints");
     expect(hrefOf("/circles")).toBe("/circles");
     expect(hrefOf("/deck")).toBe(`/web?path=${encodeURIComponent("/deck")}`);
+  });
+});
+
+describe("where the actions of @tokuly/core/actions lead", () => {
+  const LEADS = leads("app").flatMap(({ path: to, waits, subject, action }) =>
+    to && !waits ? [{ name: `${subject}: ${action}`, to }] : [],
+  );
+  const routeOf = (href: string) => {
+    const asked = href.split("/");
+    const matches = (route: string) => {
+      const had = route.split("/");
+      return (
+        asked.length === had.length &&
+        had.every((segment, index) => segment.startsWith("[") || segment === asked[index])
+      );
+    };
+    return routes().has(href) ? href : [...routes()].find(matches);
+  };
+
+  it.each(LEADS)("$name has a screen of its own ($to)", ({ to }) => {
+    expect(isNative(to)).toBe(true);
+    expect(routeOf(hrefOf(to).replace(/[?#].*$/, ""))).toBeDefined();
+  });
+
+  it("hands a new plan its friend and a new place its spot", () => {
+    // The two addresses that carry something: kept on the way, and read by the screen.
+    const carried = LEADS.filter(({ to }) => to.includes("?"));
+    expect(carried.map(({ name }) => name)).toEqual(["friend: plan", "point: addPlace"]);
+    const read = {
+      "friend: plan": path.join("app", "(app)", "plans", "new.tsx"),
+      "point: addPlace": path.join("src", "features", "places", "place-editor-screen.tsx"),
+    };
+    for (const { name, to } of carried) {
+      const query = to.slice(to.indexOf("?"));
+      expect(hrefOf(to)).toContain(query);
+      const code = readFileSync(read[name as keyof typeof read], "utf8");
+      for (const part of query.slice(1).split("&"))
+        expect(code).toMatch(new RegExp(`\\b${part.split("=")[0]}\\?: string`));
+    }
   });
 });

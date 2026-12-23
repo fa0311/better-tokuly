@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The local Android emulator (needs /dev/kvm; the dev container has it).
-# Same device as CI: API 34, google_apis, x86_64, Pixel 6, headless, software GPU.
+# The local Android emulator, on Linux (needs /dev/kvm) and on macOS (the
+# Hypervisor framework). Same device as CI: API 34, google_apis, Pixel 6, headless; x86_64, or
+# arm64-v8a on an ARM processor.
 #   android.sh start | stop | status | env | locale <ja-JP|en-US> | shot <file.png>
 #   android.sh use <command…>   run a command (an APK install, a Maestro run) holding the emulator alone;
 #                               others wait for it. Starts the emulator if it is stopped (keepalive.sh
@@ -14,13 +15,19 @@
 #                               with each AVD, so install the APK inside the command.
 #   android.sh fold <command…>  the same on a foldable (AVD `tokuly-fold`, the 7.6" Fold profile), unfolded at
 #                               boot; `adb emu fold` / `adb emu unfold` change its posture.
-# `eval "$(android.sh env)"` puts adb, emulator and maestro on PATH.
-# Everything lives in the home volume (~/tokuly-dev/android, ~/.maestro), so it survives a
+# `eval "$(android.sh env)"` puts adb, emulator and maestro on PATH, and names the emulator to adb
+# (ANDROID_SERIAL): a phone plugged into the machine is never installed to by accident.
+# Everything lives in the home volume (~/tokuly-dev/android and, when setup-android.sh put them there,
+# ~/tokuly-dev/maestro and ~/tokuly-dev/gradle; else ~/.maestro and ~/.gradle), so it survives a
 # container recreate; only one emulator runs at a time (port 5554), shared by everyone.
 set -euo pipefail
-A=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android
+D=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
+A=$D/android
+M=$D/maestro; [ -x "$M/bin/maestro" ] || M=$HOME/.maestro
+G=$D/gradle; [ -d "$G" ] || G=$HOME/.gradle
+export ANDROID_SERIAL=emulator-5554 GRADLE_USER_HOME=$G
 export ANDROID_HOME=$A ANDROID_SDK_ROOT=$A ANDROID_AVD_HOME=$A/avd JAVA_HOME=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/jdk/current
-PATH=$JAVA_HOME/bin:$A/platform-tools:$A/emulator:$HOME/.maestro/bin:$PATH
+PATH=$JAVA_HOME/bin:$A/platform-tools:$A/emulator:$M/bin:$PATH
 PID=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/emulator.pid
 LOG=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/emulator.log
 running() { [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; }
@@ -31,8 +38,8 @@ running() { [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; }
 LOCK=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/emulator.lock
 hold() {
   local fd
-  for fd in "/proc/$$/fd"/*; do
-    [ "$(readlink -f "$fd" 2>/dev/null)" = "$(readlink -f "$LOCK")" ] && export TOKULY_EMULATOR_LOCK=held
+  for fd in "/proc/$$/fd"/*; do # none on macOS, where only the variable tells
+    [ -e "$fd" ] && [ "$(readlink -f "$fd" 2>/dev/null)" = "$(readlink -f "$LOCK")" ] && export TOKULY_EMULATOR_LOCK=held
   done
   [ "${TOKULY_EMULATOR_LOCK:-}" = held ] && return
   mkdir -p "${LOCK%/*}"
@@ -57,16 +64,41 @@ settle() {
     adb shell pkill -f com.android.systemui || true; sleep 20
   fi
 }
+# Whether the processor runs the guest itself: KVM, or macOS's Hypervisor framework.
+accelerated() { [ -w /dev/kvm ] || [ "$(sysctl -n kern.hv_support 2>/dev/null)" = 1 ]; }
+# Whether an adb server listens on its port, asked of the system and not of the port (see below).
+adb_server() {
+  if command -v ss >/dev/null; then [ -n "$(ss -Hltn 'sport = :5037')" ]; else lsof -nP -iTCP:5037 -sTCP:LISTEN >/dev/null 2>&1; fi
+}
 boot() { # <avd>
-  [ -w /dev/kvm ] || { echo "no /dev/kvm: the emulator would be far too slow" >&2; exit 1; }
+  accelerated || { echo "no /dev/kvm (Linux) or Hypervisor framework (macOS): the emulator would be far too slow" >&2; exit 1; }
   # The log of the emulator before stays (how it ended), and the one before that.
   [ -f "$LOG.1" ] && mv -f "$LOG.1" "$LOG.2"
   [ -f "$LOG" ] && mv -f "$LOG" "$LOG.1"
   # `host` renders on the machine: Vulkan on the card, GLES through the host's Mesa (llvmpipe, there is no
   # display for the card's GL): idle 0.1 cores instead of 0.5, a scrolling Settings 40% quicker.
-  # TOKULY_EMULATOR_GPU=swiftshader_indirect is the software mode (CI's), also where there is no GPU.
-  local gpu=${TOKULY_EMULATOR_GPU:-$([ -e /dev/dri/renderD128 ] && echo host || echo swiftshader_indirect)}
-  nohup emulator -avd "$1" -no-window -no-audio -no-boot-anim -gpu "$gpu" \
+  # TOKULY_EMULATOR_GPU=swiftshader_indirect is the software mode (CI's), also where there is no GPU: a
+  # render node of the kernel's `vgem` (WSL has one) has no card behind it, and `host` hangs on it.
+  local node=/dev/dri/renderD128 gpu=swiftshader_indirect
+  if [ -r "$node" ] && [ -w "$node" ] && [[ $(readlink -f "/sys/class/drm/${node##*/}") != */vgem/* ]]; then gpu=host; fi
+  [ "$(uname -s)" = Darwin ] && gpu=host # the Mac's own GPU
+  gpu=${TOKULY_EMULATOR_GPU:-$gpu}
+  # Both outlive the agent that starts them (the adb server holds everyone's `adb reverse`). The server is
+  # run as itself: a client that has to start one first asks a port nobody listens on, and where WSL
+  # shares the loopback with Windows ("mirrored" networking) that is not refused but hangs for minutes.
+  local detached; detached=$(dirname "$(readlink -f "$0")")/../dev/detached
+  if ! adb_server; then
+    "$detached" adb nodaemon server >"${LOG%/*}/adb.log" 2>&1 9>&- &
+    for _ in $(seq 50); do adb_server && break; sleep 0.2; done
+  fi
+  # An emulator this script did not start (someone's own) is not ours to use. adb takes a moment to
+  # forget the one `halt` stopped.
+  local i=0
+  while [ "$(adb get-state 2>/dev/null)" = device ]; do
+    [ $((i += 1)) -le 10 ] || { echo "an emulator this script did not start already runs on port 5554: stop it first" >&2; exit 1; }
+    sleep 1
+  done
+  "$detached" emulator -avd "$1" -port 5554 -no-window -no-audio -no-boot-anim -gpu "$gpu" \
     -camera-front emulated -camera-back emulated -no-snapshot-save >"$LOG" 2>&1 9>&- &
   echo $! >"$PID"
   adb wait-for-device
@@ -95,7 +127,8 @@ clean_media() {
 case "${1:-status}" in
   env)
     printf 'export ANDROID_HOME=%s ANDROID_SDK_ROOT=%s ANDROID_AVD_HOME=%s/avd JAVA_HOME=%s\n' "$A" "$A" "$A" "$JAVA_HOME"
-    printf 'export PATH=%s/bin:%s/platform-tools:%s/emulator:%s/.maestro/bin:$PATH\n' "$JAVA_HOME" "$A" "$A" "$HOME" ;;
+    printf 'export ANDROID_SERIAL=%s GRADLE_USER_HOME=%s\n' "$ANDROID_SERIAL" "$G"
+    printf 'export PATH=%s/bin:%s/platform-tools:%s/emulator:%s/bin:$PATH\n' "$JAVA_HOME" "$A" "$A" "$M" ;;
   start)
     if running; then echo "emulator already running (pid $(cat "$PID"))"; exit 0; fi
     boot tokuly ;;

@@ -1,6 +1,6 @@
 # feed — ログ・マップストーリー・ニュース
 
-Crate `tokuly-feed`, migration `1300_feed.sql`, `1301_feed_news_training.sql`,
+Crate `tokuly-feed`, migration `1300_feed.sql`, `1301_feed_news_training.sql`, `1302_feed_followers_index.sql`,
 API `tokuly.feed.v1` (`ActivityService`, `MapStoryService`, `HomeFeedService`,
 `NewsService`, `NewsAdminService`, `RecapService`; no realtime event).
 Depends on `identity`, `social` and `media` (the image proxy).
@@ -32,10 +32,18 @@ read that decides **when it is read** what the reader may see.
    shown to others only while its author is 18 or over
    (`reach::public_place_taggers_among`); without it the entry is no map story.
    Nothing is removed, so it shows again from 18.
+7. An entry about content **made from other content** (a short from a clip) is
+   shown only to whom that content reaches now: its source can be closed,
+   narrowed or age-restricted without an event about the content itself.
+   `activity::Feed::learn_withheld` asks the domains once for the subjects in
+   the stretch being read (`Subjects::withheld_by_source`), and the condition
+   every list shares (`push_not_involving`) leaves them out: lists, profiles,
+   map stories, their tray and seen marks. A withheld entry takes no place on
+   a page and joins no burst. The author keeps their own entries.
 
 A friendship that ends, a block or a changed preference therefore needs no
-clean-up. What the *content* behind an entry became is not known at read time,
-so the producing domains' events are followed (see [Events](#events)): entries
+clean-up. Apart from rule 7, what the *content* behind an entry became is not
+known at read time, so the producing domains' events are followed (see [Events](#events)): entries
 about gone content are deleted, entries follow a changed audience or
 publication state and an expired story's entry becomes its owner's own
 memory. The latest change per subject is remembered for a few days, so an

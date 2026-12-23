@@ -43,10 +43,11 @@ if [ -e "$wt/.git" ]; then git -C "$wt" checkout -q --detach -f "$sha"; else git
 say "building ${sha:0:8}"
 (cd "$wt/backend" && CARGO_TARGET_DIR="$home/target/dev-api" CARGO_INCREMENTAL=0 cargo build -p tokuly-server --bin tokuly)
 
-ctime=$(git -C "$repo" log -1 --format=%ct "$sha" -- backend proto ':!*.md')
+# As a UTC time, the one form both GNU and BSD touch take.
+changed=$(TZ=UTC git -C "$repo" log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd "$sha" -- backend proto ':!*.md')
 cp -f "$home/target/dev-api/debug/tokuly" "$bin.new"
 chmod +x "$bin.new"
-touch -d "@$ctime" "$bin.new"
+touch -d "$changed" "$bin.new"
 mv -f "$bin.new" "$bin"
 echo "$sha" > "$run/dev-api.sha.new" && mv -f "$run/dev-api.sha.new" "$run/dev-api.sha"
 

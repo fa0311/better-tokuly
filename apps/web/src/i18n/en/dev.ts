@@ -1,10 +1,6 @@
 export default {
   title: "Developers",
   tile: "Developers",
-  settingsRows: {
-    authorized: { title: "Connected apps", hint: "Apps that can access your account" },
-    developers: { title: "Developers", hint: "Tokens, apps, bots, webhooks" },
-  },
   home: {
     hero: "Run Tokuly from your own code!",
     lead: "Almost everything the app can do, the API can do too: from a script of your own to apps and bots everyone uses.",

@@ -66,13 +66,19 @@ web's i18next instance or client as an argument (`#/lib/format`, `#/lib/errors`)
 
 `@tokuly/core/navigation` holds what both apps show, as data: the five primary items (`PRIMARY_ITEMS`), the
 bell (`NOTIFICATIONS`), the hub's sections and entries (`HUB_SECTIONS`, `HUB_ENTRIES`), the sub-pages of each
-section (`SUB_PAGES`), the header menus (`HEADER_MENUS`) and the settings groups (`SETTINGS_GROUPS`). On the web:
+section (`SUB_PAGES`), the header menus (`HEADER_MENUS`), and the settings: their groups (`SETTINGS_GROUPS`)
+and what every page of them is called (`SETTINGS_PAGES`). What a person can do with a
+thing is data beside it (`@tokuly/core/actions`, drawn by `ActionTiles` of `features/engagement`). On the web:
 
 - `AppShell` draws the tab bar and the rail; the bell (`NotificationsBell`) sits in the rail and, on phones,
   in the map's chrome and on じぶん.
 - `<Page section="watch">` (or `NotesPage section`) draws `SectionSwitcher` in the page header: one pill row
   per section, with the section's name as the page title and no way back on a primary item's sub-pages.
-- The hub (`components/hub.tsx`) and the quick search list the same entries (`seams/hub.ts`).
+- The hub (`components/hub.tsx`) lists the entries by section (`seams/hub.ts`).
+- The search finds every one of these and every page of the settings by name and by the words given for it
+  (`keywords`, in each language), from the same lists: `everythingInApp` and `findInApp` of
+  `@tokuly/core/navigation`, `features/search/in-app.ts` here. What a viewer does not have (`needs`, asked of
+  `useViewer()`) is neither listed nor found. A panel of the map with an address (`MAP_PANELS`) is found too.
 - The settings list the groups; `/settings/group/<id>` lists a group's rows, and a group of one row opens
   that row's page.
 
@@ -92,7 +98,7 @@ type. Two features can be built side by side without touching the same file.
 | `nav.ts` | `NavClaim` | which primary item (map, chat, notes, watch) is lit on the area's routes, beyond its sub-pages |
 | `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot: a number, the owner's own number, a link to its page about them, a more-menu entry, a card, a tab |
 | `badges.ts` | `BadgeSource` | the area's badge, from its queries |
-| `settings-section.ts` | `SettingsSection` | a row of the settings, in one of the eight groups (`group`) |
+| `settings-section.ts` | `SettingsSection` | how the web opens a page of the settings (`SETTINGS_PAGES` has its name, group and words) |
 | `deck-column.ts` | `DeckColumnKind[]` | the area's views as columns of the deck (`/deck`, wide screens) |
 | `commands.ts` | `PaletteCommand[]` | things to do from the quick search |
 | `admin-section.ts` | `AdminSection` | an entry of the staff console |
@@ -240,7 +246,10 @@ type. Two features can be built side by side without touching the same file.
   goes for what the signed-in layout (`routes/_app.tsx`) imports: a screen it shows to few (a gate's
   page) loads with `onDemand`, and what only one route needs from a feature that the layout also
   uses is imported from its file, not through the feature's index (the build puts what two entries
-  share of an index in one chunk, with everything those exports import). Changes to
+  share of an index in one chunk, with everything those exports import). An index that everything
+  imports and that exports something only the entry uses holds no code of its own: with some, the build finds a
+  circle through the entry and leaves every route's definition in a file of its own (hundreds of files in
+  the table's first row). Changes to
   `packages/` also need `pnpm --filter "./packages/*" test` and `typecheck`.
 - `pnpm lint:web` (Biome) must be clean; `pnpm format:web` fixes what can be fixed.
 - Every feature has browser tests in `e2e/<area>.spec.ts` that sign up their own accounts, arrange

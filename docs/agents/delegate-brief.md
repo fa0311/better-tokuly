@@ -64,9 +64,9 @@ is not enough, agents forget it.
   put the list in the pull request, each line done or with its reason. A thinner copy is a gap, not a port.
 - **Pull request**: with `agent:*` and area labels, as [`CONTRIBUTING.md`](../../CONTRIBUTING.md#pull-requests)
   says. Small issues of your area share one (a section and `Closes #n` each). When your checks pass, merge it
-  yourself with `tools/agent/merge-pr.sh`, unless it touches a risky area (sign-in and sessions, money,
-  location, privacy and audiences, minors, moderation, a migration that moves or removes stored data): that one
-  stands alone, says that it waits for a read, and is merged by whoever reads it
+  yourself with `tools/agent/merge-pr.sh`, unless it changes a decision in a risky area (the server's rules for who
+  sees what, sign-in and permission checks, money, a migration that rewrites or removes stored rows; a screen
+  that only draws what those rules answer is not one): that one stands alone, says that it waits for a read, and is merged by whoever reads it
   ([`process.md`](process.md#reviewing-and-merging)); go on with your next item on another branch meanwhile.
 - **Report** (your last message; the lead reads only this): what changed, what you checked, what is not done
   and why, the pull requests that wait for a read, and what you saw near your change that you did not fix;

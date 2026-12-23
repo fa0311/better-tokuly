@@ -91,10 +91,6 @@ export default {
     open: "デッキをひらく",
     add: "デッキに追加",
   },
-  settingsRow: {
-    title: "デッキ",
-    hint: "いろんな画面を横に並べて使えるよ",
-  },
   settingsPage: {
     lead: "TweetDeck や Misskey のデッキみたいに、タイムライン・お知らせ・チャットなどを横に並べられるよ。広い画面だけの機能だよ！",
     switch: "デッキを使う",

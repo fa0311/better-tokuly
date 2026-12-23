@@ -2,7 +2,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { common, create, geo, social } from "@tokuly/api";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { AccessibilityInfo } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -37,8 +37,9 @@ jest.mock("@maplibre/maplibre-react-native", () => {
   };
 });
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn() },
+  router: { push: jest.fn(), setParams: jest.fn() },
   useFocusEffect: () => undefined,
+  useLocalSearchParams: jest.fn(() => ({})),
 }));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
 jest.mock("../data", () => ({
@@ -144,6 +145,22 @@ describe("MapScreen", () => {
     await fireEvent.press(screen.getByTestId("map-sheet-close"));
     expect(screen.queryByTestId("map-sheet")).toBeNull();
     expect(screen.queryByTestId("sharing-needsConsent")).toBeNull();
+  });
+
+  it("opens the panel its address names, once", async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValueOnce({ panel: "ghost" });
+    await renderMap();
+    expect(screen.getByTestId("ghost-panel")).toBeOnTheScreen();
+    expect(router.setParams).toHaveBeenCalledWith({ panel: undefined });
+  });
+
+  it("has the search one tap away, which knows where the map looks", async () => {
+    await renderMap();
+    await fireEvent.press(screen.getByTestId("map-search"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/search",
+      params: { near: "35.66,139.70" },
+    });
   });
 
   it("invites to add friends when the list has nobody", async () => {

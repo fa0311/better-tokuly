@@ -365,6 +365,48 @@ pub(crate) fn search_doc(note: &NoteRow, author: &UserSummary) -> SearchDoc {
     }
 }
 
+/// Someone a note names.
+#[derive(Debug, Clone)]
+pub(crate) struct Mentioned {
+    pub user_id: Uuid,
+    /// The handle as written in the text, lowercased.
+    pub handle: String,
+    /// Whether the mention reaches them: they are told, and it is among their
+    /// mentions. The author is not told when it does not.
+    pub reached: bool,
+}
+
+impl Mentioned {
+    pub(crate) fn to_proto(&self) -> Mention {
+        Mention { handle: self.handle.clone(), user_id: self.user_id.to_string(), ..Default::default() }
+    }
+}
+
+/// Stores whom a note names.
+pub(crate) async fn save_mentions(
+    conn: &mut sqlx::PgConnection,
+    note_id: Uuid,
+    mentioned: &[Mentioned],
+) -> AppResult<()> {
+    if mentioned.is_empty() {
+        return Ok(());
+    }
+    let people: Vec<Uuid> = mentioned.iter().map(|person| person.user_id).collect();
+    let handles: Vec<&str> = mentioned.iter().map(|person| person.handle.as_str()).collect();
+    let reached: Vec<bool> = mentioned.iter().map(|person| person.reached).collect();
+    sqlx::query(
+        "INSERT INTO note_mentions (note_id, user_id, handle, reached)
+         SELECT $1, * FROM unnest($2::uuid[], $3::text[], $4::bool[]) ON CONFLICT DO NOTHING",
+    )
+    .bind(note_id)
+    .bind(&people)
+    .bind(&handles)
+    .bind(&reached)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 impl Notes {
     /// Resolves the uploads of a new note: up to four images (animations
     /// count as images) or exactly one video, uploaded by the author for notes.
@@ -405,7 +447,7 @@ impl Notes {
     /// The users behind the `@handles` of a note, in order of appearance.
     /// Handles that name nobody, a suspended account, or someone in a block
     /// with the author stay plain text.
-    pub(crate) async fn resolve_mentions(&self, viewer: &Viewer, handles: &[String]) -> AppResult<Vec<(Uuid, String)>> {
+    pub(crate) async fn resolve_mentions(&self, viewer: &Viewer, handles: &[String]) -> AppResult<Vec<Mentioned>> {
         if handles.is_empty() {
             return Ok(Vec::new());
         }
@@ -416,15 +458,21 @@ impl Notes {
                 .await?;
         let by_handle: HashMap<String, Uuid> =
             found.into_iter().map(|(id, handle)| (handle.to_ascii_lowercase(), id)).collect();
-        // The reach policy decides who may be named (an unknown adult does
-        // not reach a minor this way); the others stay plain text. A reply
-        // is no exception: taking part in a conversation is no tie.
+        // The reach policy decides whom a mention reaches (an unknown adult's
+        // does not reach a minor); a reply is no exception: taking part in a
+        // conversation is no tie. It links either way: a handle that stayed
+        // text would tell the author who is a minor.
         let ids: Vec<Uuid> = by_handle.values().copied().collect();
         let reachable = reach::may_many(&self.core, viewer.id, &ids, reach::Action::Mention).await?;
         Ok(handles
             .iter()
-            .filter_map(|handle| by_handle.get(handle).map(|id| (*id, handle.clone())))
-            .filter(|(id, _)| !viewer.hides(*id) && (viewer.is(*id) || reachable.contains(id)))
+            .filter_map(|handle| by_handle.get(handle).map(|id| (*id, handle)))
+            .filter(|(id, _)| !viewer.hides(*id))
+            .map(|(id, handle)| Mentioned {
+                user_id: id,
+                handle: handle.clone(),
+                reached: viewer.is(id) || reachable.contains(&id),
+            })
             .collect())
     }
 
@@ -651,14 +699,7 @@ impl Notes {
 
         let parsed = &said.facts;
         let mentioned = self.resolve_mentions(&viewer, &parsed.handles).await?;
-        let mentions: Vec<Mention> = mentioned
-            .iter()
-            .map(|(user_id, handle)| Mention {
-                handle: handle.clone(),
-                user_id: user_id.to_string(),
-                ..Default::default()
-            })
-            .collect();
+        let mentions: Vec<Mention> = mentioned.iter().map(Mentioned::to_proto).collect();
         let link_url = parsed
             .first_url
             .as_deref()
@@ -673,7 +714,7 @@ impl Notes {
             .iter()
             .chain(&quoted)
             .map(|note| note.author_id)
-            .chain(mentioned.iter().map(|(user_id, _)| *user_id))
+            .chain(mentioned.iter().filter(|person| person.reached).map(|person| person.user_id))
             .chain(shared.direct.iter().copied());
         for user_id in candidates.filter(|user_id| *user_id != author) {
             if let Entry::Vacant(slot) = audience.entry(user_id) {
@@ -752,15 +793,7 @@ impl Notes {
             assets::attach(&mut *tx, *asset_id, &note_holder(note.id), assets::Shown::with_visibility(note.visibility))
                 .await?;
         }
-        if !mentioned.is_empty() {
-            let (user_ids, handles): (Vec<Uuid>, Vec<String>) = mentioned.iter().cloned().unzip();
-            sqlx::query("INSERT INTO note_mentions (note_id, user_id, handle) SELECT $1, * FROM unnest($2::uuid[], $3::text[]) ON CONFLICT DO NOTHING")
-                .bind(note.id)
-                .bind(&user_ids)
-                .bind(&handles)
-                .execute(&mut *tx)
-                .await?;
-        }
+        save_mentions(&mut tx, note.id, &mentioned).await?;
         // Rows are always locked notes first, hashtags second (deleting a
         // note does the same), so a reply racing the deletion of the note it
         // answers waits instead of deadlocking.
@@ -821,8 +854,8 @@ impl Notes {
         if let Some(recipient) = quoted.as_ref().and_then(|quoted| tell(quoted.author_id)) {
             outbound::notify(&mut *tx, &copy::quote(&actor, recipient, &note)).await?;
         }
-        for (user_id, _) in &mentioned {
-            if let Some(recipient) = tell(*user_id) {
+        for person in mentioned.iter().filter(|person| person.reached) {
+            if let Some(recipient) = tell(person.user_id) {
                 outbound::notify(&mut *tx, &copy::mention(&actor, recipient, &note)).await?;
             }
         }

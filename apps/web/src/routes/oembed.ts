@@ -1,13 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  askedPage,
-  loadPageThing,
-  namesAThing,
-  oembedOf,
-  pageCard,
-  publicOrigin,
-  serverApiUrl,
-} from "#/lib/page-card";
+import { publicCard } from "#/lib/page-card";
 
 const SITE_NAME = "Tokuly";
 
@@ -21,21 +13,10 @@ export const Route = createFileRoute("/oembed")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const origin = publicOrigin(process.env, request.url);
-        const page = askedPage(new URL(request.url).searchParams, origin);
-        const thing =
-          page && page.origin === origin && namesAThing(page.pathname)
-            ? await loadPageThing(serverApiUrl(process.env), new URL(page.pathname, origin).href)
-            : undefined;
-        if (!page || !thing) return new Response("Not Found", { status: 404 });
-        const card = pageCard(
-          page.pathname,
-          { origin, title: SITE_NAME, description: "", name: SITE_NAME },
-          { ...thing, kindLabel: SITE_NAME },
-        );
-        return Response.json(oembedOf(card, SITE_NAME, thing.handle), {
-          headers: { "cache-control": "public, max-age=60" },
-        });
+        const asked = new URL(request.url).searchParams;
+        const card = await publicCard(asked, request.url, process.env, SITE_NAME);
+        if (!card) return new Response("Not Found", { status: 404 });
+        return Response.json(card, { headers: { "cache-control": "public, max-age=60" } });
       },
     },
   },

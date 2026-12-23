@@ -1,11 +1,13 @@
 import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
-import { router, useFocusEffect } from "expo-router";
+import { mapPanel } from "@tokuly/core/navigation";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   ChevronLeft,
   ChevronRight,
   Ellipsis,
   Ghost,
   LocateFixed,
+  Search,
   Sparkles,
   Users,
   X,
@@ -27,6 +29,7 @@ import { UserFace } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
 import { SectionSwitcher } from "#/features/navigation/section-switcher";
+import { nearParam } from "#/features/search/data";
 import { useNow } from "#/lib/clock";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
@@ -129,6 +132,15 @@ export function MapScreen() {
       return () => subscription.remove();
     }, [backPanel, panel]),
   );
+
+  // An address can open a panel (`/map?panel=ghost`, as on the web), once.
+  const { panel: asked } = useLocalSearchParams<{ panel?: string }>();
+  useEffect(() => {
+    const kind = mapPanel(asked);
+    if (!kind) return;
+    setPanel({ kind });
+    router.setParams({ panel: undefined });
+  }, [asked]);
 
   const mapStyle = useMapStyle();
   const pins = Object.values(locations).filter((location) => location.position);
@@ -303,6 +315,22 @@ export function MapScreen() {
         className="absolute items-stretch gap-2"
         style={{ top: insets.top + 12, left: insets.left, right: insets.right + 64 }}
       >
+        {/* The app's one search field, in the web's place: it also finds the places around here. */}
+        <Pressable
+          testID="map-search"
+          accessibilityRole="search"
+          onPress={() => {
+            const [lng, lat] = mapView.center;
+            router.push({ pathname: "/search", params: { near: nearParam({ lat, lng }) } });
+          }}
+          className="ml-4 h-12 flex-row items-center gap-3 rounded-full bg-surface/85 px-4 active:bg-surface-2"
+          style={sticker(theme.colors, "sm")}
+        >
+          <Search size={20} color={theme.colors["ink-soft"]} />
+          <Text className="flex-1 font-bold text-ink-soft" numberOfLines={1}>
+            {t("common:hub.search")}
+          </Text>
+        </Pressable>
         {/* マップ's sub-pages, as on the web: あしあと, りれき, 場所. */}
         <SectionSwitcher parent="map" path="/map" className="-mt-2" />
         <View pointerEvents="box-none" className="ml-4 gap-2">

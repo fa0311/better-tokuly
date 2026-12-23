@@ -84,6 +84,9 @@ const KINDS: &[Kind] = &[
     kind(SubjectType::SUBJECT_TYPE_SPACE, &["spaces"], &["hangouts"]),
     kind(SubjectType::SUBJECT_TYPE_SPACE, &["hangouts"], &[]),
     kind(SubjectType::SUBJECT_TYPE_STUDY_ROOM, &["school", "rooms"], &[]),
+    // A party's link opens one page for an account and one for a guest.
+    kind(SubjectType::SUBJECT_TYPE_WATCH_PARTY, &["party"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_WATCH_PARTY, &["join", "party"], &[]),
     kind(SubjectType::SUBJECT_TYPE_MOMENT, &["moments"], &["calendar", "camera", "year"]),
     kind(SubjectType::SUBJECT_TYPE_VLOG, &["vlog"], &["new", "days"]),
 ];
@@ -199,7 +202,7 @@ impl Engagement {
                 let Some((kind, id)) = named else { return Ok((url, None)) };
                 let subject = match self.subject_unguarded(kind, &id, viewer).await {
                     Ok(subject) if viewer != subject.owner() && hidden.contains(&subject.info.owner_id) => None,
-                    Ok(subject) => match self.core.subjects.state(kind, subject.key.id).await? {
+                    Ok(subject) => match self.core.subjects.state(kind, subject.key.id, viewer).await? {
                         State::Removed => None,
                         state => Some((subject, state)),
                     },
@@ -335,6 +338,8 @@ mod tests {
             ("/spaces/hangouts/abc", SUBJECT_TYPE_SPACE, "abc"),
             ("/hangouts/abc", SUBJECT_TYPE_SPACE, "abc"),
             ("/school/rooms/abc", SUBJECT_TYPE_STUDY_ROOM, "abc"),
+            ("/party/abc123DEF4", SUBJECT_TYPE_WATCH_PARTY, "abc123DEF4"),
+            ("/join/party/abc123DEF4", SUBJECT_TYPE_WATCH_PARTY, "abc123DEF4"),
             ("/moments/abc", SUBJECT_TYPE_MOMENT, "abc"),
             ("/vlog/abc", SUBJECT_TYPE_VLOG, "abc"),
             ("/g/neko", SUBJECT_TYPE_COMMUNITY, "neko"),

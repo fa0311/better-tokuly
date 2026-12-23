@@ -192,7 +192,7 @@ someone who muted the conversation; an edit announces only people mentioned for 
 | `notes.renote` | note author | Same. |
 | `notes.reply` | author answered | Body is the reply's text. |
 | `notes.quote` | author quoted | |
-| `notes.mention` | each mentioned user | People in a block with the author are not mentioned, nor anyone the reach policy keeps from the author (`reach::Action::Mention`: an unknown adult naming a minor, a reply in the minor's own conversation included); their `@handle` stays plain text. |
+| `notes.mention` | each mentioned user | People in a block with the author are not mentioned (their `@handle` stays plain text). Whom the reach policy keeps from the author (`reach::Action::Mention`: an unknown adult naming a minor, a reply in the minor's own conversation included) is linked like anyone, but not told, and the note is not in their mentions timeline (`note_mentions.reached`): text in place of the link would tell the author who is a minor. |
 | `notes.direct` | each person a direct note names | Only people whose `direct_messages_from` accepts the author can be named (`DIRECT_NOT_ALLOWED`); not repeated when the audience changes later. |
 | `notes.post` | followers who ask for post notifications and may see the note | Top-level notes only, from the `notes.post_notify` job; not to people already told. |
 | `notes.poll_ended` | voters who may still see the note, and the author | Once per poll. |

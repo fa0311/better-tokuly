@@ -391,8 +391,6 @@ export default {
   },
   mutes: {
     title: "Note mutes",
-    settingsTitle: "Note mutes",
-    settingsHint: "Hide words and renotes you don't want to see",
     words: "Muted words",
     wordsHint: "Notes containing these words stay out of your timelines. Profiles still show them.",
     newWord: "Add a word",

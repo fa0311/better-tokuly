@@ -2,9 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
-import { useDeck, useWideEnough } from "./deck-store";
+import { useDeck } from "./deck-store";
 import { withDeckOff, withDeckOn } from "./layout";
 import { ShortcutList } from "./shortcuts";
+import { useWideEnough } from "./wide";
 
 /** Turning the deck on or off, and its keys. */
 export function DeckSettingsScreen() {

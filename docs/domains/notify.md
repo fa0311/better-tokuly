@@ -1,6 +1,6 @@
 # notify — 通知
 
-Crate `tokuly-notify`, migration `1200_notify.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
+Crate `tokuly-notify`, migration `1200_notify.sql`, `1204_notify_subject_type_index.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
 `PushService`), realtime `NotifyEvent`. Depends on `identity`.
 
 The one place every notification passes through: other domains request one (`notify.requested`), notify stores an
@@ -37,7 +37,7 @@ channel, with `urgent = true` on the inbox entry. Rules 2 and 3 still apply.
 ConnectionService) is rung by the app itself, so its pushes go to the app's code, not the tray. `Ring` rings,
 `Missed` stops it and says it was missed, `Stop` stops it silently (answered or declined elsewhere). A call signal
 passes rule 4 and the cap like an urgent request. A producer can shorten how late a push may arrive
-(`NotificationRequest::ttl`, never beyond `TOKULY_PUSH_TTL_SECONDS`); a job still queued after it sends nothing.
+(`NotificationRequest::ttl`, never beyond `TOKULY_PUSH_TTL_SECONDS`); a job still queued after it sends nothing. An SOS has no such end.
 
 | Signal | FCM | APNs | APNs VoIP |
 |---|---|---|---|
@@ -63,6 +63,12 @@ of `data`, including events folded into it while unread.
 - Audience narrowed (`visible_to` events): withdrawn from everyone but the owner and `visible_to` for entries up to
   `changed_at`; the latest change per ID is remembered, so an older change does nothing and a request or push from
   before it is dropped for everyone it left out.
+- Kept from the recipient by what it was made from (a short from a clip whose source closed or became
+  age-restricted, `Subjects::withheld_by_source`): the entry is in no list, count, event, push or export while that
+  lasts, as if it had never come, and it is there again afterwards. Nothing is removed (`inbox::Withheld`): every read
+  asks, naming such an entry finds nothing, and marking all read or clearing the inbox passes it by. One that arrives
+  meanwhile is stored unseen and pushes nothing, and a push already queued is asked about when it is sent. Whoever
+  was told of a mention can still report the short itself.
 - `system` entries are never withdrawn (the takedown notice refers to the content taken down). Delivered pushes
   cannot be recalled.
 
@@ -186,7 +192,12 @@ Notify produces one kind itself: `system.test` (`PushService.SendTestPush`: push
 
 ## Background work
 
-- Event consumer `notify`.
+- Event consumer `notify`. What a process that died was reading goes to another after 9 seconds (elsewhere 30).
+- Job `notify.push_urgent`: the pushes of urgent requests and call signals, with workers of their own, so that they never
+  stand behind an announcement; tried for about two hours. The signals of one call to one person are one job and the
+  last counts, so a ring that waited, or whose process died, does not ring once the call was answered or missed; nor
+  after its `ttl`. An SOS is sent however late. A push that waited while a newer event took over its inbox entry
+  says what the entry says now: an SOS that was held up does not replace "resolved" on the screen. In everything else it is `notify.push`.
 - Job `notify.push`: one per notification; sends the current text of a comment edited while it waited; dropped at
   delivery when its content was withdrawn, or when the recipient blocked, was blocked by or muted its actor
   meanwhile (not for `system`); up to 5 attempts. Queued in the transaction that writes the notification. A device

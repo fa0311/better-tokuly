@@ -70,6 +70,14 @@ const MENTIONS_PER_HOUR: u32 = 100;
 pub struct StoredMention {
     pub user_id: Uuid,
     pub handle: String,
+    /// Whether the mention reaches them (they are told), by the reach policy.
+    /// It links either way. A mention stored without it did.
+    #[serde(default = "reached_by_default")]
+    pub reached: bool,
+}
+
+const fn reached_by_default() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -160,6 +168,11 @@ impl ShortRow {
     /// as its source is its owner's own footage and plays none.
     pub fn clip_played(&self) -> Option<Uuid> {
         self.source_id.filter(|_| self.source_type == SubjectType::SUBJECT_TYPE_CLIP as i32 && !self.owns_asset)
+    }
+
+    /// [`Self::clip_played`] with the media it plays of it.
+    pub fn clip_media(&self) -> Option<(Uuid, Uuid)> {
+        Some((self.clip_played()?, self.asset_id))
     }
 
     pub fn facts(&self) -> ShortFacts {
@@ -326,9 +339,23 @@ pub async fn find_watchable(domain: &Shorts, viewer: &Viewer, reference: &str) -
 }
 
 /// Whether `viewer` may watch `short` right now: [`access::can_watch`],
-/// `Viewer::reaches_now`, and, for one posted from a clip, whether the clip's
-/// source reaches them ([`ClipDirectory::closed_to`]).
+/// `Viewer::reaches_now`, and, for one posted from a clip, whether the clip
+/// reaches them ([`hydrate::withheld_by_clip`]).
 pub async fn can_watch_now(
+    core: &Core,
+    clips: Option<&dyn ClipDirectory>,
+    viewer: &Viewer,
+    short: &ShortRow,
+) -> AppResult<bool> {
+    let (owner, open, locked) = short.lock_facts();
+    Ok(access::can_watch(viewer, &short.facts())
+        && viewer.reaches_now(core, owner, open, locked).await?
+        && hydrate::withheld_by_clip(clips, viewer, std::iter::once(short)).await?.is_empty())
+}
+
+/// [`can_watch_now`] with an age restriction of the clip's source left aside:
+/// whether the short is in an audience `viewer` belongs to.
+pub(crate) async fn reaches_now(
     core: &Core,
     clips: Option<&dyn ClipDirectory>,
     viewer: &Viewer,
@@ -340,8 +367,35 @@ pub async fn can_watch_now(
         && (viewer.is(owner) || hydrate::closed_clips(clips, viewer, std::iter::once(short)).await?.is_empty()))
 }
 
-/// Of `short_ids`, those a visitor without an account may open right now:
-/// [`can_watch_now`] for a page of a list, asked once.
+/// Of `short_ids`, those posted from a clip that `viewer` may not see right
+/// now because of the clip ([`hydrate::withheld_by_clip`]).
+pub async fn withheld_among(
+    core: &Core,
+    clips: Option<&dyn ClipDirectory>,
+    viewer: Option<Uuid>,
+    short_ids: &[Uuid],
+) -> AppResult<HashSet<Uuid>> {
+    // Most shorts play no clip, and whoever asks may have thousands.
+    let rows: Vec<ShortRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        short_columns!(),
+        " FROM shorts s WHERE s.id = ANY($1) AND s.source_type = $2 AND NOT s.owns_asset"
+    ))
+    .bind(short_ids)
+    .bind(SubjectType::SUBJECT_TYPE_CLIP as i32)
+    .fetch_all(&core.db)
+    .await?;
+    if rows.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let viewer = Viewer::load(core, viewer).await?;
+    hydrate::withheld_by_clip(clips, &viewer, rows.iter()).await
+}
+
+/// Of `short_ids`, those open to everyone right now: [`can_watch_now`] of a
+/// visitor without an account for a page of a list, asked once. An age
+/// restriction of the clip's source is left aside ([`withheld_among`] answers
+/// it for the reader of the list).
 pub async fn open_among(
     core: &Core,
     clips: Option<&dyn ClipDirectory>,
@@ -453,7 +507,9 @@ async fn resolve_mentions(core: &Core, owner: &Viewer, handles: &[String]) -> Ap
     .bind(handles)
     .fetch_all(&core.db)
     .await?;
-    // Who may be named is the reach policy's: the others stay plain text.
+    // Whom a mention reaches is the reach policy's (an unknown adult's does
+    // not reach a minor). It links either way: a handle that stayed text would
+    // tell the owner who is a minor.
     let ids: Vec<Uuid> = found.iter().map(|(id, _)| *id).collect();
     let reachable =
         tokuly_social::reach::may_many(core, owner.user_id, &ids, tokuly_social::reach::Action::Mention).await?;
@@ -461,8 +517,11 @@ async fn resolve_mentions(core: &Core, owner: &Viewer, handles: &[String]) -> Ap
         .iter()
         .filter_map(|handle| {
             let (user_id, _) = found.iter().find(|(_, stored)| stored.eq_ignore_ascii_case(handle))?;
-            (!owner.hides(*user_id) && (owner.is(*user_id) || reachable.contains(user_id)))
-                .then(|| StoredMention { user_id: *user_id, handle: handle.clone() })
+            (!owner.hides(*user_id)).then(|| StoredMention {
+                user_id: *user_id,
+                handle: handle.clone(),
+                reached: owner.is(*user_id) || reachable.contains(user_id),
+            })
         })
         .collect())
 }
@@ -1021,7 +1080,12 @@ impl Shorts {
                 let owner = Viewer::load(core, Some(short.owner_id)).await?;
                 let parsed = text::parse(caption);
                 let mentions = resolve_mentions(core, &owner, &parsed.handles).await?;
-                self.charge_mentions(short.owner_id, &mentions, &short.mentions_told).await?;
+                // Someone the mention does not reach is never told; that the
+                // allowance is charged for them once too tells nobody so.
+                let unreached = short.mentions().into_iter().filter(|mention| !mention.reached);
+                let known: Vec<Uuid> =
+                    short.mentions_told.iter().copied().chain(unreached.map(|mention| mention.user_id)).collect();
+                self.charge_mentions(short.owner_id, &mentions, &known).await?;
                 Some((parsed.hashtags, mentions))
             }
             None => None,

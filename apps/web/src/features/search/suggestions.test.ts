@@ -26,7 +26,9 @@ describe("commandSuggestions", () => {
     command("hidden", { label: "deck:home", available: () => false }),
   ];
   const ids = (text: string) =>
-    commandSuggestions(text, commands, translate).map((suggestion) => suggestion.id);
+    commandSuggestions(text, commands, translate).flatMap((section) =>
+      section.items.map((suggestion) => suggestion.id),
+    );
 
   it("finds commands by name, by what they do and by keyword", () => {
     expect(ids("ホー")).toEqual(["command:home"]);
@@ -37,5 +39,12 @@ describe("commandSuggestions", () => {
   it("offers nothing for nothing typed, nor what is not available now", () => {
     expect(ids("  ")).toEqual([]);
     expect(ids("ホーム")).toEqual(["command:home"]);
+  });
+
+  it("keeps its section while any command is available, whatever is typed", () => {
+    const rooms = (text: string) =>
+      commandSuggestions(text, commands, translate).map(({ id, room }) => [id, room]);
+    expect(rooms("ホーム")).toEqual(rooms("さくら"));
+    expect(commandSuggestions("ホーム", commands.slice(2), translate)).toEqual([]);
   });
 });

@@ -1,7 +1,6 @@
 export default {
   title: "ライセンス表記",
   // The row in the settings list that leads here.
-  settingsRow: { title: "ライセンス表記", hint: "地図・地名のデータ、フォント、ライブラリ" },
   lead: "Tokulyはたくさんのオープンなデータとソフトウェアでできてるよ。作ってくれたみんなに感謝！",
   groups: {
     data: "地図と地名のデータ",

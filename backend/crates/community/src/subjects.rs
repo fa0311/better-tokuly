@@ -22,11 +22,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use chrono::Utc;
 use connectrpc::ErrorCode;
 use tokuly_core::{
     prelude::*,
     realtime::TopicGuard,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_proto::common::SubjectType;
 
@@ -302,14 +303,32 @@ impl SubjectResolver for Resolver {
             Ok(info) => Ok(Some(info)),
             // "Does not exist" and "not for you" are the same answer here —
             // unless it was removed and is still retained.
-            Err(error)
-                if matches!(
-                    error.code,
-                    ErrorCode::NotFound | ErrorCode::PermissionDenied | ErrorCode::InvalidArgument
-                ) =>
-            {
-                community.removed_subject(self.kind, &caller, id).await
-            }
+            Err(error) if is_out_of_sight(&error) => community.removed_subject(self.kind, &caller, id).await,
+            Err(error) => Err(error),
+        }
+    }
+
+    /// An event is announced, on or over; the rest is there or removed.
+    async fn state(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
+        let community = &self.community;
+        let caller = Caller::load(&community.core, viewer).await?;
+        let id = id.to_string();
+        let there = match self.kind {
+            SubjectType::SUBJECT_TYPE_COMMUNITY => community.community_subject(&caller, &id).await.map(drop),
+            SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => community.open_thread(&caller, &id).await.map(drop),
+            SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => community.open_reply(&caller, &id).await.map(drop),
+            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => match community.open_event(&caller, &id).await {
+                Ok((event, _)) if event.is_cancelled() => return Ok(SubjectState::Ended),
+                Ok((event, _)) => {
+                    return Ok(SubjectState::at(Utc::now(), Some(event.starts_at), Some(event.ends_at)));
+                }
+                Err(error) => Err(error),
+            },
+            _ => Ok(()),
+        };
+        match there {
+            Ok(()) => Ok(SubjectState::Timeless),
+            Err(error) if is_out_of_sight(&error) => Ok(SubjectState::Removed),
             Err(error) => Err(error),
         }
     }
@@ -317,6 +336,12 @@ impl SubjectResolver for Resolver {
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
         self.community.apply_counter(self.kind, id, counter, delta).await
     }
+}
+
+/// Whether an error says that something is not there for the caller, whatever
+/// the reason.
+fn is_out_of_sight(error: &AppError) -> bool {
+    matches!(error.code, ErrorCode::NotFound | ErrorCode::PermissionDenied | ErrorCode::InvalidArgument)
 }
 
 /// The owner the generic domains are told: the author, or nobody for a

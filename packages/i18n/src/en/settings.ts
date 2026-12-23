@@ -21,6 +21,27 @@ export default {
     school: { title: "School", hint: "Your school, timetable, study goal" },
     admin: { title: "Admin console", hint: "Staff: moderation, users, settings" },
     data: { title: "Your data", hint: "Export, delete account" },
+    "chat-ai": { title: "AI assist", hint: "Which AI to use, your own API keys" },
+    comments: { title: "Comment moderation", hint: "Review queue, rules, blocked people" },
+    reactions: { title: "Reactions", hint: "The emoji people can put on your posts" },
+    federation: { title: "Other servers", hint: "Federation with Misskey, Mastodon and more" },
+    import: { title: "Import", hint: "Bring in where you've been from Google Timeline or GPX" },
+    quest: { title: "Quests", hint: "Rankings, your level on your profile, streak reminders" },
+    follows: { title: "Follows", hint: "Private account, follow requests" },
+    "notes-mutes": { title: "Note mutes", hint: "Hide words and renotes you don't want to see" },
+    deck: { title: "Deck", hint: "Use several views side by side" },
+    licenses: { title: "Licenses", hint: "Map and place data, fonts, libraries" },
+    app: { title: "Use as an app", hint: "Home Screen, offline, storage" },
+    "dev-authorized": { title: "Connected apps", hint: "Apps that can access your account" },
+    dev: { title: "Developers", hint: "Tokens, apps, bots, webhooks" },
+    server: { title: "This server", hint: "The server this device is connected to" },
+    web: { title: "More settings", hint: "Settings the app doesn't have yet open on the web" },
+    terms: { title: "Terms of Service", hint: "Written by the people who run this server" },
+    privacyPolicy: {
+      title: "Privacy Policy",
+      hint: "Written by the people who run this server",
+    },
+    rules: { title: "Community Rules", hint: "Written by the people who run this server" },
   },
 
   profile: {
@@ -326,7 +347,10 @@ export default {
     },
     groups: {
       birthday: { title: "Birthday", lead: "You decide who gets to celebrate with you" },
-      connect: { title: "Connecting", lead: "Who can find you and become your friend." },
+      connect: {
+        title: "Connecting",
+        lead: "Who can find you, follow you and become your friend.",
+      },
       talk: { title: "Messages and calls" },
       map: {
         title: "What you share on the map",
@@ -346,6 +370,16 @@ export default {
         FRIENDS_OF_FRIENDS: "Only people you share a friend with",
         FRIENDS: "Only people who are already friends",
         NOBODY: "You receive no requests",
+      },
+    },
+    followsFrom: {
+      label: "Who can follow you",
+      hint: "Your followers stay. Someone who is refused is not told why",
+      options: {
+        EVERYONE: "Anyone can follow you",
+        FRIENDS_OF_FRIENDS: "Only friends and people you share a friend with",
+        FRIENDS: "Only your friends",
+        NOBODY: "You get no new followers",
       },
     },
     friendListVisibleTo: {
@@ -398,7 +432,7 @@ export default {
       },
     },
     minorLimit:
-      "Until you turn 18, adults find you and send requests only as friends of friends, even on Everyone. Classmates your age can always find you!",
+      "Until you turn 18, adults find you, follow you and send requests only as friends of friends, even on Everyone. Classmates your age can always find you!",
     nearbyDiscoverable: {
       label: "Let people nearby find you",
       hint: "While the add-friend screen is open, people within 50 m see you",

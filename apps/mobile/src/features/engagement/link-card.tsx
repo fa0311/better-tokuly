@@ -1,20 +1,26 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SUBJECT_TYPE_EMOJI } from "@tokuly/core/engagement";
 import {
   type LinkCard as Card,
+  changedLinkTarget,
+  linkCardTopic,
+  linkStateKey,
   linkTargetKeys,
   linkTargetLoader,
   toLinkCard,
 } from "@tokuly/core/link-cards";
 import { firstOwnLink, ownLinkPath } from "@tokuly/core/links";
+import { reread } from "@tokuly/core/query";
 import { Image } from "expo-image";
 import { ChevronRight } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { openPath } from "#/features/history/open";
+import { useCardTopic } from "#/lib/card-topic";
 import { mediaUrl, SERVER_URL } from "#/lib/config";
+import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { engagementClient } from "./data";
 
@@ -27,11 +33,30 @@ export function useLinkCard(url: string | undefined): Card | undefined {
     queryKey: linkTargetKeys.target(url ?? ""),
     queryFn: () => loadLinkTarget(url ?? ""),
     enabled: Boolean(url),
-    // A stream goes on air and ends; a minute is fresh enough for a card.
+    // What no event tells (an event starting by the clock) is right the next time the card is shown.
     staleTime: 60_000,
   });
   if (query.isLoadingError) return { status: "plain" };
   return query.data ? toLinkCard(query.data) : undefined;
+}
+
+/**
+ * Keeps the state of a card on screen right (`docs/domains/engagement.md`,
+ * "Links to things"): its thing's topic is followed while it is to come or on,
+ * and whatever tells of a change to it has the link read again.
+ */
+export function useLinkCardLive(url: string, card: Card | undefined): void {
+  const queryClient = useQueryClient();
+  const timed = card?.status === "available" && card.state ? card.subject.id : undefined;
+  const readAgain = () => void reread(queryClient, [linkTargetKeys.target(url)]);
+  useCardTopic(linkCardTopic(card), readAgain);
+  useEffect(() => {
+    if (!timed) return;
+    return realtime().onFrame((frame) => {
+      if (changedLinkTarget(frame.body) === timed)
+        void reread(queryClient, [linkTargetKeys.target(url)]);
+    });
+  }, [queryClient, url, timed]);
 }
 
 export interface LinkCardProps {
@@ -84,6 +109,7 @@ export function LinkCard({
   const { colors } = useTheme();
   const height = useCardHeight();
   const card = useLinkCard(url);
+  useLinkCardLive(url, card);
   const [failed, setFailed] = useState<string>();
   if (!card) return pending;
   if (card.status === "plain") return fallback;
@@ -106,6 +132,7 @@ export function LinkCard({
   }
 
   const kind = t(`subjects.${card.kind}`);
+  const state = linkStateKey(card);
   const title = card.title || t("subjects.untitled");
   const person = card.kind === "user" ? card.owner : undefined;
   const picked = mediaUrl(card.imageUrl);
@@ -146,13 +173,14 @@ export function LinkCard({
           <Text numberOfLines={1} className="shrink text-[11px] font-black text-brand">
             {kind}
           </Text>
-          {card.state ? (
+          {state ? (
             <Text
+              testID="link-card-state"
               className={`overflow-hidden rounded-full px-1.5 text-[10px] font-black ${
                 card.state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft"
               }`}
             >
-              {t(`link.state.${card.state}`)}
+              {t(state)}
             </Text>
           ) : null}
         </View>

@@ -87,6 +87,9 @@ export default {
     profile: "Profile",
     trip: "Head over",
     alert: "Arrival alert",
+    happened: "What happened here",
+    showOnMap: "See on the map",
+    stories: "Stories",
     report: "Report",
   },
   rules: {

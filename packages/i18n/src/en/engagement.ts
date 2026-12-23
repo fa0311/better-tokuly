@@ -15,8 +15,6 @@ export default {
     takeBack: "Take back",
   },
   reactionSettings: {
-    rowTitle: "Reactions",
-    rowHint: "The emoji people can put on your posts",
     title: "Reaction settings",
     lead: "Choose which emoji people can react with on your posts, videos and notes. Reactions already given stay.",
     custom: "Allow custom emoji",
@@ -127,7 +125,12 @@ export default {
     open: "Open {{title}}",
     line: "{{kind}}: {{title}}",
     loading: "Link",
-    state: { upcoming: "Soon", onAir: "On air", ended: "Ended" },
+    state: {
+      upcoming: "Coming up",
+      onAir: "Happening now",
+      streaming: "On air",
+      ended: "Ended",
+    },
   },
   subjects: {
     user: "User",
@@ -153,6 +156,8 @@ export default {
     event: "Event",
     studyRoom: "Study room",
     moment: "Moment",
+    vlog: "2-second vlog",
+    watchParty: "Watch party",
     other: "Content",
     untitled: "(untitled)",
     unavailable: "No longer available",

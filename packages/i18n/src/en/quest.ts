@@ -12,10 +12,6 @@ export default {
     empty: "Clear missions and level up!",
     claim: "Rewards: {{count}}",
   },
-  settingsRow: {
-    title: "Quests",
-    hint: "Rankings, your level on your profile, streak reminders",
-  },
   level: {
     short: "Lv.{{level}}",
     label: "Level {{level}}",

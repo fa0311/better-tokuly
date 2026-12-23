@@ -6,8 +6,6 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Modal } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
-import { COMMAND_NAMESPACES, PALETTE_COMMANDS } from "#/seams/commands";
-import { HUB_NAMESPACES, PLACES } from "#/seams/hub";
 import { submitSearch } from "./api";
 import { useHasKeyboard } from "./hooks";
 import { closeQuickSearch, usePalette } from "./palette";
@@ -17,12 +15,11 @@ import {
   SuggestionRoot,
   useOpenSuggestion,
 } from "./suggestion-list";
-import { commandSuggestions, destinationSuggestions } from "./suggestions";
 import { useSuggestions } from "./typeahead";
 
 /**
  * Quick search: a command palette that answers while typing and jumps
- * straight to a person, a tag or a result page. Mounted once for the whole
+ * straight to an area, a setting, a person, a tag or a result page. Mounted once for the whole
  * app (`background.tsx`); open it with Cmd/Ctrl+K, "/" or `openQuickSearch()`.
  */
 export function QuickSearch() {
@@ -48,20 +45,13 @@ export function QuickSearch() {
 /** The inside of the palette; mounted while it is open, so each opening starts fresh. */
 function Palette({ field }: { field: RefObject<HTMLInputElement | null> }) {
   const { t } = useTranslation("search");
-  const { t: tileName } = useTranslation(HUB_NAMESPACES, { useSuspense: false });
-  const { t: commandText } = useTranslation(COMMAND_NAMESPACES, { useSuspense: false });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const keyboard = useHasKeyboard();
   const [text, setText] = useState(() => usePalette.getState().query);
-  const typeahead = useSuggestions(text);
-  // Parts of the app come first: the palette is also the launcher.
-  const suggestions = [
-    ...destinationSuggestions(text, PLACES, (tile) => tileName(tile.label)),
-    ...commandSuggestions(text, PALETTE_COMMANDS, (key) => commandText(key)),
-    ...typeahead.suggestions,
-  ];
-  const loading = typeahead.loading;
+  // Parts of the app and settings come first: the palette is also the launcher.
+  const near = usePalette((state) => state.near);
+  const { sections, loading } = useSuggestions(text, { near, commands: true });
 
   const runSearch = (query: string) => {
     const next = query.trim();
@@ -70,7 +60,7 @@ function Palette({ field }: { field: RefObject<HTMLInputElement | null> }) {
     closeQuickSearch();
     void navigate({ to: "/search", search: { q: next } });
   };
-  const openSuggestion = useOpenSuggestion(runSearch);
+  const openSuggestion = useOpenSuggestion(runSearch, { onMap: near !== undefined });
   const choose: typeof openSuggestion = (suggestion) => {
     closeQuickSearch();
     openSuggestion(suggestion);
@@ -79,7 +69,7 @@ function Palette({ field }: { field: RefObject<HTMLInputElement | null> }) {
   return (
     // The list is always there, under the field: Escape closes the palette itself (its dialog).
     <SuggestionRoot
-      suggestions={suggestions}
+      sections={sections}
       text={text}
       onText={setText}
       open
@@ -111,8 +101,8 @@ function Palette({ field }: { field: RefObject<HTMLInputElement | null> }) {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {suggestions.length > 0 ? (
-          <SuggestionList label={t("suggest.label")} suggestions={suggestions} />
+        {sections.some((section) => section.room || section.items.length > 0) ? (
+          <SuggestionList label={t("suggest.label")} sections={sections} />
         ) : (
           <p className="px-4 py-8 text-center text-sm leading-relaxed text-ink-soft">
             {t("palette.hint")}

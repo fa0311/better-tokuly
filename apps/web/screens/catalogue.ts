@@ -134,7 +134,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
 
   ...area("map", {
     "_app/map.tsx": member({
-      variants: ["first-visit", "sharing"],
+      variants: ["first-visit", "sharing", "friend"],
+      search: (w, variant) => (variant === "friend" ? `friend=${w.friend.userId}` : undefined),
       act: async (page, variant) => {
         if (variant !== "sharing") return;
         await page

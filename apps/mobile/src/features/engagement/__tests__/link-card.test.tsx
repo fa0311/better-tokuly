@@ -1,9 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, engagement } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { LinkCard, TextLinkCard } from "../link-card";
@@ -13,6 +13,19 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("#/lib/config", () => ({
   ...jest.requireActual("#/lib/config"),
   SERVER_URL: "https://tokuly.test",
+}));
+
+const mockFrames = new Set<(frame: { body: object }) => void>();
+const mockSubscribe = jest.fn((_topic: string, _callbacks: object) => ({ release: jest.fn() }));
+jest.mock("#/lib/realtime", () => ({
+  realtime: () => ({
+    onFrame: (listener: (frame: { body: object }) => void) => {
+      mockFrames.add(listener);
+      return () => mockFrames.delete(listener);
+    },
+    subscribe: mockSubscribe,
+    start: jest.fn(),
+  }),
 }));
 
 const NOTE = "https://tokuly.test/notes/n1";
@@ -74,6 +87,42 @@ describe("LinkCard", () => {
     expect(screen.getByText("みお")).toBeTruthy();
     fireEvent.press(card);
     expect(jest.mocked(router.push).mock.calls[0]?.[0]).toContain("n1");
+  });
+
+  it("follows a stream from on air to its end, in a card of one height", async () => {
+    const url = "https://tokuly.test/live/s1";
+    const stream = (state: engagement.SubjectState) => ({
+      url,
+      subject: {
+        subject: { type: common.SubjectType.LIVE_STREAM, id: "s1" },
+        available: true,
+        title: "よるの雑談",
+        imageUrl: "",
+        path: "/live/s1",
+      },
+      state,
+    });
+    const asked = server();
+    TARGETS[url] = stream(engagement.SubjectState.ON_AIR);
+    await render(wrap(<LinkCard url={url} />));
+    expect(await screen.findByText("いま配信中")).toBeTruthy();
+    const { height } = StyleSheet.flatten(screen.getByTestId("link-card").props.style);
+    await waitFor(() => expect(mockSubscribe.mock.calls[0]?.[0]).toBe("live:s1"));
+
+    TARGETS[url] = stream(engagement.SubjectState.ENDED);
+    const updated = (id: string) => ({
+      body: { case: "live", value: { event: { case: "streamUpdated", value: { id } } } },
+    });
+    await act(async () => {
+      for (const listener of mockFrames) listener(updated("another"));
+    });
+    expect(asked).toHaveLength(1);
+    await act(async () => {
+      for (const listener of mockFrames) listener(updated("s1"));
+    });
+    expect(await screen.findByText("終了")).toBeTruthy();
+    expect(asked).toHaveLength(2);
+    expect(StyleSheet.flatten(screen.getByTestId("link-card").props.style).height).toBe(height);
   });
 
   it("says only that a thing cannot be seen from here", async () => {
