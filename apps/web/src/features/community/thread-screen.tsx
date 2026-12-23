@@ -305,6 +305,7 @@ function FollowButton({ thread }: { thread: community.Thread }) {
       loading={follow.isPending}
       icon={following ? <Bell className="size-4" /> : <BellOff className="size-4" />}
       onClick={() => follow.mutate(!following)}
+      labels={[t("follow.following"), t("follow.action")]}
     >
       {following ? t("follow.following") : t("follow.action")}
     </Button>

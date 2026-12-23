@@ -105,7 +105,7 @@ export function InboxScreen() {
           items={(Object.keys(FILTERS) as Tab[]).map((key) => ({
             value: key,
             label: t(`tabs.${key}`),
-            badge: key === "unread" ? unread.total : 0,
+            badge: key === "unread" ? unread.total : undefined,
           }))}
           value={tab}
           onChange={setTab}

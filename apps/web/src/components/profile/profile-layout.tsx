@@ -103,11 +103,20 @@ export function ProfileLayout({
               )}
               {counts}
               {(primary || secondary || more) && (
-                <div className="mt-4 flex items-center gap-2" data-testid="profile-actions">
+                // On a phone the quieter actions have a row of their own under the main one, which
+                // is never cut; the more button stays at its end.
+                <div
+                  className="mt-4 flex flex-wrap items-center gap-2"
+                  data-testid="profile-actions"
+                >
                   {primary && (
-                    <div className="flex min-w-0 flex-1 md:max-w-72 [&>*]:w-full">{primary}</div>
+                    <div className="flex min-w-fit flex-1 md:max-w-72 [&>*]:w-full">{primary}</div>
                   )}
-                  {secondary}
+                  {secondary && (
+                    <div className="flex gap-2 empty:hidden max-sm:order-last max-sm:basis-full max-sm:[&>*]:flex-1">
+                      {secondary}
+                    </div>
+                  )}
                   {more}
                 </div>
               )}

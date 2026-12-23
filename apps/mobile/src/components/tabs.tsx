@@ -23,7 +23,10 @@ import { useTheme } from "#/lib/theme";
 export interface TabItem<T extends string> {
   value: T;
   label: string;
-  /** A small count after the label: what waits in that view. */
+  /**
+   * A small count after the label: what waits in that view. A tab that may have one always gives it
+   * (0 for nothing): its room is kept from the start.
+   */
   badge?: number;
 }
 
@@ -102,6 +105,10 @@ export function Tabs<T extends string>({
   const rail = useRef<ScrollViewInstance>(null);
   const [shown, setShown] = useState({ width: 0, x: 0 });
   const labels = items.map((item) => (item.badge ? `${item.label} ${item.badge}` : item.label));
+  // The widest each may become: a count that arrives late changes no segment's width.
+  const widest = items.map((item, index) =>
+    item.badge === undefined || item.badge > 9 ? (labels[index] ?? "") : `${item.label} 9`,
+  );
   // How wide each label is drawn, by the label: measured below in the control's own type, so a
   // long word, a narrow script or a larger system font gets the room it takes.
   const [measured, setMeasured] = useState<Record<string, number>>({});
@@ -109,7 +116,7 @@ export function Tabs<T extends string>({
   // is configured): each gets room for the longest label.
   const segment = Math.max(
     SEGMENT_MIN,
-    ...labels.map((label) => (measured[label] ?? guessedWidth(label)) + SEGMENT_PADDING),
+    ...widest.map((label) => (measured[label] ?? guessedWidth(label)) + SEGMENT_PADDING),
   );
   const width = labels.length * segment;
   const selected = Math.max(
@@ -137,7 +144,7 @@ export function Tabs<T extends string>({
         importantForAccessibility="no-hide-descendants"
         className="absolute flex-row opacity-0"
       >
-        {labels.map((label) => (
+        {widest.map((label) => (
           <Text
             key={label}
             numberOfLines={1}

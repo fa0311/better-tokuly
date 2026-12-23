@@ -225,51 +225,53 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
             </p>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
-            {channel && (
-              <div className="flex min-w-0 items-center gap-3">
-                {/* Own layout, not UserRow or UserByline: the title leads; the channel sits under it beside the subscribe button. */}
-                <UserFace channel={channel} besideName size="md" outlined />
-                <div className="min-w-0">
-                  <UserName channel={channel} className="font-black" />
-                  <span className="block truncate text-sm text-ink-soft">
-                    {t("channel.subscribers", {
-                      count: Number(channel.subscriberCount),
-                      formatted: formatCount(channel.subscriberCount),
-                    })}
-                  </span>
+          {/* Two rows on a phone, one where there is room for both: the actions start at the same place for everyone. */}
+          <div className="@container mt-3">
+            <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-4">
+              {channel && (
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  {/* Own layout, not UserRow or UserByline: the title leads; the channel sits under it beside the subscribe button. */}
+                  <UserFace channel={channel} besideName size="md" outlined />
+                  <div className="min-w-0 flex-1 @2xl:flex-none">
+                    <UserName channel={channel} className="font-black" />
+                    <span className="block truncate text-sm text-ink-soft">
+                      {t("channel.subscribers", {
+                        count: Number(channel.subscriberCount),
+                        formatted: formatCount(channel.subscriberCount),
+                      })}
+                    </span>
+                  </div>
+                  {isOwner ? (
+                    <Link
+                      to="/studio/videos/$videoId"
+                      params={{ videoId: summary.shortId }}
+                      className="pressable sticker inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+                    >
+                      <Pencil className="size-4" />
+                      {t("watch.edit")}
+                    </Link>
+                  ) : (
+                    <SubscribeButton
+                      channel={channel}
+                      subscribed={item.viewer?.subscribed ?? false}
+                      notificationLevel={item.viewer?.notificationLevel}
+                      sourceVideoId={summary.id}
+                      className="shrink-0"
+                    />
+                  )}
                 </div>
-                {isOwner ? (
-                  <Link
-                    to="/studio/videos/$videoId"
-                    params={{ videoId: summary.shortId }}
-                    className="pressable sticker inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-5 font-bold"
-                  >
-                    <Pencil className="size-4" />
-                    {t("watch.edit")}
-                  </Link>
-                ) : (
-                  <SubscribeButton
-                    channel={channel}
-                    subscribed={item.viewer?.subscribed ?? false}
-                    notificationLevel={item.viewer?.notificationLevel}
-                    sourceVideoId={summary.id}
-                    className="shrink-0"
-                  />
-                )}
-              </div>
-            )}
-            <span className="flex-1" />
-            <Actions
-              item={item}
-              videoId={videoId}
-              onParty={() => setPartyOpen(true)}
-              onComments={() =>
-                document
-                  .getElementById("video-comments")
-                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }
-            />
+              )}
+              <Actions
+                item={item}
+                videoId={videoId}
+                onParty={() => setPartyOpen(true)}
+                onComments={() =>
+                  document
+                    .getElementById("video-comments")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                }
+              />
+            </div>
           </div>
 
           <div className="mt-4">

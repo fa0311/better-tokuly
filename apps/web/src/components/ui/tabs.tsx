@@ -6,7 +6,7 @@ import { cn } from "#/lib/cn";
 export interface TabItem<T extends string> {
   value: T;
   label: string;
-  /** Small count shown after the label. */
+  /** A small count on the tab's corner: it takes no room, so it comes and goes without moving a tab. */
   badge?: number;
 }
 
@@ -62,14 +62,15 @@ export function Tabs<T extends string>({
             key={item.value}
             value={item.value}
             className={cn(
-              "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-bold text-ink-soft transition-colors outline-none hover:text-ink",
+              // The chosen tab's outline has its room on every tab.
+              "relative flex h-9 shrink-0 items-center rounded-full border-2 border-transparent px-4 text-sm font-bold text-ink-soft transition-colors outline-none hover:text-ink",
               "focus-visible:ring-[3px] focus-visible:ring-brand/40",
               "data-[active]:sticker-sm data-[active]:bg-surface data-[active]:text-ink",
             )}
           >
             {item.label}
             {item.badge ? (
-              <span className="rounded-full bg-pink px-1.5 text-[11px] font-black text-white">
+              <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-pink px-1 text-center text-[10px] leading-4 font-black text-white tabular-nums">
                 {item.badge}
               </span>
             ) : null}

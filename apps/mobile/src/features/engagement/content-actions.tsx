@@ -78,7 +78,10 @@ type Tone = "like" | "save" | "repost";
 export interface ActionButtonProps {
   icon: LucideIcon;
   label: string;
-  /** Under (rail) or beside (row) the icon; a row leaves out 0. */
+  /**
+   * Under (rail) or beside (row) the icon; a row leaves out 0 and keeps its room: the first like, or a
+   * count that arrives late, moves no icon.
+   */
   count?: number;
   pressed?: boolean;
   tone?: Tone;
@@ -144,7 +147,7 @@ export function ActionButton({
   return (
     <Pressable
       {...a11y}
-      className={`min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-1 rounded-full px-2 ${disabled ? "opacity-50" : ""}`}
+      className={`min-h-[44px] min-w-[44px] flex-row items-center gap-1 rounded-full ${count === undefined ? "w-[44px] justify-center" : "w-[68px] shrink ps-3"} ${disabled ? "opacity-50" : ""}`}
     >
       {glyph}
       {number !== null && (
@@ -329,7 +332,7 @@ export function SaveAction({
         label={label}
         tone="save"
         pressed={saved}
-        count={showCount ? (own ? own.count : data?.bookmarkCount) : undefined}
+        count={showCount ? ((own ? own.count : data?.bookmarkCount) ?? 0) : undefined}
         disabled={!own && !data}
         onPress={() => (entries ? setMenu(true) : void toggle())}
         testID={testID}

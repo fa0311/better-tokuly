@@ -150,9 +150,14 @@ export function CommentThread({
         data-testid="comment-thread"
         className={cn("flex flex-col gap-4", className)}
       >
-        <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <header
+          className={cn(
+            "flex items-center gap-x-3 gap-y-2",
+            canModerate && variant === "page" && "max-sm:flex-wrap",
+          )}
+        >
           {variant === "page" && (
-            <h2 className="text-lg font-black">
+            <h2 className="min-w-0 truncate text-lg font-black">
               {t("title")}
               {query.data && (
                 <span
@@ -168,12 +173,14 @@ export function CommentThread({
           {canModerate && (
             <Link
               to="/settings/comments"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-surface-2 hover:text-ink"
+              className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-surface-2 hover:text-ink"
             >
-              <Settings2 className="size-4" />
+              <Settings2 className="size-4 shrink-0" />
               {t("manage")}
             </Link>
           )}
+          {/* On a phone the order has a row of its own where the owner's way in stands beside the title. */}
+          {canModerate && variant === "page" && <span className="basis-full sm:hidden" />}
           <Tabs<SortTab>
             value={sort}
             onChange={setSort}

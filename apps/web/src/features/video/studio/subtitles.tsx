@@ -116,6 +116,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
                   icon={<Star className="size-4" />}
                   loading={setDefault.isPending && setDefault.variables?.track.id === track.id}
                   onClick={() => setDefault.mutate({ track, isDefault: !track.isDefault })}
+                  labels={[t("studio.subtitles.clearDefault"), t("studio.subtitles.makeDefault")]}
                 >
                   {track.isDefault
                     ? t("studio.subtitles.clearDefault")

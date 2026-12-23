@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { nameOf, UserFace } from "#/components/identity";
 import { ProfileCount } from "#/components/profile";
+import { useHold } from "#/components/show-together";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useFollowSummary } from "./data";
@@ -16,7 +17,9 @@ const openList = (handle: string, tab: FollowListTab) =>
 /** Two of the header's numbers: followers and following, each opening its list. */
 /** The profile's follow numbers and relation: the card's values first, then the live summary. */
 function useProfileFollows({ profile, user }: ProfileSectionProps) {
-  return useFollowSummary(user.id, summaryFromProfile(profile)).data;
+  const summary = useFollowSummary(user.id, summaryFromProfile(profile));
+  useHold(summary);
+  return summary.data;
 }
 
 function FollowStats(props: ProfileSectionProps) {

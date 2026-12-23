@@ -153,7 +153,7 @@ function Filters({
                   />
                 }
                 className={cn(
-                  "flex h-9 items-center rounded-full px-4 text-sm font-bold text-ink-soft transition-colors outline-none hover:text-ink",
+                  "flex h-9 items-center rounded-full border-2 border-transparent px-4 text-sm font-bold text-ink-soft transition-colors outline-none hover:text-ink",
                   "focus-visible:ring-[3px] focus-visible:ring-brand/40",
                   "data-[active]:sticker-sm data-[active]:bg-surface data-[active]:text-ink",
                 )}

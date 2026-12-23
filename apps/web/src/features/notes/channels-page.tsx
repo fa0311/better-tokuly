@@ -276,6 +276,7 @@ function ChannelNote({
             icon={pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
             loading={pin.isPending}
             onClick={() => pin.mutate(!pinned)}
+            labels={[t("mod.unpin"), t("mod.pin")]}
           >
             {pinned ? t("mod.unpin") : t("mod.pin")}
           </Button>

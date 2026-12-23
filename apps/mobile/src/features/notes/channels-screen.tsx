@@ -20,6 +20,7 @@ import { Button } from "#/components/button";
 import { ColorSwatches } from "#/components/color-swatches";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { RelationButton } from "#/components/relation-button";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
@@ -247,15 +248,27 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
             ) : (
               signedIn && (
                 <View className="flex-row gap-2">
-                  <Button
+                  <RelationButton
                     testID="channel-follow"
+                    kind="follow"
+                    state={data.following ? "active" : "none"}
                     size="sm"
-                    variant={data.following ? "secondary" : "lime"}
                     loading={follow.isPending}
-                    onPress={() => follow.mutate(!data.following)}
-                  >
-                    {data.following ? t("following") : t("follow")}
-                  </Button>
+                    onPress={() => follow.mutate(true)}
+                    actionsTitle={data.name}
+                    actions={
+                      data.following
+                        ? [
+                            {
+                              key: "unfollow",
+                              label: t("unfollow"),
+                              destructive: true,
+                              onPress: () => follow.mutate(false),
+                            },
+                          ]
+                        : undefined
+                    }
+                  />
                   <Button
                     testID="channel-post"
                     size="sm"

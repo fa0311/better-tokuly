@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { EmptyState, Spinner } from "#/components/page";
 import { ProfileLink } from "#/components/profile";
+import { useHold } from "#/components/show-together";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useAnswers, useBox } from "./data";
 import { QaCard } from "./parts";
@@ -13,7 +14,9 @@ const SHOWN = 3;
 /** 質問する (someone whose box is open) or 質問箱 (one's own), in the profile's links. */
 function ProfileAskLink({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("ask");
-  const { data: box } = useBox(isSelf ? "" : user.id);
+  const read = useBox(isSelf ? "" : user.id);
+  useHold(read);
+  const box = read.data;
   if (!isSelf && !box?.open) return null;
   return (
     <ProfileLink

@@ -231,7 +231,7 @@ function ShelfTab({
       aria-label={label}
       title={label}
       className={cn(
-        "grid size-11 shrink-0 place-items-center rounded-2xl text-ink-soft transition-colors outline-none hover:bg-surface-2",
+        "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-transparent text-ink-soft transition-colors outline-none hover:bg-surface-2",
         "focus-visible:ring-[3px] focus-visible:ring-brand/40",
         "data-[active]:sticker-sm data-[active]:bg-brand-soft data-[active]:text-brand",
       )}

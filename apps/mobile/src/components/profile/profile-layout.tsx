@@ -18,6 +18,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { ProfileSkeleton } from "#/components/page";
+import { ShowTogether } from "#/components/show-together";
 import { Tabs } from "#/components/tabs";
 import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
@@ -80,10 +82,14 @@ export function ProfileHeader({
           {bio ? <View className="mt-3">{bio}</View> : null}
           {counts}
           {primary || secondary || more ? (
-            <View testID="profile-actions" className="mt-4 flex-row items-center gap-2">
-              {primary ? <View className="min-w-0 flex-1">{primary}</View> : null}
-              {secondary}
-              {more}
+            // The quieter actions have a row of their own under the main one, which is never cut; the
+            // more button stays at its end.
+            <View testID="profile-actions" className="mt-4 gap-2">
+              <View className="flex-row items-center gap-2">
+                {primary ? <View className="flex-1">{primary}</View> : null}
+                {more}
+              </View>
+              {secondary ? <View className="flex-row flex-wrap gap-2">{secondary}</View> : null}
             </View>
           ) : null}
         </View>
@@ -195,7 +201,8 @@ export function ProfileRows<T>({
 /**
  * `ProfileHeader` on a page that scrolls, the open tab's page (`children`) under it. The page is
  * one list: the header on top, then the tab's rows if it has some (`ProfileRows`), then the rest
- * of the tab. Changing tab keeps the place on the page.
+ * of the tab. Changing tab keeps the place on the page. The top shows once the reads of its
+ * sections are in (`useHold`), so no late line pushes what is under it.
  */
 export function ProfileLayout({
   children,
@@ -207,33 +214,35 @@ export function ProfileLayout({
   const page = useMemo<ProfilePage>(() => ({ end, setRows }), []);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <FlashList
-        testID={testID}
-        data={(rows?.data ?? NO_ROWS) as unknown[]}
-        renderItem={({ item }) => rows?.render.current(item as never) ?? null}
-        keyExtractor={(item) => rows?.keyOf.current(item as never) ?? ""}
-        getItemType={(item) => rows?.typeOf.current?.(item as never) ?? "row"}
-        contentContainerStyle={{ paddingBottom: 48 }}
-        keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={200}
-        onScroll={(event) => {
-          const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-          if (contentOffset.y + layoutMeasurement.height >= contentSize.height - END_PX)
-            end.current?.();
-        }}
-        ListHeaderComponent={
-          <View className="pb-4">
-            <ProfileHeader {...header} />
-          </View>
-        }
-        ListFooterComponent={
-          children ? (
-            <ProfilePageContext.Provider value={page}>
-              <View className="gap-4 px-4">{children}</View>
-            </ProfilePageContext.Provider>
-          ) : null
-        }
-      />
+      <ShowTogether placeholder={<ProfileSkeleton />}>
+        <FlashList
+          testID={testID}
+          data={(rows?.data ?? NO_ROWS) as unknown[]}
+          renderItem={({ item }) => rows?.render.current(item as never) ?? null}
+          keyExtractor={(item) => rows?.keyOf.current(item as never) ?? ""}
+          getItemType={(item) => rows?.typeOf.current?.(item as never) ?? "row"}
+          contentContainerStyle={{ paddingBottom: 48 }}
+          keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={200}
+          onScroll={(event) => {
+            const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+            if (contentOffset.y + layoutMeasurement.height >= contentSize.height - END_PX)
+              end.current?.();
+          }}
+          ListHeaderComponent={
+            <View className="pb-4">
+              <ProfileHeader {...header} />
+            </View>
+          }
+          ListFooterComponent={
+            children ? (
+              <ProfilePageContext.Provider value={page}>
+                <View className="gap-4 px-4">{children}</View>
+              </ProfilePageContext.Provider>
+            ) : null
+          }
+        />
+      </ShowTogether>
     </SafeAreaView>
   );
 }

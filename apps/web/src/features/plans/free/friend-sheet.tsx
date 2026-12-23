@@ -117,6 +117,7 @@ export function FreeFriendSheet({
             className="h-12 shrink-0"
             loading={answer.isPending}
             icon={<Send className="size-4" />}
+            labels={[t("free.friend.again"), t("free.asobo")]}
           >
             {answered ? t("free.friend.again") : t("free.asobo")}
           </Button>

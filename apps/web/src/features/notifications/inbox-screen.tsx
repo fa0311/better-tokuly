@@ -172,7 +172,7 @@ export function InboxScreen({
                 key={entry.value}
                 value={entry.value}
                 className={cn(
-                  "flex h-11 items-center gap-3 rounded-2xl px-3 text-left text-[15px] font-bold text-ink-soft transition-colors outline-none hover:bg-surface-2 hover:text-ink",
+                  "flex h-11 items-center gap-3 rounded-2xl border-2 border-transparent px-3 text-left text-[15px] font-bold text-ink-soft transition-colors outline-none hover:bg-surface-2 hover:text-ink",
                   "focus-visible:ring-[3px] focus-visible:ring-brand/40",
                   "data-[active]:sticker-sm data-[active]:bg-surface data-[active]:text-ink data-[active]:hover:bg-surface",
                 )}

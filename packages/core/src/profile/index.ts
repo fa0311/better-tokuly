@@ -18,5 +18,11 @@ export {
 } from "./extras";
 export { profileKeys } from "./keys";
 export { profileQuery, relationshipOf } from "./queries";
-export { friendState, type RelationKind, type RelationState, relationLabel } from "./relation";
+export {
+  friendState,
+  type RelationKind,
+  type RelationState,
+  relationLabel,
+  relationLabels,
+} from "./relation";
 export { changedAudiences, type ExtrasPatch, saveProfileExtras } from "./save-extras";

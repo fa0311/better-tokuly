@@ -114,3 +114,31 @@ test("a page opened from another arrives with its words", async ({ page, me }) =
     expect(shift.total, `layout shift of ${path}: ${shift.sources.join(", ")}`).toBeLessThan(0.05);
   }
 });
+
+/** The boxes of some controls, rounded: what a press beside them must not change. */
+async function places(page: Page, testIds: readonly string[]) {
+  const boxes: Record<string, number[]> = {};
+  for (const id of testIds) {
+    const box = await page.getByTestId(id).first().boundingBox();
+    boxes[id] = box ? [box.x, box.y, box.width, box.height].map(Math.round) : [];
+  }
+  return boxes;
+}
+
+test("a tie's button keeps its size and moves nothing beside it", async ({ page, request, me }) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  await page.goto(`/u/${friend.handle}`);
+  const row = ["follow-button", "profile-message", "profile-more"] as const;
+  const follow = page.getByTestId("follow-button");
+  await expect(follow).toHaveAttribute("data-relation", "none");
+  await page.waitForLoadState("networkidle");
+  const before = await places(page, row);
+  await follow.click();
+  await expect(follow).toHaveAttribute("data-relation", "active");
+  await expect(follow).toBeEnabled();
+  // The pointer is off it: a hovered button is lifted by a pixel.
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(300);
+  expect(await places(page, row)).toEqual(before);
+});

@@ -1,4 +1,9 @@
-import { type RelationKind, type RelationState, relationLabel } from "@tokuly/core/profile";
+import {
+  type RelationKind,
+  type RelationState,
+  relationLabel,
+  relationLabels,
+} from "@tokuly/core/profile";
 import { Check, ChevronDown, Clock, Plus, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, type ButtonProps } from "#/components/ui/button";
@@ -47,7 +52,8 @@ const NONE_ICON: Record<RelationKind, ReactNode> = {
  * things"): ともだちになる, フォロー, 登録 and 参加, in one look and one set of
  * states wherever they appear (a profile, a row, a card, a search hit). Not
  * yet is the brand colour with a plus; asked is quiet with a clock; a tie that
- * holds is quiet with a check, and opens its controls when it has any.
+ * holds is quiet with a check, and opens its controls when it has any. It is
+ * as wide in one state as in the others.
  * The feature owns what a tap does; this owns the words and the look.
  */
 export function RelationButton({
@@ -67,6 +73,7 @@ export function RelationButton({
 }: RelationButtonProps) {
   const { t } = useTranslation("common");
   const label = relationLabel(t, kind, state, reverse);
+  const labels = relationLabels(t, kind, reverse);
   if (state === "none")
     return (
       <Button
@@ -75,6 +82,7 @@ export function RelationButton({
         variant={quiet ? "secondary" : "primary"}
         className={cn(quiet && "text-brand", className)}
         icon={NONE_ICON[kind]}
+        labels={labels}
         loading={loading}
         disabled={disabled}
         onClick={onClick}
@@ -98,6 +106,8 @@ export function RelationButton({
           (activeIcon ?? <Check className="size-4" />)
         )
       }
+      labels={labels}
+      trailing={opens && <ChevronDown className="size-4" aria-hidden />}
       loading={loading}
       disabled={disabled || (!onClick && !actions?.length)}
       aria-haspopup={opens ? (actions ? "menu" : "dialog") : undefined}
@@ -106,7 +116,6 @@ export function RelationButton({
       {...rest}
     >
       {label}
-      {opens && <ChevronDown className="size-4" aria-hidden />}
     </Button>
   );
   return actions?.length ? <Menu trigger={button} actions={actions} /> : button;

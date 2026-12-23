@@ -32,7 +32,7 @@ async function withdraw() {
       <FriendButton user={aoi} relationship={identity.Relationship.REQUEST_SENT} />
     </QueryClientProvider>,
   );
-  expect(screen.getByTestId("friend-button")).toHaveTextContent("申請中");
+  expect(screen.getByTestId("friend-button")).toHaveAccessibleName("申請中");
   await act(() => fireEvent.press(screen.getByTestId("friend-button")));
   await answerNextConfirm(true);
 }
@@ -46,7 +46,7 @@ describe("withdrawing a friend request from a profile", () => {
     // No list of sent requests is read: the server finds the request by the person.
     expect(mockCancel).toHaveBeenCalledWith({ toUserId: "aoi" });
     expect(mockOtherCancel).not.toHaveBeenCalled();
-    expect(screen.getByTestId("friend-button")).toHaveTextContent("ともだちになる");
+    expect(screen.getByTestId("friend-button")).toHaveAccessibleName("ともだちになる");
   });
 
   it("says so when nothing was withdrawn, and keeps the button as it was", async () => {
@@ -62,6 +62,6 @@ describe("withdrawing a friend request from a profile", () => {
     await withdraw();
     await waitFor(() => expect(said).toHaveBeenCalled());
     expect(said).not.toHaveBeenCalledWith("取り消したよ");
-    expect(screen.getByTestId("friend-button")).toHaveTextContent("申請中");
+    expect(screen.getByTestId("friend-button")).toHaveAccessibleName("申請中");
   });
 });

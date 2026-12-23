@@ -202,6 +202,7 @@ function FreeCard({
                 ? setOpen(true)
                 : answer.mutate({ status: live }, { onSuccess: () => setOpen(true) })
             }
+            labels={[`✓ ${t("free.asoboSent")}`, t("free.asobo")]}
           >
             {live.answeredByMe ? `✓ ${t("free.asoboSent")}` : t("free.asobo")}
           </Button>

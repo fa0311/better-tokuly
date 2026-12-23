@@ -208,8 +208,8 @@ describe("the one profile layout", () => {
     const sent = serve(profileOf(identity.Relationship.NONE));
     await show(<ProfileScreen handle="hana" />);
     const friend = await screen.findByTestId("friend-button");
-    expect(friend).toHaveTextContent("ともだちになる");
-    expect(screen.getByTestId("follow-button")).toHaveTextContent("フォロー");
+    expect(friend).toHaveAccessibleName("ともだちになる");
+    expect(screen.getByTestId("follow-button")).toHaveAccessibleName("フォロー");
     expect(screen.queryByTestId("profile-owner-only")).toBeNull();
     expect(screen.queryByText(/閲覧/)).toBeNull();
 
@@ -246,7 +246,7 @@ describe("the one profile layout", () => {
     await fireEvent.press(await screen.findByTestId("friend-button"));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(said).not.toHaveBeenCalled();
-    expect(screen.getByTestId("friend-button")).toHaveTextContent("ともだちになる");
+    expect(screen.getByTestId("friend-button")).toHaveAccessibleName("ともだちになる");
   });
 
   it("puts the hub of じぶん where the links and the tabs would be", async () => {

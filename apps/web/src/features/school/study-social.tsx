@@ -60,6 +60,7 @@ export function CheerButton({
       disabled={sent}
       onClick={() => cheer.mutate()}
       aria-label={t("study.cheerFor", { name })}
+      labels={[t("study.cheered_"), t("study.cheer")]}
     >
       {sent ? t("study.cheered_") : t("study.cheer")}
     </Button>

@@ -32,7 +32,7 @@ export function FriendsScreen() {
           items={(["friends", "requests"] as const).map((key) => ({
             value: key,
             label: t(`tabs.${key}`),
-            badge: key === "requests" ? waiting : 0,
+            badge: key === "requests" ? waiting : undefined,
           }))}
           value={tab}
           onChange={setTab}
