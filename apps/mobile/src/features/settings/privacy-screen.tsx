@@ -5,7 +5,7 @@ import { Ban } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { Page, Row, Section, Spinner } from "#/components/page";
+import { NotRead, Page, Row, Section } from "#/components/page";
 import { AiMessageConsentSwitch } from "#/features/chat/ai-consent-switch";
 import { agreeToContacts, useContactsAgreed, withdrawContacts } from "#/features/friends/contacts";
 import { SharingCard } from "#/features/map/sharing-card";
@@ -54,7 +54,8 @@ export function PrivacyScreen() {
   const { t } = useTranslation("settings");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
-  const { data } = useSettings();
+  const settings = useSettings();
+  const { data } = settings;
   const changeSettings = useChangeSettings();
   const change = (fields: SettingsChange<"privacy">) => changeSettings("privacy", fields);
   const me = useMe();
@@ -63,7 +64,7 @@ export function PrivacyScreen() {
   const contacts = useContactsAgreed();
   const errorReports = useClientErrorsEnabled();
   const privacy = data?.privacy;
-  if (!privacy) return <Spinner />;
+  if (!privacy) return <NotRead query={settings} />;
 
   const audience = (field: AudienceField, offered = EVERY_AUDIENCE) => {
     const current = identity.Audience[privacy[field]] as AudienceName;
