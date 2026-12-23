@@ -3,7 +3,7 @@
  * history and every log on the way. No form of the app sends itself by GET (`form-action` in
  * `lib/security-headers.ts`, `method="post"` by lint), so such an address comes from outside: an old
  * browser, a page kept from before, a hand-made link. The server reads none of it and sends the
- * browser to the same page without it, before anything is rendered (`src/start.ts`).
+ * browser to the same page without it, before anything else answers (`src/server.ts`).
  */
 
 /**
@@ -24,7 +24,10 @@ const FORM_PAGES: Record<string, readonly string[]> = {
 /** The secrets people type, in small letters: dropped from the address of any page, however written. */
 const SECRETS: readonly string[] = ["password", "currentpassword", "newpassword", "totpcode"];
 
-/** The page of a path as the router finds it: escapes, capitals and a slash at the end do not matter. */
+/** The page to go to after signing in, itself an address of this site (`lib/redirect.ts`). */
+const LEADS_ON = "redirect";
+
+/** The page of a path as the router finds it: escapes, capitals and slashes too many do not matter. */
 function pageOf(pathname: string): string {
   let path = pathname;
   try {
@@ -32,19 +35,35 @@ function pageOf(pathname: string): string {
   } catch {
     // Not an escape: no page has such an address.
   }
-  return path.toLowerCase().replace(/(?<=.)\/+$/, "");
+  return path
+    .toLowerCase()
+    .replace(/^\/+/, "/")
+    .replace(/(?<=.)\/+$/, "");
 }
 
 /** The path and search to go to instead of `url`, or undefined when nothing typed is in it. */
 export function withoutFormFields(url: URL): string | undefined {
   const reads = FORM_PAGES[pageOf(url.pathname)];
-  const typed = [...new Set(url.searchParams.keys())].filter((name) =>
-    reads ? !reads.includes(name) : SECRETS.includes(name.toLowerCase()),
-  );
-  if (typed.length === 0) return undefined;
-  const search = new URLSearchParams(url.searchParams);
-  for (const name of typed) search.delete(name);
+  const search = new URLSearchParams();
+  let typed = false;
+  for (const [name, value] of url.searchParams) {
+    if (reads ? !reads.includes(name) : SECRETS.includes(name.toLowerCase())) typed = true;
+    else {
+      const clean = name === LEADS_ON ? nestedWithoutFormFields(value, url.origin) : value;
+      if (clean !== value) typed = true;
+      search.append(name, clean);
+    }
+  }
+  if (!typed) return undefined;
   // One slash at the start: `//host` would be another site's address.
   const path = url.pathname.replace(/^\/+/, "/");
   return search.size > 0 ? `${path}?${search}` : path;
+}
+
+/** The same for an address inside an address, which may hold a further one. */
+function nestedWithoutFormFields(address: string, origin: string): string {
+  if (!URL.canParse(address, origin)) return address;
+  const url = new URL(address, origin);
+  const clean = withoutFormFields(url);
+  return clean === undefined ? address : clean + url.hash;
 }

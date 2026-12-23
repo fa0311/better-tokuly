@@ -177,8 +177,16 @@ impl World {
         World { aoi, ren, kai, rens_devices, trap_id, roams, seen_notifications: 0, posts: Vec::new() }
     }
 
+    /// Ren's app says it is still open, as a connected one does every few
+    /// seconds. Without it he goes offline some way into the script when the
+    /// machine is slow, in the one world before the other.
+    async fn keep_app_open(&self, ctx: &Ctx) {
+        tokuly_core::presence::mark_online(&ctx.app.core.cache, self.ren.id).await.unwrap();
+    }
+
     /// One step of the script at sample time `at`.
     async fn step(&mut self, ctx: &Ctx, spots: &Spots, plan: &Plan, step: i64, at: DateTime<Utc>) {
+        self.keep_app_open(ctx).await;
         let fix = |point: Point| vec![LocationSample { ..sample(point, at) }];
         // Aoi: on the spot, or on her way and then wherever she went.
         let aois = if self.roams && step >= 1 { offset(spots.candidate(plan.aoi_goes), 200.0, 6.0) } else { spots.aoi };
@@ -255,6 +263,7 @@ impl World {
 
     /// Everything Ren can observe right now, by name.
     async fn observe(&mut self, ctx: &Ctx, spots: &Spots) -> Vec<(String, Value)> {
+        self.keep_app_open(ctx).await;
         let ren = self.ren.clone();
         let (zone, date) = midday();
         let around = |center: Point| json!({ "southWest": point_json((center.0 - 0.3, center.1 - 0.3)), "northEast": point_json((center.0 + 0.3, center.1 + 0.3)) });

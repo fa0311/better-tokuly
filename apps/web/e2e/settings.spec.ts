@@ -441,7 +441,7 @@ test("a new email address takes over once its verification link is opened", asyn
 
   // The old address is told, and its link moves the account back, signing out everywhere.
   const undo = await mailedVerificationToken(request, me.email, {
-    subject: "メールアドレスが変更されたよ",
+    subject: "メールアドレスが変更されました",
     path: "undo-email-change",
   });
   await page.goto(`/undo-email-change?token=${encodeURIComponent(undo)}`);
@@ -631,9 +631,11 @@ test("the sign-in screen offers a passkey only when the server has passkeys", as
   await page.goto("/login");
   await expect(page.getByRole("button", { name: "パスキーでログイン" })).toBeVisible();
 
+  // The server answers for a page it draws itself (`lib/sign-in-answers.ts`), so the browser is
+  // asked: on the way from another page.
   await serveWithoutPasskeys(page);
-  await page.goto("/login");
-  await page.waitForFunction(() => window.localStorage.getItem("tokuly.signedIn") === null);
+  await page.goto("/");
+  await page.getByRole("link", { name: "ログイン" }).first().click();
   await expect(page.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "パスキーでログイン" })).toHaveCount(0);
 });
@@ -886,7 +888,7 @@ test("a minor is told adults reach them only through friends of friends", async 
   await page.goto("/settings/privacy");
   await expect(
     page.getByText(
-      "18歳になるまでは「だれでも」にしても、大人から見つかったり、リクエストやフォローが来たりするのは「ともだちのともだち」までだよ。同年代のクラスメイトとはすぐつながれる！",
+      "18歳になるまでは「だれでも」にしても、大人から見つかったり、リクエストやフォローが来たり、リンクで同じグループに入ったりするのは「ともだちのともだち」までだよ。同年代のクラスメイトとはすぐつながれる！",
     ),
   ).toBeVisible();
   for (const name of [

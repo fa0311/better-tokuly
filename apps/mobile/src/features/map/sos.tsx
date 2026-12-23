@@ -1,12 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type geo, toMillis } from "@tokuly/api";
+import { type common, type geo, identity, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { mapKeys, SOS_HOLD_MS, SOS_TIMEOUT_MS, sosEnded, sosTold } from "@tokuly/core/map";
-import { router } from "expo-router";
-import { MessageCircle, Navigation, Siren } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { Siren } from "lucide-react-native";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import {
+  AppState,
+  type LayoutChangeEvent,
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -20,13 +27,13 @@ import { nameOf, UserFace } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { useOpenDirect } from "#/features/chat/open-direct";
+import { ActionMain } from "#/features/engagement/action-tiles";
+import { useFriendActions } from "#/features/friends/actions";
 import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { safetyClient, useActiveSos } from "./data";
 import { countTo, endCountdown, startCountdown, useCountdown } from "./sos-store";
-import { TripSheet } from "./trip-sheet";
 
 /**
  * The SOS button: held, it opens the countdown (`SosCountdown`), which can
@@ -275,13 +282,27 @@ function FriendSos({ sos, now, onPress }: { sos: geo.Sos; now: number; onPress()
  * order they started, side by side when several run. It has its room whether
  * or not one does, so an SOS moves nothing and nothing moves it.
  */
-export function SosLine({ now, onFriend }: { now: number; onFriend(sos: geo.Sos): void }) {
+export function SosLine({
+  now,
+  onFriend,
+  onLayout,
+}: {
+  now: number;
+  onFriend(sos: geo.Sos): void;
+  /** Where its room is: what the map shows beside a sheet stays below it. */
+  onLayout(event: LayoutChangeEvent): void;
+}) {
   const { data } = useActiveSos();
   const { width, fontScale } = useWindowDimensions();
   // Three lines of text and what is around them; beside the round buttons, with the next one peeking in.
   const box = { width: Math.min(width - 104, 420), height: 8 + Math.ceil(52 * fontScale) };
   return (
-    <View testID="sos-line" pointerEvents="box-none" style={{ height: box.height + 4 }}>
+    <View
+      testID="sos-line"
+      pointerEvents="box-none"
+      onLayout={onLayout}
+      style={{ height: box.height + 4 }}
+    >
       {(data?.mine || Boolean(data?.friends.length)) && (
         <ScrollView
           horizontal
@@ -325,24 +346,12 @@ export function SosPanel() {
  * wrote, and the ways to answer. When it is over it says so in its place, and
  * one they send after it takes that place.
  */
-export function SosAnswer({
-  sos: opened,
-  position,
-  now,
-}: {
-  sos: geo.Sos;
-  /** Where they are now; without it the way there cannot be asked for. */
-  position: geo.FriendLocation["position"];
-  now: number;
-}) {
+export function SosAnswer({ sos: opened, now }: { sos: geo.Sos; now: number }) {
   const { t, i18n } = useTranslation("map");
-  const { colors } = useTheme();
   const { data } = useActiveSos();
   const current = data?.friends.find(({ user }) => user?.id === opened.user?.id);
   const running = current !== undefined;
   const sos = current ?? opened;
-  const direct = useOpenDirect((id) => router.push({ pathname: "/chat/[id]", params: { id } }));
-  const [going, setGoing] = useState(false);
   const name = nameOf({ user: sos.user });
   return (
     <View
@@ -359,34 +368,32 @@ export function SosAnswer({
       <Text className="text-xs font-bold text-ink-soft">
         {t("sos.since", { age: compactAge(i18n, toMillis(sos.startedAt), now) })}
       </Text>
-      <View className="flex-row gap-2">
-        <View className="flex-1">
-          <Button
-            testID="sos-chat"
-            block
-            icon={<MessageCircle size={16} color={colors["on-brand"]} />}
-            loading={direct.opening}
-            onPress={() => sos.user && direct.open(sos.user.id)}
-          >
-            {t("actions.chat")}
-          </Button>
+      {sos.user && <SosAnswers user={sos.user} name={name} />}
+    </View>
+  );
+}
+
+/** The card's own message and way there, larger: offered, dimmed and explained as they are there. */
+function SosAnswers({ user, name }: { user: common.UserSummary; name: string }) {
+  const { offers, runs, sheets } = useFriendActions(
+    { user, name, relationship: identity.Relationship.FRIENDS },
+    "mapCard",
+  );
+  const slots = [...offers.front, ...offers.more].filter(
+    ({ id }) => id === "message" || id === "wayThere",
+  );
+  return (
+    <View className="flex-row gap-2">
+      {slots.map((slot) => (
+        <View key={slot.id} className="flex-1">
+          <ActionMain
+            slot={slot}
+            runs={runs}
+            variant={slot.id === "message" ? "primary" : "secondary"}
+          />
         </View>
-        <View className="flex-1">
-          <Button
-            testID="sos-way"
-            block
-            variant="secondary"
-            icon={<Navigation size={16} color={colors.ink} />}
-            disabled={!running || !position}
-            onPress={() => setGoing(true)}
-          >
-            {t("actions.trip")}
-          </Button>
-        </View>
-      </View>
-      {sos.user && (
-        <TripSheet visible={going} onClose={() => setGoing(false)} user={sos.user} name={name} />
-      )}
+      ))}
+      {sheets}
     </View>
   );
 }

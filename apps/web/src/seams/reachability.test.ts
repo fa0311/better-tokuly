@@ -200,7 +200,9 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     const route = routeOf(pathname);
     expect(route).toBeDefined();
     const page = FILES.get(route ?? "") ?? "";
-    // The form of a new plan hands all it is given to `planStart`, whose test reads the values.
+    // The map and the form of a new plan hand all they are given to `mapSubject` and `planStart`,
+    // whose tests read the values.
+    if (page.includes("mapSubject(search)")) return;
     const read = (key: string) =>
       page.includes("planStart(search)") ? `"${key}"` : `search.${key}`;
     for (const key of new URLSearchParams(query).keys())

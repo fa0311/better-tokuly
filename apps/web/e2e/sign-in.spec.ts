@@ -141,6 +141,7 @@ test("a sign-up pressed before the page's code arrives waits for it, and nothing
 test("an address with a password in it is left before the page is rendered", async ({
   page,
   request,
+  baseURL,
 }) => {
   for (const method of ["GET", "POST"]) {
     const response = await request.fetch(
@@ -151,6 +152,14 @@ test("an address with a password in it is left before the page is rendered", asy
     expect(response.headers().location).toBe("/login?redirect=%2Fq%2Fmio");
     expect(await response.text()).toBe("");
   }
+  // Two slashes at its start (the framework sends that on by itself), and one inside the address.
+  const slashes = `${new URL(baseURL ?? "").origin}//login?identifier=mio&password=in-the-address`;
+  const first = await request.fetch(slashes, { maxRedirects: 0 });
+  expect([first.status(), first.headers().location]).toEqual([303, "/login"]);
+  const nested = await request.fetch("/login?redirect=%2Fq%2Fmio%3Fpassword%3Din-the-address", {
+    maxRedirects: 0,
+  });
+  expect([nested.status(), nested.headers().location]).toEqual([303, "/login?redirect=%2Fq%2Fmio"]);
   await page.goto("/signup?email=a%40e2e.tokuly.test&password=in-the-address&invite=ABC");
   expect(new URL(page.url()).search).toBe("?invite=ABC");
   await expect(page.locator("input[name=password]")).toHaveValue("");

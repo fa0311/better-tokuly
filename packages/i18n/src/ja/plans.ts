@@ -170,7 +170,6 @@ export default {
       label: "予定のメニュー",
       edit: "編集する",
       calendar: "カレンダーに追加",
-      share: "チャットで送る",
       report: "通報する",
       leave: "予定から抜ける",
       cancel: "予定を中止する",

@@ -100,7 +100,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     expect(routeOf(hrefOf(to).replace(/[?#].*$/, ""))).toBeDefined();
   });
 
-  it("hands a new plan what it starts from and a new place its spot", () => {
+  it("hands a new plan what it starts from, a new place its spot and the map its subject", () => {
     // The addresses that carry something: kept on the way, and read by the screen.
     const carried = LEADS.filter(({ to }) => to.includes("?"));
     expect(carried.map(({ name }) => name)).toEqual([
@@ -108,7 +108,14 @@ describe("where the actions of @tokuly/core/actions lead", () => {
       "place: plan",
       "point: plan",
       "point: addPlace",
+      "community: plan",
+      "group: plan",
+      "gathering: showOnMap",
     ]);
+    // The map hands its address to `mapSubject`, whose test reads the values.
+    expect(readFileSync(path.join("src", "features", "map", "subject.ts"), "utf8")).toContain(
+      "mapSubject(useLocalSearchParams())",
+    );
     const read = (name: string) =>
       readFileSync(
         name.endsWith(": plan")
@@ -119,6 +126,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     for (const { name, to } of carried) {
       const query = to.slice(to.indexOf("?"));
       expect(hrefOf(to)).toContain(query);
+      if (name.endsWith(": showOnMap")) continue;
       const code = read(name);
       // The form of a new plan hands all it is given to `planStart`, whose test reads the values.
       if (name.endsWith(": plan")) {

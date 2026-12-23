@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { create, geo, social } from "@tokuly/api";
 import { mapKeys, sosTold } from "@tokuly/core/map";
 import { useLocalSearchParams } from "expo-router";
@@ -72,6 +72,7 @@ const theirs = create(geo.SosSchema, {
   message: "道にまよった",
   startedAt: timestampFromMs(Date.now()),
 });
+const WHY_NOT = "おたがいの正確な位置が見えているときだけ、距離・ルート・「向かう」が使えるよ";
 const mine = create(geo.SosSchema, {
   id: "s2",
   user: { id: "me" },
@@ -127,7 +128,13 @@ describe("a friend's SOS", () => {
 
     await fireEvent.press(screen.getByTestId("sos-friend"));
     expect(screen.getByTestId("sos-answer")).toHaveTextContent(/道にまよった/);
-    expect(screen.getByTestId("sos-chat")).toBeEnabled();
+    expect(within(screen.getByTestId("sos-answer")).getByTestId("main-message")).toBeEnabled();
+    // Heading there follows the card's own button: neither while they are not seen, and both say why.
+    await fireEvent.press(screen.getByTestId("main-wayThere"));
+    expect(said).toHaveBeenLastCalledWith(WHY_NOT);
+    await fireEvent.press(screen.getByTestId("action-wayThere"));
+    expect(jest.mocked(said).mock.calls.slice(-2)).toEqual([[WHY_NOT], [WHY_NOT]]);
+    expect(screen.queryByTestId("trip-start")).toBeNull();
     mockGetActiveSos.mockResolvedValue(running());
     await push(create(geo.SosSchema, { ...theirs, resolvedAt: timestampFromMs(Date.now()) }));
     await waitFor(() => expect(screen.queryByTestId("sos-friend")).toBeNull());
@@ -155,18 +162,25 @@ describe("a friend's SOS", () => {
     expect(mockSetParams).toHaveBeenCalledWith(expect.objectContaining({ sos: undefined }));
     expect(mockEaseTo).not.toHaveBeenCalled();
     await act(async () =>
-      useLocations
-        .getState()
-        .upsert(
-          create(geo.FriendLocationSchema, { userId: "aoi", position: { lng: 139, lat: 35 } }),
-        ),
+      useLocations.getState().upsert(
+        create(geo.FriendLocationSchema, {
+          userId: "aoi",
+          position: { lng: 139, lat: 35 },
+          recordedAt: timestampFromMs(Date.now()),
+        }),
+      ),
     );
     await waitFor(() =>
       expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] })),
     );
     expect(screen.getByTestId("friend-pin-aoi")).toHaveTextContent(/SOS/);
+    // Seen, but this device shares no position: refused as on the card.
+    await fireEvent.press(screen.getByTestId("main-wayThere"));
+    expect(said).toHaveBeenLastCalledWith("じぶんの位置情報をオンにしてね。");
+    expect(screen.queryByTestId("trip-start")).toBeNull();
     // The way there is the trip of the card's own action: they are told that help is coming.
-    await fireEvent.press(screen.getByTestId("sos-way"));
+    await act(async () => useLocations.setState({ own: { lng: 139.1, lat: 35 } as never }));
+    await fireEvent.press(screen.getByTestId("main-wayThere"));
     await waitFor(() => expect(screen.getByTestId("trip-start")).toBeOnTheScreen());
   });
 

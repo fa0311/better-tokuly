@@ -16,6 +16,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, FillPage } from "#/components/ui/page";
+import { ShowTogether } from "#/components/ui/show-together";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { ReportDialog } from "#/features/engagement";
 import { StampSheet } from "#/features/stamps";
@@ -25,7 +26,7 @@ import { useOnScreenInDeck } from "#/seams/deck";
 import { useMe } from "#/stores/session";
 import { useHideTabBar } from "#/stores/shell";
 import { AiLeftOutBanner } from "./ai-consent-switch";
-import { messageClient, useCapabilities } from "./api";
+import { messageClient, useCapabilities, useCapabilitiesRead } from "./api";
 import { AssistConsent } from "./assist";
 import { BotOffBanner } from "./bot";
 import { Composer } from "./composer";
@@ -165,6 +166,7 @@ function OpenConversation({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const capabilities = useCapabilities();
+  const capabilitiesRead = useCapabilitiesRead();
   const actions = useMessageActions();
   // Looked at: the page is in front, and on the deck the column is in view.
   const pageVisible = useVisible();
@@ -504,15 +506,18 @@ function OpenConversation({
               <BotOffBanner
                 peer={isGroup(conversation) ? undefined : peerOf(conversation, me.id)}
               />
-              <Composer
-                replyTo={replyTo}
-                onCancelReply={() => setReplyTo(undefined)}
-                editing={editing}
-                onCancelEdit={() => setEditing(undefined)}
-                onSent={afterSend}
-                onRequestPov={requestPov}
-                dropped={dropped}
-              />
+              {/* Which buttons stand beside the box is the server's to say. */}
+              <ShowTogether placeholder={null} waitFor={[capabilitiesRead]}>
+                <Composer
+                  replyTo={replyTo}
+                  onCancelReply={() => setReplyTo(undefined)}
+                  editing={editing}
+                  onCancelEdit={() => setEditing(undefined)}
+                  onSent={afterSend}
+                  onRequestPov={requestPov}
+                  dropped={dropped}
+                />
+              </ShowTogether>
             </>
           )}
 

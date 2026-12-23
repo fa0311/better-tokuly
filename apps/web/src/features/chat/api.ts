@@ -17,11 +17,15 @@ export const assistClient = () => api().service(chat.AssistService);
  * optional features (calls, AI) count as off, so their controls never flash.
  */
 export function useCapabilities(): Capabilities {
-  const { data } = useQuery(capabilitiesQuery(conversationClient));
-  return capabilitiesOf(data);
+  return capabilitiesOf(useCapabilitiesRead().data);
+}
+
+/** The read itself: what waits for it (`ShowTogether`) has its controls from the start. */
+export function useCapabilitiesRead() {
+  return useQuery(capabilitiesQuery(conversationClient));
 }
 
 /** Whether calls can be made here is not known yet: their buttons' room is kept meanwhile. */
 export function useCallsUnknown(): boolean {
-  return useQuery(capabilitiesQuery(conversationClient)).isPending;
+  return useCapabilitiesRead().isPending;
 }
