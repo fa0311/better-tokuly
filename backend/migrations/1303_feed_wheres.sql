@@ -12,7 +12,10 @@ ALTER TABLE activities
 -- geo domain says where the person was and got its location only while every
 -- friend saw them precisely (one for its author alone stays that); the others
 -- are places somebody named (a note's place tag, a venue).
-CREATE FUNCTION feed_carry_wheres(after uuid, step integer) RETURNS uuid LANGUAGE plpgsql AS $$
+-- (Planned for the values it is called with: a plan for any `step` reads and
+-- sorts the whole table each time.)
+CREATE FUNCTION feed_carry_wheres(after uuid, step integer) RETURNS uuid
+LANGUAGE plpgsql SET plan_cache_mode = force_custom_plan AS $$
 DECLARE
     ids uuid[];
 BEGIN

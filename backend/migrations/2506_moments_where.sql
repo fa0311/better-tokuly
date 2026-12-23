@@ -44,7 +44,10 @@ END $$;
 
 -- Moves the next `step` of them after `after`; the last one's ID, NULL when
 -- there were none.
-CREATE FUNCTION moments_carry_wheres(after uuid, step integer) RETURNS uuid LANGUAGE plpgsql AS $$
+-- (Planned for the values it is called with: a plan for any `step` reads and
+-- sorts the whole table each time.)
+CREATE FUNCTION moments_carry_wheres(after uuid, step integer) RETURNS uuid
+LANGUAGE plpgsql SET plan_cache_mode = force_custom_plan AS $$
 DECLARE
     ids uuid[];
 BEGIN
@@ -68,7 +71,8 @@ END $$;
 -- moments, and has it on without a choice of theirs. Everyone under 18 and
 -- every account without a birthdate has it off, whatever they had: it covers
 -- far more than moments, so it is theirs to turn on anew.
-CREATE FUNCTION moments_carry_setting(after uuid, step integer) RETURNS uuid LANGUAGE plpgsql AS $$
+CREATE FUNCTION moments_carry_setting(after uuid, step integer) RETURNS uuid
+LANGUAGE plpgsql SET plan_cache_mode = force_custom_plan AS $$
 DECLARE
     ids uuid[];
 BEGIN
