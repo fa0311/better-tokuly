@@ -7,7 +7,7 @@ import {
   QueryObserver,
 } from "@tanstack/react-query";
 import { journal } from "@tokuly/core/query";
-import { addNetworkStateListener } from "expo-network";
+import { addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import { AppState, type AppStateStatus } from "react-native";
 import { useSessionStore } from "#/features/session/store";
 import { resetApi } from "#/lib/api";
@@ -70,6 +70,24 @@ describe("the query cache follows the phone", () => {
     expect(onlineManager.isOnline()).toBe(true);
     off();
     queryClient.clear();
+  });
+
+  it("asks for the network it starts with, and keeps a change that came before the answer", async () => {
+    // The phone tells of changes only: one that starts without a network says nothing by itself.
+    const answer = jest.mocked(getNetworkStateAsync);
+    const start = async (change?: { isConnected: boolean }) => {
+      onlineManager.setOnline(true);
+      answer.mockResolvedValueOnce({ isConnected: false });
+      const off = onlineManager.subscribe(() => {});
+      if (change) networkListener()(change);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const online = onlineManager.isOnline();
+      off();
+      return online;
+    };
+    expect(await start()).toBe(false);
+    expect(await start({ isConnected: true })).toBe(true);
+    onlineManager.setOnline(true);
   });
 
   it("fails a read at once without a network, and reads it again when it is back", async () => {

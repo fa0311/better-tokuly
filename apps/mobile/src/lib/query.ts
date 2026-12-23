@@ -6,7 +6,7 @@ import {
   type QueryClientConfig,
 } from "@tanstack/react-query";
 import { retryDelay, shouldRetry, shouldRetryMutation, WriteClient } from "@tokuly/core/query";
-import { addNetworkStateListener } from "expo-network";
+import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import { AppState } from "react-native";
 import { toast } from "#/components/toast";
 import { ownerOf } from "#/features/session/as-account";
@@ -107,6 +107,20 @@ focusManager.setEventListener((setFocused) => {
   return () => subscription.remove();
 });
 onlineManager.setEventListener((setOnline) => {
-  const subscription = addNetworkStateListener((state) => setOnline(state.isConnected !== false));
-  return () => subscription.remove();
+  let told = false;
+  const tell = (state: NetworkState) => {
+    told = true;
+    setOnline(state.isConnected !== false);
+  };
+  const subscription = addNetworkStateListener(tell);
+  // The listener hears of changes only: an app opened without a network is told nothing until there
+  // is one. So the first state is asked for; a change that came meanwhile is newer than the answer.
+  getNetworkStateAsync().then(
+    (state) => told || tell(state),
+    () => {},
+  );
+  return () => {
+    told = true;
+    subscription.remove();
+  };
 });
