@@ -1014,6 +1014,80 @@ test("an SOS notification opens the map on the person in need, and says so when 
   await expect(page.getByTestId("friend-sheet")).toHaveCount(0);
 });
 
+test("the map's address opens a friend, a gathering, a place or a point", async ({
+  page,
+  me,
+  request,
+}) => {
+  const hina = await createAccount(request, "Hina");
+  const kai = await createAccount(request, "Kai");
+  const stranger = await createAccount(request, "Stranger");
+  await befriend(request, me, hina);
+  await befriend(request, me, kai);
+  await befriend(request, hina, kai);
+  for (const minutesAgo of [4.5, 3.5, 2.5, 1.5, 0.5]) {
+    await report(request, hina, sample(HERE.lat + 0.03, HERE.lng - 0.02, minutesAgo));
+    await report(request, kai, sample(HERE.lat + 0.03003, HERE.lng - 0.01997, minutesAgo - 0.3));
+  }
+  const place = async (visibility: string) =>
+    (
+      await rpc<{ place: { id: string } }>(
+        request,
+        "tokuly.geo.v1.PlaceService/CreatePlace",
+        {
+          name: "たまり場",
+          label: "PLACE_LABEL_CUSTOM",
+          center: { lat: HERE.lat - 0.03, lng: HERE.lng },
+          visibility,
+        },
+        hina,
+      )
+    ).place.id;
+  const { gatherings } = await rpc<{ gatherings: { id: string }[] }>(
+    request,
+    "tokuly.geo.v1.LocationService/ListGatherings",
+    {},
+    me,
+  );
+
+  await openMap(page, `/map?gathering=${gatherings[0]?.id}`);
+  await expect(page.getByTestId("gathering-sheet").getByText("Kai", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("gathering-pin")).toBeInViewport();
+
+  await openMap(page, `/map?place=${await place("VISIBILITY_FRIENDS")}`);
+  await expect(
+    page.getByTestId("place-sheet").getByRole("link", { name: /たまり場/ }),
+  ).toBeVisible();
+  await expect(page.getByTestId("linked-point")).toBeInViewport();
+  await expect(page).toHaveURL(/\/map$/);
+
+  await openMap(page, `/map?at=${HERE.lat + 0.05},${HERE.lng}`);
+  await expect(page.getByTestId("linked-point")).toBeInViewport();
+  await expect(page.getByTestId("place-sheet")).toHaveCount(0);
+
+  await openMap(page, `/map?friend=${hina.userId}`);
+  await expect(
+    page.getByTestId("friend-sheet").getByRole("heading", { name: "Hina", exact: true }),
+  ).toBeVisible();
+
+  // Not the viewer's to see, and nothing at all: the same line.
+  for (const gone of [
+    `friend=${stranger.userId}`,
+    `place=${await place("VISIBILITY_PRIVATE")}`,
+    "gathering=nothing",
+    "place=nothing",
+  ]) {
+    await openMap(page, `/map?${gone}`);
+    await expect(page.getByText("いまはマップで見られないよ")).toBeVisible();
+    await expect(page.locator("[data-map-sheet]")).toHaveCount(listAlwaysThere(page));
+  }
+});
+
+/** Wide screens keep the friend list beside the map; a phone has nothing open. */
+function listAlwaysThere(page: Page): number {
+  return (page.viewportSize()?.width ?? 0) >= 768 ? 1 : 0;
+}
+
 /**
  * Stands between the page and the realtime gateway and holds back everything
  * the page sends (its Hello first) until `release()`: until then the gateway

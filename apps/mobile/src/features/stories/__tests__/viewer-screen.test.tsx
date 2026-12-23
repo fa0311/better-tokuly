@@ -1,16 +1,19 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, notes } from "@tokuly/api";
+import { Code, ConnectError, create, notes } from "@tokuly/api";
 import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { forgetEmojiUses } from "#/features/emoji/data";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { screenFor } from "#/seams/links";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import {
   ArchivedStoryViewerScreen,
   HighlightViewerScreen,
+  LinkedStoryViewerScreen,
   StoryViewerScreen,
 } from "../viewer-screen";
 
@@ -198,5 +201,49 @@ describe("StoryViewerScreen", () => {
     } as never);
     await render(frame(<HighlightViewerScreen highlightId="gone" />));
     await waitFor(() => expect(router.back).toHaveBeenCalled());
+  });
+});
+
+describe("LinkedStoryViewerScreen", () => {
+  afterEach(() => jest.clearAllMocks());
+  const open = async (getStory: () => Promise<unknown>) => {
+    const queryClient = setUp();
+    jest.mocked(api).mockReturnValue({ service: () => ({ markStoryViewed, getStory }) } as never);
+    await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 320, height: 640 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <QueryClientProvider client={queryClient}>
+          <LinkedStoryViewerScreen storyId="s9" />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+  };
+
+  it("is where a story's address leads, and the archive keeps its own", () => {
+    expect(screenFor("/stories/s9")).toBe("/stories/story/s9");
+    expect(screenFor("/stories/archive")).toBe("/stories/archive");
+  });
+
+  it("plays the one story", async () => {
+    await open(async () => ({
+      story: create(notes.StorySchema, {
+        id: "s9",
+        title: "うみ",
+        owner: { id: "me" },
+        items: [{ media: { image: { url: "https://media/s9.webp" } } }],
+      }),
+    }));
+    await waitFor(() => expect(screen.getByText("うみ")).toBeOnTheScreen());
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it("says that it is gone and leaves", async () => {
+    await open(() => Promise.reject(new ConnectError("no", Code.NotFound)));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(said).toHaveBeenCalledTimes(1);
   });
 });

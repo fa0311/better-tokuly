@@ -152,7 +152,7 @@ describe("a friend's SOS", () => {
     await waitFor(() => expect(screen.getByTestId("sos-answer")).toBeOnTheScreen());
     expect(screen.getByTestId("map-sheet")).toHaveTextContent(/あおい/);
     // The address is the plain map again: the same push can be tapped twice.
-    expect(mockSetParams).toHaveBeenCalledWith({ sos: undefined });
+    expect(mockSetParams).toHaveBeenCalledWith(expect.objectContaining({ sos: undefined }));
     expect(mockEaseTo).not.toHaveBeenCalled();
     await act(async () =>
       useLocations

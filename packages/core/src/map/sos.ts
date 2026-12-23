@@ -1,12 +1,12 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { create, geo, toMillis } from "@tokuly/api";
-import { journal, pushAfter, pushTo } from "../query";
+import { journal, pushTo } from "../query";
 import { mapKeys } from "./keys";
 
 /**
  * SOS, the same in both apps: who has one running, how a push, an answer and
- * an ended one change that, and what a link to one opens. Sending (hold, count
- * down, send) is drawn by each app with the numbers here.
+ * an ended one change that. Sending (hold, count down, send) is drawn by each
+ * app with the numbers here; what a link to one opens is in `./subject`.
  */
 
 /** How long the SOS button is held before the countdown starts. */
@@ -41,7 +41,7 @@ function active(mine: geo.Sos | undefined, friends: readonly geo.Sos[]): ActiveS
   });
 }
 
-async function readActiveSos(client: SosClient, signal?: AbortSignal): Promise<ActiveSos> {
+export async function readActiveSos(client: SosClient, signal?: AbortSignal): Promise<ActiveSos> {
   const { mine, friends } = await client.getActiveSos({}, { signal });
   return active(mine, friends);
 }
@@ -94,33 +94,4 @@ export function sosEnded(queryClient: QueryClient, sosId: string): void {
 /** The friends whose pin says SOS and nothing else. */
 export function sosUserIds(running: ActiveSos | undefined): ReadonlySet<string> {
   return new Set((running?.friends ?? []).flatMap((sos) => (sos.user ? [sos.user.id] : [])));
-}
-
-/**
- * The SOS a link names (`/map?sos=<id>`), as the server answers when it is
- * opened; `null` when it is over or not this account's to see, which are not
- * told apart. Without an answer, one the app already shows is still found;
- * otherwise the failure is thrown.
- */
-export async function findSos(
-  queryClient: QueryClient,
-  client: () => SosClient,
-  sosId: string,
-): Promise<geo.Sos | null> {
-  const among = (running: ActiveSos | undefined) =>
-    [running?.mine, ...(running?.friends ?? [])].find((sos) => sos?.id === sosId) ?? null;
-  try {
-    // A request of its own: the query's may be cancelled by a reread at any moment (a connection that comes up).
-    let answer: ActiveSos | undefined;
-    await pushAfter<ActiveSos>(queryClient, mapKeys.sos, async () => {
-      const running = await readActiveSos(client());
-      answer = running;
-      return () => running;
-    });
-    return among(answer);
-  } catch (error) {
-    const shown = among(queryClient.getQueryData<ActiveSos>(mapKeys.sos));
-    if (shown) return shown;
-    throw error;
-  }
 }

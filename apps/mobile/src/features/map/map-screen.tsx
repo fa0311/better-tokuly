@@ -1,6 +1,7 @@
 import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
-import { create, type geo, social } from "@tokuly/api";
-import { sosUserIds } from "@tokuly/core/map";
+import { create, type geo, social, toMillis } from "@tokuly/api";
+import { compactDuration } from "@tokuly/core/format";
+import { type FoundSubject, type MapPoint, sosUserIds } from "@tokuly/core/map";
 import { mapPanel } from "@tokuly/core/navigation";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
@@ -31,12 +32,13 @@ import { UserFace } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
 import { SectionSwitcher } from "#/features/navigation/section-switcher";
+import { PlaceRow } from "#/features/places/parts";
 import { nearParam } from "#/features/search/data";
 import { useNow } from "#/lib/clock";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
 import { boundsOf, type Crowd, crowdsAt } from "./crowds";
-import { friendName, useActiveSos, useFriendsById, useGhostSettings } from "./data";
+import { friendName, useActiveSos, useFriendsById, useGatherings, useGhostSettings } from "./data";
 import { FriendCard } from "./friend-card";
 import { FriendList } from "./friend-list";
 import { CrowdPin, FriendPin, OwnDot } from "./friend-pin";
@@ -54,6 +56,7 @@ import {
   ReelPanel,
   useHappenings,
 } from "./happenings";
+import { GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
 import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
@@ -77,6 +80,9 @@ type Panel =
   /** What one friend did today, played along the map. */
   | { kind: "reel"; userId: string }
   | ListPanel
+  /** What a link to the map led to. */
+  | { kind: "gathering"; id: string }
+  | { kind: "place"; place: geo.Place }
   | { kind: "ghost" }
   | { kind: "sharing" }
   | { kind: "sos" }
@@ -108,6 +114,9 @@ export function MapScreen() {
   const { data: ghost } = useGhostSettings();
   const { data: sos } = useActiveSos();
   const [panel, setPanel] = useState<Panel>(null);
+  /** The bare point a link led to; marked until something is opened or the map is tapped. */
+  const [point, setPoint] = useState<MapPoint | null>(null);
+  const { data: gatherings } = useGatherings(panel?.kind === "gathering");
   const [friendSearch, setFriendSearch] = useState("");
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -125,6 +134,7 @@ export function MapScreen() {
   const closePanel = useCallback(() => {
     Keyboard.dismiss();
     setPanel(null);
+    setPoint(null);
   }, []);
   const backPanel = useCallback(() => {
     Keyboard.dismiss();
@@ -177,10 +187,33 @@ export function MapScreen() {
     const position = locations[userId]?.position;
     if (position) focus(position.lng, position.lat, true);
   };
+  const openFound = (found: FoundSubject) => {
+    setPoint(found.kind === "at" ? found.point : null);
+    switch (found.kind) {
+      case "friend":
+        return openFriend(found.userId, undefined, found.sos);
+      case "mySos":
+        return setPanel({ kind: "sos" });
+      case "gathering": {
+        const { id, center } = found.gathering;
+        setPanel({ kind: "gathering", id });
+        if (center) focus(center.lng, center.lat, true);
+        return;
+      }
+      case "place": {
+        const { center } = found.place;
+        setPanel({ kind: "place", place: found.place });
+        if (center) focus(center.lng, center.lat, true);
+        return;
+      }
+      case "at":
+        setPanel(null);
+        focus(found.point.lng, found.point.lat);
+    }
+  };
   useMapSubject({
     shown: selected,
-    onFriend: (userId, theirSos) => openFriend(userId, undefined, theirSos),
-    onMySos: () => setPanel({ kind: "sos" }),
+    onFound: (found) => openFound(found),
     onPlace: ({ lng, lat }) => focus(lng, lat, true),
   });
   const openReel = (userId: string) => setPanel({ kind: "reel", userId });
@@ -236,7 +269,13 @@ export function MapScreen() {
           ? create(social.FriendSchema, { user: panel.sos.user })
           : undefined))
       : undefined;
+  const gathering =
+    panel?.kind === "gathering" ? gatherings?.find(({ id }) => id === panel.id) : undefined;
   const panelTitle = {
+    gathering: gathering
+      ? t("gathering.count", { count: gathering.members.length })
+      : t("gathering.over"),
+    place: panel?.kind === "place" ? panel.place.name : "",
     friend: panelFriend?.user ? friendName(panelFriend) : t("friend.gone"),
     sos: t("sos.title"),
     list: t("list.title"),
@@ -256,7 +295,16 @@ export function MapScreen() {
       ? t("list.count", { shown: pins.length, total: Object.keys(friends).length })
       : panel?.kind === "reel"
         ? t("stories.subtitle")
-        : undefined;
+        : gathering
+          ? [
+              gathering.placeName,
+              t("gathering.since", {
+                duration: compactDuration(i18n.language, now - toMillis(gathering.startedAt)),
+              }),
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined;
 
   return (
     <View
@@ -340,6 +388,11 @@ export function MapScreen() {
             />
           </Marker>
         ))}
+        {panel?.kind === "place" ? (
+          <LinkedPoint at={panel.place.center} place={panel.place} />
+        ) : (
+          !panel && point && <LinkedPoint at={point} />
+        )}
         <PlayingPin />
         <HappeningPops width={mapSize.width} onReel={openReel} />
       </MapLibre>
@@ -550,6 +603,14 @@ export function MapScreen() {
                   onSearch={setFriendSearch}
                   onPick={(userId) => openFriend(userId, panel)}
                 />
+              ) : panel.kind === "gathering" ? (
+                <GatheringPanel
+                  gathering={gathering}
+                  now={now}
+                  onFriend={(userId) => openFriend(userId)}
+                />
+              ) : panel.kind === "place" ? (
+                <PlaceRow place={panel.place} />
               ) : panel.kind === "ghost" ? (
                 <GhostPanel now={now} />
               ) : panel.kind === "sharing" ? (

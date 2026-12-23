@@ -1,6 +1,14 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, geo, social, toMillis } from "@tokuly/api";
-import { activeSosQuery, mapKeys, sosTold } from "@tokuly/core/map";
+import {
+  activeSosQuery,
+  gatheringEnded,
+  gatheringsQuery,
+  gatheringTold,
+  mapFriendsQuery,
+  mapKeys,
+  sosTold,
+} from "@tokuly/core/map";
 import { journal, pushTo, reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -19,6 +27,7 @@ export const locationClient = () => api().service(geo.LocationService);
 export const tripClient = () => api().service(geo.TripService);
 export const safetyClient = () => api().service(geo.SafetyService);
 export const placeClient = () => api().service(geo.PlaceService);
+export const friendClient = () => api().service(social.FriendService);
 export const interactionClient = () => api().service(social.InteractionService);
 
 // The map's keys live in `@tokuly/core/map`; the folder reads them from here.
@@ -29,22 +38,7 @@ export type FriendUser = common.UserSummary;
 const t = (key: string, options?: Record<string, unknown>) =>
   i18n.t(key, { ns: "map", ...options });
 
-const friendsQuery = {
-  queryKey: mapKeys.friends,
-  queryFn: async () => {
-    const friends: social.Friend[] = [];
-    let cursor = "";
-    do {
-      const page = await api()
-        .service(social.FriendService)
-        .listFriends({ page: { limit: 100, cursor } });
-      friends.push(...page.friends);
-      cursor = page.page?.nextCursor ?? "";
-    } while (cursor);
-    return friends;
-  },
-  staleTime: 60_000,
-};
+const friendsQuery = mapFriendsQuery(friendClient);
 
 /** Whether the friends have been read: before that, nobody is not the same as no friends. */
 export const useFriendsKnown = (): boolean => useQuery(friendsQuery).isSuccess;
@@ -75,21 +69,9 @@ export const useGhostSettings = (enabled = true) =>
     staleTime: 60_000,
   });
 
-/**
- * The gatherings the caller sees, with where their members are. Pushes reach
- * it through `pushTo` (`docs/domains/realtime.md#client-contract`, rule 2): a read made
- * before a gathering ended, or a member left, does not bring them back.
- */
-export const useGatherings = () =>
-  useQuery({
-    queryKey: mapKeys.gatherings,
-    queryFn: async ({ signal }) =>
-      (await locationClient().listGatherings({}, { signal })).gatherings,
-    staleTime: 60_000,
-    persister: journal,
-  });
+export const useGatherings = () => useQuery(gatheringsQuery(locationClient));
 
-/** The trips under way the caller sees, theirs and friends'; pushes reach it like the gatherings. */
+/** The trips under way the caller sees, theirs and friends'; pushes reach it through `pushTo`, as the gatherings do. */
 export const useActiveTrips = () =>
   useQuery({
     queryKey: mapKeys.trips,
@@ -144,20 +126,12 @@ export function applyGeoEvent(
   myId: string | undefined,
 ): void {
   switch (event.case) {
-    case "gatheringUpdated": {
-      const gathering = event.value;
-      pushTo<geo.Gathering[]>(queryClient, mapKeys.gatherings, (list) =>
-        upsertById(list, gathering),
-      );
+    case "gatheringUpdated":
+      gatheringTold(queryClient, event.value);
       break;
-    }
-    case "gatheringEndedId": {
-      const gatheringId = event.value;
-      pushTo<geo.Gathering[]>(queryClient, mapKeys.gatherings, (list) =>
-        withoutId(list, gatheringId),
-      );
+    case "gatheringEndedId":
+      gatheringEnded(queryClient, event.value);
       break;
-    }
     case "tripUpdated": {
       const trip = event.value;
       pushTrip(queryClient, trip);

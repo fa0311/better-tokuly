@@ -465,7 +465,7 @@ async fn an_open_box_shows_on_the_profile() {
     let card = for_friend.iter().find(|card| card.kind == "ask.box").expect("the box card");
     assert_eq!(card.title.as_option().unwrap().ja, "質問箱");
     assert_eq!(card.text.as_option().unwrap().ja, "なんでもどうぞ");
-    assert_eq!(card.path, format!("/u/{}/ask", owner.handle));
+    assert_eq!(card.path, format!("/ask/u/{}", owner.handle));
     assert_eq!(
         (card.data["audience"].as_str(), card.data["can_ask"].as_str(), card.data["answer_count"].as_str()),
         ("friends", "true", "0")

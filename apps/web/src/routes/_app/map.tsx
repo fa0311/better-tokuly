@@ -1,18 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { mapSubject } from "@tokuly/core/map";
+import { type MapSubject, mapSubject } from "@tokuly/core/map";
 import { type MapPanelId, mapPanel } from "@tokuly/core/navigation";
 import { MapScreen } from "#/features/map/map-screen";
 
 /**
- * `/map`: the live friend map. `?sos=<id>` opens it on the person in need,
- * `?friend=<user id>` on that friend (links from notifications and profiles; read by
- * `mapSubject`, as in the app); `?panel=ghost` opens that panel (the search, which finds ghost
- * mode by name).
+ * `/map`: the live friend map. A link from a notification or a profile names what it opens
+ * on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?at=<lat>,<lng>`
+ * (read by `mapSubject`, as in the app). `?panel=ghost` opens that panel (the search, which
+ * finds ghost mode by name).
  */
 export const Route = createFileRoute("/_app/map")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { friend?: string; sos?: string; panel?: MapPanelId } => {
+  ): Partial<Record<MapSubject["kind"], string>> & { panel?: MapPanelId } => {
     const subject = mapSubject(search);
     const panel = mapPanel(search.panel);
     return { ...(subject ? { [subject.kind]: subject.id } : {}), ...(panel ? { panel } : {}) };

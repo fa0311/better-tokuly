@@ -574,7 +574,7 @@ impl Social {
                         "social.friends_bumped",
                         text.title.clone(),
                         text.body.clone(),
-                        "/map",
+                        format!("/map?friend={}", bump.first),
                     )
                     .actor(bump.first)
                     .collapse(format!("social.friends_bumped:{}:{}", pair.lo, pair.hi))

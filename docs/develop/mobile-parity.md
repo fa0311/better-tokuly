@@ -18,7 +18,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | web route | app screen | status |
 |---|---|---|
 | `/signup` | `(auth)/sign-up`: the same rules, errors at their fields, the terms open in the in-app browser, the birthday on the platform's wheels | same |
-| `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no list of trips, arrival alerts, link sharing or own sheet (#2141). SOS is the web's (`@tokuly/core/map`): sent and ended from …, a friend's in the line under the title and on their pin, opened by its push (`/map?sos=<id>`). What friends do (`@tokuly/core/happenings`) is the web's layer: rings, bubbles, stacks, the line of a call, what pops, the calm switch; a check-in plays the friend's reel, plans and events with their countdown, gifts and bumps that fly; no tray of reels, the list of everything only with a screen reader | partial |
+| `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139), no list of trips, arrival alerts, link sharing or own sheet (#2141). SOS is the web's (`@tokuly/core/map`): sent and ended from …, a friend's in the line under the title and on their pin, opened by its push (`/map?sos=<id>`). The address opens a friend, a gathering, a place or a point as on the web; a gathering has no pin of its own, only its list of who is there. What friends do (`@tokuly/core/happenings`) is the web's layer: rings, bubbles, stacks, the line of a call, what pops, the calm switch; a check-in plays the friend's reel, plans and events with their countdown, gifts and bumps that fly; no tray of reels, the list of everything only with a screen reader | partial |
 | a friend's card on the map | the friend card with every action but the arrival alert (#2141) and friends' stories (#2212): message, call, the way there, plan, hangout, profile, share and report, the reactions, bump, buzz and knock; for a friend with an SOS running first what they wrote, message and the way there; no travel times | partial |
 | ghost mode | the ghost sheet; no row per friend (#2141) | partial |
 
@@ -183,8 +183,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/shorts/tags/$tag` | `shorts/tag/[tag]` | partial |
 | `/sound/$soundId` | `shorts/sound/[id]` | partial |
 | a creator's shorts (profile, channel tab) | the profile's ショート tab (the whole list, ぜんぶ見る to the channel) and the channel's ショート tab (新着, 人気; 投稿する for the owner) | same |
-| `/stories/$storyId` | `stories/[userId]` (a person's reel; one story by its id, where a notification or a report points, opens on the web) | partial |
-| the story viewer | `stories/[userId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, delete, report, highlights); the web has no reply in words and other quick reactions (#2164) | partial |
+| `/stories/$storyId` | `stories/story/[storyId]` | same |
+| the story viewer | `stories/[userId]`, `stories/story/[storyId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, delete, report, highlights); the web has no reply in words and other quick reactions (#2164) | partial |
 | the story composer | `stories/new` | partial |
 | `/stories/archive` | `stories/archive` (calendar, one day or all, のこす), from ログ's shortcuts | same |
 | highlights (profile) | the profile's highlights row; `stories/highlights` (reorder, edit, delete), `stories/highlights/edit` (name, stories in order), ハイライトに追加 in the viewer | same |

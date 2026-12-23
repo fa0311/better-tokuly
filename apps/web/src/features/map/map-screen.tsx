@@ -71,6 +71,7 @@ import { GatheringSheet } from "./gathering-sheet";
 import { GhostIndicator, GhostPanel } from "./ghost";
 import { useHappenings } from "./happenings-store";
 import { LAST_VIEW_KEY } from "./last-view";
+import { LinkedPointMarker } from "./linked-point";
 import { LocationAppCard } from "./location-app-card";
 import { DEFAULT_CENTER, fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
 import { MeSheet } from "./me-sheet";
@@ -96,6 +97,13 @@ const HappeningsLayer = onDemand(() =>
 );
 const HappeningsPanel = onDemand(
   () => import("./happenings").then((module) => module.HappeningsPanel),
+  "toast",
+  "nothing",
+);
+
+// Only a link to a place opens it, with the places feature behind it.
+const PlaceSheet = onDemand(
+  () => import("./place-sheet").then((module) => module.PlaceSheet),
   "toast",
   "nothing",
 );
@@ -181,6 +189,7 @@ export function MapScreen({
           <FriendLayer />
           <TripLayer />
           <OwnMarker />
+          <LinkedPointMarker />
           <Suspense>
             <HappeningsLayer />
           </Suspense>
@@ -578,7 +587,7 @@ function OwnMarker() {
 
 /** Opens the panel the address names, once: closed again, a reload does not bring it back. */
 function OpenPanel({ panel }: { panel: MapPanelId }) {
-  const navigate = useNavigate();
+  const navigate = useNavigate({ from: "/map" });
   useEffect(() => {
     useMapUi.getState().open({ kind: panel });
     void navigate({
@@ -1039,6 +1048,8 @@ function PanelHost() {
       return <SharesPanel />;
     case "story":
       return <StoryPanel key={panel.userId} userId={panel.userId} />;
+    case "place":
+      return <PlaceSheet key={panel.place.id} place={panel.place} />;
     case "happenings":
       return <HappeningsPanel ids={panel.ids} />;
   }

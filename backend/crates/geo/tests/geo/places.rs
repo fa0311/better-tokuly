@@ -593,7 +593,10 @@ async fn a_check_in_tells_friends_who_see_the_pin() {
     assert_eq!(tagged.len(), 1);
     assert!(tagged[0].data["title"]["ja"].as_str().unwrap().contains("カフェ モカ"));
     assert_eq!(tagged[0].data["body"]["ja"], "来たよ！");
-    assert_eq!(ctx.notifications_for(mio.id, "geo.checkin").await.len(), 1);
+    assert_eq!(tagged[0].data["path"], format!("/map?place={}", cafe.id));
+    let told = ctx.notifications_for(mio.id, "geo.checkin").await;
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].data["path"], format!("/map?place={}", cafe.id));
     assert!(ctx.notifications_for(ren.id, "geo.checkin").await.is_empty(), "the tagged friend is told once");
     assert!(ctx.notifications_for(stranger.id, "geo.checkin").await.is_empty());
     let activity = ctx.activities_of(aoi.id, "geo.visit").await;

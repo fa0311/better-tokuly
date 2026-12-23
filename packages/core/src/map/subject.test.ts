@@ -1,0 +1,129 @@
+import { QueryClient } from "@tanstack/query-core";
+import { Code, ConnectError, create, geo, social } from "@tokuly/api";
+import { describe, expect, it } from "vitest";
+import { mapKeys } from "./keys";
+import { findSubject, mapSubject, type SubjectClients } from "./subject";
+
+describe("the subject of a map address", () => {
+  it("is the emergency before anything else, and nothing for the plain map", () => {
+    expect(mapSubject({ friend: "f", sos: "s" })).toEqual({ kind: "sos", id: "s" });
+    expect(mapSubject({ friend: "f" })).toEqual({ kind: "friend", id: "f" });
+    expect(mapSubject({ gathering: "g" })).toEqual({ kind: "gathering", id: "g" });
+    expect(mapSubject({ place: "p", at: "1,2" })).toEqual({ kind: "place", id: "p" });
+    expect(mapSubject({ sos: "", friend: ["a", "b"], source: "pwa" })).toBeNull();
+  });
+
+  it("is a point only where there is one on the map", () => {
+    expect(mapSubject({ at: "35.68,-139.76" })).toEqual({ kind: "at", id: "35.68,-139.76" });
+    for (const at of ["91,0", "0,181", "35.68", "35.68,", "a,b", "1,2,3", "1e1,2", " 1,2"])
+      expect(mapSubject({ at })).toBeNull();
+  });
+});
+
+const sos = (id: string, userId: string) => create(geo.SosSchema, { id, user: { id: userId } });
+const gathering = (id: string) => create(geo.GatheringSchema, { id, center: { lat: 1, lng: 2 } });
+const running = (friends: geo.Sos[], mine?: geo.Sos) =>
+  create(geo.GetActiveSosResponseSchema, { friends, mine });
+
+/** The services as far as a test answers for them; anything else is offline. */
+function server(answers: {
+  sos?: geo.GetActiveSosResponse;
+  friends?: string[];
+  gatherings?: geo.Gathering[];
+  place?: geo.Place | Code;
+}): SubjectClients {
+  const answer = <T>(value: T | undefined) =>
+    value === undefined ? Promise.reject(new Error("offline")) : Promise.resolve(value);
+  return {
+    safety: () => ({ getActiveSos: () => answer(answers.sos) }),
+    friends: () =>
+      ({
+        listFriends: () =>
+          answer(
+            answers.friends &&
+              create(social.ListFriendsResponseSchema, {
+                friends: answers.friends.map((id) => ({ user: { id } })),
+              }),
+          ),
+      }) as never,
+    locations: () =>
+      ({
+        listGatherings: () => answer(answers.gatherings && { gatherings: answers.gatherings }),
+      }) as never,
+    places: () =>
+      ({
+        getPlace: () =>
+          typeof answers.place === "number"
+            ? Promise.reject(new ConnectError("no", answers.place))
+            : answer(answers.place && { place: answers.place }),
+      }) as never,
+  };
+}
+
+describe("what a subject opens", () => {
+  it("is what the server answers when it is opened, not what was held", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(mapKeys.sos, running([sos("a", "aoi")]));
+    queryClient.setQueryData(mapKeys.gatherings, [gathering("g")]);
+    queryClient.setQueryData(mapKeys.friends, [
+      create(social.FriendSchema, { user: { id: "aoi" } }),
+    ]);
+    const now = server({ sos: running([]), gatherings: [], friends: [], place: Code.NotFound });
+    for (const [kind, id] of [
+      ["sos", "a"],
+      ["gathering", "g"],
+      ["friend", "aoi"],
+      ["place", "p"],
+    ] as const)
+      expect(await findSubject(queryClient, now, { kind, id }, "me")).toBeNull();
+    expect(queryClient.getQueryData(mapKeys.gatherings)).toEqual([]);
+    expect(queryClient.getQueryData(mapKeys.friends)).toEqual([]);
+  });
+
+  it("is the person in need, or the panel that ends one's own SOS", async () => {
+    const theirs = sos("a", "aoi");
+    const now = server({ sos: running([theirs], sos("m", "me")) });
+    const queryClient = new QueryClient();
+    expect(await findSubject(queryClient, now, { kind: "sos", id: "a" }, "me")).toMatchObject({
+      kind: "friend",
+      userId: "aoi",
+      sos: { id: "a" },
+    });
+    expect(await findSubject(queryClient, now, { kind: "sos", id: "m" }, "me")).toEqual({
+      kind: "mySos",
+    });
+  });
+
+  it("leaves the list it asked for with the map, which on a cold start has none yet", async () => {
+    const queryClient = new QueryClient();
+    const now = server({ friends: ["aoi"] });
+    expect(await findSubject(queryClient, now, { kind: "friend", id: "aoi" }, "me")).toEqual({
+      kind: "friend",
+      userId: "aoi",
+    });
+    expect(queryClient.getQueryData<social.Friend[]>(mapKeys.friends)).toHaveLength(1);
+  });
+
+  it("is a place with its point, and a point as it is", async () => {
+    const queryClient = new QueryClient();
+    const place = create(geo.PlaceSchema, { id: "p", center: { lat: 1, lng: 2 } });
+    expect(
+      await findSubject(queryClient, server({ place }), { kind: "place", id: "p" }, "me"),
+    ).toEqual({ kind: "place", place });
+    expect(
+      await findSubject(queryClient, server({}), { kind: "at", id: "35.5,-139" }, "me"),
+    ).toEqual({ kind: "at", point: { lat: 35.5, lng: -139 } });
+  });
+
+  it("without an answer is the one already shown, and otherwise a failure", async () => {
+    const queryClient = new QueryClient();
+    const offline = server({});
+    const about = { kind: "sos", id: "a" } as const;
+    await expect(findSubject(queryClient, offline, about, "me")).rejects.toThrow("offline");
+    await expect(
+      findSubject(queryClient, offline, { kind: "place", id: "p" }, "me"),
+    ).rejects.toThrow("offline");
+    queryClient.setQueryData(mapKeys.sos, running([sos("a", "aoi")]));
+    expect(await findSubject(queryClient, offline, about, "me")).toMatchObject({ userId: "aoi" });
+  });
+});

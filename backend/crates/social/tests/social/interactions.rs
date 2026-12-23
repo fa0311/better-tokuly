@@ -91,6 +91,8 @@ async fn two_friends_shaking_together_bump_once() {
     let told = ctx.notifications_for(mutual.id, "social.friends_bumped").await;
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].data["body"]["ja"], "ありすさんとぼぶさんがBumpしたよ！");
+    let bumped = [&alice, &bob].map(|user| format!("/map?friend={}", user.id));
+    assert!(bumped.iter().any(|path| told[0].data["path"] == *path));
     assert!(ctx.notifications_for(bystander.id, "social.friends_bumped").await.is_empty());
 
     // Both get an inbox entry and an activity entry, without the position.
@@ -485,6 +487,7 @@ async fn buzz_needs_a_friend_who_is_physically_near() {
         (Some(false), Some(true)),
         "a buzz is push only"
     );
+    assert_eq!(notices[0].data["path"], format!("/map?friend={}", alice.id));
 
     // A burst is fine; a flood is not.
     let mut outcomes = Vec::new();
@@ -521,6 +524,7 @@ async fn knocks_reach_friends_only() {
     let notices = ctx.notifications_for(bob.id, "social.knock").await;
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].data["data"]["count"], 3);
+    assert_eq!(notices[0].data["path"], format!("/map?friend={}", alice.id));
 }
 
 fn reaction_to(users: &[&TestUser], kind: MapReactionKind) -> SendMapReactionRequest {
@@ -578,6 +582,7 @@ async fn map_reactions_play_live_and_wait_until_acknowledged() {
     let notices = ctx.notifications_for(bob.id, "social.map_reaction").await;
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].data["body"]["ja"], "ありすさんから🍜が届いたよ！");
+    assert_eq!(notices[0].data["path"], format!("/map?friend={}", alice.id));
 
     // A stamp carries only its ID; the stamp domain resolves the rest.
     let stamp_id = Uuid::now_v7();

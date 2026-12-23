@@ -130,7 +130,7 @@ async fn a_box_is_public_and_says_whether_the_caller_can_ask() {
     assert!(!closed.open && !closed.can_ask);
     assert_eq!(closed.owner.as_option().unwrap().id, owner.id.to_string());
     assert_eq!(closed.prompt, "なんでも質問してね！");
-    assert!(closed.share_url.ends_with(&format!("/u/{}/ask", owner.handle)));
+    assert!(closed.share_url.ends_with(&format!("/q/{}", owner.handle)));
     assert_eq!(
         get_box(&ctx, None, &format!("@{}", owner.handle)).await.unwrap().owner.as_option().unwrap().id,
         owner.id.to_string()

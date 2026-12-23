@@ -286,7 +286,8 @@ online state changed.
 
 ## Notifications
 
-The actor is always the other user, so notify applies per-friend mutes.
+The actor is always the other user, so notify applies per-friend mutes. A buzz, a knock, a map reaction and a
+friends' bump open the map on the friend (`/map?friend=<user id>`, [geo.md](geo.md)).
 
 | Kind | Recipient | Channel |
 |---|---|---|
