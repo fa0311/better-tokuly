@@ -366,7 +366,13 @@ pub fn page(limit: i32, cursor: &str) -> PageRequest {
 /// What a listener is told happened, within `window`.
 pub async fn told(listener: &mut FrameListener, window: Duration) -> Vec<Happening> {
     let events: Vec<FeedEvent> = listener.events(window).await;
-    events.into_iter().filter_map(|event| event.event.map(|FeedPush::Happened(happening)| *happening)).collect()
+    events
+        .into_iter()
+        .filter_map(|event| match event.event? {
+            FeedPush::Happened(happening) => Some(*happening),
+            _ => None,
+        })
+        .collect()
 }
 
 /// "Now" for a fix of `user`: the pipeline drops fixes less than a second

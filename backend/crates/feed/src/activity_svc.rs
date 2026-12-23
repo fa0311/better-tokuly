@@ -4,7 +4,7 @@ use std::{collections::BTreeSet, time::Duration};
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, QueryBuilder};
-use tokuly_core::prelude::*;
+use tokuly_core::{events, prelude::*};
 use tokuly_proto::{Timestamp, feed::*};
 use tokuly_social::{graph, reach};
 
@@ -15,6 +15,7 @@ use crate::{
         push_kind_filter, push_not_involving, push_place_known,
     },
     cards::CardQuery,
+    gone::{KIND_HIDDEN, KindHidden},
     kinds,
 };
 
@@ -382,6 +383,9 @@ impl ActivityService for Feed {
                     .bind(&kind)
                     .execute(&mut *tx)
                     .await?;
+                // Entries of this kind leave friends' maps.
+                let hidden = KindHidden { user_id };
+                events::emit(&mut *tx, KIND_HIDDEN, Key::of("user", user_id), Some(user_id), &hidden).await?;
             }
             tx.commit().await?;
 

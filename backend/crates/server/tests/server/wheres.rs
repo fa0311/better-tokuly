@@ -18,10 +18,14 @@ use tokuly_media::{
 };
 use tokuly_notes::{Notes, NotesConfig};
 use tokuly_plans::{Plans, PlansConfig};
-use tokuly_proto::{common::SubjectType, media::AssetPurpose};
+use tokuly_proto::{
+    common::SubjectType,
+    feed::{FeedEvent, feed_event::Event as FeedPush},
+    media::AssetPurpose,
+};
 use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach, Shorts, ShortsConfig};
 use tokuly_social::{Social, SocialConfig};
-use tokuly_testkit::{TestApp, TestUser};
+use tokuly_testkit::{FrameListener, TestApp, TestUser};
 use tokuly_video::{Video, VideoConfig, access::Viewer};
 use tokuly_wallet::{Wallet, WalletConfig};
 use uuid::Uuid;
@@ -52,6 +56,10 @@ impl ClipDirectory for Clips {
         tokuly_live::clips::closed_to(&self.0, viewer, clip_ids).await
     }
 
+    async fn cut_from(&self, source_type: SubjectType, source_id: Uuid) -> AppResult<Vec<Uuid>> {
+        tokuly_live::clips::cut_from(&self.0, source_type, source_id).await
+    }
+
     async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
         unreachable!("nobody is notified here")
     }
@@ -59,8 +67,10 @@ impl ClipDirectory for Clips {
 
 struct World {
     app: TestApp,
+    geo: Geo,
     feed: Feed,
     live: Live,
+    video: Video,
     ask: Ask,
     plans: Plans,
     author: TestUser,
@@ -93,13 +103,13 @@ impl World {
             router = shorts.register(video.register(router));
             router = ask.register(live.register(router));
             router = community.register(plans.register(router));
-            domains = Some((feed, live, ask, plans));
+            domains = Some((geo, feed, live, video, ask, plans));
             router
         })
         .await;
-        let (feed, live, ask, plans) = domains.expect("register ran");
+        let (geo, feed, live, video, ask, plans) = domains.expect("register ran");
         let (author, near, far) = (app.user("author").await, app.user("near").await, app.user("far").await);
-        let world = Self { app, feed, live, ask, plans, author, near, far };
+        let world = Self { app, geo, feed, live, video, ask, plans, author, near, far };
         for friend in [&world.near, &world.far] {
             for (from, to) in [(&world.author, friend), (friend, &world.author)] {
                 world.call(from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
@@ -146,6 +156,40 @@ impl World {
                 (activity["subject"]["id"].as_str().unwrap_or_default().to_owned(), activity["where"].clone())
             })
             .collect()
+    }
+
+    /// `user` opens the app, which hears what leaves their map.
+    async fn open_app(&self, user: &TestUser) -> FrameListener {
+        tokuly_core::presence::mark_online(&self.app.core.cache, user.id).await.unwrap();
+        self.app.listen_user(user.id).await
+    }
+
+    /// The `Where` of `subject` on `viewer`'s map.
+    async fn where_id(&self, viewer: &TestUser, subject: &str) -> String {
+        let map = self.map_of(viewer).await;
+        text(&map.iter().find(|(id, _)| id == subject).expect("on the map").1["id"])
+    }
+
+    /// Hands every event so far, and what those lead to, to the domains that
+    /// keep the map (again: events may come more than once).
+    async fn relay(&self) {
+        let mut handled = HashSet::new();
+        loop {
+            let mut events = self.app.events("").await;
+            events.retain(|event| handled.insert(event.id));
+            if events.is_empty() {
+                return;
+            }
+            for event in events {
+                self.geo.handle_event(&event).await.expect("geo takes it");
+                self.feed.handle_event(event.clone()).await.expect("the feed takes it");
+                // After the feed: nothing may hang on who hears it first.
+                if event.topic == "identity.user.banned" {
+                    self.video.handle_event(event.clone()).await.expect("video takes it");
+                    self.live.handle_event(event).await.expect("live takes it");
+                }
+            }
+        }
     }
 
     /// `subject` was just posted from where the author is.
@@ -266,8 +310,20 @@ async fn every_kind_is_on_the_map_of_those_who_see_its_author() {
     }
 }
 
+/// What an open app was told is gone, by the ID of its `Where`.
+async fn gone(app: &mut FrameListener) -> Vec<String> {
+    let events: Vec<FeedEvent> = app.events(std::time::Duration::from_millis(400)).await;
+    let gone = events.into_iter().filter_map(|event| match event.event? {
+        FeedPush::Happened(_) => None,
+        FeedPush::GoneWhereId(id) => Some(id),
+        FeedPush::GoneUserId(id) => Some(format!("everything of {id}")),
+    });
+    gone.collect()
+}
+
 /// What is deleted, or no longer for a friend, is off their map at the next
-/// look: no event about it is delivered in this test.
+/// look, before any event about it is delivered. With the events, an open map
+/// that shows it is told, and nobody else is.
 #[tokio::test]
 async fn what_is_withdrawn_is_off_the_map_at_once() {
     let world = World::start().await;
@@ -277,6 +333,7 @@ async fn what_is_withdrawn_is_off_the_map_at_once() {
     let channel =
         world.post("video.v1.ChannelService/CreateChannel", json!({ "handle": handle, "name": "散歩" })).await;
     let channel_id = &channel["channel"]["summary"]["id"];
+    let (mut nears, mut fars) = (world.open_app(&world.near).await, world.open_app(&world.far).await);
     for narrow in [false, true] {
         let mut withdraw: Vec<(&str, String, &str, Value)> = Vec::new();
 
@@ -357,6 +414,7 @@ async fn what_is_withdrawn_is_off_the_map_at_once() {
 
         for (what, subject, path, request) in withdraw {
             world.check_position(what, &subject).await;
+            let where_id = world.where_id(&world.near, &subject).await;
             world.post(path, request).await;
             let map = world.map_of(&world.near).await;
             assert!(map.iter().all(|(id, _)| *id != subject), "{what}: still on the map after {path}");
@@ -370,6 +428,9 @@ async fn what_is_withdrawn_is_off_the_map_at_once() {
                     .all(|entry| entry["where"].is_null()),
                 "{what}: its entry still says where"
             );
+            world.relay().await;
+            assert_eq!(gone(&mut nears).await, [where_id], "{what}: after {path}");
+            assert_eq!(gone(&mut fars).await, [""; 0], "{what}: said to who never had it");
         }
     }
 }
@@ -436,15 +497,60 @@ async fn a_short_is_on_the_map_only_of_those_its_source_reaches() {
             .await
             .unwrap();
     };
+    let grown = world.app.user("grown").await;
+    for (from, to) in [(&world.author, &grown), (&grown, &world.author)] {
+        world.call(from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
+    }
+    // (The short was posted before the two were friends.)
+    sqlx::query("UPDATE friendships SET created_at = created_at - interval '1 day' WHERE $1 IN (user_id, friend_id)")
+        .bind(grown.id)
+        .execute(db)
+        .await
+        .unwrap();
     near_is(15).await;
     assert!(on_nears_map().await, "the source is open");
-    sqlx::query("UPDATE videos SET age_restricted = true WHERE id = $1").bind(source_id).execute(db).await.unwrap();
+    let where_id = world.where_id(&grown, &short).await;
+    let (mut nears, mut growns) = (world.open_app(&world.near).await, world.open_app(&grown).await);
+    let mut fars = world.open_app(&world.far).await;
+    let mut told = async |cause: &str, near: usize, grown: usize| {
+        world.relay().await;
+        assert_eq!(gone(&mut nears).await, vec![where_id.clone(); near], "{cause}: Near");
+        assert_eq!(gone(&mut growns).await, vec![where_id.clone(); grown], "{cause}: an adult");
+        assert_eq!(gone(&mut fars).await, [""; 0], "{cause}: who does not see the author");
+    };
+    told("nothing yet", 0, 0).await;
+    let restricted = json!({ "videoId": source_id, "ageRestricted": true });
+    world.call(&world.far, "video.v1.VideoService/UpdateVideo", restricted).await;
     assert!(!on_nears_map().await, "the source became age-restricted and Near is 15");
+    told("age-restricted", 1, 0).await;
     near_is(30).await;
     assert!(on_nears_map().await, "an adult");
+    near_is(15).await;
+    let corrected = json!({ "user_id": world.near.id, "minor": true, "replaces": "adult" });
+    let key = tokuly_core::events::Key::of("user", world.near.id);
+    tokuly_core::events::emit(db, "identity.user.birthdate_given", key, Some(world.near.id), &corrected).await.unwrap();
+    told("Near turns out to be 15", 1, 0).await;
+    near_is(30).await;
+    assert!(on_nears_map().await, "and is 30 after all");
     let closed = json!({ "videoId": source_id, "visibility": "VISIBILITY_PRIVATE" });
     world.call(&world.far, "video.v1.VideoService/UpdateVideo", closed).await;
     assert!(!on_nears_map().await, "the source closed");
+    told("the source closed", 1, 1).await;
+
+    let opened = json!({ "videoId": source_id, "visibility": "VISIBILITY_PUBLIC" });
+    world.call(&world.far, "video.v1.VideoService/UpdateVideo", opened).await;
+    assert!(on_nears_map().await, "open again");
+    world.where_id(&grown, &short).await;
+    let far = json!({ "userId": world.far.id });
+    world.call(&world.near, "social.v1.FriendService/BlockUser", far.clone()).await;
+    told("Near blocked the source's owner", 1, 0).await;
+    world.call(&world.near, "social.v1.FriendService/UnblockUser", far).await;
+    assert!(on_nears_map().await, "unblocked");
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1").bind(world.far.id).execute(db).await.unwrap();
+    let banned = json!({ "user_id": world.far.id });
+    let key = tokuly_core::events::Key::of("user", world.far.id);
+    tokuly_core::events::emit(db, "identity.user.banned", key, Some(world.far.id), &banned).await.unwrap();
+    told("the source's owner is suspended", 1, 1).await;
     assert!(world.map_of(&world.author).await.iter().any(|(id, _)| *id == short), "one's own stays");
 }
 

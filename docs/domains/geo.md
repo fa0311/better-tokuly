@@ -166,9 +166,50 @@ Everyone else gets the thing without a word that a position exists. Recording no
   (deletion, retention: `geo.recap.deleted`). The way is kept in `geo_trip_points` only while the trip runs.
 - **Kept** as long as the thing it is on, or its activity entry; a recap as long as its trip. Friends' feeds and
   profiles list recaps of the last 30 days.
+- **Leaving a map** is said to those who have it ([below](#what-leaves-a-map-says-so)).
 - **Removal** deletes: `RemoveWhere`, `DeleteHistory` (own positions of the time and recaps), the thing's own deletion,
   the account's, and a birthdate corrected to a minor's (all own positions, and the setting goes off). Turning the
   setting off stops recording and leaves what is there.
+
+### What leaves a map says so
+
+Two events of the feed domain (`FeedEvent`) take happenings off an open map: `gone_where_id`, one of them, and
+`gone_user_id`, everything of a person. Each is the ID and nothing else, the same bytes whatever the cause, so neither
+tells a block from a deleted post.
+
+**They go to who holds the happening, and to nobody else.** After a change nobody can work out who could see a thing
+before it (the post is deleted, the friendship over), and an event about something its receiver never had would tell
+them that it existed. So what is handed out, by `ListHappenings` (what is `along` a recap too) or `FeedEvent.happened`,
+is remembered in Valkey for three days (`crates/geo/src/holders.rs`). A page read while something of the same people
+was being withdrawn is read again, so no withdrawal misses a reader.
+
+| Cause | Event |
+|---|---|
+| ghost mode (frozen, blurred), a timed exception or an SOS that ends, sharing stopped | `gone_user_id`, to who holds an own position of the person and does not see them precisely any more |
+| the friendship ended, a block between friends (both ways), the account suspended or deleted, a birthdate corrected to a minor's (who loses the pin with it) | `gone_user_id`, to who holds anything of the person |
+| `RemoveWhere`, `DeleteHistory`, the post or its entry deleted, taken down, expired or for fewer people, its kind hidden in the log, a stream's route that not everybody saw all of | `gone_where_id` |
+| what a short was made from closed, became age-restricted, or its owner was suspended or is in a block with the viewer | `gone_where_id` |
+| a friend's entry that names somebody the viewer is in a block with; the viewer's own birthdate corrected to a minor's | `gone_where_id` |
+| more than 20 of one person's at once | `gone_user_id` instead |
+
+- **Between two people** one function moves everything: `Geo::update_maps` shows or removes the pin and withdraws the
+  happenings, and every change to who sees whom comes through it. The coarse event is used there because it costs one
+  command per 200 friends however many positions there are. Who holds only places the person named keeps them through
+  a freeze, and hears nothing of it.
+- **About one thing** the feed asks again: `Feed::recheck` repeats the list's own reading for those who hold it, and
+  tells who lost it. No other domain knows of these events. Every statement that deletes a `Where`, or gives it to
+  fewer people, emits `geo.where.withdrawn` in its transaction; the rest follows events that existed.
+- **The read is the truth.** An event may be lost (delivery is at most once, and what is remembered may be too):
+  `ListHappenings` refuses what is withdrawn whatever was said. Clients read again on every `Welcome` (which is how the
+  stream says that events may have been missed, [client contract](realtime.md#client-contract)) and when the map comes
+  back into focus. On `gone_where_id` they drop that item, `along` a recap too; on `gone_user_id` they drop everything
+  of that person and read again. Both go through the read journal, and an ID they do not know is ignored.
+- **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
+  or when a pin grows stale: that is time passing, which the client sees by itself.
+
+Known limits: whoever has a person's happenings on an open map when that person freezes sees them go while the pin
+stays, as they would at their next read; it looks like a deleted history, and nothing is said to whoever has none.
+Moments have events of their own ([moments](moments.md)), and map stories are read again when they are opened.
 
 ### The happenings layer: what friends do, on the live map
 
@@ -260,7 +301,8 @@ ghost mode.
 
 ## Events
 
-Emitted: `geo.recap.deleted` (a trip's recap is gone, with its trip or by its owner; the feed deletes the entry).
+Emitted: `geo.recap.deleted` (a trip's recap is gone, with its trip or by its owner; the feed deletes the entry),
+`geo.where.withdrawn` (`Where`s were deleted or are for fewer people; the feed takes them off open maps).
 What else other domains need is live (`geoindex`) or goes through the generic topics
 ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md)): `notify.requested`, `activity.recorded`,
 `search.changed` (kind `place`: shown to everyone, changed while so, stopped being public, deleted) and `subject.deleted`
@@ -304,6 +346,8 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
 - `location` — each friend, in their own view (FROZEN viewers skipped): when an accepted sample changed the pin, on a
   heartbeat, and at once after a change to ghost rules, privacy, status, a trip, an SOS or a new friendship. On topic
   `share:<token>`: the sharer's pin in its public view (position and movement only).
+- `FeedEvent.gone_user_id` — with a pin that is removed, hidden or blurred
+  ([what leaves a map](#what-leaves-a-map-says-so)).
 - `location_removed_user_id` — unfriended, blocked, banned (also when an account is deleted); on `share:<token>` the
   share ended.
 - `visit` — to friends who see the precise pin: arrival or departure at a place they may know about, and check-ins.

@@ -411,6 +411,18 @@ pub async fn withheld_among(
     hydrate::withheld_by_clip(clips, &viewer, rows.iter()).await
 }
 
+/// The shorts that play one of these clips.
+pub async fn of_clips(core: &Core, clip_ids: &[Uuid]) -> AppResult<Vec<Uuid>> {
+    if clip_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    // (The type is written out for the partial index `shorts_clip`.)
+    Ok(sqlx::query_scalar("SELECT id FROM shorts WHERE source_id = ANY($1) AND source_type = 8 AND NOT owns_asset")
+        .bind(clip_ids)
+        .fetch_all(&core.db)
+        .await?)
+}
+
 /// Of `short_ids`, those open to everyone right now: [`can_watch_now`] of a
 /// visitor without an account for a page of a list, asked once. An age
 /// restriction of the clip's source is left aside ([`withheld_among`] answers

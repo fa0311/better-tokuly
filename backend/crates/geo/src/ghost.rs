@@ -13,6 +13,7 @@ use tokuly_social::graph;
 use crate::{
     Geo,
     ctx::{FrozenPin, GhostRule, OwnerCtx},
+    fanout::{Cause, PinNews, Recipients},
     footprints::FootprintSnapshot,
     state::Pin,
     visibility::{self, Sight},
@@ -96,8 +97,7 @@ impl Geo {
         self.unlock_user(lock).await;
         let lifted = lifted?;
         if lifted {
-            self.sight_changed(owner).await?;
-            self.refresh_friends(owner).await?;
+            self.sight_changed(owner, PinNews::Shown(Recipients::Friends, Cause::Refresh)).await?;
         }
         Ok(())
     }
@@ -133,13 +133,11 @@ impl Geo {
         hidden?;
         removed?;
         // Friends who are under that default now lose the pin they have.
-        self.sight_changed(owner).await?;
         let ctx = self.ctx_of(owner).await?;
         let now = Utc::now();
         let mut friends = graph::friend_ids(&self.core, owner).await?;
         friends.retain(|friend| matches!(visibility::sight(&ctx, *friend, now), Sight::Frozen(None)));
-        self.push_removed(&friends, owner).await;
-        Ok(())
+        self.sight_changed(owner, PinNews::Removed(&friends)).await
     }
 
     async fn forget_positions_before(&self, owner: Uuid, at: DateTime<Utc>) -> AppResult<()> {
@@ -449,19 +447,14 @@ impl Geo {
         self.unlock_user(lock).await;
         stored?;
 
-        // Who sees the owner precisely changed: what they share with people
-        // who no longer do ends now, whatever the owner does next.
-        self.sight_changed(owner).await?;
         // Show the people affected their new view at once — except when
         // freezing: a frozen pin must not so much as twitch.
-        if mode != FROZEN {
-            if viewers.is_empty() {
-                self.refresh_friends(owner).await?;
-            } else {
-                self.refresh_viewers(owner, &viewers).await?;
-            }
-        }
-        Ok(())
+        let pin = match (mode, viewers.as_slice()) {
+            (FROZEN, _) => PinNews::Still,
+            (_, []) => PinNews::Shown(Recipients::Friends, Cause::Refresh),
+            (_, some) => PinNews::Shown(Recipients::Only(some), Cause::Refresh),
+        };
+        self.sight_changed(owner, pin).await
     }
 
     /// An SOS ended. The people it alerted saw the owner's live pin until
@@ -605,11 +598,9 @@ impl Geo {
         self.unlock_user(lock).await;
         let ended = stored?;
 
-        self.sight_changed(owner).await?;
-        let refreshed =
-            if default_ended { self.refresh_friends(owner).await } else { self.refresh_viewers(owner, viewers).await };
-        if let Err(e) = refreshed {
-            tracing::warn!(%owner, error = %e, "could not refresh pins after a ghost rule ended");
+        let concerned = if default_ended { Recipients::Friends } else { Recipients::Only(viewers) };
+        if let Err(e) = self.sight_changed(owner, PinNews::Shown(concerned, Cause::Refresh)).await {
+            tracing::warn!(%owner, error = %e, "could not bring friends' maps in line after a ghost rule ended");
         }
         Ok(ended)
     }

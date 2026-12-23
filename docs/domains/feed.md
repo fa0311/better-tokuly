@@ -64,7 +64,9 @@ coming back on a redelivery.
   of all friends in one query; the entries are read by `where_id`, in batches. A
   page looks at a bounded number of candidates and the listing ends there, so a
   gap never tells of hidden ones. `FeedEvent.happened` goes, when the entry is
-  stored, to the friends who pass the same rules at that moment. Moments are not
+  stored, to the friends who pass the same rules at that moment, and
+  `gone_where_id` / `gone_user_id` to whoever has a happening and may not have it
+  any more ([geo](geo.md#what-leaves-a-map-says-so)). Moments are not
   in it: they have a lock of their own ([moments](moments.md)).
 - **Map stories** are a reading of the same: recent happenings of friends,
   grouped per friend into reels with seen state. Viewing one is private:
@@ -146,11 +148,10 @@ feed then shows one card when both are the reader's friends.
 
 ## Events
 
-The feed domain has no events of its own; it uses the outbound requests of
-`tokuly_core::outbound`.
+Emitted, mostly the outbound requests of `tokuly_core::outbound`:
 
-Emitted:
-
+- `feed.activity.kind_hidden` — someone hid a kind of entry from others. Only
+  this domain follows it.
 - `notify.requested` — the monthly recap notice.
 - `search.changed` — a news article was stored, changed, hidden (source off),
   taken down or pruned: documents of kind `news` (path `/news/articles/<id>`,
@@ -163,6 +164,15 @@ Consumed (durable consumer `feed`):
 
 - `activity.recorded` — stores the entry.
 - `geo.recap.deleted` — deletes the recap's entry.
+- What may take a happening off somebody's map, besides the content events
+  below: `geo.where.withdrawn`, `feed.activity.kind_hidden`,
+  `ask.answer.published` (an answer may have another audience),
+  `video.video.restricted`, `video.owner.suspended`, `live.owner.suspended`,
+  `identity.user.birthdate_given` (a correction to a minor's),
+  `social.user.blocked`, `social.follow.removed`,
+  `social.circle.members_changed`, `social.circle.deleted`. Those who have one
+  of the happenings concerned are looked at again (`crates/feed/src/gone.rs`);
+  nothing stored changes.
 - `identity.user.created` — records `account.joined` (public, path
   `/u/<handle>`).
 - `identity.user.deleted` — deletes the user's entries, every entry naming or

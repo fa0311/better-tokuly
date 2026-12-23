@@ -13,6 +13,7 @@ use crate::{
     Geo,
     ctx::OwnerCtx,
     geocode::Gazetteer,
+    holders::Losing,
     math::Point,
     places::{PUBLIC, PublicOwners},
     state::{Area, Pin, StayPlace},
@@ -83,6 +84,16 @@ pub(crate) enum Recipients<'a> {
     Only(&'a [Uuid]),
 }
 
+/// What becomes of someone's pin on friends' maps ([`Geo::update_maps`]).
+pub(crate) enum PinNews<'a> {
+    /// It leaves the maps of these people, and so does all the person did.
+    Removed(&'a [Uuid]),
+    /// Friends get it as they see it now.
+    Shown(Recipients<'a>, Cause),
+    /// Nothing is said about it: a pin that is being frozen must not twitch.
+    Still,
+}
+
 /// Something that happened at a place, to tell friends about.
 #[derive(Debug, Clone)]
 pub(crate) struct VisitNews {
@@ -141,10 +152,32 @@ impl Geo {
         self.core.rt.notify_users(user_ids, &frame(event)).await;
     }
 
+    /// Who sees `owner`, or how, has changed: brings friends' maps in line,
+    /// the pin and what the owner did ([`crate::holders`]) together. Every
+    /// path that takes a pin off a map or shows it another way comes through
+    /// here (new samples do not: they change nothing about who sees what).
+    pub(crate) async fn update_maps(&self, owner: Uuid, news: PinNews<'_>) -> AppResult<()> {
+        if let PinNews::Removed(viewers) = news {
+            self.push_removed(viewers, owner).await;
+            self.lose_happenings(owner, Losing::These(viewers)).await;
+            return Ok(());
+        }
+        let ctx = self.ctx_of(owner).await?;
+        let state = self.load_state(owner).await?;
+        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
+        let shown = match news {
+            PinNews::Shown(recipients, cause) => self.fan_out(owner, pin, &ctx, recipients, cause).await,
+            _ => Ok(()),
+        };
+        let sharing = pin.is_some_and(|pin| pin.sharing);
+        self.lose_happenings(owner, Losing::OutOfSight { ctx: &ctx, sharing }).await;
+        shown
+    }
+
     /// Takes `user_id` off the maps of `viewers`. The removal is numbered
     /// for those who watch ([`Self::number_changes`]); the others have no
     /// snapshot on its way and get it unnumbered (0).
-    pub(crate) async fn push_removed(&self, viewers: &[Uuid], user_id: Uuid) {
+    async fn push_removed(&self, viewers: &[Uuid], user_id: Uuid) {
         let watching = self.watching(viewers).await.unwrap_or_else(|e| {
             tracing::warn!(error = %e, "geo: removals not numbered");
             HashSet::new()
@@ -318,10 +351,7 @@ impl Geo {
 
     /// Re-sends every friend their current view of the owner's pin.
     pub(crate) async fn refresh_friends(&self, owner: Uuid) -> AppResult<()> {
-        let ctx = self.ctx_of(owner).await?;
-        let state = self.load_state(owner).await?;
-        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-        self.fan_out(owner, pin, &ctx, Recipients::Friends, Cause::Refresh).await
+        self.update_maps(owner, PinNews::Shown(Recipients::Friends, Cause::Refresh)).await
     }
 
     /// Shows friends the owner's pin again after something that comes from
@@ -329,10 +359,7 @@ impl Geo {
     /// Friends who see a frozen pin get nothing: for them nothing changed,
     /// and a push would tell them that something did.
     pub(crate) async fn refresh_friends_live(&self, owner: Uuid) -> AppResult<()> {
-        let ctx = self.ctx_of(owner).await?;
-        let state = self.load_state(owner).await?;
-        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-        self.fan_out(owner, pin, &ctx, Recipients::Friends, Cause::Live).await
+        self.update_maps(owner, PinNews::Shown(Recipients::Friends, Cause::Live)).await
     }
 
     /// Re-sends some friends their current view of the owner's pin.
@@ -340,19 +367,13 @@ impl Geo {
         if viewers.is_empty() {
             return Ok(());
         }
-        let ctx = self.ctx_of(owner).await?;
-        let state = self.load_state(owner).await?;
-        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-        self.fan_out(owner, pin, &ctx, Recipients::Only(viewers), Cause::Refresh).await
+        self.update_maps(owner, PinNews::Shown(Recipients::Only(viewers), Cause::Refresh)).await
     }
 
     /// Shows the owner's pin to those it just became visible to: a new
     /// friend, or every friend once a ban is lifted.
     pub(crate) async fn show_appeared(&self, owner: Uuid, recipients: Recipients<'_>) -> AppResult<()> {
-        let ctx = self.ctx_of(owner).await?;
-        let state = self.load_state(owner).await?;
-        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-        self.fan_out(owner, pin, &ctx, recipients, Cause::Appeared).await
+        self.update_maps(owner, PinNews::Shown(recipients, Cause::Appeared)).await
     }
 
     /// Publishes the owner's pin on the topic of each of their live shares.

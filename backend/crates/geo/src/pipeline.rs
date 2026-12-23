@@ -29,7 +29,7 @@ use crate::{
     Geo, claims,
     ctx::OwnerCtx,
     detect::{ProximityRules, StayEvent, StayRules, resolve_activity, speed_between},
-    fanout::{Cause, Recipients, VisitNews},
+    fanout::{Cause, PinNews, Recipients, VisitNews},
     footprints::Uncovered,
     gatherings::Changes,
     geocode::Gazetteer,
@@ -572,11 +572,19 @@ impl Geo {
     }
 
     /// Who sees `owner` precisely has changed (a ghost rule or an SOS began
-    /// or ended). Whatever `owner` shares with someone by being near them
-    /// ends at once if the two no longer see each other precisely: each
-    /// drops out of the other's proximity tracker and the gatherings follow.
-    /// Nothing here looks at where anyone is.
-    pub(crate) async fn sight_changed(&self, owner: Uuid) -> AppResult<()> {
+    /// or ended). What they share with people who no longer do ends now,
+    /// whatever they do next, and friends' maps follow; `pin` is what those
+    /// say about the pin.
+    pub(crate) async fn sight_changed(&self, owner: Uuid, pin: PinNews<'_>) -> AppResult<()> {
+        self.cut_lost_links(owner).await?;
+        self.update_maps(owner, pin).await
+    }
+
+    /// Whatever `owner` shares with someone by being near them ends at once
+    /// if the two no longer see each other precisely: each drops out of the
+    /// other's proximity tracker and the gatherings follow. Nothing here
+    /// looks at where anyone is.
+    async fn cut_lost_links(&self, owner: Uuid) -> AppResult<()> {
         // Without the lock first: most people are not near anyone.
         let Some(state) = self.load_state(owner).await? else { return Ok(()) };
         let mut linked: Vec<Uuid> = state.near.near.iter().map(|near| near.user_id).collect();
@@ -678,7 +686,7 @@ impl Geo {
             self.push_visit_news(user_id, &ctx, &[news]).await?;
         }
         if let Some(pin) = pin {
-            self.fan_out(user_id, Some(&pin), &ctx, Recipients::Friends, Cause::Live).await?;
+            self.refresh_friends_live(user_id).await?;
             self.publish_shares(user_id, &pin, &ctx).await;
         }
         Ok(())

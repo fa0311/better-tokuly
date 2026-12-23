@@ -115,6 +115,12 @@ impl SubjectResolver for ShortSubjects {
         shorts::withheld_among(&self.core, clips.as_deref(), viewer, ids).await
     }
 
+    async fn made_from(&self, source_type: SubjectType, source_id: Uuid) -> AppResult<Vec<Uuid>> {
+        let clips = self.clips.read().clone();
+        let Some(clips) = clips else { return Ok(Vec::new()) };
+        shorts::of_clips(&self.core, &clips.cut_from(source_type, source_id).await?).await
+    }
+
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
         let (sql, event) = match counter {
             "like_count" => (

@@ -57,6 +57,10 @@ use crate::{
 /// `geo.recap.deleted`: trips' recaps are gone, and with them the entries
 /// that show them.
 pub const RECAP_DELETED: &str = "geo.recap.deleted";
+/// `geo.where.withdrawn`: these `Where`s were deleted, or are for fewer
+/// people than before. The activity log takes them off the maps of those who
+/// have them and may not any more ([`crate::holders`]).
+pub const WHERE_WITHDRAWN: &str = "geo.where.withdrawn";
 /// The kind of a recap's activity entry.
 pub const RECAP_KIND: &str = "geo.trip";
 
@@ -78,10 +82,19 @@ const MAX_RECAPS: i64 = 500;
 /// Things shown along one recap.
 const MAX_ALONG: i64 = 20;
 const MAX_NAME_CHARS: usize = 120;
+/// `Where`s named by one [`WHERE_WITHDRAWN`].
+const MAX_WITHDRAWN: usize = 500;
 
 /// Payload of [`RECAP_DELETED`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecapDeleted {
+    pub owner_id: Uuid,
+    pub where_ids: Vec<Uuid>,
+}
+
+/// Payload of [`WHERE_WITHDRAWN`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhereWithdrawn {
     pub owner_id: Uuid,
     pub where_ids: Vec<Uuid>,
 }
@@ -92,6 +105,13 @@ pub struct TrailMark {
     pub trip_id: Uuid,
     pub at: Point,
     pub count: u32,
+}
+
+/// What a statement that deletes `Where`s returns ([`Gone`]).
+macro_rules! gone {
+    () => {
+        " RETURNING id, owner_id, recap"
+    };
 }
 
 /// What [`Spot`] holds.
@@ -464,6 +484,14 @@ impl Geo {
         Ok(along)
     }
 
+    /// Those of these `Where`s that are still there, whoever may have them.
+    pub async fn wheres_left(&self, ids: &[Uuid]) -> AppResult<Vec<Uuid>> {
+        Ok(sqlx::query_scalar("SELECT id FROM geo_wheres WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(&self.core.db)
+            .await?)
+    }
+
     /// Those of `friends` (friends of its owner) who may have this `Where`
     /// right now, for telling them that something happened. The caller has
     /// made sure they may see the thing.
@@ -494,7 +522,11 @@ impl Geo {
     /// Deletes these `Where`s, with the entries that showed them.
     pub async fn forget_wheres(&self, conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<()> {
         if !ids.is_empty() {
-            sqlx::query("DELETE FROM geo_wheres WHERE id = ANY($1)").bind(ids).execute(conn).await?;
+            let gone: Vec<Gone> = sqlx::query_as(concat!("DELETE FROM geo_wheres WHERE id = ANY($1)", gone!()))
+                .bind(ids)
+                .fetch_all(&mut *conn)
+                .await?;
+            withdrawn(conn, gone).await?;
         }
         Ok(())
     }
@@ -509,15 +541,12 @@ impl Geo {
         from: DateTime<Utc>,
         to: DateTime<Utc>,
     ) -> AppResult<()> {
-        let recaps: Vec<Uuid> = sqlx::query_scalar(
-            "WITH gone AS (
-                 DELETE FROM geo_wheres
-                 WHERE owner_id = $1 AND source = 1
-                   AND ((at >= $2 AND at < $3) OR (route_started_at < $3 AND route_ended_at >= $2))
-                 RETURNING id, recap
-             )
-             SELECT id FROM gone WHERE recap",
-        )
+        let gone: Vec<Gone> = sqlx::query_as(concat!(
+            "DELETE FROM geo_wheres
+             WHERE owner_id = $1 AND source = 1
+               AND ((at >= $2 AND at < $3) OR (route_started_at < $3 AND route_ended_at >= $2))",
+            gone!()
+        ))
         .bind(owner)
         .bind(from)
         .bind(to)
@@ -532,24 +561,26 @@ impl Geo {
         .bind(to)
         .execute(&mut *conn)
         .await?;
-        recaps_deleted(conn, owner, recaps).await
+        withdrawn(conn, gone).await
+    }
+
+    /// Deletes everything of a deleted account.
+    pub(crate) async fn forget_all_wheres(&self, conn: &mut PgConnection, owner: Uuid) -> AppResult<()> {
+        let gone: Vec<Gone> = sqlx::query_as(concat!("DELETE FROM geo_wheres WHERE owner_id = $1", gone!()))
+            .bind(owner)
+            .fetch_all(&mut *conn)
+            .await?;
+        withdrawn(conn, gone).await
     }
 
     /// Deletes the recaps of trips that are about to be deleted.
     pub(crate) async fn forget_recaps(&self, conn: &mut PgConnection, trip_ids: &[Uuid]) -> AppResult<()> {
-        let gone: Vec<(Uuid, Uuid)> =
-            sqlx::query_as("DELETE FROM geo_wheres WHERE recap AND trip_id = ANY($1) RETURNING owner_id, id")
+        let gone: Vec<Gone> =
+            sqlx::query_as(concat!("DELETE FROM geo_wheres WHERE recap AND trip_id = ANY($1)", gone!()))
                 .bind(trip_ids)
                 .fetch_all(&mut *conn)
                 .await?;
-        let mut by_owner: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-        for (owner, id) in gone {
-            by_owner.entry(owner).or_default().push(id);
-        }
-        for (owner, ids) in by_owner {
-            recaps_deleted(&mut *conn, owner, ids).await?;
-        }
-        Ok(())
+        withdrawn(conn, gone).await
     }
 
     /// The person said where they are, or it follows from where they were:
@@ -709,7 +740,7 @@ impl Geo {
         audience: Option<Audience>,
     ) -> AppResult<()> {
         let ongoing: Vec<Ongoing> = sqlx::query_as(
-            "SELECT id, trip_id, at, audience, audience_ids FROM geo_wheres WHERE trip_id = $1 AND ongoing FOR UPDATE",
+            "SELECT id, owner_id, trip_id, at, audience, audience_ids FROM geo_wheres WHERE trip_id = $1 AND ongoing FOR UPDATE",
         )
         .bind(trip.id)
         .fetch_all(&mut *conn)
@@ -765,7 +796,9 @@ impl Geo {
         let trail = self.trail(&mut *conn, trip_id, thing.at).await?;
         let private = self.private_places(&mut *conn, trip_id).await?;
         let Some((route, seen_by)) = shared_part(&trail, &private) else { return Ok(()) };
-        let audience = Audience::from_stored(thing.audience, &thing.audience_ids).and(&seen_by);
+        let before = Audience::from_stored(thing.audience, &thing.audience_ids);
+        let audience = before.clone().and(&seen_by);
+        let narrowed = audience != before;
         let (audience, audience_ids) = audience.to_stored();
         let (south, west, north, east) = extent(route.points[0], Some(&route));
         sqlx::query(
@@ -784,8 +817,11 @@ impl Geo {
         .bind(east)
         .bind(audience)
         .bind(audience_ids)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+        if narrowed {
+            withdrawn_from_some(conn, thing.owner_id, &[thing.id]).await?;
+        }
         Ok(())
     }
 }
@@ -794,19 +830,48 @@ impl Geo {
 #[derive(sqlx::FromRow)]
 struct Ongoing {
     id: Uuid,
+    owner_id: Uuid,
     trip_id: Option<Uuid>,
     at: DateTime<Utc>,
     audience: i16,
     audience_ids: Vec<Uuid>,
 }
 
-/// Says that recaps are gone, so their entries go too.
-async fn recaps_deleted(conn: &mut PgConnection, owner_id: Uuid, where_ids: Vec<Uuid>) -> AppResult<()> {
-    if where_ids.is_empty() {
-        return Ok(());
+/// A deleted `Where`. Every statement that deletes from `geo_wheres` returns
+/// these ([`gone!`]) for [`withdrawn`], on the same transaction.
+#[derive(sqlx::FromRow)]
+struct Gone {
+    id: Uuid,
+    owner_id: Uuid,
+    recap: bool,
+}
+
+/// `Where`s were deleted: maps that show them are told, and the entries that
+/// are nothing without them (recaps) go too.
+async fn withdrawn(conn: &mut PgConnection, gone: Vec<Gone>) -> AppResult<()> {
+    let mut by_owner: HashMap<Uuid, Vec<Gone>> = HashMap::new();
+    for row in gone {
+        by_owner.entry(row.owner_id).or_default().push(row);
     }
-    let deleted = RecapDeleted { owner_id, where_ids };
-    events::emit(conn, RECAP_DELETED, Key::of("user", owner_id), None, &deleted).await
+    for (owner_id, gone) in by_owner {
+        let ids: Vec<Uuid> = gone.iter().map(|row| row.id).collect();
+        withdrawn_from_some(&mut *conn, owner_id, &ids).await?;
+        let recaps: Vec<Uuid> = gone.iter().filter(|row| row.recap).map(|row| row.id).collect();
+        if !recaps.is_empty() {
+            let deleted = RecapDeleted { owner_id, where_ids: recaps };
+            events::emit(&mut *conn, RECAP_DELETED, Key::of("user", owner_id), None, &deleted).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Some people may not have these any more (deleted ones: nobody may).
+async fn withdrawn_from_some(conn: &mut PgConnection, owner_id: Uuid, where_ids: &[Uuid]) -> AppResult<()> {
+    for ids in where_ids.chunks(MAX_WITHDRAWN) {
+        let withdrawn = WhereWithdrawn { owner_id, where_ids: ids.to_vec() };
+        events::emit(&mut *conn, WHERE_WITHDRAWN, Key::of("user", owner_id), None, &withdrawn).await?;
+    }
+    Ok(())
 }
 
 #[async_trait]
@@ -876,7 +941,7 @@ impl Whereabouts for Geo {
         let over: Vec<Ongoing> = sqlx::query_as(
             "UPDATE geo_wheres SET ongoing = false
              WHERE owner_id = $1 AND subject_type = $2 AND subject_id = $3 AND ongoing
-             RETURNING id, trip_id, at, audience, audience_ids",
+             RETURNING id, owner_id, trip_id, at, audience, audience_ids",
         )
         .bind(owner)
         .bind(subject.0)
@@ -891,12 +956,13 @@ impl Whereabouts for Geo {
     }
 
     async fn forget(&self, conn: &mut PgConnection, subject: SubjectKey) -> AppResult<()> {
-        sqlx::query("DELETE FROM geo_wheres WHERE subject_type = $1 AND subject_id = $2")
-            .bind(subject.0)
-            .bind(subject.1)
-            .execute(conn)
-            .await?;
-        Ok(())
+        let gone: Vec<Gone> =
+            sqlx::query_as(concat!("DELETE FROM geo_wheres WHERE subject_type = $1 AND subject_id = $2", gone!()))
+                .bind(subject.0)
+                .bind(subject.1)
+                .fetch_all(&mut *conn)
+                .await?;
+        withdrawn(conn, gone).await
     }
 
     async fn of_subjects(
@@ -936,20 +1002,17 @@ impl WhereService for Geo {
                 None => bail!(invalid, "MISSING_TARGET", "say whose place to remove: a where_id or a subject"),
             };
             let mut tx = self.core.db.begin().await?;
-            let recaps: Vec<Uuid> = sqlx::query_scalar(
-                "WITH gone AS (
-                     DELETE FROM geo_wheres
-                     WHERE owner_id = $1 AND (id = $2 OR (subject_type = $3 AND subject_id = $4)) RETURNING id, recap
-                 )
-                 SELECT id FROM gone WHERE recap",
-            )
+            let gone: Vec<Gone> = sqlx::query_as(concat!(
+                "DELETE FROM geo_wheres WHERE owner_id = $1 AND (id = $2 OR (subject_type = $3 AND subject_id = $4))",
+                gone!()
+            ))
             .bind(user_id)
             .bind(where_id)
             .bind(subject.map(|(subject_type, _)| subject_type))
             .bind(subject.map(|(_, id)| id))
             .fetch_all(&mut *tx)
             .await?;
-            recaps_deleted(&mut tx, user_id, recaps).await?;
+            withdrawn(&mut tx, gone).await?;
             tx.commit().await?;
             ok(RemoveWhereResponse::default())
         })

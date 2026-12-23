@@ -976,6 +976,10 @@ impl ClipDirectory for Clips {
         Ok(HashSet::new())
     }
 
+    async fn cut_from(&self, _source_type: SubjectType, _source_id: Uuid) -> AppResult<Vec<Uuid>> {
+        Ok(Vec::new())
+    }
+
     async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
         Ok(ClipReach::default())
     }
@@ -1006,6 +1010,10 @@ impl ClipDirectory for RestrictedClip {
 
     async fn closed_to(&self, _viewer: &tokuly_video::access::Viewer, _clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         Ok(HashSet::new())
+    }
+
+    async fn cut_from(&self, _source_type: SubjectType, _source_id: Uuid) -> AppResult<Vec<Uuid>> {
+        Ok(Vec::new())
     }
 
     async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
@@ -1369,6 +1377,10 @@ impl ClipDirectory for GoneClips {
         Ok(HashSet::new())
     }
 
+    async fn cut_from(&self, _source_type: SubjectType, _source_id: Uuid) -> AppResult<Vec<Uuid>> {
+        Ok(Vec::new())
+    }
+
     async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
         Ok(ClipReach::default())
     }
@@ -1571,6 +1583,10 @@ impl ClipDirectory for ClosedClip {
     async fn closed_to(&self, viewer: &tokuly_video::access::Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         let reached = viewer.user_id.is_some_and(|user_id| self.reached.contains(&user_id));
         Ok(clip_ids.iter().filter(|clip_id| !reached && **clip_id == self.clip).copied().collect())
+    }
+
+    async fn cut_from(&self, _source_type: SubjectType, _source_id: Uuid) -> AppResult<Vec<Uuid>> {
+        Ok(Vec::new())
     }
 
     async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
