@@ -18,7 +18,11 @@
 //! friends only).
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use tokuly_core::{jobs::JobKind, outbound::SearchDoc, prelude::*};
+use tokuly_core::{
+    jobs::{JobKind, Kind, Retries},
+    outbound::SearchDoc,
+    prelude::*,
+};
 use tokuly_identity::{
     extras::ProfileSearchTerms,
     settings::{findable_by_anyone, privacy_from_json},
@@ -27,7 +31,18 @@ use tokuly_identity::{
 use crate::{Search, document::IndexDoc, kinds};
 
 /// Job that rebuilds every user document.
-pub const REINDEX_USERS_JOB: JobKind = JobKind::worker("search.reindex.users");
+pub struct ReindexUsers;
+
+impl Kind for ReindexUsers {
+    type Payload = ReindexUsersJob;
+    const KIND: JobKind = JobKind::worker("search.reindex.users");
+    const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(_: &ReindexUsersJob) -> Option<String> {
+        Some(Self::KIND.name().to_owned())
+    }
+}
 
 /// Users read per step of a full reindex.
 const REINDEX_CHUNK: i64 = 500;

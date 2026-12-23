@@ -8,7 +8,11 @@
 //! itself is deleted after `TOKULY_EMOJI_EXPORT_TTL_HOURS`.
 use std::time::Duration;
 
-use tokuly_core::{prelude::*, storage::Bucket};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions},
+    prelude::*,
+    storage::Bucket,
+};
 use tokuly_proto::{
     common::PageInfo,
     emoji::{EmojiEvent, Export},
@@ -16,7 +20,7 @@ use tokuly_proto::{
 
 use crate::{
     Emoji,
-    events::{ExportJob, JOB_EXPORT},
+    events::{ExportJob, WritePack},
     import::blocking,
     model::{EmojiRow, emoji_columns},
     pack::{ExportedEmoji, PackError, Writer},
@@ -152,18 +156,17 @@ impl Emoji {
 
     /// Records an export request and queues the job that writes the archive.
     pub(crate) async fn begin_export(&self, moderator_id: Uuid, scope: Scope) -> AppResult<Export> {
+        let mut tx = self.core.db.begin().await?;
         let row: ExportRow = sqlx::query_as(concat!(
             "INSERT INTO emoji_exports AS x (requested_by, category) VALUES ($1, $2) RETURNING ",
             export_columns!()
         ))
         .bind(moderator_id)
         .bind(scope.column())
-        .fetch_one(&self.core.db)
+        .fetch_one(&mut *tx)
         .await?;
-        if let Err(error) = self.core.jobs.enqueue(JOB_EXPORT, &ExportJob { export_id: row.id }).await {
-            self.fail_export(row.id).await?;
-            return Err(error);
-        }
+        jobs::enqueue(&mut tx, WritePack, &ExportJob { export_id: row.id }, EnqueueOptions::default()).await?;
+        tx.commit().await?;
         Ok(self.export_protos(std::slice::from_ref(&row)).await?.pop().unwrap_or_default())
     }
 

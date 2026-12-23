@@ -3,17 +3,22 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{events, prelude::*};
+use sqlx::{Postgres, Transaction};
+use tokuly_core::{
+    events,
+    jobs::{self, EnqueueOptions},
+    prelude::*,
+};
 use tokuly_proto::search::*;
 
 use crate::{
     Search,
     events::{REINDEX_REQUESTED_TOPIC, ReindexRequested},
     kinds::{self, KINDS, Kind},
-    maintenance::{APPLY_SYNONYMS_JOB, ApplySynonymsJob},
+    maintenance::{ApplySynonyms, ApplySynonymsJob},
     search_svc::page_of,
     text::{clean, normalize_term},
-    users::{REINDEX_USERS_JOB, ReindexUsersJob},
+    users::{ReindexUsers, ReindexUsersJob},
 };
 
 const ROLE: &str = "admin";
@@ -104,8 +109,8 @@ impl Search {
     }
 
     /// Has the stored synonyms applied to the indexes by a worker.
-    async fn queue_synonyms(&self) -> AppResult<()> {
-        self.core.jobs.enqueue(APPLY_SYNONYMS_JOB, &ApplySynonymsJob {}).await
+    async fn queue_synonyms(tx: &mut Transaction<'_, Postgres>) -> AppResult<()> {
+        jobs::enqueue(tx, ApplySynonyms, &ApplySynonymsJob {}, EnqueueOptions::default()).await
     }
 }
 
@@ -197,12 +202,12 @@ impl SearchAdminService for Search {
                 &ReindexRequested { kind: kind.name.to_owned(), requested_by: Some(admin) },
             )
             .await?;
-            tx.commit().await?;
-            self.indexer_wake.notify_one();
             // Users have no owning domain to answer the event: they are ours.
             if kind.name == kinds::USER {
-                self.core.jobs.enqueue(REINDEX_USERS_JOB, &ReindexUsersJob {}).await?;
+                jobs::enqueue(&mut tx, ReindexUsers, &ReindexUsersJob {}, EnqueueOptions::default()).await?;
             }
+            tx.commit().await?;
+            self.indexer_wake.notify_one();
             tracing::info!(kind = kind.name, queued, %admin, "search reindex requested");
             ok(ReindexResponse { queued_documents: queued as i64, ..Default::default() })
         })
@@ -339,6 +344,7 @@ impl SearchAdminService for Search {
             let admin = ctx.require_role(ROLE)?.user_id;
             let id = parse_opt_id(request.id)?;
             let words = valid_synonyms(&request.words.iter().copied().collect::<Vec<&str>>())?;
+            let mut tx = self.core.db.begin().await?;
             let row: Option<SynonymGroupRow> = match id {
                 Some(id) => {
                     sqlx::query_as(
@@ -348,15 +354,14 @@ impl SearchAdminService for Search {
                     .bind(id)
                     .bind(&words)
                     .bind(admin)
-                    .fetch_optional(&self.core.db)
+                    .fetch_optional(&mut *tx)
                     .await?
                 }
                 None => {
                     // The cap keeps the engine's synonym table small; it is a
                     // guard against runaway imports, not an exact quota.
-                    let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM search_synonym_groups")
-                        .fetch_one(&self.core.db)
-                        .await?;
+                    let existing: i64 =
+                        sqlx::query_scalar("SELECT count(*) FROM search_synonym_groups").fetch_one(&mut *tx).await?;
                     ensure!(
                         existing < MAX_SYNONYM_GROUPS,
                         precondition,
@@ -369,12 +374,13 @@ impl SearchAdminService for Search {
                     )
                     .bind(&words)
                     .bind(admin)
-                    .fetch_optional(&self.core.db)
+                    .fetch_optional(&mut *tx)
                     .await?
                 }
             };
             let row = row.or_not_found("SYNONYM_GROUP_NOT_FOUND", "synonym group not found")?;
-            self.queue_synonyms().await?;
+            Self::queue_synonyms(&mut tx).await?;
+            tx.commit().await?;
             ok(SaveSynonymGroupResponse { group: SynonymGroup::from(row).into(), ..Default::default() })
         })
         .await
@@ -388,10 +394,12 @@ impl SearchAdminService for Search {
         handle(async {
             ctx.require_role(ROLE)?;
             let id = parse_id(request.id)?;
+            let mut tx = self.core.db.begin().await?;
             let done =
-                sqlx::query("DELETE FROM search_synonym_groups WHERE id = $1").bind(id).execute(&self.core.db).await?;
+                sqlx::query("DELETE FROM search_synonym_groups WHERE id = $1").bind(id).execute(&mut *tx).await?;
             ensure!(done.rows_affected() > 0, not_found, "SYNONYM_GROUP_NOT_FOUND", "synonym group not found");
-            self.queue_synonyms().await?;
+            Self::queue_synonyms(&mut tx).await?;
+            tx.commit().await?;
             ok(DeleteSynonymGroupResponse::default())
         })
         .await

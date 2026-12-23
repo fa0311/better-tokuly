@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 use tokuly_core::{
     bus::{STREAM_LOCATIONS, StartAt},
     events::{self, ConsumeOptions},
-    jobs::JobOptions,
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
     presence::{LOCATION_SUBJECT_PREFIX, LocationReport},
 };
@@ -32,11 +32,6 @@ const LOCATION_MAX_DELIVER: i64 = 5;
 const LANE_DEPTH: usize = 256;
 const FLUSH_EVERY: Duration = Duration::from_secs(2);
 const SWEEP_EVERY: Duration = Duration::from_secs(15);
-/// How often imports whose job died are failed and their files deleted.
-const STUCK_IMPORTS_EVERY: Duration = Duration::from_secs(600);
-const DAILY: Duration = Duration::from_secs(24 * 3600);
-/// The first daily pass waits a little so that a restart loop does not hammer ClickHouse.
-const DAILY_DELAY: Duration = Duration::from_secs(300);
 /// Users per retention delete.
 const RETENTION_BATCH: usize = 500;
 
@@ -48,16 +43,61 @@ fn lane_of(user_id: Uuid, lanes: usize) -> usize {
     (hasher.finish() % lanes.max(1) as u64) as usize
 }
 
+/// Fails the imports whose job died and deletes their files, every ten minutes.
+struct StuckImports;
+
+impl Kind for StuckImports {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("geo.stuck_imports");
+}
+
+/// Location history past its retention, minors' sharing defaults and old rows, every day.
+struct Housekeeping;
+
+impl Kind for Housekeeping {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("geo.housekeeping");
+}
+
 impl Geo {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let geo = self.clone();
         // Reading an export is memory and CPU work: few at a time per worker process.
-        let options =
-            JobOptions { concurrency: geo.cfg.import_concurrency, lease: Duration::from_secs(120), max_deliver: 3 };
-        self.core.jobs.handle(imports::JOB_IMPORT, options, move |job: imports::ImportJob| {
+        // Again after success: the import has ended, nothing is read. After
+        // half of it: what is there already is not added twice.
+        let options = ServeOptions { concurrency: geo.cfg.import_concurrency, time_limit: imports::TIME_LIMIT };
+        self.core.jobs.serve(imports::ReadHistory, options, move |job: imports::ImportJob| {
             let geo = geo.clone();
             async move { geo.run_import(job.import_id).await }
+        });
+
+        let geo = self.clone();
+        // Again after success: those imports have ended.
+        self.core.jobs.every(StuckImports, Schedule::EveryMinutes(10), move || {
+            let geo = geo.clone();
+            async move {
+                let ended = geo.expire_stuck_imports_everywhere().await?;
+                if ended > 0 {
+                    tracing::warn!(ended, "imports whose job died were failed");
+                }
+                Ok(())
+            }
+        });
+
+        let geo = self.clone();
+        // Again after success: what is past its retention is gone, the defaults are stored.
+        self.core.jobs.every(Housekeeping, Schedule::DailyAt(18, 26), move || {
+            let geo = geo.clone();
+            async move {
+                // One that fails keeps no other from running.
+                let retention = geo.enforce_retention().await;
+                let defaults = geo.settle_age_defaults().await;
+                let pruned = geo.prune().await;
+                tracing::info!(users = retention?, "location history retention applied");
+                defaults?;
+                pruned.map(drop)
+            }
         });
     }
 
@@ -110,44 +150,6 @@ impl Geo {
                 tokio::select! {
                     _ = geo.core.shutdown.cancelled() => break,
                     _ = tick.tick() => geo.sweep().await,
-                }
-            }
-        });
-
-        let geo = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(STUCK_IMPORTS_EVERY);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = geo.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => match geo.expire_stuck_imports_everywhere().await {
-                        Ok(0) => {}
-                        Ok(ended) => tracing::warn!(ended, "imports whose job died were failed"),
-                        Err(e) => tracing::error!(error = %e, "failing stuck imports failed"),
-                    },
-                }
-            }
-        });
-
-        let geo = self.clone();
-        tokio::spawn(async move {
-            let mut next = DAILY_DELAY;
-            loop {
-                tokio::select! {
-                    _ = geo.core.shutdown.cancelled() => break,
-                    _ = tokio::time::sleep(next) => {}
-                }
-                next = DAILY;
-                match geo.enforce_retention().await {
-                    Ok(users) => tracing::info!(users, "location history retention applied"),
-                    Err(e) => tracing::error!(error = %e, "location history retention failed"),
-                }
-                if let Err(e) = geo.settle_age_defaults().await {
-                    tracing::error!(error = %e, "storing minors' sharing defaults failed");
-                }
-                if let Err(e) = geo.prune().await {
-                    tracing::error!(error = %e, "geo pruning failed");
                 }
             }
         });

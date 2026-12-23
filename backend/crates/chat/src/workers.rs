@@ -11,13 +11,13 @@
 //! | reconciliation of live calls with LiveKit | 30 s |
 //! | POV expiry (unanswered requests, unsaved answers) | 60 s |
 //! | link previews whose job was lost | 5 min |
-//! | texts kept for reports after an edit or unsend, past their 30 days | 1 h |
+//! | texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions | 1 h (`chat.housekeeping`) |
 //! | direct conversations of two erased accounts left by earlier erasures | at start |
 use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions},
-    jobs::JobOptions,
+    jobs::{JobKind, JobOptions, Kind, Schedule, Tick},
     prelude::*,
 };
 
@@ -37,7 +37,14 @@ const RINGING_SWEEP_INTERVAL: Duration = Duration::from_secs(5);
 const CALL_RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
 const POV_SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 const LINK_SWEEP_INTERVAL: Duration = Duration::from_secs(300);
-const REMOVED_TEXT_PURGE_INTERVAL: Duration = Duration::from_secs(3600);
+
+/// Deletes removed texts past their retention and the secret chats' devices of ended sessions, every hour.
+struct Housekeeping;
+
+impl Kind for Housekeeping {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("chat.housekeeping");
+}
 
 impl Chat {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
@@ -73,6 +80,19 @@ impl Chat {
                 async move { chat.post_notice_batch(batch).await }
             },
         );
+
+        let chat = self.clone();
+        // Again after success: the rows are gone.
+        self.core.jobs.every(Housekeeping, Schedule::HourlyAt(33), move || {
+            let chat = chat.clone();
+            async move {
+                let texts = chat.purge_removed_texts().await;
+                // Devices of ended sessions are out of every listing already; this
+                // only deletes the rows (and their KeyPackages and welcomes).
+                chat.sweep_secret_devices().await?;
+                texts.map(drop)
+            }
+        });
     }
 
     /// Starts the chat workers. Call once, in worker processes.
@@ -134,14 +154,6 @@ impl Chat {
         );
         self.spawn_periodic("link preview sweep", LINK_SWEEP_INTERVAL, |chat| async move {
             chat.sweep_link_previews().await.map(|_| ())
-        });
-        self.spawn_periodic("removed text purge", REMOVED_TEXT_PURGE_INTERVAL, |chat| async move {
-            chat.purge_removed_texts().await.map(|_| ())
-        });
-        // Devices of ended sessions are out of every listing already; this
-        // only deletes the rows (and their KeyPackages and welcomes).
-        self.spawn_periodic("secret device sweep", REMOVED_TEXT_PURGE_INTERVAL, |chat| async move {
-            chat.sweep_secret_devices().await.map(|_| ())
         });
     }
 
