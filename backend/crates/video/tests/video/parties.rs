@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use common::*;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, subject::SubjectState};
 use tokuly_proto::{
-    common::{StampRef, Visibility},
+    common::{StampRef, SubjectType, Visibility},
     video::*,
 };
 use tokuly_testkit::{RpcError, TestUser};
@@ -1161,4 +1161,45 @@ async fn a_party_passed_to_someone_under_sixteen_closes_to_guests() {
         let end = EndPartyRequest { party_id, ..Default::default() };
         let _: EndPartyResponse = ctx.call(PARTIES, "EndParty", Some(&young), &end).await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn a_link_to_a_party_says_what_it_is() {
+    let ctx = start().await;
+    let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
+    let subjects = &ctx.app.core.subjects;
+    let kind = SubjectType::SUBJECT_TYPE_WATCH_PARTY;
+    let session = create(&ctx, &alice, &some_video(&ctx, &alice, "みんなで見よう").await).await;
+    let (party_id, code) = (session.party.id.clone(), session.party.code.clone());
+
+    // As its invite page: for whoever holds the code, with an account or not.
+    for viewer in [Some(bob.id), None] {
+        let info = subjects.resolve(kind, &code, viewer).await.unwrap();
+        assert_eq!(
+            (info.id.to_string(), info.owner_id, info.title.as_str()),
+            (party_id.clone(), alice.id, "みんなで見よう")
+        );
+        assert_eq!(info.path, format!("/party/{code}"));
+        assert!(!info.interactions_enabled && info.own_replies);
+        assert_eq!(subjects.state(kind, info.id, viewer).await.unwrap(), SubjectState::OnAir);
+    }
+    assert!(subjects.resolve(kind, "nosuchcode", Some(bob.id)).await.is_err());
+    assert!(subjects.resolve_for_report(kind, &code, Some(bob.id)).await.is_err(), "a party is not reported");
+    // Not for someone in a block with its host.
+    ctx.block(&alice, &carol).await;
+    assert!(subjects.resolve(kind, &code, Some(carol.id)).await.is_err());
+
+    // Over, it says so, and stays hidden from the same people.
+    let end = EndPartyRequest { party_id: party_id.clone(), ..Default::default() };
+    let _: EndPartyResponse = ctx.call(PARTIES, "EndParty", Some(&alice), &end).await.unwrap();
+    let info = subjects.resolve(kind, &code, Some(bob.id)).await.unwrap();
+    assert_eq!(subjects.state(kind, info.id, Some(bob.id)).await.unwrap(), SubjectState::Ended);
+    assert!(subjects.resolve(kind, &code, Some(carol.id)).await.is_err());
+
+    // A video the viewer may not watch is not named by the party that shows it.
+    let channel = ctx.channel(&bob, "bob").await;
+    let secret = ctx.published(&bob, &channel, "ひみつ", Visibility::VISIBILITY_PRIVATE).await;
+    let session = create(&ctx, &bob, &secret).await;
+    let info = subjects.resolve(kind, &session.party.code, Some(alice.id)).await.unwrap();
+    assert_eq!((info.title.as_str(), info.image_url), ("", None));
 }

@@ -114,3 +114,89 @@ test("a link to a note in chat is its card for who may see it, and says nothing 
   await expect(page.locator('[data-testid="link-card"][data-status="available"]')).toHaveCount(3);
   await expect(page.getByTestId("link-card").nth(1)).toContainText("じぶんだけのメモ");
 });
+
+test("the card of an audio room follows it from its announcement to its end, in one size", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL ?? "").origin;
+  const [alice, bob] = await Promise.all([
+    createAccount(request, "roomalice"),
+    createAccount(request, "roombob"),
+  ]);
+  await befriend(request, alice, bob);
+  const SPACES = "tokuly.spaces.v1.SpaceService";
+  const { space } = await rpc<{ space: { id: string } }>(
+    request,
+    `${SPACES}/CreateSpace`,
+    {
+      title: "よるの作業部屋",
+      audience: "SPACE_AUDIENCE_FRIENDS",
+      scheduledAt: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+    alice,
+  );
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: bob.userId },
+    alice,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    {
+      conversationId: conversation.id,
+      text: `きてね ${origin}/spaces/${space.id}`,
+      clientId: crypto.randomUUID(),
+    },
+    alice,
+  );
+
+  await signInAs(page, bob);
+  await openConversation(page, conversation.id);
+  const card = page.getByTestId("link-card");
+  const state = page.getByTestId("link-card-state");
+  await expect(card).toContainText("よるの作業部屋");
+  await expect(state).toHaveText("これから");
+  const height = (await card.boundingBox())?.height;
+
+  // Without a reload: the room opens, then closes.
+  await rpc(request, `${SPACES}/StartSpace`, { spaceId: space.id }, alice);
+  await expect(state).toHaveText("いまやってるよ");
+  expect((await card.boundingBox())?.height).toBe(height);
+  await rpc(request, `${SPACES}/EndSpace`, { spaceId: space.id }, alice);
+  await expect(state).toHaveText("終了");
+  expect((await card.boundingBox())?.height).toBe(height);
+});
+
+test("a link to a page that cannot be read shows where it leads", async ({ page, request }) => {
+  const [alice, bob] = await Promise.all([
+    createAccount(request, "plainalice"),
+    createAccount(request, "plainbob"),
+  ]);
+  await befriend(request, alice, bob);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: bob.userId },
+    alice,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    {
+      conversationId: conversation.id,
+      text: "ここ見て https://www.nothing-here.invalid/some/page",
+      clientId: crypto.randomUUID(),
+    },
+    alice,
+  );
+  await signInAs(page, bob);
+  await openConversation(page, conversation.id);
+  const plain = page.getByTestId("link-preview");
+  await expect(plain).toHaveAttribute("href", "https://www.nothing-here.invalid/some/page");
+  await expect(plain.getByText("nothing-here.invalid", { exact: true })).toBeVisible();
+  await expect(plain.getByText("www.nothing-here.invalid/some/page")).toBeVisible();
+});

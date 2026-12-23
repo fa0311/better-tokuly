@@ -127,7 +127,12 @@ export default {
     open: "{{title}}をひらく",
     line: "{{kind}}: {{title}}",
     loading: "リンク",
-    state: { upcoming: "もうすぐ", onAir: "いま配信中", ended: "終了" },
+    state: {
+      upcoming: "これから",
+      onAir: "いまやってるよ",
+      streaming: "いま配信中",
+      ended: "終了",
+    },
   },
   subjects: {
     user: "ユーザー",
@@ -153,6 +158,8 @@ export default {
     event: "イベント",
     studyRoom: "勉強ルーム",
     moment: "いまの瞬間",
+    vlog: "2秒Vlog",
+    watchParty: "ウォッチパーティー",
     other: "コンテンツ",
     untitled: "(タイトルなし)",
     unavailable: "もう見られなくなったみたい",

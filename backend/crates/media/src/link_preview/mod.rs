@@ -12,8 +12,10 @@
 //! 4. otherwise the page (or the provider's oEmbed document) is fetched
 //!    under the limits in [`fetch`] and the SSRF rules of `tokuly_core::egress`.
 //!
-//! A failed or refused fetch is not an error for the caller: it simply
-//! means there is no preview.
+//! A failed or refused fetch is not an error for the caller: the link then
+//! has the plain preview of [`plain`], its host and nothing else, and the
+//! reason is logged. Every such preview looks the same, so it says nothing
+//! about what stands behind an address we refuse to reach.
 //!
 //! The pictures of a preview are never handed out as the other site's
 //! addresses: [`image_proxy`] serves them from this instance, so viewing a
@@ -79,8 +81,9 @@ pub struct Previews {
     waiting: image_proxy::Waiting,
 }
 
-/// Fetches (or recalls) the preview of `url`. `None` when the page has
-/// nothing to show, cannot be reached, or may not be fetched. The only
+/// Fetches (or recalls) the preview of `url`: the plain one ([`plain`]) when
+/// the page has nothing to show, cannot be reached, or may not be fetched.
+/// `None` only for a page of this instance that is not one thing. The only
 /// error is `URL_INVALID` (besides infrastructure failures). Its
 /// `image_url` and `favicon_url` are URLs of this instance
 /// ([`image_proxy`]), whatever the page referred to.
@@ -97,6 +100,32 @@ pub async fn link_preview(core: &Core, url: &str) -> AppResult<Option<LinkPrevie
         }
     };
     previews.preview(core, url).await
+}
+
+/// The preview of a link to another site when none could be made: where the
+/// link leads, by its host, and nothing else. `None` for a page of this
+/// instance, which clients show themselves.
+pub fn plain(core: &Core, url: &Url) -> Option<LinkPreview> {
+    if embed::is_own(url, core.cfg.public_url()) {
+        return None;
+    }
+    let host = url.host_str().unwrap_or_default();
+    Some(LinkPreview {
+        url: url.to_string(),
+        site_name: host.strip_prefix("www.").unwrap_or(host).to_owned(),
+        ..Default::default()
+    })
+}
+
+/// [`plain`] for a caller that may not ask for a fetch right now (one person
+/// sending link after link), with the reason logged like every other.
+pub fn plain_unasked(core: &Core, url: &str) -> AppResult<Option<LinkPreview>> {
+    let url = normalize_url(url)?;
+    let preview = plain(core, &url);
+    if preview.is_some() {
+        log_no_preview(&url, &NoPreview::TooMany("sender"), None);
+    }
+    Ok(preview)
 }
 
 /// Parses and normalises a user-supplied URL: http(s), with a host, without
@@ -241,10 +270,11 @@ impl Previews {
 
         let key = cache_key(&url);
         if let Some(cached) = self.cached(core, &key).await? {
-            return Ok(cached);
+            return Ok(cached.or_else(|| plain(core, &url)));
         }
         if !self.may_fetch_from(core, &url).await {
-            return Ok(None); // not cached: the next minute may succeed
+            log_no_preview(&url, &NoPreview::TooMany("host"), None);
+            return Ok(plain(core, &url)); // not cached: the next minute may succeed
         }
 
         let preview = match &embed {
@@ -252,7 +282,7 @@ impl Previews {
             None => self.fetch_page(&url).await,
         };
         self.store(core, &key, &url, preview.as_ref()).await?;
-        Ok(preview)
+        Ok(preview.or_else(|| plain(core, &url)))
     }
 
     /// Whether the server of `url` may get one more page request from us
@@ -365,6 +395,8 @@ enum NoPreview {
     /// A page without a title, a description or a picture: often the
     /// script-only shell a site hands a client it does not know.
     NoMetadata,
+    /// Not asked: this minute's fetches for this host or by this sender are used up.
+    TooMany(&'static str),
 }
 
 impl NoPreview {
@@ -377,7 +409,9 @@ impl NoPreview {
             Self::Fetch(FetchError::Status(status)) => {
                 !matches!(*status, reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::GONE)
             }
-            Self::NotAPage(_) | Self::Fetch(FetchError::Refused(_) | FetchError::TooManyRedirects) => false,
+            Self::NotAPage(_)
+            | Self::TooMany(_)
+            | Self::Fetch(FetchError::Refused(_) | FetchError::TooManyRedirects) => false,
         }
     }
 }
@@ -388,6 +422,7 @@ impl std::fmt::Display for NoPreview {
             Self::Fetch(error) => error.fmt(f),
             Self::NotAPage(content_type) => write!(f, "not a page: {content_type}"),
             Self::NoMetadata => f.write_str("no title, description or picture in the page"),
+            Self::TooMany(whose) => write!(f, "too many fetches this minute for the {whose}"),
         }
     }
 }
@@ -396,11 +431,16 @@ impl std::fmt::Display for NoPreview {
 /// never the path or the query (a link in a private message is private).
 fn log_no_preview(url: &Url, first: &NoPreview, as_browser: Option<&NoPreview>) {
     let host = url.host_str().unwrap_or_default();
+    // Worth seeing: someone pointed the fetcher at something internal, at once
+    // or with a site that sends only browsers there.
+    let refused = [Some(first), as_browser].into_iter().flatten().find_map(|reason| match reason {
+        NoPreview::Fetch(FetchError::Refused(refusal)) => Some(refusal),
+        _ => None,
+    });
     let as_browser = as_browser.map(ToString::to_string).unwrap_or_default();
-    match first {
-        // Worth seeing: someone pointed the fetcher at something internal.
-        NoPreview::Fetch(FetchError::Refused(refusal)) => tracing::warn!(host, %refusal, "link preview refused"),
-        reason => tracing::info!(host, %reason, as_browser, "no link preview"),
+    match (refused, first) {
+        (Some(refusal), _) => tracing::warn!(host, %refusal, "link preview refused"),
+        (None, reason) => tracing::info!(host, %reason, as_browser, "no link preview"),
     }
 }
 
@@ -414,6 +454,18 @@ mod tests {
             content_type: content_type.to_owned(),
             body: bytes::Bytes::copy_from_slice(body.as_bytes()),
             truncated: false,
+        }
+    }
+
+    /// A name that leads inward is refused when it is resolved, by the client
+    /// of the first look and by that of the second.
+    #[tokio::test]
+    async fn neither_client_connects_to_a_name_that_leads_inward() {
+        let previews = Previews::new(Policy::default(), "https://tokuly.example").unwrap();
+        let url = Url::parse("http://localhost/").unwrap();
+        for client in [&previews.client, &previews.browser] {
+            let refused = previews.page_preview(client, &url).await.unwrap_err();
+            assert!(matches!(refused, NoPreview::Fetch(FetchError::Refused(_))), "{refused}");
         }
     }
 

@@ -9,7 +9,7 @@ use tokuly_core::{
     export::DataExporter,
     prelude::*,
     realtime::TopicGuard,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_identity::{ProfileExtension, settings};
 use tokuly_proto::{
@@ -130,6 +130,36 @@ impl SubjectResolver for SpaceSubjects {
             interactions_enabled: false,
             own_replies: false,
         }))
+    }
+
+    /// A room is announced, open or over for whoever may see it. A hangout has
+    /// no start and no end: it is there for its members and the people asked
+    /// in, or it is not.
+    async fn state(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
+        let spaces = &self.0;
+        if let Some(space) = spaces.find_space_record(id).await? {
+            if space.deleted_at.is_some() || !spaces.access(viewer, &space).await?.may_see() {
+                return Ok(SubjectState::Removed);
+            }
+            return Ok(if space.is_live() {
+                SubjectState::OnAir
+            } else if space.is_over() {
+                SubjectState::Ended
+            } else {
+                SubjectState::Upcoming
+            });
+        }
+        let inside: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM hangouts h
+                 JOIN hangout_members m ON m.hangout_id = h.id AND m.user_id = $2 AND m.state = ANY($3)
+                 WHERE h.id = $1 AND h.deleted_at IS NULL)",
+        )
+        .bind(id)
+        .bind(viewer)
+        .bind([member::MEMBER, member::INVITED].as_slice())
+        .fetch_one(&spaces.core.db)
+        .await?;
+        Ok(if inside { SubjectState::Timeless } else { SubjectState::Removed })
     }
 }
 

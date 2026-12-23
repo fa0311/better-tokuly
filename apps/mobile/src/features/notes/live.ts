@@ -9,6 +9,7 @@ import {
 } from "@tokuly/core/notes";
 import { useEffect } from "react";
 import { AppState } from "react-native";
+import { useCardTopic } from "#/lib/card-topic";
 import { realtime } from "#/lib/realtime";
 import { loadNote, markNoteDeleted, noteClient } from "./data";
 
@@ -79,16 +80,6 @@ export function useNotesSync(): void {
 }
 
 /**
- * A connection may follow 64 topics, shared with whatever else the app
- * follows: notes stop a little short of that, and a card beyond the budget
- * shows the numbers it loaded.
- */
-const TOPIC_BUDGET = 44;
-/** A card must stay this long before it follows its note: flicking through a list follows nothing. */
-const SETTLE_MS = 350;
-const followed = new Map<string, number>();
-
-/**
  * Follows a note's realtime topic while the calling card is mounted, so its
  * counters, edits, poll and deletion arrive live. Several cards may follow
  * the same note. Whenever the topic takes effect (again after a reconnect),
@@ -97,36 +88,11 @@ const followed = new Map<string, number>();
  */
 export function useNoteTopic(noteId: string, enabled = true): void {
   const queryClient = useQueryClient();
-  useEffect(() => {
-    if (!noteId || !enabled) return;
-    const topic = subjectTopic(common.SubjectType.NOTE, noteId);
-    const readAgain = () =>
-      readNoteAgain(queryClient, loadNote, noteId).then(
-        (gone) => gone && markNoteDeleted(queryClient, noteId),
-        // Not read: the next push, or the next time the topic takes effect, tries again.
-        () => {},
-      );
-    let release: (() => void) | undefined;
-    const timer = setTimeout(() => {
-      const count = followed.get(topic) ?? 0;
-      if (count === 0 && followed.size >= TOPIC_BUDGET) return;
-      followed.set(topic, count + 1);
-      const client = realtime();
-      const subscription = client.subscribe(topic, {
-        onSubscribed: readAgain,
-        onRevoked: readAgain,
-      });
-      client.start();
-      release = () => {
-        subscription.release();
-        const remaining = (followed.get(topic) ?? 1) - 1;
-        if (remaining > 0) followed.set(topic, remaining);
-        else followed.delete(topic);
-      };
-    }, SETTLE_MS);
-    return () => {
-      clearTimeout(timer);
-      release?.();
-    };
-  }, [noteId, enabled, queryClient]);
+  useCardTopic(noteId && enabled ? subjectTopic(common.SubjectType.NOTE, noteId) : undefined, () =>
+    readNoteAgain(queryClient, loadNote, noteId).then(
+      (gone) => gone && markNoteDeleted(queryClient, noteId),
+      // Not read: the next push, or the next time the topic takes effect, tries again.
+      () => {},
+    ),
+  );
 }

@@ -399,6 +399,9 @@ message GetLinkPreviewResponse {
 }
 
 // Open Graph style preview of a web page. Also embedded in chat messages and notes.
+// A page no preview could be made of (unreachable, refused, nothing to show)
+// has `url` and `site_name`, its host, and nothing else: clients show the link
+// with its host.
 message LinkPreview {
   string url = 1;
   string title = 2;

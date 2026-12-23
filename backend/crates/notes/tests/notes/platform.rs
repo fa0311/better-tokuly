@@ -517,10 +517,13 @@ async fn link_previews_are_resolved_in_the_background_and_pushed() {
     assert!(matches!(next_push(&mut author_feed).await, Some(Push::LinkPreviewResolved(_))));
     assert!(pushes(&mut watching, QUIET).await.is_empty());
 
-    // A link that may not be fetched, a note without a link, a note that is gone: nothing to do.
+    // A link no preview can be made of shows its host and nothing else.
     let unreachable = ctx.post(&alice, "http://127.0.0.1:9/internal").await;
     ctx.notes.resolve_link_preview(id(&unreachable.id)).await.unwrap();
-    assert!(ctx.get_note(None, &unreachable.id).await.unwrap().link_preview.as_option().is_none());
+    let plain =
+        ctx.get_note(None, &unreachable.id).await.unwrap().link_preview.as_option().cloned().expect("a plain one");
+    assert_eq!((plain.site_name.as_str(), plain.title.as_str()), ("127.0.0.1", ""));
+    // A note without a link, a note that is gone: nothing to do.
     ctx.notes.resolve_link_preview(id(&other.id)).await.unwrap();
     ctx.notes.resolve_link_preview(Uuid::now_v7()).await.unwrap();
 }

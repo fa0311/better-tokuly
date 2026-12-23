@@ -5,9 +5,11 @@
  * text to ask about is `firstOwnLink` of `@tokuly/core/links`; the
  * components are each app's `LinkCard` and `TextLinkCard`. In a line of text
  * (the chat list, a reply's quote) the link is its kind and title: `namedLink`
- * makes the words, `textInLine` puts them in place of the address.
+ * makes the words, `textInLine` puts them in place of the address. A card on
+ * screen keeps up with its thing through `linkCardTopic` and `changedLinkTarget`.
  */
 export { type NamedLink, namedLink, ownLinkAlone, textInLine } from "./line";
+export { changedLinkTarget, linkCardTopic, linkStateKey } from "./live";
 export {
   type LinkCard,
   type LinkCardState,

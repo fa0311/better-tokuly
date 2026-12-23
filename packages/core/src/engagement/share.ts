@@ -63,6 +63,8 @@ const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
   event: EVERYWHERE,
   studyRoom: TO_PEOPLE,
   moment: IN_PASSING,
+  vlog: IN_PASSING,
+  watchParty: TO_PEOPLE,
   other: ["copy", "system"],
 };
 

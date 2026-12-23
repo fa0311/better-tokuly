@@ -8,7 +8,7 @@ use tokuly_core::{
     export::DataExporter,
     prelude::*,
     realtime::TopicGuard,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_proto::common::SubjectType;
 
@@ -49,6 +49,17 @@ impl SubjectResolver for RoomSubjects {
             interactions_enabled: false,
             own_replies: false,
         }))
+    }
+
+    /// Open for whoever may enter; a closed room is there for its host alone.
+    async fn state(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
+        let Some(viewer) = viewer else { return Ok(SubjectState::Removed) };
+        match self.school.visible_room(id, viewer).await {
+            Ok(room) if room.is_open() => Ok(SubjectState::OnAir),
+            Ok(_) => Ok(SubjectState::Ended),
+            Err(e) if e.is_not_found() => Ok(SubjectState::Removed),
+            Err(e) => Err(e),
+        }
     }
 }
 

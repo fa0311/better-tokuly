@@ -1,11 +1,17 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  changedLinkTarget,
   type LinkCard,
+  linkCardTopic,
   linkTargetKeys,
   linkTargetLoader,
   toLinkCard,
 } from "@tokuly/core/link-cards";
+import { reread } from "@tokuly/core/query";
+import { useEffect } from "react";
+import { realtime } from "#/lib/realtime";
 import { engagementClient } from "./api";
+import { useCardTopic } from "./live";
 
 /** The links of one moment (a conversation opening, a timeline page) are asked for together. */
 const loadLinkTarget = linkTargetLoader(engagementClient);
@@ -16,7 +22,7 @@ export function useLinkTarget(url: string | undefined) {
     queryKey: linkTargetKeys.target(url ?? ""),
     queryFn: () => loadLinkTarget(url ?? ""),
     enabled: Boolean(url),
-    // A stream goes on air and ends; a minute is fresh enough for a card.
+    // What no event tells (an event starting by the clock) is right the next time the card is shown.
     staleTime: 60_000,
   });
 }
@@ -25,4 +31,23 @@ export function useLinkTarget(url: string | undefined) {
 export function linkCardOf(query: ReturnType<typeof useLinkTarget>): LinkCard | undefined {
   if (query.isError) return { status: "plain" };
   return query.isSuccess ? toLinkCard(query.data) : undefined;
+}
+
+/**
+ * Keeps the state of a card on screen right (`docs/domains/engagement.md`,
+ * "Links to things"): its thing's topic is followed while it is to come or on,
+ * and whatever tells of a change to it has the link read again.
+ */
+export function useLinkCardLive(url: string, card: LinkCard | undefined): void {
+  const queryClient = useQueryClient();
+  const timed = card?.status === "available" && card.state ? card.subject.id : undefined;
+  const readAgain = () => void reread(queryClient, [linkTargetKeys.target(url)]);
+  useCardTopic(linkCardTopic(card), readAgain);
+  useEffect(() => {
+    if (!timed) return;
+    return realtime().onFrame((frame) => {
+      if (changedLinkTarget(frame.body) === timed)
+        void reread(queryClient, [linkTargetKeys.target(url)]);
+    });
+  }, [queryClient, url, timed]);
 }

@@ -1,6 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { chat } from "@tokuly/api";
 import type { Row } from "@tokuly/core/chat";
+import { plainLink } from "@tokuly/core/media";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
@@ -41,7 +42,7 @@ function estimate(row: Row | undefined): number {
         46 +
         Math.floor(message.text.length / 28) * 22 +
         (message.replyTo ? 48 : 0) +
-        (message.linkPreview ? 150 : 0)
+        (message.linkPreview ? (plainLink(message.linkPreview) ? 64 : 150) : 0)
       );
   }
 }

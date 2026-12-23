@@ -63,7 +63,7 @@ impl SubjectResolver for StreamSubjects {
         }))
     }
 
-    async fn state(&self, id: Uuid) -> AppResult<SubjectState> {
+    async fn state(&self, id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {
         Ok(match streams::find_with_deleted(&self.core, &Ref::Id(id)).await? {
             Some(stream) if stream.is_deleted() => SubjectState::Removed,
             Some(stream) if stream.is_live() => SubjectState::OnAir,
