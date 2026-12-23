@@ -105,7 +105,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/watch/channels` | `watch/channels` | unchecked |
 | `/watch/history` | `watch/history` | unchecked |
 | `/watch/playlists` | `watch/library` | unchecked |
-| `/c/$handle` | `c/[handle]` | unchecked |
+| `/c/$handle` | `c/[handle]` (videos, shorts, live with the channel's clips, playlists, about) | unchecked |
 | `/playlist/$playlistId` | `playlist/[id]` (with the comments of a shared custom playlist) | unchecked |
 | `/studio` | `studio/index` | partial |
 | `/studio/upload` | `studio/upload` | same |
@@ -122,9 +122,9 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | web route | app screen | status |
 |---|---|---|
 | `/live` | `live/index` | partial |
-| `/live/$streamId` on air | `live/[id]` | partial |
+| `/live/$streamId` on air | `live/[id]`; the line under the picture opens the details, as on the web's phone layout (the text, tags, subscribe, top supporters, the clips cut from it) | partial |
 | `/live/$streamId` upcoming | `live/[id]` | same |
-| `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording) | partial |
+| `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording; the details with its clips) | partial |
 | `/live/gifts` | `live/gifts` | same |
 | `/live/clips/new` (the clip editor) | `live/clips/new` | same |
 | `/studio/live/new` | `studio/live/new` | same |

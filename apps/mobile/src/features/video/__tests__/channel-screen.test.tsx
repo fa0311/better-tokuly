@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { create, shorts } from "@tokuly/api";
+import { create, live, shorts } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
@@ -42,7 +42,9 @@ async function show(tab?: string) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <ChannelScreen handle="hana-ch" tab={tab} />
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -80,5 +82,65 @@ describe("a channel's shorts", () => {
     await show("shorts");
     await fireEvent.press(await screen.findByTestId("channel-post-short"));
     expect(router.push).toHaveBeenCalledWith("/shorts/new");
+  });
+});
+
+describe("a channel's live tab", () => {
+  const stream = (id: string, status: live.StreamStatus) =>
+    create(live.StreamSummarySchema, { id, shortId: id, title: `配信${id}`, status });
+
+  /** A channel with these pages of streams and this many clips. */
+  function channelWith(pages: live.StreamSummary[][], clips: string[]) {
+    const listChannelStreams = jest.fn(async ({ page }: { page: { cursor: string } }) => {
+      const at = Number(page.cursor || 0);
+      const nextCursor = at + 1 < pages.length ? `${at + 1}` : "";
+      return { streams: pages[at] ?? [], page: { nextCursor } };
+    });
+    const listClips = jest.fn(async (_request: { filter: unknown }) => ({
+      clips: clips.map((id) => create(live.ClipSchema, { id, shortId: id, title: id })),
+      page: {},
+    }));
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        getChannelPage: async () => ({
+          channel: {
+            summary: { id: "ch1", handle: "hana-ch", name: "はなチャンネル" },
+            viewer: {},
+          },
+        }),
+        listChannelStreams,
+        listClips,
+      }),
+    } as never);
+    return { listChannelStreams, listClips };
+  }
+
+  it("lists what is on air first, then what is over, and the channel's clips", async () => {
+    const { listChannelStreams, listClips } = channelWith(
+      [[stream("over", live.StreamStatus.ENDED), stream("on", live.StreamStatus.LIVE)]],
+      ["best"],
+    );
+    await show("live");
+    const cards = await screen.findAllByTestId(/^stream-card-/);
+    expect(cards.map((card) => card.props.testID)).toEqual(["stream-card-on", "stream-card-over"]);
+    expect(await screen.findByTestId("clip-card-best")).toBeOnTheScreen();
+    expect(listChannelStreams.mock.calls[0]?.[0]).toMatchObject({ channelId: "ch1" });
+    expect(listClips.mock.calls[0]?.[0]).toMatchObject({
+      filter: { case: "channelId", value: "ch1" },
+    });
+  });
+
+  it("says so when the channel never streamed", async () => {
+    channelWith([[]], []);
+    await show("live");
+    expect(await screen.findByText("まだ配信はないよ")).toBeOnTheScreen();
+    expect(screen.queryByTestId("clip-strip")).toBeNull();
+  });
+
+  it("offers a retry when the streams could not be read", async () => {
+    const { listChannelStreams } = channelWith([[stream("on", live.StreamStatus.LIVE)]], []);
+    listChannelStreams.mockRejectedValueOnce(new Error("offline"));
+    await show("live");
+    expect(await screen.findByTestId("channel-tab-failed")).toBeOnTheScreen();
   });
 });

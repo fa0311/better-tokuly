@@ -157,5 +157,6 @@ export function useChannelStreams(channelId: string) {
       streamClient().listChannelStreams({ channelId, page: { cursor: pageParam, limit: 30 } }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
+    enabled: channelId !== "",
   });
 }

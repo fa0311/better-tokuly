@@ -77,3 +77,13 @@ export const STREAM_END_REASON_KEYS: Partial<Record<live.EndReason, string>> = {
   [live.EndReason.RAID]: "raid",
   [live.EndReason.REMOVED]: "removed",
 };
+
+/**
+ * A channel's streams as its page shows them: on air, then scheduled, then the ones that are over.
+ * The server's order (newest first) holds inside each group.
+ */
+export function channelStreamOrder(streams: readonly live.StreamSummary[]): live.StreamSummary[] {
+  const rank = ({ status }: live.StreamSummary) =>
+    status === live.StreamStatus.LIVE ? 0 : status === live.StreamStatus.UPCOMING ? 1 : 2;
+  return [...streams].sort((a, b) => rank(a) - rank(b));
+}

@@ -1,7 +1,8 @@
-import { common, create, video } from "@tokuly/api";
+import { common, create, live, video } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { imageUrl } from "../media";
 import {
+  channelStreamOrder,
   isOpenStreamVisibility,
   parseStreamTags,
   STREAM_CATEGORIES,
@@ -49,5 +50,21 @@ describe("stream details", () => {
     expect(imageUrl(image, 300)).toBe("/media/640.jpg");
     expect(imageUrl(image, 1000)).toBe("/media/original.jpg");
     expect(imageUrl(undefined, 300)).toBeUndefined();
+  });
+});
+
+describe("channelStreamOrder", () => {
+  it("puts what is on air first, then what is scheduled, newest first inside each", () => {
+    const { LIVE, UPCOMING, ENDED } = live.StreamStatus;
+    const streams = [ENDED, UPCOMING, ENDED, LIVE, UPCOMING].map((status, at) =>
+      create(live.StreamSummarySchema, { id: `${at}`, status }),
+    );
+    expect(channelStreamOrder(streams).map((stream) => stream.id)).toEqual([
+      "3",
+      "1",
+      "4",
+      "0",
+      "2",
+    ]);
   });
 });

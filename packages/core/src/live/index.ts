@@ -21,6 +21,7 @@ export {
 export { CHAT_AUDIENCES, defaultChatSettings, SLOW_MODES } from "./chat-rules";
 export { CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, clampClipRange } from "./clips";
 export {
+  channelStreamOrder,
   DELIVERY_DEFAULTS,
   isOpenStreamVisibility,
   parseStreamTags,

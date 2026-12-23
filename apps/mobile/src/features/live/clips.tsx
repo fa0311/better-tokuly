@@ -7,9 +7,9 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Loader, Scissors, TriangleAlert } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 import { nameOf } from "#/components/identity";
-import { LoadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { mediaUrl } from "#/lib/config";
@@ -18,16 +18,17 @@ import { clipClient } from "./data";
 
 const { ClipStatus } = live;
 
-/** Clips cut from a channel's streams and videos, or cut by a person. */
-export type ClipsOf = "channel" | "creator";
+/** Clips cut from a stream, from a channel's streams and videos, or cut by a person. */
+export type ClipsOf = "stream" | "channel" | "creator";
+
+const FILTERS = { stream: "streamId", channel: "channelId", creator: "creatorId" } as const;
 
 function useClips(of: ClipsOf, id: string) {
   return useInfiniteQuery({
     queryKey: liveKeys.clipList(of, id),
     queryFn: ({ pageParam }) =>
       clipClient().listClips({
-        filter:
-          of === "channel" ? { case: "channelId", value: id } : { case: "creatorId", value: id },
+        filter: { case: FILTERS[of], value: id },
         page: { cursor: pageParam, limit: 24 },
       }),
     initialPageParam: "",
@@ -88,25 +89,28 @@ function ClipCard({ clip }: { clip: live.Clip }) {
 /** A row of the newest clips of something, shown only when there are any. */
 export function ClipStrip({ of, id }: { of: ClipsOf; id: string }) {
   const { t } = useTranslation("live");
-  const clips = useClips(of, id).data?.pages.flatMap((page) => page.clips) ?? [];
+  const query = useClips(of, id);
+  const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];
   if (clips.length === 0) return null;
   return (
     <View testID="clip-strip" className="gap-2">
       <Text accessibilityRole="header" className="px-1 text-sm font-black text-ink-soft">
         {t("clip.listTitle")}
       </Text>
-      <ScrollView
+      <FlatList
         horizontal
+        data={clips}
+        keyExtractor={(clip) => clip.id}
+        onEndReached={() => loadMore(query)}
         showsHorizontalScrollIndicator={false}
         className="-mx-4 grow-0"
         contentContainerClassName="gap-3 px-4"
-      >
-        {clips.map((clip) => (
-          <View key={clip.id} className="w-44">
-            <ClipCard clip={clip} />
+        renderItem={({ item }) => (
+          <View className="w-44">
+            <ClipCard clip={item} />
           </View>
-        ))}
-      </ScrollView>
+        )}
+      />
     </View>
   );
 }

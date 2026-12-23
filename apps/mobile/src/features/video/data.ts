@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
+import { liveKeys } from "@tokuly/core/live";
 import { nextCursor } from "@tokuly/core/query";
 import {
   channelVideosQuery,
@@ -278,6 +279,8 @@ export function useSubscribe(): (
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
       void queryClient.invalidateQueries({ queryKey: videoKeys.videos });
       void queryClient.invalidateQueries({ queryKey: videoKeys.subscriptionsFeed });
+      // An open stream page says whether the viewer subscribes to its channel.
+      void queryClient.invalidateQueries({ queryKey: liveKeys.streams });
       return true;
     } catch (error) {
       alertError(error);
