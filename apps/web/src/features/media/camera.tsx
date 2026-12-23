@@ -7,6 +7,7 @@ import { Button } from "#/components/ui/button";
 import { Segmented } from "#/components/ui/choice-chips";
 import { Sheet } from "#/components/ui/sheet";
 import { cn } from "#/lib/cn";
+import { RECORDING_BITRATE } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import {
   CameraPermission,
@@ -106,7 +107,7 @@ function CameraBody({
     if (access !== "granted") return;
     let cancelled = false;
     let current: MediaStream | null = null;
-    openCamera(facing, { audio: mode === "video" }).then(
+    openCamera(facing, { audio: mode === "video", still: mode !== "video" }).then(
       (opened) => {
         current = opened;
         if (cancelled) return stopStream(opened);
@@ -197,7 +198,7 @@ function CameraBody({
     if (rules.aspect || digitalZoom > 1 || mirror) {
       const canvas = document.createElement("canvas");
       const draw = () => {
-        drawFrame(source, canvas, { ...framing, maxEdge: 1280 });
+        drawFrame(source, canvas, { ...framing, maxEdge: 1920 });
         drawing.current = requestAnimationFrame(draw);
       };
       draw();
@@ -211,6 +212,7 @@ function CameraBody({
     // the start only, and a trim that starts later would have to encode the whole video again.
     const options: MediaRecorderOptions & { videoKeyFrameIntervalDuration?: number } = {
       videoKeyFrameIntervalDuration: 1000,
+      videoBitsPerSecond: RECORDING_BITRATE,
     };
     if (type) options.mimeType = type;
     const session = new MediaRecorder(recorded, options);

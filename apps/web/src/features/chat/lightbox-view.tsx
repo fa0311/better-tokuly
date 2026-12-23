@@ -8,8 +8,8 @@ import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
-import { loadHls } from "#/lib/hls";
-import { loadModule } from "#/lib/load-module";
+import { attachVideo } from "#/lib/hls";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import type { LightboxProps } from "./lightbox";
 import { pictureOf } from "./media-parts";
@@ -168,38 +168,19 @@ export function LightboxVideo({
     else video.pause();
   }, [current]);
   const info = attachment.video;
-  const direct =
-    info?.mp4Url || (attachment.url && !attachment.url.includes(".m3u8") ? attachment.url : "");
-  const stream = direct ? "" : info?.hlsUrl || attachment.url;
+  // A stream has every quality; a video still being processed, or opened from a secret chat, is one file.
+  const hlsUrl = info?.hlsUrl || (attachment.url.includes(".m3u8") ? attachment.url : "");
+  const mp4Url = info?.mp4Url || (hlsUrl === attachment.url ? "" : attachment.url);
 
   useEffect(() => {
-    const video = element.current;
-    if (!video || !stream) return;
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = stream;
-      return;
-    }
-    let player: { destroy(): void } | undefined;
-    // There is no plain file to fall back to: the player's code is asked for again once the
-    // device is back online.
-    const stop = loadModule(loadHls, ({ default: Hls }) => {
-      if (!Hls.isSupported()) return;
-      const hls = new Hls();
-      hls.loadSource(stream);
-      hls.attachMedia(video);
-      player = hls;
-    });
-    return () => {
-      stop();
-      player?.destroy();
-    };
-  }, [stream]);
+    if (element.current && (hlsUrl || mp4Url))
+      return attachVideo(element.current, { hlsUrl, mp4Url });
+  }, [hlsUrl, mp4Url]);
 
   return (
     <video
       ref={element}
-      src={direct || undefined}
-      poster={info?.poster?.url}
+      poster={pictureUrl(info?.poster, window.innerWidth) || undefined}
       controls
       playsInline
       className="size-full object-contain"

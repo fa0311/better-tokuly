@@ -1,5 +1,5 @@
 import { toMillis, video } from "@tokuly/api";
-import { formatAge, formatClock, formatCount, imageUrl } from "@tokuly/core/video";
+import { formatAge, formatClock, formatCount } from "@tokuly/core/video";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -8,8 +8,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { UserFace } from "#/components/identity";
-import { mediaUrl } from "#/lib/config";
 import i18n from "#/lib/i18n";
+import { pictureUrl } from "#/lib/picture";
 import { useSaveTo } from "./data";
 import { openSaveSheet } from "./save-sheet";
 
@@ -63,7 +63,7 @@ export function videoMeta(summary: video.VideoSummary, withChannel = true): stri
 /** The picture: thumbnail, length, how far the viewer got, and a live archive's mark. */
 export function Thumbnail({ summary, width }: { summary: video.VideoSummary; width: number }) {
   const { t } = useTranslation("video");
-  const uri = mediaUrl(imageUrl(summary.thumbnail, width));
+  const uri = pictureUrl(summary.thumbnail, width);
   const progress =
     summary.durationSeconds > 0
       ? summary.watched

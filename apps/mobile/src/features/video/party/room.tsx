@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import {
   differsFromShared,
-  imageUrl,
   PARTY_END_REASON_KEYS,
   PARTY_SYNC_INTERVAL_MS,
   type PartyExit,
@@ -38,6 +37,8 @@ import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
+import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { CaptionLayer, CaptionsButton, useCaptions } from "../captions";
 import { alertError, useVideo } from "../data";
@@ -280,7 +281,7 @@ function PartyPlayer({
   const summary = item.summary;
   const duration = summary?.durationSeconds ?? 0;
   const uri = mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
-  const poster = mediaUrl(imageUrl(item.playback?.poster ?? summary?.thumbnail, width));
+  const poster = pictureUrl(item.playback?.poster ?? summary?.thumbnail, width);
   const player = useVideoPlayer(
     uri
       ? {
@@ -293,6 +294,7 @@ function PartyPlayer({
       created.timeUpdateEventInterval = 0.5;
     },
   );
+  useRenditionLimit(player, item.playback);
   const view = useRef<VideoView>(null);
   const captions = useCaptions(player, item.subtitles);
   /** Changes this member sent that the server has not answered yet: the player is left alone meanwhile. */

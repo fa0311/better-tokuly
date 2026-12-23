@@ -1,4 +1,5 @@
 import { permissionSupported, userMedia } from "#/lib/permissions";
+import { JPEG_QUALITY } from "#/lib/picture";
 import type { Facing } from "./rules";
 
 /**
@@ -11,15 +12,18 @@ export function cameraSupported(): boolean {
   return permissionSupported("camera");
 }
 
-/** Opens the camera facing `facing`; with `audio`, the microphone too where it is allowed. */
+/**
+ * Opens the camera facing `facing`; with `audio`, the microphone too where it is allowed. For
+ * `still` pictures it is asked for more pixels than a video is recorded in: the frame is the photo.
+ */
 export async function openCamera(
   facing: Facing,
-  { audio = false }: { audio?: boolean } = {},
+  { audio = false, still = false }: { audio?: boolean; still?: boolean } = {},
 ): Promise<MediaStream> {
   const video: MediaTrackConstraints = {
     facingMode: { ideal: facing },
-    width: { ideal: 1920 },
-    height: { ideal: 1440 },
+    width: { ideal: still ? 2560 : 1920 },
+    height: { ideal: still ? 1920 : 1440 },
   };
   if (!audio) return userMedia({ video, audio: false });
   try {
@@ -79,7 +83,7 @@ export async function applyTorch(stream: MediaStream, on: boolean): Promise<void
 }
 
 /** The longest edge of a picture taken: the media server makes the renditions. */
-const MAX_EDGE = 2048;
+const MAX_EDGE = 4096;
 
 export interface Framing {
   /** Mirrored like the preview (a selfie). */
@@ -146,7 +150,7 @@ export function snap(video: HTMLVideoElement, framing: Framing | boolean): Promi
   const canvas = document.createElement("canvas");
   const options = typeof framing === "boolean" ? { mirror: framing } : framing;
   if (!drawFrame(video, canvas, options)) return Promise.resolve(null);
-  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY));
 }
 
 /** A MIME type this browser records video in (Safari only writes MP4). */

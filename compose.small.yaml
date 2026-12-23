@@ -7,6 +7,24 @@
 # The variables of compose.yaml still apply (`POSTGRES_MEM_LIMIT=1536m` in .env); only
 # their defaults differ here.
 
+# Lighter encodes and smaller uploads (docs/operate/hardware.md, "Encoding quality"): for media,
+# which works by them, and the API, which checks uploads and shows the settings in the console.
+x-small-media: &small-media
+  TOKULY_MEDIA_VIDEO_CONCURRENCY: ${TOKULY_MEDIA_VIDEO_CONCURRENCY:-1}
+  # What a transcode and a large photo take together stays below media's memory limit with these.
+  TOKULY_MEDIA_FFMPEG_THREADS: ${TOKULY_MEDIA_FFMPEG_THREADS:-2}
+  TOKULY_MEDIA_IMAGE_CONCURRENCY: ${TOKULY_MEDIA_IMAGE_CONCURRENCY:-1}
+  TOKULY_MEDIA_MAX_VIDEO_RESOLUTION: ${TOKULY_MEDIA_MAX_VIDEO_RESOLUTION:-1080}
+  TOKULY_MEDIA_X264_PRESET: ${TOKULY_MEDIA_X264_PRESET:-veryfast}
+  TOKULY_MEDIA_VIDEO_MAX_KBPS: ${TOKULY_MEDIA_VIDEO_MAX_KBPS:-5000}
+  TOKULY_MEDIA_MAX_PHOTO_EDGE: ${TOKULY_MEDIA_MAX_PHOTO_EDGE:-2048}
+  TOKULY_MEDIA_PHOTO_QUALITY: ${TOKULY_MEDIA_PHOTO_QUALITY:-82}
+  TOKULY_MEDIA_MAX_CLIP_MB: ${TOKULY_MEDIA_MAX_CLIP_MB:-200}
+  TOKULY_MEDIA_MAX_SHORT_MB: ${TOKULY_MEDIA_MAX_SHORT_MB:-1024}
+  TOKULY_MEDIA_MAX_IMAGE_MB: ${TOKULY_MEDIA_MAX_IMAGE_MB:-25}
+  TOKULY_MEDIA_DAILY_UPLOAD_GB: ${TOKULY_MEDIA_DAILY_UPLOAD_GB:-50}
+  TOKULY_MEDIA_MAX_UNUSED_GB: ${TOKULY_MEDIA_MAX_UNUSED_GB:-100}
+
 services:
   edge:
     mem_limit: ${EDGE_MEM_LIMIT:-128m}
@@ -14,12 +32,14 @@ services:
     mem_limit: ${WEB_MEM_LIMIT:-256m}
   api:
     mem_limit: ${API_MEM_LIMIT:-384m}
+    environment: *small-media
   realtime:
     mem_limit: ${REALTIME_MEM_LIMIT:-256m}
   worker:
     mem_limit: ${WORKER_MEM_LIMIT:-512m}
   media:
-    mem_limit: ${MEDIA_MEM_LIMIT:-768m}
+    mem_limit: ${MEDIA_MEM_LIMIT:-2g}
+    environment: *small-media
   models:
     # Without a GPU it screens uploads and loads nothing else; compose.gpu.yaml, named after this
     # file, gives it more.

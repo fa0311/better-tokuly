@@ -11,7 +11,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useMomentCalendar, useMomentToday } from "./data";
 
@@ -132,7 +132,7 @@ export function MomentCalendarScreen() {
               const momentId = entry?.momentId || undefined;
               const labelDate = momentDayLabel(date, i18n.language);
               const late = Number(entry?.lateSeconds ?? 0) > 0;
-              const imageUrl = entry?.back?.url ? mediaUrl(entry.back.url) : undefined;
+              const imageUrl = pictureUrl(entry?.back, 64);
               const accessibilityLabel = momentId
                 ? t("calendar.day", { date: labelDate })
                 : t("calendar.emptyDay", { date: labelDate });

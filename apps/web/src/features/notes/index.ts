@@ -16,7 +16,6 @@ export { type ComposeContext, openCompose } from "./compose-store";
 export {
   attachmentImage,
   ImageViewer,
-  imageUrl,
   isVideo,
   useOnScreen,
   useVideoSource,

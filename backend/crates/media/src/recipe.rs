@@ -7,7 +7,10 @@
 //! never trusted for anything that matters.
 use tokuly_proto::media::{AssetKind, AssetPurpose};
 
-use crate::config::{MediaConfig, megabytes};
+use crate::{
+    config::{MediaConfig, megabytes},
+    process::ladder::Target,
+};
 
 /// Bytes read from the start of an upload to detect its type.
 pub const SNIFF_BYTES: usize = 64 * 1024;
@@ -244,17 +247,28 @@ pub fn keeps_animation(purpose: AssetPurpose) -> bool {
     )
 }
 
+/// The longest edge of what frames a page rather than being looked into:
+/// avatars, banners, thumbnails, stamps, video posters.
+const LARGEST_DESIGN_EDGE: u32 = 2048;
+
 /// The longest edge of the largest still rendered for a purpose (smaller
 /// variants follow from it, see `process::image::variant_sizes`). Pictures
 /// that are only ever shown small are not stored large: an emoji sits in a
-/// line of text, an icon in a list, a comment picture in a thread.
-pub fn largest_image_edge(purpose: AssetPurpose) -> u32 {
+/// line of text, an icon in a list, a comment picture in a thread. Photos
+/// people open full screen and zoom into are stored the largest.
+pub fn largest_image_edge(cfg: &MediaConfig, purpose: AssetPurpose) -> u32 {
     use AssetPurpose::*;
     match purpose {
         ASSET_PURPOSE_CUSTOM_EMOJI | ASSET_PURPOSE_REALMOJI => 256,
         ASSET_PURPOSE_COMMUNITY_ICON => 512,
         ASSET_PURPOSE_COMMENT_IMAGE => 1024,
-        _ => crate::process::image::LARGEST_EDGE,
+        ASSET_PURPOSE_CHAT_IMAGE
+        | ASSET_PURPOSE_NOTE_IMAGE
+        | ASSET_PURPOSE_STORY
+        | ASSET_PURPOSE_MOMENT
+        | ASSET_PURPOSE_PLACE_PHOTO
+        | ASSET_PURPOSE_DAY_MEMO => cfg.max_photo_edge,
+        _ => cfg.max_photo_edge.min(LARGEST_DESIGN_EDGE),
     }
 }
 
@@ -272,14 +286,27 @@ pub fn publishes_files(purpose: AssetPurpose) -> bool {
     purpose == AssetPurpose::ASSET_PURPOSE_STAMP
 }
 
-/// Tallest HLS rung produced for a purpose (short side in pixels).
-pub fn max_rung(purpose: AssetPurpose) -> u32 {
-    use AssetPurpose::*;
-    match purpose {
-        ASSET_PURPOSE_AVATAR_VIDEO => 480,
-        ASSET_PURPOSE_CHAT_VIDEO | ASSET_PURPOSE_NOTE_VIDEO | ASSET_PURPOSE_STORY | ASSET_PURPOSE_VLOG => 720,
-        _ => 1080,
-    }
+/// Whether a video of this purpose may run for hours: long-form uploads and
+/// the archives of live streams. They have their own top rung, and their own
+/// share of the transcoder (`lifecycle::claim_next_transcode`).
+pub fn is_long_form(purpose: AssetPurpose) -> bool {
+    LONG_FORM.contains(&purpose)
+}
+
+/// The purposes [`is_long_form`] names.
+pub const LONG_FORM: [AssetPurpose; 2] = [AssetPurpose::ASSET_PURPOSE_VIDEO, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE];
+
+/// What the HLS ladder of a purpose is encoded for. `on_gpu`: a hardware
+/// encoder encodes it; without one, long videos stop at the rung the CPU
+/// keeps up with.
+pub fn encode_target(cfg: &MediaConfig, purpose: AssetPurpose, on_gpu: bool) -> Target {
+    let max_short_side = match purpose {
+        AssetPurpose::ASSET_PURPOSE_AVATAR_VIDEO => 480,
+        purpose if !is_long_form(purpose) => cfg.max_clip_resolution,
+        _ if on_gpu => cfg.max_video_resolution,
+        _ => cfg.max_video_resolution.min(cfg.max_cpu_video_resolution),
+    };
+    Target { max_short_side, crf: cfg.video_crf, max_kbps_1080p: cfg.video_max_kbps }
 }
 
 /// Class implied by what the client says it is about to upload. Used before
@@ -509,14 +536,19 @@ mod tests {
         assert_eq!(max_bytes(&defaults, ASSET_PURPOSE_CUSTOM_EMOJI, ContentClass::Image), Some(megabytes(2)));
 
         // Rendered no larger than they are shown.
-        assert_eq!(largest_image_edge(ASSET_PURPOSE_CUSTOM_EMOJI), 256);
-        assert_eq!(largest_image_edge(ASSET_PURPOSE_COMMUNITY_ICON), 512);
-        assert_eq!(largest_image_edge(ASSET_PURPOSE_COMMENT_IMAGE), 1024);
-        for full in
-            [ASSET_PURPOSE_COMMUNITY_BANNER, ASSET_PURPOSE_NOTE_IMAGE, ASSET_PURPOSE_STAMP, ASSET_PURPOSE_AVATAR]
-        {
-            assert_eq!(largest_image_edge(full), 2048, "{full:?}");
+        let edge = |purpose| largest_image_edge(&defaults, purpose);
+        assert_eq!(edge(ASSET_PURPOSE_CUSTOM_EMOJI), 256);
+        assert_eq!(edge(ASSET_PURPOSE_COMMUNITY_ICON), 512);
+        assert_eq!(edge(ASSET_PURPOSE_COMMENT_IMAGE), 1024);
+        for framing in [ASSET_PURPOSE_COMMUNITY_BANNER, ASSET_PURPOSE_STAMP, ASSET_PURPOSE_AVATAR] {
+            assert_eq!(edge(framing), 2048, "{framing:?}");
         }
+        for photo in [ASSET_PURPOSE_NOTE_IMAGE, ASSET_PURPOSE_CHAT_IMAGE, ASSET_PURPOSE_STORY] {
+            assert_eq!(edge(photo), 3072, "{photo:?}");
+        }
+        let small = MediaConfig { max_photo_edge: 1600, ..MediaConfig::default() };
+        assert_eq!(largest_image_edge(&small, ASSET_PURPOSE_NOTE_IMAGE), 1600);
+        assert_eq!(largest_image_edge(&small, ASSET_PURPOSE_AVATAR), 1600);
         assert_eq!(largest_animation_edge(ASSET_PURPOSE_CUSTOM_EMOJI), 256);
         assert_eq!(largest_animation_edge(ASSET_PURPOSE_STAMP), 512);
 
@@ -530,8 +562,8 @@ mod tests {
         // A moment's pictures are photos; a RealMoji is a small selfie, never animated.
         assert_eq!(max(ASSET_PURPOSE_MOMENT), Some(megabytes(40)));
         assert_eq!(max(ASSET_PURPOSE_REALMOJI), Some(megabytes(3)));
-        assert_eq!(largest_image_edge(ASSET_PURPOSE_MOMENT), 2048);
-        assert_eq!(largest_image_edge(ASSET_PURPOSE_REALMOJI), 256);
+        assert_eq!(edge(ASSET_PURPOSE_MOMENT), 3072);
+        assert_eq!(edge(ASSET_PURPOSE_REALMOJI), 256);
         assert!(!keeps_animation(ASSET_PURPOSE_MOMENT) && !keeps_animation(ASSET_PURPOSE_REALMOJI));
     }
 
@@ -540,11 +572,11 @@ mod tests {
         let cfg = MediaConfig::default();
         use AssetPurpose::*;
         assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_AVATAR, ContentClass::Image), Some(megabytes(10)));
-        assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_CHAT_VIDEO, ContentClass::AvContainer), Some(megabytes(200)));
+        assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_CHAT_VIDEO, ContentClass::AvContainer), Some(megabytes(1024)));
         assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_VIDEO, ContentClass::AvContainer), Some(megabytes(20 * 1024)));
-        assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_SHORT, ContentClass::AvContainer), Some(megabytes(1024)));
-        assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_STORY, ContentClass::Image), Some(megabytes(25)));
-        assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_STORY, ContentClass::AvContainer), Some(megabytes(200)));
+        assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_SHORT, ContentClass::AvContainer), Some(megabytes(2048)));
+        assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_STORY, ContentClass::Image), Some(megabytes(50)));
+        assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_STORY, ContentClass::AvContainer), Some(megabytes(1024)));
         assert_eq!(max_bytes(&cfg, ASSET_PURPOSE_LIVE_ARCHIVE, ContentClass::AvContainer), None);
     }
 

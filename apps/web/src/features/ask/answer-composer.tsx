@@ -14,8 +14,8 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { imageUrl } from "#/features/notes";
 import { StampImage, StampPicker } from "#/features/stamps";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { boxClient } from "./api";
@@ -136,7 +136,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
             ) : keepImage && existing?.image && !image.previewUrl ? (
               <span className="relative inline-block">
                 <img
-                  src={imageUrl(existing.image, 80)}
+                  src={pictureUrl(existing.image, 80)}
                   alt=""
                   className="size-20 rounded-2xl border-2 border-ink object-cover"
                 />

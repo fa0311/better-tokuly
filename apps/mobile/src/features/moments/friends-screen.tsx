@@ -11,7 +11,7 @@ import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { useFriendMoments, useMomentToday } from "./data";
@@ -195,7 +195,7 @@ function MomentCard({ moment, onPress }: { moment: moments.Moment; onPress(): vo
 
 function PhotoTile({ image, locked }: { image?: moments.Moment["back"]; locked: boolean }) {
   const { colors } = useTheme();
-  const url = !locked && image?.url ? mediaUrl(image.url) : undefined;
+  const url = locked ? undefined : pictureUrl(image, 240);
   return (
     <View
       className="aspect-[3/4] flex-1 items-center justify-center overflow-hidden rounded-control"

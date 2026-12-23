@@ -16,6 +16,7 @@ import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useArchivedStories, useStoryCalendar } from "./data";
@@ -111,7 +112,7 @@ export function StoryArchiveScreen() {
                   </View>
                 );
               const selected = date === day;
-              const cover = mediaUrl(entry.cover?.url);
+              const cover = pictureUrl(entry.cover, 56);
               return (
                 <View key={day} className="aspect-square flex-1 p-0.5">
                   <Pressable

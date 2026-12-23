@@ -4,7 +4,6 @@ import {
   can,
   canRead,
   categoryOf,
-  imageUrl,
   isMember,
   isStaff,
   timeoutUntilMs,
@@ -29,6 +28,7 @@ import {
 import { Tabs } from "#/components/tabs";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useMe } from "#/features/session/store";
+import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./board";
@@ -63,7 +63,7 @@ function Header({ community: c }: { community: community.Community }) {
   return (
     <View className="pb-4">
       <ProfileHeader
-        banner={{ url: imageUrl(c.banner, 400), color: c.icon?.dominantColor }}
+        banner={{ url: pictureUrl(c.banner, 400), color: c.icon?.dominantColor }}
         face={<CommunityIcon community={c} size="xl" />}
         name={
           <Text testID="community-name" className="text-2xl font-black text-ink">

@@ -58,6 +58,7 @@ import { useStamp } from "#/features/stamps/data";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { agreeToRules, type NoteContent, postNote, saveDraft } from "./actions";
 import { AudienceSheet } from "./audience-sheet";
@@ -72,7 +73,6 @@ import {
   useNote,
   useNoteRules,
 } from "./data";
-import { imageSource } from "./media";
 import { type NotePlace, PlaceChip, PlaceForm } from "./place-field";
 import { PollEditor } from "./poll-editor";
 import { canSchedule, proposedTime, ScheduleField } from "./schedule-field";
@@ -179,7 +179,7 @@ const photosOfDraft = (draft: notes.Draft | undefined): PendingPhoto[] =>
   (draft?.attachments ?? []).map((attachment) => ({
     key: attachment.assetId,
     kind: attachment.kind === media.AssetKind.VIDEO ? "video" : "image",
-    uri: imageSource(attachment.image, 120) ?? attachment.url,
+    uri: pictureUrl(attachment.image, 120) ?? attachment.url,
     assetId: attachment.assetId,
     progress: 1,
   }));

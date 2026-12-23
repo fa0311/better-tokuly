@@ -22,8 +22,8 @@ import {
   ensureActive,
 } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
-import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useMomentRealmojis } from "./data";
@@ -106,7 +106,7 @@ export function MomentLibraryScreen() {
     const account = currentAccount();
     if (!account) return;
     try {
-      const result = await pickFromLibrary({ kinds: ["images"], limit: 1 });
+      const result = await pickFromLibrary({ kinds: ["images"], limit: 1, edge: 1024 });
       ensureActive(account);
       const file = result?.media[0];
       if (file) void save(account, emoji, file);
@@ -137,7 +137,7 @@ export function MomentLibraryScreen() {
       <View className="flex-row flex-wrap justify-between gap-y-3">
         {REALMOJI_FACES.map((emoji) => {
           const picture = pictures.get(emoji);
-          const source = picture?.url ? mediaUrl(picture.url) : undefined;
+          const source = pictureUrl(picture, 80);
           const name = `${realmojiGlyph(emoji)} ${t(`realmoji.${FACE_KEYS[emoji]}`)}`;
           return (
             <View

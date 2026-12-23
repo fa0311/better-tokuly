@@ -9,8 +9,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
 import { Spinner } from "#/components/page";
-import { imageSource, PhotoViewer, PlayerModal } from "#/features/notes/media";
+import { PhotoViewer, PlayerModal } from "#/features/notes/media";
 import { SERVER_URL } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 
 /** How a message's attachments are drawn: pictures and videos as tiles, a voice message, files. */
@@ -84,7 +85,7 @@ function Visuals({ attachments }: { attachments: media.Attachment[] }) {
           >
             {picture && (
               <Image
-                source={imageSource(picture, width) ?? absolute(picture.url)}
+                source={pictureUrl(picture, width) ?? absolute(picture.url)}
                 placeholder={picture.thumbhash ? { thumbhash: picture.thumbhash } : undefined}
                 contentFit="cover"
                 style={{
@@ -121,7 +122,13 @@ function Visuals({ attachments }: { attachments: media.Attachment[] }) {
         );
       })}
       <PhotoViewer attachments={photos} index={photo} onClose={() => setPhoto(undefined)} />
-      {video && <PlayerModal source={videoSource(video)} onClose={() => setVideo(undefined)} />}
+      {video && (
+        <PlayerModal
+          source={videoSource(video)}
+          video={video.video}
+          onClose={() => setVideo(undefined)}
+        />
+      )}
     </View>
   );
 }

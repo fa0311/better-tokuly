@@ -25,7 +25,9 @@
 //! A card opens only so many encode sessions at a time, and every rung of a
 //! ladder is one. Hardware encodes therefore take their sessions from one
 //! semaphore (`TOKULY_MEDIA_GPU_ENCODE_SESSIONS`), first come first served,
-//! and a ladder with more rungs than that is encoded in several passes.
+//! and one job holds at most its share of them ([`EncodeSettings::jobs`]):
+//! a ladder with more rungs than that is encoded in several passes, and a
+//! story never waits for the hours a long video holds its sessions.
 //!
 //! On a server with a working hardware encoder **an encode waits for the GPU;
 //! it never moves to the CPU because the GPU is busy**:
@@ -39,12 +41,14 @@
 //!   when it still works the encode is tried again on the GPU;
 //! - only when that trial fails too has the hardware encoder stopped
 //!   working: the process switches to libx264 for good, says so once in the
-//!   log (an error) and in the metric.
+//!   log (an error) and in the metric. The upload it failed on starts over
+//!   with the ladder of a CPU ([`Ffmpeg::encode_ladder`]), which has no rung
+//!   the machine lacks the memory and the time for.
 //!
 //! The CPU encodes on a server without a usable hardware encoder, when the
 //! setting forces it, for a codec the card cannot encode (AV1 on most), and
-//! for frames outside what hardware encoders take (wider than 4096 or
-//! smaller than 146 × 50).
+//! for frames smaller than hardware encoders take (146 × 50; none is longer
+//! than they take, see `ladder::MAX_LONG_EDGE`).
 use std::{
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
@@ -57,7 +61,7 @@ use tokuly_core::prelude::AppResult;
 use super::{
     ProcessError, ProcessResult,
     ffmpeg::{Args, AudioStream, Ffmpeg, Stage, VideoStream},
-    ladder::{Rung, SEGMENT_SECONDS},
+    ladder::{MAX_LONG_EDGE, Rung, SEGMENT_SECONDS},
 };
 use crate::config::VideoEncoder;
 
@@ -67,15 +71,18 @@ const CUT_AUDIO_BITRATE_KBPS: u32 = 160;
 /// Directory of the audio rendition below `hls/`.
 pub(crate) const AUDIO_DIR: &str = "audio";
 
-/// NVENC's constant quality that matches an x264 CRF: measured on three
-/// 1080p clips through the whole ladder, `cq = crf + 6` gives ladders 8%
-/// smaller to 13% larger than libx264 veryfast's at the same or a better
-/// VMAF on most rungs (`+ 7`: smaller files, small rungs 2 to 3 VMAF lower;
-/// `+ 5`: larger files).
-const NVENC_CQ_OFFSET: u32 = 6;
-/// Hardware encoders take frames of at most this edge…
-const HARDWARE_MAX_EDGE: u32 = 4096;
-/// …and of at least this size (NVENC's H.264 minimum is 145 × 49).
+/// NVENC's constant quality that matches an x264 CRF: measured on six clips
+/// at 1080p (`tools/media-quality`), `cq = crf + 4` gives files 7% smaller
+/// to 9% larger than libx264 medium's (a screen recording: half as large
+/// again), at a VMAF from 0.9 lower to 0.4 higher.
+const NVENC_CQ_OFFSET: u32 = 4;
+/// Above this short side NVENC works with [`NVENC_LARGE_PRESET`]: at 2160p it
+/// is two thirds faster than `p6`, keeps up with the video and looks the same.
+const NVENC_LARGE_SHORT_SIDE: u32 = 1440;
+const NVENC_LARGE_PRESET: &str = "p4";
+/// What AV1's quality scale adds to the CRF of the same H.264 rung.
+const AV1_CRF_OFFSET: u32 = 8;
+/// Hardware encoders take frames of at least this size (NVENC's H.264 minimum is 145 × 49).
 const HARDWARE_MIN_WIDTH: u32 = 146;
 const HARDWARE_MIN_HEIGHT: u32 = 50;
 /// Target of the encoders that are given a bitrate instead of a quality
@@ -100,12 +107,21 @@ const BUSY_TRIES: u32 = 40;
 #[derive(Debug, Clone)]
 pub struct EncodeSettings {
     pub encoder: VideoEncoder,
-    /// Encode sessions open on the GPU at a time.
+    /// Encode sessions open on the GPU at a time…
     pub gpu_sessions: usize,
+    /// …shared evenly by this many jobs running side by side.
+    pub jobs: usize,
     /// The render node VAAPI encodes on.
     pub vaapi_device: String,
     /// x264 speed/quality preset.
     pub x264_preset: String,
+}
+
+impl EncodeSettings {
+    /// The sessions one job may hold.
+    fn sessions_per_job(&self) -> usize {
+        (self.gpu_sessions / self.jobs.max(1)).max(1)
+    }
 }
 
 impl Default for EncodeSettings {
@@ -114,8 +130,9 @@ impl Default for EncodeSettings {
         Self {
             encoder: VideoEncoder::Cpu,
             gpu_sessions: 8,
+            jobs: 1,
             vaapi_device: "/dev/dri/renderD128".to_owned(),
-            x264_preset: "veryfast".to_owned(),
+            x264_preset: "medium".to_owned(),
         }
     }
 }
@@ -174,7 +191,7 @@ impl Hardware {
     /// Whether every rung is a frame hardware encoders take.
     fn fits(rungs: &[Rung]) -> bool {
         rungs.iter().all(|rung| {
-            rung.width.max(rung.height) <= HARDWARE_MAX_EDGE
+            rung.width.max(rung.height) <= MAX_LONG_EDGE
                 && rung.width >= HARDWARE_MIN_WIDTH
                 && rung.height >= HARDWARE_MIN_HEIGHT
         })
@@ -456,6 +473,9 @@ fn ladder_args(
     for (index, rung) in rungs.iter().enumerate() {
         let gop = rung.frame_rate.frames_per_segment();
         args = args.args(rate_args(encoder, Some(index), rung.crf, rung.max_bitrate_kbps, gop));
+        if matches!(hardware, Some(Hardware::Nvenc { .. })) && rung.width.min(rung.height) > NVENC_LARGE_SHORT_SIDE {
+            args = args.args(stream_option("preset", Some(index), NVENC_LARGE_PRESET));
+        }
         stream_map.push(match audio {
             Some(_) => format!("v:{index},agroup:aud,name:{}", rung.name),
             None => format!("v:{index},name:{}", rung.name),
@@ -497,7 +517,7 @@ fn av1_args(source: &Source<'_>, rung: &Rung, encoder: &Encoder, threads: u32, o
         Encoder::Hardware(_) => args.args(force_key_frames()).args(rate_args(
             encoder,
             None,
-            rung.crf + 6,
+            rung.crf + AV1_CRF_OFFSET,
             rung.max_bitrate_kbps * AV1_BITRATE_PERCENT / 100,
             gop,
         )),
@@ -512,11 +532,11 @@ fn av1_args(source: &Source<'_>, rung: &Rung, encoder: &Encoder, threads: u32, o
 fn cut_args(input: Args, encoder: &Encoder, out: &Path) -> Args {
     let args = match encoder {
         Encoder::Software => {
-            input.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"])
+            input.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"])
         }
         Encoder::Hardware(hardware) => {
             let quality: &[&str] = match hardware {
-                Hardware::Nvenc { .. } => &["-cq", "26"],
+                Hardware::Nvenc { .. } => &["-cq", "22"],
                 Hardware::Qsv => &["-global_quality", "22"],
                 Hardware::Vaapi { .. } => &["-rc_mode", "CQP", "-qp", "22"],
             };
@@ -580,6 +600,11 @@ impl Ffmpeg {
     /// first call (the media role makes it at its start) and logged then.
     pub async fn video_encoders(&self) -> &VideoEncoders {
         self.encoding.detected.get_or_init(|| self.detect()).await
+    }
+
+    /// Whether the GPU encodes H.264 now: found at the start, and still working.
+    pub(crate) async fn encodes_on_gpu(&self) -> bool {
+        self.video_encoders().await.h264.is_some() && !self.encoding.gave_up.load(Ordering::Relaxed)
     }
 
     async fn detect(&self) -> VideoEncoders {
@@ -680,6 +705,7 @@ impl Ffmpeg {
     /// the rule in the module documentation. `passes(encoder, sessions)`
     /// builds the commands; `output` is emptied before every attempt but the
     /// first; `sessions` is how many encodes the job would open at once.
+    /// Returns the encoder that made the output.
     #[allow(clippy::too_many_arguments)]
     async fn encode(
         &self,
@@ -690,13 +716,15 @@ impl Ffmpeg {
         stage: Option<Stage<'_>>,
         timeout: Duration,
         passes: impl Fn(&Encoder, usize) -> Vec<Args>,
-    ) -> ProcessResult<()> {
+    ) -> ProcessResult<Encoder> {
         let hardware = match self.encoder_for(codec, fits).await {
             Encoder::Hardware(hardware) => hardware,
-            Encoder::Software => return self.run_passes(passes(&Encoder::Software, usize::MAX), stage, timeout).await,
+            Encoder::Software => {
+                self.run_passes(passes(&Encoder::Software, usize::MAX), stage, timeout).await?;
+                return Ok(Encoder::Software);
+            }
         };
-        let limit = self.encoding.settings.gpu_sessions.max(1);
-        let sessions = sessions.clamp(1, limit);
+        let sessions = sessions.clamp(1, self.encoding.settings.sessions_per_job());
         let slot = self.gpu_sessions(sessions).await;
 
         let encoder = Encoder::Hardware(hardware.clone());
@@ -713,7 +741,7 @@ impl Ffmpeg {
             let error = match self.run_passes(passes(&encoder, sessions), stage, timeout).await {
                 Ok(()) => {
                     metrics::encoded(hardware.label(), if attempts + busy > 0 { "retried" } else { "ok" });
-                    return Ok(());
+                    return Ok(encoder);
                 }
                 Err(ProcessError::Transient(error)) => error,
                 // The asset was deleted, or the upload is at fault: not the encoder's doing.
@@ -762,7 +790,8 @@ impl Ffmpeg {
         if let Some(output) = output {
             empty_dir(output).await?;
         }
-        self.run_passes(passes(&Encoder::Software, usize::MAX), stage, timeout).await
+        self.run_passes(passes(&Encoder::Software, usize::MAX), stage, timeout).await?;
+        Ok(Encoder::Software)
     }
 
     async fn run_passes(&self, passes: Vec<Args>, stage: Option<Stage<'_>>, timeout: Duration) -> ProcessResult<()> {
@@ -783,34 +812,43 @@ impl Ffmpeg {
     }
 
     /// Encodes every H.264 rung of `source`, and its audio, into
-    /// `hls_dir/<name>/` (an empty directory of this encode's own).
+    /// `hls_dir/<name>/` (an empty directory of this encode's own), and
+    /// returns the rungs it made. `rungs(on_gpu)` is the ladder for what
+    /// encodes it, which is only known for certain here: a hardware encoder
+    /// that dies halfway leaves the CPU to start over with its own ladder.
     pub(crate) async fn encode_ladder(
         &self,
         source: &Source<'_>,
-        rungs: &[Rung],
+        rungs: impl Fn(bool) -> Vec<Rung>,
         hls_dir: &Path,
-        stage: Stage<'_>,
+        stage: Option<Stage<'_>>,
         timeout: Duration,
-    ) -> ProcessResult<()> {
+    ) -> ProcessResult<Vec<Rung>> {
+        let (on_gpu, on_cpu) = (rungs(true), rungs(false));
         let threads = self.thread_args();
         let preset = &self.encoding.settings.x264_preset;
-        self.encode(
-            Codec::H264,
-            Hardware::fits(rungs),
-            rungs.len(),
-            Some(hls_dir),
-            Some(stage),
-            timeout,
-            |encoder, sessions| {
-                // One pass per as many rungs as sessions are held; the audio with the first.
-                rungs
-                    .chunks(sessions.max(1))
-                    .enumerate()
-                    .map(|(index, chunk)| ladder_args(source, chunk, encoder, preset, &threads, index == 0, hls_dir))
-                    .collect()
-            },
-        )
-        .await
+        let encoder = self
+            .encode(
+                Codec::H264,
+                Hardware::fits(&on_gpu),
+                on_gpu.len(),
+                Some(hls_dir),
+                stage,
+                timeout,
+                |encoder, sessions| {
+                    let rungs = if *encoder == Encoder::Software { &on_cpu } else { &on_gpu };
+                    // One pass per as many rungs as sessions are held; the audio with the first.
+                    rungs
+                        .chunks(sessions.max(1))
+                        .enumerate()
+                        .map(|(index, chunk)| {
+                            ladder_args(source, chunk, encoder, preset, &threads, index == 0, hls_dir)
+                        })
+                        .collect()
+                },
+            )
+            .await?;
+        Ok(if encoder == Encoder::Software { on_cpu } else { on_gpu })
     }
 
     /// Encodes the AV1 rendition of one rung into `out_dir` (an empty
@@ -827,16 +865,20 @@ impl Ffmpeg {
         self.encode(Codec::Av1, fits, 1, Some(out_dir), Some(stage), timeout, |encoder, _| {
             vec![av1_args(source, rung, encoder, self.threads(), out_dir)]
         })
-        .await
+        .await?;
+        Ok(())
     }
 
     /// Re-encodes a cut (see [`cut_args`] for `input`) into the MP4 `out`.
     pub async fn encode_cut(&self, input: Args, out: &Path, timeout: Duration) -> AppResult<()> {
         // A cut's frame size is its source's, which nobody has measured
         // here: a recording or a rendition of ours, within what hardware takes.
-        self.encode(Codec::H264, true, 1, None, None, timeout, |encoder, _| vec![cut_args(input.clone(), encoder, out)])
-            .await
-            .map_err(ProcessError::into_app_error)
+        self.encode(Codec::H264, true, 1, None, None, timeout, |encoder, _| {
+            vec![cut_args(input.clone(), encoder, out)]
+        })
+        .await
+        .map_err(ProcessError::into_app_error)?;
+        Ok(())
     }
 }
 
@@ -939,7 +981,7 @@ mod metrics {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::process::ladder::ladder;
+    use crate::process::ladder::{Target, ladder};
 
     fn video(interlaced: bool) -> VideoStream {
         VideoStream {
@@ -953,6 +995,10 @@ mod tests {
             profile: "High".into(),
             level: 31,
         }
+    }
+
+    fn up_to(max_short_side: u32) -> Target {
+        Target { max_short_side, crf: 22, max_kbps_1080p: 5000 }
     }
 
     fn nvenc() -> Encoder {
@@ -969,7 +1015,7 @@ mod tests {
         let audio = AudioStream { index: 1, codec: "aac".into(), channels: 2 };
         let source =
             Source { path: Path::new("/work/source"), video: &video, audio: Some(&audio), tonemap: false, limit: None };
-        let rungs = ladder(1280, 720, 30.0, 1080);
+        let rungs = ladder(1280, 720, 30.0, up_to(1080));
         let joined =
             joined(ladder_args(&source, &rungs, &Encoder::Software, "veryfast", &[], true, Path::new("/work/hls")));
         assert!(joined.contains("-protocol_whitelist file -i /work/source"), "{joined}");
@@ -999,7 +1045,7 @@ mod tests {
         let video = video(false);
         let source =
             Source { path: Path::new("/work/source"), video: &video, audio: None, tonemap: false, limit: Some(61.0) };
-        let rungs = ladder(1280, 720, 30.0, 1080);
+        let rungs = ladder(1280, 720, 30.0, up_to(1080));
         for encoder in [Encoder::Software, nvenc()] {
             let ladder = joined(ladder_args(&source, &rungs, &encoder, "veryfast", &[], true, Path::new("/work/hls")));
             assert!(ladder.starts_with("-t 61.000 -protocol_whitelist file -i /work/source"), "{ladder}");
@@ -1012,7 +1058,7 @@ mod tests {
     fn silent_and_special_sources_change_the_command() {
         let interlaced = video(true);
         let source = Source { path: Path::new("/s"), video: &interlaced, audio: None, tonemap: true, limit: None };
-        let rungs = &ladder(1280, 720, 30.0, 1080)[..1];
+        let rungs = &ladder(1280, 720, 30.0, up_to(1080))[..1];
         let threads = ["-threads".to_owned(), "2".to_owned()];
         let software = joined(ladder_args(&source, rungs, &Encoder::Software, "fast", &threads, true, Path::new("/h")));
         let filters = "[0:0]yadif,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,";
@@ -1030,7 +1076,7 @@ mod tests {
         let audio = AudioStream { index: 1, codec: "aac".into(), channels: 2 };
         let source =
             Source { path: Path::new("/work/source"), video: &video, audio: Some(&audio), tonemap: false, limit: None };
-        let rungs = ladder(1280, 720, 30.0, 1080);
+        let rungs = ladder(1280, 720, 30.0, up_to(1080));
         let joined = joined(ladder_args(&source, &rungs, &nvenc(), "veryfast", &[], true, Path::new("/work/hls")));
         assert!(
             joined.contains(
@@ -1042,8 +1088,14 @@ mod tests {
             joined.contains("-c:v h264_nvenc -preset p6 -tune hq -rc vbr -b:v 0 -spatial-aq 1 -rc-lookahead 20 -forced-idr 1 -no-scenecut 1 -profile:v high -temporal-aq 1 -bf 3 -b_ref_mode middle -force_key_frames expr:gte(t,n_forced*4)"),
             "{joined}"
         );
-        assert!(joined.contains("-cq:v:0 28 -maxrate:v:0 2700k -bufsize:v:0 5400k -g:v:0 120"), "{joined}");
+        assert!(joined.contains("-cq:v:0 26 -maxrate:v:0 2700k -bufsize:v:0 5400k -g:v:0 120"), "{joined}");
         assert!(!joined.contains("libx264") && !joined.contains("-crf"), "{joined}");
+
+        // The largest rung alone gets the faster preset.
+        let rungs = ladder(3840, 2160, 30.0, up_to(2160));
+        let large = super::tests::joined(ladder_args(&source, &rungs, &nvenc(), "", &[], true, Path::new("/h")));
+        assert!(large.contains("-preset p6 ") && large.contains("-preset:v:0 p4"), "{large}");
+        assert!(!large.contains("-preset:v:1"), "{large}");
 
         // An older card: no B-frame references.
         let plain = Encoder::Hardware(Hardware::Nvenc { rich: false });
@@ -1057,7 +1109,7 @@ mod tests {
         let audio = AudioStream { index: 1, codec: "aac".into(), channels: 2 };
         let source =
             Source { path: Path::new("/work/source"), video: &video, audio: Some(&audio), tonemap: false, limit: None };
-        let rungs = ladder(1280, 720, 30.0, 1080);
+        let rungs = ladder(1280, 720, 30.0, up_to(1080));
         let passes: Vec<String> = rungs
             .chunks(3)
             .enumerate()
@@ -1080,7 +1132,7 @@ mod tests {
     fn intel_and_amd_encoders_get_a_bitrate_below_the_ceiling() {
         let video = video(false);
         let source = Source { path: Path::new("/s"), video: &video, audio: None, tonemap: false, limit: None };
-        let rungs = &ladder(1280, 720, 30.0, 1080)[..1];
+        let rungs = &ladder(1280, 720, 30.0, up_to(1080))[..1];
         let vaapi = Encoder::Hardware(Hardware::Vaapi { device: "/dev/dri/renderD129".into() });
         let joined = super::tests::joined(ladder_args(&source, rungs, &vaapi, "", &[], true, Path::new("/h")));
         assert!(joined.starts_with("-vaapi_device /dev/dri/renderD129 -protocol_whitelist file -i /s"), "{joined}");
@@ -1104,11 +1156,11 @@ mod tests {
 
     #[test]
     fn frames_outside_what_hardware_takes_stay_on_the_cpu() {
-        assert!(Hardware::fits(&ladder(3840, 2160, 30.0, 2160)));
-        assert!(Hardware::fits(&ladder(2160, 3840, 30.0, 2160)));
-        assert!(!Hardware::fits(&ladder(5120, 2160, 30.0, 2160)), "wider than 4096");
-        assert!(!Hardware::fits(&ladder(100, 200, 30.0, 1080)), "narrower than NVENC's minimum");
-        assert!(Hardware::fits(&ladder(320, 240, 30.0, 1080)));
+        assert!(Hardware::fits(&ladder(3840, 2160, 30.0, up_to(2160))));
+        assert!(Hardware::fits(&ladder(2160, 3840, 30.0, up_to(2160))));
+        assert!(Hardware::fits(&ladder(5120, 2160, 30.0, up_to(2160))), "shrunk to what it takes");
+        assert!(!Hardware::fits(&ladder(100, 200, 30.0, up_to(1080))), "narrower than NVENC's minimum");
+        assert!(Hardware::fits(&ladder(320, 240, 30.0, up_to(1080))));
     }
 
     #[test]
@@ -1128,7 +1180,7 @@ mod tests {
         let input = || Args::new().args(["-ss", "12.500", "-i", "/recordings/a.mp4", "-t", "30.000"]);
         assert_eq!(
             joined(cut_args(input(), &Encoder::Software, Path::new("/work/clip.mp4"))),
-            "-ss 12.500 -i /recordings/a.mp4 -t 30.000 -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p \
+            "-ss 12.500 -i /recordings/a.mp4 -t 30.000 -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p \
              -c:a aac -b:a 160k -movflags +faststart /work/clip.mp4"
         );
         let hardware = joined(cut_args(input(), &nvenc(), Path::new("/work/clip.mp4")));
@@ -1136,7 +1188,7 @@ mod tests {
             hardware.starts_with("-ss 12.500 -i /recordings/a.mp4 -t 30.000 -vf format=yuv420p -c:v h264_nvenc"),
             "{hardware}"
         );
-        assert!(hardware.ends_with("-cq 26 -c:a aac -b:a 160k -movflags +faststart /work/clip.mp4"), "{hardware}");
+        assert!(hardware.ends_with("-cq 22 -c:a aac -b:a 160k -movflags +faststart /work/clip.mp4"), "{hardware}");
         let vaapi = Encoder::Hardware(Hardware::Vaapi { device: "/dev/dri/renderD128".into() });
         let vaapi = joined(cut_args(input(), &vaapi, Path::new("/c.mp4")));
         assert!(vaapi.starts_with("-vaapi_device /dev/dri/renderD128 -ss 12.500"), "{vaapi}");
@@ -1147,9 +1199,16 @@ mod tests {
     fn the_trial_uses_the_arguments_of_real_encodes() {
         let trial = joined(trial_args(&Hardware::Nvenc { rich: true }, Codec::H264));
         assert!(trial.contains("scale=256:144:flags=lanczos") && trial.contains("-b_ref_mode middle"), "{trial}");
-        assert!(trial.ends_with("-cq 29 -maxrate 500k -bufsize 1000k -g 30 -f null -"), "{trial}");
+        assert!(trial.ends_with("-cq 27 -maxrate 500k -bufsize 1000k -g 30 -f null -"), "{trial}");
         let av1 = joined(trial_args(&Hardware::Qsv, Codec::Av1));
         assert!(av1.contains("-c:v av1_qsv") && !av1.contains("-profile:v"), "{av1}");
+    }
+
+    #[test]
+    fn jobs_side_by_side_share_the_sessions() {
+        let share = |gpu_sessions, jobs| EncodeSettings { gpu_sessions, jobs, ..Default::default() }.sessions_per_job();
+        assert_eq!((share(8, 1), share(8, 2), share(8, 3)), (8, 4, 2));
+        assert_eq!((share(1, 2), share(3, 0)), (1, 3), "always one, and never a division by zero");
     }
 
     #[test]
@@ -1240,6 +1299,28 @@ mod tests {
         let encodes: Vec<String> = runs(dir.path()).into_iter().filter(|run| run.contains("/in.mp4")).collect();
         assert_eq!(encodes.len(), 3, "{encodes:?}");
         assert!(encodes[0].contains("h264_nvenc") && encodes[1].contains("libx264") && encodes[2].contains("libx264"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_ladder_the_gpu_dies_on_starts_over_with_the_cpus_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let alive = dir.path().join("alive");
+        std::fs::write(&alive, "").unwrap();
+        let body = format!(
+            "case \"$*\" in *libx264*) exit 0;; esac\nif [ -e {a} ]; then case \"$*\" in *lavfi*) exit 0;; esac; rm {a}; fi\necho 'Cannot load libnvidia-encode.so.1' >&2; exit 1",
+            a = alive.display()
+        );
+        let ffmpeg = fake_ffmpeg(dir.path(), &body, VideoEncoder::Auto);
+        let video = video(false);
+        let source = Source { path: Path::new("/in.mp4"), video: &video, audio: None, tonemap: false, limit: None };
+        let rungs = |on_gpu| ladder(3840, 2160, 30.0, up_to(if on_gpu { 2160 } else { 1080 }));
+        let hls = dir.path().join("hls");
+        let made = ffmpeg.encode_ladder(&source, rungs, &hls, None, Duration::from_secs(5)).await.unwrap();
+        assert_eq!(made, rungs(false), "what is measured and published is what the CPU made");
+        let encodes: Vec<String> = runs(dir.path()).into_iter().filter(|run| run.contains("/in.mp4")).collect();
+        assert!(encodes[0].contains("h264_nvenc") && encodes[0].contains("name:2160p"), "{encodes:?}");
+        assert!(encodes[1].contains("libx264") && !encodes[1].contains("2160p"), "{encodes:?}");
     }
 
     #[cfg(unix)]

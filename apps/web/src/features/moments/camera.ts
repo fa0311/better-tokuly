@@ -31,21 +31,21 @@ export async function openRig(): Promise<Rig> {
   if (!navigator.mediaDevices?.getUserMedia) return { kind: "unavailable" };
   let back: MediaStream;
   try {
-    back = await openCamera("environment");
+    back = await openCamera("environment", { still: true });
   } catch {
     return { kind: "unavailable" };
   }
   const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
   if (devices.filter((device) => device.kind === "videoinput").length > 1) {
     try {
-      const front = await openCamera("user");
+      const front = await openCamera("user", { still: true });
       await new Promise((resolve) => setTimeout(resolve, 300));
       if (deviceOf(front) !== deviceOf(back) && alive(back) && alive(front))
         return { kind: "dual", back, front };
       stopStream(front);
       if (!alive(back)) {
         stopStream(back);
-        back = await openCamera("environment");
+        back = await openCamera("environment", { still: true });
       }
     } catch {
       // One camera at a time, then.

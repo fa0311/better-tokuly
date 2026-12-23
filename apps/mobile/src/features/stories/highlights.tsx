@@ -12,8 +12,8 @@ import { useHold } from "#/components/show-together";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { sticker, useTheme } from "#/lib/theme";
 import { refreshHighlights, useHighlights } from "./data";
 
@@ -48,7 +48,7 @@ export function useDeleteHighlight(): (highlight: notes.Highlight) => Promise<bo
 /** The round picture of a highlight (or what stands in its place). */
 function Circle({ cover, children }: { cover?: common.Image; children?: ReactNode }) {
   const { colors } = useTheme();
-  const picture = mediaUrl(cover?.url);
+  const picture = pictureUrl(cover, 64);
   return (
     <View
       className="size-16 items-center justify-center overflow-hidden rounded-full bg-surface-3"
@@ -258,7 +258,7 @@ export function HighlightPickerSheet({
 
 /** A highlight's cover, small, in a row of a list. */
 export function HighlightFace({ cover }: { cover?: common.Image }) {
-  const picture = mediaUrl(cover?.url);
+  const picture = pictureUrl(cover, 64);
   return (
     <View className="size-12 overflow-hidden rounded-full border-2 border-ink bg-surface-3">
       {picture ? (

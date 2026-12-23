@@ -1,4 +1,4 @@
-import { toMillis } from "@tokuly/api";
+import { type common, toMillis } from "@tokuly/api";
 import { latenessText } from "@tokuly/core/moments";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
@@ -6,11 +6,11 @@ import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { Flag, MapPin } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Platform, Pressable, Text, View } from "react-native";
+import { Linking, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { MomentReportSheet } from "./actions";
 import { useMoment, useMomentToday } from "./data";
@@ -98,8 +98,8 @@ export function MomentDetailScreen() {
       </View>
 
       <View className="flex-row gap-3">
-        <MomentPhoto url={moment.back?.url} alt={t("card.back")} />
-        <MomentPhoto url={moment.front?.url} alt={t("card.front")} />
+        <MomentPhoto image={moment.back} alt={t("card.back")} />
+        <MomentPhoto image={moment.front} alt={t("card.front")} />
       </View>
 
       {moment.caption ? (
@@ -157,13 +157,15 @@ export function MomentDetailScreen() {
   );
 }
 
-function MomentPhoto({ url, alt }: { url?: string; alt: string }) {
+function MomentPhoto({ image, alt }: { image?: common.Image; alt: string }) {
+  // Two side by side, a little taller than wide.
+  const url = pictureUrl(image, useWindowDimensions().width / 1.5);
   return (
     <View className="aspect-[3/4] flex-1 items-center justify-center overflow-hidden rounded-card bg-surface">
       {url ? (
         <Image
           accessibilityLabel={alt}
-          source={{ uri: mediaUrl(url) ?? url }}
+          source={{ uri: url }}
           contentFit="cover"
           style={{ width: "100%", height: "100%" }}
         />

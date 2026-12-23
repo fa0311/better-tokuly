@@ -8,6 +8,7 @@ import { TextArea, TextField } from "#/components/ui/field";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import {
@@ -17,7 +18,6 @@ import {
   channelClient,
   storeChannel,
 } from "./channels-api";
-import { imageUrl } from "./media";
 
 const BANNER: MediaRules = { kinds: ["image"], max: 1 };
 
@@ -99,7 +99,7 @@ export function ChannelForm({
         >
           {banner && (
             <img
-              src={imageUrl(banner, 640)}
+              src={pictureUrl(banner, 640)}
               alt=""
               className="absolute inset-0 size-full object-cover"
             />

@@ -13,12 +13,13 @@ import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
+import { JPEG_QUALITY } from "#/features/media/prepare";
 import { currentAccount, isActive } from "#/features/session/account";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
-import { imageSource } from "../../notes/media";
 
 /**
  * The picture a video is known by. It starts as a frame chosen by the
@@ -38,7 +39,7 @@ export function ThumbnailField({
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const summary = item.summary;
-  const current = imageSource(summary?.thumbnail, 360);
+  const current = pictureUrl(summary?.thumbnail, 360);
 
   /** Uploads `image` as the thumbnail, or — with `null` — goes back to the automatic one. */
   const change = async (image: { uri: string; name: string; type: string } | null) => {
@@ -178,7 +179,7 @@ function FramePicker({
       const [frame] = await player.generateThumbnailsAsync(player.currentTime);
       if (!frame) throw new Error("no frame to capture");
       const image = await ImageManipulator.manipulate(frame).renderAsync();
-      const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
+      const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: JPEG_QUALITY });
       onUse({ uri: saved.uri, name: "thumbnail.jpg", type: "image/jpeg" });
     } catch {
       toast.error(t("studio.thumbnail.captureFailed"));

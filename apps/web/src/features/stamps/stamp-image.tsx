@@ -3,6 +3,7 @@ import { ImageOff } from "lucide-react";
 import { type CSSProperties, type RefObject, Suspense, useEffect, useRef, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { cn } from "#/lib/cn";
+import { pictureUrl } from "#/lib/picture";
 
 const LottiePlayer = onDemand(() => import("./lottie-player").then((module) => module.default));
 
@@ -122,13 +123,7 @@ function stillUrl(
   image: common.Image | undefined,
   size: number | undefined,
 ): string {
-  const fallback = stamp.imageUrl || stamp.animationUrl;
-  if (!image) return fallback;
-  const wanted = (size ?? GRID_TILE) * Math.min(window.devicePixelRatio || 1, 2);
-  const fitting = image.variants
-    .filter((variant) => variant.size >= wanted)
-    .sort((a, b) => a.size - b.size)[0];
-  return fitting?.url || fallback;
+  return pictureUrl(image, size ?? GRID_TILE) || stamp.imageUrl || stamp.animationUrl;
 }
 
 /** The person asked for no motion: ドパガキ度 0, or the system setting. */

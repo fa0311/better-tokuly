@@ -1,9 +1,9 @@
 import type { common, community } from "@tokuly/api";
-import { imageUrl, splitMentions } from "@tokuly/core/community";
+import { splitMentions } from "@tokuly/core/community";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 
 /** A post's text, the members it mentions in the brand colour (they open their profiles). */
 export function PostBody({ text, mentions }: { text: string; mentions: community.Mention[] }) {
@@ -33,7 +33,7 @@ export function PostImages({ images }: { images: common.Image[] }) {
   return (
     <View className="gap-2">
       {images.map((image) => {
-        const url = mediaUrl(imageUrl(image, 360));
+        const url = pictureUrl(image, 360);
         return url ? (
           <Image
             key={image.assetId || url}

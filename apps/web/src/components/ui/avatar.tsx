@@ -1,6 +1,7 @@
-import { faceTint, faceUrl, type IdentityProps, identityOf } from "@tokuly/core/identity";
+import { faceTint, type IdentityProps, identityOf } from "@tokuly/core/identity";
 import { useState } from "react";
 import { cn } from "#/lib/cn";
+import { pictureUrl } from "#/lib/picture";
 
 const SIZES = {
   xs: "size-6 rounded-[0.45rem] text-[10px]",
@@ -42,7 +43,7 @@ export function Avatar({ size = "md", outlined, online, className, ...who }: Ava
   const name = user?.name || "?";
   const [failed, setFailed] = useState<string>();
   // The smallest stored variant that covers the face on a 2x screen.
-  const picked = user?.deleted ? undefined : faceUrl(user?.image, PIXELS[size], 2);
+  const picked = user?.deleted ? undefined : pictureUrl(user?.image, PIXELS[size]);
   const url = picked === failed ? undefined : picked;
   return (
     <span className={cn("relative inline-block shrink-0", className)}>

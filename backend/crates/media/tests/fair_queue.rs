@@ -11,8 +11,12 @@ use tokuly_media::testing::{claim_next_transcode, release_claim};
 use tokuly_proto::media::*;
 use uuid::Uuid;
 
+async fn upload_as(h: &Harness, user: &tokuly_testkit::TestUser, purpose: AssetPurpose, clip: &[u8]) -> Uuid {
+    asset_id(&h.upload(user, purpose, "clip.mp4", "video/mp4", clip.to_vec()).await)
+}
+
 async fn upload(h: &Harness, user: &tokuly_testkit::TestUser, clip: &[u8]) -> Uuid {
-    asset_id(&h.upload(user, AssetPurpose::ASSET_PURPOSE_CHAT_VIDEO, "clip.mp4", "video/mp4", clip.to_vec()).await)
+    upload_as(h, user, AssetPurpose::ASSET_PURPOSE_CHAT_VIDEO, clip).await
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -32,11 +36,11 @@ async fn one_accounts_backlog_does_not_hold_up_anyone_elses_video() {
     let bobs = upload(&h, &bob, &clip).await;
 
     // With one of Alice's running, Bob's first video goes before her second.
-    assert_eq!(claim_next_transcode(core, 2).await.unwrap(), Some(backlog[0]));
-    assert_eq!(claim_next_transcode(core, 2).await.unwrap(), Some(bobs), "Bob does not wait behind Alice's backlog");
-    assert_eq!(claim_next_transcode(core, 2).await.unwrap(), Some(backlog[1]));
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(backlog[0]));
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(bobs), "Bob does not wait behind Alice's backlog");
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(backlog[1]));
     // Alice runs two now, her limit: her third waits although a worker is free.
-    assert_eq!(claim_next_transcode(core, 2).await.unwrap(), None);
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), None);
     for id in [backlog[0], bobs, backlog[1]] {
         release_claim(core, id).await.unwrap();
     }
@@ -60,8 +64,23 @@ async fn one_accounts_backlog_does_not_hold_up_anyone_elses_video() {
     for _ in 0..5 {
         carols.push(upload(&h, &carol, &clip).await);
     }
-    let claims = futures::future::join_all((0..8).map(|_| claim_next_transcode(core, 2))).await;
+    let claims = futures::future::join_all((0..8).map(|_| claim_next_transcode(core, 2, 1))).await;
     let claimed: Vec<Uuid> = claims.into_iter().filter_map(Result::unwrap).collect();
     assert_eq!(claimed.len(), 2, "two at most per account: {claimed:?}");
     assert!(claimed.iter().all(|id| carols.contains(id)));
+
+    // Long-form videos keep to their share of the transcoder: the second
+    // waits although a worker is free, and the story behind it goes first.
+    for id in claimed {
+        release_claim(core, id).await.unwrap();
+    }
+    while h.media.transcode_next().await.unwrap().is_some() {}
+    let (dan, eve, fay) = (h.app.user("dan").await, h.app.user("eve").await, h.app.user("fay").await);
+    let film = upload_as(&h, &dan, AssetPurpose::ASSET_PURPOSE_VIDEO, &clip).await;
+    let second_film = upload_as(&h, &eve, AssetPurpose::ASSET_PURPOSE_VIDEO, &clip).await;
+    let story = upload_as(&h, &fay, AssetPurpose::ASSET_PURPOSE_STORY, &clip).await;
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(film));
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(story), "not behind the second film");
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), None);
+    assert_eq!(claim_next_transcode(core, 2, 2).await.unwrap(), Some(second_film), "a larger share lets it start");
 }

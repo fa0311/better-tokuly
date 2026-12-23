@@ -6,7 +6,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import type { useMapMoments } from "./moments-data";
 
@@ -67,7 +67,7 @@ export function MomentMapPanel({
 
   if (selected) {
     const image = selected.back;
-    const imageUrl = image?.url ? mediaUrl(image.url) : undefined;
+    const imageUrl = pictureUrl(image, 400);
     const name = nameOf({ user: selected.author }) || t("moments.someone");
 
     return (

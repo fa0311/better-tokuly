@@ -18,8 +18,10 @@ use super::{ProcessError, ProcessResult};
 
 /// Longest edge of the variants produced, largest first. An image smaller
 /// than a size simply does not get that variant: nothing is ever upscaled.
-pub const VARIANT_SIZES: [u32; 5] = [2048, 1024, 512, 256, 96];
-/// The largest variant any purpose gets; some get less
+/// The sizes serve a phone's screen (1290 to 1440 pixels wide, twice that
+/// zoomed in) and thumbnails of 32, 85 and 170 points on it.
+pub const VARIANT_SIZES: [u32; 7] = [4096, 3072, 2048, 1024, 512, 256, 96];
+/// The largest variant there can be; a purpose may get less
 /// (`recipe::largest_image_edge`).
 pub const LARGEST_EDGE: u32 = VARIANT_SIZES[0];
 
@@ -28,7 +30,10 @@ pub const MAX_DIMENSION: u32 = 16_384;
 pub const MAX_PIXELS: u64 = 64_000_000;
 const MAX_DECODE_BYTES: u64 = 1024 * 1024 * 1024;
 
-const WEBP_QUALITY: f32 = 82.0;
+/// WebP quality of thumbnails; what is larger than [`THUMBNAIL_EDGE`] is
+/// looked at closely and gets the configured one.
+const THUMBNAIL_QUALITY: f32 = 82.0;
+const THUMBNAIL_EDGE: u32 = 512;
 /// ThumbHash input must fit in 100×100.
 const THUMB_EDGE: u32 = 100;
 
@@ -222,8 +227,9 @@ pub(crate) fn normalize(image: DynamicImage) -> DynamicImage {
 }
 
 /// Renders the variants (the largest with a longest edge of at most
-/// `largest`), ThumbHash and dominant colour of a decoded image.
-pub fn render(image: DynamicImage, largest: u32) -> ProcessResult<Rendered> {
+/// `largest`, those above thumbnails at WebP `quality`), ThumbHash and
+/// dominant colour of a decoded image.
+pub fn render(image: DynamicImage, largest: u32, quality: f32) -> ProcessResult<Rendered> {
     let image = normalize(image);
     let (width, height) = (image.width(), image.height());
     let sizes = variant_sizes(width.max(height), largest);
@@ -238,7 +244,8 @@ pub fn render(image: DynamicImage, largest: u32) -> ProcessResult<Rendered> {
     for size in sizes {
         let (w, h) = scaled_dimensions(top_width, top_height, size);
         let scaled = resize(&top, w, h);
-        variants.push(Variant { size: w.max(h), width: w, height: h, webp: encode_webp(&scaled, WEBP_QUALITY)? });
+        let quality = if size > THUMBNAIL_EDGE { quality } else { quality.min(THUMBNAIL_QUALITY) };
+        variants.push(Variant { size: w.max(h), width: w, height: h, webp: encode_webp(&scaled, quality)? });
     }
 
     let thumb = top.thumbnail(THUMB_EDGE, THUMB_EDGE).into_rgba8();
@@ -297,7 +304,8 @@ mod tests {
 
     #[test]
     fn variants_never_upscale() {
-        assert_eq!(variant_sizes(4000, LARGEST_EDGE), vec![2048, 1024, 512, 256, 96]);
+        assert_eq!(variant_sizes(6000, 3072), vec![3072, 2048, 1024, 512, 256, 96]);
+        assert_eq!(variant_sizes(4000, 2048), vec![2048, 1024, 512, 256, 96]);
         assert_eq!(variant_sizes(2048, LARGEST_EDGE), vec![2048, 1024, 512, 256, 96]);
         assert_eq!(variant_sizes(800, LARGEST_EDGE), vec![800, 512, 256, 96]);
         assert_eq!(
@@ -315,7 +323,7 @@ mod tests {
         assert_eq!(variant_sizes(4000, 512), vec![512, 256, 96], "an icon");
         assert_eq!(variant_sizes(4000, 1024), vec![1024, 512, 256, 96], "a comment picture");
         assert_eq!(variant_sizes(128, 256), vec![128, 96], "still never upscaled");
-        assert_eq!(variant_sizes(4000, 9000), vec![2048, 1024, 512, 256, 96], "never beyond the largest size");
+        assert_eq!(variant_sizes(9000, 9000)[..2], [4096, 3072], "never beyond the largest size");
     }
 
     #[test]
@@ -330,7 +338,7 @@ mod tests {
     fn render_produces_decodable_webp_variants() {
         let source =
             DynamicImage::ImageRgb8(RgbImage::from_fn(1200, 800, |x, y| Rgb([(x % 256) as u8, (y % 256) as u8, 90])));
-        let rendered = render(decode(&encode_png(&source)).unwrap(), LARGEST_EDGE).unwrap();
+        let rendered = render(decode(&encode_png(&source)).unwrap(), LARGEST_EDGE, 88.0).unwrap();
         let sizes: Vec<(u32, u32, u32)> = rendered.variants.iter().map(|v| (v.size, v.width, v.height)).collect();
         assert_eq!(sizes, vec![(1200, 1200, 800), (1024, 1024, 683), (512, 512, 341), (256, 256, 171), (96, 96, 64)]);
         for variant in &rendered.variants {
@@ -358,7 +366,7 @@ mod tests {
 
         let source =
             RgbaImage::from_fn(300, 300, |x, _| if x < 150 { Rgba([200, 30, 30, 255]) } else { Rgba([0, 0, 0, 0]) });
-        let rendered = render(DynamicImage::ImageRgba8(source), LARGEST_EDGE).unwrap();
+        let rendered = render(DynamicImage::ImageRgba8(source), LARGEST_EDGE, 88.0).unwrap();
         let decoded = image::load_from_memory_with_format(&rendered.variants[0].webp, image::ImageFormat::WebP)
             .unwrap()
             .into_rgba8();

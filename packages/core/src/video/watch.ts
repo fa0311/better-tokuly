@@ -124,12 +124,3 @@ export function nextInQueue(
   const index = items.findIndex((item) => item.id === currentId);
   return index >= 0 ? items[index + 1] : undefined;
 }
-
-/** The best-fitting URL of an image for a box `pixels` wide (twice that, for sharp screens). */
-export function imageUrl(image: common.Image | undefined, pixels: number): string | undefined {
-  if (!image) return undefined;
-  const fitting = image.variants
-    .filter((variant) => variant.size >= pixels * 2)
-    .sort((a, b) => a.size - b.size)[0];
-  return fitting?.url ?? image.url ?? undefined;
-}

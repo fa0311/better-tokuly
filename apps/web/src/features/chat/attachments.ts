@@ -5,6 +5,7 @@ import {
   classifyAttachment as classify,
   needsConversion,
 } from "@tokuly/core/chat";
+import { JPEG_QUALITY } from "#/lib/picture";
 
 export {
   ATTACHMENT_PURPOSE as PURPOSE,
@@ -53,7 +54,7 @@ export async function toJpeg(file: Blob, name: string): Promise<File> {
   canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
   bitmap.close();
   const jpeg = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", 0.9),
+    canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
   );
   if (!jpeg) throw new UnreadablePhotoError();
   return new File([jpeg], `${name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: "image/jpeg" });

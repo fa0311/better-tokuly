@@ -198,9 +198,11 @@ impl Media {
     /// arrival queued the job. Returns the asset it worked on.
     pub(crate) async fn run_transcode_turn(&self, _job: ProcessJob) -> AppResult<Option<Uuid>> {
         let core = &self.core;
-        let Some(asset) = lifecycle::claim_next_transcode(core, self.live().transcodes_per_account).await? else {
-            // Nothing may start now. A video held back by its owner's limit
-            // gets the turn queued when one of their transcodes ends.
+        let live = self.live();
+        let next = lifecycle::claim_next_transcode(core, live.transcodes_per_account, live.long_transcodes).await?;
+        let Some(asset) = next else {
+            // Nothing may start now. A video held back by its owner's limit, or
+            // by the long ones', gets the turn queued when a transcode ends.
             return Ok(None);
         };
         let result = self.work_on(asset.clone()).await;
@@ -301,18 +303,19 @@ impl Media {
     /// (`TOKULY_MEDIA_DAILY_TRANSCODE_MINUTES`) before the transcode starts.
     /// Media the server produces itself (live archives and clips) is bounded
     /// by the domain that makes it and is not counted.
-    pub(crate) async fn reserve_transcode(&self, asset: &AssetRow, duration: f64) -> ProcessResult<()> {
-        let Some(budget) = self.live().daily_transcode_seconds() else { return Ok(()) };
-        if asset.is_server_made() {
-            return Ok(());
+    ///
+    /// `weight` is what a minute of the full ladder counts for
+    /// (`ladder::weight`). Returns whether that fits the budget; `false` is a
+    /// video that fits only when its ladder stops at 1080p, booked as such.
+    pub(crate) async fn reserve_transcode(&self, asset: &AssetRow, duration: f64, weight: f64) -> ProcessResult<bool> {
+        let Some(budget) = self.live().daily_transcode_seconds() else { return Ok(true) };
+        if asset.is_server_made() || lifecycle::book_transcode(&self.core, asset, duration * weight, budget).await? {
+            return Ok(true);
         }
-        if !lifecycle::book_transcode(&self.core, asset, duration, budget).await? {
-            return Err(ProcessError::rejected(
-                "DAILY_TRANSCODE_LIMIT_EXCEEDED",
-                format!("{duration:.0} s over the daily budget"),
-            ));
+        if weight > 1.0 && lifecycle::book_transcode(&self.core, asset, duration, budget).await? {
+            return Ok(false);
         }
-        Ok(())
+        Err(ProcessError::rejected("DAILY_TRANSCODE_LIMIT_EXCEEDED", format!("{duration:.0} s over the daily budget")))
     }
 
     /// A scratch directory for the job on `asset_id`, removed when dropped

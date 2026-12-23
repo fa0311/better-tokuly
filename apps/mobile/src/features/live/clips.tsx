@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { errorReason, live } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
 import { nextCursor } from "@tokuly/core/query";
-import { imageUrl } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Loader, Scissors, TriangleAlert } from "lucide-react-native";
@@ -12,7 +11,7 @@ import { nameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
 import { useEmojiText } from "#/features/emoji/emoji-text";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { clipClient } from "./data";
 
@@ -64,7 +63,7 @@ function ClipCard({ clip }: { clip: live.Clip }) {
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const emojiText = useEmojiText();
-  const picture = mediaUrl(imageUrl(clip.thumbnail, 240));
+  const picture = pictureUrl(clip.thumbnail, 240);
   const Mark =
     clip.status === ClipStatus.FAILED
       ? TriangleAlert

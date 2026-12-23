@@ -1,12 +1,12 @@
 import type { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { type FeedContext, imageUrl, searchOfContext } from "@tokuly/core/shorts";
+import { type FeedContext, searchOfContext } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 
 /** Tiles in a row of every grid of shorts. */
 export const COLUMNS = 3;
@@ -24,7 +24,7 @@ export function ShortTile({
   const { t, i18n } = useTranslation("shorts");
   const { width } = useWindowDimensions();
   const size = (width - 4) / COLUMNS;
-  const cover = mediaUrl(imageUrl(short.cover, size));
+  const cover = pictureUrl(short.cover, size);
   return (
     <Pressable
       testID={`short-tile-${short.shortId || short.id}`}

@@ -1,4 +1,5 @@
 import type { Area } from "react-easy-crop";
+import { JPEG_QUALITY } from "#/lib/picture";
 
 /** The longest edge of a cropped picture: the media server makes the smaller renditions. */
 export const MAX_EDGE = 4096;
@@ -51,7 +52,7 @@ export function renderCrop(
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error("the image could not be encoded"))),
       transparent ? "image/webp" : "image/jpeg",
-      0.9,
+      JPEG_QUALITY,
     );
   });
 }

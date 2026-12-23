@@ -1,6 +1,5 @@
-import { common, create } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { faceTint, faceUrl, identityOf, sameAuthor } from "./index";
+import { faceTint, identityOf, sameAuthor } from "./index";
 
 const user = { id: "u1", handle: "aoi", displayName: "あおい", verified: true, bot: false };
 const channel = { id: "c1", handle: "aoi_ch", name: "あおいch", verified: false };
@@ -53,21 +52,5 @@ describe("a face", () => {
     expect(faceTint("u1", 7)).toBeLessThan(7);
     const tints = ["u1", "u2", "u3", "u4", "u5"].map((id) => faceTint(id, 7));
     expect(new Set(tints).size).toBeGreaterThan(1);
-  });
-
-  it("takes the smallest stored picture that covers it, else the original", () => {
-    const image = create(common.ImageSchema, {
-      url: "/m/full.webp",
-      variants: [
-        { size: 512, url: "/m/512.webp" },
-        { size: 96, url: "/m/96.webp" },
-        { size: 192, url: "/m/192.webp" },
-      ],
-    });
-    expect(faceUrl(image, 44, 2)).toBe("/m/96.webp");
-    expect(faceUrl(image, 44, 3)).toBe("/m/192.webp");
-    expect(faceUrl(image, 96, 6)).toBe("/m/full.webp");
-    expect(faceUrl(undefined, 44, 2)).toBeUndefined();
-    expect(faceUrl(create(common.ImageSchema, {}), 44, 2)).toBeUndefined();
   });
 });

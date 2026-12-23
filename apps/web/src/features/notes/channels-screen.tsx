@@ -8,12 +8,12 @@ import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { type ChannelTab, useChannels } from "./channels-api";
 import { ChannelDot } from "./channels-chip";
 import { ChannelForm } from "./channels-form";
-import { imageUrl } from "./media";
 
 /** The channel directory: featured, followed and managed channels, searchable by name. */
 export function ChannelsScreen({
@@ -127,7 +127,7 @@ export function ChannelRow({ channel }: { channel: notes.NoteChannel }) {
         className="h-12 bg-surface-2 bg-cover bg-center"
         style={{
           backgroundColor: channel.color || undefined,
-          backgroundImage: channel.banner ? `url(${imageUrl(channel.banner, 640)})` : undefined,
+          backgroundImage: channel.banner ? `url(${pictureUrl(channel.banner, 640)})` : undefined,
         }}
       />
       <div className="px-4 py-3">

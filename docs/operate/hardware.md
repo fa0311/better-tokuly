@@ -5,7 +5,7 @@
 Tokuly's defaults (encoding quality, ML models, concurrency, storage quotas) target a server like this: 8 cores / 16
 threads, 60 GB RAM, an RTX-class NVIDIA GPU, and a large HDD NAS for bulk data (media, recordings, map tiles, backups)
 while the local SSD keeps databases and hot data. The GPU is the normal path for ML and encoding, the CPU the fallback.
-Smaller servers turn the knobs below down.
+Smaller servers turn the knobs below down: [memory](#memory) and [encoding quality](#encoding-quality).
 
 ## Disks
 
@@ -47,7 +47,7 @@ tools/data-dir.sh scratch /mnt/nas/tokuly/scratch
 Every service in [`compose.yaml`](../../compose.yaml) has a memory limit (`mem_limit`); a service over its limit is
 killed and restarted alone. When the machine itself runs short, the kernel picks PostgreSQL last (`oom_score_adj`).
 
-The defaults are sized for the reference server with room beside them: the limits add up to about 29 GB, so a
+The defaults are sized for the reference server with room beside them: the limits add up to about 33 GB, so a
 development stack or other work fits on the same host. A machine with **4 to 8 GB** adds
 [`compose.small.yaml`](../../compose.small.yaml), which holds the values that fit it:
 
@@ -59,7 +59,7 @@ COMPOSE_FILE=compose.yaml:compose.small.yaml
 | Service | Default | `compose.small.yaml` |
 |---|---|---|
 | postgres | 6 GB (`shared_buffers` 2 GB, `work_mem` 16 MB) | 768 MB (256 MB, 4 MB) |
-| media (FFmpeg: transcodes, clips; images) | 6 GB | 768 MB |
+| media (FFmpeg: transcodes, clips; images) | 10 GB | 2 GB |
 | worker (events and every other job) | 2 GB | 512 MB |
 | models (screening, the cut-out, the news ranker) | 4 GB | 1.25 GB, 4 GB with `compose.gpu.yaml` |
 | clickhouse | 3 GB, 8 threads and 1 GB per query | 768 MB, 2 threads and 256 MB |
@@ -144,8 +144,9 @@ the card's scaler makes visibly rougher small renditions, and the encoder is wha
 A card opens a limited number of encode sessions at a time, and every rung of a video is one. Encodes take theirs
 from `TOKULY_MEDIA_GPU_ENCODE_SESSIONS` (default 8, what consumer NVIDIA drivers allow since 2024; 5 before, 3
 before 2023) and wait their turn when none is free: they are not moved to the CPU, and the upload shows as
-processing until its turn came. Lower the number when other programs encode on the same card. A video with more
-rungs than sessions is encoded in several passes. AV1 (`TOKULY_MEDIA_AV1`) is encoded on the card only where it
+processing until its turn came. Lower the number when other programs encode on the same card. The videos
+transcoded side by side (`TOKULY_MEDIA_VIDEO_CONCURRENCY`, default 2) share them evenly; one with more
+rungs than its share is encoded in several passes. AV1 (`TOKULY_MEDIA_AV1`) is encoded on the card only where it
 has an AV1 encoder (NVIDIA RTX 40 and later, Intel Arc), and by libsvtav1 otherwise.
 
 Should the encoder stop working while the server runs (a driver update without a restart of the containers), the
@@ -158,6 +159,47 @@ container switches to libx264 until it is restarted and logs one error
 | `tokuly.media.gpu_encode.waiting` | encodes waiting for a session on the GPU now |
 | `tokuly.media.gpu_encode.wait_duration` | how long encodes waited for one |
 | `tokuly.media.video_encodes` | hardware encodes by `outcome`: `ok`, `retried` (succeeded after waiting or another try), `failed` |
+
+### Encoding quality
+
+The defaults make videos and photos look as good as people know them from other services on a current phone, and
+cost the CPU time, GPU time and storage of the reference server. `compose.small.yaml` sets the values of a small
+one; without it, set them in `config/tokuly.toml` or `.env`:
+
+| Setting | Default | `compose.small.yaml` | What it costs |
+|---|---|---|---|
+| `TOKULY_MEDIA_MAX_VIDEO_RESOLUTION` | 2160 | 1080 | most of the time and storage of long-form videos from 4K sources |
+| `TOKULY_MEDIA_X264_PRESET` | `medium` | `veryfast` | CPU time |
+| `TOKULY_MEDIA_VIDEO_MAX_KBPS` | 10000 | 5000 | storage of videos with much motion |
+| `TOKULY_MEDIA_VIDEO_CONCURRENCY` | 2 | 1 | memory and CPU of a second transcode; with 1, a story waits behind a long video |
+| `TOKULY_MEDIA_FFMPEG_THREADS` | 0, all cores | 2 per rendition | memory: each thread holds frames; on 4 to 8 cores 2 are as fast |
+| `TOKULY_MEDIA_IMAGE_CONCURRENCY` | 4 | 1 | memory: a 64-megapixel photo takes half a gigabyte while it is processed |
+| `TOKULY_MEDIA_MAX_PHOTO_EDGE`, `TOKULY_MEDIA_PHOTO_QUALITY` | 3072, 88 | 2048, 82 | more than half the storage of photos |
+| `TOKULY_MEDIA_MAX_CLIP_MB`, `TOKULY_MEDIA_MAX_SHORT_MB`, `TOKULY_MEDIA_MAX_IMAGE_MB` | 1024, 2048, 50 | 200, 1024, 25 | scratch space and upload traffic |
+| `TOKULY_MEDIA_DAILY_UPLOAD_GB`, `TOKULY_MEDIA_MAX_UNUSED_GB` | 100, 200 | 50, 100 | what one account may store in a day, and without publishing it |
+
+`TOKULY_MEDIA_DAILY_TRANSCODE_MINUTES` (720 with either file) bounds what one account's uploads grow into: a minute
+encoded up to 2160p counts as four, so it is three hours of 4K a day, or twelve of 1080p. A 4K video that no longer
+fits is encoded up to 1080p.
+
+Where the CPU encodes, long-form videos stop at 1080p; a server with many cores and no GPU raises
+`TOKULY_MEDIA_MAX_CPU_VIDEO_RESOLUTION`: 1440p takes twice the time and memory of 1080p, 2160p four times the time.
+
+To go lower than the small values: `TOKULY_MEDIA_MAX_CLIP_RESOLUTION=720` (stories, shorts, note and chat videos; 1080
+by default) and `TOKULY_MEDIA_VIDEO_CRF=24` (22 by default; higher is smaller and rougher).
+
+What a minute of ordinary 30 fps video takes, all its renditions together (measured on 8 cores / 16 threads that were
+busy with other work, so an idle server is faster):
+
+| | Storage | Time on an RTX-class GPU | Time on the CPU | Memory |
+|---|---|---|---|---|
+| Up to 1080p, 1080p source | 100 MB, 55 MB more for a clip's MP4 | 25 s | 90 s | 1.8 GB |
+| Up to 1080p, 4K source | the same | 60 s | 100 to 120 s | 2.3 GB |
+| Up to 2160p (4K source) | 380 MB; 490 MB at the bitrate ceilings | 85 s | 400 s | 4.6 GB, 7.2 GB on the CPU |
+| The small values, up to 1080p, 4K source | 65 MB | 60 s | 70 s | 1.8 GB |
+
+[`tools/media-quality`](../../tools/media-quality/README.md) measures any set of these settings on public clips and
+photos. A change applies to what is uploaded after it.
 
 ### What stays in GPU memory
 

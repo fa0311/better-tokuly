@@ -3,6 +3,7 @@ import { isGroup, peerOf } from "@tokuly/core/chat";
 import { Users } from "lucide-react";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
+import { pictureUrl } from "#/lib/picture";
 import { useOnline } from "./people";
 
 const BOX = {
@@ -13,14 +14,6 @@ const BOX = {
 } as const;
 
 const PIXELS = { sm: 32, md: 44, lg: 64, xl: 96 } as const;
-
-/** Smallest stored rendition of a group icon that still covers the box on a 2x screen. */
-function iconUrl(icon: NonNullable<chat.Conversation["icon"]>, pixels: number): string {
-  const fitting = icon.variants
-    .filter((variant) => variant.size >= pixels * 2)
-    .sort((a, b) => a.size - b.size)[0];
-  return fitting?.url ?? icon.url;
-}
 
 /**
  * The face of a conversation: the other person (with their online dot), a
@@ -66,7 +59,7 @@ export function ConversationAvatar({
         }
       >
         <img
-          src={iconUrl(conversation.icon, PIXELS[size])}
+          src={pictureUrl(conversation.icon, PIXELS[size])}
           alt=""
           className="size-full object-cover"
           loading="lazy"

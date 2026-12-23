@@ -14,7 +14,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { categoryKey, NS } from "./data";
 
@@ -79,18 +79,9 @@ export function PublishedDate({ at }: { at: Timestamp | undefined }) {
   );
 }
 
-/** Smallest stored rendition that still covers `points` on a 3x screen. */
-export function imageUrl(image: common.Image | undefined, points: number): string | undefined {
-  if (!image?.url) return undefined;
-  const fitting = image.variants
-    .filter((variant) => variant.size >= points * 3)
-    .sort((a, b) => a.size - b.size)[0];
-  return mediaUrl(fitting?.url ?? image.url);
-}
-
 /** The header picture of a card or an article, on its dominant colour while it loads. */
 export function AnnouncementPicture({ image }: { image: common.Image | undefined }) {
-  const url = imageUrl(image, 400);
+  const url = pictureUrl(image, 400);
   if (!url) return null;
   return (
     <View

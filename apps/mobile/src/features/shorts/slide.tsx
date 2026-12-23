@@ -3,7 +3,6 @@ import { compactCount } from "@tokuly/core/engagement";
 import {
   captionParts,
   type FeedEntry,
-  imageUrl,
   type SlideLoad,
   StayMeter,
   shortSubject,
@@ -34,6 +33,8 @@ import { useEngagement, useLike } from "#/features/engagement/data";
 import { useAutoplay } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
+import { useRenditionLimit } from "#/lib/playback";
 import { feedClient, reportStay, useSaveShort, useShortShareLink } from "./data";
 
 /** Two taps closer than this are a double tap. */
@@ -104,7 +105,7 @@ export function ShortSlide({
   const short = entry.short;
   const { t } = useTranslation("shorts");
   const live = load === "playing" || load === "preloading";
-  const cover = mediaUrl(imageUrl(short.cover, 400));
+  const cover = pictureUrl(short.cover, 400);
   const insets = useSafeAreaInsets();
   return (
     <View testID={`short-slide-${index}`} style={{ height }} className="bg-black">
@@ -144,6 +145,7 @@ function Player({
   const player = useVideoPlayer(uri ? { uri } : null, (created) => {
     created.loop = true;
   });
+  useRenditionLimit(player, short.playback);
   const [started, setStarted] = useState(false);
   const autoplay = useAutoplay();
   // On screen and still until a tap: a play mark says so.

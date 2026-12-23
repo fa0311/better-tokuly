@@ -121,6 +121,26 @@ async fn the_daily_transcoding_budget_is_per_account_and_cannot_be_raced() {
     assert_eq!(asset.status, AssetStatus::ASSET_STATUS_READY, "{}", asset.error);
 }
 
+#[tokio::test]
+async fn a_minute_of_4k_counts_as_four_and_falls_back_to_1080p() {
+    // One minute a day: 12 s of 4K book 48 of it.
+    let cfg = MediaConfig { daily_transcode_minutes: 1, max_cpu_video_resolution: 2160, ..MediaConfig::default() };
+    let h = start_with(cfg).await;
+    let alice = h.app.user("alice").await;
+    let dir = fixture_dir();
+    let spec = |seconds| VideoSpec { size: "3840x2160", seconds, rate: 1, audio: false };
+    let first = video(dir.path(), "first.mp4", spec(12)).await;
+    let asset = processed(&h, &alice, AssetPurpose::ASSET_PURPOSE_VIDEO, &first).await;
+    assert_eq!((asset.status, asset.video.height), (AssetStatus::ASSET_STATUS_READY.into(), 2160), "{}", asset.error);
+    let second = video(dir.path(), "second.mp4", spec(6)).await;
+    let asset = processed(&h, &alice, AssetPurpose::ASSET_PURPOSE_VIDEO, &second).await;
+    assert_eq!((asset.status, asset.video.height), (AssetStatus::ASSET_STATUS_READY.into(), 1080), "{}", asset.error);
+    // 48 + 6 seconds are booked: not even 1080p has room for these.
+    let third = video(dir.path(), "third.mp4", spec(8)).await;
+    let asset = processed(&h, &alice, AssetPurpose::ASSET_PURPOSE_VIDEO, &third).await;
+    assert!(failed_as(&asset, "DAILY_TRANSCODE_LIMIT_EXCEEDED"), "{:?} {}", asset.status, asset.error);
+}
+
 /// Writes a copy of `path` whose MP4 header claims `seconds`, and checks the
 /// forgery took (ffprobe believes it).
 async fn forged(path: &std::path::Path, seconds: u32) -> std::path::PathBuf {

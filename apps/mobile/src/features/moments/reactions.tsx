@@ -310,7 +310,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
     if (!account) return;
     try {
       // The library, as everywhere; the realmoji keeps its own camera.
-      const result = await pickFromLibrary({ kinds: ["images"], limit: 1 });
+      const result = await pickFromLibrary({ kinds: ["images"], limit: 1, edge: 1024 });
       ensureActive(account);
       if (!result) return;
       const file = result.media[0];

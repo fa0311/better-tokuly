@@ -39,8 +39,13 @@ use crate::{Media, assets::AssetRow, lifecycle::Processed, recipe, store};
 const MP4_MAX_SECONDS: f64 = 60.0;
 /// Largest source frame accepted (either edge).
 const MAX_SOURCE_EDGE: u32 = 8192;
-/// Players start on the best rung of at most this short side.
-const START_RUNG: u32 = 720;
+/// Players that take the first rung listed (Apple's) start on the best one
+/// of at most this short side and this measured average: what an ordinary
+/// phone connection loads faster than it plays.
+const START_RUNG: u32 = 1080;
+const START_BITRATE: u64 = 5_000_000;
+/// Top rung of a video that fits its owner's daily budget only at this size.
+const OVER_BUDGET_RUNG: u32 = 1080;
 /// The animated preview: a few seconds at a low frame rate.
 const PREVIEW_SECONDS: f64 = 3.0;
 const PREVIEW_EDGE: u32 = 320;
@@ -181,15 +186,25 @@ impl Media {
             return Err(ProcessError::rejected("CORRUPT_MEDIA", "the video has no measurable duration"));
         }
         self.check_duration(asset, duration)?;
-        self.reserve_transcode(asset, duration).await?;
+        // The ladder for what encodes it; a video the owner's daily budget has
+        // no room for at full size stops at 1080p.
+        let ladder_for = |on_gpu: bool, up_to: u32| {
+            let target = recipe::encode_target(&self.cfg, asset.asset_purpose(), on_gpu);
+            let target = ladder::Target { max_short_side: target.max_short_side.min(up_to), ..target };
+            ladder::ladder(video.width, video.height, video.frame_rate, target)
+        };
+        let full = ladder_for(self.ffmpeg.encodes_on_gpu().await, u32::MAX);
+        let up_to = if self.reserve_transcode(asset, duration, ladder::weight(&full)).await? {
+            u32::MAX
+        } else {
+            OVER_BUDGET_RUNG
+        };
         let timeout = timeout_for(duration);
         let tonemap = video.hdr && self.ffmpeg.has_filter("zscale").await && self.ffmpeg.has_filter("tonemap").await;
         if video.hdr && !tonemap {
             tracing::warn!(asset_id = %asset.id, "HDR source but this ffmpeg lacks zscale/tonemap: colours will look washed out");
         }
         let source = Source { path: &path, video: &video, audio: probe.audio.as_ref(), tonemap, limit };
-        let rungs =
-            ladder::ladder(video.width, video.height, video.frame_rate, recipe::max_rung(asset.asset_purpose()));
 
         // A retry starts from a clean slate, never mixing two attempts' files.
         crate::lifecycle::remove_renditions(core, asset.id).await?;
@@ -199,7 +214,10 @@ impl Media {
         // ── transcode ──
         let h264_end = if self.cfg.av1 { (stage::FETCHED + stage::TRANSCODED) / 2 } else { stage::TRANSCODED };
         let ladder_stage = Stage { progress, duration, from: stage::FETCHED, to: h264_end };
-        self.ffmpeg.encode_ladder(&source, &rungs, &hls_dir, ladder_stage, timeout).await?;
+        let rungs = self
+            .ffmpeg
+            .encode_ladder(&source, |on_gpu| ladder_for(on_gpu, up_to), &hls_dir, Some(ladder_stage), timeout)
+            .await?;
         let mut renditions = Vec::with_capacity(rungs.len() + 1);
         for rung in &rungs {
             renditions.push(self.measure_rendition(&hls_dir, &rung.name, "h264").await?);
@@ -227,7 +245,13 @@ impl Media {
 
         // ── master playlist ──
         let (h264, av1): (Vec<&Measured>, Vec<&Measured>) = renditions.iter().partition(|r| r.codec == "h264");
-        let ordered = hls::start_order(h264, |r| r.short_side, START_RUNG).into_iter().chain(av1);
+        let ordered = hls::start_order(
+            h264,
+            |r| r.short_side,
+            |r| r.short_side <= START_RUNG && r.bitrates.average <= START_BITRATE,
+        )
+        .into_iter()
+        .chain(av1);
         let variants: Vec<hls::Variant> = ordered
             .map(|r| hls::Variant {
                 uri: format!("{}/index.m3u8", r.dir),
@@ -249,7 +273,8 @@ impl Media {
         self.ffmpeg.run(poster_args(&playlist_of(top), duration, &poster_path), None, timeout).await?;
         let poster_bytes = tokio::fs::read(&poster_path).await?;
         let decoded = blocking(move || image::decode(&poster_bytes)).await?;
-        let poster = self.publish_image(asset.id, decoded, image::LARGEST_EDGE).await?;
+        let poster =
+            self.publish_image(asset.id, decoded, recipe::largest_image_edge(&self.cfg, asset.asset_purpose())).await?;
 
         let storyboard_dir = work.join("storyboard");
         tokio::fs::create_dir_all(&storyboard_dir).await?;

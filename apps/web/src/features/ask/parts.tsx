@@ -9,10 +9,11 @@ import { Segmented as PillChoice } from "#/components/ui/choice-chips";
 import { Spinner } from "#/components/ui/spinner";
 import { TextLinkCard } from "#/features/engagement";
 import { useAddMedia } from "#/features/media";
-import { ImageViewer, imageUrl } from "#/features/notes";
+import { ImageViewer } from "#/features/notes";
 import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -95,7 +96,7 @@ export function Picture({
         className={cn("block overflow-hidden rounded-2xl border-2 border-line", className)}
       >
         <img
-          src={imageUrl(image, 320)}
+          src={pictureUrl(image, 320)}
           alt=""
           loading="lazy"
           className="max-h-72 w-full object-cover"

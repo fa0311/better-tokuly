@@ -5,9 +5,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Page } from "#/components/ui/page";
-import { imageUrl } from "#/features/notes";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMomentCalendar } from "./api";
 
@@ -114,7 +114,7 @@ export function MomentCalendarScreen({ open }: { open?: string }) {
               >
                 {day.back?.url && (
                   <img
-                    src={imageUrl(day.back, 56)}
+                    src={pictureUrl(day.back, 56)}
                     alt=""
                     loading="lazy"
                     className="absolute inset-0 size-full object-cover"

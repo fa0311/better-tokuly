@@ -1,16 +1,16 @@
 import type { video } from "@tokuly/api";
-import { imageUrl, playlistTitle } from "@tokuly/core/video";
+import { playlistTitle } from "@tokuly/core/video";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { ListVideo } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 
 /** A playlist in a list: its first picture, its name and how many videos it holds. */
 export function PlaylistRow({ playlist }: { playlist: video.Playlist }) {
   const { t } = useTranslation("video");
-  const uri = mediaUrl(imageUrl(playlist.thumbnail, 160));
+  const uri = pictureUrl(playlist.thumbnail, 160);
   const name = playlistTitle(playlist, t);
   return (
     <Pressable

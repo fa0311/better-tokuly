@@ -6,8 +6,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { imageUrl } from "#/features/notes";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { reactionClient, useRealmojis } from "./api";
@@ -60,7 +60,7 @@ export function RealmojiLibraryDialog({ open, onClose }: { open: boolean; onClos
               >
                 <span className="relative grid size-20 place-items-center overflow-hidden rounded-full border-2 border-line bg-surface text-3xl">
                   {picture ? (
-                    <img src={imageUrl(picture, 80)} alt="" className="size-full object-cover" />
+                    <img src={pictureUrl(picture, 80)} alt="" className="size-full object-cover" />
                   ) : (
                     <span aria-hidden>{realmojiGlyph(emoji)}</span>
                   )}

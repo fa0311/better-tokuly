@@ -10,7 +10,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useMomentToday } from "./data";
 import { useMomentYear } from "./year-data";
@@ -265,7 +265,7 @@ function MonthTile({
 
 function DayThumbnail({ day }: { day: moments.CalendarDay }) {
   const image = day.back;
-  const url = image?.url ? mediaUrl(image.url) : undefined;
+  const url = pictureUrl(image, 180);
   return (
     <View
       className="aspect-square w-[48%] overflow-hidden rounded-sm bg-surface-2"

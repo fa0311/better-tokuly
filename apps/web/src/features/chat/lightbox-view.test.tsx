@@ -6,8 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LightboxVideo } from "./lightbox-view";
 
-vi.mock("#/lib/hls", () => ({ loadHls: vi.fn() }));
-vi.mock("#/lib/load-module", () => ({ loadModule: () => () => {} }));
+vi.mock("#/lib/hls", () => ({ attachVideo: vi.fn(() => () => {}) }));
 vi.mock("#/lib/use-translation", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

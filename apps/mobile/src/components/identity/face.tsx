@@ -1,9 +1,9 @@
-import { faceTint, faceUrl } from "@tokuly/core/identity";
+import { faceTint } from "@tokuly/core/identity";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { sticker, useTheme } from "#/lib/theme";
 import { type IdentityProps, identityOf, nameOf, profileHref } from "./identity";
 
@@ -62,7 +62,7 @@ export function UserFace({
   const name = identity?.name || "?";
   // The smallest stored variant that covers the face on a 3x screen; the initial when the
   // picture does not load, as on the web.
-  const picked = mediaUrl(faceUrl(identity?.image, pixels, 3));
+  const picked = pictureUrl(identity?.image, pixels);
   const [failed, setFailed] = useState<string>();
   const url = picked === failed ? undefined : picked;
   const tint = TINTS[faceTint(identity?.id || name, TINTS.length)] ?? TINTS[0];

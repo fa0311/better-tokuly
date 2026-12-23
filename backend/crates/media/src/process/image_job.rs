@@ -21,7 +21,7 @@ impl Media {
         progress.set(10).await?;
 
         let purpose = asset.asset_purpose();
-        let largest = recipe::largest_image_edge(purpose);
+        let largest = recipe::largest_image_edge(&self.cfg, purpose);
         let animated = recipe::keeps_animation(purpose) && {
             let bytes = bytes.clone();
             blocking(move || Ok(animation::is_animated(&bytes))).await?
@@ -69,7 +69,8 @@ impl Media {
         largest: u32,
     ) -> ProcessResult<Image> {
         let storage = &self.core.storage;
-        let rendered = blocking(move || image::render(decoded, largest)).await?;
+        let quality = self.cfg.photo_quality as f32;
+        let rendered = blocking(move || image::render(decoded, largest, quality)).await?;
 
         let mut variants = Vec::with_capacity(rendered.variants.len());
         let (mut width, mut height) = (0, 0);

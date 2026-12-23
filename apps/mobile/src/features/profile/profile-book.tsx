@@ -8,7 +8,7 @@ import { Pressable, Text, View } from "react-native";
 import { Card, Chip } from "#/components/card";
 import { openLink } from "#/features/announcements/markdown";
 import { useEmojiText } from "#/features/emoji/emoji-text";
-import { mediaUrl } from "#/lib/config";
+import { pictureUrl } from "#/lib/picture";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import type { ProfileSectionProps } from "#/seams/profile";
 
@@ -137,7 +137,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
                 <View className="size-12 items-center justify-center overflow-hidden rounded-xl border-2 border-ink bg-pink">
                   {oshi.image?.url ? (
                     <Image
-                      source={{ uri: mediaUrl(oshi.image.url) }}
+                      source={{ uri: pictureUrl(oshi.image, 48) }}
                       style={{ width: "100%", height: "100%" }}
                       contentFit="cover"
                     />

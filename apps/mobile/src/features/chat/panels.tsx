@@ -15,10 +15,11 @@ import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { imageSource, PhotoViewer } from "#/features/notes/media";
+import { PhotoViewer } from "#/features/notes/media";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { messageClient, pinMessage, useConversation } from "./data";
 import { useOpenInChat } from "./jump";
@@ -275,7 +276,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
               className="aspect-square flex-1 p-0.5"
             >
               <Image
-                source={imageSource(item.attachment.image, 130)}
+                source={pictureUrl(item.attachment.image, 130)}
                 contentFit="cover"
                 style={{ flex: 1, borderRadius: 10 }}
               />

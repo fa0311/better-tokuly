@@ -361,6 +361,17 @@ pub fn image_from_json(value: Option<&serde_json::Value>) -> Option<Image> {
     value.and_then(|v| serde_json::from_value(v.clone()).ok())
 }
 
+/// Edge of the rendition [`preview_url`] picks.
+const PREVIEW_EDGE: i32 = 1024;
+
+/// The address of `image` where one address must do and it stands small: a
+/// notification, a search result, a report. `Image.url` is the largest
+/// rendition, for looking at full screen. `None` without a picture.
+pub fn preview_url(image: &Image) -> Option<String> {
+    let fitting = image.variants.iter().filter(|v| v.size >= PREVIEW_EDGE && !v.url.is_empty()).min_by_key(|v| v.size);
+    Some(fitting.map_or(&image.url, |v| &v.url)).filter(|url| !url.is_empty()).cloned()
+}
+
 /// Renews the download URLs of private files in stored attachments. Call it
 /// on attachments read back from your own tables before returning them;
 /// attachments of other kinds (and of deleted assets) are left untouched.
@@ -390,4 +401,26 @@ pub async fn refresh_attachments(core: &Core, attachments: &mut [Attachment]) ->
 pub async fn read_original(core: &Core, row: &AssetRow, max_bytes: i64) -> AppResult<Bytes> {
     ensure!(row.size_bytes <= max_bytes, invalid, "FILE_TOO_LARGE", "the file is too large to read");
     core.storage.get(Bucket::Private, &row.original_key).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_preview_is_the_smallest_rendition_that_covers_it() {
+        let variant = |size: i32| tokuly_proto::common::ImageVariant {
+            size,
+            url: format!("/{size}.webp"),
+            ..Default::default()
+        };
+        let image = |sizes: &[i32]| Image {
+            url: "/full.webp".into(),
+            variants: sizes.iter().map(|size| variant(*size)).collect(),
+            ..Default::default()
+        };
+        assert_eq!(preview_url(&image(&[3072, 2048, 1024, 512])).as_deref(), Some("/1024.webp"));
+        assert_eq!(preview_url(&image(&[800, 512])).as_deref(), Some("/full.webp"));
+        assert_eq!(preview_url(&Image::default()), None);
+    }
 }

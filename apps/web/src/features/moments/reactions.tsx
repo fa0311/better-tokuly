@@ -6,10 +6,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { imageUrl } from "#/features/notes";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { reactionClient, useRealmojis } from "./api";
@@ -101,7 +101,7 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
             {picture ? (
               <>
                 <img
-                  src={imageUrl(picture, 44)}
+                  src={pictureUrl(picture, 44)}
                   alt=""
                   className="absolute inset-0 size-full object-cover"
                 />
@@ -186,7 +186,7 @@ export function ReactionFace({
     >
       {value.case === "realmoji" && value.value.image ? (
         <img
-          src={imageUrl(value.value.image, size)}
+          src={pictureUrl(value.value.image, size)}
           alt={nameOf({ user: reaction.user })}
           className="size-full rounded-full object-cover"
         />
