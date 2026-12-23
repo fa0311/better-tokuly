@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { create as createMessage, type geo, plans, toMillis } from "@tokuly/api";
+import { type geo, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { SOS_HOLD_MS, sosEnded, sosTold } from "@tokuly/core/map";
 import { router } from "expo-router";
 import { MessageCircle, Navigation, Siren } from "lucide-react-native";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -21,12 +21,12 @@ import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useOpenDirect } from "#/features/chat/open-direct";
-import { openInMaps } from "#/features/plans/place";
 import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { safetyClient, useActiveSos } from "./data";
 import { countTo, endCountdown, startCountdown, useCountdown } from "./sos-store";
+import { TripSheet } from "./trip-sheet";
 
 /**
  * The SOS button: held, it opens the countdown (`SosCountdown`), which can
@@ -336,6 +336,7 @@ export function SosAnswer({
   const { data } = useActiveSos();
   const running = data?.friends.some(({ id }) => id === sos.id) ?? false;
   const direct = useOpenDirect((id) => router.push({ pathname: "/chat/[id]", params: { id } }));
+  const [going, setGoing] = useState(false);
   const name = nameOf({ user: sos.user });
   return (
     <View
@@ -371,17 +372,15 @@ export function SosAnswer({
             variant="secondary"
             icon={<Navigation size={16} color={colors.ink} />}
             disabled={!running || !position}
-            onPress={() =>
-              position &&
-              openInMaps(
-                createMessage(plans.PlanPlaceSchema, { name: t("sos.title"), location: position }),
-              )
-            }
+            onPress={() => setGoing(true)}
           >
             {t("actions.trip")}
           </Button>
         </View>
       </View>
+      {sos.user && (
+        <TripSheet visible={going} onClose={() => setGoing(false)} user={sos.user} name={name} />
+      )}
     </View>
   );
 }

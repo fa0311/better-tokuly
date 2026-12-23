@@ -60,6 +60,7 @@ jest.mock("#/lib/api", () => ({
       resolveSos: (request: unknown) => mockResolveSos(request),
       listFriends: () => mockListFriends(),
       getGhostSettings: async () => ({ overrides: {} }),
+      listActiveTrips: async () => ({ trips: [] }),
     }),
   }),
 }));
@@ -150,8 +151,13 @@ describe("a friend's SOS", () => {
           create(geo.FriendLocationSchema, { userId: "aoi", position: { lng: 139, lat: 35 } }),
         ),
     );
-    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
+    await waitFor(() =>
+      expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] })),
+    );
     expect(screen.getByTestId("friend-pin-aoi")).toHaveTextContent(/SOS/);
+    // The way there is the trip of the card's own action: they are told that help is coming.
+    await fireEvent.press(screen.getByTestId("sos-way"));
+    await waitFor(() => expect(screen.getByTestId("trip-start")).toBeOnTheScreen());
   });
 
   it("that is over, or was another account's, is one line and no card", async () => {
