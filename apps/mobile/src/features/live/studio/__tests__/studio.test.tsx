@@ -9,6 +9,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { copyText } from "#/lib/clipboard";
 import { answerConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import lifecycle from "../../lifecycle";
@@ -22,6 +23,7 @@ jest.mock("expo-router", () => ({
   useFocusEffect: jest.fn(),
   usePreventRemove: jest.fn(),
 }));
+jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyText: jest.fn() }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: jest.fn() }));
 jest.mock("#/platform/permissions", () => ({
   ...jest.requireActual("#/platform/permissions"),
@@ -254,6 +256,11 @@ describe("the control room", () => {
     expect(screen.queryByText(/secret/)).toBeNull();
     await fireEvent.press(screen.getByTestId("ingest-key-show"));
     expect(screen.getByTestId("ingest-key")).toHaveTextContent("secret");
+    // Copied as a secret: Android's own preview of the clipboard shows dots.
+    await fireEvent.press(screen.getByTestId("ingest-key-copy"));
+    expect(copyText).toHaveBeenLastCalledWith("secret", { secret: true });
+    await fireEvent.press(screen.getByTestId("ingest-server-copy"));
+    expect(jest.mocked(copyText).mock.lastCall?.[1]).toEqual({ secret: false });
 
     await fireEvent.press(screen.getByTestId("ingest-rotate"));
     expect(a.calls).toEqual(["a:ingest"]);

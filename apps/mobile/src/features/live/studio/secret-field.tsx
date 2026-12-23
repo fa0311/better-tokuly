@@ -29,13 +29,23 @@ function ValueField({
   );
 }
 
-function CopyButton({ label, value, testID }: { label: string; value: string; testID: string }) {
+function CopyButton({
+  label,
+  value,
+  secret = false,
+  testID,
+}: {
+  label: string;
+  value: string;
+  secret?: boolean;
+  testID: string;
+}) {
   const { t } = useTranslation("live");
   const ink = useTheme().colors["ink-soft"];
   if (!canCopy()) return null;
   const copy = async () => {
     try {
-      await copyText(value);
+      await copyText(value, { secret });
       toast.success(t("secret.copied", { label }));
     } catch (error) {
       toast.error(errorMessage(error));
@@ -110,7 +120,7 @@ export function SecretField({
         label={t(shown ? "secret.hide" : "secret.show", { label })}
         onPress={() => setShown(!shown)}
       />
-      <CopyButton label={label} value={value} testID={`${testID}-copy`} />
+      <CopyButton label={label} value={value} secret testID={`${testID}-copy`} />
       {share && (
         <IconButton
           testID={`${testID}-share`}
