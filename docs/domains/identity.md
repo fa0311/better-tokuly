@@ -1,7 +1,7 @@
 # identity — アカウント・プロフィール
 
 Crate `tokuly-identity`, migrations `0100_identity.sql`,
-`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0106_identity_answers_void_before.sql`,
+`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0107_identity_access_blocks.sql`,
 API `tokuly.identity.v1` (`AuthService`, `AccountService`, `ProfileService`).
 Depends on `core`, `proto` and `media`. Every other domain depends on it.
 
@@ -68,6 +68,23 @@ beside rotating refresh tokens.
   in only to read why and to delete itself until its 13th birthday (midnight in
   the account's time zone), and cannot answer again. Sign-up refuses under 13.
   Product-wide minors' rules are in [`docs/product.md`](../product.md#rules).
+- **Access blocks** (`access_blocks`) say who may not sign up and, where a block covers it, not sign in: by network
+  (an address, a range; a single IPv6 address means its /64) or by mail domain (the registrable one with its
+  subdomains). Every way to an account or a session asks one function, `Identity::admit`, and what it returns
+  (`Admitted`) is what creating a session takes, so a new way in cannot leave it out. The address asked about is the
+  one `tokuly_core::proxies` resolved, never a header a client can set.
+  - *Nobody is told.* A blocked sign-up answers as closed registration does, a blocked sign-in as a wrong password, a
+    blocked passkey as an unknown one, a device login as denied, all with the same work done before the answer; a
+    change of the mail address to a blocked domain answers as always and sends nothing. `GetAuthCapabilities` names
+    the server's setting only. An invitation does not get around a block.
+  - *Who is in stays in*: refreshing a session, switching accounts and the hand-off from the app to the web are not
+    asked, a password reset gives no session, and bots are made by an account that exists.
+  - A block counts what it stopped (`sign_ups_stopped`, `sign_ins_stopped`, `mail_changes_stopped`) and when last;
+    nothing that was typed and no address is kept.
+  - `Identity::sign_in_networks` lists where an account signed in from in the last 30 days, with a count of other
+    accounts, from `security_events.network`. A failed attempt does not count: it may be somebody else's. A block copies
+    the network alone, so the security log's own retention stays as it is.
+  - Making and lifting them, with who and why, is [admin](admin.md)'s.
 - **Terms**: sign-up stores the version of the terms it agreed to
   (`TOKULY_TERMS_VERSION`, 0 by default) and when. When the operator raises it,
   `Me.terms_agreement_required` turns true for everyone who agreed to an older
@@ -210,8 +227,10 @@ beside rotating refresh tokens.
   hooks, `audience_tie` (friend, follower or other; locked; close friend;
   circles) and `locked_among`, which the server wires to
   `tokuly_social::graph` (`crates/server/src/bridges.rs`).
-- **Sessions**: `Identity::create_session_with(user, client, meta, SessionOrigin { mfa, added_by_switch })`
-  beside `create_session`.
+- **Sessions**: `Identity::create_session` asks the access blocks itself; `create_session_with` takes the `Admitted`
+  that `Identity::admit` returned, and a `SessionOrigin { mfa, added_by_switch }`.
+- **Access blocks** (`access_blocks`): `create_on`, `lift_on`, `list` and `forget_ended_on` for [admin](admin.md), which
+  records who did it in the same transaction.
 
 - **What a session may do** changes with its account and is looked up for
   every request; whoever changes it says so after the commit, see below.

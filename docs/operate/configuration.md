@@ -66,6 +66,21 @@ once: community anonymous names, location blurring, attendance check-in codes an
 again on opening the app; a fixed `TOKULY_VAPID_PRIVATE_KEY` keeps them). Device logins, QR hand-overs and OAuth
 authorisations in progress start over.
 
+## Who may sign up
+
+`TOKULY_REGISTRATION_OPEN` and `TOKULY_REGISTRATION_INVITE_ONLY` decide for everyone. To keep single people out,
+moderators block addresses, ranges and mail domains in the staff console under 「登録のブロック」; whoever is blocked
+reads that sign-ups are closed ([how it behaves](../domains/admin.md#behaviour)). A block on an address works only if
+the server sees the real one: behind a CDN, set the [trusted proxies](#behind-a-cdn) first, or a block on one person
+stops everybody who comes through it.
+
+When a block also covers signing in and has locked the staff out, list and lift it on the server, without an account:
+
+```sh
+docker compose exec api tokuly access-blocks list
+docker compose exec api tokuly access-blocks lift <id>
+```
+
 ## Behind a LAN address
 
 With `TOKULY_PUBLIC_URL=http://192.168.1.10`, **passkeys do not work**: WebAuthn needs a domain name. The server

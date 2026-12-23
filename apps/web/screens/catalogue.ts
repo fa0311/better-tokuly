@@ -537,6 +537,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
       params: (w) => ({ announcementId: w.announcement }),
     }),
     "_app/admin.audit.tsx": admin(),
+    "_app/admin.blocks.tsx": admin(),
     "_app/admin.chat-ai.tsx": admin(),
     "_app/admin.dead-letters.tsx": admin(),
     "_app/admin.emoji.tsx": admin(),

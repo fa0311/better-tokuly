@@ -61,7 +61,7 @@ use tokuly_proto::{
     identity::{ClientInfo, CreateWebHandoffRequest, CreateWebHandoffResponse},
 };
 
-use crate::{Identity, session_source::RevokedSessions, sessions::SessionOrigin, users};
+use crate::{Identity, access_blocks::Admitted, session_source::RevokedSessions, sessions::SessionOrigin, users};
 
 /// How long a code works.
 const CODE_TTL: Duration = Duration::from_secs(60);
@@ -349,7 +349,7 @@ impl Identity {
             .fetch_all(&core.db)
             .await?;
             self.sessions_revoked(RevokedSessions::of(previous)).await?;
-            match self.create_session_with(&user, Some(&client), meta, origin).await {
+            match self.create_session_with(&user, Some(&client), meta, origin, Admitted::already_in()).await {
                 Ok(issued) => break issued,
                 Err(error) if error.is_already_exists() && attempt < LINK_ATTEMPTS => attempt += 1,
                 Err(error) if error.is_already_exists() => return Ok(Redeemed::Refused),

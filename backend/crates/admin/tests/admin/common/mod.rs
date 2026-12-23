@@ -16,6 +16,7 @@ pub const MIGRATIONS: &[&str] = &["0001", "0100", "0400", "1600"];
 
 pub const MODERATION: &str = "tokuly.admin.v1.ModerationService";
 pub const USERS: &str = "tokuly.admin.v1.UserAdminService";
+pub const ACCESS_BLOCKS: &str = "tokuly.admin.v1.AccessBlockService";
 pub const FLAGS: &str = "tokuly.admin.v1.FeatureFlagService";
 pub const ANNOUNCEMENTS: &str = "tokuly.admin.v1.AnnouncementService";
 pub const SYSTEM: &str = "tokuly.admin.v1.SystemService";

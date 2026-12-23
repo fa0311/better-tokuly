@@ -12,6 +12,9 @@ use tokuly_proto::admin::AuditEntry;
 
 use crate::{Admin, cases::CaseRow, staff::Staff};
 
+/// `target_type` of the entries about access blocks.
+pub(crate) const ACCESS_BLOCK: &str = "access_block";
+
 /// An audit entry under construction: `Audit::by(&staff, "user.suspended").user(id).reason(..).record(&mut *tx)`.
 #[derive(Debug)]
 pub(crate) struct Audit {
@@ -118,6 +121,15 @@ impl Audit {
     pub fn dead_letters(mut self, consumer_prefix: &str) -> Self {
         self.target_type = "dead_letters";
         self.target_id = if consumer_prefix.is_empty() { "*".to_owned() } else { consumer_prefix.to_owned() };
+        self
+    }
+
+    /// A block of an address or a mail domain. `before` and `after` name it
+    /// under `target`, which goes when the block is forgotten
+    /// (`Admin::forget_ended_blocks`).
+    pub fn access_block(mut self, id: Uuid) -> Self {
+        self.target_type = ACCESS_BLOCK;
+        self.target_id = id.to_string();
         self
     }
 

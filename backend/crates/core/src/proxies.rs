@@ -15,16 +15,22 @@ pub const DEFAULT_TRUSTED_PROXIES: &str = "127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0
 /// What counts as one client: an IPv4 address itself, the /64 of an IPv6
 /// address (one subscriber or device can use any address within its /64).
 pub fn subscriber_of(address: IpAddr) -> IpAddr {
+    network_of(address).network()
+}
+
+/// The range of addresses that is one client ([`subscriber_of`]): `/32` of
+/// an IPv4 address, `/64` of an IPv6 one.
+pub fn network_of(address: IpAddr) -> IpNet {
     match address.to_canonical() {
-        IpAddr::V6(v6) => Ipv6Net::new_assert(v6, 64).network().into(),
-        v4 => v4,
+        IpAddr::V6(v6) => Ipv6Net::new_assert(v6, 64).trunc().into(),
+        v4 => v4.into(),
     }
 }
 
 /// An address range in CIDR notation (`10.0.0.0/8`, `fc00::/7`) or a single
 /// address (`203.0.113.7`), host bits cleared. Addresses are compared in
 /// canonical form, so an IPv4-mapped range is read as the IPv4 range it maps.
-fn parse_network(text: &str) -> Result<IpNet, String> {
+pub fn parse_network(text: &str) -> Result<IpNet, String> {
     let network = match text.parse::<IpAddr>() {
         Ok(address) => IpNet::from(address.to_canonical()),
         Err(_) => {

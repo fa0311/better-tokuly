@@ -13,6 +13,7 @@ import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { SuspendedAddressesDialog } from "../access-blocks/suspended-addresses-dialog";
 import { moderationClient } from "../api";
 import { formatDateTime } from "../format";
 import { categoryKey } from "../labels";
@@ -121,6 +122,9 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
   };
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "admin" }));
 
+  /** Whose addresses to offer to block: the owner just suspended here, unless the case hides them. */
+  const [suspended, setSuspended] = useState<common.UserSummary>();
+  const [offering, setOffering] = useState(false);
   const resolve = useMutation({
     mutationFn: (resolution: Resolution) =>
       moderationClient().resolveCase({
@@ -128,8 +132,16 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
         ...resolution,
         suspensionSeconds: BigInt(resolution.suspensionSeconds),
       }),
-    onSuccess: (response) => {
+    onSuccess: (response, resolution) => {
       toast.success(t("moderation.toast.resolved"));
+      const owner = response.moderationCase?.subjectOwner;
+      const lockedOut =
+        resolution.action === admin.ModerationActionKind.SUSPEND ||
+        resolution.action === admin.ModerationActionKind.BAN;
+      if (lockedOut && owner && !owner.bot) {
+        setSuspended(owner);
+        setOffering(true);
+      }
       return applied(response.moderationCase);
     },
     onError,
@@ -232,6 +244,14 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
           </div>
         </div>
       </div>
+      {suspended && (
+        <SuspendedAddressesDialog
+          userId={suspended.id}
+          handle={suspended.handle}
+          open={offering}
+          onOpenChange={setOffering}
+        />
+      )}
     </ConsolePage>
   );
 }

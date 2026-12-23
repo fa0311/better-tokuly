@@ -5,13 +5,17 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokuly_core::{keys::random_token, prelude::*};
+use tokuly_core::{auth::ClientMeta, keys::random_token, prelude::*};
 use tokuly_proto::identity::Passkey as PasskeyMsg;
 use webauthn_rs::prelude::{
     DiscoverableAuthentication, Passkey, PasskeyRegistration, PublicKeyCredential, RegisterPublicKeyCredential,
 };
 
-use crate::{Identity, users::UserRow};
+use crate::{
+    Identity,
+    access_blocks::{Admitted, Attempt},
+    users::UserRow,
+};
 
 const CEREMONY_TTL: Duration = Duration::from_secs(300);
 
@@ -115,8 +119,14 @@ impl Identity {
         Ok((challenge_id, json))
     }
 
-    /// Verifies the assertion and returns the user it authenticates.
-    pub(crate) async fn finish_passkey_sign_in(&self, challenge_id: &str, credential_json: &str) -> AppResult<UserRow> {
+    /// Verifies the assertion and returns the user it authenticates. Where a
+    /// block stops them, the answer is that of a passkey nobody has.
+    pub(crate) async fn finish_passkey_sign_in(
+        &self,
+        challenge_id: &str,
+        credential_json: &str,
+        meta: &ClientMeta,
+    ) -> AppResult<(UserRow, Admitted)> {
         let webauthn = self.relying_party()?;
         let state: DiscoverableAuthentication = self
             .core
@@ -157,7 +167,10 @@ impl Identity {
                 .await?;
         }
         let user = crate::users::get(&self.core, user_id).await.map_err(|_| unknown())?;
-        ensure!(user.deleted_at.is_none(), unauthenticated, "PASSKEY_UNKNOWN", "this passkey is not registered");
-        Ok(user)
+        if user.deleted_at.is_some() {
+            return Err(unknown());
+        }
+        let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?.ok_or_else(unknown)?;
+        Ok((user, admitted))
     }
 }
