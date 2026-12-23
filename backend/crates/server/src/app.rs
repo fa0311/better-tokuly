@@ -926,7 +926,8 @@ mod tests {
             )
             .await;
         assert_eq!(opened.unwrap_err().reason, "ASSET_BEING_CHECKED");
-        assert!(assets::find(core, for_friends.id).await.unwrap().unwrap().held);
+        // Its friends still see it: what was refused is the wider audience.
+        assert!(!assets::find(core, for_friends.id).await.unwrap().unwrap().held);
         assert_eq!(app.events("media.asset.flagged").await.len(), 1);
 
         let refused = app.call::<_, tokuly_proto::notes::CreateNoteResponse>(create, Some(&author), &request).await;

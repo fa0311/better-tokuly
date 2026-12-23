@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1604_admin_answers_void_before.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1607_admin_upload_refused.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
 `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -26,8 +26,9 @@ notifications, so suspension and lift go by mail (best effort, after commit, in 
 choose; there is none about any other upload. It is `automatic`, has no report, and its category is what the
 classifier was surest of (`ILLEGAL` for a match with the operator's hash list). A match is also `urgent`: it comes
 before every other case in every order of the queue. `GetCase` lists the case's uploads with their scores, whether
-each is held, and the content that shows it (`shown_in`, as far as the moderator may open it); the same list comes
-with a report about content that has pictures, without the scores of what only chosen people were shown. That list has
+each is held or was only refused to everyone (`refused`), and the content that shows it (`shown_in`, as far as the
+moderator may open it); the same list comes with a report about content that has pictures, without the scores of what
+only chosen people were shown. That list has
 no URLs: `ViewCaseUpload` gives those of one upload, for the click with which a moderator opens it, and writes
 `case.upload_viewed` to the audit log first. Whatever else is decided about a match, it is removed with it
 (`REMOVAL_REQUIRED`); only a dismissal gives it back. Any decision but removing the content releases the upload
@@ -198,8 +199,8 @@ Through `outbound::notify`, no actor, Japanese and English.
 |---|---|---|---|
 | `system.warning` | the warned account | inbox + push | WARN resolution, `UserAdminService.WarnUser` |
 | `system.content_removed` | the content owner | inbox + push | content taken down; path `/notifications` (the content is gone) |
-| `system.content_held` | the upload's owner | inbox + push | screening withheld it; says only that it is being checked |
-| `system.content_released` | the upload's owner | inbox + push | a held upload is shown again |
+| `system.content_held` | the upload's owner | inbox + push | screening withheld it, or it cannot be shown to everyone until it was reviewed; says only that it is being checked |
+| `system.content_released` | the upload's owner | inbox + push | a held upload is shown again, or one that was refused can be shown to everyone |
 | `system.report_resolved` | each distinct reporter | inbox only | a case was resolved; collapse `report-resolved:<case>` |
 | `system.security_release` | every active admin | inbox + push | a security release newer than the running version was found, once per release; path `/admin` |
 | `announcement.published` | every active account | inbox + push | an announcement published with `notify_users`; path `/news/<id>`; notify's user-switchable `feed` category |

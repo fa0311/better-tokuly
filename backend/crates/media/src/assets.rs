@@ -91,7 +91,7 @@ use tokuly_proto::{
     media::{Asset, AssetCheck, AssetKind, AssetPurpose, AssetStatus, Attachment, VideoInfo},
 };
 
-pub use crate::gate::{Audience, Shown, admit, admit_held_by};
+pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
 pub use crate::holders::{attach, detach, detach_holder, is_attached, keep, set_shown};
 pub use crate::lifecycle::delete;
 pub use crate::screening::{Evidence, Screening, evidence, holders_of, view};
@@ -132,7 +132,7 @@ pub struct AssetRow {
     pub held: bool,
     /// Its files are made and it is not let out yet: only its check is left.
     pub made: bool,
-    /// Its score forbids open content (`crate::gate`), and nobody tried yet.
+    /// Its score forbids open content (`crate::gate`), whether or not somebody tried.
     pub(crate) chosen_only: bool,
     pub attrs: serde_json::Value,
     pub created_at: DateTime<Utc>,
@@ -147,8 +147,9 @@ macro_rules! asset_columns {
             $results,
             ", holder_count, held_at IS NOT NULL AS held, \
              status = 2 AND processed_at IS NOT NULL AS made, \
-             EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = media_assets.id AND s.verdict = 2 AND NOT s.matched \
-                     AND s.case_opened_at IS NULL AND s.decided_at IS NULL) AS chosen_only, attrs, created_at, ready_at"
+             EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = media_assets.id AND ",
+            $crate::gate::score_forbids!(),
+            ") AS chosen_only, attrs, created_at, ready_at"
         )
     };
 }

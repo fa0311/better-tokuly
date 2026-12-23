@@ -29,7 +29,7 @@ macro_rules! case_columns {
     () => {
         "id, subject_type, subject_id, subject_owner_id, owner_hidden, subject_title, subject_path, reported_content, status, report_count, categories, \
          assignee_id, assigned_at, last_reported_at, resolution, content_removed, resolution_reason, resolved_by, \
-         resolved_at, created_at, automatic, urgent, upload_held"
+         resolved_at, created_at, automatic, urgent, upload_held, upload_refused"
     };
 }
 pub(crate) use case_columns;
@@ -64,6 +64,7 @@ pub(crate) struct CaseRow {
     pub automatic: bool,
     pub urgent: bool,
     pub upload_held: bool,
+    pub upload_refused: bool,
 }
 
 impl CaseRow {
@@ -482,6 +483,7 @@ mod tests {
             automatic: false,
             urgent: false,
             upload_held: false,
+            upload_refused: false,
         };
         let people = HashMap::from([(moderator, UserSummary { id: moderator.to_string(), ..Default::default() })]);
         let case = row.to_proto(&people, false);

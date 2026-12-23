@@ -9,6 +9,17 @@ use tokuly_proto::{admin::*, common::SubjectType};
 use tokuly_testkit::{TestApp, TestUser};
 use uuid::Uuid;
 
+/// The question the pull request (#2235) gives an operator who wants to know
+/// how many uploads 0403 gives back.
+const COUNT: &str = "
+    SELECT count(*)
+    FROM media_assets a JOIN media_screenings s ON s.asset_id = a.id
+    WHERE a.status = 2 AND a.held_at IS NOT NULL AND a.deleted_at IS NULL
+      AND s.case_opened_at IS NOT NULL AND s.decided_at IS NULL AND NOT s.matched
+      AND EXISTS (SELECT 1 FROM media_asset_holders h WHERE h.asset_id = a.id AND h.holder = 'media:review')
+      AND NOT EXISTS (SELECT 1 FROM media_asset_holders h
+                      WHERE h.asset_id = a.id AND h.holder <> 'media:review' AND h.holder NOT LIKE 'admin:case:%')";
+
 /// An upload as screening left it, and its case.
 #[derive(Clone, Copy)]
 struct Upload {
@@ -91,6 +102,17 @@ async fn cases_about_uploads_nobody_showed_are_closed_and_the_uploads_given_back
     ] {
         kept.push(withheld(&app, &other, upload).await);
     }
+    // Deleted meanwhile: there is nothing to give back.
+    let (deleted, of_deleted) = withheld(&app, &other, UNUSED).await;
+    sqlx::query("UPDATE media_assets SET deleted_at = now() WHERE id = $1").bind(deleted).execute(db).await.unwrap();
+    // One that nothing withheld: scored below the hold threshold, shown to everyone, a case.
+    let (shown, of_shown) = withheld(&app, &other, Upload { ready: true, holder: Some(true), ..UNUSED }).await;
+    sqlx::query("UPDATE media_assets SET held_at = NULL, objects_held = false WHERE id = $1")
+        .bind(shown)
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE media_screenings SET verdict = 1 WHERE asset_id = $1").bind(shown).execute(db).await.unwrap();
     // A case that was asked for and is not opened yet.
     let (waiting, not_opened) = withheld(&app, &owner, UNUSED).await;
     sqlx::query("DELETE FROM moderation_cases WHERE id = $1").bind(not_opened).execute(db).await.unwrap();
@@ -102,14 +124,28 @@ async fn cases_about_uploads_nobody_showed_are_closed_and_the_uploads_given_back
     .await
     .unwrap();
 
+    let count = async || sqlx::query_scalar::<_, i64>(COUNT).fetch_one(db).await.unwrap();
+    assert_eq!(count().await, 2);
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM media_assets").fetch_one(db).await.unwrap();
+    // Twice: the second time there is nothing left to do.
     for migration in [
         include_str!("../../../migrations/0403_media_screening_attached.sql"),
         include_str!("../../../migrations/1606_admin_screening_unused.sql"),
-    ] {
+    ]
+    .repeat(2)
+    {
         let mut tx = db.begin().await.unwrap();
         sqlx::raw_sql(migration).execute(&mut *tx).await.unwrap();
         tx.commit().await.unwrap();
     }
+    assert_eq!(count().await, 0);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM media_assets").fetch_one(db).await.unwrap();
+    assert_eq!(left, rows, "no upload is deleted");
+    let audited: i64 = sqlx::query_scalar("SELECT count(*) FROM admin_audit_log WHERE reason = 'opened by mistake'")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(audited, 1);
 
     let state = async |asset: Uuid| -> (bool, i32, bool, Option<f32>) {
         sqlx::query_as(
@@ -148,6 +184,11 @@ async fn cases_about_uploads_nobody_showed_are_closed_and_the_uploads_given_back
         assert!(state(asset).await.0, "withheld as before");
         assert_eq!(status(case).await.0, "open");
     }
+
+    for case in [of_deleted, of_shown] {
+        assert_eq!(status(case).await.0, "open");
+    }
+    assert_eq!(state(shown).await, (false, 3, true, Some(0.99)), "shown as before, and still a case");
 
     // The case still opens, without the upload; its owner hears of it, once.
     let get = GetCaseRequest { case_id: case.to_string(), ..Default::default() };

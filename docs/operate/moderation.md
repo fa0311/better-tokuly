@@ -24,9 +24,9 @@ is screened from then on.
 | Setting | Default | From this score on, when it is shown openly |
 |---|---|---|
 | `TOKULY_MEDIA_SCREENING_SEXUAL_REVIEW` | 0.8 | a case is opened |
-| `TOKULY_MEDIA_SCREENING_SEXUAL_HOLD` | 0.9 | it is refused and withheld |
+| `TOKULY_MEDIA_SCREENING_SEXUAL_HOLD` | 0.9 | it is refused, and withheld unless chosen people see it already |
 | `TOKULY_MEDIA_SCREENING_VIOLENCE_REVIEW` | 0.6 | a case is opened |
-| `TOKULY_MEDIA_SCREENING_VIOLENCE_HOLD` | 0.9 | it is refused and withheld |
+| `TOKULY_MEDIA_SCREENING_VIOLENCE_HOLD` | 0.9 | it is refused, and withheld unless chosen people see it already |
 
 The defaults were chosen on 5000 harmless everyday photographs (COCO val2017): 17 would have opened a case as sexual and 3
 been withheld; 3 would have opened one as violent and none been withheld. How much of what should be found is found was

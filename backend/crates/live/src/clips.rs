@@ -154,16 +154,6 @@ fn viewers_of(public: bool) -> assets::Audience {
     if public { assets::Audience::OPEN } else { assets::Audience::CHOSEN }
 }
 
-/// Asks the media domain about a clip whose source has this audience now. It
-/// has it already, so nobody can be refused: a clip that may not be shown to
-/// everyone is withheld from then on, and the change is recorded all the same.
-async fn admit_clip(core: &Core, clip_id: Uuid, public: bool) -> AppResult<assets::Shown> {
-    match assets::admit_held_by(core, &holder(clip_id), &[], viewers_of(public)).await {
-        Err(error) if error.reason == "ASSET_BEING_CHECKED" => Ok(assets::Shown::as_admitted(viewers_of(public))),
-        admitted => admitted,
-    }
-}
-
 /// A clip title: 1 to 64 characters.
 pub fn validate_title(input: &str) -> AppResult<String> {
     let title = input.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1014,7 +1004,7 @@ impl Live {
         }
         // Read before the transaction, which then needs no second connection.
         let public = source_of(core, &Viewer::anonymous(), &clip).await?.is_some_and(|source| source.public);
-        let shown = admit_clip(core, clip.id, public).await?;
+        let shown = assets::admit_opened(core, &holder(clip.id), viewers_of(public)).await?;
         let mut tx = core.db.begin().await?;
         // Only one caller makes a clip READY (and announces it).
         let ready: Option<ClipRow> = sqlx::query_as(concat!(
@@ -1075,7 +1065,7 @@ impl Live {
         let mut public = Vec::with_capacity(clips.len());
         for clip in &clips {
             let open = sources.of(core, &Viewer::anonymous(), clip).await?.is_some_and(|source| source.public);
-            public.push((open, admit_clip(core, clip.id, open).await?));
+            public.push((open, assets::admit_opened(core, &holder(clip.id), viewers_of(open)).await?));
         }
         let mut tx = core.db.begin().await?;
         for (clip, (public, shown)) in clips.iter().zip(public) {

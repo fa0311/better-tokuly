@@ -254,6 +254,7 @@ export default {
       urgent: "Urgent",
       automatic: "Found by screening",
       held: "Withheld for review",
+      refused: "Not for everyone until reviewed",
       known: "On the known list",
       sexual: "Sexual",
       violence: "Violent",
@@ -266,6 +267,8 @@ export default {
       notScreened: "Not screened",
       heldHint:
         "Only its owner and moderators can see it now. Resolving the case without removing the content shows it again; removing deletes the file.",
+      refusedHint:
+        "It was about to be shown to everyone, and that was stopped. The people who could see it before, such as friends, still can. Resolving the case without removing the content allows it; removing deletes the file.",
       noAge:
         "The check does not estimate anyone's age. Whether someone in it is a minor is for you to judge.",
       off: "The screening of pictures and videos is switched off. Only reports open cases.",

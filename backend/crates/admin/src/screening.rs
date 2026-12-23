@@ -5,8 +5,8 @@
 //! Such a case has no reporter: it is marked `automatic`. It is worked like
 //! any other. Removing the upload is the ordinary takedown; every other
 //! decision releases it ([`CONTENT_RELEASED`]). The owner of an upload that
-//! is withheld is told so, and told the outcome, in the same words whoever
-//! they are and whatever was found.
+//! is withheld, or that cannot be shown to everyone for now, is told so, and told
+//! the outcome, in the same words whoever they are and whatever was found.
 use sqlx::PgConnection;
 use tokuly_core::{
     events::{self as core_events, Event},
@@ -52,12 +52,13 @@ impl Admin {
         // The event is the case's ID, so a delivery that comes twice, also
         // after the case was decided, opens nothing.
         let case: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
-            "INSERT INTO moderation_cases (id, subject_type, subject_id, subject_owner_id, owner_hidden, categories, last_reported_at, automatic, urgent, upload_held)
-             SELECT $1, $2, $3, (SELECT id FROM users WHERE id = $4 AND deleted_at IS NULL), $5, ARRAY[$6], $7, true, $8, $9
+            "INSERT INTO moderation_cases (id, subject_type, subject_id, subject_owner_id, owner_hidden, categories, last_reported_at, automatic, urgent, upload_held, upload_refused)
+             SELECT $1, $2, $3, (SELECT id FROM users WHERE id = $4 AND deleted_at IS NULL), $5, ARRAY[$6], $7, true, $8, $9, $10
              WHERE NOT EXISTS (SELECT 1 FROM moderation_cases WHERE id = $1)
              ON CONFLICT (subject_type, subject_id) WHERE status = 'open' DO UPDATE SET
                  urgent      = moderation_cases.urgent OR EXCLUDED.urgent,
                  upload_held = moderation_cases.upload_held OR EXCLUDED.upload_held,
+                 upload_refused = moderation_cases.upload_refused OR EXCLUDED.upload_refused,
                  categories  = CASE WHEN $6 = ANY(moderation_cases.categories) THEN moderation_cases.categories
                                     ELSE array_append(moderation_cases.categories, $6) END
              RETURNING id, subject_owner_id",
@@ -71,20 +72,27 @@ impl Admin {
         .bind(event.occurred_at)
         .bind(flagged.matched)
         .bind(flagged.held)
+        .bind(flagged.refused)
         .fetch_optional(&mut *tx)
         .await?;
         let Some((case_id, owner_id)) = case else { return Ok(()) };
         self.hold_evidence(&mut tx, case_id, UPLOAD, flagged.asset_id).await?;
-        if let Some(owner_id) = owner_id.filter(|_| flagged.held) {
-            outbound::notify(&mut *tx, &notices::content_held(owner_id, (UPLOAD, flagged.asset_id))).await?;
+        let subject = (UPLOAD, flagged.asset_id);
+        let notice = match owner_id {
+            Some(owner_id) if flagged.held => Some(notices::content_held(owner_id, subject)),
+            Some(owner_id) if flagged.refused => Some(notices::content_not_open_yet(owner_id, subject)),
+            _ => None,
+        };
+        if let Some(notice) = notice {
+            outbound::notify(&mut *tx, &notice).await?;
         }
         tx.commit().await?;
-        tracing::info!(%case_id, held = flagged.held, "screening opened a moderation case");
+        tracing::info!(%case_id, held = flagged.held, refused = flagged.refused, "screening opened a moderation case");
         Ok(())
     }
 
     /// A case about an upload was decided without removing it: media shows
-    /// it again, and its owner is told if it was withheld.
+    /// it again, and its owner is told if they were told that it is reviewed.
     pub(crate) async fn release_upload(
         &self,
         conn: &mut PgConnection,
@@ -103,8 +111,14 @@ impl Admin {
             &released,
         )
         .await?;
-        if let Some(owner_id) = case.subject_owner_id.filter(|_| case.upload_held) {
-            outbound::notify(&mut *conn, &notices::content_released(owner_id, (UPLOAD, case.subject_id))).await?;
+        let subject = (UPLOAD, case.subject_id);
+        let notice = match case.subject_owner_id {
+            Some(owner_id) if case.upload_held => Some(notices::content_released(owner_id, subject)),
+            Some(owner_id) if case.upload_refused => Some(notices::content_open_now(owner_id, subject)),
+            _ => None,
+        };
+        if let Some(notice) = notice {
+            outbound::notify(&mut *conn, &notice).await?;
         }
         Ok(())
     }
@@ -121,6 +135,7 @@ mod tests {
             owner_id: None,
             matched,
             held: true,
+            refused: false,
             sexual,
             violence,
         };

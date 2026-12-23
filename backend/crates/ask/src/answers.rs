@@ -342,6 +342,9 @@ impl Ask {
         actor: Option<Uuid>,
     ) -> AppResult<()> {
         assets::detach_holder(&mut **tx, &answer_holder(answered.id)).await?;
+        // The question's picture was shown with it, and is private again.
+        let asked = assets::Shown::chosen_unnamed_if(!answered.signed);
+        assets::set_shown(tx, &question_holder(answered.id), asked).await?;
         if answered.answer_audience == PUBLIC {
             outbound::unindex(&mut **tx, SEARCH_KIND, answered.id).await?;
         }

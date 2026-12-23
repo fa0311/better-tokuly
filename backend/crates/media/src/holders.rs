@@ -24,7 +24,7 @@ use sqlx::{Acquire, PgConnection, PgExecutor, Postgres};
 use tokuly_core::prelude::*;
 
 use crate::{
-    gate::{Audience, Shown, being_checked, score_forbids},
+    gate::{Shown, being_checked, forbidden},
     screening,
 };
 
@@ -79,7 +79,7 @@ where
     .await?;
     let (unscreened, withheld) = asset.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
     let shown = shown.audience();
-    if shown.open && (unscreened || score_forbids(&mut tx, &[asset_id]).await?) {
+    if shown.open && (unscreened || forbidden(&mut tx, &[asset_id]).await?) {
         return Err(being_checked());
     }
     let added = sqlx::query(
@@ -111,7 +111,7 @@ where
             .execute(&mut *tx)
             .await?;
     }
-    screening::settle(&mut tx, asset_id, Audience::CHOSEN).await?;
+    screening::settle(&mut tx, asset_id, None).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -136,7 +136,7 @@ pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> A
     .await?;
     if shown.open {
         let ids: Vec<Uuid> = changed.iter().map(|(id, _)| *id).collect();
-        if changed.iter().any(|(_, unscreened)| *unscreened) || score_forbids(&mut *conn, &ids).await? {
+        if changed.iter().any(|(_, unscreened)| *unscreened) || forbidden(&mut *conn, &ids).await? {
             return Err(being_checked());
         }
     }
@@ -147,7 +147,7 @@ pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> A
         .execute(&mut *conn)
         .await?;
     for (asset_id, _) in changed {
-        screening::settle(&mut *conn, asset_id, Audience::CHOSEN).await?;
+        screening::settle(&mut *conn, asset_id, None).await?;
     }
     Ok(())
 }

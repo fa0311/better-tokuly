@@ -257,6 +257,9 @@ message CaseUpload {
   float violence_score = 8;
   // The content that shows it, as far as the caller may open it.
   repeated CaseSubject shown_in = 9;
+  // Showing it to everyone was refused, and is until the case is decided. It is
+  // not withheld: the chosen people who saw it before still do.
+  bool refused = 10;
 }
 
 // A case's subject as the moderation team may look at it. Names no owner.

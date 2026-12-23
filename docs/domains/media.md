@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0402_media_playable.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0403_media_screening_attached.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -164,9 +164,10 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   `Shown`, and one for an open audience comes from `admit` (new uploads) or `admit_held_by` (what a holder has, for a
   new audience; it also takes the uploads that leave with the same change). They refuse with `ASSET_BEING_CHECKED`
   what was not screened yet and what the [classifier's score](#screening) stops. Called before the domain's
-  transaction, since a refusal withholds the upload and opens the case, which must outlive the rollback. `attach` and
-  `set_shown` look once more under their lock. `Shown::as_admitted` is for an audience read again under the domain's
-  own lock, or one that is a fact already; it is refused like any other.
+  transaction, since a refusal opens a case, which must outlive the rollback. `attach` and `set_shown` look once more
+  under their lock. `Shown::as_admitted` is for an audience read again under the domain's own lock; it is refused like
+  any other. What follows the audience of something else (a clip its stream) asks `admit_opened` once that has
+  changed: it refuses nothing for a score, and withholds.
 - **A withheld upload gets no new holder**: `attach` refuses it with `ASSET_BEING_CHECKED`, whoever is to see it, so
   it cannot be posted, sent, forwarded or set anywhere until it is decided. Every use of an upload goes through
   `attach`, so no domain asks for itself. What held it before keeps it. `keep` is for what shows it to nobody
@@ -186,13 +187,13 @@ sent anywhere.
 2. **The classifier** gives each picture a score from 0 to 1 for *sexual* and for *violence*; an asset has the highest
    of its pictures (a video's or animation's score is the second highest where it has ten frames or more, so one odd
    frame decides nothing). Two thresholds per category (`TOKULY_MEDIA_SCREENING_*`): from the first on showing it
-   openly makes it a case, from the second on it cannot be shown openly and is held when that is tried. The score is
+   openly makes it a case, from the second on it cannot be shown openly, and trying to is a case. The score is
    stored with the asset and nobody reads it before that. **It does not estimate anyone's age**: a picture of a minor
    is found by the hash list or by a report, never by this score.
 
 | What is uploaded for | Before it is screened | Classifier hit |
 |---|---|---|
-| Profile, channel and community pictures, custom emoji, stamps, note pictures and videos, shorts, videos, thumbnails, comments, places' photos and everything else others may come across | waits like processing (`PROCESSING`) | nothing until it is used for something open: then a case, and above the second threshold refused and held |
+| Profile, channel and community pictures, custom emoji, stamps, note pictures and videos, shorts, videos, thumbnails, comments, places' photos and everything else others may come across | waits like processing (`PROCESSING`) | nothing until it is used for something open: then a case, and above the second threshold refused |
 | Chat, stories, moments, vlogs and what else only goes to chosen people | shown at once | nothing, unless the same upload is later used for something open |
 
 - **What waits is decided by the purpose of the upload; what a hit means, by who is shown it** (`Audience` of its
@@ -202,7 +203,11 @@ sent anywhere.
   |---|---|---|
   | nothing (never posted, a draft) | nothing | nothing |
   | chosen people | nothing | nothing |
-  | something open, or chosen people made it open | shown, and a case | refused (`ASSET_BEING_CHECKED`), held, and a case |
+  | something open, new | shown, and a case | refused (`ASSET_BEING_CHECKED`), held, and a case |
+  | chosen people (or a draft), then something open | shown, and a case | refused (`ASSET_BEING_CHECKED`), and a case; **not held**: who saw it still does |
+
+  The last row is the rule for private content: what is refused is the wider audience, and the case is about that
+  attempt. Until it is decided the upload can still be shown to chosen people, and to nobody else.
 
   A note's picture waits for its screening even when the note then goes to friends, since the upload does not know
   yet. Something stored while its upload is still processed (a short, a video) passes the gate before there is a
@@ -210,12 +215,13 @@ sent anywhere.
 - **An upload nobody showed openly is seen by no moderator**, unless it matched the hash list: there is no case and no
   list of such uploads. Its score is deleted with it when the janitor collects it.
 - **The owner may know early.** `Asset.check` is `CHOSEN_PEOPLE_ONLY` for a ready upload of the first row above that
-  the gate would refuse. The note composers say so on the picture while the note is for everyone; friends can be
+  the gate would refuse, or refused without holding it. The note composers say so on the picture while the note is for
+  everyone; friends can be
   chosen instead, and then it is posted. Nothing is recorded by reading it, and only the owner gets it.
 - **Private content.** Compared with the hash list like everything else. It is scored too, and the score does nothing:
   nobody reads a private conversation because a model was unsure. A report of the private content shows moderators the
-  picture without a score. Opening it later passes the gate like new content; refused, the picture is held for the
-  people who saw it before too.
+  picture without a score. Opening it later passes the gate like new content; refused, it stays with the people who
+  saw it before.
 - **Not screened in time** (the `models` container is missing, the model does not load): what waits keeps waiting,
   is queued again every five minutes and never published unscreened; `ScreeningStalled` tells the operator. What was
   shown at once stays shown. The owner reads that it is being checked, and the console says since when.
@@ -229,9 +235,10 @@ sent anywhere.
   ([audited](admin.md#behaviour)). A decision that does not remove the upload moves the
   objects back, and everything shows it again; removing it is `assets::delete`, the ordinary takedown. Until then a
   held picture appears as one that does not load. One withheld before it was let out (a match, a
-  short or a video) stays `PROCESSING`; one the gate stopped stays `READY`.
+  short or a video) stays `PROCESSING`; one the gate withheld stays `READY`.
 - **What the owner is told** of a withheld upload: that it is being checked, then that it is shown again or was
-  removed ([admin](admin.md#notifications)); never a score, a category or that a hash matched. A minor reads the same.
+  removed ([admin](admin.md#notifications)); of one that was only refused, that it cannot be shown to everyone until it
+  was reviewed, then that it can; never a score, a category or that a hash matched. A minor reads the same.
   `Asset.check` says it: `WAITING` once the files are made and only the screening is left, `WITHHELD` until it is
   decided. It is in the owner's view only, and beside `status`, not one of its values, since an upload may be withheld
   before or after it was ready. For anyone else such an upload is absent (`ASSET_NOT_FOUND`). On the screen these two

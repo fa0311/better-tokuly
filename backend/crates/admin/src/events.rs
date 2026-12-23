@@ -60,6 +60,10 @@ pub struct AssetFlagged {
     pub matched: bool,
     /// Withheld until the case is decided.
     pub held: bool,
+    /// Showing it to everyone was refused until then; it is not withheld from
+    /// the chosen people who see it.
+    #[serde(default)]
+    pub refused: bool,
     pub sexual: Option<f32>,
     pub violence: Option<f32>,
 }

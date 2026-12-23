@@ -497,6 +497,7 @@ impl ReportEvidence for EvidenceOfReports {
                 asset_id: asset.id.to_string(),
                 viewable: asset.image.is_some() || asset.video().is_some() || is_picture_file(asset),
                 held: found.held,
+                refused: screening.as_ref().is_some_and(|s| s.refused),
                 screened_at: opt_ts(screening.as_ref().map(|s| s.screened_at)),
                 known_match: screening.as_ref().is_some_and(|s| s.matched),
                 sexual_score: screening.as_ref().and_then(|s| s.sexual).unwrap_or_default(),

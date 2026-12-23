@@ -359,7 +359,9 @@ impl TestApp {
         names: &[&str],
     ) -> String {
         let (status, headers, body) = self.raw(procedure, user, request).await;
-        let body: serde_json::Value = serde_json::from_str(&body).expect("testkit: a JSON answer");
+        let mut body: serde_json::Value = serde_json::from_str(&body).expect("testkit: a JSON answer");
+        // The workspace builds serde_json with `preserve_order`: reading alone sorts nothing.
+        body.sort_all_objects();
         let mut answer = format!("{procedure} {status} {headers:?} {body}");
         for name in names {
             answer = answer.replace(name, "<name>");

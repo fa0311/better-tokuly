@@ -216,15 +216,14 @@ async fn above_the_second_threshold_it_is_held_and_a_release_gives_it_back() {
     let s = start_screening().await;
     let core = &s.h.app.core;
     s.say(0.0, 0.99);
-    // Shown to chosen people, then opened to everyone.
+    // Posted to everyone at once: nobody sees it yet.
     let asset = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
-    s.attach(&asset, "notes:note:1", Shown::CHOSEN).await;
     let asset = s.screen(&asset).await;
     let public_url = asset.image.as_option().unwrap().url.clone();
     assert!(s.served(&asset).await && s.flagged(&asset).await.is_empty());
-    assert_eq!(s.open_up("notes:note:1").await.unwrap_err().reason, "ASSET_BEING_CHECKED");
+    assert_eq!(s.show(&asset, "notes:note:1").await.unwrap_err().reason, "ASSET_BEING_CHECKED");
     let flagged = s.flagged(&asset).await;
-    assert!(flagged.len() == 1 && flagged[0].held && !flagged[0].matched);
+    assert!(flagged.len() == 1 && flagged[0].held && !flagged[0].refused && !flagged[0].matched);
 
     // The owner sees it, from a URL that only they are given; nobody else does.
     let own = s.h.get_asset(&s.owner, &asset.id).await.unwrap();
@@ -239,15 +238,14 @@ async fn above_the_second_threshold_it_is_held_and_a_release_gives_it_back() {
 
     let evidence = screening::evidence(core, &["media:review".to_owned()]).await.unwrap();
     assert_eq!((evidence.len(), evidence[0].held), (1, true));
-    assert_eq!(evidence[0].used_by, ["notes:note:1"]);
+    assert!(evidence[0].used_by.is_empty(), "the post was refused");
     assert_eq!(evidence[0].screening.as_ref().unwrap().violence, Some(0.99));
 
-    // Nothing new uses it meanwhile; what shows it already may be saved again, and a case keeps it.
+    // Nothing uses it meanwhile, and a case keeps it.
     let to_friends = assets::attach(&core.db, asset_id(&asset), "notes:note:2", Shown::CHOSEN).await;
     for refused in [to_friends, s.show(&asset, "notes:note:2").await] {
         assert_eq!(refused.unwrap_err().reason, "ASSET_BEING_CHECKED");
     }
-    s.show(&asset, "notes:note:1").await.unwrap();
     assets::keep(&core.db, asset_id(&asset), "admin:case:1").await.unwrap();
 
     s.decide(CONTENT_RELEASED, &asset).await;
@@ -365,8 +363,148 @@ async fn private_content_opens_no_case_and_is_not_held_until_it_becomes_public()
     assert!(s.check(&note).await == CHOSEN_ONLY && s.flagged(&note).await.is_empty());
     assert!(s.h.get_asset(&s.other, &note.id).await.unwrap().check == NOTHING, "its friends are told nothing");
     assert_eq!(s.open_up("notes:note:1").await.unwrap_err().reason, "ASSET_BEING_CHECKED");
-    assert_eq!(s.check(&note).await, WITHHELD);
     assert_eq!(s.flagged(&note).await.len(), 1);
+}
+
+/// Opening what friends see is refused and is a case; the friends lose nothing
+/// by it, until and unless a moderator removes it.
+#[tokio::test]
+async fn a_refused_change_of_audience_leaves_the_upload_with_those_who_saw_it() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    s.say(0.99, 0.0);
+    let picture = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
+    let picture = s.screen(&picture).await;
+    s.attach(&picture, "notes:note:1", Shown::CHOSEN).await;
+    // Tried twice, and posted anew: one case, about the attempt.
+    for _ in 0..2 {
+        assert_eq!(s.open_up("notes:note:1").await.unwrap_err().reason, "ASSET_BEING_CHECKED");
+    }
+    assert_eq!(s.show(&picture, "notes:note:2").await.unwrap_err().reason, "ASSET_BEING_CHECKED");
+    let flagged = s.flagged(&picture).await;
+    assert!(flagged.len() == 1 && flagged[0].refused && !flagged[0].held);
+    let still_there = async || {
+        assert!(s.served(&picture).await, "its URL answers its friends as before");
+        let theirs = s.h.get_asset(&s.other, &picture.id).await.unwrap();
+        assert!(
+            theirs.check == NOTHING && theirs.status == AssetStatus::ASSET_STATUS_READY,
+            "and they are told nothing"
+        );
+    };
+    s.h.media.sweep_screening().await.unwrap();
+    s.h.media.backfill_batch(screening::Backfill { before: None, remaining: None, again: true }).await.unwrap();
+    still_there().await;
+    assert_eq!(s.check(&picture).await, CHOSEN_ONLY);
+    // To other chosen people the score does nothing, before the decision as after it.
+    s.attach(&picture, "chat:message:1", Shown::CHOSEN).await;
+    // Nobody gets past the gate meanwhile without asking it.
+    let mut conn = core.db.acquire().await.unwrap();
+    let unasked = assets::set_shown(&mut conn, "notes:note:1", Shown::as_admitted(Audience::OPEN)).await;
+    assert_eq!(unasked.unwrap_err().reason, "ASSET_BEING_CHECKED");
+    let evidence = screening::evidence(core, &["media:review".to_owned()]).await.unwrap();
+    let found = evidence[0].screening.as_ref().unwrap();
+    assert!(!evidence[0].held && found.refused && found.sexual == Some(0.99));
+
+    s.decide(CONTENT_RELEASED, &picture).await;
+    assert_eq!(s.check(&picture).await, NOTHING);
+    s.open_up("notes:note:1").await.unwrap();
+    still_there().await;
+    assert_eq!(s.flagged(&picture).await.len(), 1);
+
+    let removed = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 25.0).await;
+    let removed = s.screen(&removed).await;
+    s.attach(&removed, "notes:note:3", Shown::CHOSEN).await;
+    s.open_up("notes:note:3").await.unwrap_err();
+    s.decide(CONTENT_REMOVED, &removed).await;
+    assert!(!s.served(&removed).await, "removing it is for everybody");
+}
+
+/// Opened, or posted anew, while it is being screened: never open and there for
+/// everyone in the end, whichever comes first.
+#[tokio::test]
+async fn an_audience_that_changes_during_the_screening_does_not_get_past_it() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    s.say(0.99, 0.0);
+    for round in 0..6u8 {
+        // One that is there at once, and one that waits for its screening.
+        let sent = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 40.0).await;
+        let posted = s.upload(AssetPurpose::ASSET_PURPOSE_THUMBNAIL, 25.0).await;
+        let (question, short) = (format!("ask:question:{round}"), format!("shorts:short:{round}"));
+        s.attach(&sent, &question, Shown::CHOSEN).await;
+        let (opened, shown, first, second) = tokio::join!(
+            s.open_up(&question),
+            s.show(&posted, &short),
+            s.h.media.screen_waiting(asset_id(&sent)),
+            s.h.media.screen_waiting(asset_id(&posted)),
+        );
+        first.unwrap();
+        second.unwrap();
+        assert_eq!(opened.unwrap_err().reason, "ASSET_BEING_CHECKED");
+        assert!(s.served(&sent).await, "who got it keeps it");
+        // Stored before the score was known, or refused after: withheld both ways.
+        if let Err(refused) = shown {
+            assert_eq!(refused.reason, "ASSET_BEING_CHECKED");
+        }
+        assert_eq!(s.check(&posted).await, WITHHELD);
+        assert_eq!(s.flagged(&posted).await.len(), 1);
+        let open: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM media_asset_holders h JOIN media_assets a ON a.id = h.asset_id
+             WHERE h.open AND a.held_at IS NULL",
+        )
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+        assert_eq!(open, 0);
+    }
+}
+
+/// A clip follows its stream: when that is public there is nobody to refuse, so
+/// what the score forbids is withheld, also after an attempt that left it alone.
+#[tokio::test]
+async fn what_was_opened_by_something_else_is_withheld() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    s.say(0.99, 0.0);
+    for (seed, tried_before) in [(40.0, false), (25.0, true)] {
+        let clip = s.upload(AssetPurpose::ASSET_PURPOSE_THUMBNAIL, seed).await;
+        let clip = s.screen(&clip).await;
+        let holder = format!("live:clip:{}", clip.id);
+        s.attach(&clip, &holder, Shown::CHOSEN).await;
+        if tried_before {
+            s.open_up(&holder).await.unwrap_err();
+            assert!(s.served(&clip).await);
+        }
+        let shown = assets::admit_opened(core, &holder, Audience::OPEN).await.unwrap();
+        let mut conn = core.db.acquire().await.unwrap();
+        assets::set_shown(&mut conn, &holder, shown).await.unwrap();
+        assert!(!s.served(&clip).await && s.check(&clip).await == WITHHELD);
+        let flagged = s.flagged(&clip).await;
+        assert_eq!(flagged.len(), 1 + usize::from(tried_before), "the case learns that it is held now");
+        assert!(flagged.last().unwrap().held);
+    }
+}
+
+/// Posted to everyone and to friends in the same moment: whichever comes
+/// first, everyone does not see it, there is one case, and friends either have
+/// it or were refused.
+#[tokio::test]
+async fn an_open_and_a_chosen_use_at_once_end_in_one_of_two_ways() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    s.say(0.99, 0.0);
+    for round in 0..6u8 {
+        let asset = s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 40.0).await;
+        let asset = s.screen(&asset).await;
+        let (open, friends) = (format!("notes:note:open{round}"), format!("notes:note:friends{round}"));
+        let (opened, sent) =
+            tokio::join!(s.show(&asset, &open), assets::attach(&core.db, asset_id(&asset), &friends, Shown::CHOSEN),);
+        assert_eq!(opened.unwrap_err().reason, "ASSET_BEING_CHECKED");
+        let flagged = s.flagged(&asset).await;
+        assert_eq!(flagged.len(), 1);
+        assert_eq!(sent.is_ok(), flagged[0].refused, "who has it keeps it");
+        assert_eq!((s.served(&asset).await, flagged[0].held), (sent.is_ok(), sent.is_err()));
+    }
 }
 
 #[tokio::test]
