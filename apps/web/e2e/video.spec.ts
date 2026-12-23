@@ -178,18 +178,25 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   await expect(page.getByTestId("upload-status")).toContainText("アップロード完了", {
     timeout: 60_000,
   });
+  // The file's name says nothing: the title is asked for, and publishing waits for it.
+  await expect(page.getByLabel("タイトル")).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: "公開範囲" })).toContainText("公開");
+  await page.getByRole("button", { name: "公開する" }).click();
+  await expect(page.getByText("タイトルを入力してね")).toBeVisible();
+  await expect(page.getByLabel("タイトル")).toBeFocused();
   await page.getByLabel("タイトル").fill(title);
-  await page.getByRole("button", { name: "つぎへ" }).click();
+  const publish = page.getByRole("button", { name: "公開する" });
+  await publish.click();
+  // A second press, before the studio is there, does nothing.
+  await publish.click({ force: true, timeout: 500 }).catch(() => {});
 
-  // The editor follows processing; once it is done the video is published for everyone.
+  // The studio follows processing; the video is out for everyone by itself once it is done.
   await expect(page).toHaveURL(/\/studio\/videos\//);
-  await expect(page.getByTestId("video-status")).toContainText("下書き");
+  await expect(page.getByText("処理が終わったら自動で公開されるよ！")).toBeVisible();
+  await expect(page.getByText("ほかの動画で使われているよ")).toHaveCount(0);
   await expect(page.getByTestId("processing-card")).toHaveCount(0, { timeout: 90_000 });
   await expect(player(page)).toBeVisible();
-  await page.getByTestId("video-status").getByRole("button", { name: "公開する" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "いますぐ公開" }).click();
-  await expect(page.getByText("動画を公開したよ！🎉")).toBeVisible();
-  await expect(page.getByTestId("video-status")).toContainText("公開中");
+  await expect(page.getByTestId("video-status")).toContainText("公開中", { timeout: 30_000 });
 
   // It is on the channel page…
   await page.goto(`/c/${handle}`);
@@ -205,6 +212,61 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   await friendPage.getByRole("link", { name: title }).click();
   await expect(friendPage.getByTestId("video-title")).toHaveText(title);
   await friendPage.context().close();
+});
+
+test("someone under 16 publishes to followers, and everyone is not offered", async ({
+  page,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const teen = await createAccount(request, "teen", {
+    birthdate: `${new Date().getFullYear() - 15}-01-01`,
+  });
+  await makeChannel(request, teen, `チャンネル${suffix()}`);
+  const mine = await secondBrowser(browser, page, baseURL, teen);
+  await mine.goto("/studio/upload");
+  await mine.getByTestId("video-file").setInputFiles(videoFile);
+  await keepAsIs(mine);
+  const audience = mine.getByRole("combobox", { name: "公開範囲" });
+  await expect(audience).toContainText("フォロワー限定");
+  // Locked by default at that age: the note comes with the question, not after it.
+  await expect(mine.getByTestId("locked-note")).toBeVisible();
+  await audience.click();
+  await expect(mine.getByRole("option", { name: /フォロワー限定/ })).toBeVisible();
+  await expect(mine.getByRole("option", { name: /^公開/ })).toHaveCount(0);
+  await expect(mine.getByRole("option", { name: /リンク限定/ })).toHaveCount(0);
+  await mine.keyboard.press("Escape");
+  await mine.getByLabel("タイトル").fill(`フォロワーへ ${suffix()}`);
+  await mine.getByRole("button", { name: "公開する" }).click({ timeout: 60_000 });
+  await expect(mine).toHaveURL(/\/studio\/videos\//);
+  await expect(mine.getByTestId("video-status")).toContainText("公開中", { timeout: 120_000 });
+  const videoId = new URL(mine.url()).pathname.split("/").at(-1);
+  const { video } = await rpc<{ video: { summary: { visibility: string } } }>(
+    request,
+    "tokuly.video.v1.VideoService/GetVideo",
+    { videoId },
+    teen,
+  );
+  expect(video.summary.visibility).toBe("VISIBILITY_FOLLOWERS");
+  await mine.context().close();
+});
+
+test("an upload kept as a draft is published from the studio", async ({ page, me, request }) => {
+  await makeChannel(request, me, `チャンネル${suffix()}`);
+  await page.goto("/studio/upload");
+  await page.getByTestId("video-file").setInputFiles(videoFile);
+  await keepAsIs(page);
+  await expect(page.getByTestId("upload-status")).toContainText("アップロード完了", {
+    timeout: 60_000,
+  });
+  await page.getByLabel("タイトル").fill(`下書きの動画 ${suffix()}`);
+  await page.getByRole("button", { name: "下書きにする" }).click();
+  await expect(page).toHaveURL(/\/studio\/videos\//);
+  await expect(page.getByTestId("video-status")).toContainText("下書き");
+  await page.getByTestId("video-status").getByRole("button", { name: "公開する" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "いますぐ公開" }).click();
+  await expect(page.getByTestId("video-status")).toContainText("公開中", { timeout: 90_000 });
 });
 
 test("a video that goes live while its channel is read joins the list, ready", async ({
