@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, type media, type notes, toMillis } from "@tokuly/api";
-import { EyeOff, MapPin, Pin, Play, Repeat2 } from "lucide-react";
+import { plainLink } from "@tokuly/core/media";
+import { EyeOff, Link2, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
 import { handleOf, nameOf, UserFace, UserHandle, UserLink, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
@@ -462,7 +463,16 @@ function LinkPreviewCard({ preview }: { preview: media.LinkPreview }) {
   }
   const image = imageFailed ? undefined : linkPreviewImage(preview.imageUrl);
   const favicon = faviconFailed ? undefined : linkPreviewImage(preview.faviconUrl);
-  const body = (
+  const plain = plainLink(preview);
+  const body = plain ? (
+    <span className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5" data-testid="link-plain">
+      <Link2 className="size-5 shrink-0 text-ink-faint" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-black">{plain.host}</span>
+        <span className="block truncate text-xs text-ink-soft">{plain.address}</span>
+      </span>
+    </span>
+  ) : (
     <>
       {image && (
         <span className="relative block w-24 shrink-0 self-stretch bg-surface-3 sm:w-32">

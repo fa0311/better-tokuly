@@ -754,6 +754,11 @@ async fn people_who_are_gone_can_still_be_found_and_reported() {
     assert_eq!(ctx.reason("Space", "GetSpace", &invited, &id_request(&secret)).await, "SPACE_NOT_FOUND");
     let subject = subjects.resolve(space, &secret, Some(invited.id)).await.expect("still reportable");
     assert_eq!(subject.owner_id, host.id);
+    assert_eq!(
+        subjects.state(space, subject.id, Some(invited.id)).await.unwrap(),
+        tokuly_core::subject::SubjectState::Removed,
+        "whether it goes on is not theirs to know"
+    );
     assert!(subjects.resolve(space, &secret, Some(witness.id)).await.is_err(), "never part of it");
     // …nor does the host deleting the room afterwards.
     let _: EndSpaceResponse = ctx

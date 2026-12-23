@@ -169,7 +169,7 @@ impl SubjectResolver for FakeDomain {
         }))
     }
 
-    async fn state(&self, id: Uuid) -> AppResult<SubjectState> {
+    async fn state(&self, id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {
         Ok(self.subjects.lock().get(&id).map_or(SubjectState::Removed, |subject| subject.state))
     }
 

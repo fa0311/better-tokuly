@@ -16,7 +16,10 @@ use parking_lot::RwLock;
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    time::Time,
+};
 
 /// What generic domains need to know about a subject.
 #[derive(Debug, Clone)]
@@ -102,10 +105,13 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(HashMap::new())
     }
 
-    /// What is going on with a subject that [`Self::resolve`] just answered
-    /// for the viewer. Domains whose content happens at a time (a stream)
-    /// answer; the rest are timeless.
-    async fn state(&self, _id: Uuid) -> AppResult<SubjectState> {
+    /// What is going on, at this moment, with a subject that [`Self::resolve`]
+    /// just answered for `viewer`. Domains whose content happens at a time (a
+    /// stream, a plan, an event, an audio room, a watch party) answer; the rest
+    /// are timeless. A subject that only still resolves for the viewer so that
+    /// they can report it (they were removed, it was taken back or deleted) is
+    /// [`SubjectState::Removed`]: how it goes on is not theirs to know.
+    async fn state(&self, _id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {
         Ok(SubjectState::Timeless)
     }
 
@@ -119,6 +125,21 @@ pub trait SubjectResolver: Send + Sync + 'static {
 #[derive(Default)]
 pub struct Subjects {
     resolvers: RwLock<HashMap<i32, Arc<dyn SubjectResolver>>>,
+}
+
+impl SubjectState {
+    /// The state at `now` of something that runs from `starts_at` to
+    /// `ends_at`; without a start it is not happening at any time.
+    pub fn at(now: Time, starts_at: Option<Time>, ends_at: Option<Time>) -> Self {
+        if ends_at.is_some_and(|ends_at| ends_at <= now) {
+            return Self::Ended;
+        }
+        match starts_at {
+            None => Self::Timeless,
+            Some(starts_at) if starts_at <= now => Self::OnAir,
+            Some(_) => Self::Upcoming,
+        }
+    }
 }
 
 impl Subjects {
@@ -171,10 +192,10 @@ impl Subjects {
         self.resolver(subject_type)?.shown_now(ids, viewer).await
     }
 
-    /// The state of a subject the caller resolved for its viewer (see
+    /// The state of a subject the caller resolved for `viewer` (see
     /// [`SubjectResolver::state`]).
-    pub async fn state(&self, subject_type: SubjectType, id: Uuid) -> AppResult<SubjectState> {
-        self.resolver(subject_type)?.state(id).await
+    pub async fn state(&self, subject_type: SubjectType, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
+        self.resolver(subject_type)?.state(id, viewer).await
     }
 
     pub async fn counter_changed(
@@ -195,5 +216,30 @@ impl Subjects {
 
     pub fn is_registered(&self, subject_type: SubjectType) -> bool {
         self.resolvers.read().contains_key(&(subject_type as i32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{Duration, Utc};
+
+    use super::SubjectState::{self, *};
+
+    #[test]
+    fn what_has_a_start_is_announced_on_and_over() {
+        let now = Utc::now();
+        let hour = |hours| Some(now + Duration::hours(hours));
+        for (starts_at, ends_at, expected) in [
+            (hour(1), hour(2), Upcoming),
+            (hour(1), None, Upcoming),
+            (hour(-1), hour(1), OnAir),
+            (hour(0), hour(1), OnAir),
+            (hour(-1), None, OnAir),
+            (hour(-2), hour(-1), Ended),
+            (hour(-2), hour(0), Ended),
+            (None, None, Timeless),
+        ] {
+            assert_eq!(SubjectState::at(now, starts_at, ends_at), expected, "{starts_at:?} to {ends_at:?}");
+        }
     }
 }

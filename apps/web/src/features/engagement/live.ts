@@ -5,9 +5,9 @@ import { useEngagement } from "./api";
 
 /**
  * A connection may follow 64 topics. Content on screen shares them with
- * whatever else the app subscribes to (a live stream, a chat), so subject
- * topics stop a little short of that; a card beyond the budget simply shows
- * the numbers it loaded.
+ * whatever else the app subscribes to (a live stream, a chat), so the topics
+ * of cards stop a little short of that; a card beyond the budget simply shows
+ * what it loaded.
  */
 const TOPIC_BUDGET = 44;
 /** A card must stay this long before it subscribes: flicking through a list subscribes to nothing. */
@@ -16,27 +16,20 @@ const SETTLE_MS = 350;
 const followed = new Map<string, number>();
 
 /**
- * Follows a subject's realtime topic for as long as the calling component is
- * mounted, so its counters (and, for notes, its own events) arrive live.
- * Several components may follow the same subject. `uuid` must be the
- * subject's UUID; nothing happens while it is empty. `readAgain` is called
- * whenever the topic takes effect (again after a reconnect) and when it is
- * refused (the viewer may no longer see the subject): what the caller shows
- * of the subject may have changed in between (`docs/domains/realtime.md#client-contract`, rule 1).
+ * Follows a realtime topic for as long as the calling card is mounted, within
+ * the budget. Several components may follow the same topic; nothing happens
+ * while it is empty. `readAgain` is called whenever the topic takes effect
+ * (again after a reconnect) and when it is refused (the viewer may no longer
+ * see the thing): what the caller shows of it may have changed in between
+ * (`docs/domains/realtime.md#client-contract`, rule 1).
  */
-export function useSubjectTopic(
-  type: Subject["type"],
-  uuid: string | undefined,
-  enabled = true,
-  readAgain?: () => void,
-): void {
+export function useCardTopic(topic: string | undefined, readAgain?: () => void): void {
   const latestReadAgain = useRef(readAgain);
   useEffect(() => {
     latestReadAgain.current = readAgain;
   });
   useEffect(() => {
-    if (!uuid || !enabled) return;
-    const topic = subjectTopic(type, uuid);
+    if (!topic) return;
     let release: (() => void) | undefined;
     const timer = setTimeout(() => {
       const count = followed.get(topic) ?? 0;
@@ -60,7 +53,21 @@ export function useSubjectTopic(
       clearTimeout(timer);
       release?.();
     };
-  }, [type, uuid, enabled]);
+  }, [topic]);
+}
+
+/**
+ * Follows a subject's topic while the calling component is mounted, so its
+ * counters (and, for notes, its own events) arrive live (`useCardTopic`).
+ * `uuid` must be the subject's UUID; nothing happens while it is empty.
+ */
+export function useSubjectTopic(
+  type: Subject["type"],
+  uuid: string | undefined,
+  enabled = true,
+  readAgain?: () => void,
+): void {
+  useCardTopic(uuid && enabled ? subjectTopic(type, uuid) : undefined, readAgain);
 }
 
 /**

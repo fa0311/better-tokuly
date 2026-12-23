@@ -1,5 +1,5 @@
 import { SUBJECT_TYPE_EMOJI } from "@tokuly/core/engagement";
-import type { LinkCard as Card } from "@tokuly/core/link-cards";
+import { type LinkCard as Card, linkStateKey } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -7,7 +7,7 @@ import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { cn } from "#/lib/cn";
 import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
-import { linkCardOf, useLinkTarget } from "./link-target";
+import { linkCardOf, useLinkCardLive, useLinkTarget } from "./link-target";
 import { useOpenPath } from "./open-path";
 
 /** What a link to this app names, as the viewer may see it. */
@@ -52,6 +52,7 @@ export function LinkCard({
   const { t } = useTranslation("engagement");
   const openPath = useOpenPath();
   const card = useLinkCard(url);
+  useLinkCardLive(url, card);
   const [imageFailed, setImageFailed] = useState(false);
   if (!card) return pending;
   if (card.status === "plain") return fallback;
@@ -110,7 +111,7 @@ export function LinkCard({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-1.5 text-[11px] font-black text-brand">
           <span className="truncate">{kind}</span>
-          {card.state && <StateBadge state={card.state} />}
+          <StateBadge card={card} />
         </span>
         {person ? (
           <>
@@ -134,20 +135,20 @@ export function LinkCard({
   );
 }
 
-function StateBadge({
-  state,
-}: {
-  state: NonNullable<Extract<Card, { status: "available" }>["state"]>;
-}) {
+function StateBadge({ card }: { card: Extract<Card, { status: "available" }> }) {
   const { t } = useTranslation("engagement");
+  const words = linkStateKey(card);
+  if (!words) return null;
   return (
     <span
       className={cn(
         "shrink-0 rounded-full px-1.5 py-px text-[10px] font-black",
-        state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft",
+        card.state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft",
       )}
+      data-testid="link-card-state"
+      data-state={card.state}
     >
-      {t(`link.state.${state}`)}
+      {t(words)}
     </span>
   );
 }

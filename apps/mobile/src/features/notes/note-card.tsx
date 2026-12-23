@@ -1,9 +1,19 @@
 import { common, type media, type notes, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
+import { plainLink } from "@tokuly/core/media";
 import { visibilityOption } from "@tokuly/core/notes";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { AtSign, Lock, Pin, Repeat2, Star, UserRoundCheck, UsersRound } from "lucide-react-native";
+import {
+  AtSign,
+  Link2,
+  Lock,
+  Pin,
+  Repeat2,
+  Star,
+  UserRoundCheck,
+  UsersRound,
+} from "lucide-react-native";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -246,6 +256,8 @@ const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` :
 
 function LinkPreview({ preview }: { preview: media.LinkPreview }) {
   const image = preview.imageUrl ? absolute(preview.imageUrl) : undefined;
+  const plain = plainLink(preview);
+  const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="link"
@@ -253,15 +265,33 @@ function LinkPreview({ preview }: { preview: media.LinkPreview }) {
       className="flex-row overflow-hidden rounded-2xl border border-line active:bg-surface-2"
     >
       {image && <Image source={image} contentFit="cover" style={{ width: 84, height: 84 }} />}
+      {plain && (
+        <View className="justify-center pl-3">
+          <Link2 size={20} color={colors["ink-faint"]} />
+        </View>
+      )}
       <View className="flex-1 justify-center gap-0.5 px-3 py-2">
-        <Text className="text-xs text-ink-faint" numberOfLines={1}>
-          {preview.siteName || preview.url.replace(/^https?:\/\//, "")}
-        </Text>
-        {preview.title ? (
-          <Text className="font-bold text-ink" numberOfLines={2}>
-            {preview.title}
-          </Text>
-        ) : null}
+        {plain ? (
+          <>
+            <Text className="font-bold text-ink" numberOfLines={1}>
+              {plain.host}
+            </Text>
+            <Text className="text-xs text-ink-faint" numberOfLines={1}>
+              {plain.address}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text className="text-xs text-ink-faint" numberOfLines={1}>
+              {preview.siteName}
+            </Text>
+            {preview.title ? (
+              <Text className="font-bold text-ink" numberOfLines={2}>
+                {preview.title}
+              </Text>
+            ) : null}
+          </>
+        )}
       </View>
     </Pressable>
   );

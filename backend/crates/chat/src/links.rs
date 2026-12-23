@@ -13,7 +13,7 @@ use crate::{
 };
 
 /// Link previews one user's messages may trigger per minute; links beyond
-/// that simply get none.
+/// that get the plain one, which asks nobody.
 const PREVIEWS_PER_MINUTE: u32 = 30;
 
 impl Chat {
@@ -42,7 +42,7 @@ impl Chat {
                 Err(e) => return Err(e),
             }
         } else {
-            None
+            tokuly_media::link_preview::plain_unasked(core, &url).unwrap_or_default()
         };
         let preview = preview
             .map(|preview| serde_json::to_value(&preview))

@@ -76,6 +76,10 @@ impl Site {
                         // A site that turns bots away and answers a browser.
                         "/for-browsers" if crawler => http("403 Forbidden", &[], b""),
                         "/for-crawlers" | "/for-browsers" => respond("/article"),
+                        // A site that turns bots away and sends browsers inward.
+                        "/inward-for-browsers" | "/metadata-for-browsers" if crawler => http("403 Forbidden", &[], b""),
+                        "/inward-for-browsers" => respond("/to-private"),
+                        "/metadata-for-browsers" => respond("/to-metadata"),
                         path => respond(path),
                     };
                     let _ = socket.write_all(&response).await;
@@ -175,6 +179,11 @@ async fn preview(h: &Harness, user: &tokuly_testkit::TestUser, url: &str) -> Opt
     response.preview.into_option()
 }
 
+/// What a link shows when no preview could be made: its host and nothing else.
+fn plain(url: &str, host: &str) -> Option<LinkPreview> {
+    Some(LinkPreview { url: url.to_owned(), site_name: host.to_owned(), ..Default::default() })
+}
+
 #[tokio::test]
 async fn open_graph_metadata_is_fetched_and_cached() {
     let h = loopback_harness().await;
@@ -206,13 +215,12 @@ async fn open_graph_metadata_is_fetched_and_cached() {
     assert_eq!(preview(&h, &alice, &url).await, Some(found));
     assert_eq!(site.hits(), 1);
 
-    // "Nothing to show" is remembered too.
     // "Nothing to show" is remembered too. A page without metadata is asked
     // for once more as a browser; a missing page and what is not a page are not.
     for (path, requests) in [("/empty", 2), ("/missing", 1), ("/data.json", 1)] {
         let before = site.hits();
-        assert_eq!(preview(&h, &alice, &site.url(path)).await, None, "{path}");
-        assert_eq!(preview(&h, &alice, &site.url(path)).await, None, "{path}");
+        let url = site.url(path);
+        assert_eq!(preview(&h, &alice, &url).await, plain(&url, "127.0.0.1"), "{path}");
         assert_eq!(site.hits(), before + requests, "{path} is looked up once");
     }
 }
@@ -262,7 +270,8 @@ async fn redirects_charsets_and_size_limits() {
     // A redirect loop ends after the hop limit (first request + 5 redirects),
     // and is not tried again as a browser.
     let before = site.hits();
-    assert_eq!(preview(&h, &alice, &site.url("/loop")).await, None);
+    let endless = site.url("/loop");
+    assert_eq!(preview(&h, &alice, &endless).await, plain(&endless, "127.0.0.1"));
     assert_eq!(site.hits(), before + 6);
 
     // Pages that are not UTF-8.
@@ -276,7 +285,8 @@ async fn redirects_charsets_and_size_limits() {
         proxy_url(&h.app.core, Kind::Icon, &site.url("/favicon.ico")),
         "the conventional icon location is assumed"
     );
-    assert_eq!(preview(&h, &alice, &site.url("/late-title")).await, None);
+    let late = site.url("/late-title");
+    assert_eq!(preview(&h, &alice, &late).await, plain(&late, "127.0.0.1"));
 
     // A link straight to an image previews as that image.
     let photo = preview(&h, &alice, &site.url("/photo.png")).await.expect("image preview");
@@ -296,17 +306,29 @@ async fn requests_that_lead_inward_are_refused() {
     // ranges, to the metadata service or to other schemes go nowhere.
     for path in ["/to-metadata", "/to-private", "/to-file"] {
         let before = site.hits();
-        assert_eq!(preview(&h, &alice, &site.url(path)).await, None, "{path}");
+        let url = site.url(path);
+        assert_eq!(preview(&h, &alice, &url).await, plain(&url, "127.0.0.1"), "{path}");
         assert_eq!(site.hits(), before + 1, "only the redirecting page itself was requested");
     }
-    for url in [
-        "http://10.0.0.1/",
-        "http://169.254.169.254/latest/meta-data/",
-        "http://192.168.1.1:8080/",
-        "http://[fd00::1]/",
-        "http://[::ffff:10.0.0.1]/",
+    // The second look, as a browser, is a client of its own: a site that turns
+    // the crawler away and sends only browsers inward gets no further with it.
+    for path in ["/inward-for-browsers", "/metadata-for-browsers"] {
+        let before = site.hits();
+        let url = site.url(path);
+        assert_eq!(preview(&h, &alice, &url).await, plain(&url, "127.0.0.1"), "{path}");
+        assert_eq!(site.hits(), before + 2, "{path}: asked as a crawler and as a browser, and followed by neither");
+    }
+    // The answer is the one any page without a preview gets: it does not say
+    // that the address was refused.
+    for (url, host) in [
+        ("http://10.0.0.1/", "10.0.0.1"),
+        ("http://169.254.169.254/latest/meta-data/", "169.254.169.254"),
+        ("http://192.168.1.1:8080/", "192.168.1.1"),
+        ("http://[fd00::1]/", "[fd00::1]"),
+        ("http://[::ffff:10.0.0.1]/", "[::ffff:a00:1]"),
     ] {
-        assert_eq!(preview(&h, &alice, url).await, None, "{url}");
+        let found = preview(&h, &alice, url).await.expect("a plain preview");
+        assert_eq!((found.site_name.as_str(), found.title.as_str(), found.image_url.as_str()), (host, "", ""), "{url}");
     }
 
     // The production policy (what chat and notes get) refuses loopback
@@ -320,7 +342,8 @@ async fn requests_that_lead_inward_are_refused() {
         "http://[::1]/".to_owned(),
         "http://0x7f000001/".to_owned(),
     ] {
-        assert_eq!(tokuly_media::link_preview(core, &url).await.unwrap(), None, "{url}");
+        let found = tokuly_media::link_preview(core, &url).await.unwrap().expect("a plain preview");
+        assert!(found.title.is_empty() && !found.site_name.is_empty(), "{url}: {found:?}");
     }
     assert_eq!(site.hits(), before);
     assert_eq!(tokuly_media::link_preview(core, "ftp://example.com/x").await.unwrap_err().reason, "URL_INVALID");

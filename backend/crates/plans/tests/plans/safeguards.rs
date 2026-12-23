@@ -233,6 +233,9 @@ async fn a_plan_stays_reportable_for_whoever_was_shown_it() {
             "{}",
             gone.handle
         );
+        // How the plan goes on is not theirs to know: a link to it is a link to nothing.
+        let state = subjects.state(plan_type, seen.id, Some(gone.id)).await.unwrap();
+        assert_eq!(state, tokuly_core::subject::SubjectState::Removed, "{}", gone.handle);
     }
     // Someone who never was in it still finds nothing.
     assert!(subjects.resolve(plan_type, &plan.id, Some(stranger.id)).await.is_err());

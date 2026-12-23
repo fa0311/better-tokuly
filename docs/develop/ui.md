@@ -374,7 +374,8 @@ screens `/share-chat` and `/share-thread` for picking where.
   video, a short, a live stream, a place, a plan, a community, a profile and the rest (the kinds are the
   server's table, [`engagement.md`](../domains/engagement.md#links-to-things)). The card shows what the
   thing is, its picture, its title, who it is by where the thing has a byline (through the identity
-  components), and what is going on with it (a stream on air, ended). The first such link of a text gets
+  components), and what is going on with it (これから, いま配信中 or いまやってるよ, 終了), in a card of the same size
+  for each. The first such link of a text gets
   the card; the address stays in the text. A chat message that is nothing but such a link is the card alone.
 - **In a line of text the link is the thing's kind and title** (📝 ノート: はじめてのノート), never its address:
   the chat list, the quote above a reply, a pinned or found message. While it is read the line says リンク, and of
@@ -386,7 +387,8 @@ screens `/share-chat` and `/share-thread` for picking where.
   links of their own. In a chat message a long press on it opens the message's menu, as on the rest of the bubble.
 - Every text people write draws it: a chat message, a note and a reply, a comment, a community thread and
   its replies, an event's and a plan's description, a profile's bio, an answer in the question box.
-- Links to other sites keep their preview (title, picture, site), and YouTube and Spotify play in place.
+- Links to other sites keep their preview (title, picture, site), and YouTube and Spotify play in place. When no
+  preview could be made, the link's card is its host and its address (`plainLink` of `@tokuly/core/media`).
 
 The card is `LinkCard` (one link) and `TextLinkCard` (the first such link of a text), from
 `features/engagement` in both apps. On the web its code loads with the first text that has such a link;

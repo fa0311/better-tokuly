@@ -3,6 +3,7 @@ use crate::common;
 
 use chrono::{DateTime, Duration, Utc};
 use common::*;
+use tokuly_core::subject::SubjectState;
 use tokuly_plans::PlansConfig;
 use tokuly_proto::{
     common::{LatLng, PageRequest, SubjectType},
@@ -970,6 +971,39 @@ async fn a_block_is_silent_in_a_shared_plan() {
     let _: CancelPlanResponse = ctx.call(PLANS, "CancelPlan", mika, &cancel).await.unwrap();
     assert_eq!(ctx.notifications_for(yui.id, "plans.cancelled").await.len(), 1);
     assert!(ctx.notifications_for(sota.id, "plans.cancelled").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_link_to_a_plan_says_how_it_goes() {
+    let ctx = start().await;
+    let users = ctx.group(&["Mika", "Yui"]).await;
+    let (mika, yui) = (&users[0], &users[1]);
+    let subjects = &ctx.app.core.subjects;
+    let state = async |plan: &Plan| {
+        subjects.state(SubjectType::SUBJECT_TYPE_PLAN, plan.id.parse().unwrap(), Some(yui.id)).await.unwrap()
+    };
+    let plan = ctx.create_plan(mika, plan_at("ボウリング", in_days(3), &[yui])).await;
+    assert_eq!(state(&plan).await, SubjectState::Upcoming);
+    let plan_id: Uuid = plan.id.parse().unwrap();
+    ctx.sql(
+        "UPDATE plans SET sort_at = now() - interval '1 minute', over_at = now() + interval '1 hour' WHERE id = $1",
+        plan_id,
+    )
+    .await;
+    assert_eq!(state(&plan).await, SubjectState::OnAir);
+    ctx.sql("UPDATE plans SET over_at = now() WHERE id = $1", plan_id).await;
+    assert_eq!(state(&plan).await, SubjectState::Ended);
+
+    let undecided = CreatePlanRequest { title: "いつか".into(), invitee_ids: ids(&[yui]), ..Default::default() };
+    let undecided = ctx.create_plan(mika, undecided).await;
+    assert_eq!(state(&undecided).await, SubjectState::Timeless, "no date yet");
+
+    let called_off = ctx.create_plan(mika, plan_at("カラオケ", in_days(3), &[yui])).await;
+    let _: CancelPlanResponse = ctx
+        .call(PLANS, "CancelPlan", mika, &CancelPlanRequest { plan_id: called_off.id.clone(), ..Default::default() })
+        .await
+        .unwrap();
+    assert_eq!(state(&called_off).await, SubjectState::Ended);
 }
 
 #[tokio::test]

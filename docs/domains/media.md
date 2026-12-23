@@ -245,7 +245,10 @@ sent anywhere.
   Five seconds and one megabyte per try, five redirects, every hop through
   the egress guard. A link without a preview is logged with its reason and
   its host (`no link preview`), never its path, and remembered for half an
-  hour; clients then show the plain link.
+  hour. Its preview is then the plain link: the address and its host
+  (`site_name`), nothing else, for clients to show as such. It is the same
+  whatever the reason, a refused address included, and what is over a
+  sender's limit gets it without anyone being asked.
 - Pictures and site icons never point at the other site, so viewing a preview
   tells that site nothing: every preview points them at
   `{TOKULY_PUBLIC_URL}{TOKULY_API_PATH_PREFIX}/media/link-image/{image|icon}/…`,

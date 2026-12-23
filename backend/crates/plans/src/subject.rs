@@ -9,9 +9,10 @@
 //! abusive invitation could be made unreportable by withdrawing it, and
 //! blocking its sender would do the same.
 use async_trait::async_trait;
+use chrono::Utc;
 use tokuly_core::{
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{SubjectInfo, SubjectResolver, SubjectState},
 };
 
 use crate::{Plans, plan::plan_path};
@@ -52,6 +53,17 @@ impl SubjectResolver for Plans {
                     own_replies: false,
                 }))
             }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Only for the people in it: a plan someone was in goes on without them.
+    async fn state(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
+        let Some(viewer) = viewer else { return Ok(SubjectState::Removed) };
+        match self.plan_access(id, viewer).await {
+            Ok(access) if !access.plan.is_active() => Ok(SubjectState::Ended),
+            Ok(access) => Ok(SubjectState::at(Utc::now(), access.plan.sort_at, access.plan.over_at)),
+            Err(e) if e.is_not_found() => Ok(SubjectState::Removed),
             Err(e) => Err(e),
         }
     }

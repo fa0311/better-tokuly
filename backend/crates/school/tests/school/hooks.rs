@@ -5,6 +5,7 @@
 use crate::common;
 
 use common::*;
+use tokuly_core::subject::SubjectState;
 use tokuly_proto::{
     common::SubjectType,
     school::{school_event::Event as Push, *},
@@ -542,6 +543,10 @@ async fn a_room_can_be_reported_by_whoever_it_was_put_in_front_of() {
         async move { core.subjects.resolve(study_room, &room_id, Some(viewer)).await.is_ok() }
     };
 
+    let state = async |room: &StudyRoom, viewer: &TestUser| {
+        core.subjects.state(study_room, id(&room.id), Some(viewer.id)).await.unwrap()
+    };
+
     // An invitation-only room with a title someone may want to report; one
     // friend is invited, the other comes in and is thrown out.
     let room = ctx
@@ -558,6 +563,7 @@ async fn a_room_can_be_reported_by_whoever_it_was_put_in_front_of() {
     assert_eq!(ctx.notifications_for(invitee.id, "school.room_invite").await.len(), 1, "the title was delivered");
     ctx.join(&member, &room.id).await.unwrap();
     assert!(reportable(&room, &invitee).await && reportable(&room, &member).await);
+    assert_eq!(state(&room, &member).await, SubjectState::OnAir);
 
     // Taking the invitation back, or throwing the member out, hides the room
     // from them — and leaves the report button where it was.
@@ -573,6 +579,7 @@ async fn a_room_can_be_reported_by_whoever_it_was_put_in_front_of() {
     for user in [&invitee, &member] {
         assert_eq!(ctx.room(user, &room.id).await.unwrap_err().reason, "ROOM_NOT_FOUND");
         assert!(reportable(&room, user).await, "{} can still report the room", user.handle);
+        assert_eq!(state(&room, user).await, SubjectState::Removed, "a link to it is a link to nothing");
     }
     // So does ending the friendship, and closing the room.
     ctx.unfriend(&host, &invitee).await;
@@ -580,6 +587,7 @@ async fn a_room_can_be_reported_by_whoever_it_was_put_in_front_of() {
         .ok(ROOMS, "CloseStudyRoom", &host, &CloseStudyRoomRequest { room_id: room.id.clone(), ..Default::default() })
         .await;
     assert!(reportable(&room, &invitee).await && reportable(&room, &member).await);
+    assert_eq!(state(&room, &host).await, SubjectState::Ended, "a closed room is still there for its host");
     let info = core.subjects.resolve(study_room, &room.id, Some(invitee.id)).await.unwrap();
     assert_eq!((info.owner_id, info.title.as_str()), (host.id, "ひどいタイトル"));
     // Someone the room was never shown to still has nothing to report.
