@@ -1484,9 +1484,9 @@ service AssistService {
   // agree to: name the one they were shown in `agreed_recipient`. Switching
   // it off takes every agreement back.
   // Errors, with `agreed_recipient`: AI_RECIPIENT_NOT_AGREED (the text would
-  // go to another one now; nothing is changed: read the settings again and
-  // ask), AI_DISABLED, AI_TURNED_OFF and AI_PROVIDER_UNAVAILABLE (nobody would
-  // receive it).
+  // go to another one now, or `agreed_wording` is not the one that counts;
+  // nothing is changed: read the settings again and ask), AI_DISABLED,
+  // AI_TURNED_OFF and AI_PROVIDER_UNAVAILABLE (nobody would receive it).
   rpc SetBotEnabled(SetBotEnabledRequest) returns (SetBotEnabledResponse);
   // Lets Tokuly Bot use one of the caller's own things (a BotTool) when it
   // answers them, or stops it. Each is off until the caller turns it on, and
@@ -1644,6 +1644,11 @@ message SetBotEnabledRequest {
   // that Tokuly Bot sends their conversation with it, and what they let it
   // use, there. Unset: only the switch changes.
   AssistRecipient agreed_recipient = 2;
+  // With `agreed_recipient`: which wording of the question the caller was
+  // shown, kept with the agreement. Now 1. It is raised when the bot comes to
+  // send something the question did not name; any other one, or none, is refused
+  // (AI_RECIPIENT_NOT_AGREED).
+  int32 agreed_wording = 3;
 }
 
 message SetBotEnabledResponse {

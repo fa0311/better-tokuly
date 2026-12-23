@@ -247,7 +247,8 @@ impl DataExporter for ChatExporter {
             ).await?,
             // What Tokuly Bot may use for them, and who may receive what they ask it.
             "bot_agreements": section(
-                "SELECT jsonb_build_object('provider', provider, 'recipient', name, 'own_key', own_key, 'agreed_at', agreed_at)
+                "SELECT jsonb_build_object('provider', provider, 'recipient', name, 'own_key', own_key,
+                        'wording', wording, 'agreed_at', agreed_at)
                  FROM chat_bot_agreements WHERE user_id = $1 ORDER BY agreed_at"
             ).await?,
             "bot_tools_allowed": section(

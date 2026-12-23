@@ -973,7 +973,7 @@ async fn a_deleted_account_takes_its_ai_keys_and_settings_along() {
     let _: SetOwnApiKeyResponse = ctx.call("Assist", "SetOwnApiKey", &taro, &key).await.unwrap();
     consent(&ctx, &taro, true).await;
     sqlx::query(
-        "WITH agreed AS (INSERT INTO chat_bot_agreements (user_id, provider, name, own_key) VALUES ($1, 1, 'Anthropic', true))
+        "WITH agreed AS (INSERT INTO chat_bot_agreements (user_id, provider, name, own_key, wording) VALUES ($1, 1, 'Anthropic', true, 1))
          INSERT INTO chat_bot_tool_consents (user_id, tool) VALUES ($1, 1)",
     )
     .bind(taro.id)

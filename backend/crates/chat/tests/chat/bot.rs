@@ -145,6 +145,7 @@ async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
     let request = SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: settings_of(ctx, user).await.recipient,
+        agreed_wording: 1,
         ..Default::default()
     };
     let response: SetBotEnabledResponse = ctx.call("Assist", "SetBotEnabled", user, &request).await.unwrap();
@@ -605,6 +606,7 @@ async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
     let name = |agreed: AssistRecipient| SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: agreed.into(),
+        agreed_wording: 1,
         ..Default::default()
     };
     for other in [
@@ -615,6 +617,9 @@ async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
     ] {
         assert_eq!(ctx.reason("Assist", "SetBotEnabled", &taro, &name(other)).await, "AI_RECIPIENT_NOT_AGREED");
     }
+    // Nor is a yes to no question we know the wording of.
+    let unworded = SetBotEnabledRequest { agreed_wording: 0, ..name(shown.clone()) };
+    assert_eq!(ctx.reason("Assist", "SetBotEnabled", &taro, &unworded).await, "AI_RECIPIENT_NOT_AGREED");
     let settings = set_bot_enabled(&ctx, &taro, true).await;
     assert!(settings.bot_enabled && !settings.bot_recipient_agreed);
     agree(&ctx, &taro).await;
@@ -660,6 +665,17 @@ async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
         .unwrap();
     ask(&ctx, &taro, &direct.id, "ひみつの話").await;
     assert_eq!(stub.count(), 2);
+
+    // An agreement to an older wording no longer counts; agreeing again brings it up to date.
+    agree(&ctx, &taro).await;
+    sqlx::query("UPDATE chat_bot_agreements SET wording = 0 WHERE user_id = $1")
+        .bind(taro.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ask(&ctx, &taro, &direct.id, "ひみつの話").await;
+    assert_eq!(stub.count(), 2);
+    assert!(!settings_of(&ctx, &taro).await.bot_recipient_agreed);
 
     // Switching the bot off takes the agreements back.
     agree(&ctx, &taro).await;

@@ -57,12 +57,14 @@ describe("enableBot", () => {
             return yes;
           },
         },
-        async (recipient) => {
-          if (recipient?.name !== state.route?.name)
+        async ({ agreedRecipient, agreedWording }) => {
+          if (agreedRecipient?.name !== state.route?.name)
             throw new ConnectError("", Code.FailedPrecondition, {
               "x-tokuly-error": "AI_RECIPIENT_NOT_AGREED",
             });
-          state.enabled.push(recipient?.name);
+          // The server refuses a yes that does not say to which wording.
+          expect(agreedWording).toBe(agreedRecipient && 1);
+          state.enabled.push(agreedRecipient?.name);
           return "on";
         },
       );

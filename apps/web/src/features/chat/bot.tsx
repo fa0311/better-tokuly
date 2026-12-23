@@ -79,7 +79,7 @@ function useEnableBot(done?: string): {
               setAsked(recipient);
             }),
         },
-        (agreedRecipient) => assistClient().setBotEnabled({ enabled: true, agreedRecipient }),
+        (request) => assistClient().setBotEnabled(request),
       ),
     done,
   );

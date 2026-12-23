@@ -51,8 +51,7 @@ export function useEnableBot(done?: string) {
           return yes && mine();
         },
       },
-      async (agreedRecipient) =>
-        mine() ? assistClient().setBotEnabled({ enabled: true, agreedRecipient }) : undefined,
+      async (request) => (mine() ? assistClient().setBotEnabled(request) : undefined),
     );
   }, done);
 }

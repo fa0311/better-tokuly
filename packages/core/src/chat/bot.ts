@@ -25,6 +25,13 @@ export function botHint(
   return null;
 }
 
+/**
+ * The wording of the question (`chat:bot.consent`, `botAgreementPoints`), kept by the server with
+ * each agreement. Raised, here and in the server (`BOT_AGREEMENT_WORDING`,
+ * `backend/crates/chat/src/assist/settings.rs`), when it comes to name something more that is sent.
+ */
+const BOT_AGREEMENT_WORDING = 1;
+
 /** How often one tap is tried while the recipient keeps changing. */
 const TRIES = 3;
 
@@ -45,14 +52,21 @@ export interface BotAgreementHost {
  */
 export async function enableBot<T>(
   host: BotAgreementHost,
-  enable: (agreedRecipient: chat.AssistRecipient | undefined) => Promise<T>,
+  enable: (request: {
+    enabled: true;
+    agreedRecipient?: chat.AssistRecipient;
+    agreedWording?: number;
+  }) => Promise<T>,
 ): Promise<T | undefined> {
   for (let tried = 1; ; tried++) {
     const settings = await host.read();
     const recipient = settings?.recipient;
     if (recipient && !settings.botRecipientAgreed && !(await host.ask(recipient))) return undefined;
     try {
-      return await enable(recipient);
+      return await enable({
+        enabled: true,
+        ...(recipient && { agreedRecipient: recipient, agreedWording: BOT_AGREEMENT_WORDING }),
+      });
     } catch (error) {
       if (!isNotAgreed(error) || tried === TRIES) throw error;
     }

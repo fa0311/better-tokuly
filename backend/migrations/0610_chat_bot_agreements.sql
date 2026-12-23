@@ -9,6 +9,8 @@ CREATE TABLE chat_bot_agreements (
     name      text        NOT NULL,
     -- Sent with the account's own API key.
     own_key   boolean     NOT NULL,
+    -- Which wording of the question they said yes to (`BOT_AGREEMENT_WORDING`).
+    wording   smallint    NOT NULL,
     agreed_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, provider, name, own_key)
 );

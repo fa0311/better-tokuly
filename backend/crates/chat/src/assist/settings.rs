@@ -260,15 +260,21 @@ impl Route {
     }
 }
 
+/// The wording of the question about Tokuly Bot that counts today (the clients'
+/// `BOT_AGREEMENT_WORDING`, `packages/core/src/chat/bot.ts`). Raised when the bot comes to
+/// send something the question did not name: whoever agreed to an older one is asked again.
+const BOT_AGREEMENT_WORDING: i16 = 1;
+
+fn not_agreed() -> AppError {
+    AppError::precondition(
+        "AI_RECIPIENT_NOT_AGREED",
+        "the text would go to a recipient you did not agree to; read the settings again and ask",
+    )
+}
+
 /// Refuses (`AI_RECIPIENT_NOT_AGREED`) a route to anyone but one of `agreed`.
 pub(crate) fn ensure_agreed(route: &Route, agreed: &[pb::AssistRecipient]) -> AppResult<()> {
-    ensure!(
-        agreed.contains(&route.recipient()),
-        precondition,
-        "AI_RECIPIENT_NOT_AGREED",
-        "the text would go to a recipient you did not agree to; read the settings again and ask"
-    );
-    Ok(())
+    if agreed.contains(&route.recipient()) { Ok(()) } else { Err(not_agreed()) }
 }
 
 /// Why a user has no provider.
@@ -592,16 +598,21 @@ impl Chat {
     }
 
     /// Stores 「Tokuly Bot と話す」. Switched on with `agreed`, the recipient the person was shown,
-    /// it is also agreed to; refused, with nothing stored, when their text would go to any other
-    /// one. Switched off, every agreement is taken back.
+    /// it is also agreed to, in the `wording` of the question they were shown; refused, with nothing
+    /// stored, when their text would go to any other one or the wording is not today's. Switched
+    /// off, every agreement is taken back.
     pub(crate) async fn save_bot_enabled(
         &self,
         user_id: Uuid,
         enabled: bool,
         agreed: Option<&pb::AssistRecipient>,
+        wording: i32,
     ) -> AppResult<()> {
         let agreed = agreed.filter(|_| enabled);
         if let Some(agreed) = agreed {
+            if wording != i32::from(BOT_AGREEMENT_WORDING) {
+                return Err(not_agreed());
+            }
             let user = self.ai_user_settings(user_id).await?;
             let route = route(&self.ai_instance().await?, &user, &self.ai_own_keys(user_id).await?)?;
             ensure_agreed(&route, std::slice::from_ref(agreed))?;
@@ -620,13 +631,16 @@ impl Chat {
         }
         if let Some(agreed) = agreed {
             sqlx::query(
-                "INSERT INTO chat_bot_agreements (user_id, provider, name, own_key) VALUES ($1, $2, $3, $4)
-                 ON CONFLICT DO NOTHING",
+                "INSERT INTO chat_bot_agreements AS a (user_id, provider, name, own_key, wording)
+                 VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (user_id, provider, name, own_key) DO UPDATE
+                    SET wording = EXCLUDED.wording, agreed_at = now() WHERE a.wording <> EXCLUDED.wording",
             )
             .bind(user_id)
             .bind(agreed.provider.to_i32() as i16)
             .bind(&agreed.name)
             .bind(agreed.own_key)
+            .bind(BOT_AGREEMENT_WORDING)
             .execute(&mut *tx)
             .await?;
         }
@@ -634,13 +648,15 @@ impl Chat {
         Ok(())
     }
 
-    /// The recipients `user_id` agreed to for what they ask Tokuly Bot.
+    /// The recipients `user_id` agreed to for what they ask Tokuly Bot, in the wording of today.
     pub(crate) async fn bot_agreements(&self, user_id: Uuid) -> AppResult<Vec<pb::AssistRecipient>> {
-        let rows: Vec<(i16, String, bool)> =
-            sqlx::query_as("SELECT provider, name, own_key FROM chat_bot_agreements WHERE user_id = $1")
-                .bind(user_id)
-                .fetch_all(&self.core.db)
-                .await?;
+        let rows: Vec<(i16, String, bool)> = sqlx::query_as(
+            "SELECT provider, name, own_key FROM chat_bot_agreements WHERE user_id = $1 AND wording = $2",
+        )
+        .bind(user_id)
+        .bind(BOT_AGREEMENT_WORDING)
+        .fetch_all(&self.core.db)
+        .await?;
         Ok(rows
             .into_iter()
             .filter_map(|(provider, name, own_key)| {
