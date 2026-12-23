@@ -1,0 +1,259 @@
+syntax = "proto3";
+
+// Invites to a group chat: a link and its QR code that let people in who are
+// nobody's friend there. In a file of its own, so that only the pages that
+// use it load its description.
+package tokuly.chat.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "tokuly/chat/v1/chat.proto";
+import "tokuly/common/v1/common.proto";
+
+// Invites to a group, who joins by them, and who may not come back.
+service GroupInviteService {
+  // Makes an invite to a group: a link and its QR code that let whoever holds
+  // them join without being anyone's friend. For the owner and admins, and for
+  // every member where the group says so (`Conversation.members_can_invite`).
+  // An invite is its creator's word: it ends for good when they leave the group
+  // or may no longer invite. A secret talk has no invites (NOT_A_GROUP).
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, EXPIRY_INVALID,
+  // MAX_USES_INVALID, TOO_MANY_INVITES, RATE_LIMITED, ASSET_BEING_CHECKED (the
+  // group's picture cannot be shown to everyone, or not yet; the page of an
+  // invite does).
+  rpc CreateGroupInvite(CreateGroupInviteRequest) returns (CreateGroupInviteResponse);
+  // The invites of a group, newest first: those that work, then (for the owner
+  // and admins) the latest that ended after someone used them. A member who is
+  // neither sees their own working ones.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED.
+  rpc ListGroupInvites(ListGroupInvitesRequest) returns (ListGroupInvitesResponse);
+  // Ends an invite; the link and the QR code stop working at once. For its
+  // creator, the owner and admins. Ending it twice is the same as once.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, INVITE_INVALID.
+  rpc RevokeGroupInvite(RevokeGroupInviteRequest) returns (RevokeGroupInviteResponse);
+  // Ends an invite and makes one in its place, in one step: the caller's, with
+  // a new code, no uses yet, the same number of uses and the same time to run.
+  // For its creator, the owner and admins.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, INVITE_INVALID (it
+  // ended already), RATE_LIMITED, ASSET_BEING_CHECKED (as CreateGroupInvite).
+  rpc ResetGroupInvite(ResetGroupInviteRequest) returns (ResetGroupInviteResponse);
+  // Who joined by an invite, latest first; also of one that ended. Owner and
+  // admins only.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, INVITE_INVALID.
+  rpc ListGroupInviteUses(ListGroupInviteUsesRequest) returns (ListGroupInviteUsesResponse);
+  // What an invite leads to, before joining: the group's name, picture and
+  // size, and where the caller stands. No members, no messages, not who made
+  // it. Needs no account.
+  // Errors: INVITE_INVALID, the one answer for every reason not to let the
+  // caller in, so that it tells none: the code is unknown, expired, used up or
+  // revoked; the group is full; the caller is in a block with one of the
+  // group's managers or the invite's creator, was removed from the group, or is
+  // kept from one of its members by the reach policy (an adult and a minor who
+  // are neither friends nor friends of friends do not meet through an invite).
+  // RATE_LIMITED.
+  rpc PreviewGroupInvite(PreviewGroupInviteRequest) returns (PreviewGroupInviteResponse);
+  // Joins the group an invite leads to, or asks its managers when the group
+  // approves joiners (`Conversation.join_approval`). The joiner sees the
+  // history from the moment they join and becomes nobody's friend. Calling it
+  // again as a member, or with a request waiting, changes nothing.
+  // Errors: INVITE_INVALID (as PreviewGroupInvite), GROUP_BUSY (the membership
+  // kept changing; try again), RATE_LIMITED.
+  rpc JoinGroupByInvite(JoinGroupByInviteRequest) returns (JoinGroupByInviteResponse);
+  // Withdraws the caller's waiting request to join. Nothing happens when
+  // there is none.
+  // Errors: INVITE_INVALID.
+  rpc CancelGroupJoinRequest(CancelGroupJoinRequestRequest) returns (CancelGroupJoinRequestResponse);
+  // People waiting for a manager's approval, oldest first. Owner and admins only.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED.
+  rpc ListGroupJoinRequests(ListGroupJoinRequestsRequest) returns (ListGroupJoinRequestsResponse);
+  // Lets a waiting person in, or turns them away. Declining is silent: the
+  // requester keeps seeing their request as waiting and may not ask again
+  // for a week. Owner and admins only.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED,
+  // JOIN_REQUEST_NOT_FOUND (withdrawn or answered; also when the invite would
+  // refuse this person by now, which is not told), TOO_MANY_MEMBERS, GROUP_BUSY,
+  // RATE_LIMITED.
+  rpc RespondToGroupJoinRequest(RespondToGroupJoinRequestRequest) returns (RespondToGroupJoinRequestResponse);
+  // People a manager removed from the group, latest first: no invite lets them
+  // back in. Owner and admins only.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED.
+  rpc ListRemovedMembers(ListRemovedMembersRequest) returns (ListRemovedMembersResponse);
+  // Takes a removal back: invites work for this person again. It adds nobody.
+  // Owner and admins only; doing it twice is the same as once.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED.
+  rpc AllowRemovedMember(AllowRemovedMemberRequest) returns (AllowRemovedMemberResponse);
+}
+
+// An invite to a group: whoever holds its link or QR code may join.
+message GroupInvite {
+  string id = 1;
+  string conversation_id = 2;
+  string code = 3;
+  // The link to share, on this server: `/join/group/<code>`.
+  string url = 4;
+  tokuly.common.v1.UserSummary creator = 5;
+  // Unset: it does not expire.
+  google.protobuf.Timestamp expires_at = 6;
+  // How many people may use it; 0 = no limit.
+  int32 max_uses = 7;
+  // People who joined by it, and those who wait for approval.
+  int32 use_count = 8;
+  google.protobuf.Timestamp created_at = 9;
+  // It can be used now: not ended, expired or used up.
+  bool active = 10;
+}
+
+message CreateGroupInviteRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  // Seconds until it expires, at most 30 days; 0 = never.
+  int32 expires_in_seconds = 2;
+  // How many people may use it, at most 1000; 0 = no limit.
+  int32 max_uses = 3;
+}
+
+message CreateGroupInviteResponse {
+  GroupInvite invite = 1;
+}
+
+message ListGroupInvitesRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ListGroupInvitesResponse {
+  repeated GroupInvite invites = 1;
+}
+
+message RevokeGroupInviteRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string invite_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message RevokeGroupInviteResponse {}
+
+message ResetGroupInviteRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string invite_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message ResetGroupInviteResponse {
+  // The invite that works from now on.
+  GroupInvite invite = 1;
+}
+
+// Someone who joined by an invite.
+message GroupInviteUse {
+  tokuly.common.v1.UserSummary user = 1;
+  google.protobuf.Timestamp joined_at = 2;
+}
+
+message ListGroupInviteUsesRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string invite_id = 2 [(buf.validate.field).string.uuid = true];
+  // Default 50, at most 100.
+  tokuly.common.v1.PageRequest page = 3;
+}
+
+message ListGroupInviteUsesResponse {
+  repeated GroupInviteUse uses = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+// Where the caller stands towards the group an invite leads to.
+enum GroupInviteStanding {
+  GROUP_INVITE_STANDING_UNSPECIFIED = 0;
+  // Not a member (or not signed in): may join.
+  GROUP_INVITE_STANDING_NONE = 1;
+  GROUP_INVITE_STANDING_MEMBER = 2;
+  // Asked to join; a manager has not let them in (yet).
+  GROUP_INVITE_STANDING_REQUESTED = 3;
+}
+
+message PreviewGroupInviteRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message PreviewGroupInviteResponse {
+  string name = 1;
+  tokuly.common.v1.Image icon = 2;
+  int32 member_count = 3;
+  // Joining asks the managers first.
+  bool join_approval = 4;
+  GroupInviteStanding standing = 5;
+  // Set for a member only: the conversation to open.
+  string conversation_id = 6;
+}
+
+message JoinGroupByInviteRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message JoinGroupByInviteResponse {
+  // MEMBER (joined, or was one already) or REQUESTED.
+  GroupInviteStanding standing = 1;
+  // Set for a member.
+  Conversation conversation = 2;
+}
+
+message CancelGroupJoinRequestRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message CancelGroupJoinRequestResponse {}
+
+// Someone waiting for a manager to let them into a group.
+message GroupJoinRequest {
+  tokuly.common.v1.UserSummary user = 1;
+  google.protobuf.Timestamp created_at = 2;
+}
+
+message ListGroupJoinRequestsRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ListGroupJoinRequestsResponse {
+  repeated GroupJoinRequest requests = 1;
+}
+
+message RespondToGroupJoinRequestRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string user_id = 2 [(buf.validate.field).string.uuid = true];
+  bool approve = 3;
+}
+
+message RespondToGroupJoinRequestResponse {
+  // Set when the person was let in.
+  Member member = 1;
+}
+
+// Someone a manager removed from a group.
+message RemovedMember {
+  tokuly.common.v1.UserSummary user = 1;
+  google.protobuf.Timestamp removed_at = 2;
+}
+
+message ListRemovedMembersRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  // Default 50, at most 100.
+  tokuly.common.v1.PageRequest page = 2;
+}
+
+message ListRemovedMembersResponse {
+  repeated RemovedMember members = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message AllowRemovedMemberRequest {
+  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string user_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message AllowRemovedMemberResponse {}

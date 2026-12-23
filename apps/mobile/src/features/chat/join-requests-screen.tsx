@@ -1,0 +1,86 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type groupInvites, toMillis } from "@tokuly/api";
+import { chatKeys, groupInviteQueries } from "@tokuly/core/chat";
+import { Check, X } from "lucide-react-native";
+import { useTranslation } from "react-i18next";
+import { Text, View } from "react-native";
+import { IconButton } from "#/components/icon-button";
+import { nameOf, UserRow } from "#/components/identity";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { toast } from "#/components/toast";
+import { errorMessage } from "#/lib/errors";
+import { useTheme } from "#/lib/theme";
+import { inviteClient } from "./data";
+import { dateTime } from "./text";
+
+/** Who asked to join by an invite and waits: let them in, or turn them away without a word. */
+export function JoinRequestsScreen({ conversationId }: { conversationId: string }) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const requests = useQuery(groupInviteQueries.requests(inviteClient, conversationId));
+  const respond = useMutation({
+    mutationFn: ({
+      request,
+      approve,
+    }: {
+      request: groupInvites.GroupJoinRequest;
+      approve: boolean;
+    }) =>
+      inviteClient().respondToGroupJoinRequest({
+        conversationId,
+        userId: request.user?.id ?? "",
+        approve,
+      }),
+    onSuccess: (_answer, { request, approve }) =>
+      toast.success(
+        approve
+          ? t("invite.approved", { name: nameOf({ user: request.user }) })
+          : t("invite.declined"),
+      ),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: chatKeys.joinRequests(conversationId) }),
+        queryClient.invalidateQueries({ queryKey: chatKeys.members(conversationId) }),
+      ]),
+  });
+  if (notRead(requests)) return <NotRead query={requests} namespace="chat" />;
+  return (
+    <Page testID="join-requests" refresh={() => requests.refetch()}>
+      <Text className="px-1 text-sm leading-5 text-ink-soft">{t("invite.requestsLead")}</Text>
+      {requests.data?.length ? (
+        <View className="overflow-hidden rounded-card bg-surface">
+          {requests.data.map((request) => {
+            const name = nameOf({ user: request.user });
+            return (
+              <UserRow
+                key={request.user?.id}
+                testID={`request-${request.user?.handle}`}
+                user={request.user}
+                note={dateTime(toMillis(request.createdAt))}
+              >
+                <IconButton
+                  testID={`approve-${request.user?.handle}`}
+                  label={t("invite.approve", { name })}
+                  icon={<Check size={22} color={colors.success} />}
+                  disabled={respond.isPending}
+                  onPress={() => respond.mutate({ request, approve: true })}
+                />
+                <IconButton
+                  testID={`decline-${request.user?.handle}`}
+                  label={t("invite.decline", { name })}
+                  icon={<X size={22} color={colors["ink-soft"]} />}
+                  disabled={respond.isPending}
+                  onPress={() => respond.mutate({ request, approve: false })}
+                />
+              </UserRow>
+            );
+          })}
+        </View>
+      ) : (
+        <EmptyState emoji="🚪" title={t("invite.requestsNone")} />
+      )}
+    </Page>
+  );
+}

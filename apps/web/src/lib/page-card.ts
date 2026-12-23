@@ -149,8 +149,9 @@ export function pageCard(
       url,
       type: "website",
       large: true,
-      // A page that names nothing public shows a visitor the sign-in form.
-      noindex: namesAThing(pathname),
+      // A page that names nothing public shows a visitor the sign-in form, and an invitation is
+      // for whoever was given it: found by a search, it would let anyone in.
+      noindex: namesAThing(pathname) || isInvite(pathname),
       own: false,
     };
   }

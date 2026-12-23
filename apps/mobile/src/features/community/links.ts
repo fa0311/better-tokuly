@@ -3,7 +3,7 @@ import type { LinkTarget } from "#/seams/links";
 
 /**
  * Communities open here: the list, making one, a community, a thread, an
- * event, its members, the staff's pages and an invite (`/join/<code>`; `/join/party/…` is another area's). The
+ * event, its members, the staff's pages and an invite (`/join/<code>`; `/join/party/…` and `/join/group/…` are other areas'). The
  * domain publishes its pages as `/c/…`; notifications reach these through
  * `notificationPath` (`@tokuly/core/notifications`).
  */
@@ -21,5 +21,5 @@ export default [
     screen: (match) => `/g/${match[1]}/manage/${match[2]}`,
   },
   { path: /^\/g\/[^/]+\/.+$/, takesLink: true, screen: (_match, link) => webScreenHref(link) },
-  { path: /^\/join\/(?!party$)([^/]+)$/, screen: (match) => `/g/join/${match[1]}` },
+  { path: /^\/join\/(?!(?:party|group)$)([^/]+)$/, screen: (match) => `/g/join/${match[1]}` },
 ] satisfies LinkTarget[];

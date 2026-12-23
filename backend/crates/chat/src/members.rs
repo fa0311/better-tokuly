@@ -14,6 +14,7 @@ use crate::{
     calls::CallChange,
     conversations::{delete_conversation, ensure_group, not_allowed},
     events::{MEMBER_JOINED, MEMBER_LEFT, MemberJoined, MemberLeft},
+    invites,
     model::{ConversationRow, MEMBER, MemberRow, PovRow, SystemPayload, role},
     notices,
     send::{Draft, Posted},
@@ -70,7 +71,7 @@ impl Chat {
 
         let mut tx = core.db.begin().await?;
         let mut conv = access::lock_conversation(&mut tx, conversation_id).await?;
-        access::member_in_tx(&mut tx, conversation_id, user_id).await?.ok_or_else(conversation_not_found)?;
+        let me = access::member_in_tx(&mut tx, conversation_id, user_id).await?.ok_or_else(conversation_not_found)?;
         let existing: Vec<Uuid> =
             sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1 AND user_id = ANY($2)")
                 .bind(conversation_id)
@@ -87,6 +88,21 @@ impl Chat {
             "NOT_FRIENDS",
             "you can only add your friends to a group"
         );
+        if !me.manages() {
+            let removed: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM chat_removed_members WHERE conversation_id = $1 AND user_id = ANY($2))",
+            )
+            .bind(conversation_id)
+            .bind(&new)
+            .fetch_one(&mut *tx)
+            .await?;
+            ensure!(
+                !removed,
+                precondition,
+                "REMOVED_BY_MANAGER",
+                "only the owner or an admin can bring back someone who was removed"
+            );
+        }
         ensure!(
             conv.member_count as usize + new.len() <= self.cfg.max_group_members as usize,
             precondition,
@@ -114,6 +130,16 @@ impl Chat {
             .execute(&mut *tx)
             .await?;
         conv.member_count += new.len() as i32;
+        if me.manages() {
+            // A manager adding them is the way back for someone who was removed.
+            sqlx::query("DELETE FROM chat_removed_members WHERE conversation_id = $1 AND user_id = ANY($2)")
+                .bind(conversation_id)
+                .bind(&new)
+                .execute(&mut *tx)
+                .await?;
+        }
+        // It also answers a request to join that was waiting.
+        invites::withdraw_requests_tx(&mut tx, conversation_id, &new).await?;
         let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBERS_ADDED, Some(user_id))
             .targets(new.clone());
         let posted = self.post(&mut tx, &mut conv, Draft::system(payload)).await?;
@@ -123,7 +149,7 @@ impl Chat {
                 MEMBER_JOINED,
                 Key::of("conversation", conversation_id),
                 Some(user_id),
-                &MemberJoined { conversation_id, user_id: *member, added_by: user_id },
+                &MemberJoined { conversation_id, user_id: *member, added_by: Some(user_id) },
             )
             .await?;
             outbound::notify(&mut *tx, &notices::added_to_group(*member, &adder, user_id, &conv)).await?;
@@ -210,6 +236,8 @@ impl Chat {
                 departure.new_owner = Some(heir);
             }
         }
+        // The invites they made go with them.
+        invites::end_unentitled_tx(tx, conversation_id).await?;
         Ok(departure)
     }
 
@@ -255,6 +283,17 @@ impl Chat {
             return Err(not_allowed());
         }
         let departure = self.remove_member_tx(&mut tx, &mut conv, &member, Some(user_id)).await?;
+        if !departure.deleted {
+            // No invite brings them back (`invites`) until a manager allows it.
+            sqlx::query(
+                "INSERT INTO chat_removed_members (conversation_id, user_id) VALUES ($1, $2)
+                 ON CONFLICT (conversation_id, user_id) DO UPDATE SET removed_at = now()",
+            )
+            .bind(conversation_id)
+            .bind(target)
+            .execute(&mut *tx)
+            .await?;
+        }
         tx.commit().await?;
         self.after_departure(&departure, pb::ConversationRemovalReason::CONVERSATION_REMOVAL_REASON_REMOVED).await;
         self.access(user_id, conversation_id).await
@@ -321,6 +360,7 @@ impl Chat {
                 role::ADMIN => pb::SystemEventType::SYSTEM_EVENT_TYPE_ADMIN_ADDED,
                 _ => pb::SystemEventType::SYSTEM_EVENT_TYPE_ADMIN_REMOVED,
             };
+            invites::end_unentitled_tx(&mut tx, conversation_id).await?;
             let payload = SystemPayload::new(event, Some(user_id)).targets([target]);
             posted = Some(self.post(&mut tx, &mut conv, Draft::system(payload)).await?);
         }

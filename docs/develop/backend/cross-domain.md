@@ -164,6 +164,17 @@ test fails when the two differ.
 | follower | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny |
 | stranger | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny |
 
+**Join a group by invite (the target is a member)**
+
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
+|---|---|---|---|---|
+| self | allow | allow | allow | allow |
+| friend | allow | allow | allow | allow |
+| met in person | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
+| friend of a friend | allow | allow | allow | allow |
+| follower | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
+| stranger | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
+
 <!-- reach-table:end -->
 
 ## Opening something to everyone

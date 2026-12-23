@@ -44,6 +44,7 @@ import { putAnswer } from "./conversations";
 import { errorMessage } from "./errors";
 import { FriendPicker } from "./friend-picker";
 import { GroupIconPicker } from "./group-icon";
+import { GroupDoor } from "./invites";
 import { useMembers } from "./members";
 import { SectionTitle } from "./parts";
 import { titleOf } from "./people";
@@ -124,6 +125,7 @@ export function InfoPanel({
         </section>
       )}
 
+      {group && <GroupDoor />}
       {group && <Members />}
 
       <section className="flex flex-col gap-2">

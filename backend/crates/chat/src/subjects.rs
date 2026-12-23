@@ -14,7 +14,7 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Chat, access,
     assist::consent::message_use_answers,
-    content,
+    content, invites,
     model::{MessageRow, msg, removed, request},
     notices, render,
 };
@@ -48,6 +48,48 @@ pub async fn hold_message_media(conn: &mut sqlx::PgConnection, message_id: Uuid,
 pub(crate) fn register(core: &Core, identity: &Identity) {
     core.subjects.register(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, Arc::new(MessageSubjects { core: core.clone() }));
     core.exporters.register(Arc::new(ChatExporter { core: core.clone(), identity: identity.clone() }));
+}
+
+/// Registers invites to groups; they ask the rules of joining, so they need
+/// the domain itself.
+pub(crate) fn register_invites(chat: &Chat) {
+    chat.core
+        .subjects
+        .register(SubjectType::SUBJECT_TYPE_GROUP_INVITE, Arc::new(InviteSubjects { chat: chat.clone() }));
+}
+
+/// `SUBJECT_TYPE_GROUP_INVITE`: an invite to a group, by its code, for the
+/// card of a link to it. It shows what the invite's page shows and to the
+/// same people: nothing to whoever it would not let in, with no word on why.
+struct InviteSubjects {
+    chat: Chat,
+}
+
+#[async_trait]
+impl SubjectResolver for InviteSubjects {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let (invite_id, group) = match self.chat.invite_seen_by(viewer, id).await {
+            Ok((invite_id, group, _)) => (invite_id, group),
+            Err(error) if error.is_not_found() => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Ok(Some(SubjectInfo {
+            id: invite_id,
+            // Who made it is not shown to people outside the group.
+            owner_id: NO_OWNER,
+            title: group.name.clone(),
+            path: invites::path_of(id.trim()),
+            image_url: tokuly_media::assets::image_from_json(group.icon.as_ref()).map(|image| image.url),
+            interactions_enabled: false,
+            // People talk in the group.
+            own_replies: true,
+        }))
+    }
+
+    /// An invite is not reported: messages and accounts are.
+    async fn resolve_for_report(&self, _id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        Ok(None)
+    }
 }
 
 /// `SUBJECT_TYPE_CHAT_MESSAGE`: a message resolves only for members of its
@@ -244,6 +286,21 @@ impl DataExporter for ChatExporter {
                 "SELECT jsonb_build_object('id', id, 'conversation_id', conversation_id, 'requested_by_me', requester_id = $1, 'note', note,
                         'state', state, 'requested_at', created_at, 'answered_at', answered_at, 'saved', saved_at IS NOT NULL)
                  FROM chat_pov_requests WHERE requester_id = $1 OR target_id = $1 ORDER BY id"
+            ).await?,
+            // Invites to groups the user made, and groups they asked to join.
+            "group_invites": section(
+                "SELECT jsonb_build_object('conversation_id', conversation_id, 'code', code, 'max_uses', max_uses, 'use_count', use_count,
+                        'expires_at', expires_at, 'revoked_at', revoked_at, 'created_at', created_at)
+                 FROM chat_invites WHERE created_by = $1 ORDER BY id"
+            ).await?,
+            "group_join_requests": section(
+                "SELECT jsonb_build_object('conversation_id', conversation_id, 'requested_at', created_at)
+                 FROM chat_join_requests WHERE user_id = $1 ORDER BY created_at, conversation_id"
+            ).await?,
+            "groups_joined_by_invite": section(
+                "SELECT jsonb_build_object('conversation_id', i.conversation_id, 'joined_at', u.joined_at)
+                 FROM chat_invite_uses u JOIN chat_invites i ON i.id = u.invite_id
+                 WHERE u.user_id = $1 ORDER BY u.joined_at, i.conversation_id"
             ).await?,
             // AI assistant settings; of own API keys only which exist (the
             // keys themselves never leave the server).

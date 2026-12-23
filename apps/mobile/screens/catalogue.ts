@@ -134,6 +134,17 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w, variant) => ({ id: variant === "group" ? w.chat.group : w.chat.direct }),
     }),
     "(app)/chat/[id]/info.tsx": member(undefined, { params: (w) => ({ id: w.chat.group }) }),
+    "(app)/chat/[id]/invites/index.tsx": member(undefined, {
+      params: (w) => ({ id: w.chat.group }),
+    }),
+    "(app)/chat/[id]/invites/[invite].tsx": member(undefined, {
+      params: (w) => ({ id: w.chat.group, invite: w.chat.groupInvite.id }),
+    }),
+    "(app)/chat/[id]/requests.tsx": member(undefined, { params: (w) => ({ id: w.chat.group }) }),
+    "(app)/chat/[id]/removed.tsx": member(undefined, { params: (w) => ({ id: w.chat.group }) }),
+    "(app)/chat/join/[code].tsx": member("join.group.$code.tsx", {
+      params: (w) => ({ code: w.chat.groupInvite.code }),
+    }),
     "(app)/chat/[id]/media.tsx": member(undefined, { params: (w) => ({ id: w.chat.group }) }),
     "(app)/chat/[id]/pins.tsx": member(undefined, { params: (w) => ({ id: w.chat.group }) }),
     "(app)/chat/[id]/search.tsx": member(undefined, { params: (w) => ({ id: w.chat.group }) }),

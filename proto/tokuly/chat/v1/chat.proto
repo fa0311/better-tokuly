@@ -75,7 +75,8 @@ service ConversationService {
   // Direct conversations without any message are not listed.
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
 
-  // Renames a group or changes its icon. Owner and admins only.
+  // Renames a group, changes its icon, who may make invites and whether
+  // joiners by invite wait for a manager's approval. Owner and admins only.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED,
   // GROUP_NAME_INVALID, ASSET_* (the icon).
   rpc UpdateGroup(UpdateGroupRequest) returns (UpdateGroupResponse);
@@ -87,7 +88,8 @@ service ConversationService {
   // are already members are skipped. New members see the history from the
   // moment they join.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NO_MEMBERS, NOT_FRIENDS,
-  // TOO_MANY_MEMBERS; for Tokuly Bot AI_DISABLED, BOT_TURNED_OFF (the
+  // TOO_MANY_MEMBERS, REMOVED_BY_MANAGER (a manager removed one of them; only
+  // the owner and admins add them back); for Tokuly Bot AI_DISABLED, BOT_TURNED_OFF (the
   // caller's switch) and BOT_BLOCKED.
   rpc AddMembers(AddMembersRequest) returns (AddMembersResponse);
   // Removes a member from a group. The owner may remove anyone; admins may
@@ -197,6 +199,10 @@ message Conversation {
   bool read_only = 11;
   // The call currently ringing or running in this conversation, if any.
   string active_call_id = 12;
+  // Group only: people who join by an invite wait for a manager's approval.
+  bool join_approval = 13;
+  // Group only: every member may make invites, not only the owner and admins.
+  bool members_can_invite = 14;
   // The viewer's private state. Set in RPC responses and in events built for
   // one user (see `ConversationUpdated`).
   ViewerState viewer = 15;
@@ -269,7 +275,8 @@ message Member {
   tokuly.common.v1.UserSummary user = 1;
   MemberRole role = 2;
   google.protobuf.Timestamp joined_at = 3;
-  // Who added the member; empty for the creator and direct conversations.
+  // Who added the member; empty for the creator, for members who joined by
+  // an invite, and in direct conversations.
   string added_by_id = 4;
 }
 
@@ -387,6 +394,12 @@ message UpdateGroupRequest {
   optional string name = 2;
   // A new icon (ASSET_PURPOSE_AVATAR image); the empty string removes it.
   optional string icon_asset_id = 3;
+  // Whether people who join by an invite wait for a manager's approval.
+  // Turning it off lets nobody in by itself: waiting requests stay to be answered.
+  optional bool join_approval = 4;
+  // Whether every member may make invites. Turning it off ends the invites of
+  // everyone who is neither owner nor admin.
+  optional bool members_can_invite = 5;
 }
 
 message UpdateGroupResponse {
@@ -767,6 +780,8 @@ enum SystemEventType {
   // such as a bot that has a new owner. Shown like the other system
   // messages; not counted as unread, not notified, not reportable.
   SYSTEM_EVENT_TYPE_NOTICE = 11;
+  // `actor` joined by an invite.
+  SYSTEM_EVENT_TYPE_MEMBER_JOINED = 12;
 }
 
 // Content of a system message. Clients build the sentence from the type.
