@@ -41,7 +41,9 @@
 //!   when it still works the encode is tried again on the GPU;
 //! - only when that trial fails too has the hardware encoder stopped
 //!   working: the process switches to libx264 for good, says so once in the
-//!   log (an error) and in the metric.
+//!   log (an error) and in the metric. The upload it failed on starts over
+//!   with the ladder of a CPU ([`Ffmpeg::encode_ladder`]), which has no rung
+//!   the machine lacks the memory and the time for.
 //!
 //! The CPU encodes on a server without a usable hardware encoder, when the
 //! setting forces it, for a codec the card cannot encode (AV1 on most), and
@@ -703,6 +705,7 @@ impl Ffmpeg {
     /// the rule in the module documentation. `passes(encoder, sessions)`
     /// builds the commands; `output` is emptied before every attempt but the
     /// first; `sessions` is how many encodes the job would open at once.
+    /// Returns the encoder that made the output.
     #[allow(clippy::too_many_arguments)]
     async fn encode(
         &self,
@@ -713,10 +716,13 @@ impl Ffmpeg {
         stage: Option<Stage<'_>>,
         timeout: Duration,
         passes: impl Fn(&Encoder, usize) -> Vec<Args>,
-    ) -> ProcessResult<()> {
+    ) -> ProcessResult<Encoder> {
         let hardware = match self.encoder_for(codec, fits).await {
             Encoder::Hardware(hardware) => hardware,
-            Encoder::Software => return self.run_passes(passes(&Encoder::Software, usize::MAX), stage, timeout).await,
+            Encoder::Software => {
+                self.run_passes(passes(&Encoder::Software, usize::MAX), stage, timeout).await?;
+                return Ok(Encoder::Software);
+            }
         };
         let sessions = sessions.clamp(1, self.encoding.settings.sessions_per_job());
         let slot = self.gpu_sessions(sessions).await;
@@ -735,7 +741,7 @@ impl Ffmpeg {
             let error = match self.run_passes(passes(&encoder, sessions), stage, timeout).await {
                 Ok(()) => {
                     metrics::encoded(hardware.label(), if attempts + busy > 0 { "retried" } else { "ok" });
-                    return Ok(());
+                    return Ok(encoder);
                 }
                 Err(ProcessError::Transient(error)) => error,
                 // The asset was deleted, or the upload is at fault: not the encoder's doing.
@@ -784,7 +790,8 @@ impl Ffmpeg {
         if let Some(output) = output {
             empty_dir(output).await?;
         }
-        self.run_passes(passes(&Encoder::Software, usize::MAX), stage, timeout).await
+        self.run_passes(passes(&Encoder::Software, usize::MAX), stage, timeout).await?;
+        Ok(Encoder::Software)
     }
 
     async fn run_passes(&self, passes: Vec<Args>, stage: Option<Stage<'_>>, timeout: Duration) -> ProcessResult<()> {
@@ -805,34 +812,43 @@ impl Ffmpeg {
     }
 
     /// Encodes every H.264 rung of `source`, and its audio, into
-    /// `hls_dir/<name>/` (an empty directory of this encode's own).
+    /// `hls_dir/<name>/` (an empty directory of this encode's own), and
+    /// returns the rungs it made. `rungs(on_gpu)` is the ladder for what
+    /// encodes it, which is only known for certain here: a hardware encoder
+    /// that dies halfway leaves the CPU to start over with its own ladder.
     pub(crate) async fn encode_ladder(
         &self,
         source: &Source<'_>,
-        rungs: &[Rung],
+        rungs: impl Fn(bool) -> Vec<Rung>,
         hls_dir: &Path,
-        stage: Stage<'_>,
+        stage: Option<Stage<'_>>,
         timeout: Duration,
-    ) -> ProcessResult<()> {
+    ) -> ProcessResult<Vec<Rung>> {
+        let (on_gpu, on_cpu) = (rungs(true), rungs(false));
         let threads = self.thread_args();
         let preset = &self.encoding.settings.x264_preset;
-        self.encode(
-            Codec::H264,
-            Hardware::fits(rungs),
-            rungs.len(),
-            Some(hls_dir),
-            Some(stage),
-            timeout,
-            |encoder, sessions| {
-                // One pass per as many rungs as sessions are held; the audio with the first.
-                rungs
-                    .chunks(sessions.max(1))
-                    .enumerate()
-                    .map(|(index, chunk)| ladder_args(source, chunk, encoder, preset, &threads, index == 0, hls_dir))
-                    .collect()
-            },
-        )
-        .await
+        let encoder = self
+            .encode(
+                Codec::H264,
+                Hardware::fits(&on_gpu),
+                on_gpu.len(),
+                Some(hls_dir),
+                stage,
+                timeout,
+                |encoder, sessions| {
+                    let rungs = if *encoder == Encoder::Software { &on_cpu } else { &on_gpu };
+                    // One pass per as many rungs as sessions are held; the audio with the first.
+                    rungs
+                        .chunks(sessions.max(1))
+                        .enumerate()
+                        .map(|(index, chunk)| {
+                            ladder_args(source, chunk, encoder, preset, &threads, index == 0, hls_dir)
+                        })
+                        .collect()
+                },
+            )
+            .await?;
+        Ok(if encoder == Encoder::Software { on_cpu } else { on_gpu })
     }
 
     /// Encodes the AV1 rendition of one rung into `out_dir` (an empty
@@ -849,16 +865,20 @@ impl Ffmpeg {
         self.encode(Codec::Av1, fits, 1, Some(out_dir), Some(stage), timeout, |encoder, _| {
             vec![av1_args(source, rung, encoder, self.threads(), out_dir)]
         })
-        .await
+        .await?;
+        Ok(())
     }
 
     /// Re-encodes a cut (see [`cut_args`] for `input`) into the MP4 `out`.
     pub async fn encode_cut(&self, input: Args, out: &Path, timeout: Duration) -> AppResult<()> {
         // A cut's frame size is its source's, which nobody has measured
         // here: a recording or a rendition of ours, within what hardware takes.
-        self.encode(Codec::H264, true, 1, None, None, timeout, |encoder, _| vec![cut_args(input.clone(), encoder, out)])
-            .await
-            .map_err(ProcessError::into_app_error)
+        self.encode(Codec::H264, true, 1, None, None, timeout, |encoder, _| {
+            vec![cut_args(input.clone(), encoder, out)]
+        })
+        .await
+        .map_err(ProcessError::into_app_error)?;
+        Ok(())
     }
 }
 
@@ -1279,6 +1299,28 @@ mod tests {
         let encodes: Vec<String> = runs(dir.path()).into_iter().filter(|run| run.contains("/in.mp4")).collect();
         assert_eq!(encodes.len(), 3, "{encodes:?}");
         assert!(encodes[0].contains("h264_nvenc") && encodes[1].contains("libx264") && encodes[2].contains("libx264"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_ladder_the_gpu_dies_on_starts_over_with_the_cpus_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let alive = dir.path().join("alive");
+        std::fs::write(&alive, "").unwrap();
+        let body = format!(
+            "case \"$*\" in *libx264*) exit 0;; esac\nif [ -e {a} ]; then case \"$*\" in *lavfi*) exit 0;; esac; rm {a}; fi\necho 'Cannot load libnvidia-encode.so.1' >&2; exit 1",
+            a = alive.display()
+        );
+        let ffmpeg = fake_ffmpeg(dir.path(), &body, VideoEncoder::Auto);
+        let video = video(false);
+        let source = Source { path: Path::new("/in.mp4"), video: &video, audio: None, tonemap: false, limit: None };
+        let rungs = |on_gpu| ladder(3840, 2160, 30.0, up_to(if on_gpu { 2160 } else { 1080 }));
+        let hls = dir.path().join("hls");
+        let made = ffmpeg.encode_ladder(&source, rungs, &hls, None, Duration::from_secs(5)).await.unwrap();
+        assert_eq!(made, rungs(false), "what is measured and published is what the CPU made");
+        let encodes: Vec<String> = runs(dir.path()).into_iter().filter(|run| run.contains("/in.mp4")).collect();
+        assert!(encodes[0].contains("h264_nvenc") && encodes[0].contains("name:2160p"), "{encodes:?}");
+        assert!(encodes[1].contains("libx264") && !encodes[1].contains("2160p"), "{encodes:?}");
     }
 
     #[cfg(unix)]

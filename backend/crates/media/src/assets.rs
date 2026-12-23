@@ -361,6 +361,17 @@ pub fn image_from_json(value: Option<&serde_json::Value>) -> Option<Image> {
     value.and_then(|v| serde_json::from_value(v.clone()).ok())
 }
 
+/// Edge of the rendition [`preview_url`] picks.
+const PREVIEW_EDGE: i32 = 1024;
+
+/// The address of `image` where one address must do and it stands small: a
+/// notification, a search result, a report. `Image.url` is the largest
+/// rendition, for looking at full screen. `None` without a picture.
+pub fn preview_url(image: &Image) -> Option<String> {
+    let fitting = image.variants.iter().filter(|v| v.size >= PREVIEW_EDGE && !v.url.is_empty()).min_by_key(|v| v.size);
+    Some(fitting.map_or(&image.url, |v| &v.url)).filter(|url| !url.is_empty()).cloned()
+}
+
 /// Renews the download URLs of private files in stored attachments. Call it
 /// on attachments read back from your own tables before returning them;
 /// attachments of other kinds (and of deleted assets) are left untouched.

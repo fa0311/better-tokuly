@@ -3,6 +3,7 @@ import { hasProfileBook, profileLinkUrl } from "@tokuly/core/profile";
 import { BadgeCheck, ExternalLink, Music } from "lucide-react";
 import { Card, Chip } from "#/components/ui/card";
 import { EmojiText } from "#/features/emoji";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSectionProps } from "#/seams/profile";
 
@@ -83,7 +84,11 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
                 <>
                   <span className="grid size-12 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-pink text-xl text-[#17122b]">
                     {oshi.image?.url ? (
-                      <img src={oshi.image.url} alt="" className="size-full object-cover" />
+                      <img
+                        src={pictureUrl(oshi.image, 48)}
+                        alt=""
+                        className="size-full object-cover"
+                      />
                     ) : (
                       oshi.emoji || "💖"
                     )}

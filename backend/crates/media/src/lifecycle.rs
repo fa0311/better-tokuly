@@ -251,7 +251,8 @@ pub(crate) async fn enqueue_transcode_turn(core: &Core, after: &AssetRow) -> App
 
 /// Books `seconds` of transcoding on the owner's daily budget for `asset`,
 /// or returns `false` when the owner's last 24 hours plus this video would
-/// exceed `budget_seconds`. An asset is booked once, whatever the number of
+/// exceed `budget_seconds`. `seconds` are weighed by what they cost
+/// (`Media::reserve_transcode`). An asset is booked once, whatever the number of
 /// attempts; what was booked stays booked when the asset fails or is
 /// deleted later (the work was done or reserved). Serialized per owner, so
 /// two of their videos probed at the same moment cannot both squeeze in.
@@ -280,7 +281,7 @@ pub(crate) async fn book_transcode(
     }
     sqlx::query(
         "INSERT INTO media_transcode_usage (asset_id, owner_id, seconds) VALUES ($1, $2, $3)
-         ON CONFLICT (asset_id) DO NOTHING",
+         ON CONFLICT (asset_id) DO UPDATE SET seconds = GREATEST(media_transcode_usage.seconds, EXCLUDED.seconds)",
     )
     .bind(asset.id)
     .bind(asset.owner_id)

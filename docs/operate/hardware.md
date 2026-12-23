@@ -172,9 +172,15 @@ one; without it, set them in `config/tokuly.toml` or `.env`:
 | `TOKULY_MEDIA_X264_PRESET` | `medium` | `veryfast` | CPU time |
 | `TOKULY_MEDIA_VIDEO_MAX_KBPS` | 10000 | 5000 | storage of videos with much motion |
 | `TOKULY_MEDIA_VIDEO_CONCURRENCY` | 2 | 1 | memory and CPU of a second transcode; with 1, a story waits behind a long video |
+| `TOKULY_MEDIA_FFMPEG_THREADS` | 0, all cores | 2 per rendition | memory: each thread holds frames; on 4 to 8 cores 2 are as fast |
+| `TOKULY_MEDIA_IMAGE_CONCURRENCY` | 4 | 1 | memory: a 64-megapixel photo takes half a gigabyte while it is processed |
 | `TOKULY_MEDIA_MAX_PHOTO_EDGE`, `TOKULY_MEDIA_PHOTO_QUALITY` | 3072, 88 | 2048, 82 | more than half the storage of photos |
 | `TOKULY_MEDIA_MAX_CLIP_MB`, `TOKULY_MEDIA_MAX_SHORT_MB`, `TOKULY_MEDIA_MAX_IMAGE_MB` | 1024, 2048, 50 | 200, 1024, 25 | scratch space and upload traffic |
 | `TOKULY_MEDIA_DAILY_UPLOAD_GB`, `TOKULY_MEDIA_MAX_UNUSED_GB` | 100, 200 | 50, 100 | what one account may store in a day, and without publishing it |
+
+`TOKULY_MEDIA_DAILY_TRANSCODE_MINUTES` (720 with either file) bounds what one account's uploads grow into: a minute
+encoded up to 2160p counts as four, so it is three hours of 4K a day, or twelve of 1080p. A 4K video that no longer
+fits is encoded up to 1080p.
 
 Where the CPU encodes, long-form videos stop at 1080p; a server with many cores and no GPU raises
 `TOKULY_MEDIA_MAX_CPU_VIDEO_RESOLUTION`: 1440p takes twice the time and memory of 1080p, 2160p four times the time.

@@ -9,7 +9,7 @@ use tokuly_core::{
     subject::{SubjectInfo, SubjectResolver},
 };
 use tokuly_identity::ProfileExtension;
-use tokuly_media::assets::image_from_json;
+use tokuly_media::assets::{image_from_json, preview_url};
 use tokuly_proto::identity::Profile;
 use tokuly_social::graph;
 
@@ -69,7 +69,7 @@ impl SubjectResolver for PlaceSubjects {
             owner_id: place.owner_id,
             title: place.name.clone(),
             path: format!("/places/{}", place.id),
-            image_url: image_from_json(place.photo.as_ref()).map(|image| image.url),
+            image_url: image_from_json(place.photo.as_ref()).and_then(|image| preview_url(&image)),
             interactions_enabled: true,
             own_replies: false,
         }))

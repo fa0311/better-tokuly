@@ -22,7 +22,7 @@ use tokuly_core::{
     outbound::{self, SearchDoc},
     prelude::*,
 };
-use tokuly_media::assets::{self, image_from_json};
+use tokuly_media::assets::{self, image_from_json, preview_url};
 use tokuly_proto::{
     common::{SubjectType, Visibility},
     geo::{Place, PlaceLabel},
@@ -289,7 +289,7 @@ fn search_doc(place: &PlaceRow) -> SearchDoc {
         tags: if place.category.is_empty() { Vec::new() } else { vec![place.category.clone()] },
         owner_id: Some(place.owner_id),
         public: place.visibility == PUBLIC,
-        image_url: image_from_json(place.photo.as_ref()).map(|image| image.url),
+        image_url: image_from_json(place.photo.as_ref()).and_then(|image| preview_url(&image)),
         path: format!("/places/{}", place.id),
         created_at: place.created_at.timestamp(),
         // Not how often people go there: a number everyone can see must not

@@ -166,6 +166,14 @@ pub fn ladder(width: u32, height: u32, source_rate: f64, target: Target) -> Vec<
         .collect()
 }
 
+/// What a ladder costs next to one that stops at 1080p, by the frame size of
+/// its top rung: 4 at 2160p, which is what it takes in time and storage.
+/// Never below 1.
+pub fn weight(rungs: &[Rung]) -> f64 {
+    let top = rungs.iter().map(|rung| f64::from(rung.width) * f64::from(rung.height)).fold(0.0, f64::max);
+    (top / (1920.0 * 1080.0)).max(1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,6 +280,13 @@ mod tests {
             assert!(rungs.iter().all(|r| r.width.max(r.height) <= MAX_LONG_EDGE), "{rungs:?}");
         }
         assert_eq!(names(&ladder(4096, 2160, 30.0, up_to(2160)))[0], "2160p", "DCI 4K fits");
+    }
+
+    #[test]
+    fn a_ladder_weighs_what_its_top_rung_does() {
+        let weight = |width, height, top| super::weight(&ladder(width, height, 30.0, up_to(top)));
+        assert_eq!((weight(3840, 2160, 2160), weight(2160, 3840, 2160)), (4.0, 4.0));
+        assert_eq!((weight(3840, 2160, 1080), weight(1920, 1080, 2160), weight(320, 240, 2160)), (1.0, 1.0, 1.0));
     }
 
     #[test]

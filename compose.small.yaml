@@ -11,6 +11,9 @@
 # which works by them, and the API, which checks uploads and shows the settings in the console.
 x-small-media: &small-media
   TOKULY_MEDIA_VIDEO_CONCURRENCY: ${TOKULY_MEDIA_VIDEO_CONCURRENCY:-1}
+  # What a transcode and a large photo take together stays below media's memory limit with these.
+  TOKULY_MEDIA_FFMPEG_THREADS: ${TOKULY_MEDIA_FFMPEG_THREADS:-2}
+  TOKULY_MEDIA_IMAGE_CONCURRENCY: ${TOKULY_MEDIA_IMAGE_CONCURRENCY:-1}
   TOKULY_MEDIA_MAX_VIDEO_RESOLUTION: ${TOKULY_MEDIA_MAX_VIDEO_RESOLUTION:-1080}
   TOKULY_MEDIA_X264_PRESET: ${TOKULY_MEDIA_X264_PRESET:-veryfast}
   TOKULY_MEDIA_VIDEO_MAX_KBPS: ${TOKULY_MEDIA_VIDEO_MAX_KBPS:-5000}

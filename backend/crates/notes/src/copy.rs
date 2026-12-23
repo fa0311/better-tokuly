@@ -8,6 +8,7 @@ use tokuly_core::{
     outbound::{ActivityAudience, ActivityEntry, Localized, NotificationRequest},
     prelude::*,
 };
+use tokuly_media::assets::preview_url;
 use tokuly_proto::common::{SubjectType, UserSummary};
 
 use crate::{
@@ -120,8 +121,8 @@ pub fn story_reaction(actor: &UserSummary, actor_id: Uuid, story: &StoryRow, emo
             .subject(SubjectType::SUBJECT_TYPE_STORY, story.id)
             .collapse(format!("notes.story_reaction:{}:{actor_id}", story.id))
             .data(serde_json::json!({ "story_id": story.id, "emoji": emoji }));
-    if let Some(cover) = story.cover().filter(|cover| !cover.url.is_empty()) {
-        request = request.image(cover.url);
+    if let Some(cover) = story.cover().and_then(|cover| preview_url(&cover)) {
+        request = request.image(cover);
     }
     request
 }
@@ -183,8 +184,8 @@ pub fn story_activity(story: &StoryRow) -> ActivityEntry {
         "item_count": story.items().len(),
         "expires_at": story.expires_at.to_rfc3339(),
     }));
-    if let Some(cover) = story.cover().filter(|cover| !cover.url.is_empty()) {
-        entry = entry.image(cover.url);
+    if let Some(cover) = story.cover().and_then(|cover| preview_url(&cover)) {
+        entry = entry.image(cover);
     }
     entry
 }

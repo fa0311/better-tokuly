@@ -149,7 +149,10 @@ pub struct MediaConfig {
     #[arg(long, env = "TOKULY_MEDIA_TRANSCODES_PER_ACCOUNT", default_value_t = 2)]
     pub transcodes_per_account: i64,
     /// Minutes of video one account may have transcoded in any 24 hours, on
-    /// top of the daily byte budget. 0 switches the budget off.
+    /// top of the daily byte budget. A minute encoded up to 2160p counts as
+    /// four (one up to 1440p as almost two), as it costs that much time and
+    /// storage; a video that no longer fits at that size is encoded up to
+    /// 1080p. 0 switches the budget off.
     #[arg(long, env = "TOKULY_MEDIA_DAILY_TRANSCODE_MINUTES", default_value_t = 720)]
     pub daily_transcode_minutes: i64,
     /// The ffmpeg executable.

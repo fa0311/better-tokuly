@@ -44,7 +44,9 @@ pictures and videos as media assets.
   gets no more until one ends, so one backlog never holds up anyone's first
   video. Long-form uploads and live archives, which can take hours, use at most
   `TOKULY_MEDIA_LONG_TRANSCODES` of the transcoders, so a story never waits behind
-  a film. On top, an account has a daily budget of transcoded minutes
+  a film. On top, an account has a daily budget of transcoded minutes, in which a minute
+  counts by the size of its top rung (four at 2160p); a video that fits only up to
+  1080p is encoded up to 1080p, one that does not fit at all fails
   (`DAILY_TRANSCODE_LIMIT_EXCEEDED`); media the server makes itself (live
   archives, clips) is not booked.
 - **Video encoding** is decided in one module (`crates/media/src/process/encode.rs`) for every video the
@@ -57,7 +59,7 @@ pictures and videos as media assets.
   order the media role hands out jobs, and the asset stays `PROCESSING` meanwhile; a session that does not open
   because the card is at its limit or out of memory is waited for and tried again; an encode that fails in the
   middle is tried again on the GPU as long as the trial encode still works. Only when the trial fails too has
-  the encoder stopped working: the process then encodes with libx264 until it is restarted and says so once,
+  the encoder stopped working: the process then encodes with libx264, and the ladder of a CPU, until it is restarted and says so once,
   as an error in the log and in `tokuly.media.video_encoder`. The CPU otherwise encodes only what the card
   cannot: AV1 on a card without an AV1 encoder (libsvtav1), and frames smaller than 146 × 50. One job holds
   at most its share of the sessions (all of them divided by `TOKULY_MEDIA_VIDEO_CONCURRENCY`), so jobs side by

@@ -1,6 +1,7 @@
 //! Database rows and the pieces of them that map straight onto API messages.
 use chrono::{DateTime, Utc};
 use tokuly_core::prelude::*;
+use tokuly_media::assets::preview_url;
 use tokuly_proto::{
     common::{Image, LatLng},
     media::{Attachment, LinkPreview},
@@ -212,7 +213,7 @@ impl NoteRow {
     /// A picture standing for the note: its first image, or the poster of
     /// its video.
     pub fn image_url(&self) -> Option<String> {
-        self.attachments().iter().find_map(attachment_image).map(|image| image.url).filter(|url| !url.is_empty())
+        self.attachments().iter().find_map(attachment_image).and_then(|image| preview_url(&image))
     }
 
     /// One line describing the note where only a title fits (reports,

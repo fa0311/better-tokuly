@@ -37,8 +37,8 @@ import { pickFromLibrary } from "#/features/media/pick";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
-import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { currentPosition } from "#/platform/location";
 import { forgetFiles, keepFile } from "#/platform/transfer";
@@ -391,14 +391,14 @@ function MomentComposer() {
           <View className="flex-row gap-3">
             {mine.back?.url ? (
               <Image
-                source={{ uri: mediaUrl(mine.back.url) ?? mine.back.url }}
+                source={{ uri: pictureUrl(mine.back, 208) }}
                 contentFit="cover"
                 style={{ height: 208, flex: 1, borderRadius: 16 }}
               />
             ) : null}
             {mine.front?.url ? (
               <Image
-                source={{ uri: mediaUrl(mine.front.url) ?? mine.front.url }}
+                source={{ uri: pictureUrl(mine.front, 208) }}
                 contentFit="cover"
                 style={{ height: 208, flex: 1, borderRadius: 16 }}
               />

@@ -11,6 +11,7 @@ use tokuly_core::{
     subject::{SubjectInfo, SubjectResolver},
 };
 use tokuly_identity::ProfileExtension;
+use tokuly_media::assets::preview_url;
 use tokuly_proto::{common::SubjectType, identity::Profile};
 
 use crate::{
@@ -149,7 +150,7 @@ fn story_info(story: &StoryRow) -> SubjectInfo {
         owner_id: story.owner_id,
         title: story.title_or_default(),
         path: story_path(story.id),
-        image_url: story.cover().map(|cover| cover.url).filter(|url| !url.is_empty()),
+        image_url: story.cover().and_then(|cover| preview_url(&cover)),
         interactions_enabled: false,
         own_replies: false,
     }

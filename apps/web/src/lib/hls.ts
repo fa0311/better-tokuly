@@ -73,7 +73,11 @@ export function createHls(HlsPlayer: typeof Hls, config: Partial<HlsConfig> = {}
     abrEwmaDefaultEstimate: startBandwidth(connection()),
     ...config,
   });
-  player.on(HlsPlayer.Events.FRAG_BUFFERED, () => rememberBps(player.bandwidthEstimate));
+  // Before the first picture is loaded the estimate is the assumption above, not a measurement;
+  // remembering that would lower it a step with every video.
+  player.on(HlsPlayer.Events.FRAG_BUFFERED, (_event, { frag }) => {
+    if (frag.type === "main") rememberBps(player.bandwidthEstimate);
+  });
   return player;
 }
 

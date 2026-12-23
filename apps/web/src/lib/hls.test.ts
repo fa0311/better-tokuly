@@ -57,11 +57,17 @@ describe("attachVideo", () => {
     });
     const first = created[0]?.config.abrEwmaDefaultEstimate as number;
 
-    created[0]!.bandwidthEstimate = 40_000_000;
-    created[0]!.emit("fragBuffered");
+    // Sound says nothing: its small files leave the estimate where it started.
+    created[0]!.emit("fragBuffered", { frag: { type: "audio" } });
     attachVideo(element, urls);
     await settled();
-    expect(created[1]?.config.abrEwmaDefaultEstimate).toBeGreaterThan(first);
+    expect(created[1]?.config.abrEwmaDefaultEstimate).toBe(first);
+
+    created[0]!.bandwidthEstimate = 40_000_000;
+    created[0]!.emit("fragBuffered", { frag: { type: "main" } });
+    attachVideo(element, urls);
+    await settled();
+    expect(created[2]?.config.abrEwmaDefaultEstimate).toBeGreaterThan(first);
   });
 
   it("falls back to the MP4, and says so only when that fails too", async () => {
