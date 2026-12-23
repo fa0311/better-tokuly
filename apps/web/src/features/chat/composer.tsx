@@ -48,9 +48,9 @@ import { errorMessage } from "./errors";
 import { LocationShareDialog } from "./location-dialog";
 import { useMembers } from "./members";
 import { useMessageActions } from "./messages";
+import { useNamedLink } from "./named-link";
 import { send } from "./outbox";
 import { useHover } from "./parts";
-
 import { contentText } from "./preview";
 import { canRecord } from "./recorder";
 import { mentionAt, playTime } from "./text";
@@ -117,6 +117,7 @@ export function Composer({
   const limited = requestLeft >= 0;
   // A secret talk carries text and stamps only (its first phase), and nothing goes to the AI.
   const secret = isSecret(conversation);
+  const aboutLink = useNamedLink((editing ?? replyTo)?.text, conversation);
   const textOnly = limited || secret;
   const trimmed = text.trim();
   const tooLong = text.length > capabilities.maxTextLength;
@@ -462,7 +463,9 @@ export function Composer({
                 ? t("composer.editing")
                 : t("composer.replyingTo", { name: nameOf({ user: replyTo?.sender }) })}
             </p>
-            <p className="truncate text-ink-soft">{contentText(editing ?? replyTo!, me.id)}</p>
+            <p className="truncate text-ink-soft">
+              {contentText(editing ?? replyTo!, me.id, aboutLink)}
+            </p>
           </div>
           <button
             type="button"

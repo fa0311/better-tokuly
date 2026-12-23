@@ -3,8 +3,11 @@
  * "Links to things"): the batched loader that asks the server what a link
  * names, the query keys and the card as both apps draw it. Which links of a
  * text to ask about is `firstOwnLink` of `@tokuly/core/links`; the
- * components are each app's `LinkCard` and `TextLinkCard`.
+ * components are each app's `LinkCard` and `TextLinkCard`. In a line of text
+ * (the chat list, a reply's quote) the link is its kind and title: `namedLink`
+ * makes the words, `textInLine` puts them in place of the address.
  */
+export { type NamedLink, namedLink, ownLinkAlone, textInLine } from "./line";
 export {
   type LinkCard,
   type LinkCardState,

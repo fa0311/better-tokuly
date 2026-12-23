@@ -1,4 +1,5 @@
 import { type chat, media } from "@tokuly/api";
+import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
 import { CornerUpRight, MapPin, Play } from "lucide-react";
@@ -6,7 +7,7 @@ import { type MouseEvent, Suspense, useState } from "react";
 import { nameOf, UserLink } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { EmojiText } from "#/features/emoji";
-import { LinkCard } from "#/features/engagement";
+import { LinkCard, LinkCardPending } from "#/features/engagement";
 import { MiniAppLinkCard } from "#/features/miniapps";
 import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
@@ -15,6 +16,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "./conversation-context";
 import { FileRow, isVisual, VisualTile, VoicePlayer } from "./media-parts";
 
+import { useNamedLink } from "./named-link";
 import { replyText } from "./preview";
 import { tokenize } from "./text";
 
@@ -94,8 +96,9 @@ export function MessageText({ message, tone }: { message: chat.Message; tone: To
 
 /** The quoted message above a reply; tapping it goes there. */
 export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: Tone }) {
-  const { me, jumpTo } = useConversationContext();
+  const { me, conversation, jumpTo } = useConversationContext();
   const { t } = useTranslation("chat");
+  const link = useNamedLink(reply.text, conversation);
   return (
     <button
       type="button"
@@ -104,6 +107,8 @@ export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: 
       className={cn(
         "mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-xl border-l-4 py-1 pr-2 pl-2 text-left text-xs",
         tone === "own" ? "border-on-brand/60 bg-on-brand/15" : "border-brand bg-surface-2",
+        // The bubble does not grow when the link's name arrives.
+        link && "w-64 max-w-full",
       )}
     >
       <span className="min-w-0 flex-1">
@@ -113,7 +118,7 @@ export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: 
         <span
           className={cn("block truncate", tone === "own" ? "text-on-brand/80" : "text-ink-soft")}
         >
-          {replyText(reply, me.id)}
+          {replyText(reply, me.id, link)}
         </span>
       </span>
       {reply.thumbnailUrl && !reply.unavailable && (
@@ -426,25 +431,30 @@ export function LinkPreviewCard({ preview, tone }: { preview: media.LinkPreview;
 
 /**
  * A text message: its words, and the card of what it links to under them. A
- * message that is nothing but a mini app's link (sent from the store) is its
- * card alone; the address shows only when the card cannot (not approved,
- * taken down).
+ * message that is nothing but a link to one of this app's things (shared from
+ * it, a mini app sent from the store) is its card alone; the address shows
+ * only when there is no card (it names nothing, not approved, taken down).
  */
 export function TextMessage({ message, tone }: { message: chat.Message; tone: Tone }) {
-  const alone = miniAppLinkAlone(message.text, window.location.origin);
-  if (!alone)
+  const open = useOpenTargetPath();
+  const miniApp = miniAppLinkAlone(message.text, window.location.origin);
+  const own = miniApp ? undefined : ownLinkAlone(message.text, window.location.origin);
+  const words = <MessageText message={message} tone={tone} />;
+  if (own)
+    return <LinkCard url={own} fallback={words} pending={<LinkCardPending />} onOpen={open} />;
+  if (!miniApp)
     return (
       <>
-        <MessageText message={message} tone={tone} />
+        {words}
         <MessageLinkCard message={message} tone={tone} />
       </>
     );
   return (
     <MiniAppLinkCard
-      link={alone}
+      link={miniApp}
       conversationId={message.conversationId}
       tone={tone}
-      fallback={<MessageText message={message} tone={tone} />}
+      fallback={words}
       className="mt-0"
     />
   );
@@ -468,7 +478,15 @@ export function MessageLinkCard({ message, tone }: { message: chat.Message; tone
     // One of this app's own things (a note, a video, a place…): its card, as the viewer may see it.
     const own = firstOwnLink(message.text, window.location.origin);
     if (!own) return preview;
-    return <LinkCard url={own} fallback={preview} onOpen={open} className="mt-2" />;
+    return (
+      <LinkCard
+        url={own}
+        fallback={preview}
+        pending={<LinkCardPending className="mt-2" />}
+        onOpen={open}
+        className="mt-2"
+      />
+    );
   }
   return (
     <MiniAppLinkCard

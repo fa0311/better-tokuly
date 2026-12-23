@@ -126,6 +126,8 @@ export default {
     unavailable: "ここからは見られないよ",
     unavailableHint: "削除されたか、見られる人が限られているみたい",
     open: "{{title}}をひらく",
+    line: "{{kind}}: {{title}}",
+    loading: "リンク",
     state: { upcoming: "もうすぐ", onAir: "いま配信中", ended: "終了" },
   },
   subjects: {

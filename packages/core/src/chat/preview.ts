@@ -1,16 +1,7 @@
 import { chat, type common, media } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
+import { type NamedLink, textInLine } from "../link-cards";
 import { playTime } from "./text";
-
-/**
- * A message that is nothing but the link of one of this server's mini apps
- * (`miniAppLinkAlone`), as the caller found it: the app's name, or "" while
- * it loads. A link whose app cannot be opened is not one: the bubble shows
- * its address, and so does the list.
- */
-export interface LinkedMiniApp {
-  name: string;
-}
 
 /**
  * Sentences built from messages, in the language of `i18n`: the list
@@ -119,8 +110,9 @@ export function chatSentences(i18n: I18n) {
   }
 
   /**
-   * The content of a message in one line, without saying who sent it; a
-   * mini app's link alone (`miniApp`) by the app's name.
+   * The content of a message in one line, without saying who sent it. `link`:
+   * the link to one of this instance's things in its text (`namedLink`), which
+   * the line shows by its name in place of the address.
    */
   function contentText(
     message: Pick<
@@ -128,22 +120,18 @@ export function chatSentences(i18n: I18n) {
       "kind" | "text" | "deleted" | "attachments" | "system" | "call" | "povReply" | "stamp"
     >,
     myId: string,
-    miniApp?: LinkedMiniApp,
+    link?: NamedLink,
   ): string {
     if (message.deleted) return t("preview.deleted");
     switch (message.kind) {
       case chat.MessageKind.TEXT:
-        if (miniApp)
-          return miniApp.name
-            ? t("preview.miniApp", { name: miniApp.name })
-            : t("preview.miniAppLoading");
-        return message.text.replace(/\s+/g, " ").trim();
+        return textInLine(message.text, link);
       case chat.MessageKind.STAMP:
         return t("preview.stamp");
       case chat.MessageKind.MEDIA: {
         if (message.povReply) return t("preview.povReply");
         const what = attachmentsText(message.attachments);
-        const caption = message.text.replace(/\s+/g, " ").trim();
+        const caption = textInLine(message.text, link);
         return caption ? `${what} ${caption}` : what;
       }
       case chat.MessageKind.LOCATION:
@@ -165,17 +153,16 @@ export function chatSentences(i18n: I18n) {
 
   /**
    * The preview under a conversation's name: "あなた: …" for own messages,
-   * the sender's name in groups. `miniApp`: the message is a mini app's link
-   * alone ({@link LinkedMiniApp}).
+   * the sender's name in groups. `link` as in `contentText`.
    */
   function previewText(
     message: chat.Message | undefined,
     myId: string,
     group: boolean,
-    miniApp?: LinkedMiniApp,
+    link?: NamedLink,
   ): string {
     if (!message) return "";
-    const content = contentText(message, myId, miniApp);
+    const content = contentText(message, myId, link);
     if (
       message.kind === chat.MessageKind.SYSTEM ||
       message.kind === chat.MessageKind.CALL ||
@@ -186,10 +173,10 @@ export function chatSentences(i18n: I18n) {
     return group ? t("preview.from", { name: nameOf(message.sender, myId), content }) : content;
   }
 
-  /** The line quoted above a reply. */
-  function replyText(reply: chat.ReplyReference, myId: string): string {
+  /** The line quoted above a reply. `link` as in `contentText`, of `reply.text`. */
+  function replyText(reply: chat.ReplyReference, myId: string, link?: NamedLink): string {
     if (reply.unavailable) return t("reply.unavailable");
-    if (reply.text) return reply.text;
+    if (reply.text) return textInLine(reply.text, link);
     switch (reply.kind) {
       case chat.MessageKind.STAMP:
         return t("preview.stamp");
@@ -216,5 +203,22 @@ export function chatSentences(i18n: I18n) {
     }
   }
 
-  return { nameOf, systemText, callText, attachmentsText, contentText, previewText, replyText };
+  /**
+   * What a line calls a mini app a text links to (`name`: "" while it loads),
+   * whose name comes from the mini apps and not from a link card.
+   */
+  function miniAppLink(url: string, name: string): NamedLink {
+    return { url, label: name ? t("preview.miniApp", { name }) : t("preview.miniAppLoading") };
+  }
+
+  return {
+    nameOf,
+    miniAppLink,
+    systemText,
+    callText,
+    attachmentsText,
+    contentText,
+    previewText,
+    replyText,
+  };
 }

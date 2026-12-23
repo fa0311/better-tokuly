@@ -4,7 +4,7 @@ import { testI18n } from "../testing/i18n";
 import { make } from "../testing/make";
 import { chatSentences } from "./preview";
 
-const { callText, previewText, replyText, systemText } = chatSentences(testI18n());
+const { callText, miniAppLink, previewText, replyText, systemText } = chatSentences(testI18n());
 
 const ME = "me";
 const user = (id: string, displayName = id) => ({ id, handle: id, displayName });
@@ -27,18 +27,30 @@ describe("list previews", () => {
     expect(previewText(undefined, ME, false)).toBe("");
   });
 
-  it("names the mini app a message is nothing but the link of", () => {
+  it("names the thing a message links to in place of its address", () => {
     const text = "https://tokuly.example/miniapps/0193f6e2-7a10-7000-8000-000000000001";
     const link = message({ text });
-    expect(previewText(link, ME, false, { name: "すごろく" })).toBe("✨ ミニアプリ: すごろく");
-    expect(previewText(link, ME, false, { name: "" })).toBe("✨ ミニアプリ");
-    expect(previewText(message({ text, sender: user(ME) }), ME, true, { name: "すごろく" })).toBe(
-      "あなた: ✨ ミニアプリ: すごろく",
+    expect(previewText(link, ME, false, miniAppLink(text, "すごろく"))).toBe(
+      "✨ ミニアプリ: すごろく",
     );
+    expect(previewText(link, ME, false, miniAppLink(text, ""))).toBe("✨ ミニアプリ");
+    expect(
+      previewText(message({ text, sender: user(ME) }), ME, true, miniAppLink(text, "すごろく")),
+    ).toBe("あなた: ✨ ミニアプリ: すごろく");
     expect(previewText(link, ME, false)).toBe(text);
-    expect(previewText(message({ text, deleted: true }), ME, false, { name: "すごろく" })).toBe(
-      "メッセージの送信を取り消したよ",
-    );
+    expect(
+      previewText(message({ text: `みて\n${text}` }), ME, false, miniAppLink(text, "すごろく")),
+    ).toBe("みて ✨ ミニアプリ: すごろく");
+    expect(
+      replyText(
+        make(chat.ReplyReferenceSchema, { kind: chat.MessageKind.TEXT, text }),
+        ME,
+        miniAppLink(text, "すごろく"),
+      ),
+    ).toBe("✨ ミニアプリ: すごろく");
+    expect(
+      previewText(message({ text, deleted: true }), ME, false, miniAppLink(text, "すごろく")),
+    ).toBe("メッセージの送信を取り消したよ");
   });
 
   it("puts a message with line breaks on one line", () => {

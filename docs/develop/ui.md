@@ -335,7 +335,11 @@ screens `/share-chat` and `/share-thread` for picking where.
   server's table, [`engagement.md`](../domains/engagement.md#links-to-things)). The card shows what the
   thing is, its picture, its title, who it is by where the thing has a byline (through the identity
   components), and what is going on with it (a stream on air, ended). The first such link of a text gets
-  the card; the address stays in the text.
+  the card; the address stays in the text. A chat message that is nothing but such a link is the card alone.
+- **In a line of text the link is the thing's kind and title** (📝 ノート: はじめてのノート), never its address:
+  the chat list, the quote above a reply, a pinned or found message. While it is read the line says リンク, and of
+  what the viewer may not see only that. In a secret talk the address stays, since asking would tell the server
+  what was said.
 - **The card follows who looks, never who sent the link.** What the viewer may not see, or what is gone,
   is one card that says only that: no title, no picture, and no difference between the two.
 - A tap opens the thing inside the app. The card is one control: the name and the picture in it are not
@@ -349,7 +353,9 @@ The card is `LinkCard` (one link) and `TextLinkCard` (the first such link of a t
 in the app a tap opens the app's own screen for the thing, or the web one where it has none, and a link
 to this server in a chat message does the same instead of opening a browser. Which links to ask about is
 `firstOwnLink` (`@tokuly/core/links`); the batching and the card's content are `@tokuly/core/link-cards`
-(`linkTargetLoader`, `toLinkCard`). `e2e/link-cards.spec.ts` (web) and
+(`linkTargetLoader`, `toLinkCard`), and the words for a line (`namedLink`, `textInLine`, `ownLinkAlone`; `previewText`,
+`contentText` and `replyText` of `@tokuly/core/chat` take the named link, which on the web `useNamedLink` of
+`features/chat` reads). `e2e/link-cards.spec.ts` (web) and
 `features/engagement/__tests__/link-card.test.tsx` (app) check a card for someone who may see the thing
 and for someone who may not.
 
