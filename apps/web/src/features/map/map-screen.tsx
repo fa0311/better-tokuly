@@ -576,6 +576,7 @@ function TopChrome() {
         <SharingNotice />
         <LocationAppCard />
         <SosBanners />
+        <SharingNotice undelivered />
       </div>
     </div>
   );
@@ -632,8 +633,12 @@ function MapTitle() {
   );
 }
 
-/** Says why my own pin is missing, at the moment it matters, with the one thing to do about it. */
-function SharingNotice() {
+/**
+ * Says why my own pin is missing, at the moment it matters, with the one thing to do about it.
+ * That positions do not get through (`undelivered`) comes and goes with the connection: it has its
+ * own place below everything else, so that nothing on the map's top moves for it.
+ */
+function SharingNotice({ undelivered: below = false }: { undelivered?: boolean }) {
   const { t } = useTranslation(["map", "permissions"]);
   const state = useSharingState();
   const { start, confirmStop, stopFailed } = useSharing();
@@ -643,6 +648,7 @@ function SharingNotice() {
   // that outranks everything else, and stays until the server has been told.
   const failed = stopFailed && state !== "sessionEnded";
   const copy = failed ? "stopFailed" : state;
+  if ((copy === "undelivered") !== below) return null;
   const action = failed
     ? t("sharing.tellAgain")
     : state === "needsConsent" || state === "needsPermission"

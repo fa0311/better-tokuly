@@ -63,6 +63,7 @@ beforeEach(() => {
       approximate: false,
     },
     stopOwed: false,
+    delivery: { acceptedAt: null, missed: 0 },
   });
 });
 
@@ -86,6 +87,21 @@ describe("MapScreen", () => {
     expect(screen.queryByTestId("map-sheet")).toBeNull();
     await fireEvent.press(screen.getByTestId("sharing-status-needsConsent"));
     expect(screen.getByTestId("sharing-needsConsent")).toBeOnTheScreen();
+  });
+
+  it("says that positions do not get through below the other notices, so that none of them moves", async () => {
+    const access = useSharing.getState().access;
+    if (access) useSharing.setState({ access: { ...access, foreground: "granted" }, choice: "on" });
+    await renderMap();
+    await fireEvent.press(screen.getByTestId("map-more"));
+    await fireEvent.press(screen.getByTestId("map-layer-moments"));
+    await act(() => useSharing.setState({ delivery: { acceptedAt: null, missed: 2 } }));
+    const shown = JSON.stringify(screen.toJSON());
+    expect(screen.getAllByTestId("sharing-status-undelivered")).toHaveLength(1);
+    expect(shown.indexOf('"moments-status"')).toBeGreaterThan(-1);
+    expect(shown.indexOf('"sharing-status-undelivered"')).toBeGreaterThan(
+      shown.indexOf('"moments-status"'),
+    );
   });
 
   it("puts the card away with ×, leaving the map clear", async () => {

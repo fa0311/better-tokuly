@@ -1,14 +1,17 @@
 import { toMillis } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  awaitsAnswer,
   deliveryState,
   freshFixDue,
   type LastReport,
   locationSample,
+  mayFallBack,
   NOTHING_DELIVERED,
   nextSequence,
   type OwnPosition,
   reportDecision,
+  reportSample,
   withReport,
 } from "./reporting";
 
@@ -75,6 +78,36 @@ describe("a report the server did not take", () => {
 
   it("may be repeated with the same fix", () => {
     expect(reportDecision(lost(6).position, lost(6), CADENCE, NOW, true)).toBe("send");
+  });
+});
+
+describe("a report on its way", () => {
+  it("holds the next one back until it is answered, but not for ever", () => {
+    expect(awaitsAnswer(sent(20), NOW)).toBe(true);
+    expect(awaitsAnswer({ ...sent(1), arrived: false }, NOW)).toBe(false);
+    expect(awaitsAnswer({ ...sent(1), arrived: true }, NOW)).toBe(false);
+    expect(awaitsAnswer(sent(31), NOW)).toBe(false);
+  });
+
+  it("goes the other way only while it is still the present", () => {
+    expect(mayFallBack(NOW - 10_000, NOW)).toBe(true);
+    expect(mayFallBack(NOW - 3_600_000, NOW)).toBe(false);
+  });
+
+  it("tells a sample the server took from one it only answered, and has a time limit", async () => {
+    const limits: number[] = [];
+    const server = (acceptedCount: number) => ({
+      reportLocations: async (_: unknown, options: { timeoutMs: number }) => {
+        limits.push(options.timeoutMs);
+        if (acceptedCount < 0) throw new Error("offline");
+        return { acceptedCount };
+      },
+    });
+    const sample = locationSample(fix(), { foreground: true, sequence: 1n });
+    expect(await reportSample(server(1), sample)).toBe("taken");
+    expect(await reportSample(server(0), sample)).toBe("skipped");
+    expect(await reportSample(server(-1), sample)).toBe("failed");
+    expect(limits).toEqual([10_000, 10_000, 10_000]);
   });
 });
 

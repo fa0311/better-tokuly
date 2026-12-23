@@ -1,5 +1,6 @@
 import { fromDate, type geo } from "@tokuly/api";
 import {
+  awaitsAnswer,
   type Delivery,
   deliveryState,
   finiteOrUndefined,
@@ -7,10 +8,12 @@ import {
   type LastReport,
   liftSharingDefault,
   locationSample,
+  mayFallBack,
   NOTHING_DELIVERED,
   nextSequence,
   type OwnPosition,
   reportDecision,
+  reportSample,
   withReport,
 } from "@tokuly/core/map";
 import { useEffect } from "react";
@@ -326,19 +329,21 @@ async function readBattery(): Promise<BatteryManager | null> {
 /**
  * Sends one fix. `stillSharing` is asked again after every wait: a stop (in
  * this tab or another) must not be followed by one more sample. Answers
- * whether the server took it; `null` when it was not to be sent.
+ * whether the server took it (or has a newer one); `null` when it was not to be sent.
  */
 async function report(
   position: OwnPosition,
   userId: string,
   stillSharing: () => boolean,
 ): Promise<boolean | null> {
+  const startedAt = Date.now();
   const sample = await sampleOf(position, userId, stillSharing);
   if (!sample) return null;
   // Prefer the realtime connection; fall back to a plain RPC while it is down.
   const outcome = await realtime().sendLocation(sample);
   if (!stillSharing()) return null;
-  if (outcome === "failed") return reportOverRpc(sample, userId, stillSharing);
+  if (outcome === "failed" && mayFallBack(startedAt, Date.now()))
+    return reportOverRpc(sample, userId, stillSharing);
   noteReport(userId, outcome === "accepted");
   return outcome === "accepted";
 }
@@ -359,14 +364,11 @@ async function reportOverRpc(
   userId: string,
   stillSharing: () => boolean,
 ): Promise<boolean | null> {
-  const arrived = await locationClient()
-    .reportLocations({ samples: [sample] })
-    // Dropping one sample is fine: the next one supersedes it.
-    .then(
-      () => true,
-      () => false,
-    );
+  const answer = await reportSample(locationClient(), sample);
   if (!stillSharing()) return null;
+  // The server has a newer one: nothing is known to be wrong, nor that this one is shown.
+  if (answer === "skipped") return true;
+  const arrived = answer === "taken";
   noteReport(userId, arrived);
   return arrived;
 }
@@ -454,6 +456,7 @@ function usePermissionWatch(): void {
       setPermission(now);
       if (before.permission === "granted" && now !== "granted" && before.choice === "on") {
         useLocations.getState().setOwn(null, now === "denied" ? "denied" : null);
+        useSharing.setState({ delivery: NOTHING_DELIVERED });
         // If this fails it stays on screen (the banner) and is retried: see `tellServerStopped`.
         void tellServerStopped();
       }
@@ -478,7 +481,7 @@ function useAccountChoice(): void {
     const onStorage = (event: StorageEvent) => {
       if (event.key === choiceKey(myId)) {
         const choice = readChoice(myId);
-        useSharing.setState({ choice });
+        useSharing.setState({ choice, delivery: NOTHING_DELIVERED });
         if (choice !== "on") useLocations.getState().setOwn(null);
       } else if (event.key === stopOwedKey(myId)) {
         useSharing.setState({ stopFailed: event.newValue === "1" });
@@ -566,6 +569,7 @@ export function useOwnLocationReporting(): void {
       if (!unsent || !stillSharing()) return;
       const position = unsent;
       const now = Date.now();
+      if (lastReport && awaitsAnswer(lastReport, now)) return;
       const decision = reportDecision(position, lastReport, realtime().cadence, now, force);
       if (decision === "wait") return;
       unsent = null;
@@ -577,7 +581,7 @@ export function useOwnLocationReporting(): void {
       const sent: LastReport = { at: now, position };
       lastReport = sent;
       void report(position, userId, stillSharing).then((arrived) => {
-        if (arrived !== null) sent.arrived = arrived;
+        sent.arrived = arrived === true;
       });
     };
 

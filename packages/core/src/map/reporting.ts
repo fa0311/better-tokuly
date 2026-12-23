@@ -104,6 +104,60 @@ export function deliveryState(delivery: Delivery): DeliveryState {
   return delivery.acceptedAt === null ? "waiting" : "arriving";
 }
 
+/** How long the plain RPC may take to say whether it has a report. */
+const RPC_TIMEOUT_MS = 10_000;
+/**
+ * A report that is not answered after this long will not be: both ways have
+ * their own time limit, together well below it.
+ */
+const ANSWER_WAIT_MS = 30_000;
+/** A fix whose first way took longer than this (the phone suspended the app) is history. */
+const FALLBACK_WITHIN_MS = 15_000;
+
+/**
+ * Whether the last report still waits for its answer. One is on its way at a
+ * time, over either way: the newest fix is kept meanwhile, takes the place of
+ * the one kept before it, and goes out once the answer is there.
+ */
+export function awaitsAnswer(last: LastReport, now: number): boolean {
+  return last.arrived === undefined && now - last.at < ANSWER_WAIT_MS;
+}
+
+/** Whether a fix handed over at `startedAt` that did not arrive may still go the other way. */
+export function mayFallBack(startedAt: number, now: number): boolean {
+  return now - startedAt < FALLBACK_WITHIN_MS;
+}
+
+interface ReportClient {
+  reportLocations(
+    request: { samples: geo.LocationSample[] },
+    options: { timeoutMs: number },
+  ): Promise<{ acceptedCount: number }>;
+}
+
+/**
+ * Sends one sample over the plain RPC:
+ * - `taken`: the server has it;
+ * - `skipped`: it answered, but did not take it (it has a newer one, it had this one, or it
+ *   cannot use it): that says nothing about what friends see, and repeating it helps nobody;
+ * - `failed`: no answer, or a refusal.
+ */
+export async function reportSample(
+  client: ReportClient,
+  sample: geo.LocationSample,
+): Promise<"taken" | "skipped" | "failed"> {
+  try {
+    const { acceptedCount } = await client.reportLocations(
+      { samples: [sample] },
+      { timeoutMs: RPC_TIMEOUT_MS },
+    );
+    return acceptedCount > 0 ? "taken" : "skipped";
+  } catch {
+    // Dropping one sample is fine: the next one supersedes it.
+    return "failed";
+  }
+}
+
 /** A number the API can take: platforms give `NaN` (or -1) for the heading of a device that stands still. */
 export function finiteOrUndefined(value: number | null | undefined): number | undefined {
   return value !== null && value !== undefined && Number.isFinite(value) && value >= 0

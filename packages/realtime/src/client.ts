@@ -115,9 +115,12 @@ interface TopicInterest {
  * - `accepted`: the server has it;
  * - `busy`: dropped, because the one before it is still on its way or the
  *   server asked for fewer. The next one supersedes it;
- * - `failed`: there is no connection, it was refused, or no answer came.
+ * - `refused`: the server cannot use this sample (a clock that is far off,
+ *   say): another way would not help;
+ * - `failed`: there is no connection, the server could not take it now, or
+ *   no answer came.
  */
-export type LocationOutcome = "accepted" | "busy" | "failed";
+export type LocationOutcome = "accepted" | "busy" | "refused" | "failed";
 
 interface Waiter {
   resolve(): void;
@@ -706,7 +709,9 @@ export class RealtimeClient {
   private onLocationAnswered(replyTo: bigint, error?: realtime.Error): void {
     if (replyTo === 0n || this.pendingLocation?.id !== replyTo) return;
     if (!error) this.pendingLocation.settle("accepted");
-    else this.pendingLocation.settle(error.code === "resource_exhausted" ? "busy" : "failed");
+    else if (error.code === "resource_exhausted") this.pendingLocation.settle("busy");
+    else if (error.code === "invalid_argument") this.pendingLocation.settle("refused");
+    else this.pendingLocation.settle("failed");
   }
 
   /**

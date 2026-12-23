@@ -1,15 +1,18 @@
 import { type Api, fromDate, geo } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import {
+  awaitsAnswer,
   type Delivery,
   deliveryState,
   freshFixDue,
   type LastReport,
   liftSharingDefault,
   locationSample,
+  mayFallBack,
   NOTHING_DELIVERED,
   type OwnPosition,
   reportDecision,
+  reportSample,
   withReport,
 } from "@tokuly/core/map";
 import { useEffect } from "react";
@@ -82,25 +85,19 @@ export const useSharing = create<SharingStore>(() => ({
 /** Notes whether the server took a position of `userId`, unless it stopped or left meanwhile. */
 export function noteReport(userId: string, arrived: boolean): void {
   const state = useSharing.getState();
-  if (state.userId !== userId || !state.loaded || state.choice !== "on" || state.leaving) return;
+  if (state.userId !== userId || !state.loaded || !sharesNow(state)) return;
   useSharing.setState({ delivery: withReport(state.delivery, arrived, Date.now()) });
 }
 
 /**
  * Whether `userId` still shares from here through `account`: the same API
- * (no switch happened since), the same account in the store, sharing on,
- * not leaving. Asked again after every wait, the way the web's
+ * (no switch happened since), the same account in the store, sharing on and
+ * still allowed by the OS, not leaving. Asked again after every wait, the way the web's
  * `stillSharing` is: a stop or a switch must not be followed by one more fix.
  */
 function stillSharing(userId: string, account: Api): boolean {
   const state = useSharing.getState();
-  return (
-    api() === account &&
-    state.userId === userId &&
-    state.loaded &&
-    state.choice === "on" &&
-    !state.leaving
-  );
+  return api() === account && state.userId === userId && state.loaded && sharesNow(state);
 }
 
 /**
@@ -278,11 +275,12 @@ export function useUndeliveredBody(): string {
  * Sends one fix for `userId`: over the realtime connection when it is up,
  * the plain RPC otherwise, both those of the account active when it started.
  * Nothing goes out once that account stopped, left or was switched away from.
- * Answers whether the server took it; `null` when it was not to be sent.
+ * Answers whether the server took it (or has a newer one); `null` when it was not to be sent.
  */
 export async function sendFix(position: OwnPosition, userId: string): Promise<boolean | null> {
   const account = api();
   const connection = realtime();
+  const startedAt = Date.now();
   if (!stillSharing(userId, account)) return null;
   const battery = await readBattery();
   await loadSequence(userId);
@@ -295,16 +293,12 @@ export async function sendFix(position: OwnPosition, userId: string): Promise<bo
   const outcome = await connection.sendLocation(sample);
   if (!stillSharing(userId, account)) return null;
   let arrived = outcome === "accepted";
-  if (outcome === "failed") {
-    arrived = await account
-      .service(geo.LocationService)
-      .reportLocations({ samples: [sample] })
-      // Dropping one sample is fine: the next one supersedes it.
-      .then(
-        () => true,
-        () => false,
-      );
+  if (outcome === "failed" && mayFallBack(startedAt, Date.now())) {
+    const answer = await reportSample(account.service(geo.LocationService), sample);
     if (!stillSharing(userId, account)) return null;
+    // The server has a newer one: nothing is known to be wrong, nor that this one is shown.
+    if (answer === "skipped") return true;
+    arrived = answer === "taken";
   }
   noteReport(userId, arrived);
   return arrived;
@@ -350,6 +344,7 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
     const flush = (force = false) => {
       if (!sharing() || !unsent) return;
       const now = Date.now();
+      if (last && awaitsAnswer(last, now)) return;
       const decision = reportDecision(unsent, last, realtime().cadence, now, force);
       if (decision === "wait") return;
       const position = unsent;
@@ -361,7 +356,7 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
       const report: LastReport = { at: now, position };
       last = report;
       void sendFix(position, userId).then((arrived) => {
-        if (arrived !== null) report.arrived = arrived;
+        report.arrived = arrived === true;
       });
     };
     const accept = (position: OwnPosition, force = false) => {
@@ -497,6 +492,7 @@ export function useOwnLocationSharing(): void {
   useEffect(() => {
     if (!myId || !decided || choice !== "on" || !revoked) return;
     useLocations.getState().setOwn(null);
+    useSharing.setState({ delivery: NOTHING_DELIVERED });
     void stopBackground();
     void tellServerStopped(myId, api());
   }, [myId, decided, choice, revoked]);

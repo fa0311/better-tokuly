@@ -4,6 +4,7 @@ import {
   locationSample,
   type OwnPosition,
   reportDecision,
+  reportSample,
 } from "@tokuly/core/map";
 import { AppState } from "react-native";
 import { api } from "#/lib/api";
@@ -58,14 +59,9 @@ async function reportInBackground(positions: OwnPosition[]): Promise<void> {
     foreground: false,
     sequence: takeSequence(owner),
   });
-  try {
-    await account.service(geo.LocationService).reportLocations({ samples: [sample] });
-    report.arrived = true;
-  } catch {
-    // The next fix supersedes this one.
-    report.arrived = false;
-  }
-  noteReport(owner, report.arrived);
+  const answer = await reportSample(account.service(geo.LocationService), sample);
+  report.arrived = answer !== "failed";
+  if (answer !== "skipped" && api() === account) noteReport(owner, report.arrived);
 }
 
 defineBackgroundLocationTask(reportInBackground);

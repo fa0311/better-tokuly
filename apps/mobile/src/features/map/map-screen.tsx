@@ -359,6 +359,7 @@ export function MapScreen() {
           {layer === "moments" && (
             <MomentsStatus query={momentsQuery} onPress={() => setPanel({ kind: "moments" })} />
           )}
+          <SharingStatus undelivered onPress={() => setPanel({ kind: "sharing" })} />
         </View>
       </View>
 
@@ -669,8 +670,18 @@ function StatusPill({
   );
 }
 
-/** The Web map's sharing notice, with native consent and permissions behind its action. */
-function SharingStatus({ onPress }: { onPress(): void }) {
+/**
+ * The Web map's sharing notice, with native consent and permissions behind its action. That
+ * positions do not get through (`undelivered`) comes and goes with the connection: it has its own
+ * place below everything else, so that nothing on the map's top moves for it.
+ */
+function SharingStatus({
+  undelivered: below = false,
+  onPress,
+}: {
+  undelivered?: boolean;
+  onPress(): void;
+}) {
   const { t } = useTranslation("map");
   const { t: mobile } = useTranslation("mobile");
   const { colors } = useTheme();
@@ -680,6 +691,7 @@ function SharingStatus({ onPress }: { onPress(): void }) {
   if (state === "loading" || (!stopOwed && (state === "sharing" || state === "starting")))
     return null;
   const key = stopOwed ? "stopFailed" : state;
+  if ((key === "undelivered") !== below) return null;
   const notice = {
     stopFailed: {
       icon: "⚠️",

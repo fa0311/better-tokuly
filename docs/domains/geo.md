@@ -27,7 +27,7 @@ their ghost rule.
   web's other offers, as its own kind (`location-app` in `apps/web/src/lib/nudge.ts`). The general offer (home
   screen first, then the app) floats only on calm pages, never on the map.
 - What a client says about sharing follows what the server took (`deliveryState` in `@tokuly/core/map`), never what was
-  sent: "sharing" only after a position was accepted; after two in a row that were not, 「いまの場所がとどいてないよ」 with
+  sent: "sharing" only after a position was accepted (an upload it answered without taking the sample changes nothing); after two in a row that were not, 「いまの場所がとどいてないよ」 with
   when the last one arrived, and the next goes out at the moving pace even from a device that lies still.
 - Fixes worse than 100 m move the pin only when no good fix arrived recently and never feed stays, distance or
   footprints. Mock locations move the pin but leave no footprints.

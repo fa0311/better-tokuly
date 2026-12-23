@@ -34,8 +34,10 @@ that message, encoded.
   That answer is the back-pressure on every transport and platform; what a socket
   says about its own queue is not used (React Native's `WebSocket` never sets
   `bufferedAmount`). `sendLocation` of `@tokuly/realtime` tells the caller
-  `accepted`, `busy` (dropped, the next one supersedes it) or `failed`, on which the
-  apps report the same sample with `LocationService.ReportLocations`.
+  `accepted`, `busy` (dropped, the next one supersedes it), `refused` (the server cannot
+  use it) or `failed`, on which the apps report the same sample with
+  `LocationService.ReportLocations`, unless it is history by then. The apps have one
+  report on its way over both ways together, and keep only the newest fix meanwhile.
 
 ### Frame delivery
 

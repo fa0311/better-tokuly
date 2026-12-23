@@ -110,6 +110,7 @@ describe("a position over a socket without bufferedAmount", () => {
       return outcome;
     };
     expect(await answer("resource_exhausted", "RATE_LIMITED")).toBe("busy");
+    expect(await answer("invalid_argument", "LOCATION_INVALID")).toBe("refused");
     expect(await answer("unavailable", "BUS_UNAVAILABLE")).toBe("failed");
   });
 
