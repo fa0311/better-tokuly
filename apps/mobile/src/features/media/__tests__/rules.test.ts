@@ -44,9 +44,12 @@ describe("the media rules", () => {
     expect(aspectShape(16 / 9)).toBe("wide");
   });
 
-  it("offer the crop for pictures (not GIFs) and the trim for videos", () => {
+  it("offer the crop and the cut-out for pictures (not GIFs) and the trim for videos", () => {
     const rules = { kinds: ["image", "video"] as const, max: 4 };
-    expect(toolsFor(rules, { kind: "image", contentType: "image/jpeg" })).toEqual(["crop"]);
+    expect(toolsFor(rules, { kind: "image", contentType: "image/jpeg" })).toEqual([
+      "crop",
+      "cutout",
+    ]);
     expect(toolsFor(rules, { kind: "image", contentType: "image/gif" })).toEqual([]);
     expect(toolsFor(rules, { kind: "video", contentType: "video/mp4" })).toEqual(["trim"]);
     expect(toolsFor({ ...rules, tools: [] }, { kind: "image", contentType: "image/png" })).toEqual(

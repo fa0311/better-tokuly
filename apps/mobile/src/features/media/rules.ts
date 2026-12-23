@@ -3,7 +3,7 @@ import type { LocalMedia } from "./posts";
 export type MediaKind = "image" | "video";
 
 /** The editor's tools: what a surface lets people do before a picture or a video is added. */
-export type EditTool = "crop" | "trim";
+export type EditTool = "crop" | "cutout" | "trim";
 
 /**
  * What a surface takes, declared once and handed to `useAddMedia`, as on the web
@@ -18,13 +18,13 @@ export interface MediaRules {
   aspect?: number;
   /** The longest video, in seconds (the server's limit for the purpose: `useRecordingLimit`). */
   maxVideoSeconds?: number;
-  /** The editor's tools; `[]` adds what was chosen as it is. Default: crop for pictures, trim for videos. */
+  /** The editor's tools; `[]` adds what was chosen as it is. Default: crop and cut-out for pictures, trim for videos. */
   tools?: readonly EditTool[];
   /** The camera the sheet's 撮る starts with. */
   facing?: "back" | "front";
 }
 
-export const DEFAULT_TOOLS: readonly EditTool[] = ["crop", "trim"];
+export const DEFAULT_TOOLS: readonly EditTool[] = ["crop", "cutout", "trim"];
 
 /** The tools of `rules` that apply to `media`: pictures the app can redraw, videos that can be cut. */
 export function toolsFor(
@@ -33,7 +33,7 @@ export function toolsFor(
 ): EditTool[] {
   const tools = rules.tools ?? DEFAULT_TOOLS;
   if (media.kind === "image" && media.contentType !== "image/gif")
-    return tools.filter((tool) => tool === "crop");
+    return tools.filter((tool) => tool === "crop" || tool === "cutout");
   if (media.kind === "video") return tools.filter((tool) => tool === "trim");
   return [];
 }

@@ -8,23 +8,23 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, Spinner } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { NS, reorderInstalled, setInstalled, useFavorites, useInstalled } from "./data";
 import { askFavorite } from "./favorite";
 import { PackRow } from "./parts";
+import { PersonalStamps } from "./personal";
 import { StampGrid } from "./picker";
 
-type LibraryTab = "packs" | "favorites";
+type LibraryTab = "packs" | "personal" | "favorites";
 
 /**
  * マイスタンプ: the packs in the person's picker, in the picker's order: held and dragged to
- * reorder, each of which can be taken out; and the stamps marked as favourites, a tap taking one
- * out. Making one's own stamps is on the web screen for now.
+ * reorder, each of which can be taken out; the person's own stamps, made here out of a picture; and
+ * the stamps marked as favourites, a tap taking one out.
  */
 export function LibraryScreen() {
   const { t } = useTranslation(NS);
@@ -38,18 +38,20 @@ export function LibraryScreen() {
           onChange={setTab}
           items={[
             { value: "packs", label: t("library.tabs.packs") },
+            { value: "personal", label: t("library.tabs.personal") },
             { value: "favorites", label: t("library.tabs.favorites") },
           ]}
         />
       </View>
-      {tab === "packs" ? <InstalledPacks /> : <Favorites />}
+      {tab === "packs" && <InstalledPacks />}
+      {tab === "personal" && <PersonalStamps />}
+      {tab === "favorites" && <Favorites />}
     </SafeAreaView>
   );
 }
 
 function InstalledPacks() {
   const { t } = useTranslation(NS);
-  const { t: tm } = useTranslation("mobile");
   const queryClient = useQueryClient();
   const installed = useInstalled();
   const packs = installed.data?.pages.flatMap((page) => page.packs) ?? [];
@@ -63,16 +65,6 @@ function InstalledPacks() {
     );
   return (
     <ScrollView>
-      <View className="p-4">
-        <Section>
-          <Row
-            testID="stamp-library-web"
-            label={tm("stamps.personalOnWeb")}
-            hint={tm("stamps.personalOnWebHint")}
-            onPress={() => router.push(webScreenHref("/stamps/library?tab=personal"))}
-          />
-        </Section>
-      </View>
       {installed.isPending ? (
         <Spinner />
       ) : packs.length === 0 ? (

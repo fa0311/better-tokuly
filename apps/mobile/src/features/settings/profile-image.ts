@@ -1,4 +1,5 @@
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import type { LocalFile } from "#/lib/upload";
 
 /** What a profile picture is cut to, as on the web: its shape and largest width. */
 export interface ProfileFrame {
@@ -37,15 +38,15 @@ export function framing(source: Size, frame: ProfileFrame) {
 }
 
 /**
- * The picked image cut and scaled to the frame, as a JPEG file: a 200 MP
+ * The picked image cut and scaled to the frame: a 200 MP
  * photo becomes a few hundred kilobytes instead of being refused by the
- * server. Big photos are scaled down while they are decoded, so the full
+ * server. A PNG stays one (a picture cut out of its background), the rest is a JPEG file. Big photos are scaled down while they are decoded, so the full
  * size never sits in memory.
  */
 export async function fitToFrame(
-  image: { uri: string } & Partial<Size>,
+  image: { uri: string; contentType?: string } & Partial<Size>,
   frame: ProfileFrame,
-): Promise<{ uri: string; type: "image/jpeg" }> {
+): Promise<LocalFile> {
   const regionWidth =
     image.width && image.height ? Math.min(image.width, image.height * frame.aspect) : 0;
   // The picker's size is a hint only (the camera gives none): what was decoded is measured again below.
@@ -56,6 +57,12 @@ export async function fitToFrame(
   const decoded = await ImageManipulator.manipulate(image.uri, load).renderAsync();
   const { crop, size } = framing(decoded, frame);
   const framed = await ImageManipulator.manipulate(decoded).crop(crop).resize(size).renderAsync();
-  const saved = await framed.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
-  return { uri: saved.uri, type: "image/jpeg" };
+  const png = image.contentType === "image/png";
+  const saved = await framed.saveAsync({
+    format: png ? SaveFormat.PNG : SaveFormat.JPEG,
+    compress: 0.9,
+  });
+  return png
+    ? { uri: saved.uri, name: "picture.png", type: "image/png" }
+    : { uri: saved.uri, name: "picture.jpg", type: "image/jpeg" };
 }

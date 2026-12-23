@@ -124,4 +124,19 @@ describe("CreateShortScreen", () => {
       },
     });
   });
+
+  it("posts a moment of the video as the cover", async () => {
+    account();
+    const video = { kind: "video" as const, name: "v.mp4", contentType: "video/mp4", duration: 12 };
+    jest.mocked(pickFromLibrary).mockResolvedValue({ media: [{ uri: "file:///v.mp4", ...video }] });
+    await open();
+    await fireEvent.press(await screen.findByTestId("short-pick"));
+    await fireEvent.press(await screen.findByTestId("cover-kind-frame"));
+    await fireEvent(await screen.findByTestId("cover-position"), "valueChange", 35);
+    await fireEvent.press(screen.getByTestId("short-post"));
+    await waitFor(() => expect(submitPost).toHaveBeenCalled());
+    const [draft, files] = jest.mocked(submitPost).mock.calls[0]!;
+    expect(draft).toMatchObject({ short: { cover: { kind: "frame", offsetMs: 3500 } } });
+    expect(files).toHaveLength(1);
+  });
 });

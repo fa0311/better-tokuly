@@ -1,12 +1,13 @@
 import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { RotateCw } from "lucide-react-native";
+import { RotateCw, Sparkles } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { DarkStage } from "#/components/stage";
+import { CutoutEditor } from "./cutout-editor";
 import type { LocalMedia } from "./posts";
 import { centerCrop } from "./rules";
 
@@ -41,14 +42,16 @@ export async function editPicture(
 }
 
 /**
- * The editor for a picture, as on the web: turn it, and cut it to the surface's frame (or,
- * where the surface has none, to a square if wanted), seen as it will be added. そのまま使う adds
+ * The editor for a picture, as on the web: turn it, cut it to the surface's frame (or, where the
+ * surface has none, to a square if wanted) and, with `cutout`, take its background away, seen as
+ * it will be added. そのまま使う adds
  * it untouched (not where the surface has a frame of its own: a profile picture is always cut to
  * it); やめる drops it. `index` / `count` say where it is in what was chosen.
  */
 export function PictureEditor({
-  picture,
+  picture: original,
   aspect,
+  cutout,
   index,
   count,
   onDone,
@@ -59,6 +62,8 @@ export function PictureEditor({
   picture: LocalMedia;
   /** The surface's frame; without one, the person picks 元の比率 or 正方形. */
   aspect?: number;
+  /** Offers 背景を消す. */
+  cutout: boolean;
   index: number;
   count: number;
   onDone(edited: LocalMedia): void;
@@ -68,6 +73,9 @@ export function PictureEditor({
   onCancel(): void;
 }) {
   const { t } = useTranslation("media");
+  /** What is turned and cut: the picture as it came, or cut out of its background. */
+  const [picture, setPicture] = useState(original);
+  const [cutting, setCutting] = useState<LocalMedia | null>(null);
   const [rotation, setRotation] = useState(0);
   const [square, setSquare] = useState(false);
   const frame = aspect ?? (square ? 1 : undefined);
@@ -90,6 +98,28 @@ export function PictureEditor({
   }, [picture, rotation, frame, key, untouched]);
 
   const shown = untouched ? picture : preview?.key === key ? preview.media : null;
+
+  if (cutting)
+    return (
+      <DarkStage testID="media-cutout">
+        <SafeAreaView className="flex-1">
+          <CutoutEditor
+            picture={cutting}
+            frame="picture"
+            onBack={() => setCutting(null)}
+            backLabel={t("editor.cancel")}
+            onDone={(cut) => {
+              // It was cut out as it was shown: turned and in its frame already.
+              setPicture(cut);
+              setRotation(0);
+              setSquare(false);
+              setCutting(null);
+            }}
+            doneLabel={t("editor.done")}
+          />
+        </SafeAreaView>
+      </DarkStage>
+    );
 
   return (
     // A black stage: its buttons take the dark theme, whatever the account's.
@@ -139,6 +169,18 @@ export function PictureEditor({
             <RotateCw color="white" size={20} />
             <Text className="font-black text-white">{t("editor.rotate")}</Text>
           </Pressable>
+          {cutout && (
+            <Pressable
+              testID="media-editor-cutout"
+              accessibilityRole="button"
+              disabled={!shown}
+              onPress={() => setCutting(shown)}
+              className={`min-h-11 flex-row items-center gap-2 rounded-full bg-white/15 px-4 ${shown ? "" : "opacity-50"}`}
+            >
+              <Sparkles color="white" size={20} />
+              <Text className="font-black text-white">{t("editor.tool.cutout")}</Text>
+            </Pressable>
+          )}
           {aspect === undefined && (
             <View
               className="flex-row gap-1 rounded-full bg-white/15 p-1"

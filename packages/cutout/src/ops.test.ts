@@ -16,7 +16,7 @@ import {
   paintMask,
   toPicture,
   zoomPlacement,
-} from "./image-ops";
+} from "./ops";
 
 type Color = [number, number, number, number];
 const WHITE: Color = [255, 255, 255, 255];

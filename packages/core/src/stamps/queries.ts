@@ -68,6 +68,24 @@ export const stampQueries = {
     queryFn: () => client().getLibrary({}),
   }),
 
+  /**
+   * The person's own stamps, all of them: putting them in order needs the whole list (the server
+   * caps them at a few hundred).
+   */
+  personal: (client: Library) => ({
+    queryKey: stampKeys.personal,
+    queryFn: async () => {
+      const stamps: stamp.Stamp[] = [];
+      let cursor = "";
+      do {
+        const page = await client().listPersonalStamps({ page: { limit: 100, cursor } });
+        stamps.push(...page.stamps);
+        cursor = page.page?.nextCursor ?? "";
+      } while (cursor);
+      return stamps;
+    },
+  }),
+
   /** The installed packs in the user's order, page by page. */
   installed: (client: Library) => ({
     queryKey: stampKeys.installed,

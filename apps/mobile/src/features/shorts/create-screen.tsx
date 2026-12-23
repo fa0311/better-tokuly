@@ -28,6 +28,7 @@ import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { CaptionField } from "./caption-field";
+import { type CoverChoice, CoverPicker } from "./cover-picker";
 import { useMyChannels, useShort, useSound } from "./data";
 import { SettingsFields } from "./settings-fields";
 import { SoundField } from "./sound-field";
@@ -35,8 +36,8 @@ import { SoundField } from "./sound-field";
 /**
  * Posting a short: a vertical video recorded here or picked from the
  * library, cut down to the server's limit when it is longer, a caption with
- * hashtags (suggested while typing), the channel, its sound, who sees it and
- * what others may do with it. It goes up in the background; "my shorts"
+ * hashtags (suggested while typing), the channel, its cover, its sound, who sees
+ * it and what others may do with it. It goes up in the background; "my shorts"
  * shows how it is doing. A link can start it from a sound, a remix or a
  * hashtag (`search`).
  */
@@ -48,6 +49,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const channels = useMyChannels();
   const [channelId, setChannelId] = useState("");
   const [video, setVideo] = useState<LocalMedia | null>(null);
+  const [cover, setCover] = useState<CoverChoice>({ kind: "poster" });
   const [caption, setCaption] = useState(search.tag ? `#${search.tag} ` : "");
   const [settings, setSettings] = useState<ShortSettings>(DEFAULT_SETTINGS);
   const [notify, setNotify] = useState(true);
@@ -89,7 +91,11 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   // The camera and the library; a video longer than the server takes is cut down first (or not taken).
   const adder = useAddMedia({
     rules: { kinds: ["video"], max: 1, maxVideoSeconds: limit, tools: ["trim"] },
-    onAdd: ([picked]) => setVideo(picked),
+    onAdd: ([picked]) => {
+      setVideo(picked);
+      // A moment of another video says nothing about this one.
+      setCover({ kind: "poster" });
+    },
   });
 
   const post = async () => {
@@ -110,13 +116,29 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             allowDuet: settings.allowDuet,
             notifySubscribers: notify,
             sound: soundDraft,
+            cover:
+              cover.kind === "frame"
+                ? { kind: "frame", offsetMs: Math.round(cover.seconds * 1000) }
+                : cover.kind === "image"
+                  ? { kind: "image" }
+                  : undefined,
             remix:
               search.remix && remixOf.data
                 ? { shortId: remixOf.data.id, kind: search.kind ?? "remix" }
                 : undefined,
           },
         },
-        [video],
+        cover.kind === "image"
+          ? [
+              video,
+              {
+                uri: cover.file.uri,
+                name: cover.file.name,
+                contentType: cover.file.type,
+                kind: "image",
+              },
+            ]
+          : [video],
       );
       setPosted(true);
     } catch (error) {
@@ -215,6 +237,20 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
               }))}
               onChange={setChannelId}
             />
+          </Section>
+        )}
+        {video && (
+          <Section title={t("form.cover.title")}>
+            <View className="p-4">
+              <CoverPicker
+                // The player and its filmstrip are of one video.
+                key={video.uri}
+                src={video.uri}
+                duration={video.duration}
+                value={cover}
+                onChange={setCover}
+              />
+            </View>
           </Section>
         )}
         <Section title={t("form.sound.title")} lead={t("form.sound.lead")}>

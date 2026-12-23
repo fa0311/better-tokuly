@@ -257,10 +257,10 @@ function GroupIdentity({
       if (image && account) {
         const file = await fitToFrame(image, AVATAR_FRAME);
         if (!isActive(account)) return;
-        const asset = await uploadAndProcess(
-          { ...file, name: "icon.jpg" },
-          { purpose: media.AssetPurpose.AVATAR, api: account.api },
-        );
+        const asset = await uploadAndProcess(file, {
+          purpose: media.AssetPurpose.AVATAR,
+          api: account.api,
+        });
         if (!isActive(account)) return;
         assetId = asset.id;
       }

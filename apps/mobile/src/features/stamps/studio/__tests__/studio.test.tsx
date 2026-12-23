@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, stamp } from "@tokuly/api";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFiles } from "#/features/media/files";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -20,7 +20,6 @@ jest.mock("#/features/media/files", () => ({ pickFiles: jest.fn() }));
 jest.mock("#/lib/upload", () => ({ uploadAndProcess: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), dismissTo: jest.fn() },
-  useFocusEffect: jest.fn(),
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => React.ReactNode } }) =>
       options?.headerRight?.() ?? null,
@@ -315,19 +314,6 @@ describe("a pack in the studio", () => {
     expect(jest.mocked(uploadAndProcess).mock.calls[0]?.[0].type).toBe("application/zip+dotlottie");
     await waitFor(() => expect(said).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId("studio-stamp-s3")).toBeTruthy();
-  });
-
-  it("reads the pack again after a visit to the web's editor", async () => {
-    const getPack = jest.fn(async () => ({ pack: pack() }));
-    serve({ getPack });
-    await show(<StudioPackScreen packId="neko" />);
-    await fireEvent.press(await screen.findByTestId("studio-make"));
-    expect(router.push).toHaveBeenCalledWith(
-      expect.stringContaining(encodeURIComponent("/stamps/studio/p1")),
-    );
-    const before = getPack.mock.calls.length;
-    await act(async () => jest.mocked(useFocusEffect).mock.lastCall?.[0]());
-    await waitFor(() => expect(getPack.mock.calls.length).toBeGreaterThan(before));
   });
 
   it("puts a moved stamp's new order to the server", async () => {

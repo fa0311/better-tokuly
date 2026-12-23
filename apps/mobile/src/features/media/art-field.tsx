@@ -49,10 +49,7 @@ export function ArtField({
     onChange({ uri: image.uri, uploading: true });
     try {
       const file = await fitToFrame(image, frame);
-      const asset = await uploadAndProcess(
-        { ...file, name: `${slot}.jpg` },
-        { purpose, api: account.api },
-      );
+      const asset = await uploadAndProcess(file, { purpose, api: account.api });
       onChange({ uri: file.uri, assetId: asset.id });
     } catch (error) {
       onChange(draft);

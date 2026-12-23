@@ -1,4 +1,4 @@
-import { create, media, notes } from "@tokuly/api";
+import { common, create, media, notes } from "@tokuly/api";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { forgetFiles, keepFile, putFile, slicePart, writeQueue } from "#/platform/transfer";
@@ -150,6 +150,53 @@ describe("uploads", () => {
     ]);
     expect(a.calls).not.toContain("createUpload");
     expect(a.calls.at(-1)).toBe("completeUpload");
+  });
+
+  it("attach a short's own picture as its cover, once it is processed", async () => {
+    const created: { purpose: media.AssetPurpose }[] = [];
+    const createShort = jest.fn(async () => ({ short: { id: "short-1" } }));
+    const mediaService = {
+      createUpload: async (request: { purpose: media.AssetPurpose }) => {
+        created.push(request);
+        const id = `asset-${created.length}`;
+        return { uploadId: id, assetId: id, putUrl: "https://store/put", putHeaders: {} };
+      },
+      completeUpload: async ({ uploadId }: { uploadId: string }) => ({
+        asset: create(media.AssetSchema, { id: uploadId, status: media.AssetStatus.READY }),
+      }),
+    };
+    signIn("A", {
+      service: (service: { typeName: string }) =>
+        service.typeName === media.MediaService.typeName ? mediaService : { createShort },
+    });
+    const id = await submitPost(
+      {
+        kind: "short",
+        short: {
+          caption: "",
+          visibility: common.Visibility.FRIENDS,
+          circleId: "",
+          commentsEnabled: true,
+          cover: { kind: "image" },
+        },
+      },
+      [
+        { uri: "v", kind: "video", name: "v.mp4", contentType: "video/mp4" },
+        { uri: "c", kind: "image", name: "c.jpg", contentType: "image/jpeg" },
+      ],
+    );
+    await runPost(id);
+    expect(created.map(({ purpose }) => purpose)).toEqual([
+      media.AssetPurpose.SHORT,
+      media.AssetPurpose.THUMBNAIL,
+    ]);
+    expect(createShort).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assetId: "asset-1",
+        cover: { cover: { case: "assetId", value: "asset-2" } },
+      }),
+      expect.anything(),
+    );
   });
 
   it("never attach a story started as one account as another", async () => {

@@ -100,13 +100,10 @@ export function ProfileImages({ me }: { me: identity.Me }) {
         if (!image) return null;
         const file = await fitToFrame(image, slot === "avatar" ? AVATAR_FRAME : BANNER_FRAME);
         ensureActive(account);
-        const asset = await uploadAndProcess(
-          { ...file, name: `${slot}.jpg` },
-          {
-            purpose: slot === "avatar" ? media.AssetPurpose.AVATAR : media.AssetPurpose.BANNER,
-            api: account.api,
-          },
-        );
+        const asset = await uploadAndProcess(file, {
+          purpose: slot === "avatar" ? media.AssetPurpose.AVATAR : media.AssetPurpose.BANNER,
+          api: account.api,
+        });
         assetId = asset.id;
       }
       const response = await account.api

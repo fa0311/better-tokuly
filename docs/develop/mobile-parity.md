@@ -152,9 +152,9 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/wallet/payouts/$payoutId` | `wallet/payouts/[payoutId]` | same |
 | `/stamps`, `stamps/browse` | `stamps/index` | partial |
 | `/stamps/$packId` | `stamps/[packId]` (with a published pack's comments) | partial |
-| `/stamps/library` | `stamps/library` | partial |
+| `/stamps/library` | `stamps/library`: packs, the person's own stamps (made out of a picture, named, ordered, deleted) and favourites; not the search, recently used, purchased and history | partial |
 | `/stamps/creator/$userId` | `stamps/creator/[id]` | same |
-| `/stamps/studio`, `stamps/studio/$packId` | `stamps/studio/index`, `stamps/studio/[packId]`: the creator's figures, packs by state, a pack's listing and price, its way through review, its stamps (added from photos and files, edited, ordered, cover) and its numbers. Cutting a picture out of its background is the web's editor, opened from the pack | partial |
+| `/stamps/studio`, `stamps/studio/$packId` | `stamps/studio/index`, `stamps/studio/[packId]`: the creator's figures, packs by state, a pack's listing and price, its way through review, its stamps (cut out of a picture, added from photos and files, edited, ordered, cover) and its numbers | same |
 | `/emoji`, `emoji/$name` | `emoji/index`, `emoji/[name]` | partial |
 | `/emoji/my-deck` | the マイデッキ tab of `emoji/index` (pinned emoji, remove, the suggested deck) | partial |
 | `/emoji/new-emoji`, `emoji/submissions`, `emoji/submissions/$emojiId` | `emoji/new-emoji`, `emoji/submissions/index`, `emoji/submissions/[emojiId]` | same |
@@ -165,7 +165,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/shorts` (the three feeds) | `(tabs)/shorts` | partial |
 | `/shorts/$shortId` | `shorts/watch` | same |
-| `/shorts/new` | `shorts/new` | partial |
+| `/shorts/new` | `shorts/new`, with its cover (a frame or a picture of one's own); not from a clip of a stream | partial |
 | `/shorts/saved` | `shorts/saved` (保存, いいね) | same |
 | `/shorts/studio` | `shorts/mine` | same |
 | `/shorts/studio/$shortId` | `shorts/studio/[id]` | same |
