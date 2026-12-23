@@ -77,6 +77,7 @@ export default {
   },
   live: {
     newRegion: "{{region}}に初上陸！ 🎉",
+    regionSeparator: "・",
     newCells: "新しく {{count}} マス開拓したよ！",
     open: "見る",
   },

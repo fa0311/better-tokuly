@@ -236,6 +236,11 @@ an icon, a description or a third choice.
 - **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
   (what went wrong, in the server's words), on top of the screen, gone by itself or by a swipe. A toast
   never asks anything; a question is a `ConfirmDialog`.
+- **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
+  such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
+  toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
+- **A card that floats over a page takes nothing from it**: while it is up the page scrolls further by its height
+  (`FloatingOffer` on the web).
 - An error that belongs to a field or a screen is shown there (`ErrorNote`), not as a toast.
 - **A read that failed is not "not found" and not "nothing here".** In place of the content it says what went
   wrong and offers another try (`LoadFailed`, in both apps); "not found" is only for what the server says is not

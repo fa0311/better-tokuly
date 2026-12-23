@@ -195,6 +195,15 @@
     visibility: hidden;
     pointer-events: none;
   }
+  /* Room at the end of a page for the card that floats over it (`components/ui/floating-offer.tsx`). */
+  @media (max-width: 767px) {
+    [data-floating-offer] [data-scroll-restoration-id]::after {
+      content: "";
+      display: block;
+      flex-shrink: 0;
+      block-size: var(--floating-offer);
+    }
+  }
   /* A visible, on-brand focus ring for keyboard users everywhere. */
   :focus-visible {
     outline: 3px solid var(--brand);

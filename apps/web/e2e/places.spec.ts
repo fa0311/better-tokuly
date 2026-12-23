@@ -313,6 +313,44 @@ test("a place page opens from search, and checking in, saving and reacting work 
   await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
 });
 
+test("checking in says that it looks for the position, and can look again when it was not found", async ({
+  page,
+  me: _me,
+}) => {
+  // A device that finds nothing until it is told to.
+  await page.addInitScript(() => {
+    const read = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+    const device = window as unknown as { fails?: () => void; finds?: boolean };
+    navigator.geolocation.getCurrentPosition = (success, error, options) => {
+      if (device.finds) return read(success, error, options);
+      device.fails = () =>
+        error?.({ code: 3, message: "timeout", PERMISSION_DENIED: 1 } as GeolocationPositionError);
+    };
+  });
+  await page.goto("/places");
+  await page.getByRole("button", { name: "ここでチェックイン" }).click();
+  const dialog = page.getByRole("dialog", { name: "チェックイン" });
+  const submit = dialog.getByRole("button", { name: "チェックイン！" });
+  await expect(dialog.getByText("現在地をさがしてるよ")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  const message = dialog.getByLabel("ひとこと");
+  const top = async () => (await message.boundingBox())?.y;
+  await page.waitForTimeout(500);
+  const before = await top();
+
+  await page.evaluate(() => (window as unknown as { fails(): void }).fails());
+  await expect(dialog.getByText("現在地がわからなかったよ")).toBeVisible();
+  expect(await top()).toBe(before);
+  await page.evaluate(() => {
+    (window as unknown as { finds: boolean }).finds = true;
+  });
+  await dialog.getByRole("button", { name: "もう一度ためす" }).click();
+  await expect(dialog.getByRole("button", { name: "いまここ(渋谷区)" })).toBeVisible();
+  // On a phone what is under the places has not moved.
+  if ((page.viewportSize()?.width ?? 0) < 640) expect(await top()).toBe(before);
+  await expect(submit).toBeEnabled();
+});
+
 test("checking in here uses the current position and lands in today's history", async ({
   page,
   request,

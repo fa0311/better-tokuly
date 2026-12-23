@@ -8,13 +8,12 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 import { languageDirection } from "@tokuly/i18n/language";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { I18nextProvider } from "react-i18next";
-import { Toaster } from "sonner";
 import { PermissionHost } from "#/components/permission-host";
+import { Toaster } from "#/components/ui/toaster";
 import { PWA_LINKS, PWA_META } from "#/features/pwa/head";
 import { BOOT_SCRIPT } from "#/lib/appearance";
-import { useBottomSheetHeight } from "#/lib/bottom-sheets";
 import { watchClientErrors } from "#/lib/client-errors";
 import { watchForRedeploy } from "#/lib/deploy";
 import { EARLY_SUBMIT_SCRIPT } from "#/lib/early-submit";
@@ -130,43 +129,7 @@ function LocaleContent({ children, initial }: { children: ReactNode; initial?: R
   return <DirectionProvider direction={languageDirection(language)}>{children}</DirectionProvider>;
 }
 
-/** Clear of the floating tab bar (and of a composer in its place), plus the home indicator. */
-const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
-
-/** Whether the phone layout (tab bar, no rail) is showing; `false` until the browser says so. */
-function useIsPhone(): boolean {
-  const [phone, setPhone] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setPhone(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return phone;
-}
-
-/** Below this much room above a sheet, toasts would lie on the page's own header: they go to the top. */
-const ROOM_ABOVE_SHEET = 200;
-
-/**
- * Where toasts come on a phone. They rise from the bottom and stop above the tab bar, since at
- * the top they would lie on the page header (back, title, menu) for seconds. A sheet standing on
- * the bottom (a dialog, a picker, the map's sheets) has its buttons there, and a finger that
- * touched a toast holds it in place: toasts stop above the sheet, or come at the top when the
- * sheet leaves no room above it.
- */
-function usePhoneToastPlace(): { position: "top-center" | "bottom-center"; bottom?: string } {
-  const sheet = useBottomSheetHeight();
-  if (sheet === 0) return { position: "bottom-center", bottom: ABOVE_TAB_BAR };
-  if (window.innerHeight - sheet < ROOM_ABOVE_SHEET) return { position: "top-center" };
-  return { position: "bottom-center", bottom: `max(${ABOVE_TAB_BAR}, ${sheet + 12}px)` };
-}
-
 function RootComponent() {
-  const phone = useIsPhone();
-  const phonePlace = usePhoneToastPlace();
-  const place = phone ? phonePlace : { position: "top-center" as const };
   const handedOff = (Route.useLoaderData() as RequestStart | undefined)?.handedOff ?? false;
   const router = useRouter();
   // Inside the app's web screen (`#/lib/embedded`) the app shows its own loading state until the
@@ -201,31 +164,7 @@ function RootComponent() {
     <>
       <Outlet />
       <PermissionHost />
-      {/*
-        Phones: see `usePhoneToastPlace`. Wide screens have room next to the header's controls:
-        there toasts stay at the top.
-        Toasts stack with the newest in front, and a pointer opens the stack by resting on it.
-        A finger cannot: on phones they are spread out above the tab bar, so a toast that just
-        came (a mission cleared by the check-in) never hides the button of the one before it;
-        above a sheet, where room is short, they stay stacked.
-      */}
-      <Toaster
-        position={place.position}
-        expand={phone && place.bottom === ABOVE_TAB_BAR}
-        offset={place.bottom ? { bottom: place.bottom } : undefined}
-        mobileOffset={{
-          ...(place.bottom
-            ? { bottom: place.bottom }
-            : { top: "calc(0.75rem + env(safe-area-inset-top))" }),
-          left: 12,
-          right: 12,
-        }}
-        toastOptions={{
-          classNames: {
-            toast: "!sticker !rounded-2xl !bg-surface !text-ink !font-sans !font-bold",
-          },
-        }}
-      />
+      <Toaster />
     </>
   );
 }

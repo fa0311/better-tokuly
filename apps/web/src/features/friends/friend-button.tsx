@@ -10,6 +10,7 @@ import { nameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
+import { requestAnswered } from "#/lib/announced";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useUntilReread } from "#/lib/until-reread";
@@ -69,6 +70,7 @@ export function FriendButton({
     mutationFn: () =>
       friendClient().sendFriendRequest({ target: { case: "userId", value: user.id }, source }),
     onSuccess: (response) => {
+      requestAnswered("friend", user.id);
       toast.success(
         response.relationship === identity.Relationship.FRIENDS
           ? t("toast.accepted")

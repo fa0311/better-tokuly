@@ -1150,6 +1150,30 @@ test("the own pin sits in the middle of the part of the map nothing covers", asy
   }
 });
 
+test("the first landings are one toast, above the invitation, and a touch does not hold it", async ({
+  page,
+  me: _me,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "a phone's toasts stand over the foot of the map");
+  await page.goto("/map");
+  // Touches alone: a mouse used before would be what the browser takes to have left the toast.
+  await page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" }).tap();
+  const landed = page.locator("[data-sonner-toast]").filter({ hasText: "日本・東京都に初上陸！" });
+  await expect(landed).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "初上陸" })).toHaveCount(1);
+  const card = await page.getByTestId("map-empty").boundingBox();
+  // Where it comes to rest.
+  await expect(async () => {
+    const box = await landed.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(card?.y ?? 0);
+  }).toPass({ timeout: 3_000 });
+  // The mouse events a browser sends after a touch leave no pointer resting on it.
+  const box = await landed.boundingBox();
+  await page.touchscreen.tap((box?.x ?? 0) + 40, (box?.y ?? 0) + (box?.height ?? 0) / 2);
+  await page.waitForTimeout(6_000);
+  expect(await landed.count()).toBe(0);
+});
+
 test("map controls work from the keyboard", async ({ page, me: _me }) => {
   await openMap(page);
   const toolbar = page.getByRole("toolbar", { name: "マップの操作" });

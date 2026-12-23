@@ -504,6 +504,28 @@ test("the offer to install waits for a calm page, and one tap opens the browser'
   await expect(installBanner(page)).toHaveCount(0);
 });
 
+test("the end of a page can be scrolled out from under the offer", async ({
+  page,
+  me: _me,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "the offer covers the foot of a phone's page");
+  await openApp(page, "/me");
+  await browserOffersInstall(page);
+  await expect(installBanner(page)).toBeVisible();
+  const last = page.getByRole("main").getByRole("link", { name: "設定" });
+  await last.evaluate((link) => {
+    const scroller = link.closest("[data-scroll-restoration-id]");
+    scroller?.scrollTo({ top: scroller.scrollHeight });
+  });
+  const card = await installBanner(page).locator("> div").boundingBox();
+  await expect(async () => {
+    const box = await last.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan((card?.y ?? 0) - 12);
+  }).toPass({ timeout: 3_000 });
+  await last.click();
+  await expect(page).toHaveURL(/\/settings/);
+});
+
 test("'later' keeps the offer away, also after a reload, while the settings go on offering", async ({
   page,
   me: _me,

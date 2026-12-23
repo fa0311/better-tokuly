@@ -1,7 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
-import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
+import { FloatingOffer } from "#/components/ui/floating-offer";
 import { useAppStoreUrl } from "#/lib/app-store";
 import {
   calmPage,
@@ -77,70 +77,57 @@ export function InstallBanner() {
   const aboutApp = offer.first === "app";
 
   return (
-    <aside
-      aria-label={t("banner.label")}
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+5rem)] md:pb-6"
+    <FloatingOffer
+      label={t("banner.label")}
+      dismissLabel={t("banner.dismiss")}
+      onDismiss={dismiss}
+      className="flex-wrap bg-surface"
     >
-      <div className="sticker pointer-events-auto relative flex w-full max-w-md animate-slide-up flex-wrap items-center gap-3 rounded-3xl bg-surface p-3">
-        <img
-          src="/icon.svg"
-          alt=""
-          className="size-11 shrink-0 rounded-[22%] border-2 border-ink"
-        />
-        <div className="min-w-0 flex-1 [word-break:auto-phrase]">
-          <p className="font-black leading-snug">
-            {aboutApp ? t("banner.appTitle") : t("banner.title")}
-          </p>
-          <p className="text-[13px] font-normal leading-snug text-ink-soft">
-            {aboutApp
-              ? t("banner.appBody")
-              : way === "ios-in-app"
-                ? t("banner.inAppBody")
-                : t("banner.body")}
-          </p>
-          {/* Someone who already has the app goes on there, on the page being shown. */}
-          {store && <OpenInApp className="text-[13px]" />}
-        </div>
-        {store && offer.home ? (
-          // Both: a row of their own under the text, the main one first.
-          <div className="flex basis-full gap-2 [&>*]:flex-1">
-            {offer.first === "home" && (
-              <Button size="sm" loading={busy} onClick={install}>
-                {t("banner.addHome")}
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant={offer.first === "app" ? "primary" : "secondary"}
-              onClick={toStore}
-            >
-              {t("banner.getApp")}
-            </Button>
-            {offer.first === "app" && (
-              <Button size="sm" variant="secondary" loading={busy} onClick={install}>
-                {t("banner.addHome")}
-              </Button>
-            )}
-          </div>
-        ) : store ? (
-          <Button size="sm" className="shrink-0" onClick={toStore}>
-            {t("banner.toStore")}
-          </Button>
-        ) : (
-          <Button size="sm" className="shrink-0" loading={busy} onClick={install}>
-            {offer.home === "prompt" ? t("banner.install") : t("banner.howTo")}
-          </Button>
-        )}
-        {/* On the corner, so it takes no room from the text; the ring around it widens what a finger can hit. */}
-        <button
-          type="button"
-          aria-label={t("banner.dismiss")}
-          onClick={dismiss}
-          className="sticker-sm absolute -top-3 -right-2 grid size-8 place-items-center rounded-full bg-surface text-ink-soft before:absolute before:-inset-2 before:content-[''] hover:text-ink"
-        >
-          <X className="size-4" />
-        </button>
+      <img src="/icon.svg" alt="" className="size-11 shrink-0 rounded-[22%] border-2 border-ink" />
+      <div className="min-w-0 flex-1 [word-break:auto-phrase]">
+        <p className="font-black leading-snug">
+          {aboutApp ? t("banner.appTitle") : t("banner.title")}
+        </p>
+        <p className="text-[13px] font-normal leading-snug text-ink-soft">
+          {aboutApp
+            ? t("banner.appBody")
+            : way === "ios-in-app"
+              ? t("banner.inAppBody")
+              : t("banner.body")}
+        </p>
+        {/* Someone who already has the app goes on there, on the page being shown. */}
+        {store && <OpenInApp className="text-[13px]" />}
       </div>
-    </aside>
+      {store && offer.home ? (
+        // Both: a row of their own under the text, the main one first.
+        <div className="flex basis-full gap-2 [&>*]:flex-1">
+          {offer.first === "home" && (
+            <Button size="sm" loading={busy} onClick={install}>
+              {t("banner.addHome")}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant={offer.first === "app" ? "primary" : "secondary"}
+            onClick={toStore}
+          >
+            {t("banner.getApp")}
+          </Button>
+          {offer.first === "app" && (
+            <Button size="sm" variant="secondary" loading={busy} onClick={install}>
+              {t("banner.addHome")}
+            </Button>
+          )}
+        </div>
+      ) : store ? (
+        <Button size="sm" className="shrink-0" onClick={toStore}>
+          {t("banner.toStore")}
+        </Button>
+      ) : (
+        <Button size="sm" className="shrink-0" loading={busy} onClick={install}>
+          {offer.home === "prompt" ? t("banner.install") : t("banner.howTo")}
+        </Button>
+      )}
+    </FloatingOffer>
   );
 }
