@@ -1019,6 +1019,7 @@ test("the map's address opens a friend, a gathering, a place or a point", async 
   me,
   request,
 }) => {
+  test.slow(); // The page is loaded anew for each address.
   const hina = await createAccount(request, "Hina");
   const kai = await createAccount(request, "Kai");
   const stranger = await createAccount(request, "Stranger");
@@ -1050,6 +1051,7 @@ test("the map's address opens a friend, a gathering, a place or a point", async 
     me,
   );
 
+  await openMap(page);
   await openMap(page, `/map?gathering=${gatherings[0]?.id}`);
   await expect(page.getByTestId("gathering-sheet").getByText("Kai", { exact: true })).toBeVisible();
   await expect(page.getByTestId("gathering-pin")).toBeInViewport();
