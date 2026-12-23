@@ -103,6 +103,43 @@ pub(crate) fn content_held(user_id: Uuid, subject: (i32, Uuid)) -> NotificationR
     request
 }
 
+/// "Not for everyone yet" — inbox and push. The people who see the upload keep
+/// seeing it; it may have been someone else who meant to show it to everyone
+/// (who answers a question shows its picture), so nothing is said of a try.
+pub(crate) fn content_not_open_yet(user_id: Uuid, subject: (i32, Uuid)) -> NotificationRequest {
+    let mut request = NotificationRequest::new(
+        user_id,
+        KIND_CONTENT_HELD,
+        Localized::new(
+            "画像・動画をみんなに公開できるか確認しています",
+            "We are checking whether your picture or video can be shown to everyone",
+        ),
+        Localized::new(
+            "運営による確認が終わるまで、みんなには公開できません。いま見られる人には、これまでどおり表示されます。確認が終わりましたらお知らせします。",
+            "It cannot be shown to everyone until the Tokuly team has reviewed it. The people who can see it now still can. We will let you know when that is done.",
+        ),
+        INBOX_PATH,
+    );
+    request.subject = Some(subject);
+    request
+}
+
+/// The outcome of [`content_not_open_yet`] — inbox and push.
+pub(crate) fn content_open_now(user_id: Uuid, subject: (i32, Uuid)) -> NotificationRequest {
+    let mut request = NotificationRequest::new(
+        user_id,
+        KIND_CONTENT_RELEASED,
+        Localized::new("画像・動画の確認が終わりました", "Your picture or video has been reviewed"),
+        Localized::new(
+            "確認の結果、みんなに公開できるようになりました。公開する場合は、もう一度公開範囲を選んでください。お待たせいたしました。",
+            "It can be shown to everyone. To do that, please choose who can see it again. Thank you for waiting.",
+        ),
+        INBOX_PATH,
+    );
+    request.subject = Some(subject);
+    request
+}
+
 /// "Your picture is back" — inbox and push.
 pub(crate) fn content_released(user_id: Uuid, subject: (i32, Uuid)) -> NotificationRequest {
     let mut request = NotificationRequest::new(

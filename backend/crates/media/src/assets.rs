@@ -13,10 +13,14 @@
 //!    belongs to the caller, was uploaded for an acceptable purpose and can be
 //!    shown. It returns the [`AssetRow`], from which [`AssetRow::image`] and
 //!    [`AssetRow::stored_attachment`] produce what is stored.
-//! 2. **Attaches** it, in the same transaction that stores the reference:
-//!    `assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN)`,
-//!    saying who will see it ([`Shown`]); [`set_shown`] when that changes.
-//! 3. **Detaches** it when the reference goes away: [`detach`] when one
+//! 2. **Has it admitted** to who will see it ([`Audience`]), last before its
+//!    transaction: [`admit`], or [`admit_held_by`] when the audience of
+//!    something that exists changes. For chosen people (a chat, friends) there
+//!    is nothing to ask: `Shown::CHOSEN`.
+//! 3. **Attaches** it, in the same transaction that stores the reference:
+//!    `assets::attach(&mut *tx, asset_id, "chat:message:<id>", shown)`;
+//!    [`set_shown`] when the audience changed.
+//! 4. **Detaches** it when the reference goes away: [`detach`] when one
 //!    reference is replaced or removed (a new avatar replaces the old one),
 //!    [`detach_holder`] when the holding thing itself is deleted.
 //!
@@ -63,7 +67,7 @@
 //! but its owner and moderators: its objects leave the public bucket, so the
 //! URLs a domain stored stop answering, and answer again once it is released.
 //! Domains do nothing for it. An upload that was not READY before stays
-//! PROCESSING while it is held, and nothing new can use a held one: [`attach`]
+//! PROCESSING while it is held (a known hash), and nothing new can use a held one: [`attach`]
 //! refuses it with `ASSET_BEING_CHECKED`, whichever domain asks. What only
 //! keeps the files, for a moderation case say, calls [`keep`].
 //!
@@ -87,7 +91,8 @@ use tokuly_proto::{
     media::{Asset, AssetCheck, AssetKind, AssetPurpose, AssetStatus, Attachment, VideoInfo},
 };
 
-pub use crate::holders::{Shown, attach, detach, detach_holder, is_attached, keep, set_shown};
+pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
+pub use crate::holders::{attach, detach, detach_holder, is_attached, keep, set_shown};
 pub use crate::lifecycle::delete;
 pub use crate::screening::{Evidence, Screening, evidence, holders_of, view};
 use crate::store;
@@ -127,6 +132,8 @@ pub struct AssetRow {
     pub held: bool,
     /// Its files are made and it is not let out yet: only its check is left.
     pub made: bool,
+    /// Its score forbids open content (`crate::gate`), whether or not somebody tried.
+    pub(crate) chosen_only: bool,
     pub attrs: serde_json::Value,
     pub created_at: DateTime<Utc>,
     pub ready_at: Option<DateTime<Utc>>,
@@ -139,7 +146,10 @@ macro_rules! asset_columns {
              part_size, part_count, progress, error, attempts, ",
             $results,
             ", holder_count, held_at IS NOT NULL AS held, \
-             status = 2 AND processed_at IS NOT NULL AS made, attrs, created_at, ready_at"
+             status = 2 AND processed_at IS NOT NULL AS made, \
+             EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = media_assets.id AND ",
+            $crate::gate::score_forbids!(),
+            ") AS chosen_only, attrs, created_at, ready_at"
         )
     };
 }
@@ -227,18 +237,22 @@ impl AssetRow {
             AssetCheck::ASSET_CHECK_WITHHELD
         } else if self.made {
             AssetCheck::ASSET_CHECK_WAITING
+        } else if self.chosen_only && self.is_playable() && crate::screening::waits(self.asset_purpose()) {
+            AssetCheck::ASSET_CHECK_CHOSEN_PEOPLE_ONLY
         } else {
             AssetCheck::ASSET_CHECK_UNSPECIFIED
         }
     }
 
-    /// Whether anyone but its owner may know of the asset now: once it is
-    /// can be shown, or from the start where it is shown without waiting for its
-    /// check. A held one is not there for them, nor is location history to
-    /// import, not even that it exists.
+    /// Whether anyone but its owner may know of the asset now: once it can be
+    /// shown, or from the start where it is shown without waiting for its
+    /// check. A held one is not there for them, nor one that may not be shown
+    /// openly and that nothing uses yet, nor location history to import, not
+    /// even that it exists.
     pub(crate) fn is_shown_to_others(&self) -> bool {
         let purpose = self.asset_purpose();
         !self.held
+            && (!self.chosen_only || self.is_attached())
             && purpose != AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT
             && (self.is_playable() || !crate::screening::waits(purpose))
     }
@@ -408,8 +422,8 @@ pub async fn require(
         bail!(precondition, "ASSET_FAILED", "the upload could not be processed");
     }
     if must_be_playable && !row.is_playable() {
-        if row.check() != AssetCheck::ASSET_CHECK_UNSPECIFIED {
-            return Err(crate::holders::being_checked());
+        if row.held || row.made {
+            return Err(crate::gate::being_checked());
         }
         bail!(precondition, "ASSET_NOT_READY", "the upload is still being processed");
     }

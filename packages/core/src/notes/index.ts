@@ -15,6 +15,7 @@ export {
   audienceFields,
   audienceOption,
   audienceOptionsFor,
+  isOpenAudience,
   noteAudience,
   placeOffered,
   postsIntoChannel,

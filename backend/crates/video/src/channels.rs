@@ -411,6 +411,12 @@ async fn resolve_art(
     }
 }
 
+/// Whether everyone may see these pictures, as a channel shows them.
+async fn admit_art(core: &Core, art: [Option<&Art>; 2]) -> AppResult<assets::Shown> {
+    let uploads: Vec<Uuid> = art.into_iter().flatten().map(|art| art.asset_id).collect();
+    assets::admit(core, &uploads, assets::Audience::OPEN).await
+}
+
 fn links_json(links: &[ChannelLink]) -> AppResult<serde_json::Value> {
     serde_json::to_value(links).map_err(|e| AppError::internal(anyhow::anyhow!("channel links encode: {e}")))
 }
@@ -445,6 +451,7 @@ pub async fn create(core: &Core, owner_id: Uuid, max_channels: i64, edit: Channe
     let banner =
         resolve_art(core, owner_id, edit.banner_asset_id.flatten(), AssetPurpose::ASSET_PURPOSE_CHANNEL_BANNER).await?;
 
+    let shown = admit_art(core, [icon.as_ref(), banner.as_ref()]).await?;
     let mut tx = core.db.begin().await?;
     lock_owner(&mut tx, owner_id).await?;
     let owned: i64 = sqlx::query_scalar("SELECT count(*) FROM channels WHERE owner_id = $1")
@@ -483,10 +490,10 @@ pub async fn create(core: &Core, owner_id: Uuid, max_channels: i64, edit: Channe
     .await
     .map_err(|e| handle_taken(e.into()))?;
     if let Some(art) = &icon {
-        assets::attach(&mut *tx, art.asset_id, &art_holder("icon", channel_id), assets::Shown::OPEN).await?;
+        assets::attach(&mut *tx, art.asset_id, &art_holder("icon", channel_id), shown).await?;
     }
     if let Some(art) = &banner {
-        assets::attach(&mut *tx, art.asset_id, &art_holder("banner", channel_id), assets::Shown::OPEN).await?;
+        assets::attach(&mut *tx, art.asset_id, &art_holder("banner", channel_id), shown).await?;
     }
     let channel = find_in(&mut tx, channel_id).await?.ok_or_else(not_found)?;
     core_events::emit(&mut *tx, CHANNEL_CREATED, Key::of("channel", channel.id), Some(owner_id), &channel.event())
@@ -513,6 +520,8 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
         None => None,
     };
 
+    let new_art = [&icon, &banner].map(|change| change.as_ref().and_then(Option::as_ref));
+    let shown = admit_art(core, new_art).await?;
     let mut tx = core.db.begin().await?;
     if let Some(trailer) = edit.trailer_video_id {
         if let Some(video_id) = trailer {
@@ -553,7 +562,7 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
             assets::detach(&mut *tx, previous, &holder).await?;
         }
         if let Some(art) = &art {
-            assets::attach(&mut *tx, art.asset_id, &holder, assets::Shown::OPEN).await?;
+            assets::attach(&mut *tx, art.asset_id, &holder, shown).await?;
         }
         let sql = match slot {
             "icon" => "UPDATE channels SET icon = $2, icon_asset_id = $3 WHERE id = $1",

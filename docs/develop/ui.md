@@ -197,7 +197,8 @@ polish.
   words whether it waits or is withheld ([media](../domains/media.md#screening)). On both clients `UploadVeil`
   lies over a picked picture until it can be used, and `BeingChecked` stands in for the owner's own picture that
   `useOwnPicture` found withheld (`#/components/being-checked`, `#/lib/withheld`). In the app a post on its way
-  says so in its pill (`PostsPill`).
+  says so in its pill (`PostsPill`). A picture that can go to chosen people only says so on itself while the note is
+  for everyone (`NotForEveryone`), and the post button stays usable.
 - **Nothing starts by itself under the person's hands.** While someone writes a comment or has a sheet, a menu or
   a dialog open, the next video waits (`@tokuly/core/attention`: overlays say so by themselves, a composer with
   `useAttention`).

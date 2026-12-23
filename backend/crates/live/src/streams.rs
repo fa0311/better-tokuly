@@ -551,6 +551,8 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     let (_, sealed, hash) = new_stream_key(core);
 
     let stream_id = new_id();
+    let art = thumbnail.as_ref().map(|t| t.asset_id);
+    let shown = assets::admit(core, art.as_slice(), assets::Audience::with_visibility(visibility)).await?;
     let mut tx = core.db.begin().await?;
     // Serializes creations on one channel, so the limit holds.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
@@ -602,8 +604,7 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     .execute(&mut *tx)
     .await?;
     if let Some(thumbnail) = &thumbnail {
-        assets::attach(&mut *tx, thumbnail.asset_id, &holder(stream_id), assets::Shown::with_visibility(visibility))
-            .await?;
+        assets::attach(&mut *tx, thumbnail.asset_id, &holder(stream_id), shown).await?;
     }
     let row = lock(&mut tx, stream_id).await?.ok_or_else(not_found)?;
     search::sync_stream(&mut tx, &row, Some(channel)).await?;
@@ -684,6 +685,14 @@ pub async fn update(core: &Core, stream: &StreamRow, mut edit: StreamEdit) -> Ap
         None => None,
     };
 
+    let viewers = assets::Audience::with_visibility(edit.visibility.unwrap_or(stream.visibility));
+    if edit.visibility.is_some() {
+        let leaving = thumbnail.as_ref().and(stream.thumbnail_asset_id);
+        assets::admit_held_by(core, &holder(stream.id), leaving.as_slice(), viewers).await?;
+    }
+    let art = thumbnail.as_ref().and_then(|t| t.as_ref()).map(|t| t.asset_id);
+    assets::admit(core, art.as_slice(), viewers).await?;
+
     let mut tx = core.db.begin().await?;
     let current = lock(&mut tx, stream.id).await?.ok_or_else(not_found)?;
     if scheduled_at.is_some() || edit.auto_start.is_some() {
@@ -726,22 +735,16 @@ pub async fn update(core: &Core, stream: &StreamRow, mut edit: StreamEdit) -> Ap
             .execute(&mut *tx)
             .await?;
     }
-    if let Some(visibility) = edit.visibility {
-        assets::set_shown(&mut tx, &holder(stream.id), assets::Shown::with_visibility(visibility)).await?;
-    }
+    // The visibility under the lock, which another edit may have changed since.
+    let viewers = assets::Audience::with_visibility(edit.visibility.unwrap_or(current.visibility));
+    let shown = assets::Shown::as_admitted(viewers);
     if let Some(thumbnail) = thumbnail {
         let holder = holder(stream.id);
         if let Some(previous) = current.thumbnail_asset_id {
             assets::detach(&mut *tx, previous, &holder).await?;
         }
         if let Some(thumbnail) = &thumbnail {
-            assets::attach(
-                &mut *tx,
-                thumbnail.asset_id,
-                &holder,
-                assets::Shown::with_visibility(edit.visibility.unwrap_or(current.visibility)),
-            )
-            .await?;
+            assets::attach(&mut *tx, thumbnail.asset_id, &holder, shown).await?;
         }
         sqlx::query("UPDATE live_streams SET thumbnail = $2, thumbnail_asset_id = $3 WHERE id = $1")
             .bind(stream.id)
@@ -749,6 +752,9 @@ pub async fn update(core: &Core, stream: &StreamRow, mut edit: StreamEdit) -> Ap
             .bind(thumbnail.as_ref().map(|t| t.asset_id))
             .execute(&mut *tx)
             .await?;
+    }
+    if edit.visibility.is_some() {
+        assets::set_shown(&mut tx, &holder(stream.id), shown).await?;
     }
     let updated = lock(&mut tx, stream.id).await?.ok_or_else(not_found)?;
     search::sync_stream(&mut tx, &updated, channel.as_ref()).await?;

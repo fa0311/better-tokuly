@@ -65,6 +65,29 @@ async fn a_held_upload_is_a_case_without_a_report_and_a_dismissal_releases_it() 
     assert!(case_of_owner(&app, &moderator, owner.id).await.is_empty());
 }
 
+/// Chosen people still see it: its owner is told that, not that it is hidden,
+/// and hears when it can be shown to everyone.
+#[tokio::test]
+async fn an_upload_that_was_only_refused_to_everyone_says_so_to_its_owner() {
+    let (app, admin) = start().await;
+    let (moderator, owner) = (app.user_with_roles("mod", &["moderator"]).await, app.user("owner").await);
+    let asset = Uuid::now_v7();
+    let mut event = flagged(asset, owner.id, false, false, (Some(0.97), Some(0.2)));
+    event.data["refused"] = json!(true);
+    admin.handle_event(event.clone()).await.unwrap();
+    admin.handle_event(event).await.unwrap();
+    let told = notifications_for(&app, owner.id).await;
+    assert_eq!(told.iter().map(|n| n.kind.as_str()).collect::<Vec<_>>(), ["system.content_held"], "told once");
+    let words = serde_json::to_string(&told[0]).unwrap();
+    assert!(words.contains("The people who can see it now still can"), "{words}");
+
+    let case = case_of_owner(&app, &moderator, owner.id).await.remove(0);
+    resolve(&app, &moderator, resolution(&case, DISMISS, "")).await.unwrap();
+    assert_eq!(released(&app, asset).await, 1);
+    let told = notifications_for(&app, owner.id).await;
+    assert_eq!((told.len(), told[1].kind.as_str()), (2, "system.content_released"));
+}
+
 #[tokio::test]
 async fn removing_it_is_the_ordinary_takedown_and_a_warning_alone_releases_it() {
     let (app, admin) = start().await;

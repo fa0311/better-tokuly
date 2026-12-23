@@ -1,9 +1,10 @@
 # Screening of uploads
 
 Tokuly looks at every uploaded picture, and at frames of every uploaded video, before someone has to report it. What
-is found becomes a case in the staff console (Moderation), and what is clear enough is also withheld until a
-moderator decides. How it works, what waits for it and what it does not cover:
-[`docs/domains/media.md`](../domains/media.md#screening).
+is found becomes a case in the staff console (Moderation), and what is clear enough is also withheld until a moderator
+decides. What the model finds counts only once the owner shows the picture to people they did not choose; until then
+no moderator learns of it. A picture from the list of known ones counts at once. How it works, what waits for it and
+what it does not cover: [`docs/domains/media.md`](../domains/media.md#screening).
 
 It is on by default, runs in the `models` container on the GPU or the CPU ([numbers](hardware.md#screening)), and
 sends nothing to anyone: the model runs on your server, and its weights are downloaded once (24 MB).
@@ -20,12 +21,12 @@ sends nothing to anyone: the model runs on your server, and its weights are down
 Each category has two, from 0 to 1, changed in the console (Server settings) or in `tokuly.toml`; they count for what
 is screened from then on.
 
-| Setting | Default | From this score on |
+| Setting | Default | From this score on, when it is shown openly |
 |---|---|---|
 | `TOKULY_MEDIA_SCREENING_SEXUAL_REVIEW` | 0.8 | a case is opened |
-| `TOKULY_MEDIA_SCREENING_SEXUAL_HOLD` | 0.9 | it is also withheld |
+| `TOKULY_MEDIA_SCREENING_SEXUAL_HOLD` | 0.9 | it is refused, and withheld unless chosen people see it already |
 | `TOKULY_MEDIA_SCREENING_VIOLENCE_REVIEW` | 0.6 | a case is opened |
-| `TOKULY_MEDIA_SCREENING_VIOLENCE_HOLD` | 0.9 | it is also withheld |
+| `TOKULY_MEDIA_SCREENING_VIOLENCE_HOLD` | 0.9 | it is refused, and withheld unless chosen people see it already |
 
 The defaults were chosen on 5000 harmless everyday photographs (COCO val2017): 17 would have opened a case as sexual and 3
 been withheld; 3 would have opened one as violent and none been withheld. How much of what should be found is found was

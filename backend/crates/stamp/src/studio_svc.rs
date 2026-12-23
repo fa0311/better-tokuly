@@ -304,6 +304,7 @@ impl StampStudioService for Stamp {
             }
 
             let proof = self.proof_of(pack.creator_id).await?;
+            let shown = stamps::admit(&self.core, prepared.iter().map(|(source, _)| source)).await?;
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;
             access::ensure_can_add_stamps(pack.status, skips_review(&mut tx, &pack).await?)?;
@@ -324,7 +325,7 @@ impl StampStudioService for Stamp {
                     .await?;
             for (offset, (source, text)) in prepared.iter().enumerate() {
                 let home = StampHome::Pack { pack_id: pack.id, approved };
-                stamps::insert(&mut tx, home, source, text, first_position + offset as i32).await?;
+                stamps::insert(&mut tx, home, source, text, first_position + offset as i32, shown).await?;
             }
             if !approved {
                 sqlx::query("UPDATE stamp_packs SET needs_review = true WHERE id = $1")

@@ -65,7 +65,7 @@ impl Emoji {
     /// Errors: the `ASSET_*` reasons, `IMAGE_TOO_LARGE`, `IMAGE_TOO_SMALL`.
     pub(crate) async fn picture(&self, asset_id: &str, owner_id: Uuid) -> AppResult<Picture> {
         let asset = assets::require_ready(&self.core, parse_id(asset_id)?, owner_id, &PICTURE_PURPOSES).await?;
-        Picture::of(&asset, self.cfg.max_image_bytes())
+        Picture::of(&self.core, &asset, self.cfg.max_image_bytes()).await
     }
 
     /// Validates a name a user wants to give an emoji.

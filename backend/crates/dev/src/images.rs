@@ -18,7 +18,8 @@ pub trait ImageStore: Send + Sync + 'static {
     /// The image `uploader` uploaded as `asset_id`, as
     /// `tokuly.common.v1.Image` proto JSON. Fails with the media domain's
     /// reasons when the asset does not exist, is someone else's, is not an
-    /// image or is not ready. Call it before opening a transaction.
+    /// image, is not ready, or may not be shown to everyone. Call it last
+    /// before opening a transaction.
     async fn image(&self, uploader: Uuid, asset_id: Uuid) -> AppResult<serde_json::Value>;
 
     /// Makes `holder` (e.g. `dev:app-icon:<app id>`) the thing that keeps

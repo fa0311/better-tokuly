@@ -6,7 +6,7 @@
  * over its own `put` (XMLHttpRequest, for its progress events). And which
  * pictures of other sites may be loaded at all: only through the instance.
  */
-export { beingChecked, LONG_CHECK_MS } from "./check";
+export { beingChecked, chosenPeopleOnly, LONG_CHECK_MS } from "./check";
 export { imageUrl } from "./image";
 export { learnRecordingLimit, onRecordingLimits, recordingLimit } from "./limits";
 export { linkPreviewImage } from "./link-image";

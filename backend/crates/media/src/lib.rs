@@ -46,6 +46,7 @@ pub mod config;
 pub mod cutout;
 mod dot_lottie;
 pub mod events;
+mod gate;
 mod holders;
 mod ingest;
 mod janitor;

@@ -264,14 +264,18 @@ const DEVELOPER_IMAGE_PURPOSES: &[AssetPurpose] =
 #[async_trait]
 impl ImageStore for ImagesForDevelopers {
     async fn image(&self, uploader: Uuid, asset_id: Uuid) -> AppResult<serde_json::Value> {
-        assets::require_image_json(&self.core, asset_id, uploader, DEVELOPER_IMAGE_PURPOSES).await
+        let image = assets::require_image_json(&self.core, asset_id, uploader, DEVELOPER_IMAGE_PURPOSES).await?;
+        // Everyone sees an icon. `hold` has the same audience.
+        assets::admit(&self.core, &[asset_id], assets::Audience::OPEN).await?;
+        Ok(image)
     }
 
     async fn hold(&self, tx: &mut PgConnection, asset_id: Uuid, holder: &str) -> AppResult<()> {
         // A slot holds one image. Both steps run on the caller's
         // transaction, so setting the image the slot already has ends as it began.
         assets::detach_holder(&mut *tx, holder).await?;
-        assets::attach(&mut *tx, asset_id, holder, assets::Shown::OPEN).await?;
+        let shown = assets::Shown::as_admitted(assets::Audience::OPEN);
+        assets::attach(&mut *tx, asset_id, holder, shown).await?;
         Ok(())
     }
 
@@ -493,6 +497,7 @@ impl ReportEvidence for EvidenceOfReports {
                 asset_id: asset.id.to_string(),
                 viewable: asset.image.is_some() || asset.video().is_some() || is_picture_file(asset),
                 held: found.held,
+                refused: screening.as_ref().is_some_and(|s| s.refused),
                 screened_at: opt_ts(screening.as_ref().map(|s| s.screened_at)),
                 known_match: screening.as_ref().is_some_and(|s| s.matched),
                 sexual_score: screening.as_ref().and_then(|s| s.sexual).unwrap_or_default(),

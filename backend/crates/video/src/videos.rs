@@ -563,6 +563,7 @@ pub struct CheckedVideo {
     owner_locked: bool,
     /// See [`publish_now_in`].
     proof: Option<Everyone>,
+    shown: assets::Shown,
 }
 
 /// The first of the three steps of [`create_from_asset`], for a domain that
@@ -619,6 +620,8 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         None => None,
     };
     let proof = access::publishing_proof(core, channel.owner_id).await?;
+    let uploads: Vec<Uuid> = std::iter::once(new.asset_id).chain(new.thumbnail_asset_id).collect();
+    let shown = assets::admit(core, &uploads, assets::Audience::with_visibility(visibility)).await?;
     Ok(CheckedVideo {
         new: NewVideo { title, description, tags, game, allow_link, circle_id, ..new },
         channel,
@@ -629,13 +632,14 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         thumbnail,
         owner_locked,
         proof,
+        shown,
     })
 }
 
 impl CheckedVideo {
     /// Writes the video and everything that goes with it; returns its ID.
     pub async fn insert_in(self, tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> AppResult<Uuid> {
-        let Self { new, channel, asset, category, visibility, chapters, thumbnail, owner_locked, proof } = self;
+        let Self { new, channel, asset, category, visibility, chapters, thumbnail, owner_locked, proof, shown } = self;
         let ready = asset.is_ready();
         let duration = asset.video().map(|info| info.duration_seconds).unwrap_or(0.0);
         let video_id = new_id();
@@ -680,15 +684,9 @@ impl CheckedVideo {
             let error = AppError::from(e);
             if error.is_already_exists() { AppError::already_exists("ASSET_ALREADY_USED", "this upload already belongs to a video") } else { error }
         })?;
-        assets::attach(&mut **tx, asset.id, &holder(video_id), assets::Shown::with_visibility(visibility)).await?;
+        assets::attach(&mut **tx, asset.id, &holder(video_id), shown).await?;
         if let Some(thumbnail_asset_id) = new.thumbnail_asset_id {
-            assets::attach(
-                &mut **tx,
-                thumbnail_asset_id,
-                &holder(video_id),
-                assets::Shown::with_visibility(visibility),
-            )
-            .await?;
+            assets::attach(&mut **tx, thumbnail_asset_id, &holder(video_id), shown).await?;
         }
         let row = find_in(tx, video_id).await?.ok_or_else(not_found)?;
         core_events::emit(

@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { media } from "@tokuly/api";
 
 const { PROCESSING, READY } = media.AssetStatus;
-const { WAITING, WITHHELD } = media.AssetCheck;
+const { WAITING, WITHHELD, CHOSEN_PEOPLE_ONLY } = media.AssetCheck;
 
 /** What the server says about an upload of the page's own account. */
 export const CHECK = {
@@ -13,6 +13,8 @@ export const CHECK = {
   withheld: { status: PROCESSING, progress: 99, check: WITHHELD },
   /** Withheld after it was shown: it is ready, and answers nobody. */
   withheldPicture: { status: READY, progress: 100, check: WITHHELD },
+  /** Ready, and only for people its owner chooses. */
+  chosenOnly: { status: READY, progress: 100, check: CHOSEN_PEOPLE_ONLY },
   shown: { status: READY, progress: 100 },
 } as const;
 
@@ -57,6 +59,11 @@ export async function answerChecks(
   });
   await page.route(
     (url) => Boolean(assetId()) && url.pathname.includes(assetId()!),
-    (route) => ("check" in state() ? route.fulfill({ status: 404 }) : route.fallback()),
+    (route) => {
+      const { check } = create(media.AssetSchema, state());
+      return check === WAITING || check === WITHHELD
+        ? route.fulfill({ status: 404 })
+        : route.fallback();
+    },
   );
 }

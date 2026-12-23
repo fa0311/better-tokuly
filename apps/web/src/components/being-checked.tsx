@@ -84,3 +84,36 @@ export function UploadVeil({
     </span>
   );
 }
+
+/**
+ * Whom the post being written is for, where that is people its author did not
+ * choose: "fixed" where it always is (a channel, a community), "chosen" where
+ * the author may pick friends instead.
+ */
+export type ForEveryone = "fixed" | "chosen";
+
+/**
+ * Lies over the foot of a picked picture that can only go to chosen people
+ * (`chosenPeopleOnly`), while the post is for everyone.
+ */
+export function NotForEveryone({
+  everyone,
+  className,
+}: {
+  everyone: ForEveryone;
+  className?: string;
+}) {
+  const { t } = useTranslation("media");
+  return (
+    <span
+      role="status"
+      data-testid="not-for-everyone"
+      className={cn(
+        "absolute inset-x-0 bottom-0 bg-black/70 px-2 py-1.5 text-xs leading-snug font-bold text-white",
+        className,
+      )}
+    >
+      {t(everyone === "chosen" ? "check.everyoneOrFriends" : "check.everyone")}
+    </span>
+  );
+}

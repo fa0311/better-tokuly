@@ -34,9 +34,10 @@ async fn next_personal_position(tx: &mut Transaction<'_, Postgres>, owner_id: Uu
 
 /// Creates a personal stamp from a processed upload.
 pub async fn create(core: &Core, owner_id: Uuid, source: &StampSource, text: &StampText, max: i64) -> AppResult<Uuid> {
+    let shown = stamps::admit(core, [source]).await?;
     let mut tx = core.db.begin().await?;
     let position = next_personal_position(&mut tx, owner_id, max).await?;
-    let id = stamps::insert(&mut tx, StampHome::Personal { owner_id }, source, text, position).await?;
+    let id = stamps::insert(&mut tx, StampHome::Personal { owner_id }, source, text, position, shown).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -192,15 +193,6 @@ impl Stamp {
                 Ok(Saved { outcome: SaveOutcome::SAVE_OUTCOME_PACK_INSTALLED, stamp_id: view.id, pack: Some(pack) })
             }
             SavePlan::CopyToPersonal => {
-                let mut tx = core.db.begin().await?;
-                if let Some(existing) = existing_copy(&mut *tx, user_id, &view).await? {
-                    return Ok(Saved {
-                        outcome: SaveOutcome::SAVE_OUTCOME_ALREADY_IN_LIBRARY,
-                        stamp_id: existing,
-                        pack: None,
-                    });
-                }
-                let position = next_personal_position(&mut tx, user_id, self.cfg.max_personal_stamps).await?;
                 // The copy shows the same picture and holds the same upload in
                 // its own right: it outlives the stamp it was copied from.
                 let source = StampSource {
@@ -212,10 +204,20 @@ impl Stamp {
                     width: view.width,
                     height: view.height,
                 };
+                let shown = stamps::admit(core, [&source]).await?;
+                let mut tx = core.db.begin().await?;
+                if let Some(existing) = existing_copy(&mut *tx, user_id, &view).await? {
+                    return Ok(Saved {
+                        outcome: SaveOutcome::SAVE_OUTCOME_ALREADY_IN_LIBRARY,
+                        stamp_id: existing,
+                        pack: None,
+                    });
+                }
+                let position = next_personal_position(&mut tx, user_id, self.cfg.max_personal_stamps).await?;
                 let text =
                     StampText { name: view.name.clone(), emoji: view.emoji.clone(), keywords: view.keywords.clone() };
                 let copy_id =
-                    stamps::insert(&mut tx, StampHome::Personal { owner_id: user_id }, &source, &text, position)
+                    stamps::insert(&mut tx, StampHome::Personal { owner_id: user_id }, &source, &text, position, shown)
                         .await
                         // The picture was taken down while the caller was looking at it.
                         .map_err(|e| if e.reason == "ASSET_NOT_FOUND" { stamps::not_found() } else { e })?;

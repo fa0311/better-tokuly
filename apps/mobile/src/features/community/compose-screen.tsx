@@ -185,7 +185,7 @@ export function ComposeThreadScreen({
           <BarChart3 color={colors.brand} size={22} />
         </Pressable>
       </View>
-      <PhotoStrip photos={photos.photos} onRemove={photos.remove} />
+      <PhotoStrip photos={photos.photos} onRemove={photos.remove} everyone="fixed" />
       {stamp && (
         <View className="self-start">
           <StampImage stamp={stamp} size={112} />

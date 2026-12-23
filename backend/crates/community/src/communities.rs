@@ -205,6 +205,8 @@ impl Community {
             None => None,
         };
 
+        let art: Vec<Uuid> = icon_id.into_iter().chain(banner_id).collect();
+        let shown = assets::admit(core, &art, assets::Audience::OPEN).await?;
         let mut tx = core.db.begin().await?;
         lock(&mut tx, &format!("community:user:{user_id}")).await?;
         ensure!(
@@ -264,10 +266,10 @@ impl Community {
         .execute(&mut *tx)
         .await?;
         if let Some(id) = icon_id {
-            assets::attach(&mut *tx, id, &icon_holder(community.id), assets::Shown::OPEN).await?;
+            assets::attach(&mut *tx, id, &icon_holder(community.id), shown).await?;
         }
         if let Some(id) = banner_id {
-            assets::attach(&mut *tx, id, &banner_holder(community.id), assets::Shown::OPEN).await?;
+            assets::attach(&mut *tx, id, &banner_holder(community.id), shown).await?;
         }
         core_events::emit(
             &mut *tx,
@@ -370,6 +372,8 @@ impl Community {
             self.limit("visibility", current.id, 4, Duration::from_secs(24 * 3600)).await?;
         }
 
+        let art: Vec<Uuid> = [&icon, &banner].into_iter().flatten().filter_map(|(id, _)| *id).collect();
+        let shown = assets::admit(core, &art, assets::Audience::OPEN).await?;
         let mut tx = core.db.begin().await?;
         let updated: CommunityRow = sqlx::query_as(concat!(
             "UPDATE communities AS c SET
@@ -428,7 +432,7 @@ impl Community {
                 assets::detach(&mut *tx, old, &icon_holder(current.id)).await?;
             }
             if let Some(new) = new_id {
-                assets::attach(&mut *tx, *new, &icon_holder(current.id), assets::Shown::OPEN).await?;
+                assets::attach(&mut *tx, *new, &icon_holder(current.id), shown).await?;
             }
         }
         if let Some((new_id, _)) = &banner {
@@ -436,7 +440,7 @@ impl Community {
                 assets::detach(&mut *tx, old, &banner_holder(current.id)).await?;
             }
             if let Some(new) = new_id {
-                assets::attach(&mut *tx, *new, &banner_holder(current.id), assets::Shown::OPEN).await?;
+                assets::attach(&mut *tx, *new, &banner_holder(current.id), shown).await?;
             }
         }
         if !changes.is_empty() {

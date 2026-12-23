@@ -190,6 +190,11 @@ impl AccountService for Identity {
             };
 
             let zone_changed = time_zone.is_some();
+            let mut uploads = Vec::new();
+            for id in [request.avatar_asset_id, request.banner_asset_id, request.avatar_video_asset_id] {
+                uploads.extend(parse_opt_id(id.unwrap_or_default())?);
+            }
+            let shown = assets::admit(core, &uploads, assets::Audience::OPEN).await?;
             let mut tx = core.db.begin().await?;
             let user: UserRow = sqlx::query_as(concat!(
                 "UPDATE users SET
@@ -240,7 +245,7 @@ impl AccountService for Identity {
                 let holder = profile_asset_holder(slot, user_id);
                 assets::detach_holder(&mut *tx, &holder).await?;
                 if !asset_id.is_empty() {
-                    assets::attach(&mut *tx, parse_id(asset_id)?, &holder, assets::Shown::OPEN).await?;
+                    assets::attach(&mut *tx, parse_id(asset_id)?, &holder, shown).await?;
                 }
             }
             events::emit(

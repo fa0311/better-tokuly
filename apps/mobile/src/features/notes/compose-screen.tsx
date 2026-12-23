@@ -7,6 +7,7 @@ import {
   audienceFields,
   audienceOption,
   charCount,
+  isOpenAudience,
   NOTE_MAX_CHARS,
   newPoll,
   noteAudience,
@@ -377,6 +378,11 @@ function Composer({
   const shownAudience = wanted ? replyAudience(wanted, answered) : undefined;
   // Under 18 a note everyone sees carries no place: the place is kept here but not offered or
   // sent. An audience not known yet counts as everyone.
+  const everyone = inChannel
+    ? "fixed"
+    : !shownAudience || isOpenAudience(shownAudience)
+      ? "chosen"
+      : undefined;
   const placeAllowed = placeOffered(
     useMe(),
     inChannel || !shownAudience || shownAudience.key === "public",
@@ -599,6 +605,7 @@ function Composer({
           <PhotoStrip
             photos={photos.photos}
             onRemove={photos.remove}
+            everyone={everyone}
             below={(photo, index) => {
               const about = details[photo.key] ?? { alt: "", sensitive: false };
               const set = (next: Partial<typeof about>) => {
