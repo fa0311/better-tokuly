@@ -157,8 +157,9 @@ impl SubjectResolver for PlaylistSubjects {
         }))
     }
 
-    async fn shown_now(&self, ids: &[Uuid]) -> AppResult<HashMap<Uuid, ShownNow>> {
-        let mut pictures = playlists::pictures(&self.core, &Viewer::anonymous(), ids).await?;
+    async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let mut pictures = playlists::pictures(&self.core, &viewer, ids).await?;
         let counts: Vec<(Uuid, i32)> = sqlx::query_as("SELECT id, item_count FROM playlists WHERE id = ANY($1)")
             .bind(ids)
             .fetch_all(&self.core.db)

@@ -680,10 +680,8 @@ impl Shorts {
                 // Another run of this job is ahead of us (or the short is gone).
                 return Ok(notified);
             }
-            for user_id in batch {
-                if *user_id == short.owner_id || !context.reaches(&short, *user_id) {
-                    continue;
-                }
+            let reached = context.reached_among(&mut tx, &short, batch).await?;
+            for user_id in batch.iter().filter(|user_id| reached.contains(user_id)) {
                 let push = pushed.binary_search(user_id).is_ok() || engaged.contains(user_id);
                 outbound::notify(&mut *tx, &published_notification(*user_id, &short, &channel, push)).await?;
                 notified += 1;

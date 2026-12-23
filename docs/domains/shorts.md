@@ -112,9 +112,9 @@ short from a clip" accepts only media the caller owns.
 `ClipDirectory::withheld(viewer, [(clip, media)])` answers with the media the viewer may not play today
 (`tokuly_live::clips::withheld_media`: the clip's `Source::playback_block`, or the clip is gone).
 `ClipDirectory::closed_to(&viewer, [clip])` answers with the clips whose source's owner is closed to the viewer
-(`tokuly_live::clips::closed_to`), and `ClipDirectory::reached_while_closed(clip)` with everyone such a clip still
-reaches: nobody else is told of the short (a mention, the announcement to subscribers), and its activity entry is the
-owner's alone.
+(`tokuly_live::clips::closed_to`). `ClipDirectory::reach_now(clip)` answers both the other way round, for telling people
+(`tokuly_live::clips::reach_now`): a mention and the announcement to subscribers go only to whom the clip reaches (adults
+when its source is age-restricted), and while that is not everyone the short's activity entry is the owner's alone.
 
 ## Events
 

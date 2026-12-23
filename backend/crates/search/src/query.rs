@@ -385,7 +385,7 @@ impl Search {
         let findable =
             tokuly_social::reach::may_many(&self.core, caller, &people, tokuly_social::reach::Action::Find).await?;
         let closed = self.closed_by_source(&hits).await?;
-        let mut shown = self.shown_by_source(&hits).await?;
+        let mut shown = self.shown_by_source(&hits, caller).await?;
         let mut presented = Vec::with_capacity(hits.len());
         for mut hit in hits {
             if closed.contains(&hit.doc.id) || hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
@@ -453,9 +453,9 @@ impl Search {
         Ok(closed)
     }
 
-    /// What the hits of [`SHOWS_A_SOURCE`] show of others' content, as
-    /// everyone gets it right now.
-    async fn shown_by_source(&self, hits: &[RawHit]) -> AppResult<HashMap<Uuid, ShownNow>> {
+    /// What the hits of [`SHOWS_A_SOURCE`] show of others' content, as the
+    /// caller gets it right now.
+    async fn shown_by_source(&self, hits: &[RawHit], caller: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
         let mut shown = HashMap::new();
         for (kind, subject_type) in SHOWS_A_SOURCE {
             let ids: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == *kind).map(|hit| hit.doc.id).collect();
@@ -463,7 +463,7 @@ impl Search {
             if ids.is_empty() || !self.core.subjects.is_registered(*subject_type) {
                 continue;
             }
-            shown.extend(self.core.subjects.shown_now(*subject_type, &ids).await?);
+            shown.extend(self.core.subjects.shown_now(*subject_type, &ids, caller).await?);
         }
         Ok(shown)
     }

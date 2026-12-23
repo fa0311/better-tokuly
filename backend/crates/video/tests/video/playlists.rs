@@ -495,14 +495,17 @@ async fn a_playlists_picture_in_search_is_what_a_visitor_gets_now() {
     let channel = ctx.channel(&alice, "ch").await;
     let image_of = |video: &Video| card(video).thumbnail.as_option().unwrap().url.clone();
     // What search asks when it shows the hit; the document itself has neither.
-    let shown = async |playlist: &Playlist| {
+    let shown_to = async |playlist: &Playlist, viewer: Option<&TestUser>| {
         let doc =
             search_docs(&ctx, &playlist.id).await.last().cloned().flatten().expect("a public playlist is searchable");
         assert!(doc["image_url"].is_null() && doc["extra"]["item_count"].is_null());
         let list = uuid::Uuid::parse_str(&playlist.id).unwrap();
-        let mut now = ctx.app.core.subjects.shown_now(SubjectType::SUBJECT_TYPE_PLAYLIST, &[list]).await.unwrap();
+        let viewer = viewer.map(|user| user.id);
+        let subjects = &ctx.app.core.subjects;
+        let mut now = subjects.shown_now(SubjectType::SUBJECT_TYPE_PLAYLIST, &[list], viewer).await.unwrap();
         now.remove(&list).expect("a playlist that exists")
     };
+    let shown = async |playlist: &Playlist| shown_to(playlist, None).await;
     let picture = async |playlist: &Playlist| shown(playlist).await.image_url;
 
     // Made private.
@@ -544,6 +547,18 @@ async fn a_playlists_picture_in_search_is_what_a_visitor_gets_now() {
             .unwrap();
         assert_eq!(picture(&list).await, open.then(|| image_of(&early)), "{years}");
     }
+
+    // Its owner in a block with whoever searches: they get the next one.
+    let blocked = ctx.app.user("blocked").await;
+    let shy = ctx.public_video(&alice, &channel, "not for blocked").await;
+    let next = ctx.public_video(&bob, &ctx.channel(&bob, "ch").await, "for everyone").await;
+    let list = create(&ctx, &bob, "mix 6", Visibility::VISIBILITY_PUBLIC).await;
+    add(&ctx, &bob, &list.id, &shy).await;
+    add(&ctx, &bob, &list.id, &next).await;
+    assert_eq!(shown_to(&list, Some(&blocked)).await.image_url, Some(image_of(&shy)));
+    ctx.block(&alice, &blocked).await;
+    assert_eq!(shown_to(&list, Some(&blocked)).await.image_url, Some(image_of(&next)));
+    assert_eq!(picture(&list).await, Some(image_of(&shy)));
 
     // Its owner suspended.
     let banned = ctx.public_video(&alice, &channel, "owner banned").await;

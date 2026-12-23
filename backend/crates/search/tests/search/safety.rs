@@ -313,7 +313,7 @@ impl SubjectResolver for Playlists {
         Ok(None)
     }
 
-    async fn shown_now(&self, ids: &[Uuid]) -> AppResult<HashMap<Uuid, ShownNow>> {
+    async fn shown_now(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
         Ok(ids.iter().filter_map(|id| Some((*id, self.0.get(id)?.clone()))).collect())
     }
 }

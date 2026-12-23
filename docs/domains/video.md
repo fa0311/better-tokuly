@@ -257,7 +257,7 @@ Search: `channel` (owner not suspended), `video` (published, public, owner
 neither suspended nor locked), `playlist` (custom, public, owner neither
 suspended nor locked). A playlist's document says nothing of the videos in it,
 which are anyone's: its picture and their number are asked when a hit is shown
-(`PlaylistSubjects::shown_now`, the picture as a visitor gets it from
+(`PlaylistSubjects::shown_now`, the picture as the searcher gets it from
 `playlists::pictures`).
 
 ## Background work

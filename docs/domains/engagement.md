@@ -105,7 +105,7 @@ At most 20 links a call, 120 calls a minute per account or guest address.
   engagement stores the UUID you return.
 - `open_among(ids)` (optional, defaults to `resolve` for each) answers for a page of a list which of the subjects a
   visitor may open right now; search asks it for clips and shorts. Override it when one question can answer for all.
-- `shown_now(ids)` (optional) answers for the parts of a subject that are content of third people (a playlist's picture is
+- `shown_now(ids, viewer)` (optional) answers for the parts of a subject that are content of third people (a playlist's picture is
   a video of anyone's): search asks it for playlists instead of storing them, because whether they are open changes
   without an event.
 - `resolve_for_report(id, viewer)` (optional, defaults to `resolve`) is what `CreateReport` asks instead. A domain

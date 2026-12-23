@@ -39,7 +39,7 @@ use std::collections::HashSet;
 use tokuly_social::graph::ContentAudience;
 
 use crate::{
-    Shorts,
+    ClipReach, Shorts,
     access::{self, FRIENDS, PUBLIC},
     events::{SHORT_PUBLISHED, SHORT_VISIBILITY_CHANGED, ShortVisibilityChanged},
     shorts::{self, ShortRow, Tx},
@@ -71,10 +71,9 @@ pub struct Context {
     pub circle: Option<(Uuid, HashSet<Uuid>)>,
     /// Users in a block with the owner, either way.
     pub hidden: Vec<Uuid>,
-    /// For a short that plays a clip whose source's owner is closed right
-    /// now: whom the clip still reaches
-    /// ([`crate::ClipDirectory::reached_while_closed`]).
-    pub clip_reaches: Option<HashSet<Uuid>>,
+    /// Whom the clip the short plays reaches right now
+    /// ([`crate::ClipDirectory::reach_now`]); everyone when it plays none.
+    pub clip: ClipReach,
 }
 
 impl Context {
@@ -86,9 +85,9 @@ impl Context {
     pub async fn shared_with(shorts: &Shorts, short: &ShortRow, circle_id: Option<Uuid>) -> AppResult<Self> {
         let (core, owner_id) = (&shorts.core, short.owner_id);
         let channel = channels::find_by_id(core, short.channel_id).await?;
-        let clip_reaches = match (shorts.clip_directory(), short.clip_played()) {
-            (Some(clips), Some(clip_id)) => clips.reached_while_closed(clip_id).await?,
-            _ => None,
+        let clip = match (shorts.clip_directory(), short.clip_played()) {
+            (Some(clips), Some(clip_id)) => clips.reach_now(clip_id).await?,
+            _ => ClipReach::default(),
         };
         let (friends, tied, close_friends, hidden, locked, closed) = tokio::try_join!(
             graph::friend_ids(core, owner_id),
@@ -117,7 +116,7 @@ impl Context {
             close_friends: close_friends.into_iter().collect(),
             circle,
             hidden,
-            clip_reaches,
+            clip,
         })
     }
 
@@ -140,11 +139,29 @@ impl Context {
         Some(members)
     }
 
-    /// Whether `user_id` (not the owner) may open `row` as it is now: what
-    /// [`shorts::can_watch_now`] answers them. Whoever is told about a short
-    /// is asked about here.
-    pub fn reaches(&self, row: &ShortRow, user_id: Uuid) -> bool {
-        if self.clip_reaches.as_ref().is_some_and(|reached| !reached.contains(&user_id)) {
+    /// Of `user_ids`, those besides the owner who may be told about `row` as
+    /// it is now: they can open it and play it (what [`shorts::can_watch_now`]
+    /// and the clip's age restriction answer them). Whoever is told about a
+    /// short is asked about here.
+    pub async fn reached_among(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        row: &ShortRow,
+        user_ids: &[Uuid],
+    ) -> AppResult<HashSet<Uuid>> {
+        let mut reached: HashSet<Uuid> =
+            user_ids.iter().copied().filter(|id| *id != row.owner_id && self.opens_for(row, *id)).collect();
+        if self.clip.adults_only && !reached.is_empty() {
+            let asked: Vec<Uuid> = reached.iter().copied().collect();
+            for minor in tokuly_identity::age::minors_among_in(conn, &asked).await? {
+                reached.remove(&minor);
+            }
+        }
+        Ok(reached)
+    }
+
+    fn opens_for(&self, row: &ShortRow, user_id: Uuid) -> bool {
+        if self.clip.only.as_ref().is_some_and(|reached| !reached.contains(&user_id)) {
             return false;
         }
         if row.status != access::PUBLISHED || row.suspended || self.hidden.contains(&user_id) {
@@ -378,10 +395,9 @@ fn activity_entry(row: &ShortRow, channel: &ChannelRow, context: &Context) -> ou
         outbound::Localized::new(format!("ショートを投稿したよ！「{caption}」"), format!("posted a short: {caption}"))
     };
     // Friends are inside the public, followers and friends audiences; the
-    // feed cannot tell who is in a circle, nor whom a clip of a closed owner
-    // reaches, so those entries are the owner's.
-    let audience = if matches!(row.visibility, access::CLOSE_FRIENDS | access::CIRCLE) || context.clip_reaches.is_some()
-    {
+    // feed cannot tell who is in a circle, nor whom a clip that is not open
+    // to everyone reaches, so those entries are the owner's.
+    let audience = if matches!(row.visibility, access::CLOSE_FRIENDS | access::CIRCLE) || !context.clip.is_open() {
         outbound::ActivityAudience::Private
     } else {
         outbound::ActivityAudience::Friends
@@ -409,12 +425,12 @@ async fn notify_mentions_in(
         return Ok(());
     }
     let mut told: Vec<Uuid> = Vec::new();
-    for mention in row.mentions() {
-        let recipient = mention.user_id;
+    let mentioned: Vec<Uuid> = row.mentions().iter().map(|mention| mention.user_id).collect();
+    // A block made after the caption was written still counts.
+    let reached = context.reached_among(tx, row, &mentioned).await?;
+    for recipient in mentioned {
         let already = row.mentions_told.contains(&recipient) || told.contains(&recipient);
-        // A block made after the caption was written still counts.
-        let barred = recipient == row.owner_id || context.hidden.contains(&recipient);
-        if already || barred || !context.reaches(row, recipient) {
+        if already || !reached.contains(&recipient) {
             continue;
         }
         let caption = text::excerpt(&row.caption, 60);

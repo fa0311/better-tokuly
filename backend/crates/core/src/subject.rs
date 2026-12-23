@@ -95,10 +95,10 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(open)
     }
 
-    /// Of `ids`, what a visitor without an account gets right now of the parts
-    /// that are not the subject's own ([`ShownNow`]), for a page of a list
-    /// shown to everyone. A subject that is gone has no entry.
-    async fn shown_now(&self, _ids: &[Uuid]) -> AppResult<HashMap<Uuid, ShownNow>> {
+    /// Of `ids`, what `viewer` (`None`: a visitor) gets right now of the parts
+    /// that are not the subject's own ([`ShownNow`]), for a page of a list. A
+    /// subject that is gone has no entry.
+    async fn shown_now(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
         Ok(HashMap::new())
     }
 
@@ -160,10 +160,15 @@ impl Subjects {
         self.resolver(subject_type)?.open_among(ids).await
     }
 
-    /// What everyone gets right now of the parts of `ids` that are not their
+    /// What `viewer` gets right now of the parts of `ids` that are not their
     /// own (see [`SubjectResolver::shown_now`]).
-    pub async fn shown_now(&self, subject_type: SubjectType, ids: &[Uuid]) -> AppResult<HashMap<Uuid, ShownNow>> {
-        self.resolver(subject_type)?.shown_now(ids).await
+    pub async fn shown_now(
+        &self,
+        subject_type: SubjectType,
+        ids: &[Uuid],
+        viewer: Option<Uuid>,
+    ) -> AppResult<HashMap<Uuid, ShownNow>> {
+        self.resolver(subject_type)?.shown_now(ids, viewer).await
     }
 
     /// The state of a subject the caller resolved for its viewer (see
