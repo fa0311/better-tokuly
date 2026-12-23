@@ -90,6 +90,13 @@ export interface MapViewProps {
   children?: ReactNode;
 }
 
+/** Each source adds its name to the credit as it answers: it shows once they are all in it. */
+function creditOnceComplete(map: MapLibreMap): void {
+  const wrapper = map.getContainer();
+  wrapper.removeAttribute("data-credited");
+  map.once("idle", () => wrapper.setAttribute("data-credited", ""));
+}
+
 /**
  * The map canvas. Children render once the style has loaded and can reach
  * the map with `useMap()` — markers, overlays and controls are all children.
@@ -135,6 +142,7 @@ export function MapView({
     // The map itself, for browser tests and the console: what is really drawn can be asked of it.
     (container.current as HTMLDivElement & { tokulyMap?: MapLibreMap }).tokulyMap = instance;
     instance.once("load", () => setMap(instance));
+    creditOnceComplete(instance);
     return () => {
       setMap(null);
       instance.remove();
@@ -146,6 +154,7 @@ export function MapView({
     const key = `${styleId}:${dark}:${language}`;
     if (appliedStyle.current === key) return;
     appliedStyle.current = key;
+    creditOnceComplete(map);
     map.setStyle(buildMapStyle(styleId, dark, language));
   }, [map, styleId, dark, language]);
 
@@ -153,7 +162,10 @@ export function MapView({
   return (
     <div className={cn(className ?? "absolute inset-0")}>
       {/* Sized, not positioned: the map library sets `position: relative` on its container. */}
-      <div ref={container} className="size-full" />
+      <div
+        ref={container}
+        className="size-full not-data-credited:[&_.maplibregl-ctrl-attrib]:invisible"
+      />
       {map && (
         <MapContext.Provider value={map}>
           {routes.map((line, index) => (

@@ -13,6 +13,7 @@ import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
 import { RowsSkeleton, SectionTitle } from "./parts";
@@ -55,6 +56,8 @@ export function FollowRequests() {
   useFollowPushes();
   const incoming = useRequestList(social.FollowRequestDirection.INCOMING);
   const outgoing = useRequestList(social.FollowRequestDirection.OUTGOING);
+  // The second list stands under the first.
+  useHold(incoming);
 
   const respond = useMutation({
     mutationFn: (input: { requestId: string; approve: boolean }) =>

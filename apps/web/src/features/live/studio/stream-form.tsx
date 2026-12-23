@@ -372,7 +372,7 @@ export function NewStreamScreen() {
   const { t } = useTranslation("live");
   const { query, channels, channel } = useStudioChannel();
   return (
-    <Page title={t("form.newTitle")} back="/studio/live">
+    <Page title={t("form.newTitle")} back="/studio/live" waitFor={[query]}>
       {query.isPending ? (
         <PaneSpinner />
       ) : !channel?.summary ? (
@@ -394,7 +394,7 @@ export function EditStreamScreen({ streamId }: { streamId: string }) {
   const query = useStream(streamId);
   const stream = query.data;
   return (
-    <Page title={t("form.editTitle")} back={`/studio/live/${streamId}`}>
+    <Page title={t("form.editTitle")} back={`/studio/live/${streamId}`} waitFor={[query]}>
       {query.isPending ? (
         <PaneSpinner />
       ) : stream?.viewer?.isOwner ? (

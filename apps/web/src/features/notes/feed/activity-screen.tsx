@@ -18,6 +18,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { ReportsList } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { ActivityCardView, ActivityRow } from "./activity-card";
 import type { ActivityTab } from "./activity-search";
@@ -133,6 +134,8 @@ function MyLog() {
   const [kind, setKind] = useState("");
   const query = useMyActivity(kind);
   const preferences = useActivityPreferences();
+  // The filter stands above the log, once there is more than one kind.
+  useHold(preferences);
   const [removing, setRemoving] = useState<feed.Activity>();
   const activities = query.data?.pages.flatMap((page) => page.activities) ?? [];
   const kinds = filterKinds(preferences.data);

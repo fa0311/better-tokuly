@@ -80,7 +80,7 @@ function SubmitForm() {
   });
 
   return (
-    <Page title={t("submit.title")} back="/emoji">
+    <Page waitFor={[profile]} title={t("submit.title")} back="/emoji">
       {guard.question}
       {limits?.trusted ? (
         <p className="mb-4 flex items-center gap-2 rounded-2xl bg-lime px-4 py-3 text-sm font-bold text-[#17122b]">
@@ -209,7 +209,7 @@ function EditForm({ detail }: { detail: emojiApi.EmojiDetail }) {
   });
 
   return (
-    <Page title={t("submissions.editTitle")} back="/emoji/submissions">
+    <Page waitFor={[profile]} title={t("submissions.editTitle")} back="/emoji/submissions">
       {rejected && (
         <div className="mb-4 rounded-2xl border-2 border-danger bg-surface px-4 py-3 text-sm">
           <p className="font-black text-danger">{t("submissions.rejectedTitle")}</p>

@@ -1,4 +1,5 @@
 import { cn } from "#/lib/cn";
+import { useHoldWhileShown } from "#/lib/hold";
 
 export function Spinner({ className }: { className?: string }) {
   return (
@@ -15,8 +16,12 @@ export function Spinner({ className }: { className?: string }) {
   );
 }
 
-/** Centered spinner for a whole pane that is loading. */
+/**
+ * Centered spinner for a whole pane that is loading. In a page, what comes after it is waited for
+ * too: the page goes from the spinner to all it has.
+ */
 export function PaneSpinner() {
+  useHoldWhileShown();
   return (
     <div className="grid h-full min-h-40 place-items-center text-ink-faint">
       <Spinner className="size-7" />

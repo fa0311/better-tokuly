@@ -9,6 +9,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useChannels, useThreads } from "./api";
 import type { BoardSearch, BoardSort, BoardWindow } from "./boards-search";
@@ -52,6 +53,7 @@ export function Boards({
     window: sort === "top" ? WINDOWS[search.window ?? "all"] : community.TopWindow.UNSPECIFIED,
     tag: search.tag ?? "",
   });
+  useHold(channels, threads);
   const member = isMember(c);
   const canPost = channel
     ? channel.canPost

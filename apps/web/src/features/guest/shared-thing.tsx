@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 
 /** What `/oembed` says about a page everyone may see. */
@@ -27,6 +28,7 @@ export function SharedThing({ path }: { path?: string }) {
     staleTime: 60_000,
     retry: false,
   });
+  useHold(card);
   if (!card.data) return null;
   return (
     <aside

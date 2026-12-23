@@ -12,6 +12,7 @@ import { useBalance } from "#/features/wallet";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { missionClient, useLocalized, useMissions } from "./api";
 import { reveal } from "./celebrate";
@@ -32,7 +33,9 @@ export function Missions() {
   const { t } = useTranslation("quest");
   const queryClient = useQueryClient();
   const balance = useBalance();
-  const { data, isPending, isError, refetch } = useMissions();
+  const missions = useMissions();
+  useHold(missions);
+  const { data, isPending, isError, refetch } = missions;
   const { ms: now } = useAccountNow(30_000);
   const left = useRemainingText();
   const [rerolling, setRerolling] = useState<quest.Mission | null>(null);

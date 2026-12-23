@@ -16,6 +16,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { leaderboardClient, useLocalized } from "./api";
 import {
@@ -53,7 +54,7 @@ export function RankingScreen({
   const period = chosen?.period;
 
   return (
-    <Page title={t("title")} wide section="quest">
+    <Page title={t("title")} wide section="quest" waitFor={[boards]}>
       <div className="grid gap-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
         <div className="flex flex-col gap-7">
           <SeasonCard />
@@ -100,9 +101,9 @@ export function RankingScreen({
 function Board({ board, period }: { board: quest.Leaderboard; period: quest.LeaderboardPeriod }) {
   const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
-  const { data, isPending, isError } = useQuery(
-    rankingQueries.board(leaderboardClient, board.key, period),
-  );
+  const ranking = useQuery(rankingQueries.board(leaderboardClient, board.key, period));
+  useHold(ranking);
+  const { data, isPending, isError } = ranking;
   const unit = text(board.unit);
   // Alone on the board is not a ranking yet.
   const { rows, gap, lonely } = boardRows(data);
@@ -217,7 +218,9 @@ function SeasonCard() {
   const badgeName = useBadgeName();
   const left = useRemainingText();
   const { ms: now } = useAccountNow(60_000);
-  const { data: season, isPending } = useQuery(rankingQueries.season(leaderboardClient));
+  const read = useQuery(rankingQueries.season(leaderboardClient));
+  useHold(read);
+  const { data: season, isPending } = read;
 
   if (isPending) {
     // The card of a season nobody contests yet, so the boards under it stay where they are.

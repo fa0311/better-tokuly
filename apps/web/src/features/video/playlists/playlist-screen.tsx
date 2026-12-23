@@ -16,7 +16,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { CommentThread } from "#/features/comments";
 import { ContentActions, MoreAction, SaveAction, ShareAction } from "#/features/engagement";
@@ -124,13 +124,8 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
 
   if (playlistQuery.isPending) {
     return (
-      <Page title={t("playlist.title")} back="/watch/playlists">
-        <Skeleton className="h-40 rounded-card" />
-        <div className="mt-5 flex flex-col gap-3">
-          {[0, 1, 2].map((row) => (
-            <VideoCardSkeleton key={row} layout="row" />
-          ))}
-        </div>
+      <Page title={t("playlist.title")} back="/watch/playlists" waitFor={[playlistQuery]}>
+        {null}
       </Page>
     );
   }
@@ -169,7 +164,12 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       : [];
 
   return (
-    <Page title={name} back={playlist.isOwner ? "/watch/playlists" : "/watch"}>
+    <Page
+      title={name}
+      back={playlist.isOwner ? "/watch/playlists" : "/watch"}
+      // 「すべて再生」 leads to the first of them: it is there or not from the start.
+      waitFor={[items]}
+    >
       <header className="sticker flex flex-col gap-4 rounded-card bg-surface p-4 sm:flex-row">
         <div
           className="aspect-video w-full shrink-0 overflow-hidden rounded-2xl bg-surface-3 sm:w-56"

@@ -29,8 +29,10 @@ export function HubScreen() {
   const queryClient = useQueryClient();
   const me = useMe();
   const settings = useSettings();
-  const counts = useInboxCounts().data;
-  const flames = useFlameSummary().data;
+  const countsRead = useInboxCounts();
+  const counts = countsRead.data;
+  const flamesRead = useFlameSummary();
+  const flames = flamesRead.data;
   const friendPrompts = useFriendPrompts();
   const myBox = useBox(me?.user?.id);
   const [sharing, setSharing] = useState(false);
@@ -53,7 +55,12 @@ export function HubScreen() {
   const prompts = friendPrompts.data?.pages.flatMap((page) => page.prompts).slice(0, 3) ?? [];
 
   return (
-    <Page title={t("tile")} wide back="/me">
+    <Page
+      waitFor={[settings, countsRead, flamesRead, friendPrompts, myBox]}
+      title={t("tile")}
+      wide
+      back="/me"
+    >
       <div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <section className="sticker rounded-card bg-surface p-4" data-testid="my-box">
           <div className="flex items-center gap-2 px-1">

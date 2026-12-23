@@ -615,20 +615,24 @@ function MapTitle() {
     placeholderData: (previous) => previous,
   });
   const name = zoomedOut ? t("world") : (data?.result?.name ?? "");
-  if (!name) return <div className="h-10 md:h-12" />;
+  const region = zoomedOut || data?.result?.region === name ? undefined : data?.result?.region;
+  // Both lines have their room before the answer, and for a place without a region: what is below
+  // stays where it is while the map is moved about.
   return (
     <div>
-      <h1
-        key={name}
-        className="animate-slide-up truncate text-4xl leading-tight font-black tracking-tight text-ink drop-shadow-[0_2px_0_var(--surface)] md:text-5xl"
-      >
-        {name}
-      </h1>
-      {!zoomedOut && data?.result?.region && data.result.region !== name && (
-        <p className="text-sm font-bold text-ink-soft drop-shadow-[0_1px_0_var(--surface)]">
-          {data.result.region}
-        </p>
-      )}
+      <div className="h-11 text-4xl leading-tight md:h-15 md:text-5xl">
+        {name && (
+          <h1
+            key={name}
+            className="animate-slide-up truncate font-black tracking-tight text-ink drop-shadow-[0_2px_0_var(--surface)]"
+          >
+            {name}
+          </h1>
+        )}
+      </div>
+      <p className="h-5 truncate text-sm font-bold text-ink-soft drop-shadow-[0_1px_0_var(--surface)]">
+        {region}
+      </p>
     </div>
   );
 }

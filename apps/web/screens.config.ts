@@ -10,7 +10,7 @@ import base from "./playwright.config";
 export default defineConfig({
   ...base,
   testDir: "./screens",
-  testMatch: "capture.spec.ts",
+  testMatch: process.env.TOKULY_SCREENS_STILL === "1" ? "still.spec.ts" : "capture.spec.ts",
   outputDir: `${process.env.TOKULY_SCREENS_DIR ?? "test-results/screens"}/playwright`,
   globalSetup: ["./e2e/machine-gate.ts", "./screens/setup.ts"],
   // Seeding the world uploads and processes videos.

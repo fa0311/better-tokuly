@@ -15,6 +15,7 @@ import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, useProgress } from "./api";
 
@@ -57,7 +58,9 @@ export function StudyScreen() {
 /** Today against the daily goal, the streak, the week and everything so far. */
 export function ProgressCard({ className }: { className?: string }) {
   const { t, i18n } = useTranslation("school");
-  const { data, isPending } = useProgress();
+  const progress = useProgress();
+  useHold(progress);
+  const { data, isPending } = progress;
   if (isPending) return <Skeleton className={cn("mt-4 h-32", className)} />;
   if (!data) return null;
   const goalSeconds = data.goalMinutes * 60;
@@ -144,7 +147,9 @@ const PERIODS: Record<PeriodTab, school.StatsPeriod> = {
 function Summary() {
   const { t, i18n } = useTranslation("school");
   const [tab, setTab] = useState<PeriodTab>("week");
-  const { data, isPending } = useQuery(schoolQueries.summary(studyClient, PERIODS[tab]));
+  const summary = useQuery(schoolQueries.summary(studyClient, PERIODS[tab]));
+  useHold(summary);
+  const { data, isPending } = summary;
   const difference = data ? data.totalSeconds - data.previousTotalSeconds : 0;
   const today = useAccountToday();
 

@@ -19,6 +19,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { settingsClient, studyClient, toastError } from "./api";
 
@@ -70,10 +71,12 @@ export function CheerButton({
 /** Friends who are studying right now, longest session first, each with a cheer button. */
 export function StudyingFriends() {
   const { t, i18n } = useTranslation("school");
-  const { data, isPending } = useQuery({
+  const read = useQuery({
     queryKey: schoolKeys.studying,
     queryFn: async () => (await studyClient().listStudyingFriends({})).friends,
   });
+  useHold(read);
+  const { data, isPending } = read;
   const now = useNow(30_000);
   if (isPending) return <RowsSkeleton rows={2} />;
   const friends = data ?? [];
@@ -149,10 +152,12 @@ export function Ranking() {
   const [anchor, setAnchor] = useState("");
   const today = useAccountToday();
   const [viewing, setViewing] = useState<common.UserSummary | undefined>(undefined);
-  const { data, isPending } = useQuery({
+  const week = useQuery({
     queryKey: schoolKeys.ranking(anchor),
     queryFn: () => studyClient().getStudyRanking({ anchorDate: anchor }),
   });
+  useHold(week);
+  const { data, isPending } = week;
   const join = useMutation({
     mutationFn: () => settingsClient().updateSchoolSettings({ joinRanking: true }),
     onSuccess: () => {

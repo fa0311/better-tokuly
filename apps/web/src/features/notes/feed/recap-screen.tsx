@@ -95,7 +95,7 @@ export function RecapScreen({
   const now = new Date();
 
   return (
-    <Page title={t("recap.title")} back="/me">
+    <Page waitFor={[recap]} title={t("recap.title")} back="/me">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Tabs<"month" | "year">
           value={period.month ? "month" : "year"}

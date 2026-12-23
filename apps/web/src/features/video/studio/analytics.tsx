@@ -8,6 +8,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient, videoKeys } from "../api";
 import { formatClock, formatCount, formatWatchTime, isoDay } from "../format";
@@ -222,6 +223,7 @@ export function ChannelAnalytics({ channelId, days }: { channelId: string; days:
     // While another period loads, the previous one stays on screen.
     placeholderData: (previous) => previous,
   });
+  useHold(report);
   if (report.isPending) return <ReportSkeleton />;
   if (report.isError) return <AnalyticsUnavailable error={report.error} />;
   const data = report.data;
@@ -364,6 +366,7 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
     queryFn: () => analyticsClient().getRealtimeAnalytics({ target }),
     refetchInterval: 60_000,
   });
+  useHold(realtime);
   if (realtime.isPending) return <Skeleton className="h-56 rounded-card" />;
   // The period report below says what is wrong; a second apology would only be noise.
   if (realtime.isError) return null;

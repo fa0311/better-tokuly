@@ -148,10 +148,18 @@ polish.
   its anchor or reorder its entries. If the thing it is about is gone, it says so inside itself.
 - **A list keeps its order and its scroll position** across a reread; new entries appear where the rule of the
   list puts them without moving the row being read or pressed.
+- **On the web a page shows its first screenful together.** `<Page>`, `<SettingsPage>`, `<NotesPage>`, a profile
+  and the comments stand behind a placeholder until the reads that decide their layout are there (4 s at most),
+  with `<ShowTogether>` (`#/components/ui/show-together`). A component inside whose size, or whether it is there
+  at all, only its answer tells calls `useHold(query)` (`#/lib/hold`); the component that renders the page
+  itself names its queries in the page's `waitFor`, each of a chain of them. What takes the same room whatever
+  comes needs neither.
+- **A button that changes its words names all of them** in `labels` (both apps' `Button`): it is as wide as the
+  widest from the start. An icon that comes with one of them is its `trailing`.
 - **Checked by looking, on both clients**: a changed screen is photographed with the screenshot gallery
   ([`testing.md`](testing.md#screenshot-gallery), `--only` its area) before and after, in its loading, empty,
-  loaded and failed states, and the shots are compared; on the web a browser test of a screen that loads data
-  asserts no layout shift where one was found once.
+  loaded and failed states, and the shots are compared; on the web `screens --still` for the area says whether
+  anything moved while it loaded.
 
 ## Scroll
 

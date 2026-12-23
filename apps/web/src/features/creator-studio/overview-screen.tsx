@@ -53,7 +53,7 @@ export function StudioOverview() {
   const channelId = channel?.summary?.id;
   if (!query.isPending && !query.isError && !channelId) return <StudioWelcome />;
   return (
-    <StudioPage>
+    <StudioPage waitFor={[query]}>
       {query.isPending ? (
         <Skeleton className="h-80 rounded-card" />
       ) : query.isError ? (

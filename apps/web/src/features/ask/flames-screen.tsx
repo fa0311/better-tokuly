@@ -37,8 +37,10 @@ export function FlamesScreen() {
   const queryClient = useQueryClient();
   const me = useMe();
   const flames = useFlames();
-  const summary = useFlameSummary().data;
-  const top = useTopFlames().data;
+  const summaryRead = useFlameSummary();
+  const summary = summaryRead.data;
+  const topRead = useTopFlames();
+  const top = topRead.data;
   const list = flames.data?.pages.flatMap((page) => page.flames) ?? [];
 
   // Opening the inbox is seeing the flames: the badge clears, the NEW marks stay for this visit.
@@ -59,7 +61,13 @@ export function FlamesScreen() {
   }, [unseen, listed, queryClient]);
 
   return (
-    <Page title={t("flames.title")} back="/ask" wide actions={<BalancePill />}>
+    <Page
+      waitFor={[flames, summaryRead, topRead]}
+      title={t("flames.title")}
+      back="/ask"
+      wide
+      actions={<BalancePill />}
+    >
       <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <section className="lg:order-2">
           <Card className="bg-sun text-[#17122b]" data-testid="flame-summary">

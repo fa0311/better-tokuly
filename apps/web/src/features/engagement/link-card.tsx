@@ -11,6 +11,7 @@ import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { engagementClient } from "./api";
 import { useOpenPath } from "./open-path";
@@ -27,6 +28,7 @@ export function useLinkCard(url: string | undefined): Card | undefined {
     // A stream goes on air and ends; a minute is fresh enough for a card.
     staleTime: 60_000,
   });
+  useHold(query);
   if (query.isError) return { status: "plain" };
   return query.isSuccess ? toLinkCard(query.data) : undefined;
 }

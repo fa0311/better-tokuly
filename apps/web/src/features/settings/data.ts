@@ -12,6 +12,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { accountClient, api, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useGuest } from "#/stores/session";
 
 export const friendClient = () => api().service(social.FriendService);
@@ -38,31 +39,34 @@ export const PRIVATE_KEYS = [
   keys.blocked,
 ];
 
+/** What the server offers someone signing in; the forms that ask show once it has said so. */
+export function useAuthCapabilities() {
+  const capabilities = useQuery({
+    queryKey: ["identity", "auth-capabilities"],
+    queryFn: () => authClient().getAuthCapabilities({}),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  useHold(capabilities);
+  return capabilities;
+}
+
 /**
  * Whether this server has passkeys: one reached by an IP address has none
  * (WebAuthn needs a domain name). `false` until the server has said so, so a
  * passkey button never shows on a server where it cannot work.
  */
 export function usePasskeysAvailable(): boolean {
-  const { data } = useQuery({
-    queryKey: ["identity", "auth-capabilities"],
-    queryFn: () => authClient().getAuthCapabilities({}),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const { data } = useAuthCapabilities();
   return data?.capabilities?.passkeysAvailable ?? false;
 }
 
 /**
  * Who may sign up on this server; `REGISTRATION_UNSPECIFIED` until it has
- * said so (the sign-up form shows as for an open server meanwhile, and the
- * server refuses what it does not take).
+ * said so (when it does not, the sign-up form shows as for an open server,
+ * and the server refuses what it does not take).
  */
 export function useRegistration(): identity.Registration {
-  const { data } = useQuery({
-    queryKey: ["identity", "auth-capabilities"],
-    queryFn: () => authClient().getAuthCapabilities({}),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const { data } = useAuthCapabilities();
   return data?.capabilities?.registration ?? identity.Registration.UNSPECIFIED;
 }
 
@@ -71,11 +75,7 @@ export function useRegistration(): identity.Registration {
  * `undefined` until it has said so.
  */
 export function useGuestViewing(): boolean | undefined {
-  const { data, isError } = useQuery({
-    queryKey: ["identity", "auth-capabilities"],
-    queryFn: () => authClient().getAuthCapabilities({}),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const { data, isError } = useAuthCapabilities();
   // A server that does not answer shows the sign-in form, as before.
   return isError ? false : data?.capabilities?.guestViewing;
 }

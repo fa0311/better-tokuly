@@ -21,7 +21,7 @@ import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
-import { chatKeys, messageClient } from "./api";
+import { chatKeys, messageClient, useCallsUnknown } from "./api";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
@@ -66,13 +66,10 @@ export function ConversationHeader({
   const conversationMenu = useConversationMenu(conversation, onDialog);
   const title = titleOf(conversation, me.id);
   const secret = isSecret(conversation);
-  const canCall =
-    capabilities.callsEnabled &&
-    writable &&
-    accepted &&
-    !secret &&
-    !conversation.activeCallId &&
-    !inCall;
+  // A conversation with calls keeps their room, also while one is running.
+  const callsUnknown = useCallsUnknown();
+  const hasCalls = (capabilities.callsEnabled || callsUnknown) && writable && accepted && !secret;
+  const canCall = !callsUnknown && !conversation.activeCallId && !inCall;
 
   const subtitle =
     typing.length > 0
@@ -156,11 +153,12 @@ export function ConversationHeader({
       }
       actions={
         <HeaderActions>
-          {canCall && (
+          {hasCalls && (
             <>
               <HeaderButton
                 label={t("call.startVoice")}
                 tone="soft"
+                className={canCall ? undefined : "invisible"}
                 onClick={() => void startCall(queryClient, conversation.id, false)}
               >
                 <Phone className="size-5" />
@@ -168,6 +166,7 @@ export function ConversationHeader({
               <HeaderButton
                 label={t("call.startVideo")}
                 tone="soft"
+                className={canCall ? undefined : "invisible"}
                 onClick={() => void startCall(queryClient, conversation.id, true)}
               >
                 <Video className="size-5" />

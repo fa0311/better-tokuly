@@ -13,6 +13,7 @@ import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useHoldWhileShown } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, toastError, useSchoolSettings } from "./api";
 
@@ -172,7 +173,7 @@ export function TimerCard() {
       </section>
     );
   }
-  if (!loaded) return <Skeleton className="h-80" />;
+  if (!loaded) return <TimerSkeleton />;
 
   if (!session) {
     const pomodoro = settings.data?.pomodoro;
@@ -402,4 +403,10 @@ export function CheersDialog({ sessionId, onClose }: { sessionId: string; onClos
       )}
     </Dialog>
   );
+}
+
+/** Stands in for the card until it is known whether a session runs: the page waits for as long. */
+function TimerSkeleton() {
+  useHoldWhileShown();
+  return <Skeleton className="h-80" />;
 }

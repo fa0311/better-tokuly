@@ -36,7 +36,7 @@ export function NotificationSettingsScreen() {
   const preferences = usePreferences();
 
   return (
-    <Page wide title={t("settings.title")} back="/notifications">
+    <Page waitFor={[preferences]} wide title={t("settings.title")} back="/notifications">
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-5">
           <PushCard />

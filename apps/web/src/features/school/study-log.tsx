@@ -21,6 +21,7 @@ import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { useAccountTimeZone } from "#/lib/account-time";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, toastError } from "./api";
 
@@ -35,6 +36,7 @@ export function StudyLog() {
   const zone = useAccountTimeZone();
   const [editing, setEditing] = useState<school.StudySession | undefined>(undefined);
   const query = useInfiniteQuery(schoolQueries.sessions(studyClient));
+  useHold(query);
   const sessions = endedSessions(query.data?.pages);
 
   return (

@@ -11,6 +11,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { newsClient, useNewsTags, useNewsTrainingConsent } from "./api";
@@ -41,7 +42,7 @@ export function InterestsScreen() {
   const signedIn = useMe() !== null;
 
   return (
-    <Page title={t("interests.title")} back="/news">
+    <Page waitFor={[tags]} title={t("interests.title")} back="/news">
       <p className="mb-5 px-1 text-sm leading-relaxed text-ink-soft">{t("interests.lead")}</p>
       {tags.isPending ? (
         <div className="flex flex-col gap-3" aria-busy>
@@ -146,6 +147,7 @@ function TrainingConsent() {
   const { t } = useTranslation("news");
   const queryClient = useQueryClient();
   const consent = useNewsTrainingConsent();
+  useHold(consent);
   const change = useMutation({
     mutationFn: (enabled: boolean) => newsClient().setNewsTrainingConsent({ enabled }),
     onSuccess: (response) => queryClient.setQueryData(newsKeys.training, response.consent ?? null),

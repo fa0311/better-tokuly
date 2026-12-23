@@ -31,6 +31,7 @@ export function MomentsTodayScreen() {
     <Page
       title={t("common:nav.plans")}
       section="plans"
+      waitFor={[today]}
       actions={
         <div className="flex items-center gap-1">
           <Link

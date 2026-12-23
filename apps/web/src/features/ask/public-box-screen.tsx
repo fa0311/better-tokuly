@@ -10,7 +10,9 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Logo } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { ShowTogether } from "#/components/ui/show-together";
 import { OpenInApp } from "#/features/pwa";
+import { useHold, useHoldWhileShown } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { boxClient } from "./api";
@@ -25,7 +27,15 @@ import { QaCard } from "./qa-card";
  * (or sign-in) and comes back to the box with the question still written.
  * Someone who is signed in is taken straight to the box inside the app.
  */
-export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId?: string }) {
+export function PublicBoxScreen(props: { handle: string; answerId?: string }) {
+  return (
+    <ShowTogether>
+      <PublicBox {...props} />
+    </ShowTogether>
+  );
+}
+
+function PublicBox({ handle, answerId }: { handle: string; answerId?: string }) {
   const { t } = useTranslation("ask");
   const status = useSessionStatus();
   const navigate = useNavigate();
@@ -54,6 +64,8 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
     enabled: guest && Boolean(answerId),
     retry: false,
   });
+
+  useHold(box, answers, shared);
 
   if (status === "signedIn") {
     return answerId ? (
@@ -92,10 +104,7 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
 
       <div className="mx-auto max-w-5xl px-4 pb-16">
         {status === "unknown" || box.isPending ? (
-          <div className="mx-auto max-w-md">
-            <Skeleton className="h-24" />
-            <Skeleton className="mt-4 h-56" />
-          </div>
+          <BoxSkeleton />
         ) : !box.data || !owner ? (
           box.error && !isNotFound(box.error) ? (
             <LoadFailed error={box.error} retry={() => void box.refetch()} namespace="ask" />
@@ -193,5 +202,16 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
         </footer>
       </div>
     </main>
+  );
+}
+
+/** Stands in for the box while it is not known yet; the page waits for as long. */
+function BoxSkeleton() {
+  useHoldWhileShown();
+  return (
+    <div className="mx-auto max-w-md">
+      <Skeleton className="h-24" />
+      <Skeleton className="mt-4 h-56" />
+    </div>
   );
 }

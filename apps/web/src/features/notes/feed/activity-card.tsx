@@ -15,6 +15,7 @@ import {
   useOpenPath,
 } from "#/features/engagement";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useIsDeleted, useNote } from "../api";
 import { NoteCard } from "../note-card";
@@ -202,8 +203,10 @@ function PictureCard({ card, activity }: { card: feed.ActivityCard; activity: fe
  * not, or whose domain is not there yet.
  */
 function SubjectActions({ subject, title }: { subject: Subject; title: string }) {
-  const { data } = useEngagement(subject);
-  if (!data) return null;
+  const engagement = useEngagement(subject);
+  useHold(engagement);
+  const { data } = engagement;
+  if (!data) return engagement.isPending ? <div className="mt-2 h-11" /> : null;
   return (
     <ContentActions className="mt-2">
       {data.interactionsEnabled ? (

@@ -6,10 +6,12 @@ import { Chip } from "#/components/ui/card";
 import { LogoMark } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
+import { ShowTogether } from "#/components/ui/show-together";
 import { Tabs } from "#/components/ui/tabs";
 import { API_PATH } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { type FirstRead, useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, eventTypesQuery, localized, scopesQuery } from "../api";
 import { CopyButton, Notice } from "../parts";
@@ -39,6 +41,14 @@ import { TryIt } from "./try-it";
  * (on phones the list is part of the start page), and the open page.
  */
 export function ReferenceLayout() {
+  return (
+    <ShowTogether wordsOnly cover>
+      <ReferenceFrame />
+    </ShowTogether>
+  );
+}
+
+function ReferenceFrame() {
   const { t } = useTranslation("dev");
   return (
     <div className="flex h-dvh flex-col bg-bg">
@@ -74,6 +84,7 @@ export function ReferenceLayout() {
 function ServiceBrowser({ className }: { className?: string }) {
   const { t } = useTranslation("dev");
   const services = useServices();
+  useHold(services);
   const query = useReference((state) => state.query);
   const setQuery = useReference((state) => state.setQuery);
 
@@ -212,10 +223,19 @@ function ServiceBranch({ service }: { service: dev.ApiService }) {
 }
 
 /** The column every reference page sits in. */
-function Article({ children, wide }: { children: ReactNode; wide?: boolean }) {
+function Article({
+  children,
+  wide,
+  waitFor,
+}: {
+  children: ReactNode;
+  wide?: boolean;
+  /** The queries that decide how the page is laid out: it shows once they are there. */
+  waitFor?: FirstRead[];
+}) {
   return (
     <div className={cn("mx-auto px-4 pt-6 pb-24", wide ? "max-w-6xl" : "max-w-3xl")}>
-      {children}
+      <ShowTogether waitFor={waitFor}>{children}</ShowTogether>
     </div>
   );
 }
@@ -259,7 +279,7 @@ export function ReferenceHome() {
   );
 
   return (
-    <Article>
+    <Article waitFor={[scopes, eventTypes]}>
       <h1 className="text-3xl font-black">{t("reference.title")}</h1>
       <p className="mt-2 leading-relaxed text-ink-soft">{t("reference.lead")}</p>
 
@@ -355,14 +375,14 @@ export function ReferenceService({ service: name }: { service: string }) {
   const services = useServices();
   if (services.isPending)
     return (
-      <Article>
+      <Article waitFor={[services]}>
         <Skeleton className="h-72" />
       </Article>
     );
   const service = services.data?.find((candidate) => candidate.name === name);
   if (!service)
     return (
-      <Article>
+      <Article waitFor={[services]}>
         <EmptyState
           emoji="🧭"
           title={
@@ -375,7 +395,7 @@ export function ReferenceService({ service: name }: { service: string }) {
       </Article>
     );
   return (
-    <Article>
+    <Article waitFor={[services]}>
       <BackToStart />
       <p className="mt-3 font-mono text-xs font-black tracking-wider text-ink-faint uppercase">
         {service.domain}
@@ -429,13 +449,13 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
 
   if (method.isPending)
     return (
-      <Article wide>
+      <Article wide waitFor={[method, scopes]}>
         <Skeleton className="h-96" />
       </Article>
     );
   if (method.isError || !method.data)
     return (
-      <Article>
+      <Article waitFor={[method]}>
         <EmptyState
           emoji="🧭"
           title={errorMessage(method.error, { namespace: "dev" })}
@@ -455,7 +475,7 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
   const url = methodUrl(data.path);
 
   return (
-    <Article wide>
+    <Article wide waitFor={[method, scopes]}>
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-8">
         <div className="min-w-0">
           <Link

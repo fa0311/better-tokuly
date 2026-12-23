@@ -5,6 +5,7 @@ import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useStoryTray, useUserStories } from "./api";
@@ -29,7 +30,7 @@ export function Ring({
         className,
       )}
     >
-      <span className="block rounded-[1.25rem] bg-bg p-[2px]">{children}</span>
+      <span className="grid rounded-[1.25rem] bg-bg p-[2px]">{children}</span>
     </span>
   );
 }
@@ -48,6 +49,7 @@ export function StoryTray() {
   const { t } = useTranslation("stories");
   const me = useMe();
   const tray = useStoryTray();
+  useHold(tray);
   const [creating, setCreating] = useState(false);
   if (!me?.user) return null;
 
@@ -116,11 +118,12 @@ export function StoryTray() {
               </Ring>
               <span
                 className={cn(
-                  "w-full truncate text-center text-xs",
+                  // As high as the line under one's own ring, whatever a name brings along.
+                  "flex h-4 w-full items-center justify-center text-xs",
                   reel.hasUnseen ? "font-black text-ink" : "font-bold text-ink-faint",
                 )}
               >
-                <UserName user={reel.user} link={false} className="justify-center" />
+                <UserName user={reel.user} link={false} className="min-w-0 justify-center" />
               </span>
             </button>
           </li>
@@ -143,6 +146,7 @@ export function StoryTray() {
 export function StoryRing({ user, children }: { user: common.UserSummary; children: ReactNode }) {
   const { t } = useTranslation("stories");
   const stories = useUserStories(user.id);
+  useHold(stories);
   const live = stories.data ?? [];
   if (live.length === 0) return <>{children}</>;
   return (

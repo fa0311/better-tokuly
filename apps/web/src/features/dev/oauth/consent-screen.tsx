@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient, type dev } from "../api";
 import { Notice } from "../parts";
@@ -59,6 +60,7 @@ function ConsentRequest({ request }: { request: AuthorizationParams }) {
     gcTime: 0,
     staleTime: Number.POSITIVE_INFINITY,
   });
+  useHold(consent);
 
   const leave = (redirectUrl: string) => {
     if (leaveFor(redirectUrl)) setLeaving(true);

@@ -25,13 +25,14 @@ export function callbackUrl(provider: Provider): string {
 /** Third-party services linked to the account (Spotify for "now playing"). */
 export function ConnectionsSection() {
   const { t } = useTranslation("settings");
-  const { data, isPending } = useQuery({
+  const read = useQuery({
     queryKey: keys.connections,
     queryFn: () => accountClient().listConnections({}),
   });
+  const { data, isPending } = read;
 
   return (
-    <SettingsPage title={t("sections.connections.title")}>
+    <SettingsPage waitFor={[read]} title={t("sections.connections.title")}>
       <p className="px-1 pb-4 text-sm leading-relaxed text-ink-soft">{t("connections.lead")}</p>
       <ul className="flex flex-col gap-4">
         {PROVIDERS.map((provider) => (

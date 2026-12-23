@@ -111,6 +111,7 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
 
   return (
     <ConsolePage
+      waitFor={[listing]}
       title={t("settings.title")}
       actions={
         <Button

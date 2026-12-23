@@ -14,7 +14,12 @@ import { AuthLayout } from "#/components/auth-layout";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { SharedThing } from "#/features/guest/shared-thing";
-import { enterAccount, startFirstRun, useRegistration } from "#/features/settings";
+import {
+  enterAccount,
+  startFirstRun,
+  useAuthCapabilities,
+  useRegistration,
+} from "#/features/settings";
 import { api, authClient } from "#/lib/api";
 import { parseRedirect } from "#/lib/redirect";
 import { useTranslation } from "#/lib/use-translation";
@@ -55,6 +60,7 @@ function SignUp() {
   const today = format(new Date(), "yyyy-MM-dd");
   // By invitation only: the code is asked for (the one of an invite link is already in).
   const registration = useRegistration();
+  const capabilities = useAuthCapabilities();
   const invited = registration === identity.Registration.INVITE_ONLY;
 
   const form = useAppForm({
@@ -98,6 +104,7 @@ function SignUp() {
 
   return (
     <AuthLayout
+      waitFor={[capabilities]}
       title={t("signUp.title")}
       footer={
         <>

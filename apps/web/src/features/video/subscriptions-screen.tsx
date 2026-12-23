@@ -20,7 +20,7 @@ export function SubscriptionsScreen() {
   const rows = subscriptions.data?.pages.flatMap((page) => page.subscriptions) ?? [];
 
   return (
-    <Page title={t("subscriptions.title")} back="/watch">
+    <Page title={t("subscriptions.title")} back="/watch" waitFor={[subscriptions]}>
       {subscriptions.isPending ? (
         <div className="flex flex-col gap-2">
           {[0, 1, 2].map((row) => (

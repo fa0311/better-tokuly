@@ -33,6 +33,7 @@ export function PromptsScreen() {
 
   return (
     <Page
+      waitFor={[friends, mine]}
       title={t("prompts.title")}
       back="/ask"
       wide

@@ -10,7 +10,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { compactCount, useEngagement } from "#/features/engagement";
 import { cn } from "#/lib/cn";
@@ -66,11 +66,8 @@ export function NoteScreen({ noteId }: { noteId: string }) {
 
   if (thread.isPending) {
     return (
-      <NotesPage title={t("thread.title")} back="/notes">
-        <Skeleton className="h-44 rounded-[1.25rem]" />
-        <div className="mt-4">
-          <TimelineSkeleton count={2} />
-        </div>
+      <NotesPage title={t("thread.title")} back="/notes" waitFor={[thread]}>
+        {null}
       </NotesPage>
     );
   }

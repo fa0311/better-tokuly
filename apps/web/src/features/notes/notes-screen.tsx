@@ -52,10 +52,19 @@ export function NotesScreen({
 
   return (
     <NotesPage
+      waitFor={[feed]}
       title={t("title")}
       section="notes"
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
-      toolbar={<Tabs<NotesTab> items={items} value={tab ?? "home"} onChange={onTabChange} />}
+      toolbar={
+        // Which tabs there are is known with the feed: until then the rail keeps its line.
+        <Tabs<NotesTab>
+          className={feed.isLoading ? "invisible" : undefined}
+          items={items}
+          value={tab ?? "home"}
+          onChange={onTabChange}
+        />
+      }
       aside={
         <div className="sticky top-44 flex flex-col gap-4">
           <TrendingHashtags layout="panel" />

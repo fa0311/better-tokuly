@@ -41,7 +41,7 @@ export function AuthorizedAppsScreen() {
 
   const rows = apps.data?.pages.flatMap((page) => page.apps) ?? [];
   return (
-    <Page title={t("authorized.title")} back="/developers">
+    <Page waitFor={[apps]} title={t("authorized.title")} back="/developers">
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("authorized.lead")}</p>
       {apps.isPending ? (
         <Skeleton className="h-48" />

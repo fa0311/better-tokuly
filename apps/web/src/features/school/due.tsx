@@ -23,6 +23,7 @@ import { EmptyState } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { assignmentClient, toastError, useAssignments, useExams } from "./api";
 
@@ -134,7 +135,9 @@ export function AssignmentRow({
 export function DueList({ limit }: { limit?: number }) {
   const { t, i18n } = useTranslation("school");
   const exams = useExams();
+  useHold(exams);
   const assignments = useAssignments(school.AssignmentFilter.OPEN);
+  useHold(assignments);
   const countdown = useExamCountdown();
   const zone = useAccountTimeZone();
   if (exams.isPending || assignments.isPending) return <RowsSkeleton rows={2} />;

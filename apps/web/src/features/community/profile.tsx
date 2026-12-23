@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { EmojiText } from "#/features/emoji";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { NS, useUserCommunities } from "./api";
@@ -9,6 +10,7 @@ import { CommunityIcon } from "./parts";
 function ProfileCommunities({ user }: ProfileSectionProps) {
   const { t } = useTranslation(NS);
   const communities = useUserCommunities(user.id);
+  useHold(communities);
   if (!communities.items?.length) return null;
   return (
     <section className="mt-5" aria-label={t("profile.title")}>

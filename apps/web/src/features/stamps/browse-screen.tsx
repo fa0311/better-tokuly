@@ -74,6 +74,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
 
   return (
     <Page
+      waitFor={[packs, tags]}
       title={query ? t("browse.searchTitle") : tag ? `#${tag}` : t(`browse.sections.${section}`)}
       back="/stamps"
       wide

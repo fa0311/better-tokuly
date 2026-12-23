@@ -5,6 +5,7 @@ import { CalendarDays } from "lucide-react";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useClassNow } from "./api";
 
@@ -14,7 +15,9 @@ import { useClassNow } from "./api";
  */
 export function ClassNowCard({ className }: { className?: string }) {
   const { t, i18n } = useTranslation("school");
-  const { data, isPending } = useClassNow();
+  const read = useClassNow();
+  useHold(read);
+  const { data, isPending } = read;
   // The account's clock: "today" is theirs, wherever the device is.
   const { ms: now, date: today } = useAccountNow(15_000);
   const until = (ms: number) => untilText(i18n, ms);

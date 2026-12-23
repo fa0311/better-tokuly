@@ -5,6 +5,7 @@ import { AppShell } from "#/components/app-shell";
 import { BackgroundFeatures } from "#/components/background-features";
 import { onDemand } from "#/components/on-demand";
 import { LogoMark } from "#/components/ui/logo";
+import { ShowTogether } from "#/components/ui/show-together";
 import { isGuestPath } from "#/features/guest/paths";
 import {
   BirthdateGate,
@@ -83,7 +84,10 @@ function AppLayout() {
             <FirstRunGate>
               <Suspense fallback={<Splash />}>
                 <AppShell>
-                  <Outlet />
+                  {/* Never without its words: each that came late pushed the page under it. */}
+                  <ShowTogether wordsOnly cover>
+                    <Outlet />
+                  </ShowTogether>
                   <BackgroundFeatures />
                   <BadgeSourceRunner />
                 </AppShell>

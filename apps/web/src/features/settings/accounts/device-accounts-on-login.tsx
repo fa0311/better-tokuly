@@ -6,6 +6,7 @@ import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { enterAccount } from "./enter-account";
 
@@ -15,7 +16,8 @@ import { enterAccount } from "./enter-account";
  */
 export function DeviceAccountsOnLogin({ to }: { to?: string }) {
   const { t } = useTranslation("accounts");
-  const { data } = useQuery({ ...deviceAccountsQuery(authClient), retry: false });
+  const onDevice = useQuery({ ...deviceAccountsQuery(authClient), retry: false });
+  useHold(onDevice);
   const [asking, setAsking] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +30,7 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
     },
     onError: (e) => setError(errorMessage(e, { namespace: "accounts" })),
   });
-  const accounts = data?.accounts ?? [];
+  const accounts = onDevice.data?.accounts ?? [];
   if (accounts.length === 0) return null;
   const submitCode = (event: FormEvent) => {
     event.preventDefault();

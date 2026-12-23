@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
 import { ProfileLink } from "#/components/profile";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useAnswers, useBox } from "./api";
 import { QaCard } from "./qa-card";
@@ -22,7 +23,9 @@ export function ProfileAskLink({
   isSelf: boolean;
 }) {
   const { t } = useTranslation("ask");
-  const { data: box } = useBox(isSelf ? undefined : user.id);
+  const read = useBox(isSelf ? undefined : user.id);
+  useHold(read);
+  const box = read.data;
   if (isSelf)
     return (
       <ProfileLink

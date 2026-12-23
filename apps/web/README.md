@@ -204,7 +204,10 @@ type. Two features can be built side by side without touching the same file.
   The signed-in layout, which is drawn only in the browser, waits for the words of the first
   address too (`wordsOfPath`). A loading state takes the room of what comes: the frame of the
   card with `<Skeleton>` blocks in it, and `<Skeleton>{words}</Skeleton>` where words will stand
-  (it is as large as they are at any width), never one block of a guessed height.
+  (it is as large as they are at any width), never one block of a guessed height. Where the size of what
+  comes is not known (a list that may be empty, a card only some people get), the page waits for it and
+  shows together: `waitFor` on `<Page>`, `useHold` in a component inside it
+  ([`ui.md`](../../docs/develop/ui.md#nothing-moves-once-it-is-shown)).
   `e2e/layout-shift.spec.ts` opens pages from the hub and fails on a title drawn without its text.
 - `t` changes whenever any namespace loads, so an effect never lists it (a lint rule): read
   strings with `i18n.getFixedT(null, "<namespace>")`, or keep keys and translate where shown.

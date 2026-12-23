@@ -125,6 +125,7 @@ pnpm --filter @tokuly/web screens --only notes,chat         # areas, or globs ov
 pnpm --filter @tokuly/web screens --run <name> --only places   # a part again, into the same gallery and world
 pnpm --filter @tokuly/web screens --dark                    # the dark theme
 pnpm --filter @tokuly/web screens --check                   # only the catalogue against the route files
+pnpm --filter @tokuly/web screens --still --project=phone --only wallet   # does anything move while they load?
 ```
 
 The app's screens go into the same gallery, each beside the web route it is made from, photographed on an
@@ -164,6 +165,14 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   no skeleton or spinner is in view. A screen that never settles, ends elsewhere, throws or logs an error is
   photographed and marked. A run without a world gets one through the web's command (`TOKULY_WEB_URL` names the
   server). A screen that forbids screenshots (the two-step sign-in's secret) is listed without a picture.
+- **`--still` measures instead of photographing** (`apps/web/screens/still.spec.ts`): each screen of the
+  catalogue is opened with every API answer held back by 0.3 to 1.5 s, always the same for one method, and the
+  browser's `layout-shift` entries are summed. A screen fails at 0.001 and more (a line of text one pixel off on a
+  phone); its number, what moved from where to where, and a picture while it loads and one loaded are in the
+  run's `still/`. The whole catalogue takes about half an hour for one project on the development box, one area one to five
+  minutes, so it is run for the areas a change touched (`--run <name> --only`, in the world of that run) and
+  belongs to no test run. The app has no such number: its component tests compare what is there before and
+  after a state changes, the gallery the pixels.
 - What both halves share (the gallery page, the run's files, the world's shape, the arguments) is `tools/screens`.
 - **The gallery** is `$TOKULY_DEV_HOME/screens/<run>/index.html` (the run's name is the start time unless
   `--run` names it), outside the repository with the images beside it: grouped by area, each screen's shots

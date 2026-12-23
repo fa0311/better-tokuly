@@ -3,6 +3,7 @@ import { create, social } from "@tokuly/api";
 import { FOLLOW_PUSHES, followKeys, refreshFollows } from "@tokuly/core/friends";
 import { useEffect } from "react";
 import { api } from "#/lib/api";
+import { useHold } from "#/lib/hold";
 import { realtime } from "#/lib/realtime";
 import { useGuest } from "#/stores/session";
 
@@ -23,7 +24,7 @@ export {
 export function useFollowSummary(userId: string | undefined, placeholder?: social.FollowSummary) {
   // A guest has no relation to anyone: the numbers come from the profile (`placeholder`).
   const guest = useGuest();
-  return useQuery({
+  const summary = useQuery({
     queryKey: followKeys.summary(userId ?? ""),
     queryFn: async () =>
       (await followClient().getFollowSummary({ userId: userId! })).summary ??
@@ -31,6 +32,9 @@ export function useFollowSummary(userId: string | undefined, placeholder?: socia
     enabled: !!userId && !guest,
     placeholderData: placeholder,
   });
+  // The profile knows the numbers, only this answer whether the person follows back.
+  useHold(summary);
+  return summary;
 }
 
 /** CircleColor → the palette's background class. */

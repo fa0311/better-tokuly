@@ -34,6 +34,7 @@ import { useStaffAccess } from "#/features/admin";
 import { ReportButton } from "#/features/engagement";
 import { copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient, useDeck, useEmojiDetail } from "./api";
 import { useSaveDeck } from "./deck";
@@ -55,7 +56,7 @@ export function DetailScreen({ name }: { name: string }) {
 
   if (detail.isPending) {
     return (
-      <Page title={shortcode(name.replace(/:/g, ""))} back="/emoji">
+      <Page waitFor={[detail]} title={shortcode(name.replace(/:/g, ""))} back="/emoji">
         <Skeleton className="h-56" />
         <Skeleton className="mt-4 h-40" />
       </Page>
@@ -65,7 +66,7 @@ export function DetailScreen({ name }: { name: string }) {
   if (detail.isError || !data?.emoji) {
     const missing = !detail.isError || errorReason(detail.error) === "EMOJI_NOT_FOUND";
     return (
-      <Page title={t("title")} back="/emoji">
+      <Page waitFor={[detail]} title={t("title")} back="/emoji">
         <EmptyState
           emoji={missing ? "🫥" : "😵‍💫"}
           title={t(missing ? "detail.notFound" : "browse.error")}
@@ -98,7 +99,7 @@ export function DetailScreen({ name }: { name: string }) {
   });
 
   return (
-    <Page title={code} back="/emoji">
+    <Page waitFor={[detail]} title={code} back="/emoji">
       <Card className="flex flex-col items-center gap-4 text-center">
         <div className="grid w-full grid-cols-2 gap-2">
           {(["light", "dark"] as const).map((theme) => (
@@ -271,6 +272,7 @@ function CopyCode({ code }: { code: string }) {
 function DeckButton({ code }: { code: string }) {
   const { t } = useTranslation("emoji");
   const deck = useDeck();
+  useHold(deck);
   const save = useSaveDeck();
   const items = deck.data?.items.map((item) => item.emoji) ?? [];
   const pinned = items.includes(code);

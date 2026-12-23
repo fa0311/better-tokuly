@@ -29,6 +29,7 @@ import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, liveKeys, streamClient, useModeratedChannels } from "../api";
 import { formatMoment } from "../parts";
@@ -57,6 +58,7 @@ function Moderators({ channelId }: { channelId: string }) {
   const queryClient = useQueryClient();
   const [handle, setHandle] = useState("");
   const query = useQuery(liveQueries.moderators(chatClient, channelId));
+  useHold(query);
   const refresh = () => queryClient.invalidateQueries({ queryKey: liveKeys.moderators(channelId) });
   const add = useMutation({
     mutationFn: (wanted: string) => appointModerator(profileClient, chatClient, channelId, wanted),
@@ -136,6 +138,7 @@ function Restrictions({ channelId }: { channelId: string }) {
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const query = useInfiniteQuery(liveQueries.restrictions(chatClient, channelId));
+  useHold(query);
   const lift = useMutation({
     mutationFn: (userId: string) => chatClient().unrestrictChatUser({ channelId, userId }),
     onSuccess: () => {
@@ -193,6 +196,7 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
   const queryClient = useQueryClient();
   const [word, setWord] = useState("");
   const query = useQuery(liveQueries.bannedWords(chatClient, channelId));
+  useHold(query);
   const words = query.data ?? [];
   const save = useMutation({
     mutationFn: (change: { add: string } | { remove: string }) =>
@@ -269,6 +273,7 @@ function RaidSettings({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const query = useQuery(liveQueries.raidSettings(streamClient, channelId));
+  useHold(query);
   const save = useMutation({
     mutationFn: (acceptFrom: live.RaidPolicy) =>
       streamClient().setRaidSettings({ channelId, acceptFrom }),

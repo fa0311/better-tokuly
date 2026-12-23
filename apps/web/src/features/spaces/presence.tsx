@@ -5,6 +5,7 @@ import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriendsInRooms } from "./api";
 
@@ -55,7 +56,9 @@ export interface HangoutPresenceProps {
  */
 export function HangoutPresence({ userId, className }: HangoutPresenceProps) {
   const { t } = useTranslation("spaces");
-  const friend = useFriendsInRooms().data?.find((entry) => entry.user?.id === userId);
+  const inRooms = useFriendsInRooms();
+  useHold(inRooms);
+  const friend = inRooms.data?.find((entry) => entry.user?.id === userId);
   if (!friend) return null;
   return (
     <VenueLink
@@ -84,7 +87,9 @@ export function HangoutPresence({ userId, className }: HangoutPresenceProps) {
  */
 export function FriendsInRoomsStrip({ className }: { className?: string }) {
   const { t } = useTranslation("spaces");
-  const friends = useFriendsInRooms().data ?? [];
+  const inRooms = useFriendsInRooms();
+  useHold(inRooms);
+  const friends = inRooms.data ?? [];
   if (friends.length === 0) return null;
   return (
     <section className={className} aria-label={t("presence.title")} data-testid="friends-in-rooms">

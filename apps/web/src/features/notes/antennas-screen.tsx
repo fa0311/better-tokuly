@@ -143,6 +143,7 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
   return (
     <NotesPage
       title={antenna?.name ?? t("antennas.title")}
+      waitFor={[query]}
       back="/notes/antennas"
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       actions={antenna && <AntennaMenu antenna={antenna} />}

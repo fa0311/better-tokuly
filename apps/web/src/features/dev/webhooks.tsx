@@ -16,6 +16,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import {
   dev,
@@ -110,6 +111,7 @@ function EventTypeChoices() {
   const field = useFieldContext<string[]>();
   const chosen = useStore(field.store, (state) => state.value);
   const catalogue = useQuery(eventTypesQuery);
+  useHold(catalogue);
   if (catalogue.isPending) return <Skeleton className="h-48" />;
   if (catalogue.isError)
     return <Notice tone="danger">{errorMessage(catalogue.error, { namespace: "dev" })}</Notice>;
@@ -298,7 +300,7 @@ export function WebhookScreen({ webhookId }: { webhookId: string }) {
     queryFn: async () => (await webhookClient().getWebhook({ webhookId })).webhook,
   });
   return (
-    <Page title={t("webhooks.one")} back="/developers/webhooks">
+    <Page waitFor={[webhook]} title={t("webhooks.one")} back="/developers/webhooks">
       {webhook.isPending ? (
         <Skeleton className="h-96" />
       ) : webhook.isError || !webhook.data ? (
@@ -574,6 +576,7 @@ function DeliveryLog({ webhookId, onOpen }: { webhookId: string; onOpen(id: stri
     initialPageParam: "",
     getNextPageParam: nextCursorOf,
   });
+  useHold(deliveries);
   const rows = deliveries.data?.pages.flatMap((page) => page.deliveries) ?? [];
   return (
     <>

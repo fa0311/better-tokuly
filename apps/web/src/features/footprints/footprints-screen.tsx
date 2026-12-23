@@ -112,6 +112,7 @@ function MyFootprints() {
       title={t("common:nav.map")}
       section="map"
       wide
+      waitFor={[stats, location, recap]}
       actions={
         <Button
           variant="secondary"
@@ -313,7 +314,12 @@ function FriendFootprints({ userId }: { userId: string }) {
   };
 
   return (
-    <Page title={name ? t("friend.title", { name }) : t("title")} back="/footprints" wide>
+    <Page
+      title={name ? t("friend.title", { name }) : t("title")}
+      back="/footprints"
+      wide
+      waitFor={[profile, stats, probe]}
+    >
       {pending ? (
         <Skeleton className="h-64" />
       ) : gone ? (

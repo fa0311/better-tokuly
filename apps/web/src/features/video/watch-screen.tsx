@@ -72,6 +72,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
   const [theatre, setTheatre] = useState(
     () => typeof window !== "undefined" && window.localStorage.getItem(THEATRE_KEY) === "1",
   );
+  const [commentsOf, setCommentsOf] = useState<string>();
   const [partyOpen, setPartyOpen] = useState(false);
   const [source] = useState(takeTrafficSource);
   const currentTime = useCurrentTime(player);
@@ -280,6 +281,8 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
 
           <div id="video-comments" className="mt-6 scroll-mt-20">
             <CommentThread
+              key={summary.id}
+              onShown={() => setCommentsOf(summary.id)}
               subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
               subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
               focusCommentId={search.comment}
@@ -296,6 +299,8 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
         <aside
           className={cn(
             "min-w-0 px-4 pt-6 lg:col-start-2 lg:px-0 lg:pt-0",
+            // Under the comments on a phone: it has its place once they are there.
+            commentsOf !== summary.id && "max-lg:invisible",
             theatre ? "lg:row-start-2 lg:pt-4" : "lg:row-span-2 lg:row-start-1",
           )}
           aria-label={t("watch.upNext")}

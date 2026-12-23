@@ -50,7 +50,7 @@ export function EarningsScreen() {
   }
 
   return (
-    <Page title={t("earnings.title")} back="/wallet" wide>
+    <Page title={t("earnings.title")} back="/wallet" wide waitFor={[summary, payouts]}>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           {summary.data ? (

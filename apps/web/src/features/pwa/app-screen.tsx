@@ -19,6 +19,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useAppStoreUrl } from "#/lib/app-store";
 import { cn } from "#/lib/cn";
+import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import {
   hasGuide,
@@ -249,7 +250,9 @@ async function pushState(): Promise<PushState> {
 function PushRow() {
   const { t } = useTranslation("pwa");
   const installed = useIsStandalone();
-  const { data: state } = useQuery({ queryKey: pwaKeys.push, queryFn: pushState, staleTime: 0 });
+  const push = useQuery({ queryKey: pwaKeys.push, queryFn: pushState, staleTime: 0 });
+  useHold(push);
+  const state = push.data;
   // iOS only has push for the installed app: say what would turn "not supported" around.
   const needsInstall =
     state === "unsupported" && !installed && isIos(navigator.userAgent, navigator.maxTouchPoints);
@@ -287,15 +290,16 @@ function OfflineRow() {
   const { t } = useTranslation("pwa");
   const status = useWorker((state) => state.status);
   // The worker stores the offline page while it installs: look again once it runs.
-  const { data } = useQuery({
+  const offline = useQuery({
     queryKey: [...pwaKeys.offline, status],
     queryFn: offlineData,
     staleTime: 0,
   });
+  useHold(offline);
   const state =
     status === "unsupported" || status === "failed"
       ? "unsupported"
-      : status === "active" && data?.ready
+      : status === "active" && offline.data?.ready
         ? "ready"
         : "preparing";
   return (
@@ -362,6 +366,7 @@ function StorageGroup() {
   const queryClient = useQueryClient();
   const use = useQuery({ queryKey: pwaKeys.storage, queryFn: storageUse, staleTime: 0 });
   const offline = useQuery({ queryKey: pwaKeys.offline, queryFn: offlineData, staleTime: 0 });
+  useHold(use, offline);
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
 
