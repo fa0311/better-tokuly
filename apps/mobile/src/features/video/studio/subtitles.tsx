@@ -146,6 +146,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
                 icon={<Star size={16} color={colors.ink} />}
                 loading={busy === track.id}
                 onPress={() => void setDefault(track)}
+                labels={[t("studio.subtitles.clearDefault"), t("studio.subtitles.makeDefault")]}
               >
                 {track.isDefault
                   ? t("studio.subtitles.clearDefault")
@@ -377,6 +378,7 @@ function SubtitleForm({
             disabled={!text.trim()}
             loading={saving}
             onPress={() => void save()}
+            labels={[t("actions.save"), t("studio.subtitles.add")]}
           >
             {track ? t("actions.save") : t("studio.subtitles.add")}
           </Button>

@@ -150,7 +150,8 @@ export function StoryRing({ user, children }: { user: common.UserSummary; childr
       type="button"
       aria-label={t("tray.play", { name: nameOf({ user }) })}
       onClick={() => openStoryViewer([{ user, stories: live }])}
-      className="pressable rounded-[2.2rem]"
+      // Around the picture, not in its place: the ring comes with the stories and moves nothing.
+      className="pressable -m-[7px] block rounded-[2.2rem]"
       data-testid="story-ring"
     >
       <span

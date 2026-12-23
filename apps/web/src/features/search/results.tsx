@@ -169,7 +169,7 @@ function KindTabs({
         />
       }
       className={cn(
-        "group flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-bold whitespace-nowrap text-ink-soft transition-colors outline-none hover:text-ink",
+        "group flex h-9 shrink-0 items-center gap-1.5 rounded-full border-2 border-transparent px-4 text-sm font-bold whitespace-nowrap text-ink-soft transition-colors outline-none hover:text-ink",
         "focus-visible:ring-[3px] focus-visible:ring-brand/40",
         "data-[active]:sticker-sm data-[active]:bg-surface data-[active]:text-ink",
       )}

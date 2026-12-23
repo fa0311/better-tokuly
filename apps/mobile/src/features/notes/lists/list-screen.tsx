@@ -105,6 +105,7 @@ function ListHeader({
               variant={list.following ? "secondary" : "lime"}
               loading={follow.isPending}
               onPress={() => follow.mutate()}
+              labels={[t("list.following"), t("list.follow")]}
             >
               {list.following ? t("list.following") : t("list.follow")}
             </Button>

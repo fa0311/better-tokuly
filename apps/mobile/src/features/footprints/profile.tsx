@@ -2,6 +2,7 @@ import { formatPercent } from "@tokuly/core/footprints";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { ProfileCount, ProfileLink } from "#/components/profile";
+import { useHold } from "#/components/show-together";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useFootprintStats } from "./data";
 
@@ -30,6 +31,7 @@ function FootprintStats({ profile, isSelf }: ProfileSectionProps) {
 function FootprintsLink({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("footprints");
   const stats = useFootprintStats(isSelf ? "" : user.id);
+  useHold(stats);
   if (isSelf || !stats.isSuccess || Number(stats.data.totalCellCount) === 0) return null;
   return (
     <ProfileLink

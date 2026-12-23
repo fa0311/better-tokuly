@@ -110,6 +110,7 @@ function CheerButton({ userId, name }: { userId: string; name: string }) {
       disabled={sent}
       accessibilityLabel={t("study.cheerFor", { name })}
       onPress={() => cheer.mutate()}
+      labels={[t("study.cheered_"), t("study.cheer")]}
     >
       {sent ? t("study.cheered_") : t("study.cheer")}
     </Button>

@@ -332,6 +332,10 @@ export function StudioPackScreen({ packId }: { packId: string }) {
                 disabled={!canAdd || full}
                 loading={upload !== null}
                 onClick={fileInput.open}
+                labels={[
+                  t("studio.pack.uploading", { done: 88, total: 88 }),
+                  t("studio.pack.addFiles"),
+                ]}
               >
                 {upload ? t("studio.pack.uploading", upload) : t("studio.pack.addFiles")}
               </Button>
@@ -699,6 +703,7 @@ function StampEditor({
                       disabled={isCover}
                       loading={cover.isPending}
                       onClick={() => cover.mutate()}
+                      labels={[t("studio.pack.isCover"), t("studio.pack.setCover")]}
                     >
                       {isCover ? t("studio.pack.isCover") : t("studio.pack.setCover")}
                     </Button>

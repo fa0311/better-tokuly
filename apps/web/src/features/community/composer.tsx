@@ -303,6 +303,7 @@ export function ThreadComposer({
           loading={create.isPending}
           disabled={!ready || wait > 0}
           onClick={() => create.mutate()}
+          labels={[t("slow.button", { count: 88 }), t("compose.post")]}
         >
           {wait > 0 ? t("slow.button", { count: wait }) : t("compose.post")}
         </Button>

@@ -178,6 +178,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
               loading={pin.isPending}
               disabled={countdown.daysLeft < 0}
               onClick={() => pin.mutate(!pinned)}
+              labels={[t("countdown.unpin"), t("countdown.pin")]}
             >
               {pinned ? t("countdown.unpin") : t("countdown.pin")}
             </Button>

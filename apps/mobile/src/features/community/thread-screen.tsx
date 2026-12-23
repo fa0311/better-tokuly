@@ -11,7 +11,15 @@ import {
   upsertReply,
 } from "@tokuly/core/community";
 import { Stack } from "expo-router";
-import { ArrowDownUp, Bell, ImagePlus, SendHorizontal, Sticker, X } from "lucide-react-native";
+import {
+  ArrowDownUp,
+  Bell,
+  BellOff,
+  ImagePlus,
+  SendHorizontal,
+  Sticker,
+  X,
+} from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -241,22 +249,22 @@ function ThreadHead({
           <ReactionBar subject={subject} testID="thread" />
         </View>
         {member && (
-          <Pressable
+          <Button
             testID="thread-follow"
-            accessibilityRole="button"
-            accessibilityState={{ selected: following }}
+            size="sm"
+            variant={following ? "secondary" : "ghost"}
+            icon={
+              following ? (
+                <Bell size={16} color={colors.ink} />
+              ) : (
+                <BellOff size={16} color={colors.ink} />
+              )
+            }
+            labels={[t("follow.following"), t("follow.action")]}
             onPress={() => void follow()}
-            className="flex-row items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5"
           >
-            <Bell
-              size={16}
-              color={following ? colors.brand : colors.ink}
-              fill={following ? colors.brand : "transparent"}
-            />
-            <Text className="text-sm font-bold text-ink">
-              {following ? t("follow.following") : t("follow.action")}
-            </Text>
-          </Pressable>
+            {following ? t("follow.following") : t("follow.action")}
+          </Button>
         )}
       </View>
     </View>

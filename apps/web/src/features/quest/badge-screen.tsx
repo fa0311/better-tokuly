@@ -191,6 +191,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
                     : [...showcaseKeys, badgeKey],
                 )
               }
+              labels={[t("badge.hide"), t("badge.show")]}
             >
               {shown ? t("badge.hide") : t("badge.show")}
             </Button>
@@ -200,6 +201,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
                 loading={setTitle.isPending}
                 disabled={mine.isPending}
                 onClick={() => setTitle.mutate(wearing ? "" : badgeKey)}
+                labels={[t("badge.removeTitle"), t("badge.wearTitle", { title })]}
               >
                 {wearing ? t("badge.removeTitle") : t("badge.wearTitle", { title })}
               </Button>

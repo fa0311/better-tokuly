@@ -24,6 +24,10 @@ const SIZES = {
   lg: { height: 56, paddingHorizontal: 28, fontSize: 18 },
 } as const;
 
+/** Between the icon, the words and the chevron, and how large an icon is on each size. */
+const GAP = 8;
+const ICON = { sm: 14, md: 16, lg: 20 } as const;
+
 export interface ButtonProps {
   children: ReactNode;
   onPress?: () => void;
@@ -34,6 +38,11 @@ export interface ButtonProps {
   trailing?: ReactNode;
   /** The words in another colour than the variant's (a quiet button in the brand colour). */
   tint?: ColorName;
+  /**
+   * Every text the button may carry while it is on screen (フォロー, フォロー中): it is as wide as the
+   * widest of them from the start, so a press moves nothing beside it (`docs/develop/ui.md`).
+   */
+  labels?: readonly ButtonLabel[];
   loading?: boolean;
   disabled?: boolean;
   block?: boolean;
@@ -43,6 +52,9 @@ export interface ButtonProps {
   /** What a screen reader says; the words on the button when they are text. */
   accessibilityLabel?: string;
 }
+
+/** A text a button may carry, `opens` when a chevron follows it then (the web's `ButtonLabel`). */
+export type ButtonLabel = string | { text: string; opens: boolean };
 
 /** The words of a button whose children are text, as one string. */
 function wordsOf(children: ReactNode): string | undefined {
@@ -70,6 +82,7 @@ export function Button({
   icon,
   trailing,
   tint,
+  labels,
   loading,
   disabled,
   block,
@@ -105,13 +118,17 @@ export function Button({
         wrap ? { minHeight: height, paddingVertical: 6 } : { height },
         {
           paddingHorizontal,
-          flexDirection: "row",
+          // One under the other: the room of `labels` (no height) and the face, each centred.
+          flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
           borderRadius: 999,
           backgroundColor: fill,
           alignSelf: block ? "stretch" : "flex-start",
           opacity: inactive && !loading ? 0.5 : 1,
+          // The outline's room, also without one: a button may turn from one look into the other.
+          borderWidth: 2,
+          borderColor: "transparent",
         },
         look.outlined && sticker(colors, pressed ? "sm" : "md"),
         look.outlined && pressed && { transform: [{ translateY: 2 }] },
@@ -120,11 +137,11 @@ export function Button({
       {/* What is on it stays laid out, out of sight, under the spinner: the button keeps its size. */}
       <View
         style={{
-          flexShrink: 1,
+          maxWidth: "100%",
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: 8,
+          gap: GAP,
           opacity: loading ? 0 : 1,
         }}
       >
@@ -144,6 +161,30 @@ export function Button({
         )}
         {trailing}
       </View>
+      {labels && (
+        // The room of every text the button may carry, without height, sight or a voice.
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{ height: 0, opacity: 0, overflow: "hidden" }}
+        >
+          {labels.map((label) => {
+            const { text, opens } =
+              typeof label === "string" ? { text: label, opens: false } : label;
+            const beside = (icon ? 1 : 0) + (opens ? 1 : 0);
+            return (
+              <Text
+                key={text}
+                numberOfLines={1}
+                style={{ fontSize, fontWeight: "900", paddingEnd: beside * (ICON[size] + GAP) }}
+              >
+                {text}
+              </Text>
+            );
+          })}
+        </View>
+      )}
       {loading && (
         <ActivityIndicator
           color={ink}

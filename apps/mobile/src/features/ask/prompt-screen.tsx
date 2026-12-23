@@ -330,6 +330,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
             variant={response.published ? "secondary" : "lime"}
             loading={publish.isPending}
             onPress={() => publish.mutate(!response.published)}
+            labels={[t("prompts.page.unpublish"), t("prompts.page.publish")]}
           >
             {response.published ? t("prompts.page.unpublish") : t("prompts.page.publish")}
           </Button>

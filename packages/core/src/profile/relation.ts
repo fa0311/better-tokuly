@@ -35,6 +35,24 @@ export function relationLabel(
   return t(`relation.${kind}.active`);
 }
 
+/**
+ * Every text the button of a tie may carry while it is on screen, and whether it then opens the
+ * tie's controls (a chevron follows): the button is as wide as the widest from the start.
+ */
+export function relationLabels(
+  t: (key: string) => string,
+  kind: RelationKind,
+  reverse?: boolean,
+): { text: string; opens: boolean }[] {
+  const held: RelationState = kind === "follow" && reverse ? "mutual" : "active";
+  const states: RelationState[] =
+    kind === "subscribe" ? ["none", held] : ["none", "requested", held];
+  return states.map((state) => ({
+    text: relationLabel(t, kind, state, reverse),
+    opens: state === held,
+  }));
+}
+
 /** A friendship as the button's state; nothing for the viewer themselves and across a block. */
 export function friendState(relationship: identity.Relationship): RelationState | undefined {
   switch (relationship) {

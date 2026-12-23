@@ -141,8 +141,8 @@ function StandingNotice({ community: c }: { community: community.Community }) {
 /**
  * The viewer and a community: `primary` is the `RelationButton` (参加 /
  * 参加を申請 / 申請中 / 参加中, whose menu holds a member's own settings and
- * leaving), `secondary` the staff's ways in (invite, manage), `more` the share
- * and report entries. Render `dialogs` once.
+ * leaving), `secondary` the staff's ways in (invite, manage), `more` a member's
+ * inviting, the share and report entries. Render `dialogs` once.
  */
 export function useMembership(c: community.Community): {
   primary: ReactNode;
@@ -236,45 +236,51 @@ export function useMembership(c: community.Community): {
       />
     );
 
-  const secondary = status === S.MEMBER && (
+  const mayInvite = status === S.MEMBER && can(c, P.CREATE_INVITE);
+  const invite: MenuAction = {
+    label: t("invite.action"),
+    icon: <UserPlus />,
+    onSelect: () =>
+      void navigate({
+        to: "/g/$handle/manage/$section",
+        params: { handle: c.handle, section: "invites" },
+      }),
+  };
+
+  // The staff's only: what joining adds for a member (inviting) is in the more menu, so the row of
+  // buttons under the finger is the same before and after 参加.
+  const secondary = status === S.MEMBER && isStaff(c) && (
     <>
-      {can(c, P.CREATE_INVITE) && (
+      {mayInvite && (
         <Button
           variant="secondary"
           size="sm"
           icon={<UserPlus className="size-4" />}
-          onClick={() =>
-            void navigate({
-              to: "/g/$handle/manage/$section",
-              params: { handle: c.handle, section: "invites" },
-            })
-          }
+          onClick={invite.onSelect}
         >
-          {t("invite.action")}
+          {invite.label}
         </Button>
       )}
-      {isStaff(c) && (
-        <span className="relative">
-          <Button
-            variant="secondary"
-            size="icon-sm"
-            aria-label={t("manage.title")}
-            onClick={() => void navigate({ to: "/g/$handle/manage", params: { handle: c.handle } })}
-          >
-            <Settings className="size-5" />
-          </Button>
-          {(c.viewer?.pendingRequestCount ?? 0) + (c.viewer?.reviewQueueCount ?? 0) > 0 && (
-            <span className="pointer-events-none absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink" />
-          )}
-        </span>
-      )}
+      <span className="relative">
+        <Button
+          variant="secondary"
+          size="icon-sm"
+          aria-label={t("manage.title")}
+          onClick={() => void navigate({ to: "/g/$handle/manage", params: { handle: c.handle } })}
+        >
+          <Settings className="size-5" />
+        </Button>
+        {(c.viewer?.pendingRequestCount ?? 0) + (c.viewer?.reviewQueueCount ?? 0) > 0 && (
+          <span className="pointer-events-none absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink" />
+        )}
+      </span>
     </>
   );
 
   return {
     primary,
     secondary,
-    more: share.actions,
+    more: [...(mayInvite && !isStaff(c) ? [invite] : []), ...share.actions],
     dialogs: (
       <>
         {share.sheets}

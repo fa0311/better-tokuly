@@ -159,7 +159,7 @@ export function CommentThread({
 
   const header = (
     <View className="flex-row items-center gap-3">
-      <Text className="text-lg font-black text-ink">
+      <Text numberOfLines={1} className="min-w-0 flex-1 text-lg font-black text-ink">
         {t("title")}
         {total > 0 && (
           <Text className="text-base font-bold text-ink-soft">
@@ -168,17 +168,16 @@ export function CommentThread({
           </Text>
         )}
       </Text>
-      <View className="flex-1">
-        <Tabs<CommentOrder>
-          testID="comments-order"
-          value={order}
-          onChange={setOrder}
-          items={[
-            { value: "top", label: t("sort.top") },
-            { value: "new", label: t("sort.new") },
-          ]}
-        />
-      </View>
+      {/* At the end of the line: the number of comments comes later and moves nothing. */}
+      <Tabs<CommentOrder>
+        testID="comments-order"
+        value={order}
+        onChange={setOrder}
+        items={[
+          { value: "top", label: t("sort.top") },
+          { value: "new", label: t("sort.new") },
+        ]}
+      />
     </View>
   );
 

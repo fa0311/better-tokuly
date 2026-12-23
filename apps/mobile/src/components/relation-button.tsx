@@ -1,4 +1,9 @@
-import { type RelationKind, type RelationState, relationLabel } from "@tokuly/core/profile";
+import {
+  type RelationKind,
+  type RelationState,
+  relationLabel,
+  relationLabels,
+} from "@tokuly/core/profile";
 import { Check, ChevronDown, Clock, Plus, UserPlus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,8 +48,8 @@ export interface RelationButtonProps {
  * 登録 and 参加, in one look and one set of states wherever they appear, with
  * the web's words. Not yet is the brand colour with a plus; asked is quiet
  * with a clock; a tie that holds is quiet with a check, and opens its controls
- * when it has any. The feature owns what a tap does; this owns the words and
- * the look.
+ * when it has any. It is as wide in one state as in the others. The feature
+ * owns what a tap does; this owns the words and the look.
  */
 export function RelationButton({
   kind,
@@ -67,6 +72,7 @@ export function RelationButton({
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   const label = relationLabel(t, kind, state, reverse);
+  const labels = relationLabels(t, kind, reverse);
   const iconSize = size === "sm" ? 14 : 16;
   if (state === "none") {
     const ink = quiet ? colors.brand : colors["on-brand"];
@@ -75,6 +81,7 @@ export function RelationButton({
         testID={testID}
         accessibilityLabel={accessibilityLabel}
         size={size}
+        labels={labels}
         block={block}
         variant={quiet ? "secondary" : "primary"}
         tint={quiet ? "brand" : undefined}
@@ -101,6 +108,7 @@ export function RelationButton({
         testID={testID}
         accessibilityLabel={accessibilityLabel}
         size={size}
+        labels={labels}
         block={block}
         variant="secondary"
         icon={

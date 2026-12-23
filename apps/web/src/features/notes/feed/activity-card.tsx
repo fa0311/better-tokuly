@@ -206,8 +206,11 @@ function SubjectActions({ subject, title }: { subject: Subject; title: string })
   if (!data) return null;
   return (
     <ContentActions className="mt-2">
-      {data.interactionsEnabled && <ReactionBar subject={subject} className="min-w-0 flex-1" />}
-      <span className="flex-1" />
+      {data.interactionsEnabled ? (
+        <ReactionBar subject={subject} className="min-w-0 flex-1" />
+      ) : (
+        <span className="flex-1" />
+      )}
       <ShareAction subject={subject} title={title} />
       <SaveAction subject={subject} />
     </ContentActions>

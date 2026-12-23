@@ -332,6 +332,7 @@ function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
             variant={list.following ? "secondary" : "lime"}
             loading={follow.isPending}
             onClick={() => follow.mutate()}
+            labels={[t("list.following"), t("list.follow")]}
           >
             {list.following ? t("list.following") : t("list.follow")}
           </Button>

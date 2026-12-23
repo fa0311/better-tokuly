@@ -111,7 +111,10 @@ const PRESSED: Record<Tone, string> = {
 export interface ActionButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon: LucideIcon;
   label: string;
-  /** Shown next to (row) or under (rail) the icon; nothing when undefined or 0 in a row. */
+  /**
+   * Shown next to (row) or under (rail) the icon; nothing for 0 in a row, where its room is kept: the
+   * first like, or a count that arrives late, moves no icon.
+   */
   count?: number;
   pressed?: boolean;
   tone?: Tone;
@@ -194,7 +197,8 @@ export function ActionButton({
       aria-label={label}
       aria-pressed={tone ? Boolean(pressed) : undefined}
       className={cn(
-        "relative inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-black transition-colors disabled:opacity-50",
+        "relative inline-flex h-11 min-w-11 items-center gap-1.5 rounded-full text-sm font-black transition-colors disabled:opacity-50",
+        count === undefined ? "w-11 shrink-0 justify-center" : "w-17 shrink justify-start ps-3",
         onMedia
           ? "text-white hover:bg-white/15 [text-shadow:0_1px_2px_rgb(0_0_0/0.7)]"
           : "text-ink-soft hover:bg-surface-2 hover:text-ink",

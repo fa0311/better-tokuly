@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { useHold } from "#/components/show-together";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -105,6 +106,7 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
   const highlights = useHighlights(user.id);
+  useHold(highlights);
   const list = highlights.data ?? [];
   if (!isSelf && list.length === 0) return null;
   return (

@@ -1,5 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
-import { community, toMillis } from "@tokuly/api";
+import { common, community, toMillis } from "@tokuly/api";
 import {
   can,
   canRead,
@@ -24,8 +24,10 @@ import {
   ProfileCounts,
   ProfileHandle,
   ProfileHeader,
+  ProfileMoreButton,
 } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
+import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useMe } from "#/features/session/store";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -85,6 +87,7 @@ function Header({ community: c }: { community: community.Community }) {
           </ProfileCounts>
         }
         primary={<MembershipButton community={c} block />}
+        more={<CommunityMore community={c} />}
         about={
           timedOut > 0 ? (
             <Text className="rounded-control bg-sun/30 px-3 py-2 text-xs font-bold text-ink">
@@ -101,6 +104,36 @@ function Header({ community: c }: { community: community.Community }) {
         }
       />
     </View>
+  );
+}
+
+/** Inviting (a member who may) and sharing, as in the web's more menu. */
+function CommunityMore({ community: c }: { community: community.Community }) {
+  const { t } = useTranslation(NS);
+  const { t: te } = useTranslation("engagement");
+  const share = useShareSheet({ type: common.SubjectType.COMMUNITY, id: c.id }, { title: c.name });
+  const invite = !isStaff(c) && can(c, community.Permission.CREATE_INVITE);
+  return (
+    <>
+      <ProfileMoreButton
+        title={c.name}
+        actions={[
+          ...(invite
+            ? [
+                {
+                  key: "invite",
+                  label: t("invite.action"),
+                  onPress: () => router.push(`/g/${c.handle}/manage/invites`),
+                },
+              ]
+            : []),
+          ...(c.visibility === community.CommunityVisibility.HIDDEN
+            ? []
+            : [{ key: "share", label: te("share.label"), onPress: share.open }]),
+        ]}
+      />
+      {share.sheet}
+    </>
   );
 }
 
@@ -124,7 +157,8 @@ function Links({ community: c }: { community: community.Community }) {
           label={t("tabs.events")}
           onPress={() => router.push(`/g/${c.handle}/events`)}
         />
-        {can(c, community.Permission.CREATE_INVITE) && (
+        {/* The staff's only: joining adds no row for a member, whose 招待 is in the more menu. */}
+        {isStaff(c) && can(c, community.Permission.CREATE_INVITE) && (
           <Row
             testID="community-invite"
             icon={<UserPlus size={20} color={colors.ink} />}

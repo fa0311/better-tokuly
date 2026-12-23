@@ -97,7 +97,7 @@ function PlanList() {
           {
             value: "invited",
             label: t("plans:plan.filter.invited"),
-            badge: invited.plans?.length,
+            badge: invited.plans?.length ?? 0,
           },
           { value: "past", label: t("plans:plan.filter.past") },
         ]}

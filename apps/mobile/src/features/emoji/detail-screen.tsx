@@ -137,6 +137,7 @@ function PinButton({ code }: { code: string }) {
       variant={pinned ? "ghost" : "primary"}
       loading={busy}
       onPress={() => void change()}
+      labels={[t("deck.unpin"), t("deck.pin")]}
     >
       {pinned ? t("deck.unpin") : t("deck.pin")}
     </Button>
