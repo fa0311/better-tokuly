@@ -374,11 +374,11 @@ mod tests {
     fn titles_name_the_sender_and_the_subject() {
         assert_eq!(
             title_of(Reason::Comment, "アリス", "今日のランチ").ja,
-            "アリスが「今日のランチ」にコメントしたよ！"
+            "アリスさんが「今日のランチ」にコメントしたよ！"
         );
         assert_eq!(title_of(Reason::Comment, "Alice", "").en, "Alice commented");
         assert_eq!(title_of(Reason::Reply, "Alice", "x").en, "Alice replied to your comment");
-        assert_eq!(title_of(Reason::Mention, "アリス", "x").ja, "アリスがコメントであなたをメンションしたよ！");
+        assert_eq!(title_of(Reason::Mention, "アリス", "x").ja, "アリスさんがコメントであなたをメンションしたよ！");
         assert_eq!(
             (kind_of(Reason::Reply), kind_of(Reason::Mention), kind_of(Reason::Comment)),
             (KIND_REPLY, KIND_MENTION, KIND_COMMENT)
