@@ -402,3 +402,25 @@ pub async fn read_original(core: &Core, row: &AssetRow, max_bytes: i64) -> AppRe
     ensure!(row.size_bytes <= max_bytes, invalid, "FILE_TOO_LARGE", "the file is too large to read");
     core.storage.get(Bucket::Private, &row.original_key).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_preview_is_the_smallest_rendition_that_covers_it() {
+        let variant = |size: i32| tokuly_proto::common::ImageVariant {
+            size,
+            url: format!("/{size}.webp"),
+            ..Default::default()
+        };
+        let image = |sizes: &[i32]| Image {
+            url: "/full.webp".into(),
+            variants: sizes.iter().map(|size| variant(*size)).collect(),
+            ..Default::default()
+        };
+        assert_eq!(preview_url(&image(&[3072, 2048, 1024, 512])).as_deref(), Some("/1024.webp"));
+        assert_eq!(preview_url(&image(&[800, 512])).as_deref(), Some("/full.webp"));
+        assert_eq!(preview_url(&Image::default()), None);
+    }
+}

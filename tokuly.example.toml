@@ -644,7 +644,9 @@
 # transcodes_per_account = 2
 
 # Minutes of video one account may have transcoded in any 24 hours, on top of the daily byte budget.
-# 0 switches the budget off.
+# A minute encoded up to 2160p counts as four (one up to 1440p as almost two), as it costs that much
+# time and storage; a video that no longer fits at that size is encoded up to 1080p. 0 switches the
+# budget off.
 # (TOKULY_MEDIA_DAILY_TRANSCODE_MINUTES; console; applies at once)
 # daily_transcode_minutes = 720
 
