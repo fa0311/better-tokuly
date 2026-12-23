@@ -41,6 +41,7 @@ import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { compactAge } from "#/lib/format";
 import { isInputMethodKey } from "#/lib/input-method";
+import { useAttention } from "#/lib/use-attention";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -708,6 +709,7 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
       }
     },
   });
+  useAttention(true);
   const unchanged = useStore(
     form.store,
     (state) => state.values.text.trim() === comment.text.trim(),

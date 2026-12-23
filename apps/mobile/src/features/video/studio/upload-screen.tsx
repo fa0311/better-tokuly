@@ -22,7 +22,7 @@ import { useStudioChannel } from "./data";
 /**
  * `/studio/upload`: a video from the library or the camera, its title and
  * description, and off it goes — the upload runs in the background and the
- * studio shows how it is doing (`PostsBanner`). When it is up a draft is
+ * studio shows how it is doing (`PostsPill`). When it is up a draft is
  * made, and the studio's editor publishes it.
  */
 export function UploadScreen() {

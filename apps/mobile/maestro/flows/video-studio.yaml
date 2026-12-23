@@ -46,7 +46,7 @@ env:
     visible: { id: "studio-screen" }
     timeout: 15000
 - extendedWaitUntil:
-    visible: { id: "post-done" }
+    visible: "(アップしたよ！.*|Uploaded!.*)"
     timeout: 120000
 - assertVisible: "${output.title}.*"
 - takeScreenshot: 11-studio-draft

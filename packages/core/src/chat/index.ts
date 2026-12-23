@@ -32,6 +32,7 @@ export {
   enableBot,
   mentionsBot,
 } from "./bot";
+export { type CallLine, callLine } from "./call-line";
 export { type CallPush, callPushOf, RING_FRESH_MS, ringIsFresh } from "./call-push";
 export {
   type Capabilities,

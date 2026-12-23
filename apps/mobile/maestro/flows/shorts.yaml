@@ -50,7 +50,7 @@ env:
     timeout: 15000
 - assertNotVisible: "(投稿をやめる？|Stop posting\\?)"
 - extendedWaitUntil:
-    visible: { id: "post-done" }
+    visible: "(アップしたよ！.*|Uploaded!.*)"
     timeout: 90000
 - extendedWaitUntil:
     notVisible: "(処理中|Processing)"

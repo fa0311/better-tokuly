@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { common, create, engagement } from "@tokuly/api";
+import { attentionHeld } from "@tokuly/core/attention";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
@@ -107,7 +108,10 @@ describe("CommentThread", () => {
     await act(() => fireEvent.press(screen.getByTestId("comment-reply-c1")));
     expect(screen.getByText(/ゆいさんに返信/)).toBeOnTheScreen();
     await act(() => fireEvent.changeText(screen.getByTestId("comment-input"), "どういたしまして"));
+    // What is being written holds the next video back, until it is sent.
+    expect(attentionHeld()).toBe(true);
     await act(() => fireEvent.press(screen.getByTestId("comment-send")));
+    expect(attentionHeld()).toBe(false);
     expect(sent[1]).toEqual({
       method: "createComment",
       request: { subject: SUBJECT, text: "どういたしまして", parentId: "c1" },

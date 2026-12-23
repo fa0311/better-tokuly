@@ -1,4 +1,5 @@
-import { chat, type common, toMillis } from "@tokuly/api";
+import { chat, type common } from "@tokuly/api";
+import { callLine } from "@tokuly/core/chat";
 import type { Participant, Track } from "livekit-client";
 import {
   Check,
@@ -314,9 +315,9 @@ export function CallScreen({ active }: { active: ActiveCall }) {
   const call = useLiveCall(active.callId);
   const conversation = useConversation(active.conversationId).data;
   const [view, setView] = useState<"speaker" | "grid">("speaker");
-  const answered = call?.state === chat.CallState.ACTIVE;
-  const elapsed = useElapsed(answered ? toMillis(call?.answeredAt) : 0);
-  const waitingForAnswer = active.startedByMe && !answered;
+  const line = callLine(active, call);
+  const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
+  const waitingForAnswer = active.startedByMe && call?.state !== chat.CallState.ACTIVE;
 
   // The caller hears a soft tone until somebody answers.
   useEffect(() => (waitingForAnswer ? ring("outgoing") : undefined), [waitingForAnswer]);
@@ -325,14 +326,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
   const connected = active.phase === "connected" || active.phase === "reconnecting";
   const tiles = tilesOf(call, me, connected, active.frontCamera);
   const title = conversation ? titleOf(conversation, me.id) : "";
-  const status =
-    active.phase === "reconnecting"
-      ? t("call.status.reconnecting")
-      : answered && connected
-        ? playTime(elapsed)
-        : waitingForAnswer
-          ? t("call.status.calling")
-          : t("call.status.connecting");
+  const status = line.kind === "talking" ? playTime(elapsed) : t(`call.status.${line.kind}`);
 
   if (active.minimized) {
     return (

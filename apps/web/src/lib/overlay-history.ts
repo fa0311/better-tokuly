@@ -1,5 +1,6 @@
 import type { AnyRouter, RouterHistory } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { useAttention } from "./use-attention";
 
 /**
  * The back button closes the topmost overlay instead of leaving the page under it.
@@ -212,6 +213,9 @@ function following(): boolean {
  * another page. A navigation forward (a link inside the overlay, `navigate`) does not close it:
  * what opens a page from inside an overlay closes the overlay itself (the identity components'
  * `onOpen`, a link's `onClick`).
+ *
+ * While it is open the person is busy with it: what the page would do by itself waits
+ * (`@tokuly/core/attention`).
  */
 export function useBackToClose(
   open: boolean,
@@ -222,6 +226,7 @@ export function useBackToClose(
   useLayoutEffect(() => {
     latest.current = { close, dismissible };
   });
+  useAttention(open);
   useEffect(() => {
     if (!open || !following()) return;
     const overlay: Overlay = {

@@ -537,7 +537,8 @@ export function VideoPlayer({
       )}
 
       {state.ended && !state.failed && (
-        <div className="absolute inset-0 grid place-items-center bg-black/70 p-4">
+        // What it holds stays clear of the bar under it: a scrubber 24 px high and buttons of 44.
+        <div className="absolute inset-0 grid place-items-center bg-black/70 px-4 pt-2 pb-18">
           {endScreen ??
             (!locked && (
               <button

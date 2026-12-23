@@ -250,7 +250,6 @@ export default {
     doneVideoFile: "Uploaded! It swaps in by itself once it's processed 🔁",
     retry: "Try again",
     discard: "Cancel",
-    ok: "OK",
   },
   stories: {
     limits: "Up to {{count}} photos and videos. Videos up to {{limit}}",

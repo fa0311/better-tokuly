@@ -12,6 +12,7 @@ import { api } from "#/lib/api";
 import { copyText } from "#/lib/clipboard";
 import { useHiddenFromCapture } from "#/platform/capture";
 import { answerConfirm } from "#/testing/overlays";
+import { buttonsIn } from "#/testing/places";
 import { testQueryClient } from "#/testing/query";
 import lifecycle from "../../lifecycle";
 import { closeBroadcast, useBroadcast } from "../broadcast";
@@ -229,6 +230,11 @@ describe("the control room", () => {
     await show(<ControlRoomScreen streamId="abc" />);
 
     expect(await screen.findByTestId("rtc-view")).toBeOnTheScreen();
+    expect(buttonsIn("broadcast-panel")).toEqual([
+      "broadcast-start",
+      "broadcast-mute",
+      "broadcast-flip",
+    ]);
     await fireEvent.press(screen.getByTestId("broadcast-start"));
     expect(a.calls).toContain("a:ingest");
     expect(publishOverWhip).toHaveBeenCalledWith(
@@ -238,6 +244,12 @@ describe("the control room", () => {
       expect.any(AbortSignal),
     );
     expect(await screen.findByTestId("broadcast-sending")).toBeOnTheScreen();
+    // Muting and switching the camera are where they were.
+    expect(buttonsIn("broadcast-panel")).toEqual([
+      "broadcast-stop",
+      "broadcast-mute",
+      "broadcast-flip",
+    ]);
 
     await fireEvent.press(screen.getByTestId("broadcast-stop"));
     expect(closeSession).toHaveBeenCalled();

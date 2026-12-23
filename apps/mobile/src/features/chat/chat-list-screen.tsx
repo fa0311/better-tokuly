@@ -12,7 +12,7 @@ import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
-import { PostsBanner } from "#/features/media/posts-banner";
+import { PostsPill } from "#/features/media/posts-pill";
 import { useMe } from "#/features/session/store";
 import { StoryTray } from "#/features/stories/tray";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -76,13 +76,9 @@ export function ChatListScreen() {
       <TabPages values={FILTERS} value={filter} onChange={setFilter}>
         {(page) => (
           <View className="flex-1">
-            {page === "inbox" && (
-              <>
-                <StoryTray />
-                <PostsBanner kind="story" />
-              </>
-            )}
+            {page === "inbox" && <StoryTray />}
             <ConversationList filter={page} />
+            {page === "inbox" && <PostsPill kind="story" />}
           </View>
         )}
       </TabPages>

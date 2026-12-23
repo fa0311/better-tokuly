@@ -18,6 +18,7 @@ import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
+import { useAttention } from "#/lib/use-attention";
 import { type CommentOrder, useCommentActions, useReplies, useThread } from "./data";
 
 export interface CommentThreadProps {
@@ -243,6 +244,8 @@ function Composer({
   const { colors } = useTheme();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useAttention(focused || text.trim() !== "");
   // The server's rule, checked here as it counts (code points of the cleaned text).
   const refusal = commentRefusal(text, false);
   const send = async () => {
@@ -277,6 +280,8 @@ function Composer({
           maxLength={COMMENT_INPUT_MAX}
           multiline
           onChangeText={setText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           placeholder={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
           placeholderTextColor={colors["ink-faint"]}
           className="max-h-28 flex-1 rounded-3xl bg-surface-2 px-4 py-2.5 text-base text-ink"

@@ -29,9 +29,8 @@ env:
 - tapOn: { id: "story-post" }
 # It goes up in the background; the chat tab shows how it is doing.
 - extendedWaitUntil:
-    visible: { id: "post-done" }
+    visible: "(記憶をのこしたよ！|Story posted!)"
     timeout: 90000
-- tapOn: { id: "post-dismiss" }
 
 # The other account, beside this one, sees the new story first in the tray.
 - runFlow:

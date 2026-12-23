@@ -101,55 +101,67 @@ export function BroadcastPanel({ streamId }: { streamId: string }) {
           </View>
         )}
       </View>
-      {lost !== "" && (
-        <Text testID="broadcast-lost" className="text-sm font-bold text-danger">
-          {t(`publish.${lost}`)}
-        </Text>
+      {/* One under the other, as wide as the panel: each keeps its place in every state and language. */}
+      {sending ? (
+        <Button
+          testID="broadcast-stop"
+          block
+          variant="danger"
+          icon={<Square size={16} color="#ffffff" fill="#ffffff" />}
+          onPress={stopPublishing}
+        >
+          {t("publish.stop")}
+        </Button>
+      ) : (
+        <Button
+          testID="broadcast-start"
+          block
+          loading={busy}
+          disabled={phase !== "ready"}
+          icon={<Camera size={16} color={colors["on-brand"]} />}
+          onPress={send}
+        >
+          {t("publish.start")}
+        </Button>
       )}
-      <View className="flex-row flex-wrap items-center gap-2">
-        {sending ? (
-          <Button
-            testID="broadcast-stop"
-            variant="danger"
-            icon={<Square size={16} color="#ffffff" fill="#ffffff" />}
-            onPress={stopPublishing}
+      <Button
+        testID="broadcast-mute"
+        block
+        variant="secondary"
+        disabled={!media}
+        icon={
+          muted ? <MicOff size={16} color={colors.ink} /> : <Mic size={16} color={colors.ink} />
+        }
+        onPress={() => setMuted(!muted)}
+      >
+        {t(muted ? "publish.unmuteMic" : "publish.muteMic")}
+      </Button>
+      <Button
+        testID="broadcast-flip"
+        block
+        variant="secondary"
+        disabled={!media}
+        icon={<RefreshCw size={16} color={colors.ink} />}
+        onPress={flipCamera}
+      >
+        {t("publish.flip")}
+      </Button>
+      {/* What went wrong takes the hint's line, which has room for either. */}
+      <View className="min-h-12">
+        {lost !== "" ? (
+          <Text
+            testID="broadcast-lost"
+            accessibilityRole="alert"
+            className="text-sm font-bold text-danger"
           >
-            {t("publish.stop")}
-          </Button>
+            {t(`publish.${lost}`)}
+          </Text>
         ) : (
-          <Button
-            testID="broadcast-start"
-            loading={busy}
-            disabled={phase !== "ready"}
-            icon={<Camera size={16} color={colors["on-brand"]} />}
-            onPress={send}
-          >
-            {t("publish.start")}
-          </Button>
+          <Text className="text-xs leading-relaxed text-ink-faint">
+            {t("publish.keepOpenPhone")}
+          </Text>
         )}
-        <Button
-          testID="broadcast-mute"
-          variant="secondary"
-          disabled={!media}
-          icon={
-            muted ? <MicOff size={16} color={colors.ink} /> : <Mic size={16} color={colors.ink} />
-          }
-          onPress={() => setMuted(!muted)}
-        >
-          {t(muted ? "publish.unmuteMic" : "publish.muteMic")}
-        </Button>
-        <Button
-          testID="broadcast-flip"
-          variant="secondary"
-          disabled={!media}
-          accessibilityLabel={t("publish.flip")}
-          icon={<RefreshCw size={16} color={colors.ink} />}
-          onPress={flipCamera}
-        >
-          {t("publish.flip")}
-        </Button>
       </View>
-      <Text className="text-xs leading-relaxed text-ink-faint">{t("publish.keepOpenPhone")}</Text>
     </View>
   );
 }

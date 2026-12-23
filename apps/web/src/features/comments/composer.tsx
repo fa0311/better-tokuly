@@ -23,6 +23,7 @@ import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { isInputMethodKey } from "#/lib/input-method";
 import { uploadAndProcess } from "#/lib/upload";
+import { useAttention } from "#/lib/use-attention";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -94,6 +95,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
     replyTo?.parentId && replyTo.author?.user ? `@${replyTo.author.user.handle} ` : "",
   );
   const [active, setActive] = useState(Boolean(autoFocus));
+  const [focused, setFocused] = useState(false);
   const [stamp, setStamp] = useState<common.StampRef | null>(null);
   const [image, setImage] = useState<ImageDraft | null>(null);
   const [moment, setMoment] = useState<number | null>(null);
@@ -196,6 +198,9 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
     });
   };
 
+  // What is being written here is not taken away by the next video starting.
+  useAttention(focused || text.trim() !== "" || stamp !== null || image !== null);
+
   const uploading = Boolean(image && !image.assetId);
   // The server's rule: words, or a stamp or image with them; at most 1000 characters as stored.
   const refusal = commentRefusal(text, stamp !== null || Boolean(image?.assetId));
@@ -262,7 +267,11 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
             placeholder={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
             aria-label={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
             className="field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-4 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-ink-faint"
-            onFocus={() => setActive(true)}
+            onFocus={() => {
+              setActive(true);
+              setFocused(true);
+            }}
+            onBlur={() => setFocused(false)}
             onChange={(event) => {
               setText(event.target.value);
               setCaret(event.target.selectionStart);
