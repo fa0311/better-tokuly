@@ -136,6 +136,9 @@ Two things do not wait for a pin: what the viewer did themselves (watched the st
 took back (a deleted story or moment), which is gone from everywhere at once. `model.test.ts` holds the property "with
 Aoi frozen for Ren, the layer Ren sees is the same whatever Aoi does".
 
+A device clock that runs ahead does not stretch that moment: a pin counts from when it came. What pops is only what
+happens in front of the viewer: the first look at the map, and a person who comes (back) onto it, play nothing again.
+
 The price is that a friend on the spot, whose device reports every five minutes, may appear up to that much later.
 
 ### Places: who may know one

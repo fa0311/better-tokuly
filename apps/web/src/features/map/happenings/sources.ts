@@ -33,7 +33,8 @@ const storyClient = () => api().service(notes.StoryService);
 const momentClient = () => api().service(moments.MomentService);
 
 interface Sources {
-  happenings: Happening[];
+  /** `undefined` until every feature has answered once (or failed to). */
+  happenings: Happening[] | undefined;
   /** Watched by the viewer, or taken back by whoever made it: off the layer at once. */
   withdrawn: ReadonlySet<string>;
   viewerRooms: ReadonlySet<string>;
@@ -109,16 +110,19 @@ export function useHappeningSources(viewerId: string): Sources {
   const told = storyHappenings(stories.data ?? [], viewerId);
   const together = callHappenings(call, viewerId);
   const inRoom = roomHappenings(inRooms.data ?? [], venue);
+  const answered = [activity, reels, streams, stories, todays].every((query) => query.isFetched);
   return {
-    happenings: merged(
-      liveHappenings(streams.data ?? [], entries),
-      together,
-      inRoom,
-      told.happenings,
-      momentHappenings(todays.data?.moments ?? []),
-      mapStoryHappenings(reels.data ?? []),
-      activityHappenings(entries),
-    ),
+    happenings: answered
+      ? merged(
+          liveHappenings(streams.data ?? [], entries),
+          together,
+          inRoom,
+          told.happenings,
+          momentHappenings(todays.data?.moments ?? []),
+          mapStoryHappenings(reels.data ?? []),
+          activityHappenings(entries),
+        )
+      : undefined,
     withdrawn: new Set([...told.watched, ...deleted]),
     viewerRooms: new Set([
       ...(call ? [`call:${call.id}`] : []),

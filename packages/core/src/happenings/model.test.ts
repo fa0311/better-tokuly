@@ -149,6 +149,20 @@ describe("what is on the layer", () => {
     );
     expect(arrivals(first, second, NOON).map(({ id }) => id)).toEqual(["b"]);
   });
+
+  it("is empty until every source has answered, and that answer is the first look", () => {
+    const waiting = nextLayer(NO_HAPPENINGS, input({ happenings: undefined }));
+    expect(waiting).toEqual(NO_HAPPENINGS);
+    const first = nextLayer(waiting, input({ happenings: [thing("a", "aoi", NOON)] }));
+    expect(ids(first)).toEqual(["a"]);
+    expect(arrivals(waiting, first, NOON)).toEqual([]);
+  });
+
+  it("pops the first thing a friend does, whose pin was there without any", () => {
+    const quiet = nextLayer(NO_HAPPENINGS, input({}));
+    const posted = nextLayer(quiet, input({ happenings: [thing("a", "aoi", NOON)] }));
+    expect(arrivals(quiet, posted, NOON).map(({ id }) => id)).toEqual(["a"]);
+  });
 });
 
 describe("privacy", () => {
@@ -202,6 +216,28 @@ describe("privacy", () => {
     for (const deed of DEEDS) expect(watch([deed, deed])).toEqual(still);
     expect(watch(DEEDS)).toEqual(still);
     expect(watch([...DEEDS].reverse())).toEqual(still);
+  });
+
+  it("a device clock that runs ahead does not vouch for what comes after the freeze", () => {
+    // Frozen at noon, by a phone whose clock is a minute and a half ahead.
+    const pins = { aoi: pin("aoi", NOON + 1.5 * MINUTE) };
+    const happenings = [thing("before", "aoi", NOON - SECOND)];
+    let state = nextLayer(NO_HAPPENINGS, input({ pins, happenings }));
+    for (let minute = 1; minute <= 5; minute++) {
+      const later = [...happenings, thing("after", "aoi", NOON + MINUTE)];
+      state = nextLayer(state, input({ now: NOON + minute * MINUTE, pins, happenings: later }));
+      expect(ids(state)).toEqual(["before"]);
+    }
+  });
+
+  it("does not play again what someone did before they left the map and came back", () => {
+    const happenings = [thing("note", "aoi", NOON - SECOND)];
+    const before = nextLayer(NO_HAPPENINGS, input({ happenings }));
+    const pins = { aoi: pin("aoi", NOON, { precision: geo.GhostMode.BLURRED }) };
+    const blurred = nextLayer(before, input({ happenings, pins }));
+    const back = nextLayer(blurred, input({ happenings }));
+    expect(ids(back)).toEqual(["note"]);
+    expect(arrivals(blurred, back, NOON)).toEqual([]);
   });
 
   it("draws no flight from or to a frozen friend for what they do", () => {

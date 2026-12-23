@@ -30,7 +30,7 @@ export interface Happening {
   startedAt: number;
   /** When it was over, if it was; a planned thing may lie ahead. */
   endedAt?: number;
-  /** The path in the product it opens. */
+  /** The path in the product it opens; empty for what has no page and plays in its person's reel. */
   path: string;
   /** What it is in one glyph. */
   emoji: string;
@@ -87,11 +87,20 @@ export function sightOf(location: geo.FriendLocation | undefined, now: number): 
   };
 }
 
-/** What each person's part of the layer is, as of the moment they were last seen. */
+/** A person's part of the layer, as of the moment they were last seen. */
+interface Part {
+  /** The time on the pin it goes by: another one is another sight of them. */
+  recordedAt: number;
+  /** That time, or when the pin came if the device's clock runs ahead of it. */
+  seenAt: number;
+  things: readonly Happening[];
+}
+
 export interface LayerState {
   /** The viewer it was made for. */
   viewerId: string;
-  people: Readonly<Record<string, { seenAt: number; things: readonly Happening[] }>>;
+  /** Everyone the viewer sees precisely now, those who did nothing included. */
+  people: Readonly<Record<string, Part>>;
   /** Everything on the layer now, in a stable order. */
   shown: readonly Happening[];
 }
@@ -104,8 +113,12 @@ export interface LayerInput {
   /** The viewer's friends; a pin of anyone else brings nothing. */
   friendIds: ReadonlySet<string>;
   pins: Readonly<Record<string, geo.FriendLocation>>;
-  /** Everything the sources know of now, from every feature. */
-  happenings: readonly Happening[];
+  /**
+   * Everything the sources know of now, from every feature; `undefined` until
+   * all of them have answered once. Nothing is on the layer before that, so
+   * that what was there already is a first look and does not pop.
+   */
+  happenings: readonly Happening[] | undefined;
   /** IDs that leave at once: watched by the viewer, or taken back by whoever made them. */
   withdrawn?: ReadonlySet<string>;
   /** The calls and rooms the viewer is in; `together` with anyone ends when they leave. */
@@ -129,8 +142,9 @@ export interface LayerInput {
  */
 export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
   const { viewerId, now, friendIds, pins, happenings, withdrawn, viewerRooms } = input;
+  if (!happenings) return NO_HAPPENINGS;
   const known = previous.viewerId === viewerId ? previous.people : {};
-  const people: Record<string, { seenAt: number; things: readonly Happening[] }> = {};
+  const people: Record<string, Part> = {};
   const shown: Happening[] = [];
 
   const byPerson = new Map<string, Happening[]>();
@@ -145,17 +159,18 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
     else byPerson.set(id, [happening]);
   }
 
-  for (const id of new Set([...byPerson.keys(), ...Object.keys(known)])) {
-    const sight = friendIds.has(id) ? sightOf(pins[id], now) : null;
+  for (const id of friendIds) {
+    const sight = sightOf(pins[id], now);
     if (!sight) continue;
     // As of the last sight: begun by then, and not over by then.
     const things = new Map<string, Happening>();
-    const before = known[id];
-    if (before?.seenAt === sight.seenAt)
-      for (const thing of before.things) things.set(thing.id, thing);
+    const same = known[id]?.recordedAt === sight.seenAt ? known[id] : undefined;
+    // A clock that runs ahead must not vouch for what comes after a pin froze.
+    const seenAt = same ? same.seenAt : Math.min(sight.seenAt, now);
+    for (const thing of same?.things ?? []) things.set(thing.id, thing);
     for (const thing of byPerson.get(id) ?? []) {
-      if (thing.startedAt > sight.seenAt || things.has(thing.id)) continue;
-      const over = thing.endedAt !== undefined && thing.endedAt <= sight.seenAt;
+      if (thing.startedAt > seenAt || things.has(thing.id)) continue;
+      const over = thing.endedAt !== undefined && thing.endedAt <= seenAt;
       if (over) continue;
       // An end after the last sight is not known here yet.
       things.set(thing.id, { ...thing, endedAt: undefined });
@@ -164,7 +179,7 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
     const theirs = [...things.values()].filter(
       (thing) => runs(thing, now) && (!thing.room || viewerRooms?.has(thing.room)),
     );
-    people[id] = { seenAt: sight.seenAt, things: theirs };
+    people[id] = { recordedAt: sight.seenAt, seenAt, things: theirs };
     shown.push(...theirs);
   }
   return { viewerId, people, shown: shown.sort(byUrgency) };
@@ -184,12 +199,19 @@ export function byUrgency(a: Happening, b: Happening): number {
   );
 }
 
-/** What just came onto the layer and is young enough to pop. The first look at a map pops nothing. */
+/**
+ * What just came onto the layer and is young enough to pop. The first look at
+ * a map pops nothing, and neither does a person who comes (back) onto it: what
+ * they did before is simply there, not played again.
+ */
 export function arrivals(previous: LayerState, next: LayerState, now: number): Happening[] {
   if (previous.viewerId !== next.viewerId) return [];
   const before = new Set(previous.shown.map((happening) => happening.id));
   return next.shown.filter(
-    (happening) => !before.has(happening.id) && now - happening.startedAt < FRESH_MS,
+    ({ id, user, startedAt }) =>
+      !before.has(id) &&
+      now - startedAt < FRESH_MS &&
+      (!user || user.id === next.viewerId || Boolean(previous.people[user.id])),
   );
 }
 
