@@ -56,6 +56,7 @@ export default {
     register: "場所に登録",
     friendsVisited: "ともだち {{count}}人が行ったよ",
   },
+  pick: { title: "場所をえらぶ", none: "まだ場所がないよ。なまえでさがしてみてね" },
   checkIn: {
     title: "チェックイン",
     lead: "「いまここ！」をともだちに知らせよう",

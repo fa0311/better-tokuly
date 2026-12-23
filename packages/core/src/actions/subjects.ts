@@ -81,8 +81,11 @@ export interface Said {
     reel: Told;
     now: number;
   };
-  /** `PlaceService/GetPlace` answered, so the viewer may see it; it withholds nothing more. */
-  place: Record<never, never>;
+  /** `PlaceService/GetPlace` answered, so the viewer may see it. */
+  place: {
+    /** `mayNamePlace` of `../places`: whether it may be written where others read it (a plan). */
+    named?: boolean;
+  };
   point: Record<never, never>;
   me: Record<never, never>;
   post: {
@@ -98,10 +101,15 @@ export interface Said {
   /** `CommunityEventService/GetEvent`, and the community's `viewer`. */
   event: Pick<community.CalendarEvent, "cancelled" | "endsAt"> & {
     viewer: CommunityViewer | undefined;
+    visibility: community.CommunityVisibility;
     now: number;
   };
   /** `CommunityService/GetCommunity`. */
-  community: { viewer: CommunityViewer | undefined; now: number };
+  community: {
+    viewer: CommunityViewer | undefined;
+    visibility: community.CommunityVisibility;
+    now: number;
+  };
   /** `ConversationService/GetConversation`. */
   group: Pick<chat.Conversation, "readOnly">;
   gathering: Record<never, never>;
@@ -264,7 +272,11 @@ const PLACE: readonly Action<"place">[] = [
   { id: "checkIn" },
   // `NoteService/CreateNote`; the composer says where a public note takes no place.
   { id: "note", waits: both(2224) },
-  { id: "plan", path: ({ id }) => address("/plans/new", { place: id }), waits: both(2227) },
+  {
+    id: "plan",
+    path: ({ id }) => address("/plans/new", { place: id }),
+    allowed: ({ named }) => when(named !== false),
+  },
   { id: "wayThere" },
   // `PlaceService/SavePlace`
   { id: "save" },
@@ -277,7 +289,6 @@ const POINT: readonly Action<"point">[] = [
   {
     id: "plan",
     path: (point) => address("/plans/new", { at: latLng(point), name: point.name }),
-    waits: both(2227),
   },
   { id: "wayThere", waits: both(2224) },
   { id: "share", waits: both(2224) },
@@ -399,13 +410,13 @@ const PLAN: readonly Action<"plan">[] = [
             ? { key: "errors:PLAN_OVER" }
             : true,
   },
-  { id: "wayThere", fits: ({ at }) => Boolean(at), waits: { web: 2227 } },
+  { id: "wayThere", fits: ({ at }) => Boolean(at) },
   { id: "comments" },
   { id: "share" },
   {
     id: "showOnMap",
     path: ({ at }) => at && address("/map", { at: latLng(at) }),
-    waits: both(2227),
+    waits: both(2229),
   },
 ];
 
@@ -426,9 +437,13 @@ function asMember(
   return toMillis(viewer.timeoutUntil) > now ? { key: "errors:TIMED_OUT" } : true;
 }
 
+/** A hidden community is not known outside of it, and neither is what happens in it. */
+const mayShare = ({ visibility }: { visibility: community.CommunityVisibility }) =>
+  when(visibility !== community.CommunityVisibility.HIDDEN);
+
 const EVENT: readonly Action<"event">[] = [
   // One slot: who is not a member joins the community where a member answers.
-  { id: "joinCommunity", allowed: ({ viewer }) => mayJoin(viewer), waits: both(2227) },
+  { id: "joinCommunity", allowed: ({ viewer }) => mayJoin(viewer) },
   {
     // `CommunityEventService/Rsvp`
     id: "join",
@@ -439,13 +454,13 @@ const EVENT: readonly Action<"event">[] = [
       return toMillis(said.endsAt) <= said.now ? { key: "errors:EVENT_ENDED" } : member;
     },
   },
-  { id: "wayThere", fits: ({ at }) => Boolean(at), waits: both(2227) },
+  { id: "wayThere", fits: ({ at }) => Boolean(at) },
   { id: "comments" },
-  { id: "share", waits: { app: 2227 } },
+  { id: "share", allowed: mayShare },
   {
     id: "showOnMap",
     path: ({ at }) => at && address("/map", { at: latLng(at) }),
-    waits: both(2227),
+    waits: both(2229),
   },
 ];
 
@@ -458,7 +473,7 @@ const COMMUNITY: readonly Action<"community">[] = [
   // `CommunityEventService/CreateEvent`
   { id: "event", allowed: (said) => asMember(said, community.Permission.CREATE_EVENT) },
   { id: "invite", allowed: (said) => asMember(said, community.Permission.CREATE_INVITE) },
-  { id: "share" },
+  { id: "share", allowed: mayShare },
   { id: "report" },
 ];
 

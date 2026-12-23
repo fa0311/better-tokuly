@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, community, isNotFound } from "@tokuly/api";
+import { AFTER, type Slot } from "@tokuly/core/actions";
 import {
   can,
   checkInOpen,
@@ -11,7 +12,6 @@ import {
   imageUrl,
   isMember,
   placesLeft,
-  timeoutUntilMs,
 } from "@tokuly/core/community";
 import {
   Ban,
@@ -23,16 +23,16 @@ import {
   MoreHorizontal,
   Pencil,
   QrCode,
-  Star,
   Trash2,
   UserCheck,
   Video,
-  X,
 } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, UserName, UserRow } from "#/components/identity";
+import { PlaceLink } from "#/components/named-links";
 import { onDemand } from "#/components/on-demand";
+import { RelationButton } from "#/components/relation-button";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -44,15 +44,29 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { CommentThread } from "#/features/comments";
+import {
+  CommentThread,
+  commentsPart,
+  showComments,
+  useCommentsInAddress,
+} from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
-import { ReactionBar, TextLinkCard } from "#/features/engagement";
+import {
+  ActionIcon,
+  ActionTiles,
+  ReactionBar,
+  TextLinkCard,
+  useReason,
+} from "#/features/engagement";
+import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useAttendees, useEvent } from "./api";
 import { useCurrentCommunity } from "./context";
+import { eventOffers, eventSubject, useEventRuns, useRsvp } from "./event-actions";
 import { EventFormDialog, MyAnswerChip } from "./events";
+import { useJoin } from "./join";
 import { ContentHistoryDialog, ReasonDialog } from "./mod-dialogs";
 import { Notice, SectionTitle, useWhen } from "./parts";
 import { useShareMenu } from "./share";
@@ -63,7 +77,6 @@ const StaticMapPreview = onDemand(
 );
 
 const A = community.AttendanceStatus;
-const R = community.RsvpAnswer;
 
 /** One event: what, when and where; the viewer's answer; who is coming; check-in. */
 export function EventScreen({ eventId }: { eventId: string }) {
@@ -109,6 +122,11 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
   const left = placesLeft(event);
   const subject = { type: common.SubjectType.COMMUNITY_EVENT, id: event.id };
   const sameDay = when(startMs, { time: false }) === when(endMs, { time: false });
+
+  const { runs, sheets } = useEventRuns(event, c, { comments: showComments });
+  useCommentsInAddress();
+  const next = useNextStep(AFTER.eventMade, runs);
+  useJustMade(event.id, t("event.created"), () => next({ event: eventSubject(event, c) }));
 
   return (
     <>
@@ -182,9 +200,12 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
                   </>
                 ) : (
                   <>
-                    <p className="break-words font-bold">
+                    <PlaceLink
+                      placeId={event.place?.placeId}
+                      className="block break-words font-bold"
+                    >
                       <EmojiText text={event.place?.name ?? ""} />
-                    </p>
+                    </PlaceLink>
                     {event.place?.address && (
                       <p className="break-words text-sm text-ink-soft">{event.place.address}</p>
                     )}
@@ -239,98 +260,95 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
           <ReactionBar subject={subject} className="mt-4" />
         </div>
       </article>
+      <div className="mt-4">
+        <ActionTiles offers={eventOffers(event, c, "page")} about={event.title} runs={runs} />
+      </div>
+      {sheets}
 
       <CheckIn event={event} />
       {isMember(c) && <Attendees event={event} />}
 
-      <SectionTitle>{t("event.comments")}</SectionTitle>
-      <CommentThread subject={subject} />
+      <div {...commentsPart}>
+        <SectionTitle>{t("event.comments")}</SectionTitle>
+        <CommentThread subject={subject} />
+      </div>
     </>
   );
 }
 
-/** The viewer's answer: going, interested, not going. A full event puts "going" on the waitlist. */
+/**
+ * The answer slot: going, interested, not going for a member (a full event puts "going" on the
+ * waitlist), joining the community for whoever is not one. An event that is off or over keeps its
+ * answers, refused, and says why.
+ */
 function RsvpBar({ event }: { event: community.CalendarEvent }) {
   const { t } = useTranslation(NS);
   const c = useCurrentCommunity();
-  const queryClient = useQueryClient();
-  const now = Date.now();
-  const rsvp = useMutation({
-    mutationFn: (answer: community.RsvpAnswer) => eventClient().rsvp({ eventId: event.id, answer }),
-    onSuccess: ({ event: next }) => {
-      if (!next) return;
-      queryClient.setQueryData(communityKeys.event(event.id), next);
-      void queryClient.invalidateQueries({ queryKey: communityKeys.attendeeLists(event.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.eventLists(c.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
-      const status = next.viewer?.status;
-      if (status === A.WAITLISTED)
-        toast(t("event.toast.waitlisted", { position: next.viewer?.waitlistPosition }), {
-          icon: "⏳",
-        });
-      else if (status === A.GOING) toast.success(t("event.toast.going"));
-      else if (status === A.INTERESTED) toast(t("event.toast.interested"), { icon: "⭐" });
-      else toast(t("event.toast.notGoing"));
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
-  if (event.cancelled || eventPhase(event, now) === "over") return null;
-  if (!isMember(c)) return <Notice className="mt-4">{t("event.joinFirst")}</Notice>;
-  if (timeoutUntilMs(c.viewer, now) > 0)
-    return <Notice className="mt-4">{t("reply.timedOut")}</Notice>;
+  const rsvp = useRsvp(event);
+  const own = eventOffers(event, c, "page").own;
+  const refused = own.map(useReason(own)).find(Boolean);
+  const [slot] = own;
+  if (!slot) return null;
+  if (slot.id === "joinCommunity") return <JoinFirst community={c} slot={slot} />;
 
-  const status = event.viewer?.status ?? A.UNSPECIFIED;
-  const wantsToGo = status === A.GOING || status === A.WAITLISTED;
-  const full = placesLeft(event) === 0;
-  const option = (
-    answer: community.RsvpAnswer,
-    active: boolean,
-    label: string,
-    icon: React.ReactNode,
-  ) => (
-    <Button
-      variant={active ? "lime" : "secondary"}
-      size="sm"
-      aria-pressed={active}
-      icon={icon}
-      disabled={rsvp.isPending}
-      onClick={() => !active && rsvp.mutate(answer)}
-    >
-      {label}
-    </Button>
-  );
+  const status = event.viewer?.status;
   return (
     <div className="mt-4">
       <fieldset className="flex flex-wrap gap-2">
         <legend className="sr-only">{t("event.answer")}</legend>
-        {option(
-          R.GOING,
-          wantsToGo,
-          status === A.WAITLISTED
-            ? t("event.rsvp.waitlisted")
-            : full && !wantsToGo
-              ? t("event.rsvp.joinWaitlist")
-              : t("event.rsvp.going"),
-          <Check className="size-4" />,
-        )}
-        {option(
-          R.INTERESTED,
-          status === A.INTERESTED,
-          t("event.rsvp.interested"),
-          <Star className="size-4" />,
-        )}
-        {option(
-          R.NOT_GOING,
-          status === A.NOT_GOING,
-          t("event.rsvp.notGoing"),
-          <X className="size-4" />,
-        )}
+        {rsvp.options.map(({ key, label, icon, active, choose }) => (
+          <Button
+            key={key}
+            variant={active ? "lime" : "secondary"}
+            size="sm"
+            aria-pressed={active}
+            icon={icon}
+            disabled={rsvp.pending || Boolean(refused)}
+            onClick={choose}
+          >
+            {label}
+          </Button>
+        ))}
       </fieldset>
-      {status === A.WAITLISTED && (
-        <p className="mt-2 text-sm text-ink-soft">
-          {t("event.waitlistHint", { position: event.viewer?.waitlistPosition })}
-        </p>
+      {refused ? (
+        <p className="mt-2 text-sm font-bold text-ink-soft">{refused}</p>
+      ) : (
+        status === A.WAITLISTED && (
+          <p className="mt-2 text-sm text-ink-soft">
+            {t("event.waitlistHint", { position: event.viewer?.waitlistPosition })}
+          </p>
+        )
       )}
+    </div>
+  );
+}
+
+/** Where a member answers, whoever is not one joins the community; a request on its way is its state. */
+function JoinFirst({ community: c, slot }: { community: community.Community; slot: Slot }) {
+  const { t } = useTranslation(NS);
+  const joining = useJoin(c);
+  return (
+    <div className="mt-4">
+      {joining.state === "requested" ? (
+        <RelationButton
+          kind="join"
+          about={c.name}
+          state="requested"
+          onClick={joining.press}
+          loading={joining.loading}
+        />
+      ) : (
+        <Button
+          icon={<ActionIcon name={slot.icon} className="size-4" />}
+          loading={joining.loading}
+          onClick={joining.press}
+          data-testid="event-join-community"
+        >
+          {t(slot.label)}
+        </Button>
+      )}
+      <p className="mt-2 text-sm text-ink-soft">{t("event.joinFirst")}</p>
+      {joining.dialogs}
     </div>
   );
 }
@@ -538,7 +556,8 @@ function EventActions({ event }: { event: community.CalendarEvent }) {
     path: eventHref(c.handle, event.id),
     title: event.title,
     subject: { type: common.SubjectType.COMMUNITY_EVENT, id: event.id },
-    share: c.visibility !== community.CommunityVisibility.HIDDEN,
+    // Sharing is one of the page's own actions.
+    share: false,
     report: !event.viewer?.canManage,
   });
   const refresh = () => {

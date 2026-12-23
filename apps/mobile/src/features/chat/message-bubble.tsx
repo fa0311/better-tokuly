@@ -341,8 +341,9 @@ export function MessageBubble({
             // Nothing but a link to one of this server's things (shared from the app): its card.
             <LinkCard
               url={ownAlone}
+              actions
               onLongPress={menu}
-              pending={<LinkCardPending />}
+              pending={<LinkCardPending actionsOf={ownAlone} />}
               fallback={<MessageText message={message} mine={mine} />}
             />
           ) : hasText ? (
@@ -355,7 +356,8 @@ export function MessageBubble({
                 otherwise={
                   <TextLinkCard
                     text={message.text}
-                    pending={<LinkCardPending />}
+                    actions
+                    pending={<LinkCardPending actionsOf={message.text} />}
                     onLongPress={menu}
                   />
                 }

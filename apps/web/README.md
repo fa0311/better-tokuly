@@ -97,6 +97,7 @@ type. Two features can be built side by side without touching the same file.
 | `background.tsx` | a component | runs on every page while signed in: realtime listeners, toasts, ringing |
 | `hub-card.tsx` | a component | a widget on the hub page instead of the tile |
 | `nav.ts` | `NavClaim` | which primary item (map, chat, notes, watch) is lit on the area's routes, beyond its sub-pages |
+| `link-actions.ts` | `LinkActions` | what can be done with the area's things from their card in a conversation |
 | `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot: a number, the owner's own number, a link to its page about them, a more-menu entry, a card, a tab |
 | `badges.ts` | `BadgeSource` | the area's badge, from its queries |
 | `settings-section.ts` | `SettingsSection` | how the web opens a page of the settings (`SETTINGS_PAGES` has its name, group and words) |

@@ -37,6 +37,7 @@ export const AFTER = {
     { subject: "plan", action: "wayThere" },
     { subject: "plan", action: "share" },
   ],
+  eventMade: [{ subject: "event", action: "share" }],
   hangoutMade: [{ subject: "hangout", action: "invite" }],
   /** The recording as a post (`Stream.archive_video_id`), where there is one. */
   liveEnded: [{ subject: "post", action: "open" }],

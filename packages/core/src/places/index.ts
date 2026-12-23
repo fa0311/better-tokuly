@@ -39,5 +39,6 @@ export {
   VISIBILITIES,
   visibilityKey,
 } from "./model";
+export { mayNamePlace, type PickedPlace, placeChoices } from "./naming";
 export { placeQueries } from "./queries";
 export { opaqueHash, shownSuggestions, suggestionMark, withDismissed } from "./suggestions";

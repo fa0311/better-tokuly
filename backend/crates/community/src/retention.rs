@@ -322,7 +322,7 @@ impl Community {
             for statement in [
                 "DELETE FROM community_event_attendees WHERE event_id = $1",
                 "UPDATE community_events SET title = '', description = '', place_name = '', place_address = '',
-                        place_lat = NULL, place_lng = NULL, online_url = '', cover = NULL, cover_asset_id = NULL,
+                        place_lat = NULL, place_lng = NULL, place_id = '', online_url = '', cover = NULL, cover_asset_id = NULL,
                         cancel_reason = '', purged_at = now()
                  WHERE id = $1",
             ] {

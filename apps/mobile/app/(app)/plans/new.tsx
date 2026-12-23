@@ -1,11 +1,9 @@
+import { planStart } from "@tokuly/core/plans";
 import { useLocalSearchParams } from "expo-router";
+import { useMemo } from "react";
 import { PlanNewScreen } from "#/features/plans/plan-new-screen";
 
 export default function NewPlan() {
-  const { invite, handle, day } = useLocalSearchParams<{
-    invite?: string;
-    handle?: string;
-    day?: string;
-  }>();
-  return <PlanNewScreen inviteId={invite} inviteHandle={handle} day={day} />;
+  const params = useLocalSearchParams();
+  return <PlanNewScreen start={useMemo(() => planStart(params), [params])} />;
 }

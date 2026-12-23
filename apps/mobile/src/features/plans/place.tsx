@@ -1,25 +1,9 @@
 import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import type { plans } from "@tokuly/api";
 import { MapPin } from "lucide-react-native";
-import { Linking, Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-
-/**
- * Where the place is in the device's own map app, for the way there: its
- * point when it has one, else what its name and address say.
- */
-export function mapsUrl(place: plans.PlanPlace): string {
-  const label = [place.name, place.address].filter(Boolean).join(" ");
-  const query = encodeURIComponent(label);
-  const at = place.location && `${place.location.lat},${place.location.lng}`;
-  if (Platform.OS === "ios") return at ? `maps:?ll=${at}&q=${query}` : `maps:?q=${query}`;
-  return at ? `geo:${at}?q=${at}(${query})` : `geo:0,0?q=${query}`;
-}
-
-export function openInMaps(place: plans.PlanPlace): void {
-  void Linking.openURL(mapsUrl(place));
-}
 
 /**
  * The place on the app's own map, as a still picture with its pin; a tap

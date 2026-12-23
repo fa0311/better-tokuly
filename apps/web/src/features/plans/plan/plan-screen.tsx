@@ -22,12 +22,12 @@ import {
   MapPin,
   MoreHorizontal,
   Pencil,
-  Send,
   XCircle,
 } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
+import { PlaceLink } from "#/components/named-links";
 import { onDemand } from "#/components/on-demand";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -38,9 +38,13 @@ import { refuseFields, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { ShareToChat } from "#/features/chat";
-import { CommentThread } from "#/features/comments";
-import { ReportDialog, TextLinkCard } from "#/features/engagement";
+import {
+  CommentThread,
+  commentsPart,
+  showComments,
+  useCommentsInAddress,
+} from "#/features/comments";
+import { ActionTiles, ReportDialog, TextLinkCard } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -48,6 +52,7 @@ import { answerPlan, planClient, usePlan } from "../api";
 import { formatDay, planTimeZone, ymd } from "../dates";
 import { buildIcs, downloadIcs } from "../ics";
 import { PlanEmoji } from "../parts";
+import { planOffers, planSubject, usePlanRuns } from "./actions";
 import { Checklist } from "./checklist";
 import { Participants } from "./participants";
 import { PLAN_FIELD_OF_REASON, PlanFields } from "./plan-form";
@@ -108,7 +113,6 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const [leaving, setLeaving] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const [reporting, setReporting] = useState(false);
 
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
@@ -118,10 +122,11 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
   const iAmHost = plan.myRole === plans.PlanRole.HOST;
   const subject = { type: common.SubjectType.PLAN, id: plan.id };
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "plans" }));
-  const next = useNextStep(AFTER.planMade, { share: () => setSharing(true) });
-  useJustMade(plan.id, t("plan.created"), () =>
-    next({ plan: { id: plan.id, at: plan.place?.location } }),
-  );
+
+  const { runs, sheets } = usePlanRuns(plan, { comments: showComments });
+  useCommentsInAddress();
+  const next = useNextStep(AFTER.planMade, runs);
+  useJustMade(plan.id, t("plan.created"), () => next({ plan: planSubject(plan) }));
 
   const cancel = useMutation({
     mutationFn: () =>
@@ -171,7 +176,6 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
     ...(hasDay && !cancelled
       ? [{ label: t("plan.menu.calendar"), icon: <CalendarPlus />, onSelect: addToCalendar }]
       : []),
-    { label: t("plan.menu.share"), icon: <Send />, onSelect: () => setSharing(true) },
     ...(iAmHost
       ? []
       : [{ label: t("plan.menu.report"), icon: <Flag />, onSelect: () => setReporting(true) }]),
@@ -262,7 +266,11 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
                     <MapPin className="size-5" aria-label={t("plan.where")} />
                   </dt>
                   <dd className="min-w-0 flex-1 self-center">
-                    <span className="block font-bold break-words">{plan.place.name}</span>
+                    <PlaceLink
+                      placeId={plan.place.placeId}
+                      name={plan.place.name}
+                      className="block break-words font-bold"
+                    />
                     {plan.place.address && (
                       <span className="block text-sm break-words text-ink-soft">
                         {plan.place.address}
@@ -313,6 +321,8 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
             </p>
           </Card>
 
+          <ActionTiles offers={planOffers(plan, "page")} about={plan.title} runs={runs} />
+
           <RsvpCard plan={plan} />
           <Participants plan={plan} />
         </div>
@@ -320,7 +330,9 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         <div className="flex flex-col gap-6">
           <Checklist plan={plan} />
           <CostSplit plan={plan} />
-          <CommentThread subject={subject} />
+          <div {...commentsPart}>
+            <CommentThread subject={subject} />
+          </div>
         </div>
       </div>
 
@@ -355,12 +367,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         loading={leave.isPending}
         onConfirm={() => leave.mutate()}
       />
-      <ShareToChat
-        open={sharing}
-        onOpenChange={setSharing}
-        share={{ url: `${window.location.origin}/plans/${plan.id}` }}
-        title={plan.title}
-      />
+      {sheets}
       <ReportDialog
         subject={subject}
         open={reporting}

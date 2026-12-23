@@ -259,6 +259,7 @@ impl Community {
                         _ => None,
                     }
                     .into(),
+                    place_id: row.place_id.clone(),
                     ..Default::default()
                 });
                 pb::CalendarEvent {
@@ -356,8 +357,8 @@ impl Community {
         let event: EventRow = sqlx::query_as(concat!(
             "INSERT INTO community_events AS e
                  (community_id, organizer_id, title, description, starts_at, ends_at, online, online_url,
-                  place_name, place_address, place_lat, place_lng, cover, cover_asset_id, capacity, going_count)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 1)
+                  place_name, place_address, place_lat, place_lng, place_id, cover, cover_asset_id, capacity, going_count)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 1)
              RETURNING ",
             event_columns!()
         ))
@@ -373,6 +374,7 @@ impl Community {
         .bind(place.as_ref().map(|place| place.address.clone()).unwrap_or_default())
         .bind(place.as_ref().and_then(|place| place.location).map(|(lat, _)| lat))
         .bind(place.as_ref().and_then(|place| place.location).map(|(_, lng)| lng))
+        .bind(place.as_ref().map(|place| place.place_id.clone()).unwrap_or_default())
         .bind(&cover)
         .bind(cover_id)
         .bind(capacity)
@@ -440,12 +442,15 @@ impl Community {
             Some(None) => Some((None, None)),
             _ => None,
         };
-        let (place_name, place_address, place_location) = match (&edit.place, online) {
-            (Some(place), _) => (place.name.clone(), place.address.clone(), place.location),
-            (None, true) => (String::new(), String::new(), None),
-            (None, false) => {
-                (event.place_name.clone(), event.place_address.clone(), event.place_lat.zip(event.place_lng))
-            }
+        let (place_name, place_address, place_location, place_id) = match (&edit.place, online) {
+            (Some(place), _) => (place.name.clone(), place.address.clone(), place.location, place.place_id.clone()),
+            (None, true) => (String::new(), String::new(), None, String::new()),
+            (None, false) => (
+                event.place_name.clone(),
+                event.place_address.clone(),
+                event.place_lat.zip(event.place_lng),
+                event.place_id.clone(),
+            ),
         };
         let online_url =
             if online { edit.online_url.clone().unwrap_or_else(|| event.online_url.clone()) } else { String::new() };
@@ -473,7 +478,7 @@ impl Community {
             "UPDATE community_events AS e SET
                  title = coalesce($2, title), description = coalesce($3, description),
                  starts_at = $4, ends_at = $5, online = $6, online_url = $7,
-                 place_name = $8, place_address = $9, place_lat = $10, place_lng = $11,
+                 place_name = $8, place_address = $9, place_lat = $10, place_lng = $11, place_id = $18,
                  capacity = coalesce($12, capacity),
                  cover = CASE WHEN $13 THEN $14 ELSE cover END,
                  cover_asset_id = CASE WHEN $13 THEN $15 ELSE cover_asset_id END,
@@ -500,6 +505,7 @@ impl Community {
         .bind(cover.as_ref().and_then(|(id, _)| *id))
         .bind(moved)
         .bind(reworded)
+        .bind(&place_id)
         .fetch_one(&mut *tx)
         .await?;
         if let Some((new_id, _)) = &cover {
@@ -935,7 +941,12 @@ impl Community {
         .await?;
         // The event's place, which its organiser named: not a position of the member.
         let spot = event.place_lat.zip(event.place_lng).and_then(|(lat, lng)| {
-            self.core.wheres.named(NamedPlace { place_id: None, name: event.place_name.clone(), lat, lng })
+            self.core.wheres.named(NamedPlace {
+                place_id: event.place_id.parse().ok(),
+                name: event.place_name.clone(),
+                lat,
+                lng,
+            })
         });
         let where_id = self.core.wheres.record(tx, user_id, None, spot).await?;
         let entry = notices::attended_activity(user_id, community, event).happened_at(where_id);

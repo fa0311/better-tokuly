@@ -237,9 +237,8 @@ function MyCommunities({ onDiscover, onEnterCode }: { onDiscover(): void; onEnte
                   key={event.id}
                   event={event}
                   handle={handleOfPath(event.path)}
-                  communityName={
-                    communities.find((c) => c.id === event.communityId)?.name ?? undefined
-                  }
+                  community={communities.find((c) => c.id === event.communityId)}
+                  named
                 />
               ))}
               <LoadMore query={events} />

@@ -111,6 +111,10 @@ export default {
     title: "予定",
     new: "予定をつくる",
     newTitle: "あたらしい予定",
+    start: {
+      spot: "この場所",
+      placeLeftOut: "ともだちだけの場所は、予定に入れられないよ。どこで会うか書いてね。",
+    },
     create: "この予定でさそう！",
     created: "予定をつくったよ！",
     editTitle: "予定を編集",

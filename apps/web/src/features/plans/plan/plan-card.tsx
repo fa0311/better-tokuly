@@ -7,6 +7,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
 import { AvatarStack, PlanEmoji } from "../parts";
+import { PlanActionRow } from "./actions";
 
 const RSVP_TONE: Record<number, string> = {
   [plans.Rsvp.GOING]: "bg-lime text-[#17122b]",
@@ -21,7 +22,7 @@ export function RsvpChip({ rsvp, className }: { rsvp: plans.Rsvp; className?: st
   return <Chip className={cn(RSVP_TONE[rsvp], className)}>{t(`rsvp.short.${rsvpKey(rsvp)}`)}</Chip>;
 }
 
-/** A plan in a list: when, what, where, who, and the caller's own answer. */
+/** A plan in a list: when, what, where, who, the caller's own answer, and what can be done with it. */
 export function PlanCard({ plan }: { plan: plans.Plan }) {
   const { t, i18n } = useTranslation("plans");
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
@@ -30,68 +31,73 @@ export function PlanCard({ plan }: { plan: plans.Plan }) {
     participant.user ? [participant.user] : [],
   );
   return (
-    <Link
-      to="/plans/$planId"
-      params={{ planId: plan.id }}
+    <div
       className={cn(
-        "pressable sticker flex gap-3 rounded-card bg-surface p-4",
-        (cancelled || plan.over) && "opacity-75",
+        "sticker rounded-card bg-surface",
+        (cancelled || plan.over) && "[&>a]:opacity-75",
       )}
     >
-      <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, planTimeZone())} size="md" />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-lg font-black",
-              cancelled && "line-through",
+      <Link
+        to="/plans/$planId"
+        params={{ planId: plan.id }}
+        className="flex gap-3 rounded-card p-4 pb-3 hover:bg-surface-2"
+      >
+        <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, planTimeZone())} size="md" />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-lg font-black",
+                cancelled && "line-through",
+              )}
+            >
+              {plan.title}
+            </span>
+            {cancelled ? (
+              <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>
+            ) : (
+              <RsvpChip rsvp={plan.myRsvp} />
             )}
-          >
-            {plan.title}
           </span>
-          {cancelled ? (
-            <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>
-          ) : (
-            <RsvpChip rsvp={plan.myRsvp} />
-          )}
-        </span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm font-bold text-ink-soft">
-          <span>{planTimeText(i18n, plan.time, planTimeZone())}</span>
-          {until && (
-            <span className="rounded-full bg-brand-soft px-2 text-xs font-black text-brand-strong">
-              {until}
-            </span>
-          )}
-        </span>
-        {plan.place?.name && (
-          <span className="mt-0.5 flex items-center gap-1 truncate text-sm text-ink-soft">
-            <MapPin className="size-3.5 shrink-0" />
-            <span className="truncate">{plan.place.name}</span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm font-bold text-ink-soft">
+            <span>{planTimeText(i18n, plan.time, planTimeZone())}</span>
+            {until && (
+              <span className="rounded-full bg-brand-soft px-2 text-xs font-black text-brand-strong">
+                {until}
+              </span>
+            )}
           </span>
-        )}
-        <span className="mt-2 flex items-center gap-3 text-xs font-bold text-ink-soft">
-          <AvatarStack users={people} total={plan.counts?.going ?? people.length} />
-          <span>{t("plan.goingCount", { count: plan.counts?.going ?? 0 })}</span>
-          {plan.checklistCount > 0 && (
-            <span className="flex items-center gap-0.5">
-              <CheckSquare className="size-3.5" />
-              {plan.checklistDoneCount}/{plan.checklistCount}
+          {plan.place?.name && (
+            <span className="mt-0.5 flex items-center gap-1 truncate text-sm text-ink-soft">
+              <MapPin className="size-3.5 shrink-0" />
+              <span className="truncate">{plan.place.name}</span>
             </span>
           )}
-          {plan.expenseCount > 0 && (
-            <span className="flex items-center gap-0.5">
-              <Receipt className="size-3.5" />
-              {plan.expenseCount}
-            </span>
-          )}
-          {plan.commentCount > 0 && (
-            <span className="flex items-center gap-0.5">
-              <MessageCircle className="size-3.5" />
-              {plan.commentCount}
-            </span>
-          )}
+          <span className="mt-2 flex items-center gap-3 text-xs font-bold text-ink-soft">
+            <AvatarStack users={people} total={plan.counts?.going ?? people.length} />
+            <span>{t("plan.goingCount", { count: plan.counts?.going ?? 0 })}</span>
+            {plan.checklistCount > 0 && (
+              <span className="flex items-center gap-0.5">
+                <CheckSquare className="size-3.5" />
+                {plan.checklistDoneCount}/{plan.checklistCount}
+              </span>
+            )}
+            {plan.expenseCount > 0 && (
+              <span className="flex items-center gap-0.5">
+                <Receipt className="size-3.5" />
+                {plan.expenseCount}
+              </span>
+            )}
+            {plan.commentCount > 0 && (
+              <span className="flex items-center gap-0.5">
+                <MessageCircle className="size-3.5" />
+                {plan.commentCount}
+              </span>
+            )}
+          </span>
         </span>
-      </span>
-    </Link>
+      </Link>
+      <PlanActionRow plan={plan} className="px-4 pb-4" />
+    </div>
   );
 }

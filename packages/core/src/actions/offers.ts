@@ -48,7 +48,8 @@ export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
   },
   profile: { front: 3, here: ["profile"], menu: IN_MENU },
   chatHeader: { front: 2, here: ["message"], menu: IN_MENU },
-  page: { front: 4, here: ["open"] },
+  // One row of tiles; joining and answering are the page's main control (`RelationButton`, the RSVP).
+  page: { front: 3, own: ["join", "joinCommunity"], here: ["open", "message"] },
   postRow: { front: 4 },
   row: { front: 1, menu: IN_MENU },
   createSheet: { front: Number.POSITIVE_INFINITY },

@@ -1,17 +1,18 @@
 import { SUBJECT_TYPE_EMOJI } from "@tokuly/core/engagement";
-import { type LinkCard as Card, linkStateKey } from "@tokuly/core/link-cards";
+import { actedLink, linkStateKey, type LinkCard as NamedCard } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { cn } from "#/lib/cn";
 import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
+import { LINK_ACTIONS } from "#/seams/link-actions";
 import { linkCardOf, useLinkCardLive, useLinkTarget } from "./link-target";
 import { useOpenPath } from "./open-path";
 
 /** What a link to this app names, as the viewer may see it. */
-export function useLinkCard(url: string | undefined): Card | undefined {
+export function useLinkCard(url: string | undefined): NamedCard | undefined {
   const query = useLinkTarget(url);
   useHold(query);
   return linkCardOf(query);
@@ -26,6 +27,8 @@ export interface LinkCardProps {
   pending?: ReactNode;
   /** Opens the page (default: this app's router). */
   onOpen?(url: string): void;
+  /** In a conversation: a plan's and an event's card has what can be done with it under it. */
+  actions?: boolean;
   className?: string;
 }
 
@@ -42,13 +45,32 @@ const FRAME =
  *
  *   <LinkCard url="https://…/notes/…" fallback={<Preview />} />
  */
-export function LinkCard({
+export function LinkCard({ actions, className, ...props }: LinkCardProps) {
+  const card = useLinkCard(props.url);
+  const acted = actions && card?.status !== "plain" ? actedLink(props.url) : undefined;
+  if (!acted || !card) return <Card {...props} className={className} />;
+  const Actions = card.status === "available" ? LINK_ACTIONS[acted] : undefined;
+  return (
+    <div className={cn("flex w-80 max-w-full flex-col gap-2", className)}>
+      <Card {...props} />
+      <div className="h-11">
+        {Actions && card.status === "available" && (
+          <Suspense fallback={null}>
+            <Actions id={card.subject.id} />
+          </Suspense>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Card({
   url,
   fallback = null,
   pending = fallback,
   onOpen,
   className,
-}: LinkCardProps) {
+}: Omit<LinkCardProps, "actions">) {
   const { t } = useTranslation("engagement");
   const openPath = useOpenPath();
   const card = useLinkCard(url);
@@ -135,7 +157,7 @@ export function LinkCard({
   );
 }
 
-function StateBadge({ card }: { card: Extract<Card, { status: "available" }> }) {
+function StateBadge({ card }: { card: Extract<NamedCard, { status: "available" }> }) {
   const { t } = useTranslation("engagement");
   const words = linkStateKey(card);
   if (!words) return null;

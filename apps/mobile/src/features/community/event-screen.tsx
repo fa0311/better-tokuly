@@ -1,31 +1,36 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, community } from "@tokuly/api";
-import {
-  communityKeys,
-  eventPhase,
-  isMember,
-  placesLeft,
-  timeoutUntilMs,
-} from "@tokuly/core/community";
+import { AFTER, type Slot } from "@tokuly/core/actions";
+import { eventPhase, isMember, placesLeft } from "@tokuly/core/community";
 import { CalendarClock, MapPin, Video } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  type ScrollViewInstance,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserName, UserRow } from "#/components/identity";
+import { PlaceLink } from "#/components/named-links";
 import { EmptyState, NotRead, notRead } from "#/components/page";
-import { toast } from "#/components/toast";
+import { RelationButton } from "#/components/relation-button";
 import { CommentThread } from "#/features/comments";
+import { ACTION_ICONS } from "#/features/engagement/action-icons";
+import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
-import { errorMessage } from "#/lib/errors";
+import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { asAccount, eventClient, itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
+import { itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
+import { eventOffers, eventSubject, useEventRuns, useRsvp } from "./event-actions";
 import { MyAnswerChip, useEventTime } from "./event-parts";
+import { useJoin } from "./membership";
 
 const A = community.AttendanceStatus;
-const R = community.RsvpAnswer;
 
 /**
  * `/g/<handle>/e/<id>`: an event — when, where, what, who organises it and
@@ -33,13 +38,26 @@ const R = community.RsvpAnswer;
  * full event puts "going" on the waitlist), and who answered. Editing,
  * cancelling and check-in stay on the web.
  */
-export function EventScreen({ handle, eventId }: { handle: string; eventId: string }) {
+export function EventScreen({
+  handle,
+  eventId,
+  atComments,
+}: {
+  handle: string;
+  eventId: string;
+  /** Opens at the comments. */
+  atComments?: boolean;
+}) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const c = useCommunity(handle).data;
   const query = useEvent(eventId);
   const event = query.data;
   const when = useEventTime();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const commentsAt = useRef(0);
+  const arrived = useRef(false);
+  const toComments = () => scroll.current?.scrollTo({ y: commentsAt.current, animated: true });
   if (notRead(query)) return <NotRead query={query} />;
   if (!event || (c && event.communityId !== c.id))
     return <EmptyState emoji="🫥" title={t("event.gone")} />;
@@ -56,6 +74,7 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView
+        ref={scroll}
         testID="community-event"
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
         refreshControl={
@@ -102,7 +121,12 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
                 </>
               ) : (
                 <>
-                  <Text className="font-bold text-ink">{event.place?.name}</Text>
+                  <PlaceLink
+                    testID="event-place"
+                    placeId={event.place?.placeId}
+                    name={event.place?.name}
+                    className="font-bold text-ink"
+                  />
                   {event.place?.address ? (
                     <Text className="text-sm text-ink-soft">{event.place.address}</Text>
                   ) : null}
@@ -136,8 +160,17 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
           </View>
           {c && <RsvpBar event={event} c={c} />}
         </Card>
+        {c && <Actions event={event} c={c} comments={toComments} />}
         {c && isMember(c) && <Attendees event={event} />}
-        <View className="px-4 pt-4">
+        <View
+          className="px-4 pt-4"
+          onLayout={({ nativeEvent }) => {
+            commentsAt.current = nativeEvent.layout.y;
+            // Opened at its comments (a card's 「コメント」): there once, not on every change of height.
+            if (atComments && !arrived.current) toComments();
+            arrived.current = true;
+          }}
+        >
           <CommentThread subject={{ type: common.SubjectType.COMMUNITY_EVENT, id: event.id }} />
         </View>
       </ScrollView>
@@ -145,81 +178,97 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
   );
 }
 
-/** The member's answer: going, interested, not going. A full event puts "going" on the waitlist. */
-function RsvpBar({ event, c }: { event: community.CalendarEvent; c: community.Community }) {
+/** What can be done with the event, under what it is. */
+function Actions({
+  event,
+  c,
+  comments,
+}: {
+  event: community.CalendarEvent;
+  c: community.Community;
+  comments(): void;
+}) {
   const { t } = useTranslation(NS);
-  const queryClient = useQueryClient();
-  const rsvp = useMutation({
-    // The answer is the member's who gave it: another account that took over meanwhile hears nothing.
-    mutationFn: (answer: community.RsvpAnswer) =>
-      asAccount(() => eventClient().rsvp({ eventId: event.id, answer })),
-    onSuccess: (answer) => {
-      const next = answer?.event;
-      if (!next) return;
-      queryClient.setQueryData(communityKeys.event(event.id), next);
-      void queryClient.invalidateQueries({ queryKey: communityKeys.attendeeLists(event.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.eventLists(c.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
-      const status = next.viewer?.status;
-      if (status === A.WAITLISTED)
-        toast(t("event.toast.waitlisted", { position: next.viewer?.waitlistPosition }));
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
-  const now = Date.now();
-  if (event.cancelled || eventPhase(event, now) === "over") return null;
-  if (!isMember(c))
-    return (
-      <Text className="rounded-2xl bg-surface-2 px-3 py-2 text-sm text-ink-soft">
-        {t("event.joinFirst")}
-      </Text>
-    );
-  if (timeoutUntilMs(c.viewer, now) > 0)
-    return (
-      <Text className="rounded-2xl bg-surface-2 px-3 py-2 text-sm text-ink-soft">
-        {t("reply.timedOut")}
-      </Text>
-    );
-  const status = event.viewer?.status ?? A.UNSPECIFIED;
-  const wantsToGo = status === A.GOING || status === A.WAITLISTED;
-  const full = placesLeft(event) === 0;
-  const option = (answer: community.RsvpAnswer, active: boolean, label: string, testID: string) => (
-    <Button
-      testID={testID}
-      size="sm"
-      variant={active ? "lime" : "secondary"}
-      disabled={rsvp.isPending}
-      onPress={() => !active && rsvp.mutate(answer)}
-    >
-      {label}
-    </Button>
+  const { runs, sheet } = useEventRuns(event, c, { comments });
+  const next = useNextStep(AFTER.eventMade, runs);
+  useJustMade(event.id, t("event.created"), () => next({ event: eventSubject(event, c) }));
+  return (
+    <>
+      <ActionTiles offers={eventOffers(event, c, "page")} about={event.title} runs={runs} />
+      {sheet}
+    </>
   );
+}
+
+/**
+ * The answer slot: going, interested, not going for a member, joining the community for whoever is
+ * not one. An event that is off or over keeps its answers, refused, and says why.
+ */
+function RsvpBar({ event, c }: { event: community.CalendarEvent; c: community.Community }) {
+  const { t } = useTranslation([NS, "errors"]);
+  const rsvp = useRsvp(event);
+  const [slot] = eventOffers(event, c, "page").own;
+  if (!slot) return null;
+  if (slot.id === "joinCommunity") return <JoinFirst c={c} slot={slot} />;
   return (
     <View className="gap-2" accessibilityLabel={t("event.answer")}>
       <View className="flex-row flex-wrap gap-2">
-        {option(
-          R.GOING,
-          wantsToGo,
-          status === A.WAITLISTED
-            ? t("event.rsvp.waitlisted")
-            : full && !wantsToGo
-              ? t("event.rsvp.joinWaitlist")
-              : t("event.rsvp.going"),
-          "event-going",
-        )}
-        {option(
-          R.INTERESTED,
-          status === A.INTERESTED,
-          t("event.rsvp.interested"),
-          "event-interested",
-        )}
-        {option(R.NOT_GOING, status === A.NOT_GOING, t("event.rsvp.notGoing"), "event-not-going")}
+        {rsvp.options.map(({ key, active, label, choose }) => (
+          <Button
+            key={key}
+            testID={`event-${key}`}
+            size="sm"
+            variant={active ? "lime" : "secondary"}
+            disabled={rsvp.pending || Boolean(slot.dimmed)}
+            onPress={choose}
+          >
+            {label}
+          </Button>
+        ))}
       </View>
-      {status === A.WAITLISTED && (
-        <Text className="text-sm text-ink-soft">
-          {t("event.waitlistHint", { position: event.viewer?.waitlistPosition })}
+      {slot.dimmed ? (
+        <Text testID="event-refused" className="text-sm font-bold text-ink-soft">
+          {t(slot.dimmed.key)}
         </Text>
+      ) : (
+        event.viewer?.status === A.WAITLISTED && (
+          <Text className="text-sm text-ink-soft">
+            {t("event.waitlistHint", { position: event.viewer.waitlistPosition })}
+          </Text>
+        )
       )}
+    </View>
+  );
+}
+
+/** Where a member answers, whoever is not one joins the community; a request on its way is its state. */
+function JoinFirst({ c, slot }: { c: community.Community; slot: Slot }) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  const joining = useJoin(c);
+  const Icon = ACTION_ICONS[slot.icon];
+  return (
+    <View className="gap-2">
+      {c.viewer?.status === community.MembershipStatus.REQUESTED ? (
+        <RelationButton
+          testID="event-join-community"
+          kind="join"
+          state="requested"
+          loading={joining.busy}
+          onPress={joining.press}
+        />
+      ) : (
+        <Button
+          testID="event-join-community"
+          icon={<Icon size={16} color={colors["on-brand"]} />}
+          loading={joining.busy}
+          onPress={joining.press}
+        >
+          {t(slot.label)}
+        </Button>
+      )}
+      <Text className="text-sm text-ink-soft">{t("event.joinFirst")}</Text>
+      {joining.sheet}
     </View>
   );
 }

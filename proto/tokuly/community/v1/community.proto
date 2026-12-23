@@ -1762,6 +1762,9 @@ message EventPlace {
   string address = 2;
   // Optional pin on the map.
   tokuly.common.v1.LatLng location = 3;
+  // A place ID of the geo domain, when the place was picked from the map. Whether
+  // the reader may see that place is asked of the geo domain, not said here.
+  string place_id = 4;
 }
 
 // An event on a community's calendar.
