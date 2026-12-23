@@ -32,6 +32,5 @@ END $$;
 CREATE TRIGGER federation_delivery_to_job BEFORE INSERT OR UPDATE OF next_attempt_at ON federation_deliveries
     FOR EACH ROW WHEN (NEW.next_attempt_at IS NOT NULL) EXECUTE FUNCTION federation_delivery_to_job();
 
--- What waits now is carried over the same way. That sweep moved the time of
--- what it had queued on the bus a few minutes ahead; the bus is carried over too.
-UPDATE federation_deliveries SET next_attempt_at = COALESCE(next_attempt_at, now()) WHERE status IN ('pending', 'retrying');
+-- What waits now is carried over by 2611, a little at a time: these statements
+-- keep everybody off the table until they commit.

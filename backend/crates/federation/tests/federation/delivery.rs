@@ -471,6 +471,47 @@ async fn deliveries_of_the_release_before_become_jobs() {
     assert_eq!(job.batch, id);
 }
 
+/// What waited when the release that brings the jobs was installed: each gets
+/// one job at its own time, however often the migration is run.
+#[tokio::test]
+async fn deliveries_that_waited_for_the_sweep_are_carried_over_once() {
+    let ctx = start().await;
+    let yui = ctx.federating("yui").await;
+    let db = &ctx.app.core.db;
+    let mut before = db.begin().await.unwrap();
+    // As the release before stored them: without the trigger.
+    sqlx::query("SET LOCAL session_replication_role = replica").execute(&mut *before).await.unwrap();
+    sqlx::query(
+        "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, status, attempt_count, next_attempt_at)
+         SELECT $1, 'accept', format('https://old.example/%s/%s', $1, n), 'https://old.example/inbox', '{}',
+                CASE WHEN n > 450 THEN 'delivered' WHEN n % 2 = 0 THEN 'retrying' ELSE 'pending' END, n % 2,
+                CASE WHEN n > 450 THEN NULL ELSE now() + interval '1 hour' END
+         FROM generate_series(1, 460) n",
+    )
+    .bind(yui.id)
+    .execute(&mut *before)
+    .await
+    .unwrap();
+    before.commit().await.unwrap();
+    for _ in 0..2 {
+        let migration = include_str!("../../../../migrations/2611_federation_delivery_carry_over.sql");
+        sqlx::raw_sql(migration).execute(db).await.unwrap();
+        let next = jobs_of(&ctx, &yui).await;
+        assert_eq!(next.len(), 450, "one each, over several steps");
+        assert!(next.iter().all(|due| (3500.0..=3601.0).contains(due)), "at its own time");
+    }
+    let (own, waits, swept, settled): (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE batch = id), count(*) FILTER (WHERE retry_at > now()),
+                count(next_attempt_at), count(*) FILTER (WHERE status = 'delivered' AND batch IS NULL)
+         FROM federation_deliveries WHERE user_id = $1",
+    )
+    .bind(yui.id)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    assert_eq!((own, waits, swept, settled), (450, 225, 0, 10));
+}
+
 #[tokio::test]
 async fn an_audience_of_more_than_a_hundred_servers_is_several_jobs() {
     let ctx = start().await;
