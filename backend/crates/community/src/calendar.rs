@@ -384,7 +384,7 @@ impl Community {
             .execute(&mut *tx)
             .await?;
         if let Some(id) = cover_id {
-            assets::attach(&mut *tx, id, &cover_holder(event.id)).await?;
+            assets::attach(&mut *tx, id, &cover_holder(event.id), assets::Shown::OPEN).await?;
         }
         core_events::emit(
             &mut *tx,
@@ -504,7 +504,7 @@ impl Community {
                 assets::detach(&mut *tx, old, &cover_holder(event.id)).await?;
             }
             if let Some(new) = new_id {
-                assets::attach(&mut *tx, *new, &cover_holder(event.id)).await?;
+                assets::attach(&mut *tx, *new, &cover_holder(event.id), assets::Shown::OPEN).await?;
             }
         }
         // More room lets people off the waitlist.

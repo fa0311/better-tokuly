@@ -671,9 +671,15 @@ impl CheckedVideo {
             let error = AppError::from(e);
             if error.is_already_exists() { AppError::already_exists("ASSET_ALREADY_USED", "this upload already belongs to a video") } else { error }
         })?;
-        assets::attach(&mut **tx, asset.id, &holder(video_id)).await?;
+        assets::attach(&mut **tx, asset.id, &holder(video_id), assets::Shown::with_visibility(visibility)).await?;
         if let Some(thumbnail_asset_id) = new.thumbnail_asset_id {
-            assets::attach(&mut **tx, thumbnail_asset_id, &holder(video_id)).await?;
+            assets::attach(
+                &mut **tx,
+                thumbnail_asset_id,
+                &holder(video_id),
+                assets::Shown::with_visibility(visibility),
+            )
+            .await?;
         }
         let row = find_in(tx, video_id).await?.ok_or_else(not_found)?;
         core_events::emit(

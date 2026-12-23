@@ -157,7 +157,7 @@ impl Moments {
         .await?;
         let vlog_id =
             vlog_id.ok_or_else(|| AppError::already_exists("ASSET_IN_USE", "this upload is a vlog already"))?;
-        assets::attach(&mut *tx, asset_id, &vlog_holder(vlog_id)).await?;
+        assets::attach(&mut *tx, asset_id, &vlog_holder(vlog_id), assets::Shown::CHOSEN).await?;
         let posted =
             VlogPosted { vlog_id, owner_id: user_id, date: local.date_naive(), audience: i32::from(stored_audience) };
         events::emit(&mut *tx, VLOG_POSTED, Key::of("vlog", vlog_id), Some(user_id), &posted).await?;

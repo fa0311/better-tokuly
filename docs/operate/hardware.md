@@ -61,7 +61,7 @@ COMPOSE_FILE=compose.yaml:compose.small.yaml
 | postgres | 6 GB (`shared_buffers` 2 GB, `work_mem` 16 MB) | 768 MB (256 MB, 4 MB) |
 | media (FFmpeg: transcodes, clips; images) | 6 GB | 768 MB |
 | worker (events and every other job) | 2 GB | 512 MB |
-| models (the cut-out, the news ranker) | 4 GB | 512 MB, 4 GB with `compose.gpu.yaml` |
+| models (screening, the cut-out, the news ranker) | 4 GB | 1.25 GB, 4 GB with `compose.gpu.yaml` |
 | clickhouse | 3 GB, 8 threads and 1 GB per query | 768 MB, 2 threads and 256 MB |
 | search (Meilisearch) | 2 GB, indexing with 1 GB and 4 threads | 384 MB, 128 MB and 1 thread |
 | valkey | 1 GB (`maxmemory` 768 MB) | 256 MB (128 MB) |
@@ -77,7 +77,7 @@ PostgreSQL (`POSTGRES_SHARED_BUFFERS`, `POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRE
 Transcodes have a container of their own because they are what runs out of memory: when `media` is killed, its videos
 are transcoded again after the restart, and the worker goes on publishing events, notifications and feeds. The models
 have one for the same reason: when `models` is killed, the cut-out that was running fails, the editors cut by colour
-until it is back, and the API goes on.
+and new public uploads wait for their screening until it is back, and the API goes on.
 
 The limits add up to more than a small machine's RAM: the services never all peak together. The `monitoring` profile
 adds about 2.2 GB of limits (under 1 GB in use) and `observability` 2 GB; neither is in the budget
@@ -110,6 +110,20 @@ checked against a pinned SHA-256 and kept in the `stamp-models` volume.
 at 10 to 50 seconds a photo, for servers that can spare the memory: `models` then holds 12.5 GB (measured) from the
 first photo until the model is released, so set `MODELS_MEM_LIMIT=16g` with it. It does not fit under the default 4 GB:
 the container is killed and the editor cuts by colour.
+
+### Screening
+
+Uploaded pictures and video frames are scored by a small model in the same container
+([what for](moderation.md)): on the GPU where it can (`TOKULY_MEDIA_SCREENING_DEVICE=auto`), otherwise on the CPU, which is
+enough for a small server. Measured with ONNX Runtime 1.32 on a machine that was doing other work:
+
+| | RTX 3080 Ti | CPU (i7-10700, 16 threads) |
+|---|---|---|
+| Time per picture | about 15 ms | about 100 ms |
+| Load after an idle time | 1 to 1.5 s | about 1 s |
+| Memory while loaded | 258 MiB on the card, 1.2 GB of RAM (CUDA) | 0.6 GB of RAM |
+
+A picture is one, a video at most 121. Hashing takes another 15 to 30 ms each, on the CPU.
 
 ### Video encoding
 
@@ -154,6 +168,7 @@ released loads it again.
 | Model | Loaded | While loaded |
 |---|---|---|
 | The cut-out | on the first 「背景を消す」 after an idle time; that request waits a few seconds longer | 0.8 GB between cut-outs, 3.9 GB during one (a quarter of a second) |
+| Screening | on the first upload after an idle time | 258 MiB |
 | The news ranker, when configured | on the first recommended list; lists asked for during the load are ranked without it | not measured |
 
 The cut-out (BiRefNet at 1024 × 1024 in half precision), measured with ONNX Runtime 1.32 on an RTX 3080 Ti that

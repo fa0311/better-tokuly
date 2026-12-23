@@ -31,6 +31,7 @@ allow = [
 # like the list (no attribution in binaries required).
 exceptions = [
   { crate = "foldhash", allow = ["Zlib"] },
+  { crate = "adler32", allow = ["Zlib"] },
   # URI parsing of protovalidate-buffa's `string.uri` rules (fluent-uri).
   { crate = "borrow-or-share", allow = ["MIT-0"] },
   { crate = "zlib-rs", allow = ["Zlib"] },

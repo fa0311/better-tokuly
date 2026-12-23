@@ -716,7 +716,8 @@ impl Notes {
             channels::count_new_note(&mut tx, channel_id).await?;
         }
         for asset_id in &asset_ids {
-            assets::attach(&mut *tx, *asset_id, &note_holder(note.id)).await?;
+            assets::attach(&mut *tx, *asset_id, &note_holder(note.id), assets::Shown::with_visibility(note.visibility))
+                .await?;
         }
         if !mentioned.is_empty() {
             let (user_ids, handles): (Vec<Uuid>, Vec<String>) = mentioned.iter().cloned().unzip();
@@ -1041,6 +1042,8 @@ impl Notes {
             .bind(applied.circle_id)
             .bind(&applied.direct)
             .fetch_one(&mut *tx)
+            .await?;
+        assets::set_shown(&mut tx, &note_holder(updated.id), assets::Shown::with_visibility(updated.visibility))
             .await?;
         // Hashtag counts and the search index only know listed notes. (Only
         // a public note may carry the mark, so the update dropped it from a

@@ -32,7 +32,7 @@ pub async fn hold_message_media(conn: &mut sqlx::PgConnection, message_id: Uuid,
         .await?;
     let mut held = 0;
     for asset_id in assets {
-        match tokuly_media::assets::attach(&mut *conn, asset_id, holder).await {
+        match tokuly_media::assets::attach(&mut *conn, asset_id, holder, tokuly_media::assets::Shown::CHOSEN).await {
             Ok(()) => held += 1,
             Err(e) if e.is_not_found() => {}
             Err(e) => return Err(e),

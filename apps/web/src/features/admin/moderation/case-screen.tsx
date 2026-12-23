@@ -36,6 +36,7 @@ import { useCaseQueue } from "./queue";
 import type { QueueSearch } from "./queue-search";
 import { ReportedProfile } from "./reported-profile";
 import { type Resolution, ResolvePanel } from "./resolve-panel";
+import { ScreeningChips, Uploads } from "./uploads";
 
 /** `/admin/moderation/:caseId`: one case; on wide screens the queue stays beside it. */
 export function CaseScreen({ caseId, search }: { caseId: string; search: QueueSearch }) {
@@ -171,6 +172,7 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
           <div className="flex min-w-0 flex-col gap-4">
             {moderationCase.conflictOfInterest && <ConflictNotice own={moderationCase.aboutYou} />}
             <SubjectCard moderationCase={moderationCase} ownerRecord={detail.data.ownerRecord} />
+            <Uploads caseId={moderationCase.id} uploads={detail.data.uploads} isOpen={isOpen} />
             {/* A reported account's whole プロフ帳: open cases, not one about the viewer. */}
             {isOpen &&
               !moderationCase.conflictOfInterest &&
@@ -180,11 +182,13 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
             {/* Who reported it, and what staff noted, is for whoever handles the case. */}
             {!moderationCase.conflictOfInterest && (
               <>
-                <Reports
-                  caseId={caseId}
-                  total={moderationCase.reportCount}
-                  latest={detail.data.reports}
-                />
+                {(moderationCase.reportCount > 0 || !moderationCase.automatic) && (
+                  <Reports
+                    caseId={caseId}
+                    total={moderationCase.reportCount}
+                    latest={detail.data.reports}
+                  />
+                )}
                 <Notes
                   caseId={caseId}
                   notes={detail.data.notes}
@@ -269,6 +273,7 @@ function SubjectCard({
       <div className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <SubjectTypeChip type={moderationCase.subject?.type} />
+          <ScreeningChips moderationCase={moderationCase} />
           <CategoryChips categories={moderationCase.categories} />
           <span className="text-xs font-bold text-ink-soft">
             {t("moderation.reportCount", { count: moderationCase.reportCount })}
@@ -325,12 +330,18 @@ function SubjectCard({
             <ModerationRecord record={ownerRecord} />
           </Fact>
         )}
-        <Fact label={t("moderation.case.firstReported")}>
+        <Fact
+          label={t(
+            moderationCase.automatic ? "moderation.case.opened" : "moderation.case.firstReported",
+          )}
+        >
           {formatDateTime(moderationCase.createdAt)}
         </Fact>
-        <Fact label={t("moderation.columns.lastReported")}>
-          {formatDateTime(moderationCase.lastReportedAt)}
-        </Fact>
+        {moderationCase.reportCount > 0 && (
+          <Fact label={t("moderation.columns.lastReported")}>
+            {formatDateTime(moderationCase.lastReportedAt)}
+          </Fact>
+        )}
       </dl>
     </Section>
   );

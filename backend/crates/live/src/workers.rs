@@ -322,7 +322,8 @@ impl Live {
         .bind(ARCHIVE_FAILED)
         .execute(&core.db)
         .await?;
-        self.delete_clips_where("c.asset_id = $1", asset_id, None, false).await
+        // Nobody but a moderator deletes an upload in use, so its clip counts as taken down.
+        self.delete_clips_where("c.asset_id = $1", asset_id, None, true).await
     }
 
     /// An account was erased: its streams with everything on them, the

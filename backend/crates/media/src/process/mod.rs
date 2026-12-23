@@ -225,7 +225,7 @@ impl Media {
         let progress = Progress::new(core, asset.id);
         match self.process(&asset, &progress).await {
             Ok(processed) => {
-                if lifecycle::finish(core, asset.id, processed).await?.is_none() {
+                if lifecycle::finish(core, asset.id, processed, self.screening_on()).await?.is_none() {
                     // Deleted while we were working: take our output with us.
                     self.discard_output(&asset).await;
                 } else {
@@ -265,6 +265,12 @@ impl Media {
                 }
             }
             // Still there: finished or being retried by another worker, which owns the output.
+            // What is held must not lie in the public bucket again, though.
+            Ok(Some(row)) if row.held => {
+                if let Err(e) = crate::screening::placement::place_again(&self.core, row.id).await {
+                    tracing::warn!(asset_id = %row.id, error = %e, "the janitor moves what a late job wrote for a held upload");
+                }
+            }
             Ok(Some(_)) => {}
             Err(e) => tracing::warn!(asset_id = %asset.id, error = %e, "could not check a cancelled job's asset"),
         }

@@ -22,6 +22,7 @@ import { CaseStateChip, CategoryChips, SubjectTypeChip, useCaseTitle } from "./p
 import { useCaseQueue } from "./queue";
 import type { QueueSearch } from "./queue-search";
 import { TakedownDialog } from "./takedown-dialog";
+import { ScreeningChips } from "./uploads";
 
 /** `/admin/moderation`: the reports queue. */
 export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
@@ -53,7 +54,10 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
           >
             {caseTitle(row)}
           </Link>
-          <SubjectTypeChip type={row.subject?.type} />
+          <span className="flex flex-wrap gap-1">
+            <SubjectTypeChip type={row.subject?.type} />
+            <ScreeningChips moderationCase={row} />
+          </span>
         </span>
       ),
     },
@@ -155,6 +159,26 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
         ]}
       />
       <QueueFilters search={search} onChange={update} />
+      {queue.data?.pages[0]?.screeningOff && (
+        <p
+          role="note"
+          data-testid="screening-off"
+          className="mb-3 rounded-xl border-2 border-line bg-surface-2 px-4 py-3 text-sm"
+        >
+          {t("moderation.uploads.off")}
+        </p>
+      )}
+      {queue.data?.pages[0]?.screeningStalledSince && (
+        <p
+          role="alert"
+          data-testid="screening-stalled"
+          className="mb-3 rounded-xl border-2 border-danger bg-surface-2 px-4 py-3 text-sm"
+        >
+          {t("moderation.uploads.stalled", {
+            time: formatDateTime(queue.data.pages[0].screeningStalledSince),
+          })}
+        </p>
+      )}
 
       {queue.isPending ? (
         <RowsSkeleton />

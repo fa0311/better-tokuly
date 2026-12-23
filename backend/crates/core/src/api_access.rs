@@ -105,6 +105,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListCases", Session, SignedIn),
         ("GetCase", Session, SignedIn),
         ("GetReportedProfile", Session, SignedIn),
+        ("ViewCaseUpload", Session, SignedIn),
         ("ListCaseReports", Session, SignedIn),
         ("AssignCase", Session, SignedIn),
         ("AddCaseNote", Session, SignedIn),

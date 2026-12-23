@@ -1105,8 +1105,8 @@ async fn held_assets_cannot_be_deleted_by_their_owner() {
 
     // Attaching is idempotent per holder.
     let avatar = format!("identity:avatar:{}", alice.id);
-    assets::attach(&core.db, id, &avatar).await.unwrap();
-    assets::attach(&core.db, id, &avatar).await.unwrap();
+    assets::attach(&core.db, id, &avatar, assets::Shown::CHOSEN).await.unwrap();
+    assets::attach(&core.db, id, &avatar, assets::Shown::CHOSEN).await.unwrap();
     assert_eq!(holder_count(&h, id).await, (1, 1));
     assert!(assets::is_attached(core, id).await.unwrap());
     assert!(assets::find(core, id).await.unwrap().unwrap().is_attached());
@@ -1127,7 +1127,7 @@ async fn held_assets_cannot_be_deleted_by_their_owner() {
     );
 
     // A second holder (the photo was also sent in a chat); each must let go.
-    assets::attach(&core.db, id, "chat:message:42").await.unwrap();
+    assets::attach(&core.db, id, "chat:message:42", assets::Shown::CHOSEN).await.unwrap();
     assert_eq!(holder_count(&h, id).await, (2, 2));
     assets::detach(&core.db, id, &avatar).await.unwrap();
     assets::detach(&core.db, id, &avatar).await.unwrap(); // detaching twice is harmless
@@ -1148,18 +1148,24 @@ async fn held_assets_cannot_be_deleted_by_their_owner() {
     assert!(h.media_object(&asset.url).await.is_none());
 
     // Nothing can be attached to an asset that is gone (or never existed).
-    assert_eq!(assets::attach(&core.db, id, "chat:message:43").await.unwrap_err().reason, "ASSET_NOT_FOUND");
     assert_eq!(
-        assets::attach(&core.db, uuid::Uuid::now_v7(), "chat:message:43").await.unwrap_err().reason,
+        assets::attach(&core.db, id, "chat:message:43", assets::Shown::CHOSEN).await.unwrap_err().reason,
         "ASSET_NOT_FOUND"
     );
-    assert_eq!(assets::attach(&core.db, id, "").await.unwrap_err().reason, "HOLDER_INVALID");
+    assert_eq!(
+        assets::attach(&core.db, uuid::Uuid::now_v7(), "chat:message:43", assets::Shown::CHOSEN)
+            .await
+            .unwrap_err()
+            .reason,
+        "ASSET_NOT_FOUND"
+    );
+    assert_eq!(assets::attach(&core.db, id, "", assets::Shown::CHOSEN).await.unwrap_err().reason, "HOLDER_INVALID");
     assert!(!assets::is_attached(core, id).await.unwrap());
 
     // An upload something already refers to cannot be aborted either.
     let upload = h.create_upload(&alice, AssetPurpose::ASSET_PURPOSE_VIDEO, "draft.mp4", "video/mp4", &[0u8; 64]).await;
     let upload_id: uuid::Uuid = upload.asset_id.parse().unwrap();
-    assets::attach(&core.db, upload_id, "video:draft:1").await.unwrap();
+    assets::attach(&core.db, upload_id, "video:draft:1", assets::Shown::CHOSEN).await.unwrap();
     let abort = AbortUploadRequest { upload_id: upload.upload_id.clone(), ..Default::default() };
     assert!(in_use(h.rpc::<_, AbortUploadResponse>("AbortUpload", Some(&alice), &abort).await));
     assert_eq!(assets::detach_holder(&core.db, "video:draft:1").await.unwrap(), 1);
@@ -1185,7 +1191,7 @@ async fn holds_join_the_callers_transaction_and_holders_release_in_bulk() {
     // Rolled back with the transaction that would have stored the reference…
     let mut tx = core.db.begin().await.unwrap();
     for id in &ids {
-        assets::attach(&mut *tx, *id, &note).await.unwrap();
+        assets::attach(&mut *tx, *id, &note, assets::Shown::CHOSEN).await.unwrap();
     }
     tx.rollback().await.unwrap();
     assert_eq!(holder_count(&h, ids[0]).await, (0, 0));
@@ -1193,9 +1199,9 @@ async fn holds_join_the_callers_transaction_and_holders_release_in_bulk() {
     // …or committed with it.
     let mut tx = core.db.begin().await.unwrap();
     for id in &ids {
-        assets::attach(&mut *tx, *id, &note).await.unwrap();
+        assets::attach(&mut *tx, *id, &note, assets::Shown::CHOSEN).await.unwrap();
     }
-    assets::attach(&mut *tx, ids[0], "notes:note:quoting").await.unwrap();
+    assets::attach(&mut *tx, ids[0], "notes:note:quoting", assets::Shown::CHOSEN).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(holder_count(&h, ids[0]).await, (2, 2));
     assert_eq!(holder_count(&h, ids[1]).await, (1, 1));
@@ -1241,10 +1247,9 @@ async fn attaching_and_deleting_at_once_never_loses_a_held_asset() {
             .id;
         let (core_a, core_b) = (core.clone(), core.clone());
         let holder = format!("chat:message:{round}");
-        let attach =
-            tokio::spawn(
-                async move { assets::attach(&core_a.db, id, &holder).await.map_err(|e| e.reason.to_string()) },
-            );
+        let attach = tokio::spawn(async move {
+            assets::attach(&core_a.db, id, &holder, assets::Shown::CHOSEN).await.map_err(|e| e.reason.to_string())
+        });
         let delete =
             tokio::spawn(
                 async move { assets::delete(&core_b, id, Some(alice.id)).await.map_err(|e| e.reason.to_string()) },
@@ -1298,8 +1303,8 @@ async fn unused_assets_are_collected_and_held_ones_are_not() {
     let recent = h
         .upload_and_process(&alice, AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, "recent.png", "image/png", png(80, 80))
         .await;
-    assets::attach(&core.db, asset_id(&held), "chat:message:1").await.unwrap();
-    assets::attach(&core.db, asset_id(&released), "chat:message:2").await.unwrap();
+    assets::attach(&core.db, asset_id(&held), "chat:message:1", assets::Shown::CHOSEN).await.unwrap();
+    assets::attach(&core.db, asset_id(&released), "chat:message:2", assets::Shown::CHOSEN).await.unwrap();
     for asset in [&unused, &held, &released] {
         age_ready(asset_id(asset)).await.unwrap();
     }
@@ -1337,7 +1342,7 @@ async fn unused_assets_are_collected_and_held_ones_are_not() {
 
     // Re-attaching before the deadline keeps an asset for good.
     assets::detach_holder(&core.db, "chat:message:1").await.unwrap();
-    assets::attach(&core.db, asset_id(&held), "chat:message:3").await.unwrap();
+    assets::attach(&core.db, asset_id(&held), "chat:message:3", assets::Shown::CHOSEN).await.unwrap();
     sqlx::query(
         "UPDATE media_assets SET detached_at = now() - interval '49 hours' WHERE id = $1 AND detached_at IS NOT NULL",
     )
@@ -1378,7 +1383,7 @@ async fn account_deletion_spares_assets_that_are_still_held() {
         h.upload_and_process(&creator, AssetPurpose::ASSET_PURPOSE_AVATAR, "me.png", "image/png", png(64, 64)).await;
     let pending =
         h.create_upload(&creator, AssetPurpose::ASSET_PURPOSE_AVATAR, "later.png", "image/png", &png(16, 16)).await;
-    assets::attach(&core.db, asset_id(&art), "stamp:123").await.unwrap();
+    assets::attach(&core.db, asset_id(&art), "stamp:123", assets::Shown::CHOSEN).await.unwrap();
 
     let event = Event {
         id: uuid::Uuid::now_v7(),
@@ -1553,7 +1558,7 @@ async fn unused_uploads_are_capped_in_bytes_per_user() {
         reason(h.rpc::<_, CreateUploadResponse>("CreateUpload", Some(&carol), &video(10 * GB)).await),
         "UNUSED_QUOTA_EXCEEDED"
     );
-    assets::attach(&h.app.core.db, asset_id(&held), "test:holder").await.unwrap();
+    assets::attach(&h.app.core.db, asset_id(&held), "test:holder", assets::Shown::CHOSEN).await.unwrap();
     let _: CreateUploadResponse = h.rpc("CreateUpload", Some(&carol), &video(10 * GB)).await.unwrap();
 
     // Requests at the same moment cannot squeeze past the limit together.
@@ -1634,7 +1639,7 @@ async fn uploads_are_capped_in_bytes_per_day_used_or_not() {
     };
     // Uploaded and published (held): out of the unused quota, still today's bytes.
     let first: CreateUploadResponse = h.rpc("CreateUpload", Some(&alice), &video(20 * GB)).await.unwrap();
-    assets::attach(&core.db, first.asset_id.parse().unwrap(), "test:published").await.unwrap();
+    assets::attach(&core.db, first.asset_id.parse().unwrap(), "test:published", assets::Shown::CHOSEN).await.unwrap();
     let error = h.rpc::<_, CreateUploadResponse>("CreateUpload", Some(&alice), &video(15 * GB)).await.unwrap_err();
     assert_eq!((error.code.as_str(), error.reason.as_str()), ("resource_exhausted", "DAILY_UPLOAD_LIMIT_EXCEEDED"));
     let _: CreateUploadResponse = h.rpc("CreateUpload", Some(&alice), &video(5 * GB)).await.unwrap();

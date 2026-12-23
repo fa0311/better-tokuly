@@ -80,7 +80,7 @@ what runs where and when: [`docs/develop/testing.md`](docs/develop/testing.md).
 
 ## Docs by audience
 
-- Running a server: [`docs/operate/`](docs/operate/) (`configuration`, `hardware`, `backup`, `monitoring`, `demo`, `third-party`).
+- Running a server: [`docs/operate/`](docs/operate/) (`configuration`, `hardware`, `backup`, `monitoring`, `moderation`, `demo`, `third-party`).
 - Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md), then the rules of the area you touch: [`backend/README.md`](backend/README.md),
   [`apps/web/README.md`](apps/web/README.md), [`apps/mobile/README.md`](apps/mobile/README.md),
   [`apps/studio/README.md`](apps/studio/README.md), [`packages/README.md`](packages/README.md).

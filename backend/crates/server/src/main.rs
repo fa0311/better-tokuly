@@ -7,13 +7,14 @@
 //! - `tokuly worker`    background work: outbox relay, event consumers, timers, jobs
 //! - `tokuly media`     the jobs that run ffmpeg or decode media: transcodes, live clips and
 //!   archives, cover frames, images and voice messages
-//! - `tokuly models`    runs the models (the cut-out, the news ranker) for the others
+//! - `tokuly models`    runs the models (the cut-out, the news ranker) for the others and screens
+//!   uploads
 //! - `tokuly migrate`   database migrations and one-time infrastructure setup
 //! - `tokuly all`       everything in one process (development)
 //!
 //! `tokuly healthcheck <url>` is the container health probe for these roles.
-//! `tokuly promote-admin`, `tokuly dead-letters`, `tokuly rekey` and
-//! `tokuly sessions` are the operator's tools.
+//! `tokuly promote-admin`, `tokuly dead-letters`, `tokuly rekey`,
+//! `tokuly sessions` and `tokuly screening` are the operator's tools.
 //!
 //! `tokuly demo` is not a role of the server but a client of it: the demo
 //! simulator (`tokuly-demo`), which needs the API's address and nothing of
@@ -65,7 +66,8 @@ enum Command {
     /// Do the media jobs (transcodes, live clips and archives, cover frames, images, voice
     /// messages) and nothing else.
     Media,
-    /// Run the models (the cut-out, the news ranker) and answer the other processes that ask them.
+    /// Run the models (the cut-out, the news ranker), answer the other processes that ask them, and
+    /// screen uploads.
     Models,
     /// Apply database migrations and prepare buckets, streams and indexes.
     Migrate,
@@ -98,6 +100,12 @@ enum Command {
     Sessions {
         #[command(subcommand)]
         action: SessionsAction,
+    },
+    /// The screening of uploads (docs/operate/moderation.md): the list of known-bad
+    /// hashes, and screening what was stored before.
+    Screening {
+        #[command(subcommand)]
+        action: ScreeningAction,
     },
     /// Write what readers let the news recommender train on (their consent,
     /// adults only, the clicks since they said yes) to a new directory, as
@@ -151,6 +159,63 @@ enum SessionsAction {
     /// Safe while the servers run; who signs in meanwhile stays signed in.
     /// Works while Valkey is down, and then says to run it again.
     RevokeAll,
+}
+
+#[derive(Subcommand, Clone)]
+enum ScreeningAction {
+    /// Replace the list of known-bad hashes with a file's: one PDQ hash a line (64 hexadecimal
+    /// digits), `#` starts a comment. `-` reads standard input. In force at once.
+    Load { file: std::path::PathBuf },
+    /// Forget the list.
+    Clear,
+    /// Whether uploads are screened, when the list was loaded and how many hashes it has.
+    Status,
+    /// Queue the screening of what is stored and was never screened, newest first, in batches
+    /// beside new uploads.
+    Backfill {
+        /// Look at no more than this many uploads.
+        #[arg(long)]
+        limit: Option<i64>,
+        /// Also what was screened before: after another list was loaded.
+        #[arg(long)]
+        again: bool,
+    },
+}
+
+async fn screening(core: &Core, media: &tokuly_media::Media, action: ScreeningAction) -> anyhow::Result<()> {
+    use tokuly_media::screening::hashes;
+    let failed = |e: tokuly_core::AppError| anyhow::anyhow!("screening: {}", e.message);
+    match action {
+        ScreeningAction::Load { file } => {
+            let list = if file.as_os_str() == "-" {
+                std::io::read_to_string(std::io::stdin())?
+            } else {
+                std::fs::read_to_string(&file)?
+            };
+            let list = hashes::parse(&list).map_err(failed)?;
+            anyhow::ensure!(!list.is_empty(), "screening: no hash in it; `tokuly screening clear` forgets the list");
+            hashes::replace(core, &list).await.map_err(failed)?;
+            println!("{} hashes loaded", list.len());
+        }
+        ScreeningAction::Clear => {
+            hashes::replace(core, &[]).await.map_err(failed)?;
+            println!("no hashes are known");
+        }
+        ScreeningAction::Status => {
+            println!("screening: {}", if media.screening_on() { "on" } else { "off" });
+            match hashes::info(core).await.map_err(failed)? {
+                Some(info) => {
+                    println!("known hashes: {}, loaded {}", info.hashes, info.loaded_at.format("%Y-%m-%dT%H:%M:%SZ"))
+                }
+                None => println!("known hashes: none"),
+            }
+        }
+        ScreeningAction::Backfill { limit, again } => {
+            media.queue_backfill(limit, again).await.map_err(failed)?;
+            println!("queued; the log of `tokuly models` says how far it is");
+        }
+    }
+    Ok(())
 }
 
 /// Signs everyone out ([`SessionsAction::RevokeAll`]).
@@ -311,6 +376,7 @@ async fn main() -> anyhow::Result<()> {
         | Command::DeadLetters { .. }
         | Command::Rekey { .. }
         | Command::Sessions { .. }
+        | Command::Screening { .. }
         | Command::NewsTrainingExport { .. } => "tokuly-admin",
         Command::Healthcheck { .. } | Command::Config { .. } | Command::Demo(_) => unreachable!("handled above"),
     };
@@ -396,6 +462,7 @@ async fn main() -> anyhow::Result<()> {
             rekey(&core).await?
         }
         Command::Sessions { action: SessionsAction::RevokeAll } => revoke_all(&core, &domains).await?,
+        Command::Screening { action } => screening(&core, &domains.media, action).await?,
         Command::NewsTrainingExport { out, days } => {
             let set = domains.feed.export_news_training(&out, days).await?;
             println!(

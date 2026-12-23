@@ -129,7 +129,7 @@ pub(crate) async fn insert(
         .fetch_one(&mut **tx)
         .await?;
     for asset_id in asset_ids {
-        assets::attach(&mut **tx, *asset_id, &draft_holder(row.id)).await?;
+        assets::attach(&mut **tx, *asset_id, &draft_holder(row.id), assets::Shown::CHOSEN).await?;
     }
     Ok(row)
 }
@@ -202,7 +202,7 @@ impl Notes {
                     assets::detach(&mut *tx, *gone, &draft_holder(draft_id)).await?;
                 }
                 for added in asset_ids.iter().filter(|id| !before.asset_ids.contains(id)) {
-                    assets::attach(&mut *tx, *added, &draft_holder(draft_id)).await?;
+                    assets::attach(&mut *tx, *added, &draft_holder(draft_id), assets::Shown::CHOSEN).await?;
                 }
                 let sql = format!(
                     "UPDATE note_drafts SET content = $2, asset_ids = $3, updated_at = now(), failure_reason = '', scheduled_at = NULL

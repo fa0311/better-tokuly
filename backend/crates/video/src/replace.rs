@@ -171,7 +171,7 @@ pub async fn request(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
     for asset_id in &released {
         assets::detach(&mut *tx, *asset_id, &holder).await?;
     }
-    assets::attach(&mut *tx, asset.id, &holder).await?;
+    assets::attach(&mut *tx, asset.id, &holder, assets::Shown::with_visibility(video.visibility)).await?;
     tx.commit().await?;
     delete_released(core, video.owner_id, released).await;
 
@@ -259,7 +259,7 @@ async fn switch(core: &Core, video_id: Uuid, asset: &AssetRow) -> AppResult<()> 
         assets::detach(&mut *tx, *asset_id, &retired_holder(video_id)).await?;
     }
     assets::detach(&mut *tx, before.asset_id, &videos::holder(video_id)).await?;
-    assets::attach(&mut *tx, before.asset_id, &retired_holder(video_id)).await?;
+    assets::attach(&mut *tx, before.asset_id, &retired_holder(video_id), assets::Shown::CHOSEN).await?;
     videos::fit_chapters_in(&mut tx, &before, duration).await?;
     // Resume positions past the new end start over; "watched" stays.
     sqlx::query("UPDATE watch_history SET position_seconds = 0 WHERE video_id = $1 AND position_seconds >= $2")
@@ -431,7 +431,7 @@ pub async fn hold_evidence(conn: &mut sqlx::PgConnection, video_id: Uuid, holder
             .await?;
     let Some((asset_id, replacement, retired)) = files else { return Ok(()) };
     for asset_id in std::iter::once(asset_id).chain(replacement).chain(retired) {
-        match assets::attach(&mut *conn, asset_id, holder).await {
+        match assets::attach(&mut *conn, asset_id, holder, assets::Shown::CHOSEN).await {
             Ok(()) => {}
             Err(error) if error.reason == "ASSET_NOT_FOUND" => {}
             Err(error) => return Err(error),

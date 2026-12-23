@@ -765,6 +765,7 @@ mod tests {
         };
         let media = ["live.archive", "live.clip", "media.process", "media.transcode", "shorts.cover"];
         assert_eq!(of(Process::Media), media.into());
+        assert_eq!(of(Process::Models), ["media.screen", "media.screen_backfill"].into(), "only it loads a model");
         let worker = of(Process::Worker);
         assert!(worker.contains("notify.push") && worker.contains("chat.notices"), "{worker:?}");
         assert!(
@@ -785,6 +786,9 @@ mod tests {
         assert_ne!(cfg.media.cutout_device, tokuly_media::config::CutoutDevice::Off, "on by default");
         cfg.media.cutout_onnxruntime = missing.join("libonnxruntime.so");
         cfg.media.cutout_models = missing.join("cutout");
+        assert!(cfg.media.screening_on(), "on by default");
+        cfg.media.screening_onnxruntime = missing.join("libonnxruntime.so");
+        cfg.media.screening_models = missing.join("screening");
         cfg.feed.news_ranker_onnxruntime = missing.join("libonnxruntime.so");
         cfg.feed.news_ranker_model_dir = Some(missing.join("ranker"));
         cfg.feed.news_ranker_model_sha256 = Some("0".repeat(64));
@@ -794,6 +798,115 @@ mod tests {
         let request = axum::http::Request::get("/readyz").body(axum::body::Body::empty()).unwrap();
         assert_eq!(router.oneshot(request).await.unwrap().status(), StatusCode::OK);
         assert!(!missing.exists(), "nothing was fetched");
+    }
+
+    /// From an upload to the moderator's screen and back: media asks for the
+    /// case, the case shows the picture with its scores and where it is, and
+    /// the decision gives it back.
+    #[tokio::test]
+    async fn an_upload_that_screening_holds_is_worked_like_any_case() {
+        use tokuly_media::{
+            assets,
+            screening::{Classifier, Scores},
+        };
+        use tokuly_proto::{admin::*, common::SubjectType, media::AssetPurpose};
+
+        struct Sure;
+        #[async_trait::async_trait]
+        impl Classifier for Sure {
+            fn version(&self) -> &str {
+                "sure@1"
+            }
+            async fn classify(&self, pictures: Vec<image::RgbImage>) -> anyhow::Result<Vec<Scores>> {
+                Ok(vec![Scores { sexual: 0.1, violence: 0.99 }; pictures.len()])
+            }
+        }
+        let mut slot = None;
+        let app = TestApp::start(MIGRATIONS, |core, _identity, _router| {
+            let domains = Domains::new(core.clone(), Settings::parse_from(["tokuly"]).domains).expect("domains");
+            domains.media.set_classifier(std::sync::Arc::new(Sure));
+            let router = domains.connect_router();
+            slot = Some(domains);
+            router
+        })
+        .await;
+        let (core, domains) = (&app.core, slot.unwrap());
+        core.storage.ensure_buckets().await.unwrap();
+        let (author, moderator) = (app.user("author").await, app.user_with_roles("mod", &["moderator"]).await);
+
+        let file = std::env::temp_dir().join(format!("tokuly-shapes-{}.png", uuid::Uuid::now_v7()));
+        image::RgbImage::from_fn(300, 200, |x, y| image::Rgb([x as u8, y as u8, 90])).save(&file).unwrap();
+        let purpose = AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE;
+        let asset = tokuly_media::create_asset_from_file(core, author.id, purpose, &file, "a.png").await.unwrap();
+        std::fs::remove_file(&file).unwrap();
+        domains.media.process_now(asset.id).await.unwrap();
+        domains.media.screen_waiting(asset.id).await.unwrap();
+        let rules: tokuly_proto::notes::GetNoteRulesResponse = app
+            .call(
+                "tokuly.notes.v1.NoteService/GetNoteRules",
+                Some(&author),
+                &tokuly_proto::notes::GetNoteRulesRequest::default(),
+            )
+            .await
+            .unwrap();
+        let agree = tokuly_proto::notes::AgreeToNoteRulesRequest { version: rules.version, ..Default::default() };
+        let _: tokuly_proto::notes::AgreeToNoteRulesResponse =
+            app.call("tokuly.notes.v1.NoteService/AgreeToNoteRules", Some(&author), &agree).await.unwrap();
+        let request = tokuly_proto::notes::CreateNoteRequest {
+            text: "図形".into(),
+            asset_ids: vec![asset.id.to_string()],
+            visibility: tokuly_proto::common::Visibility::VISIBILITY_PUBLIC.into(),
+            ..Default::default()
+        };
+        let _: tokuly_proto::notes::CreateNoteResponse =
+            app.call("tokuly.notes.v1.NoteService/CreateNote", Some(&author), &request).await.unwrap();
+        assert!(assets::find(core, asset.id).await.unwrap().unwrap().held);
+        let flagged = app.events("media.asset.flagged").await.pop().expect("media asks for a case");
+        domains.admin.handle_event(flagged).await.unwrap();
+        let of_uploads =
+            ListCasesRequest { subject_type: SubjectType::SUBJECT_TYPE_UPLOAD.into(), ..Default::default() };
+        let queue: ListCasesResponse =
+            app.call("tokuly.admin.v1.ModerationService/ListCases", Some(&moderator), &of_uploads).await.unwrap();
+        assert!(!queue.screening_off);
+        let case_id = queue.cases[0].id.clone();
+        let get = GetCaseRequest { case_id: case_id.clone(), ..Default::default() };
+        let opened: GetCaseResponse =
+            app.call("tokuly.admin.v1.ModerationService/GetCase", Some(&moderator), &get).await.unwrap();
+        let upload = &opened.uploads[0];
+        assert!(upload.held && upload.model == "sure@1" && upload.violence_score > 0.9 && upload.sexual_score < 0.2);
+        assert_eq!(upload.shown_in.len(), 1, "the note");
+        assert!(upload.viewable);
+        let view =
+            |asset_id: String| ViewCaseUploadRequest { case_id: case_id.clone(), asset_id, ..Default::default() };
+        let method = "tokuly.admin.v1.ModerationService/ViewCaseUpload";
+        let refused = app.call::<_, ViewCaseUploadResponse>(method, Some(&author), &view(asset.id.to_string())).await;
+        assert!(refused.is_err(), "for moderators only");
+        let another = app.call::<_, ViewCaseUploadResponse>(method, Some(&moderator), &view(case_id.clone())).await;
+        assert_eq!(another.unwrap_err().reason, "CASE_UPLOAD_NOT_FOUND", "only what belongs to the case");
+        let seen: ViewCaseUploadResponse =
+            app.call(method, Some(&moderator), &view(asset.id.to_string())).await.unwrap();
+        let picture = reqwest::get(&seen.image.as_option().unwrap().url).await.unwrap();
+        assert!(picture.status().is_success(), "the moderator sees what nobody else can");
+        let looked: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM admin_audit_log WHERE action = 'case.upload_viewed' AND actor_id = $1",
+        )
+        .bind(moderator.id)
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+        assert_eq!(looked, 1, "who looked is on record");
+
+        let dismiss = ResolveCaseRequest {
+            case_id,
+            action: ModerationActionKind::MODERATION_ACTION_KIND_DISMISS.into(),
+            ..Default::default()
+        };
+        let _: ResolveCaseResponse =
+            app.call("tokuly.admin.v1.ModerationService/ResolveCase", Some(&moderator), &dismiss).await.unwrap();
+        for event in app.events("admin.content.released").await {
+            domains.media.on_hold_event(event).await.unwrap();
+        }
+        assert!(!assets::find(core, asset.id).await.unwrap().unwrap().held);
     }
 
     /// The server plugs the geo domain's check of claimed positions into the

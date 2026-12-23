@@ -351,8 +351,8 @@ async fn a_draft_fails_when_its_upload_cannot_become_a_short() {
     // The file is fine but turns out to be four minutes long.
     let long = processing(ctx.upload(&alice).await).await;
     let too_long = ctx.short_with(&alice, &channel, "長すぎた", |request| request.asset_id = long.clone()).await;
-    ctx.reshape(&long, 240.0, 1080, 1920, true).await;
     ctx.set_asset_status(&long, AssetStatus::ASSET_STATUS_READY, "").await;
+    ctx.reshape(&long, 240.0, 1080, 1920, true).await;
     // No event this time: the worker that catches missed events finds it.
     sqlx::query("UPDATE shorts SET created_at = now() - interval '5 minutes' WHERE id = $1")
         .bind(id(&too_long.id))
@@ -1006,7 +1006,9 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     let a = ctx.channel(&alice, "a").await;
     let clip_media = ctx.asset(&streamer, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE, AssetKind::ASSET_KIND_VIDEO).await;
     let clip = Uuid::now_v7();
-    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}")).await.unwrap();
+    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}"), assets::Shown::CHOSEN)
+        .await
+        .unwrap();
     ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&clip_media))])));
     let from_clip = ctx
         .create(
@@ -1088,7 +1090,9 @@ async fn a_short_goes_with_the_clip_it_was_posted_from() {
     let from_clip = async |caption: &str| {
         let media = clip_media(&ctx, &streamer).await;
         let clip = Uuid::now_v7();
-        assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}")).await.unwrap();
+        assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}"), assets::Shown::CHOSEN)
+            .await
+            .unwrap();
         ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&media))])));
         let request = CreateShortRequest {
             channel_id: a.summary.id.clone(),
@@ -1220,7 +1224,7 @@ async fn a_short_from_a_clip_of_ones_own_channel_plays_the_clips_media() {
     let a = ctx.channel(&alice, "a").await;
     let media = clip_media(&ctx, &alice).await;
     let clip = Uuid::now_v7();
-    assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}")).await.unwrap();
+    assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}"), assets::Shown::CHOSEN).await.unwrap();
     let request = CreateShortRequest {
         channel_id: a.summary.id.clone(),
         asset_id: media.clone(),
@@ -1306,7 +1310,9 @@ async fn a_short_from_a_clip_needs_the_clip_to_be_the_callers() {
     let unprocessed = ctx.asset(&streamer, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE, AssetKind::ASSET_KIND_VIDEO).await;
     ctx.set_asset_status(&unprocessed, AssetStatus::ASSET_STATUS_PROCESSING, "").await;
     let (clip, raw_clip) = (Uuid::now_v7(), Uuid::now_v7());
-    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}")).await.unwrap();
+    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}"), assets::Shown::CHOSEN)
+        .await
+        .unwrap();
     ctx.shorts.set_clip_directory(Arc::new(Clips(vec![
         (clip, alice.id, id(&clip_media)),
         (raw_clip, alice.id, id(&unprocessed)),
@@ -1505,7 +1511,9 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
     let channel = ctx.channel(&alice, "a").await;
     let clip_media = ctx.asset(&streamer, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE, AssetKind::ASSET_KIND_VIDEO).await;
     let clip = Uuid::now_v7();
-    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}")).await.unwrap();
+    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}"), assets::Shown::CHOSEN)
+        .await
+        .unwrap();
     ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&clip_media))])));
     let request = CreateShortRequest {
         channel_id: channel.summary.id.clone(),
@@ -1568,7 +1576,9 @@ async fn nobody_is_told_of_a_short_whose_clip_does_not_reach_them() {
     }
     let clip_media = ctx.asset(&streamer, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE, AssetKind::ASSET_KIND_VIDEO).await;
     let clip = Uuid::now_v7();
-    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}")).await.unwrap();
+    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}"), assets::Shown::CHOSEN)
+        .await
+        .unwrap();
     let open = || Arc::new(Clips(vec![(clip, alice.id, id(&clip_media))]));
     ctx.shorts.set_clip_directory(open());
     let request = CreateShortRequest {
@@ -1631,7 +1641,7 @@ async fn a_minor_is_not_told_of_a_short_from_an_age_restricted_clip() {
     }
     let media = clip_media(&ctx, &streamer).await;
     let clip = Uuid::now_v7();
-    assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}")).await.unwrap();
+    assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}"), assets::Shown::CHOSEN).await.unwrap();
     ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&media))])));
     let request = CreateShortRequest {
         channel_id: channel.summary.id.clone(),

@@ -54,6 +54,13 @@ service ModerationService {
   // CONFLICT_OF_INTEREST (the case is about the caller, or the caller
   // reported it).
   rpc GetReportedProfile(GetReportedProfileRequest) returns (GetReportedProfileResponse);
+  // One upload of a case, with URLs that work for the caller for a while, also
+  // while it is withheld from everyone else. Written to the audit log
+  // (`case.upload_viewed`) before anything is shown. Role: `moderator`.
+  // Errors: CASE_NOT_FOUND, CASE_UPLOAD_NOT_FOUND (it is not one of the case,
+  // or its files are gone), CONFLICT_OF_INTEREST (as for GetCase's
+  // `conflict_of_interest`).
+  rpc ViewCaseUpload(ViewCaseUploadRequest) returns (ViewCaseUploadResponse);
   // All reports grouped into a case, newest first. Role: `moderator`.
   // Errors: CASE_NOT_FOUND, CONFLICT_OF_INTEREST (the case is about the
   // caller's own content or account).
@@ -220,6 +227,36 @@ message ModerationCase {
   // hidden author's post (`conflict_of_interest`), and for a moderator who
   // owns or reported the subject.
   CaseSubject current_subject = 22;
+  // Opened by the screening of uploads rather than by a report (someone may
+  // have reported the subject as well: `report_count`).
+  bool automatic = 23;
+  // Goes before every other case, in every order of the queue: an upload on
+  // the operator's list of known hashes.
+  bool urgent = 24;
+}
+
+// An upload of a case, for the moderators working it: what screening asked
+// about, or the pictures and videos of reported content.
+message CaseUpload {
+  string asset_id = 1;
+  // There is a picture or a video that ViewCaseUpload shows.
+  bool viewable = 2;
+  // Withheld from everyone but its owner and moderators until the case is
+  // decided.
+  bool held = 3;
+  // Unset when the upload was never screened; the fields below are then empty.
+  google.protobuf.Timestamp screened_at = 4;
+  // It is on the operator's list of known hashes. Never told to the owner.
+  bool known_match = 5;
+  // The classifier's name and version, and how sure it is of each category (0
+  // to 1). Empty with `known_match` (the classifier was not asked) and for what
+  // only went to chosen people (nobody reads how private content was scored).
+  // It does not estimate anyone's age.
+  string model = 6;
+  float sexual_score = 7;
+  float violence_score = 8;
+  // The content that shows it, as far as the caller may open it.
+  repeated CaseSubject shown_in = 9;
 }
 
 // A case's subject as the moderation team may look at it. Names no owner.
@@ -318,6 +355,13 @@ message ListCasesRequest {
 message ListCasesResponse {
   repeated ModerationCase cases = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // The operator switched the screening of uploads off: nothing opens a case
+  // but reports.
+  bool screening_off = 3;
+  // Set while uploads wait for a screening that does not come (`tokuly models`
+  // is missing or cannot load its model): since when the oldest one waits. New
+  // public pictures and videos are not shown meanwhile.
+  google.protobuf.Timestamp screening_stalled_since = 4;
 }
 
 message GetCaseRequest {
@@ -335,6 +379,21 @@ message GetCaseResponse {
   // Moderation record of the content owner; unset when the owner is gone or
   // withheld (`moderation_case.owner_withheld`).
   UserModerationSummary owner_record = 5;
+  // The uploads of the case with what screening found in them. Empty where the
+  // caller may not look (`conflict_of_interest`).
+  repeated CaseUpload uploads = 6;
+}
+
+message ViewCaseUploadRequest {
+  string case_id = 1;
+  string asset_id = 2;
+}
+
+message ViewCaseUploadResponse {
+  // The picture, or a video's poster. Its URLs are for the caller and expire.
+  tokuly.common.v1.Image image = 1;
+  // The video, when it can be played from one URL.
+  string video_url = 2;
 }
 
 message GetReportedProfileRequest {

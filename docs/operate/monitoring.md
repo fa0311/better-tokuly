@@ -72,6 +72,7 @@ people are affected now, `warning` that they will be unless someone acts.
 | `QueueBacklog` | a consumer has more than 500 messages waiting and has not caught up for 30 minutes | warning |
 | `DeadLetters` | messages were given up on (until they are sent round again or removed) | warning |
 | `JobsUnserved` | no process does a kind of job for 5 minutes: a container of the backend is missing (the worker's log names it) | critical |
+| `ScreeningStalled` | an upload has waited more than 10 minutes for its [screening](moderation.md), for 5 minutes: `models` is missing or cannot load its model; public uploads are not shown until it is back | critical |
 | `ModelsUnserved` | a model has had no process that serves it for 5 minutes: the `models` container is missing or cannot be reached (the API's log names the model) | warning |
 | `JobsFailing` | a job failed for good 3 times in an hour | warning |
 | `TranscodesFailing` | more than half of the video transcodes of 30 minutes failed (at least 3) | warning |

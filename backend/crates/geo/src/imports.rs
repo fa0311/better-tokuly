@@ -516,7 +516,7 @@ impl Geo {
             Err(e) => return Err(e.into()),
         };
         // The file must outlive the import's start, whatever its uploader does.
-        assets::attach(&mut *tx, asset_id, &holder(row.id)).await?;
+        assets::attach(&mut *tx, asset_id, &holder(row.id), assets::Shown::CHOSEN).await?;
         tx.commit().await?;
         if let Err(error) = core.jobs.enqueue(JOB_IMPORT, &ImportJob { import_id: row.id }).await {
             self.end_import(row.id, FAILED, "INTERNAL").await?;

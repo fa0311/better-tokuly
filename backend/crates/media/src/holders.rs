@@ -16,10 +16,15 @@
 //! gone. It also means concurrent attaches and detaches of one asset queue
 //! up instead of deadlocking.
 //!
-//! Each function is a single statement, because the caller hands in an
-//! executor (often its own open transaction) that can run only one.
-use sqlx::PgExecutor;
+//! A holder also says who it shows the asset to ([`Shown`]): a picture the
+//! classifier flagged is a moderation case once it reaches people who did not
+//! choose to see it, and none while it only went to chosen ones
+//! (`crate::screening`).
+use sqlx::{Acquire, PgConnection, PgExecutor, Postgres};
 use tokuly_core::prelude::*;
+use tokuly_proto::common::Visibility;
+
+use crate::screening;
 
 /// Longest holder reference accepted.
 const MAX_HOLDER_LENGTH: usize = 200;
@@ -34,32 +39,118 @@ fn check_holder(holder: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Records that `holder` uses the asset. Attaching the same holder again
-/// changes nothing. Fails with `ASSET_NOT_FOUND` when the asset does not
-/// exist or was deleted.
-pub async fn attach<'e, E: PgExecutor<'e>>(executor: E, asset_id: Uuid, holder: &str) -> AppResult<()> {
+/// Who a holder shows the asset to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shown {
+    open: bool,
+    unnamed: bool,
+}
+
+impl Shown {
+    /// To people who did not choose to see this person's content: whatever
+    /// anyone may find, follow or join (a public note, a profile picture, a
+    /// community post, a followers' post).
+    pub const OPEN: Self = Self { open: true, unnamed: false };
+    /// To people the uploader chose (a chat, friends, a circle), or to nobody
+    /// (a draft, evidence of a case).
+    pub const CHOSEN: Self = Self { open: false, unnamed: false };
+
+    /// The audience of content with this `tokuly.common.v1.Visibility`. One
+    /// this build does not know counts as open.
+    pub fn with_visibility(visibility: i32) -> Self {
+        let chosen = [
+            Visibility::VISIBILITY_FRIENDS,
+            Visibility::VISIBILITY_PRIVATE,
+            Visibility::VISIBILITY_CLOSE_FRIENDS,
+            Visibility::VISIBILITY_CIRCLE,
+        ];
+        if chosen.iter().any(|v| *v as i32 == visibility) { Self::CHOSEN } else { Self::OPEN }
+    }
+
+    /// Shown without its uploader's name, which a case then hides as well.
+    pub fn unnamed_if(self, unnamed: bool) -> Self {
+        Self { unnamed, ..self }
+    }
+}
+
+/// Records that `holder` uses the asset and who it shows it to. Attaching the
+/// same holder again changes nothing but that. Fails with `ASSET_NOT_FOUND`
+/// when the asset does not exist or was deleted, and with `ASSET_NOT_READY`
+/// when an upload sent to chosen people is opened to others before it was
+/// screened.
+pub async fn attach<'a, A>(db: A, asset_id: Uuid, holder: &str, shown: Shown) -> AppResult<()>
+where
+    A: Acquire<'a, Database = Postgres>,
+{
     check_holder(holder)?;
-    // `held` yields a row only for a hold that is new, so the count moves
-    // exactly once per holder.
-    let found: bool = sqlx::query_scalar(
-        "WITH asset AS (
-             SELECT id FROM media_assets WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
-         ), held AS (
-             INSERT INTO media_asset_holders (asset_id, holder)
-             SELECT id, $2 FROM asset
-             ON CONFLICT (asset_id, holder) DO NOTHING
-             RETURNING asset_id
-         ), counted AS (
-             UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL
-             WHERE id IN (SELECT asset_id FROM held)
-         )
-         SELECT EXISTS (SELECT 1 FROM asset)",
+    let mut tx = db.begin().await?;
+    let unscreened: Option<bool> = sqlx::query_scalar(
+        "SELECT status = 3 AND screening_since IS NOT NULL FROM media_assets
+         WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+    )
+    .bind(asset_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let unscreened = unscreened.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
+    ensure!(!(unscreened && shown.open), precondition, "ASSET_NOT_READY", "the upload is still being processed");
+    let added = sqlx::query(
+        "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (asset_id, holder) DO NOTHING",
     )
     .bind(asset_id)
     .bind(holder)
-    .fetch_one(executor)
+    .bind(shown.open)
+    .bind(shown.unnamed)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        == 1;
+    if added {
+        sqlx::query("UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL WHERE id = $1")
+            .bind(asset_id)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        sqlx::query("UPDATE media_asset_holders SET open = $3, unnamed = $4 WHERE asset_id = $1 AND holder = $2")
+            .bind(asset_id)
+            .bind(holder)
+            .bind(shown.open)
+            .bind(shown.unnamed)
+            .execute(&mut *tx)
+            .await?;
+    }
+    screening::settle(&mut tx, asset_id).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Records that everything `holder` holds is now shown to `shown`: call it
+/// where the visibility of the holding thing changes, on that transaction.
+/// Fails with `ASSET_NOT_READY` like [`attach`].
+pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> AppResult<()> {
+    // The assets first and in ID order, like every other statement here.
+    let changed: Vec<(Uuid, bool)> = sqlx::query_as(
+        "SELECT id, status = 3 AND screening_since IS NOT NULL FROM media_assets
+         WHERE id IN (SELECT asset_id FROM media_asset_holders
+                      WHERE holder = $1 AND (open IS DISTINCT FROM $2 OR unnamed <> $3))
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(holder)
+    .bind(shown.open)
+    .bind(shown.unnamed)
+    .fetch_all(&mut *conn)
     .await?;
-    ensure!(found, not_found, "ASSET_NOT_FOUND", "asset not found");
+    let unscreened = changed.iter().any(|(_, unscreened)| *unscreened);
+    ensure!(!(unscreened && shown.open), precondition, "ASSET_NOT_READY", "the upload is still being processed");
+    sqlx::query("UPDATE media_asset_holders SET open = $2, unnamed = $3 WHERE holder = $1")
+        .bind(holder)
+        .bind(shown.open)
+        .bind(shown.unnamed)
+        .execute(&mut *conn)
+        .await?;
+    for (asset_id, _) in changed {
+        screening::settle(&mut *conn, asset_id).await?;
+    }
     Ok(())
 }
 

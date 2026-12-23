@@ -14,7 +14,8 @@
 //!    [`AssetRow`], from which [`AssetRow::image`], [`AssetRow::to_attachment`]
 //!    and friends produce what is stored and sent to clients.
 //! 2. **Attaches** it, in the same transaction that stores the reference:
-//!    `assets::attach(&mut *tx, asset_id, "chat:message:<id>")`.
+//!    `assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN)`,
+//!    saying who will see it ([`Shown`]); [`set_shown`] when that changes.
 //! 3. **Detaches** it when the reference goes away: [`detach`] when one
 //!    reference is replaced or removed (a new avatar replaces the old one),
 //!    [`detach_holder`] when the holding thing itself is deleted.
@@ -46,7 +47,15 @@
 //!   the asset whatever holds it (moderation takedowns). Holders learn of it
 //!   through the `media.asset.deleted` event.
 //!
-//! [`attach`], [`detach`] and [`detach_holder`] take any `sqlx` executor, so
+//! # Held assets
+//!
+//! An upload that screening held (`crate::screening`) is withheld from everyone
+//! but its owner and moderators: its objects leave the public bucket, so the
+//! URLs a domain stored stop answering, and answer again once it is released.
+//! Domains do nothing for it. A PROCESSING upload that is already used (a
+//! video) stays PROCESSING while it is held.
+//!
+//! [`attach`], [`detach`] and [`detach_holder`] take a connection, so
 //! they join the caller's transaction: a reference and its hold are stored
 //! or rolled back together. All three are idempotent.
 //!
@@ -66,8 +75,9 @@ use tokuly_proto::{
     media::{Asset, AssetKind, AssetPurpose, AssetStatus, Attachment, VideoInfo},
 };
 
-pub use crate::holders::{attach, detach, detach_holder, is_attached};
+pub use crate::holders::{Shown, attach, detach, detach_holder, is_attached, set_shown};
 pub use crate::lifecycle::delete;
+pub use crate::screening::{Evidence, Screening, evidence, holders_of, view};
 use crate::store;
 
 /// How long the presigned download URL of a private file stays valid.
@@ -100,13 +110,34 @@ pub struct AssetRow {
     pub waveform: Option<Vec<u8>>,
     /// How many holders use the asset (see the module documentation).
     pub holder_count: i32,
+    /// Withheld from everyone but its owner and moderators (`crate::screening`).
+    pub held: bool,
     pub attrs: serde_json::Value,
     pub created_at: DateTime<Utc>,
     pub ready_at: Option<DateTime<Utc>>,
 }
 
-pub const ASSET_COLUMNS: &str = "id, owner_id, purpose, kind, status, content_type, size_bytes, file_name, sha256, \
-     original_key, multipart_id, part_size, part_count, progress, error, attempts, url, image, video, waveform, holder_count, attrs, created_at, ready_at";
+macro_rules! asset_columns {
+    ($results:literal) => {
+        concat!(
+            "id, owner_id, purpose, kind, status, content_type, size_bytes, file_name, sha256, original_key, multipart_id, \
+             part_size, part_count, progress, error, attempts, ",
+            $results,
+            ", holder_count, held_at IS NOT NULL AS held, attrs, created_at, ready_at"
+        )
+    };
+}
+
+/// The columns of an [`AssetRow`]. An asset has no results until it is READY:
+/// one whose results wait for screening shows none, to its owner either, so
+/// that nothing copies the URLs of a picture nobody may see yet.
+pub const ASSET_COLUMNS: &str = asset_columns!(
+    "CASE WHEN status = 3 THEN url ELSE '' END AS url, CASE WHEN status = 3 THEN image END AS image, \
+     CASE WHEN status = 3 THEN video END AS video, CASE WHEN status = 3 THEN waveform END AS waveform"
+);
+
+/// [`ASSET_COLUMNS`] with the results as stored, for screening and for moderators.
+pub(crate) const STORED_COLUMNS: &str = asset_columns!("url, image, video, waveform");
 
 impl AssetRow {
     pub fn is_ready(&self) -> bool {
@@ -186,6 +217,7 @@ impl AssetRow {
             video: self.video().into(),
             waveform: self.waveform.clone().unwrap_or_default(),
             max_duration_seconds: self.max_duration_seconds(),
+            held: self.held,
             ..Default::default()
         }
     }
@@ -199,6 +231,7 @@ impl AssetRow {
         let mut asset = self.to_proto();
         asset.owner_id.clear();
         asset.file_name.clear();
+        asset.held = false;
         if self.is_private_file() {
             asset.url.clear();
         }
@@ -222,9 +255,9 @@ impl AssetRow {
         }
     }
 
-    /// Gives a ready private file its temporary download URL.
+    /// Gives a ready private file its temporary download URL. A held one gets none.
     pub(crate) async fn sign_private_url(&mut self, core: &Core) -> AppResult<()> {
-        if self.is_ready() && self.is_private_file() {
+        if self.is_ready() && self.is_private_file() && !self.held {
             self.url = store::presigner(core)
                 .presign_download(&self.original_key, &self.file_name, &self.content_type, PRIVATE_URL_TTL)
                 .await?;

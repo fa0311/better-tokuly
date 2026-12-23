@@ -171,6 +171,8 @@ impl Admin {
                 case_id: Some(case.id),
             };
             actions.push(self.remove_content(&mut tx, staff, removal).await?);
+        } else {
+            self.release_upload(&mut tx, staff.id, &case).await?;
         }
         self.settle_reports(&mut tx, staff, case.id, resolution.action != DISMISS).await?;
 
@@ -304,6 +306,14 @@ impl Admin {
             invalid,
             "ACTION_NOT_APPLICABLE",
             "an account cannot be removed as content; suspend or ban it instead"
+        );
+        // Whatever else is decided about a known picture, only finding that it
+        // is none gives it back.
+        ensure!(
+            !(case.urgent && resolution.action != DISMISS && !resolution.remove_content),
+            invalid,
+            "REMOVAL_REQUIRED",
+            "an upload on the list of known pictures is removed with any other action, or the case is dismissed"
         );
         if !resolution.sanctions_owner() {
             return Ok(None);

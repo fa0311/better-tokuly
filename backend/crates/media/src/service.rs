@@ -12,7 +12,7 @@ use crate::{
     Media,
     assets::{self, AssetRow},
     events::asset_topic,
-    lifecycle,
+    lifecycle, screening,
     upload::NewUpload,
 };
 
@@ -22,19 +22,16 @@ const PREVIEWS_PER_MINUTE: u32 = 60;
 /// (realtime delivery is best-effort).
 const WATCH_POLL: Duration = Duration::from_secs(5);
 
-/// What `viewer` may see of an asset: everything of their own; of others'
-/// only finished assets, in their public form. Location history to import
-/// is nobody else's business at all, not even that it exists.
-fn visible_to(row: &AssetRow, viewer: Uuid) -> Option<Asset> {
+/// What `viewer` may see of an asset: everything of their own, also while it
+/// is held; of others' only finished assets, in their public form. Location
+/// history to import is nobody else's business at all, not even that it
+/// exists, and neither is that an upload is held.
+async fn visible_to(core: &Core, row: AssetRow, viewer: Uuid) -> AppResult<Option<Asset>> {
     if row.owner_id == viewer {
-        Some(row.to_proto())
-    } else if row.asset_purpose() == AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT {
-        None
-    } else if row.is_ready() {
-        Some(row.to_public_proto())
-    } else {
-        None
+        return Ok(Some(screening::placement::viewable(core, row).await?.to_proto()));
     }
+    let hidden = row.held || row.asset_purpose() == AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT;
+    Ok((!hidden && row.is_ready()).then(|| row.to_public_proto()))
 }
 
 fn is_settled(row: &AssetRow) -> bool {
@@ -113,8 +110,9 @@ impl MediaService for Media {
         handle(async {
             let user_id = ctx.user_id()?;
             let row = assets::find(&self.core, parse_id(request.asset_id)?).await?;
+            let row = row.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
             let asset =
-                row.and_then(|row| visible_to(&row, user_id)).or_not_found("ASSET_NOT_FOUND", "asset not found")?;
+                visible_to(&self.core, row, user_id).await?.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
             ok(GetAssetResponse { asset: asset.into(), ..Default::default() })
         })
         .await
@@ -129,7 +127,10 @@ impl MediaService for Media {
             let user_id = ctx.user_id()?;
             let ids = request.asset_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
             let rows = assets::find_many(&self.core, &ids).await?;
-            let assets = rows.iter().filter_map(|row| visible_to(row, user_id)).collect();
+            let mut assets = Vec::with_capacity(rows.len());
+            for row in rows {
+                assets.extend(visible_to(&self.core, row, user_id).await?);
+            }
             ok(BatchGetAssetsResponse { assets, ..Default::default() })
         })
         .await
@@ -217,8 +218,8 @@ struct Watch {
     updates: Option<async_nats::Subscriber>,
     /// The state read when the stream was opened; sent first.
     first: Option<AssetRow>,
-    /// `(status, progress)` of the last message sent, to skip no-op wake-ups.
-    last_sent: Option<(i32, i32)>,
+    /// `(status, progress, held)` of the last message sent, to skip no-op wake-ups.
+    last_sent: Option<(i32, i32, bool)>,
     settled: bool,
 }
 
@@ -240,8 +241,15 @@ impl Watch {
                     }
                 },
             };
-            watch.last_sent = Some((row.status, row.progress));
+            watch.last_sent = Some((row.status, row.progress, row.held));
             watch.settled = is_settled(&row);
+            let row = match screening::placement::viewable(&watch.core, row).await {
+                Ok(row) => row,
+                Err(e) => {
+                    watch.settled = true;
+                    return Some((Err(e.into()), watch));
+                }
+            };
             let message = WatchAssetResponse { asset: row.to_proto().into(), ..Default::default() };
             Some((Ok(message), watch))
         })
@@ -266,7 +274,7 @@ impl Watch {
                 self.updates = None;
             }
             let Some(row) = assets::find(&self.core, self.asset_id).await? else { return Ok(None) };
-            if self.last_sent != Some((row.status, row.progress)) {
+            if self.last_sent != Some((row.status, row.progress, row.held)) {
                 return Ok(Some(row));
             }
         }

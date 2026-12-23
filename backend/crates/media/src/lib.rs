@@ -24,7 +24,11 @@
 //!   streamed by [`Media::http_routes`];
 //! - [`create_asset_from_file`] for media the server produces itself;
 //! - [`events`] for the payload of `media.asset.*` events.
-use std::{ops::Deref, sync::Arc, time::Duration};
+use std::{
+    ops::Deref,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use connectrpc::ErrorCode;
@@ -35,6 +39,7 @@ use tokuly_core::{
     model_calls::ModelHandle,
     prelude::*,
 };
+use tokuly_proto::common::SubjectType;
 
 pub mod assets;
 pub mod config;
@@ -49,10 +54,12 @@ pub mod link_preview;
 mod process;
 mod recipe;
 pub mod remote_av;
+pub mod screening;
 mod service;
 mod store;
 pub mod testing;
 mod upload;
+mod weights;
 
 pub use config::{MediaConfig, VideoEncoder};
 pub use ingest::create_asset_from_file;
@@ -66,7 +73,11 @@ pub use process::{
 };
 
 use link_preview::Previews;
+use screening::Classifier;
 use tokuly_core::egress::Policy;
+
+/// How often waiting screenings are looked after.
+const SCREENING_INTERVAL: Duration = Duration::from_secs(60);
 
 /// How often the janitor sweeps.
 const JANITOR_INTERVAL: Duration = Duration::from_secs(300);
@@ -83,8 +94,14 @@ pub struct MediaInner {
     /// Animations are decoded into memory frame by frame; processing one at
     /// a time keeps a burst of large GIFs from exhausting the process.
     pub(crate) animation_slot: tokio::sync::Semaphore,
+    /// One upload read for its screening at a time (`screening::job`).
+    pub(crate) screening_slot: tokio::sync::Semaphore,
     /// "背景を消す": the segmentation model, which the models role runs; `None` when it is off.
     pub(crate) cutout: Option<ModelHandle<cutout::Cutout>>,
+    /// The operator's list of known hashes, in the process that compares with it.
+    pub(crate) known_hashes: screening::hashes::KnownHashes,
+    /// What scores pictures: the server's model, made on first use, or a test's own.
+    classifier: OnceLock<Arc<dyn Classifier>>,
 }
 
 /// The media domain. Cheap to clone.
@@ -122,9 +139,13 @@ impl Media {
             previews,
             streams,
             animation_slot: tokio::sync::Semaphore::new(1),
+            screening_slot: tokio::sync::Semaphore::new(1),
             cutout,
+            known_hashes: Default::default(),
+            classifier: OnceLock::new(),
         }));
         media.register_jobs();
+        media.register_screening_jobs();
         Ok(media)
     }
 
@@ -148,6 +169,18 @@ impl Media {
             // Busy, slow, gone or failed (logged where it happened): the editors cut by colour.
             _ => cutout::unavailable(),
         })
+    }
+
+    /// Has `classifier` score pictures instead of the server's own model. For
+    /// tests, before anything is screened.
+    pub fn set_classifier(&self, classifier: Arc<dyn Classifier>) {
+        let _ = self.classifier.set(classifier);
+    }
+
+    pub(crate) fn classifier(&self) -> Arc<dyn Classifier> {
+        self.classifier
+            .get_or_init(|| Arc::new(screening::model::OnnxClassifier::new(&self.cfg, self.core.cfg.model_policy())))
+            .clone()
     }
 
     /// The settings in force now. The upload and transcoding limits are
@@ -218,9 +251,58 @@ impl Media {
         });
     }
 
-    /// Starts the janitor and the account-deletion consumer. Call once, in
+    /// Handles what moves a held upload: the hold itself, and a moderator's
+    /// decision about it. Public so tests can feed events directly.
+    pub async fn on_hold_event(&self, event: core_events::Event) -> AppResult<()> {
+        if event.topic == events::ASSET_HOLD_CHANGED {
+            return screening::placement::place(&self.core, event.data::<events::AssetRef>()?.asset_id).await;
+        }
+        let decided: events::Decided = event.data()?;
+        if decided.subject_type != SubjectType::SUBJECT_TYPE_UPLOAD as i32 {
+            return Ok(());
+        }
+        if event.topic == events::CONTENT_REMOVED {
+            lifecycle::delete(&self.core, decided.subject_id, None).await.map(drop)
+        } else {
+            screening::release(&self.core, decided.subject_id).await
+        }
+    }
+
+    /// Starts the janitor and the event consumers. Call once, in
     /// worker processes.
     pub fn spawn_workers(&self) {
+        let media = self.clone();
+        tokio::spawn(async move {
+            let handler = media.clone();
+            core_events::consume(
+                media.core.bus.clone(),
+                "media-holds",
+                &[events::ASSET_HOLD_CHANGED, events::CONTENT_REMOVED, events::CONTENT_RELEASED],
+                // A long video is thousands of objects to move.
+                ConsumeOptions { time_limit: Duration::from_secs(10 * 60), ..Default::default() },
+                media.core.shutdown.clone(),
+                move |event| {
+                    let media = handler.clone();
+                    async move { media.on_hold_event(event).await }
+                },
+            )
+            .await;
+        });
+
+        let media = self.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(SCREENING_INTERVAL);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tokio::select! {
+                    _ = media.core.shutdown.cancelled() => break,
+                    _ = tick.tick() => if let Err(e) = media.sweep_screening().await {
+                        tracing::error!(error = %e, "looking after waiting screenings failed");
+                    },
+                }
+            }
+        });
+
         let media = self.clone();
         tokio::spawn(async move {
             let handler = media.clone();

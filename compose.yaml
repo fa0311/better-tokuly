@@ -305,7 +305,8 @@ services:
   # The models: the cut-out (「背景を消す」) and the news ranker, loaded here and nowhere else, so
   # that what they take ends this container and not the API. The API asks it over the stack's
   # network. Without it the editors cut by colour, news is ranked by its plain rules, and the
-  # API's log names the models nobody serves. On a GPU: compose.gpu.yaml.
+  # API's log names the models nobody serves. It also screens uploads: without it, public pictures
+  # and videos wait (docs/operate/moderation.md). On a GPU: compose.gpu.yaml.
   models:
     <<: *backend
     command: ["models"]
@@ -321,7 +322,7 @@ services:
       TOKULY_DATABASE_MAX_CONNECTIONS: "4"
     volumes:
       - ./config:/etc/tokuly:ro # as in x-backend, which this list replaces
-      # The cut-out's weights (models/cutout), fetched once. The volume keeps its first name:
+      # The weights of the cut-out and of screening (models/*), fetched once. The volume keeps its first name:
       # weights an older server kept in models/stamp are moved over.
       - stamp-models:/var/lib/tokuly/models
 

@@ -310,6 +310,28 @@ impl Storage {
         Ok(usage)
     }
 
+    /// The keys under a prefix (e.g. all renditions of an asset).
+    pub async fn list_prefix(&self, bucket: Bucket, prefix: &str) -> AppResult<Vec<String>> {
+        let mut keys = Vec::new();
+        let mut token: Option<String> = None;
+        loop {
+            let page = self
+                .internal
+                .list_objects_v2()
+                .bucket(self.bucket_name(bucket))
+                .prefix(prefix)
+                .set_continuation_token(token.clone())
+                .send()
+                .await
+                .map_err(|e| s3_err("list", format!("{e:?}")))?;
+            keys.extend(page.contents().iter().filter_map(|object| object.key().map(str::to_owned)));
+            token = page.next_continuation_token().map(str::to_owned);
+            if token.is_none() {
+                return Ok(keys);
+            }
+        }
+    }
+
     /// Deletes every object under a key prefix (e.g. all renditions of an asset).
     pub async fn delete_prefix(&self, bucket: Bucket, prefix: &str) -> AppResult<u64> {
         let name = self.bucket_name(bucket);
@@ -343,6 +365,12 @@ impl Storage {
             }
         }
         Ok(deleted)
+    }
+
+    /// The key of an object of the media bucket from its public URL; `None`
+    /// for any other URL.
+    pub fn media_key<'a>(&self, url: &'a str) -> Option<&'a str> {
+        url.strip_prefix(&self.media_url)?.strip_prefix('/')
     }
 
     /// Server-side copy between buckets/keys. With `content_type` the copy

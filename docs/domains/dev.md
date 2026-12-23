@@ -197,6 +197,8 @@ Consumed:
     event ID so a redelivery posts nothing new; nothing happens without the chat bridge.
   - `admin.content.removed` — `SUBJECT_TYPE_APP`: the application is disabled (`AppStatus.DISABLED`, the reason shown to
     its owner), its tokens stop at once, its owner is notified. Other subject types are ignored.
+  - `media.asset.deleted` — a removed picture is taken off the applications, mini apps (draft and approved) and bots
+    that showed it.
 - Consumer `dev-webhooks`: the webhook source topics (the catalogue above), stored as deliveries for the webhooks that
   subscribed.
 

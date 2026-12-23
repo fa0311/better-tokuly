@@ -602,7 +602,8 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     .execute(&mut *tx)
     .await?;
     if let Some(thumbnail) = &thumbnail {
-        assets::attach(&mut *tx, thumbnail.asset_id, &holder(stream_id)).await?;
+        assets::attach(&mut *tx, thumbnail.asset_id, &holder(stream_id), assets::Shown::with_visibility(visibility))
+            .await?;
     }
     let row = lock(&mut tx, stream_id).await?.ok_or_else(not_found)?;
     search::sync_stream(&mut tx, &row, Some(channel)).await?;
@@ -725,13 +726,22 @@ pub async fn update(core: &Core, stream: &StreamRow, mut edit: StreamEdit) -> Ap
             .execute(&mut *tx)
             .await?;
     }
+    if let Some(visibility) = edit.visibility {
+        assets::set_shown(&mut tx, &holder(stream.id), assets::Shown::with_visibility(visibility)).await?;
+    }
     if let Some(thumbnail) = thumbnail {
         let holder = holder(stream.id);
         if let Some(previous) = current.thumbnail_asset_id {
             assets::detach(&mut *tx, previous, &holder).await?;
         }
         if let Some(thumbnail) = &thumbnail {
-            assets::attach(&mut *tx, thumbnail.asset_id, &holder).await?;
+            assets::attach(
+                &mut *tx,
+                thumbnail.asset_id,
+                &holder,
+                assets::Shown::with_visibility(edit.visibility.unwrap_or(current.visibility)),
+            )
+            .await?;
         }
         sqlx::query("UPDATE live_streams SET thumbnail = $2, thumbnail_asset_id = $3 WHERE id = $1")
             .bind(stream.id)

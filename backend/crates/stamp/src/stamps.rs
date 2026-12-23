@@ -185,7 +185,7 @@ pub async fn insert(
     .fetch_one(&mut **tx)
     .await?;
     if let Some(asset_id) = source.asset_id {
-        assets::attach(&mut **tx, asset_id, &holder(id)).await?;
+        assets::attach(&mut **tx, asset_id, &holder(id), assets::Shown::OPEN).await?;
     }
     Ok(id)
 }

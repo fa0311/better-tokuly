@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 pub(crate) const KIND_WARNING: &str = "system.warning";
 pub(crate) const KIND_CONTENT_REMOVED: &str = "system.content_removed";
+pub(crate) const KIND_CONTENT_HELD: &str = "system.content_held";
+pub(crate) const KIND_CONTENT_RELEASED: &str = "system.content_released";
 pub(crate) const KIND_BIRTHDATE_CORRECTED: &str = "system.birthdate_corrected";
 pub(crate) const KIND_REPORT_RESOLVED: &str = "system.report_resolved";
 pub(crate) const KIND_SECURITY_RELEASE: &str = "system.security_release";
@@ -80,6 +82,39 @@ pub(crate) fn content_removed(user_id: Uuid, subject: (i32, Uuid), title: &str, 
     );
     // Set directly: the type arrives as a number from another domain and may
     // be newer than the enum this crate was built with.
+    request.subject = Some(subject);
+    request
+}
+
+/// "Your picture is being reviewed" — inbox and push. Says neither what was
+/// found nor how, and the same to everyone.
+pub(crate) fn content_held(user_id: Uuid, subject: (i32, Uuid)) -> NotificationRequest {
+    let mut request = NotificationRequest::new(
+        user_id,
+        KIND_CONTENT_HELD,
+        Localized::new("投稿した画像・動画を確認しています", "Your picture or video is being reviewed"),
+        Localized::new(
+            "運営による確認が終わるまで、ほかの人には表示されません。確認が終わりましたらお知らせします。",
+            "Nobody else can see it until the Tokuly team has reviewed it. We will let you know when that is done.",
+        ),
+        INBOX_PATH,
+    );
+    request.subject = Some(subject);
+    request
+}
+
+/// "Your picture is back" — inbox and push.
+pub(crate) fn content_released(user_id: Uuid, subject: (i32, Uuid)) -> NotificationRequest {
+    let mut request = NotificationRequest::new(
+        user_id,
+        KIND_CONTENT_RELEASED,
+        Localized::new("画像・動画の確認が終わりました", "Your picture or video has been reviewed"),
+        Localized::new(
+            "確認の結果、もとの公開範囲で表示されるようになりました。お待たせいたしました。",
+            "It is shown again to everyone it was meant for. Thank you for waiting.",
+        ),
+        INBOX_PATH,
+    );
     request.subject = Some(subject);
     request
 }

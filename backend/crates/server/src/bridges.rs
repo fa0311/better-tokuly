@@ -18,10 +18,11 @@ use tokuly_core::{outbound::Localized, prelude::*, subject::SubjectInfo};
 use tokuly_dev::{ConversationNotices, ImageStore, PublicWorks, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
-use tokuly_media::assets;
+use tokuly_media::{Media, assets};
 use tokuly_proto::{
-    common::{ChannelSummary, StampRef, SubjectType},
-    media::AssetPurpose,
+    admin::{CaseSubject, CaseUpload, ViewCaseUploadResponse},
+    common::{ChannelSummary, Image, StampRef, SubjectType},
+    media::{AssetKind, AssetPurpose},
 };
 use tokuly_quest::DirectChats;
 use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach};
@@ -40,8 +41,10 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.dev.set_conversation_notices(Arc::new(NoticesForBots { core: core.clone(), chat: domains.chat.clone() }));
     domains.dev.set_social_graph(Arc::new(SocialGraphForDevelopers { core: core.clone() }));
     domains.dev.set_public_works(Arc::new(WorksOfBots));
-    domains.admin.set_hidden_owners(Arc::new(AnonymousAuthors { community: domains.community.clone() }));
-    domains.admin.set_report_evidence(Arc::new(EvidenceOfReports));
+    domains
+        .admin
+        .set_hidden_owners(Arc::new(AnonymousAuthors { core: core.clone(), community: domains.community.clone() }));
+    domains.admin.set_report_evidence(Arc::new(EvidenceOfReports { media: domains.media.clone() }));
     domains.admin.set_reported_subjects(Arc::new(ReportedForModerators { engagement: domains.engagement.clone() }));
     domains.shorts.set_clip_directory(Arc::new(ClipsForShorts { core: core.clone() }));
     domains.federation.set_public_notes(Arc::new(NotesForFederation { notes: domains.notes.clone() }));
@@ -268,7 +271,7 @@ impl ImageStore for ImagesForDevelopers {
         // A slot holds one image. Both steps run on the caller's
         // transaction, so setting the image the slot already has ends as it began.
         assets::detach_holder(&mut *tx, holder).await?;
-        assets::attach(&mut *tx, asset_id, holder).await?;
+        assets::attach(&mut *tx, asset_id, holder, assets::Shown::OPEN).await?;
         Ok(())
     }
 
@@ -329,18 +332,48 @@ impl PublicWorks for WorksOfBots {
 /// admin domain asks, the community domain knows who wrote them, and who
 /// else is involved and must therefore not be told. Only the moderation
 /// queue gets the answer.
+///
+/// An upload that screening asks about hides its owner where what shows it
+/// does (an anonymous post, a question asked without a name).
 struct AnonymousAuthors {
+    core: Core,
     community: Community,
 }
 
 #[async_trait]
 impl HiddenOwners for AnonymousAuthors {
     async fn owner_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Option<Uuid>> {
+        if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
+            return Ok(assets::find(&self.core, subject_id).await?.map(|asset| asset.owner_id));
+        }
         self.community.author_for_moderation(subject_type, subject_id).await
     }
 
     async fn is_party(&self, subject_type: SubjectType, subject_id: Uuid, user_id: Uuid) -> AppResult<bool> {
-        self.community.is_party_for_moderation(subject_type, subject_id, user_id).await
+        if subject_type != SubjectType::SUBJECT_TYPE_UPLOAD {
+            return self.community.is_party_for_moderation(subject_type, subject_id, user_id).await;
+        }
+        for holder in assets::holders_of(&self.core, subject_id).await? {
+            // Not a subject of its own: only its prompt's owner and their friends see it.
+            if let Some(response) = holder.strip_prefix("ask:response:").and_then(|id| id.parse().ok()) {
+                if tokuly_ask::is_party_to_response(&self.core, response, user_id).await? {
+                    return Ok(true);
+                }
+                continue;
+            }
+            let Some((shown_type, id)) = shown_by(&holder) else { continue };
+            let party = match shown_type {
+                SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD | SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => {
+                    self.community.is_party_for_moderation(shown_type, id, user_id).await?
+                }
+                SubjectType::SUBJECT_TYPE_QUESTION => tokuly_ask::is_party_to_question(&self.core, id, user_id).await?,
+                _ => false,
+            };
+            if party {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }
 
@@ -349,7 +382,57 @@ impl HiddenOwners for AnonymousAuthors {
 /// Chat messages are the content whose uploads the sender can take back
 /// (unsend), videos the content whose file the owner can replace; other
 /// domains keep theirs until they delete the content.
-struct EvidenceOfReports;
+struct EvidenceOfReports {
+    media: Media,
+}
+
+/// The content whose uploads media keeps under a holder of this form, both
+/// ways: what shows an upload, and which uploads a subject shows.
+const SHOWN_AS: &[(SubjectType, &str)] = &[
+    (SubjectType::SUBJECT_TYPE_USER, "identity:avatar:"),
+    (SubjectType::SUBJECT_TYPE_USER, "identity:banner:"),
+    (SubjectType::SUBJECT_TYPE_USER, "identity:avatar-video:"),
+    (SubjectType::SUBJECT_TYPE_CHANNEL, "video:channel-icon:"),
+    (SubjectType::SUBJECT_TYPE_CHANNEL, "video:channel-banner:"),
+    (SubjectType::SUBJECT_TYPE_NOTE, "notes:note:"),
+    (SubjectType::SUBJECT_TYPE_STORY, "notes:story:"),
+    (SubjectType::SUBJECT_TYPE_VIDEO, "video:video:"),
+    (SubjectType::SUBJECT_TYPE_SHORT, "shorts:short:"),
+    (SubjectType::SUBJECT_TYPE_LIVE_STREAM, "live:stream:"),
+    (SubjectType::SUBJECT_TYPE_CLIP, "live:clip:"),
+    (SubjectType::SUBJECT_TYPE_COMMENT, "engagement:comment:"),
+    (SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, "chat:message:"),
+    (SubjectType::SUBJECT_TYPE_STAMP, "stamp:"),
+    (SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, "emoji:"),
+    (SubjectType::SUBJECT_TYPE_PLACE, "geo:place:"),
+    (SubjectType::SUBJECT_TYPE_QUESTION, "ask:question:"),
+    (SubjectType::SUBJECT_TYPE_QUESTION, "ask:answer:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY, "community:icon:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY, "community:banner:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, "community:thread:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, "community:reply:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, "community:event:"),
+    (SubjectType::SUBJECT_TYPE_MOMENT, "moments:moment:"),
+    (SubjectType::SUBJECT_TYPE_MOMENT_REACTION, "moments:reaction:"),
+    (SubjectType::SUBJECT_TYPE_VLOG, "moments:vlog:"),
+];
+
+/// The content behind a holder.
+fn shown_by(holder: &str) -> Option<(SubjectType, Uuid)> {
+    SHOWN_AS.iter().find_map(|(kind, prefix)| Some((*kind, holder.strip_prefix(prefix)?.parse().ok()?)))
+}
+
+/// What keeps or shows the uploads of a case about this subject.
+fn case_holders(subject_type: SubjectType, subject_id: Uuid, case_holder: &str) -> Vec<String> {
+    let shown = SHOWN_AS.iter().filter(|(kind, _)| *kind == subject_type);
+    shown.map(|(_, prefix)| format!("{prefix}{subject_id}")).chain([case_holder.to_owned()]).collect()
+}
+
+/// Whether the asset is a picture sent as a file: it has no renditions and is
+/// shown from the file itself.
+fn is_picture_file(asset: &assets::AssetRow) -> bool {
+    asset.has_kind(AssetKind::ASSET_KIND_FILE) && asset.content_type.starts_with("image/")
+}
 
 #[async_trait]
 impl ReportEvidence for EvidenceOfReports {
@@ -364,6 +447,12 @@ impl ReportEvidence for EvidenceOfReports {
             tokuly_chat::hold_message_media(conn, subject_id, holder).await?;
         } else if subject_type == SubjectType::SUBJECT_TYPE_VIDEO {
             tokuly_video::replace::hold_evidence(conn, subject_id, holder).await?;
+        } else if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
+            match assets::attach(&mut *conn, subject_id, holder, assets::Shown::CHOSEN).await {
+                // Deleted before the case was opened.
+                Err(error) if error.reason == "ASSET_NOT_FOUND" => {}
+                attached => attached?,
+            }
         }
         Ok(())
     }
@@ -371,6 +460,85 @@ impl ReportEvidence for EvidenceOfReports {
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()> {
         assets::detach_holder(conn, holder).await?;
         Ok(())
+    }
+
+    async fn uploads(
+        &self,
+        staff_id: Uuid,
+        subject_type: SubjectType,
+        subject_id: Uuid,
+        holder: &str,
+    ) -> AppResult<Vec<CaseUpload>> {
+        let core = &self.media.core;
+        let holders = case_holders(subject_type, subject_id, holder);
+        let mut uploads = Vec::new();
+        for found in assets::evidence(core, &holders).await? {
+            let mut shown_in = Vec::new();
+            // For a case about an upload: where to find it. Private content
+            // resolves for nobody who did not receive it, moderators included.
+            if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
+                for (kind, id) in found.used_by.iter().filter_map(|holder| shown_by(holder)) {
+                    match core.subjects.resolve(kind, &id.to_string(), Some(staff_id)).await {
+                        Ok(info) => {
+                            shown_in.push(CaseSubject { title: info.title, path: info.path, ..Default::default() })
+                        }
+                        Err(error) if error.is_not_found() => {}
+                        Err(error) => return Err(error),
+                    }
+                }
+            }
+            let asset = &found.asset;
+            let screening = found.screening;
+            uploads.push(CaseUpload {
+                asset_id: asset.id.to_string(),
+                viewable: asset.image.is_some() || asset.video.is_some() || is_picture_file(asset),
+                held: found.held,
+                screened_at: opt_ts(screening.as_ref().map(|s| s.screened_at)),
+                known_match: screening.as_ref().is_some_and(|s| s.matched),
+                sexual_score: screening.as_ref().and_then(|s| s.sexual).unwrap_or_default(),
+                violence_score: screening.as_ref().and_then(|s| s.violence).unwrap_or_default(),
+                model: screening.map(|s| s.model).unwrap_or_default(),
+                shown_in,
+                ..Default::default()
+            });
+        }
+        Ok(uploads)
+    }
+
+    async fn view_upload(
+        &self,
+        subject_type: SubjectType,
+        subject_id: Uuid,
+        holder: &str,
+        asset_id: Uuid,
+    ) -> AppResult<Option<ViewCaseUploadResponse>> {
+        let holders = case_holders(subject_type, subject_id, holder);
+        let Some(row) = assets::view(&self.media.core, &holders, asset_id).await? else { return Ok(None) };
+        let asset = row.to_proto();
+        if is_picture_file(&row) {
+            let image = Image { asset_id: asset.id, url: asset.url, ..Default::default() };
+            return Ok(Some(ViewCaseUploadResponse { image: image.into(), ..Default::default() }));
+        }
+        let video = asset.video.as_option();
+        // A long video has no MP4: its playlist, or the uploaded file while it is held.
+        let video_url = match video {
+            Some(video) if !video.mp4_url.is_empty() => video.mp4_url.clone(),
+            Some(_) => asset.url.clone(),
+            None => String::new(),
+        };
+        let image = asset.image.into_option().or_else(|| video.and_then(|video| video.poster.as_option().cloned()));
+        Ok(Some(ViewCaseUploadResponse { image: image.into(), video_url, ..Default::default() }))
+    }
+
+    fn screening_off(&self) -> bool {
+        !self.media.screening_on()
+    }
+
+    async fn screening_stalled_since(&self) -> AppResult<Option<Time>> {
+        if !self.media.screening_on() {
+            return Ok(None);
+        }
+        tokuly_media::screening::stalled_since(&self.media.core).await
     }
 }
 

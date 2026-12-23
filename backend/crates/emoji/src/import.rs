@@ -414,7 +414,7 @@ impl Emoji {
         .fetch_one(&mut *tx)
         .await?;
         // The archive must outlive the import, whatever its uploader does.
-        assets::attach(&mut *tx, asset_id, &archive_holder(row.id)).await?;
+        assets::attach(&mut *tx, asset_id, &archive_holder(row.id), assets::Shown::CHOSEN).await?;
         tx.commit().await?;
         if let Err(error) = core.jobs.enqueue(JOB_IMPORT, &ImportJob { import_id: row.id }).await {
             self.fail_import(row.id, "INTERNAL").await?;

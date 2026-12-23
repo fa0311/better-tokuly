@@ -41,6 +41,14 @@ pub(crate) fn response_holder(response_id: Uuid) -> String {
     format!("ask:response:{response_id}")
 }
 
+/// Whether `user_id` wrote the response or received it: neither may learn from
+/// the moderation queue who the other is.
+pub async fn is_party(core: &Core, response_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    let party = "SELECT EXISTS(SELECT 1 FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id
+                               WHERE r.id = $1 AND (p.owner_id = $2 OR r.sender_id = $2))";
+    Ok(sqlx::query_scalar(party).bind(response_id).bind(user_id).fetch_one(&core.db).await?)
+}
+
 pub(crate) fn prompt_path(prompt_id: Uuid) -> String {
     format!("/ask/prompts/{prompt_id}")
 }
@@ -474,7 +482,13 @@ impl Ask {
             Err(e) => return Err(e.into()),
         };
         if let Some((asset_id, _)) = &image {
-            assets::attach(&mut *tx, *asset_id, &response_holder(response.id)).await?;
+            assets::attach(
+                &mut *tx,
+                *asset_id,
+                &response_holder(response.id),
+                assets::Shown::CHOSEN.unnamed_if(!signed),
+            )
+            .await?;
         }
         events::emit(
             &mut *tx,

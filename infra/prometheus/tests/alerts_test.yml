@@ -186,6 +186,9 @@ tests:
       # `models` is missing for a while.
       - series: 'tokuly_models_unserved{model="cutout",job="tokuly-api"}'
         values: "0 1x20 0x70"
+      # An upload that waits from the start and is screened after half an hour.
+      - series: 'tokuly_media_screening_waiting_age_seconds{job="tokuly-worker"}'
+        values: "0+60x30 0x60"
     alert_rule_test:
       - { eval_time: 5m, alertname: EventBlocked, exp_alerts: [] }
       - eval_time: 18m
@@ -201,13 +204,23 @@ tests:
               summary: "notify is held up by the event 0197a3b2-0000-7000-8000-000000000005 (notes.note.created)"
               description: "This event fails and is tried again; every later event of partition 5 of this consumer waits for it. The worker's log has the error. After about twenty minutes of retries it goes to the dead letters and the rest moves on."
       - { eval_time: 40m, alertname: EventBlocked, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: ScreeningStalled
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "An upload has waited 20m 0s for its screening"
+              description: "Public pictures and videos are not shown until they are screened. The container `models` is missing, does not start or cannot load the screening model: its log says which."
+      - eval_time: 50m
+        alertname: ScreeningStalled
+        exp_alerts: []
       - eval_time: 10m
         alertname: JobsUnserved
         exp_alerts:
           - exp_labels: { severity: critical, tokuly_job: media.transcode }
             exp_annotations:
               summary: "No process does the job media.transcode"
-              description: "Its jobs wait on the queue and nobody takes them: a container of the backend (`worker`, `media`) is missing or does not start, or another version left them. `docker compose ps` shows which; the worker's log names the role."
+              description: "Its jobs wait on the queue and nobody takes them: a container of the backend (`worker`, `media`, `models`) is missing or does not start, or another version left them. `docker compose ps` shows which; the worker's log names the role."
       - eval_time: 40m
         alertname: JobsUnserved
         exp_alerts: []

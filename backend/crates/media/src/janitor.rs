@@ -144,7 +144,7 @@ impl Media {
         loop {
             let rows: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT {ASSET_COLUMNS} FROM media_assets
-                 WHERE deleted_at IS NOT NULL AND purged_at IS NULL AND id > $1 AND ($2::uuid IS NULL OR owner_id = $2)
+                 WHERE deleted_at IS NOT NULL AND purged_at IS NULL AND holder_count = 0 AND id > $1 AND ($2::uuid IS NULL OR owner_id = $2)
                  ORDER BY id LIMIT $3"
             )))
             .bind(after)

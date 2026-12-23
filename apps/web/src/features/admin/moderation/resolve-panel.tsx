@@ -72,9 +72,10 @@ export function ResolvePanel({
 
   const isSanction = action !== null && SANCTIONS.includes(action);
   const needsReason = action !== null && action !== admin.ModerationActionKind.DISMISS;
-  const removes =
-    action === admin.ModerationActionKind.REMOVE_CONTENT ||
-    (isSanction && removeContent && !aboutAccount);
+  // A known picture is not shown again unless the case is dismissed.
+  const mustRemove = moderationCase.urgent;
+  const alsoRemoves = isSanction && (removeContent || mustRemove) && !aboutAccount;
+  const removes = action === admin.ModerationActionKind.REMOVE_CONTENT || alsoRemoves;
 
   const review = () => {
     if (action === null) return;
@@ -89,7 +90,7 @@ export function ResolvePanel({
     if (action === null) return;
     onResolve({
       action,
-      removeContent: isSanction && removeContent && !aboutAccount,
+      removeContent: alsoRemoves,
       reason: needsReason ? reason.trim() : "",
       note: note.trim(),
       suspensionSeconds: action === admin.ModerationActionKind.SUSPEND ? seconds : 0,
@@ -148,8 +149,13 @@ export function ResolvePanel({
         {isSanction && !aboutAccount && (
           <SwitchRow
             label={t("moderation.resolve.alsoRemove")}
-            hint={t("moderation.resolve.alsoRemoveHint")}
-            checked={removeContent}
+            hint={t(
+              mustRemove
+                ? "moderation.resolve.mustRemoveHint"
+                : "moderation.resolve.alsoRemoveHint",
+            )}
+            checked={removeContent || mustRemove}
+            disabled={mustRemove}
             onChange={setRemoveContent}
           />
         )}

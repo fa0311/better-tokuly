@@ -1,6 +1,6 @@
 # The GPU for the server, on a host with an NVIDIA GPU and the NVIDIA Container
 # Toolkit (docs/operate/hardware.md, "GPU"): `models` cuts the subject out of
-# photos (「背景を消す」, in every editor) on it, `media` encodes video on it
+# photos (「背景を消す」, in every editor) and screens uploads on it, `media` encodes video on it
 # (NVENC), and the monitoring profile reports the card (utilisation, memory,
 # encoder and decoder load, temperature). For an Intel or AMD GPU: compose.vaapi.yaml.
 #

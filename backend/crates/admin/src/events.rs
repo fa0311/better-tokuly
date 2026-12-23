@@ -3,6 +3,8 @@
 //! Emitted:
 //! - [`CONTENT_REMOVED`] — [`ContentRemoved`]: the domain owning the subject
 //!   deletes or hides it.
+//! - [`CONTENT_RELEASED`] — [`ContentReleased`]: a case about an upload was
+//!   decided without removing it, so media shows it again.
 //! - [`REPORT_RESOLVED`] — [`ReportResolved`]: the reports of a case were
 //!   decided, so the domain that took them can show their outcome.
 //! - [`SERVER_SETTING_CHANGED`] — [`ServerSettingChanged`]: an admin saved
@@ -10,6 +12,8 @@
 //!
 //! Consumed:
 //! - [`REPORT_CREATED`] — [`ReportCreated`], from the engagement domain.
+//! - [`ASSET_FLAGGED`] — [`AssetFlagged`], from media: screening asks for a
+//!   case.
 //! - [`USER_CREATED`] and [`USER_EMAIL_VERIFIED`], from identity: the
 //!   first-deployment admin may have just signed up or confirmed the
 //!   address (the payload is not needed).
@@ -18,6 +22,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub const CONTENT_REMOVED: &str = "admin.content.removed";
+pub const CONTENT_RELEASED: &str = "admin.content.released";
+pub const ASSET_FLAGGED: &str = "media.asset.flagged";
 pub const REPORT_RESOLVED: &str = "admin.report.resolved";
 pub const SERVER_SETTING_CHANGED: &str = "admin.server_setting.changed";
 pub const REPORT_CREATED: &str = "engagement.report.created";
@@ -34,6 +40,28 @@ pub struct ContentRemoved {
     /// The reason shown to the owner.
     pub reason: String,
     pub moderator_id: Uuid,
+}
+
+/// A moderator decided a case about an upload and did not remove it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContentReleased {
+    /// `tokuly.common.v1.SubjectType`.
+    pub subject_type: i32,
+    pub subject_id: Uuid,
+}
+
+/// Screening found something in an upload (our view of media's payload).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetFlagged {
+    pub asset_id: Uuid,
+    /// `None` when what shows the upload hides who posted it.
+    pub owner_id: Option<Uuid>,
+    /// It is on the operator's list of known hashes.
+    pub matched: bool,
+    /// Withheld until the case is decided.
+    pub held: bool,
+    pub sexual: Option<f32>,
+    pub violence: Option<f32>,
 }
 
 /// A moderator decided a case: every report filed into it is settled.

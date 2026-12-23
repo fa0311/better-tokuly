@@ -85,7 +85,13 @@ impl Ask {
         .fetch_one(&mut *tx)
         .await?;
         if let Some((asset_id, _)) = &image {
-            assets::attach(&mut *tx, *asset_id, &question_holder(question.id)).await?;
+            assets::attach(
+                &mut *tx,
+                *asset_id,
+                &question_holder(question.id),
+                assets::Shown::CHOSEN.unnamed_if(!signed),
+            )
+            .await?;
         }
         // No actor: the event stream must not say who asked.
         events::emit(&mut *tx, QUESTION_STORED, Key::of("question", question.id), None, &Stored { id: question.id })

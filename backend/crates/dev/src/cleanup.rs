@@ -9,12 +9,12 @@ use tokuly_core::{
     prelude::*,
     subject::{SubjectInfo, SubjectResolver},
 };
-use tokuly_proto::common::SubjectType;
+use tokuly_proto::{common::SubjectType, media::AssetPurpose};
 
 use crate::{
     Dev,
     apps::{AppRow, select_apps},
-    events::{AppEvent, ContentRemoved, UserRef},
+    events::{AppEvent, AssetDeleted, BotEvent, ContentRemoved, UserRef},
 };
 
 /// Topics the account consumer follows.
@@ -26,6 +26,7 @@ pub const ACCOUNT_TOPICS: &[&str] = &[
     "identity.user.email_verified",
     "identity.user.deleted",
     "admin.content.removed",
+    "media.asset.deleted",
     "dev.bot.transferred",
 ];
 
@@ -54,9 +55,45 @@ impl Dev {
                 }
                 Ok(())
             }
+            "media.asset.deleted" => self.on_asset_deleted(event.data::<AssetDeleted>()?).await,
             "dev.bot.transferred" => self.on_bot_transferred(event).await,
             _ => Ok(()),
         }
+    }
+
+    /// An upload in use is gone (a moderator removed it): no application,
+    /// mini app or bot shows it any more.
+    async fn on_asset_deleted(&self, asset: AssetDeleted) -> AppResult<()> {
+        let icons = [AssetPurpose::ASSET_PURPOSE_AVATAR as i32, AssetPurpose::ASSET_PURPOSE_CHANNEL_ICON as i32];
+        if !icons.contains(&asset.purpose) {
+            return Ok(());
+        }
+        let id = asset.asset_id.to_string();
+        let mut tx = self.core.db.begin().await?;
+        sqlx::query("UPDATE dev_apps SET icon = NULL WHERE icon->>'assetId' = $1").bind(&id).execute(&mut *tx).await?;
+        sqlx::query(
+            "UPDATE dev_mini_apps SET icon = CASE WHEN icon->>'assetId' = $1 THEN NULL ELSE icon END,
+                    live_icon = CASE WHEN live_icon->>'assetId' = $1 THEN NULL ELSE live_icon END
+             WHERE icon->>'assetId' = $1 OR live_icon->>'assetId' = $1",
+        )
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+        // A bot's picture was uploaded by its owner, so identity does not know it for the bot's.
+        let bots: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
+            "UPDATE users u SET avatar = NULL FROM dev_bots b
+             WHERE u.id = b.user_id AND u.avatar->>'assetId' = $1 RETURNING u.id, u.bot_owner_id",
+        )
+        .bind(&id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for (bot_id, owner_id) in bots {
+            let Some(owner_id) = owner_id else { continue };
+            events::emit(&mut *tx, "dev.bot.updated", Key::of("bot", bot_id), None, &BotEvent { bot_id, owner_id })
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     /// A suspended account loses every credential made in its name up to

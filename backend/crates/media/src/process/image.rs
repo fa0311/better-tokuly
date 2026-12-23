@@ -79,11 +79,20 @@ pub(crate) fn check_pixel_count(width: u32, height: u32) -> ProcessResult<()> {
 
 /// Decodes a JPEG, PNG, WebP or GIF (first frame) with its EXIF orientation applied.
 pub fn decode(bytes: &[u8]) -> ProcessResult<DynamicImage> {
+    decode_within(bytes, MAX_DECODE_BYTES)
+}
+
+/// [`decode`] for a process with less memory: refuses a picture that takes
+/// more than `max_bytes` decoded.
+pub fn decode_within(bytes: &[u8], max_bytes: u64) -> ProcessResult<DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(ProcessError::transient)?;
     reader.limits(decode_limits());
     let mut decoder = reader.into_decoder().map_err(decode_error)?;
     let (width, height) = decoder.dimensions();
     check_pixel_count(width, height)?;
+    if decoder.total_bytes() > max_bytes {
+        return Err(ProcessError::rejected("IMAGE_TOO_LARGE", format!("{} bytes decoded", decoder.total_bytes())));
+    }
     // Broken metadata is not a reason to refuse the picture.
     let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
     let profile = decoder.icc_profile().ok().flatten();

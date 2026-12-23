@@ -118,7 +118,7 @@ impl Moments {
         .fetch_one(&mut *tx)
         .await?;
         if let Some(asset_id) = asset_id {
-            assets::attach(&mut *tx, asset_id, &reaction_holder(row.id)).await?;
+            assets::attach(&mut *tx, asset_id, &reaction_holder(row.id), assets::Shown::CHOSEN).await?;
         }
         if notify_owner {
             outbound::notify(&mut *tx, &copy::reaction(moment.user_id, user_id, &reactor.display_name, moment.id))
@@ -259,7 +259,7 @@ impl Moments {
         if let Some(before) = before.filter(|before| *before != asset_id) {
             assets::detach(&mut *tx, before, &holder).await?;
         }
-        assets::attach(&mut *tx, asset_id, &holder).await?;
+        assets::attach(&mut *tx, asset_id, &holder, assets::Shown::CHOSEN).await?;
         tx.commit().await?;
         Ok(realmoji(emoji, &image))
     }

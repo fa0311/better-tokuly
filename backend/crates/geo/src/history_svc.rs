@@ -459,7 +459,7 @@ impl HistoryService for Geo {
                 assets::detach(&mut *tx, *removed, &holder).await?;
             }
             for added in asset_ids.iter().filter(|id| !before.contains(id)) {
-                assets::attach(&mut *tx, *added, &holder).await?;
+                assets::attach(&mut *tx, *added, &holder, assets::Shown::CHOSEN).await?;
             }
             tx.commit().await?;
             ok(SetDayMemoResponse { memo: memo.to_proto().into(), ..Default::default() })

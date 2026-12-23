@@ -261,7 +261,7 @@ is an entity the transaction creates.
 | Topics | Key | Serialized by |
 |---|---|---|
 | `activity.recorded` | `subject` or `none` | what the entry is about; in order for a producer that locks it |
-| `admin.content.removed` | `subject` | nothing: the subject is another domain's row |
+| `admin.content.released`, `admin.content.removed` | `subject` | nothing: the subject is another domain's row |
 | `admin.report.resolved` | `case` | the case |
 | `admin.server_setting.changed` | `none` | — |
 | `ask.answer.deleted`, `ask.answer.published`, `ask.question.stored` | `question` | the question |
@@ -295,7 +295,7 @@ is an entity the transaction creates.
 | `live.gift.sent` | `gift` | the gift |
 | `live.stream.archived`, `live.stream.deleted`, `live.stream.ended`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
-| `media.asset.deleted`, `media.asset.failed`, `media.asset.ready` | `asset` | the asset |
+| `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
 | `moments.prompt.sent` | `moment_day` | the day |
 | `moments.vlog.deleted`, `moments.vlog.posted` | `vlog` | the vlog |

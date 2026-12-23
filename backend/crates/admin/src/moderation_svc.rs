@@ -67,7 +67,13 @@ impl ModerationService for Admin {
             };
             let page = Page::from_view(request.page.as_option(), 100);
             let (rows, info) = self.find_cases(staff.id, &filter, &page).await?;
-            ok(ListCasesResponse { cases: self.cases_to_proto(&rows).await?, page: info.into(), ..Default::default() })
+            ok(ListCasesResponse {
+                cases: self.cases_to_proto(&rows).await?,
+                page: info.into(),
+                screening_off: self.screening_off(),
+                screening_stalled_since: opt_ts(self.screening_stalled_since().await?),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -109,12 +115,18 @@ impl ModerationService for Admin {
                 None => None,
             };
             let actions = self.case_actions(&staff, &actions, !case.owner_hidden || owner_named).await?;
+            let uploads = if moderation_case.conflict_of_interest {
+                Vec::new()
+            } else {
+                self.case_uploads(staff.id, &case).await?
+            };
             ok(GetCaseResponse {
                 moderation_case: moderation_case.into(),
                 reports,
                 notes: self.case_notes(case.id).await?,
                 actions,
                 owner_record: owner_record.into(),
+                uploads,
                 ..Default::default()
             })
         })
@@ -158,6 +170,26 @@ impl ModerationService for Admin {
             let extras = self.identity.extras_for_moderation(case.subject_id).await?;
             let user = tokuly_identity::summary(&self.core, case.subject_id).await?;
             ok(GetReportedProfileResponse { user: user.into(), extras: extras.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn view_case_upload(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ViewCaseUploadRequest>,
+    ) -> ServiceResult<ViewCaseUploadResponse> {
+        handle(async {
+            let staff = Staff::moderator(&ctx)?;
+            let case = self.case(parse_id(request.case_id)?).await?;
+            Self::refuse_own_case(&staff, &case)?;
+            ensure!(
+                !(case.owner_hidden && self.is_party_to_hidden(staff.id, case.subject_type, case.subject_id).await?),
+                denied,
+                "CONFLICT_OF_INTEREST",
+                "you are involved in this post; another moderator has to handle the case"
+            );
+            ok(self.view_case_upload(&staff, &case, parse_id(request.asset_id)?).await?)
         })
         .await
     }

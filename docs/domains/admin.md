@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migration `1600_admin.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1603_admin_screening.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
 `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -20,6 +20,19 @@ it out, mails the owner). WARN, SUSPEND and BAN can take the content down in the
 Every reporter is told the outcome. Everything a resolution does commits in one transaction; the sign-out follows
 (identity's consumer of `identity.user.banned` does it too, should that fail). Suspended accounts cannot read
 notifications, so suspension and lift go by mail (best effort, after commit, in the account's locale).
+
+**Cases nobody reported.** [Screening](media.md#screening) asks for a case about an upload
+(`SUBJECT_TYPE_UPLOAD`, `media.asset.flagged`): it is `automatic`, has no report, and its category is what the
+classifier was surest of (`ILLEGAL` for a match with the operator's hash list). A match is also `urgent`: it comes
+before every other case in every order of the queue. `GetCase` lists the case's uploads with their scores, whether
+each is held, and the content that shows it (`shown_in`, as far as the moderator may open it); the same list comes with
+a report about content that has pictures, without the scores of what only chosen people were shown. That list has no
+URLs: `ViewCaseUpload` gives those of one upload, for the click with which a moderator opens it, and writes
+`case.upload_viewed` to the audit log first. Whatever else is decided about a match, it is removed with it
+(`REMOVAL_REQUIRED`); only a dismissal gives it back. Any decision but removing
+the content releases the upload (`admin.content.released`); removing it deletes the file for everything that used
+it, while the post around it stays (its own page, linked from the case, is where to take it down). `ListCases` says
+when screening is off, and since when it has not kept up (`screening_stalled_since`). An upload shown without its author's name is handled as below.
 
 **Content without an owner.** A post in an anonymous community channel resolves with nobody as its owner. The case
 asks the owner from the bridged `HiddenOwners` lookup and marks it (`moderation_cases.owner_hidden`); without a
@@ -56,7 +69,7 @@ servers, and the followers it had there do not return with a later correction: t
 **Evidence.** An unsend, edit or deletion by the owner does not take the evidence with it: a case holds its
 subject's uploads under the media holder `admin:case:<case id>` from the first report until the evidence retention
 has passed after resolution (a reopened case keeps them). The bridged `ReportEvidence` lookup supplies the uploads
-(chat messages, whose sender can take uploads back); what was unsent before the report cannot be held. A takedown
+(chat messages, whose sender can take uploads back, and flagged uploads); what was unsent before the report cannot be held. A takedown
 still deletes the uploads. `ReportCreated.reported_content` keeps every version of content edited or withdrawn
 since, from the latest report that carried it, shown like the reports (in `GetCase` only, not in a case about the
 caller).
@@ -154,6 +167,7 @@ Emitted:
 
 - `admin.content.removed` — a moderator took content down (case resolution or direct takedown); actor: the
   moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`.
+- `admin.content.released` — a flagged upload was decided about without removing it; media shows it again.
 - `admin.report.resolved` — a case was resolved; carries the `report_id` of every report filed into it and whether
   an action was taken (false for a dismissal). Engagement uses it to show reporters the outcome.
 - `admin.server_setting.changed` — an admin saved or removed a server setting; never carries the value. Processes
@@ -168,6 +182,7 @@ Consumed (durable consumer `admin`, `Admin::handle_event`):
   `report_id`. An unknown `category` is stored as `OTHER`; reporter or owner IDs matching no live account are stored
   as unknown. `reported_content` is kept up to 4000 characters and cleared with the title when the owner's account
   is erased.
+- `media.asset.flagged` — opens the case about an upload; idempotent on the event.
 - `identity.user.created`, `identity.user.email_verified` — runs the admin bootstrap.
 - `identity.user.deleted` — reports they filed lose reporter and text; cases about them lose owner, title and path
   and open ones close ("account deleted"); the moderation log keeps its rows with the user reference nulled; the
@@ -182,6 +197,8 @@ Through `outbound::notify`, no actor, Japanese and English.
 |---|---|---|---|
 | `system.warning` | the warned account | inbox + push | WARN resolution, `UserAdminService.WarnUser` |
 | `system.content_removed` | the content owner | inbox + push | content taken down; path `/notifications` (the content is gone) |
+| `system.content_held` | the upload's owner | inbox + push | screening withheld it; says only that it is being checked |
+| `system.content_released` | the upload's owner | inbox + push | a held upload is shown again |
 | `system.report_resolved` | each distinct reporter | inbox only | a case was resolved; collapse `report-resolved:<case>` |
 | `system.security_release` | every active admin | inbox + push | a security release newer than the running version was found, once per release; path `/admin` |
 | `announcement.published` | every active account | inbox + push | an announcement published with `notify_users`; path `/news/<id>`; notify's user-switchable `feed` category |

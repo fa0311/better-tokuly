@@ -237,7 +237,7 @@ async fn takedowns_deleted_channels_and_deleted_uploads_remove_shorts() {
 
     // A moderator's takedown: the upload goes even though something else holds it.
     let upload = id(&taken_down.studio.as_option().unwrap().asset_id);
-    assets::attach(&ctx.app.core.db, upload, "test:another-holder").await.unwrap();
+    assets::attach(&ctx.app.core.db, upload, "test:another-holder", assets::Shown::CHOSEN).await.unwrap();
     let removed = serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_SHORT as i32, "subject_id": taken_down.id, "reason": "spam", "moderator_id": uuid::Uuid::now_v7() });
     for _ in 0..2 {
         ctx.deliver_event("admin.content.removed", None, removed.clone()).await;
@@ -267,7 +267,7 @@ async fn takedowns_deleted_channels_and_deleted_uploads_remove_shorts() {
     let banned_channel = ctx.channel(&alice, "banned").await;
     let with_banned = ctx.short(&alice, &banned_channel, "違反チャンネル").await;
     let upload = id(&with_banned.studio.as_option().unwrap().asset_id);
-    assets::attach(&ctx.app.core.db, upload, "test:another-holder").await.unwrap();
+    assets::attach(&ctx.app.core.db, upload, "test:another-holder", assets::Shown::CHOSEN).await.unwrap();
     let banned = serde_json::json!({ "channel_id": banned_channel.summary.id, "owner_id": alice.id, "handle": banned_channel.summary.handle, "taken_down": true });
     for _ in 0..2 {
         ctx.deliver_event("video.channel.deleted", None, banned.clone()).await;

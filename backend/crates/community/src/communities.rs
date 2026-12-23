@@ -264,10 +264,10 @@ impl Community {
         .execute(&mut *tx)
         .await?;
         if let Some(id) = icon_id {
-            assets::attach(&mut *tx, id, &icon_holder(community.id)).await?;
+            assets::attach(&mut *tx, id, &icon_holder(community.id), assets::Shown::OPEN).await?;
         }
         if let Some(id) = banner_id {
-            assets::attach(&mut *tx, id, &banner_holder(community.id)).await?;
+            assets::attach(&mut *tx, id, &banner_holder(community.id), assets::Shown::OPEN).await?;
         }
         core_events::emit(
             &mut *tx,
@@ -428,7 +428,7 @@ impl Community {
                 assets::detach(&mut *tx, old, &icon_holder(current.id)).await?;
             }
             if let Some(new) = new_id {
-                assets::attach(&mut *tx, *new, &icon_holder(current.id)).await?;
+                assets::attach(&mut *tx, *new, &icon_holder(current.id), assets::Shown::OPEN).await?;
             }
         }
         if let Some((new_id, _)) = &banner {
@@ -436,7 +436,7 @@ impl Community {
                 assets::detach(&mut *tx, old, &banner_holder(current.id)).await?;
             }
             if let Some(new) = new_id {
-                assets::attach(&mut *tx, *new, &banner_holder(current.id)).await?;
+                assets::attach(&mut *tx, *new, &banner_holder(current.id), assets::Shown::OPEN).await?;
             }
         }
         if !changes.is_empty() {

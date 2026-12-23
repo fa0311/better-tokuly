@@ -1,4 +1,4 @@
-import { admin, type common } from "@tokuly/api";
+import { admin, common } from "@tokuly/api";
 import { useTranslation } from "#/lib/use-translation";
 import { actionKey, actionTone, caseStatusKey, categoryKey, subjectTypeKey } from "../labels";
 import { ToneChip } from "../ui/tone";
@@ -36,12 +36,17 @@ export function CaseStateChip({ moderationCase }: { moderationCase: admin.Modera
   return <ActionChip kind={moderationCase.resolution} />;
 }
 
-/** The title captured with the latest report, or a stand-in when there is none. */
+/** The title captured with the latest report, or a stand-in when there is none (an upload has none). */
 export function useCaseTitle(): (
-  moderationCase: Pick<admin.ModerationCase, "subjectTitle">,
+  moderationCase: Pick<admin.ModerationCase, "subjectTitle" | "subject">,
 ) => string {
   const { t } = useTranslation("admin");
-  return (moderationCase) => moderationCase.subjectTitle || t("moderation.untitled");
+  return ({ subjectTitle, subject }) => {
+    if (subjectTitle) return subjectTitle;
+    return subject?.type === common.SubjectType.UPLOAD
+      ? t("moderation.uploads.untitled")
+      : t("moderation.untitled");
+  };
 }
 
 /** An account's moderation record in numbers, as chips. */
