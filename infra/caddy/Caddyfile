@@ -8,6 +8,17 @@
 #
 # The services behind it are the Compose stack's; TOKULY_EDGE_* move them
 # elsewhere (tools/dev/infra.sh runs this edge outside Compose).
+{
+	# There is no access log, but a request the edge could not answer (the web
+	# server is down) is written down whole. Its address goes in without the
+	# query: the link of a mail has its one-time token there.
+	log {
+		format filter {
+			request>uri regexp \?.* ?-
+			request>headers>Referer regexp \?.* ?-
+		}
+	}
+}
 
 {$TOKULY_SITE_ADDRESS::80} {
 	encode zstd gzip

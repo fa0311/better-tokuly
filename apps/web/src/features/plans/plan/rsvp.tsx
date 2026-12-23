@@ -75,6 +75,7 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
       )}
       {answered && (
         <form
+          method="post"
           className="mt-3 flex items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();

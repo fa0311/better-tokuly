@@ -130,6 +130,7 @@ function InviteCodeDialog({
       }
     >
       <form
+        method="post"
         onSubmit={(event) => {
           event.preventDefault();
           go();

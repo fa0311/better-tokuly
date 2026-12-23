@@ -267,6 +267,7 @@ export function SearchField({
   }, [autoFocus]);
   return (
     <form
+      method="post"
       className={cn(
         "flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 focus-within:border-brand",
         className,

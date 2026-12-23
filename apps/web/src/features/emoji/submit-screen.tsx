@@ -110,6 +110,7 @@ function SubmitForm() {
         />
       ) : (
         <form
+          method="post"
           className="rounded-card bg-surface p-4"
           onSubmit={(event) => {
             event.preventDefault();
@@ -220,6 +221,7 @@ function EditForm({ detail }: { detail: emojiApi.EmojiDetail }) {
         </div>
       )}
       <form
+        method="post"
         className="rounded-card bg-surface p-4"
         onSubmit={(event) => {
           event.preventDefault();

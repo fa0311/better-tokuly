@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
+import { NeedsScript } from "#/components/ui/needs-script";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { Notice } from "../parts";
@@ -101,7 +102,8 @@ export function TryIt({ path, initialBody }: { path: string; initialBody: string
     >
       <h2 className="text-lg font-black">{t("reference.tryIt.title")}</h2>
       <p className="mt-1 text-xs leading-relaxed text-ink-soft">{t("reference.tryIt.lead")}</p>
-      <form onSubmit={send} className="mt-3 flex flex-col gap-3">
+      <NeedsScript />
+      <form method="post" onSubmit={send} className="mt-3 flex flex-col gap-3">
         <TextField
           label={t("reference.tryIt.token")}
           type="password"

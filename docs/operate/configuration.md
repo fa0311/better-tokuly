@@ -93,8 +93,8 @@ Everything reaches Caddy from the CDN's addresses, and Caddy drops `X-Forwarded-
 clients would count as one address and hit the per-address rate and connection limits. Add the CDN's published ranges
 in two places:
 
-- Caddy: a global block at the top of [`infra/caddy/Caddyfile`](../../infra/caddy/Caddyfile):
-  `{ servers { trusted_proxies static <ranges…> } }`.
+- Caddy: in the global block at the top of [`infra/caddy/Caddyfile`](../../infra/caddy/Caddyfile):
+  `servers { trusted_proxies static <ranges…> }`.
 - Tokuly: the same ranges, besides the defaults, in `TOKULY_TRUSTED_PROXIES` and `TOKULY_RT_TRUSTED_PROXIES`.
 
 ## Terms, privacy policy and community rules

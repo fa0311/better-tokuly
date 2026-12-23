@@ -171,6 +171,7 @@ export function HashtagPicker({ onPick }: PickerProps) {
   return (
     <div className="flex flex-col gap-4">
       <form
+        method="post"
         className="flex items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();

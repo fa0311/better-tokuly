@@ -106,6 +106,7 @@ export function Rules() {
         <p className="mt-0.5 px-1 text-sm leading-relaxed text-ink-soft">{t("rules.wordsLead")}</p>
         <div className="sticker mt-3 rounded-card bg-surface p-4">
           <form
+            method="post"
             className="flex gap-2"
             onSubmit={(event) => {
               event.preventDefault();

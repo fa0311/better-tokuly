@@ -51,6 +51,7 @@ export function MutesScreen() {
         <h2 className="font-black">{t("mutes.words")}</h2>
         <p className="text-sm text-ink-soft">{t("mutes.wordsHint")}</p>
         <form
+          method="post"
           className="mt-3 flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();

@@ -113,6 +113,7 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
 
   return (
     <form
+      method="post"
       aria-label={name}
       className="rounded-2xl border-2 border-line bg-surface"
       onSubmit={(event) => {

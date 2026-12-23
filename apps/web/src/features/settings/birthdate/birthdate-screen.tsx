@@ -34,7 +34,7 @@ export function BirthdateScreen({ onLater }: { onLater: () => void }) {
 
   return (
     <AuthLayout title={t("birthdate.title")} lead={t("birthdate.lead")}>
-      <form onSubmit={submit} className="flex flex-col gap-4">
+      <form method="post" onSubmit={submit} className="flex flex-col gap-4">
         <TextField
           label={t("birthdate.label")}
           hint={t("birthdate.hint")}
